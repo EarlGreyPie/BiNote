@@ -154,7 +154,7 @@ export function staffBars(song: Pick<Song, "tracks" | "timeSig" | "tempo">): Sta
 interface Src {
   readonly note: Note;
   readonly end: Rat;
-  /** &로 앞 음에 바로 이은 음 (같은 높이면 이어 울림, 다르면 슬라이드. 어느 쪽이든 새로 치지 않는다) */
+  /** &로 앞 음에 바로 이은 음 (같은 높이면 이음줄, 다르면 슬라이드. 어느 쪽이든 새로 치지 않는다) */
   readonly joinedIn: boolean;
   /** &로 다음 음에 같은 높이로 이어진다 */
   readonly holdOut: boolean;

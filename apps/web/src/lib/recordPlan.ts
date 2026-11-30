@@ -180,7 +180,8 @@ export function clearRange(notes: readonly Note[], from: Rat, to: Rat): { notes:
  * - 바꿔 녹음: 친 마디(replaceRange)의 녹음 트랙 음을 먼저 비운다
  * - 같은 트랙의 앞 녹음 음이 격자 한 칸 이하로만 겹치면(이어 치기에서 조금 늦게 뗀 것) 앞 음을 끊고 같은 트랙에 넣는다.
  *   그래야 선율이 트랙을 옮겨 다니지 않는다
- * volumeOf: 넣을 자리의 v (그 트랙 음, 자리, 건반 세기)
+ * volumeOf: 넣을 자리의 v (그 자리 앞 음을 고를 트랙 음, 자리, 건반 세기). 트랙 음은 전체가 아니라 자리 앞에서 가장 늦게 시작한 음들만 온다
+ *   (previousVolume처럼 자리 앞 음을 보는 데는 같은 답이다)
  */
 export function assignTake(
   song: Song,
@@ -247,7 +248,76 @@ function outerFirst(sorted: readonly TakeNote[]): TakeNote[] {
   return out;
 }
 
-/** 주어진 순서대로 음을 그 자리가 빈 첫 트랙에 넣는다 (lanes를 바꾼다) */
+/**
+ * 원래 음(base)을 시작순으로 찾는 표. 녹음 중 미리 보기는 0.1초마다 다시 나누므로, 음마다 트랙 음 전체를 훑지 않고
+ * 이분 탐색으로 찾는다 (예전에는 녹음이 길어질수록 미리 보기가 느려져, 누르고 있는 동안 건반 소리가 늦게 났다)
+ */
+interface BaseIndex {
+  /** 시작순 (같은 시작이면 원래 순서) */
+  readonly notes: readonly Note[];
+  /** notes[0..i] 가운데 가장 늦은 끝 */
+  readonly maxEnd: readonly Rat[];
+}
+
+function baseIndex(notes: readonly Note[]): BaseIndex {
+  const sorted = notes.map((n, i) => ({ n, i })).sort((a, b) => cmp(a.n.start, b.n.start) || a.i - b.i).map((x) => x.n);
+  const maxEnd: Rat[] = [];
+  for (const n of sorted) {
+    const e = end(n);
+    const prev = maxEnd.at(-1);
+    maxEnd.push(prev && cmp(prev, e) > 0 ? prev : e);
+  }
+  return { notes: sorted, maxEnd };
+}
+
+/** 시작이 at보다 앞(strict) 또는 at 이하(!strict)인 마지막 자리 (없으면 -1). notes는 시작순 */
+function lastStartBefore(notes: readonly { start: Rat }[], at: Rat, strict: boolean): number {
+  let lo = 0;
+  let hi = notes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const c = cmp(notes[mid]!.start, at);
+    if (c < 0 || (!strict && c === 0)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+/** 원래 음 가운데 [start, stop)에 걸친 음이 있는지 */
+function baseOverlaps(index: BaseIndex, start: Rat, stop: Rat): boolean {
+  const k = lastStartBefore(index.notes, stop, true);
+  return k >= 0 && cmp(index.maxEnd[k]!, start) > 0;
+}
+
+/** at 앞(at 포함)에서 가장 늦게 시작한 원래 음. 같은 시작이 여럿이면 원래 순서의 첫 음 (noteBefore와 같다) */
+function baseBefore(index: BaseIndex, at: Rat): Note | undefined {
+  let k = lastStartBefore(index.notes, at, false);
+  if (k < 0) return undefined;
+  while (k > 0 && cmp(index.notes[k - 1]!.start, index.notes[k]!.start) === 0) k--;
+  return index.notes[k];
+}
+
+/**
+ * 녹음 음(added)은 한 트랙 안에서 겹치지 않는다 (겹치는 앞 음은 끊고 넣는다). 그래서 시작순으로 두면 끝도 시작순이라
+ * 걸친 음을 이분 탐색으로 찾는다. [start, stop)에 걸친 음의 자리들
+ */
+function addedHits(added: readonly Note[], start: Rat, stop: Rat): number[] {
+  let lo = 0;
+  let hi = added.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cmp(end(added[mid]!), start) > 0) hi = mid;
+    else lo = mid + 1;
+  }
+  const hits: number[] = [];
+  for (let k = lo; k < added.length && cmp(added[k]!.start, stop) < 0; k++) hits.push(k);
+  return hits;
+}
+
+/**
+ * 주어진 순서대로 음을 그 자리가 빈 첫 트랙에 넣는다 (lanes를 바꾼다. 각 트랙의 added는 시작순으로 둔다).
+ * volumeOf에는 트랙 음 전체 대신 그 자리 앞 음을 고를 만큼만 (자리 앞에서 가장 늦게 시작한 원래 음·녹음 음) 넘긴다
+ */
 function placeNotes(
   lanes: Lane[],
   notes: readonly TakeNote[],
@@ -259,32 +329,54 @@ function placeNotes(
 ): { lanes: Lane[]; dropped: TakeNote[] } {
   const dropped: TakeNote[] = [];
   let serial = 0;
+  const bases = new Map<Lane, BaseIndex>();
+  for (const lane of lanes) {
+    bases.set(lane, baseIndex(lane.base));
+    lane.added = [...lane.added].sort((a, b) => cmp(a.start, b.start));
+  }
+  const volumeIndex = baseIndex(volumeBase);
   for (const n of notes) {
     const stop = end(n);
-    const fits = (lane: (typeof lanes)[number]) => {
-      if (lane.base.some((o) => overlaps(o, n.start, stop))) return false;
-      const hit = lane.added.filter((o) => overlaps(o, n.start, stop));
-      if (hit.length === 0) return true;
-      // 앞에서 시작해 격자 한 칸 이하로 겹친 녹음 음 하나면 끊을 수 있다
-      return hit.length === 1 && cmp(hit[0]!.start, n.start) < 0 && cmp(sub(end(hit[0]!), n.start), grid) <= 0;
-    };
+    let pick: Lane | undefined;
+    let hits: number[] = [];
     // 새 트랙은 원래 트랙 뒤에 있어, 앞 새 트랙을 다 쓴 뒤에야 다음 새 트랙을 연다
-    const pick = lanes.find(fits);
+    for (const lane of lanes) {
+      if (baseOverlaps(bases.get(lane)!, n.start, stop)) continue;
+      const hit = addedHits(lane.added, n.start, stop);
+      // 앞에서 시작해 격자 한 칸 이하로 겹친 녹음 음 하나면 끊을 수 있다
+      if (hit.length === 0 || (hit.length === 1 && cmp(lane.added[hit[0]!]!.start, n.start) < 0 && cmp(sub(end(lane.added[hit[0]!]!), n.start), grid) <= 0)) {
+        pick = lane;
+        hits = hit;
+        break;
+      }
+    }
     if (!pick) {
       dropped.push(n);
       continue;
     }
-    pick.added = pick.added.map((o) => (overlaps(o, n.start, stop) ? { ...o, dur: sub(n.start, o.start) } : o));
-    pick.added.push({
+    for (const k of hits) pick.added[k] = { ...pick.added[k]!, dur: sub(n.start, pick.added[k]!.start) };
+    const before = pick.trackId !== undefined ? beforeIn(bases.get(pick)!, pick.added, n.start) : beforeIn(volumeIndex, [], n.start);
+    const note: Note = {
       id: `${pick.trackId ?? `${playerId}.r`}.rec${stamp}${serial++}`,
       start: n.start,
       dur: n.dur,
       pitch: n.pitch,
-      vol: volumeOf(pick.trackId !== undefined ? [...pick.base, ...pick.added] : volumeBase, n.start, n.velocity),
+      vol: volumeOf(before, n.start, n.velocity),
       tie: "none",
-    });
+    };
+    pick.added.splice(lastStartBefore(pick.added, n.start, false) + 1, 0, note);
   }
   return { lanes, dropped };
+}
+
+/** 자리 앞 음을 고를 후보: 원래 음, 녹음 음 순서 (noteBefore가 원래 음 다음 녹음 음 순서로 훑은 것과 같은 답) */
+function beforeIn(index: BaseIndex, added: readonly Note[], at: Rat): Note[] {
+  const out: Note[] = [];
+  const b = baseBefore(index, at);
+  if (b) out.push(b);
+  const k = lastStartBefore(added, at, false);
+  if (k >= 0) out.push(added[k]!);
+  return out;
 }
 
 /** 넣을 바꿈: 곡에 있는 트랙의 바뀐 뒤 음 전체와, 더할 새 트랙의 음 (setTracksNotesAddingTracks에 그대로 넘긴다) */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cmp, emptySong, rat, type Note, type Rat, type Song } from "@mmlce/core";
-import { quantizeTake, type TakeNote } from "../src/lib/midiRecord";
+import { quantizeTake, sameTake, type TakeKey, type TakeNote } from "../src/lib/midiRecord";
 import { assignTake, clearRange, liveTarget, planChanges, recordTarget, replaceRange, takeGhosts, type RecordMode } from "../src/lib/recordPlan";
 import { previousVolume } from "../src/lib/midiInput";
 import { scoreGroups } from "../src/lib/scores";
@@ -605,5 +605,48 @@ describe("스텝 입력 커서 (R-04)", () => {
     expect(same(stepCursorFor("tab", r(1), r(0))!, r(1))).toBe(true);
     expect(same(stepCursorFor("roll", r(1), r(0))!, r(0))).toBe(true);
     expect(stepCursorFor("tab", undefined, r(0))).toBeUndefined();
+  });
+});
+
+describe("긴 녹음의 미리 보기 (누르고 있으면 건반이 늦게 나던 것)", () => {
+  // 녹음 중 누르고 있는 동안 0.1초마다 처음부터 다시 나눈다. 예전에는 친 음마다 앞 음 전체를 훑어,
+  // 곡 중간쯤 치면 한 번에 0.1초를 넘겨 건반 소리·입력이 밀렸다 (1250음에 165ms → 4ms)
+  function longTake(n: number): TakeKey[] {
+    const keys: TakeKey[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = i / 8;
+      keys.push({ pitch: 60 + (i % 12), velocity: 90, on: t, off: t + 0.12 });
+      if (i % 4 === 0) keys.push({ pitch: 48 + (i % 7), velocity: 90, on: t, off: t + 0.5 });
+    }
+    return keys;
+  }
+  it("5000음도 금방 나눈다", () => {
+    const s = song(1, { 0: Array.from({ length: 2000 }, (_, i) => ({ id: `b${i}`, start: r(i, 4), dur: r(1, 8), pitch: 40, vol: 9, tie: "none" as const })) });
+    const target = recordTarget(s, scoreGroups(s, 3), "t0", undefined, new Set(), 3, true)!;
+    const t0 = performance.now();
+    const notes = quantizeTake(longTake(4000), G, r(0));
+    const assign = assignTake(s, target, notes, G, "overdub", vol);
+    expect(notes.length).toBe(5000);
+    expect(assign.lanes.reduce((k, l) => k + l.added.length, 0) + assign.dropped.length).toBe(5000);
+    expect(performance.now() - t0).toBeLessThan(1500);
+  });
+  it("v는 자리 앞 음으로 고른다 (원래 음·앞 녹음 음 가운데 늦게 시작한 음)", () => {
+    const s = song(1, { 0: [{ id: "a", start: r(0), dur: r(1, 8), pitch: 40, vol: 3, tie: "none" }] });
+    const target = recordTarget(s, scoreGroups(s, 3), "t0", undefined, new Set(), 3, true)!;
+    const seen: number[] = [];
+    const assign = assignTake(s, target, [tn(60, r(1, 4), r(1, 8)), tn(62, r(1, 2), r(1, 8))], G, "overdub", (track, at) => {
+      seen.push(track.length);
+      return previousVolume(track, at) + 1;
+    });
+    expect(assign.lanes[0]!.added.map((n) => n.vol)).toEqual([4, 5]);
+    expect(Math.max(...seen)).toBeLessThanOrEqual(2);
+  });
+  it("격자 칸이 같으면 같은 모양으로 본다", () => {
+    const a = quantizeTake([{ pitch: 60, velocity: 90, on: 0, off: 0.2 }], G, r(0));
+    const b = quantizeTake([{ pitch: 60, velocity: 90, on: 0, off: 0.21 }], G, r(0));
+    const c = quantizeTake([{ pitch: 60, velocity: 90, on: 0, off: 0.3 }], G, r(0));
+    expect(sameTake(a, b)).toBe(true);
+    expect(sameTake(a, c)).toBe(false);
+    expect(sameTake(a, [])).toBe(false);
   });
 });

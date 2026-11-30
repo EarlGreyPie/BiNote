@@ -201,7 +201,7 @@
   import ReferenceBar from "./lib/ReferenceBar.svelte";
   import TapBar from "./lib/TapBar.svelte";
   import RecordBar from "./lib/RecordBar.svelte";
-  import { MidiRecorder, quantizeTake, RecordFlow, type RecordJob, type RecordStatus, type TakeKey } from "./lib/midiRecord";
+  import { MidiRecorder, quantizeTake, RecordFlow, sameTake, type RecordJob, type RecordStatus, type TakeKey, type TakeNote } from "./lib/midiRecord";
   import { assignTake, liveTarget, planChanges, recordTarget, takeGhosts, type RecordGhost, type RecordMode, type RecordOverflow, type RecordTarget } from "./lib/recordPlan";
   import { alignBarTempo, attackStarts, boundToSong, barStart, bpmAt, nearestBar, nearestBeat, offIntervals, onsetNear, pairBarTempo, previousBar, snapTaps, tapMarks, tapTempos, type BarDragMode, type TapReview, type TapUnit, type TempoPlan } from "./lib/tempoSync";
   import SongChecks from "./lib/SongChecks.svelte";
@@ -338,6 +338,7 @@
   import { guideUrl } from "./lib/links";
   import { clampRollShare, maxRollShare, paneMinHeight, ROLL_SHARE_MAX, ROLL_SHARE_MIN } from "./lib/paneSplit";
   import { meterEditAt, meterTarget } from "./lib/meterTarget";
+  import { barEditAt } from "./lib/barEditAt";
   import { lengthLoss, pitchText, positionText } from "./lib/noteInfo";
   import { dotFactor, toggleDot } from "./lib/dotLength";
   import { lengthLossQuestion, overlapNotice } from "./lib/overlapNotice";
@@ -2611,9 +2612,14 @@
   let recordResult = $state("");
   const recorder = new MidiRecorder({ heardSeconds: () => engine.heardSeconds(), click: (at, accent) => engine.click(at, accent) });
   let recordStatus = $state<RecordStatus | undefined>(undefined);
+  /** 마지막으로 미리 보인 녹음 모양과 그때의 곡·설정 (같으면 다시 나누지 않는다) */
+  let recordLiveLast: { song: Song; target: RecordTarget; grid: number; mode: RecordMode; locked: ReadonlySet<string>; velocity: boolean; colors: typeof colors; notes: TakeNote[] } | undefined;
   recorder.onstatus = (status) => {
     recordStatus = status;
-    if (!status) recordLive = [];
+    if (!status) {
+      recordLive = [];
+      recordLiveLast = undefined;
+    }
   };
   /**
    * 녹음할 트랙: 녹음 줄에서 고른 트랙들. 고른 트랙이 없거나 다른 악보 트랙만 있으면 지금 트랙과 그 뒤 트랙들 (recordTarget).
@@ -2662,7 +2668,29 @@
   recorder.onlive = () => {
     const live = recorder.live();
     const target = recordTargetActive;
-    recordLive = live && target && history ? takeGhosts(assignRecord(history.song, target, live).assign, colors) : [];
+    if (!live || !target || !history) {
+      recordLiveLast = undefined;
+      recordLive = [];
+      return;
+    }
+    // 누르고 있는 건반은 0.1초마다 길어지지만, 격자 칸이 바뀌지 않으면 모양이 같아 트랙 나누기·그리기를 건너뛴다
+    const s = history.song;
+    const notes = quantizeTake(live.keys, rat(1, recordPrefs.grid), live.from);
+    const last = recordLiveLast;
+    if (
+      last &&
+      last.song === s &&
+      last.target === target &&
+      last.grid === recordPrefs.grid &&
+      last.mode === recordPrefs.mode &&
+      last.locked === lockedIds &&
+      last.velocity === midiKeys.velocity &&
+      last.colors === colors &&
+      sameTake(last.notes, notes)
+    )
+      return;
+    recordLiveLast = { song: s, target, grid: recordPrefs.grid, mode: recordPrefs.mode, locked: lockedIds, velocity: midiKeys.velocity, colors, notes };
+    recordLive = takeGhosts(assignRecord(s, target, live).assign, colors);
   };
   // 재생이 멈추는 그 순간의 자리로 누르고 있던 건반을 닫는다 (멈춘 뒤 고치는 effect는 늦다)
   engine.onStopping = (heard) => recorder.cut(heard);
@@ -3601,10 +3629,13 @@
     pickNote(track.id, note, false);
   }
 
-  /** 커서 자리에 한 마디(커서 자리에 걸린 박자표 기준)를 넣거나 뺀다 */
+  /**
+   * 커서 자리에 한 마디(커서 자리에 걸린 박자표 기준)를 넣거나 뺀다. 자리는 타브 보기면 타브 커서, 아니면 편집 커서,
+   * 둘 다 없으면 곡 처음 (⏮를 누른 뒤나 곡을 막 열었을 때도 된다). 도구줄 단추·⋯ 메뉴·곡 메뉴·단축키가 모두 여기를 지난다
+   */
   function editBar(kind: "insert" | "delete") {
-    const at = editCursor();
-    if (!history || !at) return;
+    if (!history) return;
+    const at = barEditAt(viewMode, tabCursorForCommand(), editCursor());
     const bar = meterGrid(meterAt(history.song.timeSig, at)).measure;
     // 원곡·배경 영상보다 앞(또는 곡 처음)이면 그 위치도 함께 옮긴다.
     // 원곡·영상이 울리는 가운데를 넣거나 뺐으면 그 자리부터 어긋난다고 알린다
@@ -4477,6 +4508,8 @@
     { label: t("ui.chordAtt") + "…", title: t("ui.chordAttHelp"), disabled: !song, run: openChordAtt },
     { label: t("ui.voiceMenu"), title: t("ui.voiceHelp"), disabled: !song || !activeTrackId, run: openVoice },
     { label: t("ui.meterChange"), title: t("ui.meterHelp"), disabled: !song, run: () => (meterOpen = true) },
+    { label: t("ui.insertBar"), title: t("ui.barHelp"), hint: keyOf("bar.insert"), disabled: !song, run: () => run("bar.insert") },
+    { label: t("ui.deleteBar"), title: t("ui.barHelp"), hint: keyOf("bar.delete"), disabled: !song, run: () => run("bar.delete") },
     { label: t("ui.deleteBars") + "…", title: t("ui.deleteBarsMenuHelp"), disabled: !song, run: () => (deleteBarsOpen = true) },
     {
       label: t("ui.menuTempo"),
@@ -5027,10 +5060,18 @@
     playback.stop();
   }
 
-  /** 처음으로: 커서를 지우고 멈춘다 (다시 재생하면 곡 처음부터) */
+  /**
+   * 처음으로: 커서를 지우고 멈춘다 (다시 재생하면 곡 처음부터). 피아노롤(타브면 타브 커서도)은 곡 처음을 보여 준다:
+   * 커서가 없으면 마디 넣기·빼기가 곡 처음에서 하므로, 넣은 마디가 눈에 보이게
+   */
   function toStart() {
     cursor = undefined;
     stop();
+    roll?.reveal(0);
+    if (viewMode === "tab") {
+      tab?.moveCursorTo(rat(0));
+      tab?.revealCursor();
+    }
   }
 
   /** 반복 구간 끄기·켜기. 끄면 구간을 기억해 두었다가 다시 켠다 */
@@ -5223,6 +5264,12 @@
       case "record.toggle":
         if (!recordOpen || !labs.on) return false;
         toggleRecording();
+        return true;
+      case "bar.insert":
+      case "bar.delete":
+        // 커서가 없으면 곡 처음에서 (editBar)
+        if (!song) return false;
+        editBar(command === "bar.insert" ? "insert" : "delete");
         return true;
       case "event.tempo":
       case "event.marker":
@@ -6158,7 +6205,7 @@
       volumeMax={profile.volume.max}
       {selectedVolume}
       onselectedvolume={(vol) => roll?.editSelected((n) => (n.vol === vol ? n : { ...n, vol }), "음 볼륨")}
-      hasCursor={cursor !== undefined}
+      barKeys={{ insert: keyOf("bar.insert"), delete: keyOf("bar.delete") }}
       onbar={editBar}
       onfit={() => (viewMode === "roll" ? roll?.fitAll() : tab?.fitAll())}
       onzoom={(axis, factor) => (viewMode === "roll" ? roll?.zoom(axis, factor) : axis === "time" && tab?.zoomTime(factor))}

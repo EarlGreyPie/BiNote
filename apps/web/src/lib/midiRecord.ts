@@ -1,4 +1,4 @@
-import { add, div, gridLines, meterAt, meterGrid, mul, positionToSeconds, rat, secondsToWhole, toFloat, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, div, gridLines, meterAt, meterGrid, mul, positionToSeconds, rat, secondsToWhole, toFloat, type Rat, type Song } from "@mmlce/core";
 
 /**
  * MIDI 건반 녹음(실험실): 곡을 들으며 친 건반을 격자에 맞춰 음으로 넣는다.
@@ -38,18 +38,36 @@ export function quantizeTake(keys: readonly TakeKey[], grid: Rat, from: Rat): Ta
     })
     .sort((x, y) => x.a - y.a || y.pitch - x.pitch);
   // 같은 높이: 앞 음을 뒤 음 시작에서 끊고, 같은 칸에서 시작한 같은 높이는 하나만 둔다
+  // 높이마다 마지막 음을 기억해 둔다. 예전에는 음마다 앞 음 전체를 훑어, 녹음이 길어질수록 미리 보기가 느려졌다
   const out: { pitch: number; velocity: number; a: number; b: number }[] = [];
+  const lastOf = new Map<number, { pitch: number; velocity: number; a: number; b: number }>();
   for (const n of raw) {
-    const prev = out.filter((o) => o.pitch === n.pitch).at(-1);
+    const prev = lastOf.get(n.pitch);
     if (prev && prev.a === n.a) {
       prev.b = Math.max(prev.b, n.b);
       prev.velocity = Math.max(prev.velocity, n.velocity);
       continue;
     }
     if (prev && prev.b > n.a) prev.b = n.a;
-    out.push({ ...n });
+    const copy = { ...n };
+    out.push(copy);
+    lastOf.set(n.pitch, copy);
   }
   return out.map((n) => ({ pitch: n.pitch, velocity: n.velocity, start: add(from, mul(grid, rat(n.a))), dur: mul(grid, rat(n.b - n.a)) }));
+}
+
+/**
+ * 격자에 맞춘 두 결과가 같은지. 녹음 중 누르고 있는 건반은 0.1초마다 길어지지만 격자 칸이 바뀔 때만 모양이 달라지므로,
+ * 같으면 트랙 나누기·화면 그리기를 건너뛴다
+ */
+export function sameTake(a: readonly TakeNote[], b: readonly TakeNote[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (x.pitch !== y.pitch || x.velocity !== y.velocity || cmp(x.start, y.start) !== 0 || cmp(x.dur, y.dur) !== 0) return false;
+  }
+  return true;
 }
 
 /** 메트로놈 딸깍 하나: 곡 시각(초), 마디 첫 박이면 accent */

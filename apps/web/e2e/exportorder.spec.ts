@@ -38,6 +38,10 @@ test("체크를 껐다 켜도 곡 순서이고, ▼로 옮기면 직접 정한 �
   await expect(order.nth(0)).toContainText(names[1]!);
   await expect(order.nth(1).getByRole("button", { name: /앞 칸으로/ })).toBeFocused();
   await expect(tracks.nth(0).locator(".slot")).toHaveText("2");
+  // 손으로 옮긴 줄만 색이 다르다 (밀려난 줄은 그대로)
+  await expect(order.nth(1)).toHaveClass(/moved/);
+  await expect(order.nth(0)).not.toHaveClass(/moved/);
+  await expect(tracks.nth(0).locator(".slot")).toHaveClass(/moved/);
 
   // 복사한 글의 칸 차례가 목록과 같다
   const before = await page.evaluate(() => window.__copied.length);
@@ -56,6 +60,7 @@ test("곡 순서로를 누르면 곡 순서로 돌아간다", async ({ page }) =
   await dialog.getByRole("button", { name: "곡 순서로" }).click();
   await expect(dialog.getByText("직접 정한 순서")).toHaveCount(0);
   await expect(order.nth(0)).toHaveText(first);
+  await expect(order.nth(0)).not.toHaveClass(/moved/);
   await dialog.getByRole("button", { name: "고른 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toBe("MML@l8cdefgab>c,l2<ceg;");
 });

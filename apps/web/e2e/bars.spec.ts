@@ -1,4 +1,4 @@
-import { expect, exportMml, menu, openApp, pasteAsNewSong, test } from "./fixtures";
+import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
 
 // 곡 메뉴 → 마디 지우기 (볼륨 일괄 조정의 마디 고르기와 같은 창)
 
@@ -53,4 +53,55 @@ test("곡 메뉴 → 음정 변환: 적은 마디만 옮기고 & 사슬은 첫 �
   expect(await exportMml(page)).toBe("MML@l1ceeg&g,l1<ceeg;");
   await page.getByRole("button", { name: "실행 취소" }).click();
   expect(await exportMml(page)).toBe("MML@l1cdef&f,l1<cdef;");
+});
+
+// 마디 넣기·빼기: 커서가 없으면 곡 처음에서 (⏮ 뒤, 곡을 막 열었을 때), Alt+I·Alt+Shift+I, 곡 메뉴
+
+test("⏮ 누른 뒤에도 도구줄 마디 넣기가 켜져 있고 곡 처음에 한 마디를 넣는다", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@l1cdef,l1<cdef;");
+  await page.getByRole("button", { name: "처음으로" }).click();
+  const insert = page.getByRole("button", { name: "마디 넣기", exact: true });
+  await expect(insert).toBeEnabled();
+  await insert.click();
+  expect(await exportMml(page)).toBe("MML@l1rcdef,l1r<cdef;");
+  await page.getByRole("button", { name: "실행 취소" }).click();
+  expect(await exportMml(page)).toBe("MML@l1cdef,l1<cdef;");
+});
+
+test("Alt+I로 곡 처음에 마디를 넣고 Alt+Shift+I로 뺀다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@l1cdef,l1<cdef;");
+  await page.getByRole("button", { name: "처음으로" }).click();
+  await focusRoll(page);
+  await page.keyboard.press("Alt+KeyI");
+  await expect(trackEditor(page)).toHaveText("l1rcdef");
+  await page.keyboard.press("Alt+Shift+KeyI");
+  await expect(trackEditor(page)).toHaveText("l1cdef");
+  await page.keyboard.press("Alt+Shift+KeyI");
+  await expect(trackEditor(page)).toHaveText("l1def");
+  expect(await exportMml(page)).toBe("MML@l1def,l1<def;");
+});
+
+test("좁은 폭(1280px)에서도 곡 메뉴에 마디 넣기·빼기가 단축키와 함께 있다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@l1cdef,l1<cdef;");
+  await page.getByRole("button", { name: "곡", exact: true }).click();
+  const item = page.getByRole("menuitem", { name: /^마디 넣기/ });
+  await expect(item).toBeVisible();
+  await expect(item).toContainText("Alt+I");
+  await expect(page.getByRole("menuitem", { name: /^마디 빼기/ })).toContainText("Alt+Shift+I");
+  await item.click();
+  expect(await exportMml(page)).toBe("MML@l1rcdef,l1r<cdef;");
+});
+
+test("타브 보기에서도 Alt+I가 된다 (⏮ 뒤 타브 커서는 곡 처음)", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@l1cdef,l1<cdef;");
+  await page.getByRole("button", { name: "타브", exact: true }).click();
+  await page.getByRole("button", { name: "처음으로" }).click();
+  await focusRoll(page);
+  await page.keyboard.press("Alt+KeyI");
+  expect(await exportMml(page)).toBe("MML@l1rcdef,l1r<cdef;");
 });

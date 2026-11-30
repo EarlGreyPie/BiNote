@@ -64,6 +64,22 @@ describe("마디 넣기·빼기", () => {
     expect(t.tracks[0]!.notes.map((n) => [n.pitch, n.tie])).toEqual([[60, "next"], [62, "none"]]);
   });
 
+  it("넣기·빼기로 & 사슬이 끊기면 뒤 음은 사슬 첫 음 v로 울린다 (게임은 & 뒤 v를 무시한다)", () => {
+    const vols = (s: Song) => s.tracks[0]!.notes.map((n) => [n.start.n / n.start.d, n.vol, n.tie]);
+    // v8c1&v4c1 d1 에서 1마디 뒤에 넣기: 둘째 c는 v8로 울리던 음
+    const ins = insertTime(rat(1), rat(1)).apply(song("v8c1&v4c1 d1"));
+    expect(vols(ins)).toEqual([[0, 8, "none"], [2, 8, "none"], [3, 4, "none"]]);
+    // v8c1&v4c1&v4c1 에서 2마디 빼기: 남은 셋째 c는 &를 잃어도 v8
+    const del = deleteTime(rat(1), rat(1)).apply(song("v8c1&v4c1&v4c1"));
+    expect(vols(del)).toEqual([[0, 8, "none"], [1, 8, "none"]]);
+    // 첫 마디(사슬 첫 음)를 빼도 남은 사슬은 v8 그대로, 이어진 &는 둔다
+    const head = deleteTime(rat(0), rat(1)).apply(song("v8c1&v4c1&v4c1"));
+    expect(vols(head)).toEqual([[0, 8, "next"], [1, 4, "none"]]);
+    // 사슬이 안 끊기면 적힌 v를 건드리지 않는다
+    const keep = insertTime(rat(0), rat(1)).apply(song("v8c1&v4c1"));
+    expect(vols(keep)).toEqual([[1, 8, "next"], [2, 4, "none"]]);
+  });
+
   it("박자 변화도 함께 밀고 당긴다", () => {
     const base = { ...song("c1 d1 e1"), timeSig: [{ at: rat(0), beats: 4, unit: 4 }, { at: rat(2), beats: 3, unit: 4 }] };
     expect(insertTime(rat(1), rat(1)).apply(base).timeSig.map((x) => x.at)).toEqual([rat(0), rat(3)]);

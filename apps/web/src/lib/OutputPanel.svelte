@@ -3,8 +3,9 @@
   import { gamePaste, pasteTempoChoices } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
-  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, trackStamp, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
+  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, songOrdered, trackStamp, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
   import { tick } from "svelte";
+  import { flip } from "svelte/animate";
   import { scaleText, tempoConvertNotice, tempoConvertPlan, type TempoConvertOutcome } from "./tempoConvert";
 
   /**
@@ -118,8 +119,43 @@
   /** 트랙이 든 악보 번호 (순서 목록에 같은 이름 트랙을 가리려고) */
   const scoreNumberOf = (id: string) => rows.find((r) => r.tracks.some((tr) => tr.trackId === id))?.number;
   let orderList = $state<HTMLOListElement>();
+  /**
+   * 옮긴 것이 눈에 보이게: 줄이 새 칸으로 미끄러져 가고(flip), 손으로 옮긴 줄은 색을 달리하며,
+   * 방금 놓은 줄은 잠깐 반짝인다. 움직임 줄이기 설정이면 미끄러지지 않고 색만 바뀐다
+   */
+  const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const slideMs = reduceMotion ? 0 : 180;
+  /** 곡 순서였다면 몇 번 칸인지 (0부터, 옮긴 줄 설명에 쓴다) */
+  const songSlot = $derived(new Map(songOrdered(songIds, chosen).map((id, k) => [id, k])));
+  /**
+   * 손으로 옮긴 트랙 (끌어 놓거나 ▲ ▼를 누른 줄). 밀려난 다른 줄은 넣지 않아, 무엇을 옮겼는지만 색으로 보인다.
+   * 곡 순서로 돌아가면(곡 순서로 단추, 복사, 옮겨서 같아짐) 비운다
+   */
+  let touched = $state<ReadonlySet<string>>(new Set());
+  const touch = (id: string) => (touched = new Set([...touched, id]));
+  $effect(() => {
+    if (!order.custom && touched.size > 0) touched = new Set();
+  });
+  const movedLine = (id: string) => order.custom && touched.has(id);
+  let landed = $state<string | undefined>(undefined);
+  let landedTimer: ReturnType<typeof setTimeout> | undefined;
+  function land(id: string) {
+    clearTimeout(landedTimer);
+    landed = undefined;
+    // 같은 줄을 잇달아 옮겨도 다시 반짝이게 한 틀 쉬고 붙인다
+    requestAnimationFrame(() => {
+      landed = id;
+      landedTimer = setTimeout(() => (landed = undefined), 900);
+    });
+  }
+  $effect(() => () => clearTimeout(landedTimer));
   async function shiftOrder(id: string, step: -1 | 1) {
+    const before = picked;
     picked = pasteOrderShift(order, id, step, songIds);
+    if (picked !== before) {
+      touch(id);
+      land(id);
+    }
     justCopied = 0;
     // 옮긴 뒤에도 같은 줄의 단추에 초점을 둔다 (끝 칸에 닿아 그 단추가 꺼지면 반대 단추로)
     await tick();
@@ -148,16 +184,20 @@
   }
   function gripMove(e: PointerEvent) {
     if (dragging === undefined || e.pointerId !== dragPointer || !orderList) return;
-    // 끄는 줄을 뺀 줄 가운데, 가운데 높이가 손가락보다 위인 줄 수 = 들어갈 차례
+    // 끄는 줄을 뺀 줄 가운데, 가운데 높이가 손가락보다 위인 줄 수 = 들어갈 차례.
+    // 줄이 미끄러지는 동안(flip)에는 화면 자리가 흔들리므로 움직임을 뺀 자리(offsetTop)로 잰다
+    const top = orderList.getBoundingClientRect().top - orderList.scrollTop;
+    const base = orderList.offsetTop;
     const others = [...orderList.querySelectorAll<HTMLElement>("li[data-id]")].filter((li) => li.dataset.id !== dragging);
-    const to = others.filter((li) => {
-      const r = li.getBoundingClientRect();
-      return e.clientY > r.top + r.height / 2;
-    }).length;
+    const to = others.filter((li) => e.clientY > top + (li.offsetTop - base) + li.offsetHeight / 2).length;
     picked = pasteOrderMove(order, dragging, to, songIds);
   }
   function gripUp(e?: PointerEvent) {
     if (e && e.pointerId !== dragPointer) return;
+    if (e && dragging !== undefined && order.custom) {
+      touch(dragging);
+      land(dragging);
+    }
     dragging = undefined;
     dragPointer = undefined;
     window.removeEventListener("pointermove", gripMove);
@@ -316,7 +356,7 @@
                 <button class="name" onclick={() => closeThen(() => ontrack(tr.trackId))} title={t("ui.outputTrackGo")}>{tr.name}</button>
                 {#if on && pasteOrder.length > 1}
                   {@const slot = pasteOrder.indexOf(tr.trackId) + 1}
-                  <span class="slot" title={t("ui.exportOrderSlot", { n: slot })} aria-label={t("ui.exportOrderSlot", { n: slot })}>{slot}</span>
+                  <span class="slot" class:moved={movedLine(tr.trackId)} title={t("ui.exportOrderSlot", { n: slot })} aria-label={t("ui.exportOrderSlot", { n: slot })}>{slot}</span>
                 {/if}
                 <span class="bar"><span style:width="{Math.min(100, (count / limit) * 100)}%"></span></span>
                 <span class="count">{count}/{limit}</span>
@@ -362,7 +402,14 @@
         <ol bind:this={orderList} aria-label={t("ui.exportOrder")}>
           {#each pasteOrder as id, k (id)}
             {@const score = scoreNumberOf(id)}
-            <li data-id={id} class:dragging={dragging === id}>
+            {@const moved = movedLine(id)}
+            <li
+              data-id={id}
+              class:dragging={dragging === id}
+              class:moved
+              class:landed={landed === id}
+              title={moved ? t("ui.exportOrderMovedLine", { from: (songSlot.get(id) ?? k) + 1, to: k + 1 }) : undefined}
+              animate:flip={{ duration: slideMs }}>
               <span class="grip" title={t("ui.exportOrderDrag")} aria-hidden="true" onpointerdown={(e) => gripDown(e, id)}>⠿</span>
               <span class="slot">{k + 1}</span>
               <span class="dot" style:background={colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--line)"}></span>
@@ -462,9 +509,42 @@
     /* "직접 정한 순서"·곡 순서로 단추가 나타나도 목록이 아래로 밀리지 않게 (끄는 중에 줄이 손가락 밑에서 움직이면 엉뚱한 칸에 놓인다) */
     min-height: 36px;
   }
-  .paste-order li.dragging {
-    background: var(--hover, rgba(127, 127, 127, 0.12));
+  .paste-order li {
+    border-left: 3px solid transparent;
     border-radius: 4px;
+    transition: background-color 0.4s;
+  }
+  /* 손으로 옮긴 줄 (끌어 놓거나 ▲ ▼를 누른 줄) */
+  .paste-order li.moved {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-left-color: var(--accent);
+  }
+  .slot.moved {
+    background: var(--accent);
+    color: var(--panel);
+  }
+  .paste-order li.dragging {
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    position: relative;
+    z-index: 1;
+  }
+  /* 방금 놓은 줄: 잠깐 진하게 반짝였다가 옮긴 줄 색으로 돌아간다 */
+  .paste-order li.landed {
+    animation: landed 0.9s ease-out;
+  }
+  @keyframes landed {
+    from {
+      background: color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .paste-order li {
+      transition: none;
+    }
+    .paste-order li.landed {
+      animation: none;
+    }
   }
   /* 손가락으로 잡기 쉽게 (보이는 점은 그대로, 잡는 자리만 넓게) */
   .grip {

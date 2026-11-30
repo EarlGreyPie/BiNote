@@ -64,7 +64,7 @@ function heldAt(sorted: readonly Note[], i: number): boolean {
   return !!prev && prev.tie === "next" && cmp(end(prev), sorted[i]!.start) === 0;
 }
 
-/** i번째 음 뒤로 &로 같은 높이를 이어 받는 음들 (이어 울림. 높이가 바뀌면 슬라이드라 거기서 멈춘다) */
+/** i번째 음 뒤로 &로 같은 높이를 이어 받는 음들 (이음줄. 높이가 바뀌면 슬라이드라 거기서 멈춘다) */
 function heldTail(sorted: readonly Note[], i: number): Note[] {
   const out: Note[] = [];
   for (let at = i; sorted[at]?.tie === "next"; at++) {

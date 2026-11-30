@@ -13,6 +13,7 @@ import {
   type BarRange,
   METER_UNITS,
   carryTabStrings,
+  keepChainVolumes,
   unmarkNotes,
   cmp,
   eq,
@@ -567,7 +568,8 @@ export function insertTime(at: Rat, length: Rat, label = "마디 넣기"): Comma
             const split = n.tie === "next" && next && cmp(n.start, at) < 0 && cmp(next.start, at) >= 0;
             return { ...n, start: shift(n.start), ...(split ? { tie: "none" as const } : {}) };
           });
-          return { ...rest, notes };
+          // &가 풀려 새로 소리 내게 된 뒤 음은 사슬 첫 음 v를 받는다 (게임은 & 뒤 v를 무시하고 첫 음 v로 이어 울렸다)
+          return { ...rest, notes: keepChainVolumes(notes, sorted) };
         }),
       };
       // 곡 처음(0)의 t는 지도처럼 제자리에 둔다
@@ -645,7 +647,8 @@ export function deleteTime(at: Rat, length: Rat, label = "마디 빼기"): Comma
             notes.push(joined ? now : { ...now, tie: "none" });
           });
           const { mml: _mml, ...rest } = t;
-          return { ...rest, notes };
+          // 사슬이 끊겨 새로 소리 내게 된 음은 사슬 첫 음 v를 받는다 (마디 넣기와 같은 규칙)
+          return { ...rest, notes: keepChainVolumes(notes, sorted) };
         }),
       };
       // 구간 안 자리는 구간 시작으로, 뒤는 구간만큼 당긴다
@@ -1862,8 +1865,32 @@ function insertEdge(song: Song, ids: readonly string[], e: TempoEvent): { song: 
 function tempoCommand(label: string, change: (song: Song) => Song): Command {
   return songCommand(label, (song) => {
     const next = change(song);
-    return next === song ? song : withFreshTempo(song, next);
+    return next === song ? song : keepTempoEnds(song, withFreshTempo(song, next));
   });
+}
+
+/**
+ * 템포를 고쳐도 트랙 길이는 그대로 (tempoCommand). 끝 쉼표 뒤에 적힌 t(`c4r4t80`의 t80)를 지우거나 원문을 버리면
+ * 그 쉼표가 맨 끝이 돼 게임 길이에서 빠진다. 그런 트랙은 고친 글에 원래 끝까지 쉼표와 그 자리 빠르기를 붙인다.
+ * 지운 템포 값은 되살리지 않는다. 붙일 수 없으면(원문 앞 자리가 있는 글, 다시 읽은 음이 다름) 전처럼 둔다
+ */
+function keepTempoEnds(before: Song, after: Song): Song {
+  const lengths = (PROFILES[after.meta.profileId] ?? getProfile("mobile")).length;
+  let out = after;
+  for (const old of before.tracks) {
+    if (!old.mml) continue;
+    const now = out.tracks.find((t) => t.id === old.id);
+    if (!now) continue;
+    const end = trackEnd(old);
+    if (cmp(trackEnd(now), end) >= 0) continue;
+    if (now.mml?.offset || old.mml.offset) continue;
+    // 끝에 적는 빠르기는 고친 곡 지도의 그 자리 값 (지운 템포를 되살리지 않고, 지도와 다른 빠르기를 새로 적지 않는다)
+    const text = padScore([trackSource(out, now).text], end, bpmBefore(out.tempo, end), lengths)[0]!;
+    const mml: TrackText = { text };
+    if (!eq(textEnd(mml), end) || !sameSound(now.notes, parseTrackText(now.id, mml).notes)) continue;
+    out = { ...out, tracks: out.tracks.map((t) => (t.id === now.id ? { ...now, mml } : t)) };
+  }
+  return out;
 }
 
 /**
