@@ -2,7 +2,7 @@ import { add, cmp, toFloat, type Note, type Rat, type TabEvent } from "@mmlce/co
 import { fretBoxLeft } from "./tabEvents";
 
 /**
- * &로 이은 음. 같은 높이면 이어 울림(hold: 뒷자리에 괄호 숫자와 호), 다른 높이면 슬라이드(slide: / \ 선).
+ * &로 이은 음. 같은 높이면 이음줄(hold: 뒷자리에 괄호 숫자와 호), 다른 높이면 슬라이드(slide: / \ 선).
  * from은 화면에 숫자로 쓰는 앞 음(같은 높이로 여러 번 이었으면 맨 처음 음), to는 이어 받는 뒤 음
  */
 export type TieLink =
@@ -32,7 +32,7 @@ export function tieLinks(tracks: readonly (readonly Note[])[]): TieLink[] {
   return out;
 }
 
-/** 줄 배정에 넣을 음: 같은 높이로 &한 뒷음(이어 울림)은 다시 치지 않으므로 뺀다. 시작 순으로 앞 음을 본다 */
+/** 줄 배정에 넣을 음: 같은 높이로 &한 뒷음(이음줄)은 다시 치지 않으므로 뺀다. 시작 순으로 앞 음을 본다 */
 export function struckNotes(notes: readonly Note[]): Note[] {
   const out: Note[] = [];
   let prev: Note | undefined;
@@ -56,7 +56,7 @@ export interface FretMark {
 }
 
 /**
- * 이어 울림 표시 "(5)" 하나. arc면 앞 음 숫자에서 호를 긋는다. 앞 표시와 너무 붙어 호를 그을 자리가 없으면
+ * 이음줄 표시 "(5)" 하나. arc면 앞 음 숫자에서 호를 긋는다. 앞 표시와 너무 붙어 호를 그을 자리가 없으면
  * 호 없이 앞 표시 바로 오른쪽에 쓴다 (예전에는 아예 건너뛰어, 16분음표 뒤에 &로 이은 긴 음이 타브에서 사라졌다).
  * 같은 사슬에서 이미 쓴 괄호와도 붙어 있으면 새로 쓰지 않고 그 괄호가 함께 맡는다(ids가 여럿)
  */
@@ -88,7 +88,7 @@ export interface TabMarks {
 }
 
 /**
- * 타브에 쓸 숫자·이어 울림·× 자리. 그리는 쪽(TabView)과 테스트가 함께 쓴다: 곡의 모든 음이 이 가운데 하나로 보인다.
+ * 타브에 쓸 숫자·이음줄·× 자리. 그리는 쪽(TabView)과 테스트가 함께 쓴다: 곡의 모든 음이 이 가운데 하나로 보인다.
  * x는 시간(온음표 단위 실수) → 가로 px, textWidth는 글자 폭, tight는 이보다 가까운 두 숫자를 붙어 있다고 보는 px.
  * [from, to] 시간 밖의 숫자·괄호는 만들지 않는다 (화면 밖). 그리는 순서는 괄호 다음 숫자다: 친 음 숫자가 늘 위에 보인다.
  * labelOf가 글자를 주는 음은 프렛 숫자 대신 그 글자로 쓴다 (실험실 하모닉스 "<12>")
@@ -148,7 +148,7 @@ export function layoutTabMarks(
     }
   }
 
-  // 이어 울림: 사슬(같은 from)마다 앞 표시의 오른쪽 끝을 따라간다
+  // 이음줄: 사슬(같은 from)마다 앞 표시의 오른쪽 끝을 따라간다
   const holds: { string: number; left: number; width: number; text: string; ids: string[]; arc?: { from: number; to: number }; x1: number }[] = [];
   const lastOf = new Map<string, { right: number; hold?: (typeof holds)[number] }>();
   /** 칠 수 없는 음(줄에 없는 앞 음)에 이어 울리는 뒷음 → 그 앞 음 id */

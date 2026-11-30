@@ -4,8 +4,10 @@
   import type { MessageKey } from "@mmlce/i18n";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
-  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, trackStamp, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
+  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, trackStamp, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
   import { tick } from "svelte";
+  import { flip } from "svelte/animate";
+  import { labs } from "./labs.svelte";
   import { scaleText, tempoConvertNotice, tempoConvertPlan, type TempoConvertOutcome } from "./tempoConvert";
 
   /**
@@ -121,9 +123,44 @@
   /** 트랙이 든 악보 번호 (순서 목록에 같은 이름 트랙을 가리려고) */
   const scoreNumberOf = (id: string) => rows.find((r) => r.tracks.some((tr) => tr.trackId === id))?.number;
   let orderList = $state<HTMLOListElement>();
+  /**
+   * 옮긴 것이 눈에 보이게: 줄이 새 칸으로 미끄러져 가고(flip), 손으로 옮긴 줄은 색을 달리하며,
+   * 방금 놓은 줄은 잠깐 반짝인다. 움직임 줄이기 설정이면 미끄러지지 않고 색만 바뀐다
+   */
+  const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const slideMs = reduceMotion ? 0 : 180;
+  /** 곡 순서였다면 몇 번 칸인지 (0부터, 옮긴 줄 설명에 쓴다) */
+  const songSlot = $derived(new Map(songOrdered(songIds, chosen).map((id, k) => [id, k])));
+  /**
+   * 손으로 옮긴 트랙 (끌어 놓거나 ▲ ▼를 누른 줄). 밀려난 다른 줄은 넣지 않아, 무엇을 옮겼는지만 색으로 보인다.
+   * 곡 순서로 돌아가면(곡 순서로 단추, 복사, 옮겨서 같아짐) 비운다
+   */
+  let touched = $state<ReadonlySet<string>>(new Set());
+  const touch = (id: string) => (touched = new Set([...touched, id]));
+  $effect(() => {
+    if (!order.custom && touched.size > 0) touched = new Set();
+  });
+  const movedLine = (id: string) => order.custom && touched.has(id);
+  let landed = $state<string | undefined>(undefined);
+  let landedTimer: ReturnType<typeof setTimeout> | undefined;
+  function land(id: string) {
+    clearTimeout(landedTimer);
+    landed = undefined;
+    // 같은 줄을 잇달아 옮겨도 다시 반짝이게 한 틀 쉬고 붙인다
+    requestAnimationFrame(() => {
+      landed = id;
+      landedTimer = setTimeout(() => (landed = undefined), 900);
+    });
+  }
+  $effect(() => () => clearTimeout(landedTimer));
   async function shiftOrder(id: string, step: -1 | 1) {
     if (fixedOrder) return;
+    const before = picked;
     picked = pasteOrderShift(order, id, step, songIds);
+    if (picked !== before) {
+      touch(id);
+      land(id);
+    }
     justCopied = 0;
     // 옮긴 뒤에도 같은 줄의 단추에 초점을 둔다 (끝 칸에 닿아 그 단추가 꺼지면 반대 단추로)
     await tick();
@@ -152,16 +189,20 @@
   }
   function gripMove(e: PointerEvent) {
     if (dragging === undefined || e.pointerId !== dragPointer || !orderList) return;
-    // 끄는 줄을 뺀 줄 가운데, 가운데 높이가 손가락보다 위인 줄 수 = 들어갈 차례
+    // 끄는 줄을 뺀 줄 가운데, 가운데 높이가 손가락보다 위인 줄 수 = 들어갈 차례.
+    // 줄이 미끄러지는 동안(flip)에는 화면 자리가 흔들리므로 움직임을 뺀 자리(offsetTop)로 잰다
+    const top = orderList.getBoundingClientRect().top - orderList.scrollTop;
+    const base = orderList.offsetTop;
     const others = [...orderList.querySelectorAll<HTMLElement>("li[data-id]")].filter((li) => li.dataset.id !== dragging);
-    const to = others.filter((li) => {
-      const r = li.getBoundingClientRect();
-      return e.clientY > r.top + r.height / 2;
-    }).length;
+    const to = others.filter((li) => e.clientY > top + (li.offsetTop - base) + li.offsetHeight / 2).length;
     picked = pasteOrderMove(order, dragging, to, songIds);
   }
   function gripUp(e?: PointerEvent) {
     if (e && e.pointerId !== dragPointer) return;
+    if (e && dragging !== undefined && order.custom) {
+      touch(dragging);
+      land(dragging);
+    }
     dragging = undefined;
     dragPointer = undefined;
     window.removeEventListener("pointermove", gripMove);
@@ -178,6 +219,39 @@
   /** 붙여넣는 글 안 그 트랙 자리의 글자 수 한도 (게임이 자리마다 한도가 다를 수 있다) */
   const pastedLimit = (id: string) => paste?.limits.get(id) ?? limit;
   const pasteOver = $derived(paste ? [...paste.written].some(([id, text]) => text.length > pastedLimit(id)) : false);
+  /**
+   * 실험실 게임 칸 목록 (1.1): 순서 목록에 소리 없는 트랙·빈 칸까지 실제로 붙는 칸을 모두 보이고, 줄을 끌어 옮기며,
+   * 넓은 화면에서는 고르는 목록 오른쪽에 게임 칸 1-6을 나란히 둔다. 끄면 rc.4 모양 (창 아래 세로 목록)
+   */
+  const slotsLab = $derived(labs.on);
+  let wide = $state(false);
+  $effect(() => {
+    const media = window.matchMedia("(min-width: 1000px)");
+    wide = media.matches;
+    const changed = () => (wide = media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  });
+  const twoCol = $derived(slotsLab && wide);
+  type Line = ReturnType<typeof pasteSlots>[number] | { readonly kind: "free" };
+  /** 순서 목록 줄. 실험실이면 실제 붙는 칸 모두 (두 단이면 남은 게임 칸도 흐리게), 아니면 고른 트랙만 */
+  const lines = $derived.by((): Line[] => {
+    if (!slotsLab) return pasteOrder.map((id, pick) => ({ kind: "track", id, pick }));
+    const list: Line[] = paste ? pasteSlots(paste.pasted, chosen) : [];
+    if (twoCol) while (list.length < pickLimit) list.push({ kind: "free" });
+    return list;
+  });
+  const showOrder = $derived(slotsLab ? chosen.length > 0 && (twoCol || lines.length > 1) : pasteOrder.length > 1);
+  /** 고르는 목록의 칸 번호: 실험실이면 실제 붙는 칸, 아니면 고른 트랙 사이 차례 */
+  const slotOf = (id: string) => (slotsLab && paste ? paste.pasted.indexOf(id) : pasteOrder.indexOf(id)) + 1;
+  const soloSize = $derived(Math.min(...song.players.filter((p) => isSoloInstrument(profile, p.instrument.canonical)).map((p) => chordsOf(p.id))));
+  /** 오르골·축음기가 든 붙여넣기에서 소리가 나는 앞 칸 수 (그 뒤에 선을 긋는다) */
+  const soundEnd = $derived(
+    slotsLab && paste && paste.trackIds.some((id) => isSoloInstrument(profile, song.players.find((p) => p.id === song.tracks.find((tr) => tr.id === id)?.playerId)?.instrument.canonical))
+      ? soloSize
+      : undefined,
+  );
+
   const silent = $derived(paste ? paste.pasted.filter((id): id is string => id !== null && !paste.trackIds.includes(id)) : []);
   const nameOf = (id: string) => song.tracks.find((tr) => tr.id === id)?.name ?? id;
   const silentOver = $derived(silent.filter((id) => (pastedCount(id) ?? 0) > pastedLimit(id)).map(nameOf));
@@ -194,7 +268,6 @@
           .map(({ id }) => nameOf(id!))
       : [],
   );
-  const soloSize = $derived(Math.min(...song.players.filter((p) => isSoloInstrument(profile, p.instrument.canonical)).map((p) => chordsOf(p.id))));
 
   const tempoText = (list: readonly TempoEvent[]) => (list.length === 0 ? "t120" : list.length === 1 ? `t${list[0]!.bpm}` : `t${list[0]!.bpm} → …`);
   const scoreList = (scores: readonly number[]) => scores.map((k) => rows[k]?.number ?? k + 1).join("·");
@@ -246,7 +319,86 @@
   const allCopied = $derived(rows.length > 0 && rows.every((r) => trackIdsOf(r).every(done)));
 </script>
 
-<dialog class="output" bind:this={dialog} {onclose}>
+{#snippet orderPanel()}
+  {#if showOrder && fixedOrder}
+    <p class="muted note">{t("ui.exportOrderFixed")}</p>
+  {:else if showOrder}
+    <div class="paste-order">
+      <div class="order-head">
+        <span class="muted" title={t("ui.exportOrderHelp")}>{t("ui.exportOrder")}</span>
+        {#if reordered}
+          <span class="badge warn">{t("ui.exportOrderCustom")}</span>
+          <button class="small" onclick={() => (picked = { ids: chosen, custom: false })}>{t("ui.exportOrderReset")}</button>
+        {/if}
+      </div>
+      <ol bind:this={orderList} aria-label={t("ui.exportOrder")}>
+        {#if !slotsLab}
+          <!-- 실험실을 끄면 1.0.1과 같은 목록: 고른 트랙만, 옮긴 줄은 새 칸으로 미끄러져 간다 (flip은 each 바로 아래 한 요소에만 붙는다) -->
+          {#each pasteOrder as id, k (id)}
+            {@const score = scoreNumberOf(id)}
+            {@const moved = movedLine(id)}
+            <li
+              data-id={id}
+              class:dragging={dragging === id}
+              class:moved
+              class:landed={landed === id}
+              title={moved ? t("ui.exportOrderMovedLine", { from: (songSlot.get(id) ?? k) + 1, to: k + 1 }) : undefined}
+              animate:flip={{ duration: slideMs }}>
+              <span class="grip" title={t("ui.exportOrderDrag")} aria-hidden="true" onpointerdown={(e) => gripDown(e, id)}>⠿</span>
+              <span class="slot">{k + 1}</span>
+              <span class="dot" style:background={colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--line)"}></span>
+              {#if score !== undefined}<span class="muted">{t("ui.scoreN", { n: score })}</span>{/if}
+              <span class="order-name">{nameOf(id)}</span>
+              <button class="move up" disabled={k === 0} title={t("ui.exportOrderEarlier")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderEarlier")}`} onclick={() => shiftOrder(id, -1)}>▲</button>
+              <button class="move down" disabled={k === pasteOrder.length - 1} title={t("ui.exportOrderLater")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderLater")}`} onclick={() => shiftOrder(id, 1)}>▼</button>
+            </li>
+          {/each}
+        {:else}
+        {#each lines as line, k (line.kind === "track" || line.kind === "silent" ? `${line.kind}:${line.id}` : `${line.kind}:${k}`)}
+          {#if soundEnd !== undefined && k === soundEnd && k < (paste?.pasted.length ?? 0)}
+            <li class="mute-line" role="separator"><span>{t("ui.exportSlotsMuted")}</span></li>
+          {/if}
+          {#if line.kind === "track"}
+            {@const id = line.id}
+            {@const score = scoreNumberOf(id)}
+            {@const moved = movedLine(id)}
+            <!-- 실험실 게임 칸 목록: 칸 사이에 구분선·빈 칸이 끼어 미끄러짐(flip)은 못 쓰고, 옮긴 줄 색과 반짝임만 -->
+            <li
+              data-id={id}
+              class:dragging={dragging === id}
+              class:moved
+              class:landed={landed === id}
+              title={moved ? t("ui.exportOrderMovedLine", { from: (songSlot.get(id) ?? line.pick) + 1, to: line.pick + 1 }) : undefined}>
+              <span class="grip" title={t("ui.exportOrderDrag")} aria-hidden="true" onpointerdown={(e) => gripDown(e, id)}>⠿</span>
+              <span class="slot">{k + 1}</span>
+              <span class="dot" style:background={colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--line)"}></span>
+              {#if score !== undefined}<span class="muted">{t("ui.scoreN", { n: score })}</span>{/if}
+              <span class="order-name">{nameOf(id)}</span>
+              <button class="move up" disabled={line.pick === 0} title={t("ui.exportOrderEarlier")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderEarlier")}`} onclick={() => shiftOrder(id, -1)}>▲</button>
+              <button class="move down" disabled={line.pick === pasteOrder.length - 1} title={t("ui.exportOrderLater")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderLater")}`} onclick={() => shiftOrder(id, 1)}>▼</button>
+            </li>
+          {:else if line.kind === "silent"}
+            {@const score = scoreNumberOf(line.id)}
+            <li class="ghost" title={t("ui.pasteSilentHint")}>
+              <span class="slot">{k + 1}</span>
+              <span class="dot" style:background={colors?.get(line.id) ?? "var(--line)"}></span>
+              {#if score !== undefined}<span>{t("ui.scoreN", { n: score })}</span>{/if}
+              <span class="order-name">{nameOf(line.id)}</span>
+              <span class="tag">{t("ui.exportSlotSilent")}</span>
+            </li>
+          {:else if line.kind === "empty"}
+            <li class="ghost"><span class="slot">{k + 1}</span><span class="order-name">{t("ui.exportSlotEmpty")}</span></li>
+          {:else}
+            <li class="ghost free"><span class="slot">{k + 1}</span><span class="order-name">—</span></li>
+          {/if}
+        {/each}
+        {/if}
+      </ol>
+    </div>
+  {/if}
+{/snippet}
+
+<dialog class="output" class:wide={twoCol} bind:this={dialog} {onclose}>
   <header>
     <h2>{t("ui.outputTitle")}</h2>
     <span class="muted">
@@ -288,6 +440,7 @@
     </ul>
   {/if}
 
+  <div class="body" class:two={twoCol}>
   <ul class="rows">
     {#each rows as row (rowKey(row))}
       {@const ids = trackIdsOf(row)}
@@ -322,9 +475,9 @@
                   <input type="checkbox" checked={on} disabled={!on && full} onchange={() => toggleTrack(tr.trackId)} />
                 </label>
                 <button class="name" onclick={() => closeThen(() => ontrack(tr.trackId))} title={t("ui.outputTrackGo")}>{tr.name}</button>
-                {#if on && pasteOrder.length > 1}
-                  {@const slot = pasteOrder.indexOf(tr.trackId) + 1}
-                  <span class="slot" title={t("ui.exportOrderSlot", { n: slot })} aria-label={t("ui.exportOrderSlot", { n: slot })}>{slot}</span>
+                {#if on && showOrder}
+                  {@const slot = slotOf(tr.trackId)}
+                  <span class="slot" class:moved={movedLine(tr.trackId)} title={t("ui.exportOrderSlot", { n: slot })} aria-label={t("ui.exportOrderSlot", { n: slot })}>{slot}</span>
                 {/if}
                 <span class="bar"><span style:width="{Math.min(100, (count / cap) * 100)}%"></span></span>
                 <span class="count">{count}/{cap}</span>
@@ -337,6 +490,8 @@
       </li>
     {/each}
   </ul>
+  {#if twoCol}<aside class="slots">{@render orderPanel()}</aside>{/if}
+  </div>
 
   <footer>
     <label class="pick">
@@ -358,34 +513,8 @@
     {:else if keptTempo}
       <p class="muted note">{t("ui.exportTempoKept", { tempo: tempoText(keptTempo) })}</p>
     {/if}
-    {#if pasteOrder.length > 1 && fixedOrder}
-      <p class="muted note">{t("ui.exportOrderFixed")}</p>
-    {:else if pasteOrder.length > 1}
-      <div class="paste-order">
-        <div class="order-head">
-          <span class="muted" title={t("ui.exportOrderHelp")}>{t("ui.exportOrder")}</span>
-          {#if reordered}
-            <span class="badge warn">{t("ui.exportOrderCustom")}</span>
-            <button class="small" onclick={() => (picked = { ids: chosen, custom: false })}>{t("ui.exportOrderReset")}</button>
-          {/if}
-        </div>
-        <ol bind:this={orderList} aria-label={t("ui.exportOrder")}>
-          {#each pasteOrder as id, k (id)}
-            {@const score = scoreNumberOf(id)}
-            <li data-id={id} class:dragging={dragging === id}>
-              <span class="grip" title={t("ui.exportOrderDrag")} aria-hidden="true" onpointerdown={(e) => gripDown(e, id)}>⠿</span>
-              <span class="slot">{k + 1}</span>
-              <span class="dot" style:background={colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--line)"}></span>
-              {#if score !== undefined}<span class="muted">{t("ui.scoreN", { n: score })}</span>{/if}
-              <span class="order-name">{nameOf(id)}</span>
-              <button class="move up" disabled={k === 0} title={t("ui.exportOrderEarlier")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderEarlier")}`} onclick={() => shiftOrder(id, -1)}>▲</button>
-              <button class="move down" disabled={k === pasteOrder.length - 1} title={t("ui.exportOrderLater")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderLater")}`} onclick={() => shiftOrder(id, 1)}>▼</button>
-            </li>
-          {/each}
-        </ol>
-      </div>
-    {/if}
-    {#if silent.length > 0}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
+    {#if !twoCol}{@render orderPanel()}{/if}
+    {#if silent.length > 0 && !slotsLab}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
     {#if silentOver.length > 0}<p class="note bad">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
     {#if soloMuted.length > 0}<p class="note warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
     {#if paste && paste.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
@@ -464,6 +593,44 @@
   .paste-order {
     margin: 6px 0 4px;
   }
+  .output.wide {
+    width: min(1080px, calc(100vw - 32px));
+  }
+  .body.two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+    align-items: start;
+  }
+  .slots {
+    position: sticky;
+    top: 0;
+    border-left: 1px solid var(--line);
+    padding-left: 12px;
+  }
+  .slots .paste-order ol {
+    max-height: none;
+  }
+  .paste-order li.ghost {
+    color: var(--muted, #888);
+    opacity: 0.75;
+  }
+  .paste-order li.free {
+    opacity: 0.4;
+  }
+  .paste-order li.mute-line {
+    border-top: 1px dashed var(--ev-marker);
+    margin: 4px 0 2px;
+    padding-top: 2px;
+    font-size: 0.8em;
+    color: var(--ev-marker);
+  }
+  .tag {
+    font-size: 0.8em;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0 3px;
+  }
   .order-head {
     display: flex;
     flex-wrap: wrap;
@@ -472,9 +639,42 @@
     /* "직접 정한 순서"·곡 순서로 단추가 나타나도 목록이 아래로 밀리지 않게 (끄는 중에 줄이 손가락 밑에서 움직이면 엉뚱한 칸에 놓인다) */
     min-height: 36px;
   }
-  .paste-order li.dragging {
-    background: var(--hover, rgba(127, 127, 127, 0.12));
+  .paste-order li {
+    border-left: 3px solid transparent;
     border-radius: 4px;
+    transition: background-color 0.4s;
+  }
+  /* 손으로 옮긴 줄 (끌어 놓거나 ▲ ▼를 누른 줄) */
+  .paste-order li.moved {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-left-color: var(--accent);
+  }
+  .slot.moved {
+    background: var(--accent);
+    color: var(--panel);
+  }
+  .paste-order li.dragging {
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    position: relative;
+    z-index: 1;
+  }
+  /* 방금 놓은 줄: 잠깐 진하게 반짝였다가 옮긴 줄 색으로 돌아간다 */
+  .paste-order li.landed {
+    animation: landed 0.9s ease-out;
+  }
+  @keyframes landed {
+    from {
+      background: color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .paste-order li {
+      transition: none;
+    }
+    .paste-order li.landed {
+      animation: none;
+    }
   }
   /* 손가락으로 잡기 쉽게 (보이는 점은 그대로, 잡는 자리만 넓게) */
   .grip {

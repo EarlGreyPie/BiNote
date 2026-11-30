@@ -1,4 +1,4 @@
-import { add, div, gridLines, meterAt, meterGrid, mul, positionToSeconds, rat, secondsToWhole, toFloat, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, div, gridLines, meterAt, meterGrid, mul, positionToSeconds, rat, secondsToWhole, toFloat, type Rat, type Song } from "@mmlce/core";
 
 /**
  * MIDI 건반 녹음(실험실): 곡을 들으며 친 건반을 격자에 맞춰 음으로 넣는다.
@@ -10,7 +10,10 @@ export interface TakeKey {
   readonly pitch: number;
   readonly velocity: number;
   readonly on: number;
+  /** 소리가 끝난 자리. 서스테인 페달로 이어졌으면 페달을 뗀(또는 같은 음을 다시 친) 자리 */
   readonly off: number;
+  /** 페달로 이어졌으면 손을 뗀 자리 (off보다 앞). 없으면 off와 같다 */
+  readonly release?: number;
 }
 
 /** 격자에 맞춘 음 */
@@ -18,13 +21,25 @@ export interface TakeNote {
   readonly pitch: number;
   readonly velocity: number;
   readonly start: Rat;
+  /** 페달까지 합친 길이 */
   readonly dur: Rat;
+  /**
+   * 손으로 친 길이 (격자 한 칸 이상, dur보다 짧다). 서스테인 페달로 늘었을 때만 있고, 그 뒤(dur까지)는 꼬리다.
+   * 트랙이 모자라면 꼬리부터 줄인다 (recordPlan.ts)
+   */
+  readonly hand?: Rat;
+}
+
+/** 페달을 길이에 쓰지 않는다: 손을 뗀 자리를 끝으로 (녹음 줄 "페달"이 무시일 때) */
+export function withoutPedal(keys: readonly TakeKey[]): TakeKey[] {
+  return keys.map((k) => ({ pitch: k.pitch, velocity: k.velocity, on: k.on, off: k.release ?? k.off }));
 }
 
 /**
  * 격자에 맞춘다. 시작·끝을 가장 가까운 격자 칸으로 옮기고, 녹음 시작(from) 앞이면 from으로 당긴다.
  * 너무 짧아 시작과 끝이 같은 칸이 되면 한 칸 길이로 둔다. 같은 높이 음이 겹치면 앞 음을 뒤 음 시작에서 끊는다
- * (게임은 한 트랙에 한 음이라, 같은 높이를 다시 친 것은 다시 친 음으로 본다)
+ * (게임은 한 트랙에 한 음이라, 같은 높이를 다시 친 것은 다시 친 음으로 본다).
+ * 페달로 늘어난 음은 손을 뗀 자리도 격자에 맞춰 hand로 둔다 (한 칸 이상, 끝보다 앞일 때만)
  */
 export function quantizeTake(keys: readonly TakeKey[], grid: Rat, from: Rat): TakeNote[] {
   const g = toFloat(grid);
@@ -34,22 +49,50 @@ export function quantizeTake(keys: readonly TakeKey[], grid: Rat, from: Rat): Ta
     .map((k) => {
       const a = cell(k.on);
       const b = Math.max(a + 1, cell(k.off));
-      return { pitch: k.pitch, velocity: k.velocity, a, b };
+      const h = k.release === undefined ? b : Math.min(b, Math.max(a + 1, cell(k.release)));
+      return { pitch: k.pitch, velocity: k.velocity, a, b, h };
     })
     .sort((x, y) => x.a - y.a || y.pitch - x.pitch);
   // 같은 높이: 앞 음을 뒤 음 시작에서 끊고, 같은 칸에서 시작한 같은 높이는 하나만 둔다
-  const out: { pitch: number; velocity: number; a: number; b: number }[] = [];
+  // 높이마다 마지막 음을 기억해 둔다. 예전에는 음마다 앞 음 전체를 훑어, 녹음이 길어질수록 미리 보기가 느려졌다
+  type Cell = { pitch: number; velocity: number; a: number; b: number; h: number };
+  const out: Cell[] = [];
+  const lastOf = new Map<number, Cell>();
   for (const n of raw) {
-    const prev = out.filter((o) => o.pitch === n.pitch).at(-1);
+    const prev = lastOf.get(n.pitch);
     if (prev && prev.a === n.a) {
       prev.b = Math.max(prev.b, n.b);
+      prev.h = Math.max(prev.h, n.h);
       prev.velocity = Math.max(prev.velocity, n.velocity);
       continue;
     }
-    if (prev && prev.b > n.a) prev.b = n.a;
-    out.push({ ...n });
+    if (prev && prev.b > n.a) {
+      prev.b = n.a;
+      prev.h = Math.min(prev.h, prev.b);
+    }
+    const copy = { ...n };
+    out.push(copy);
+    lastOf.set(n.pitch, copy);
   }
-  return out.map((n) => ({ pitch: n.pitch, velocity: n.velocity, start: add(from, mul(grid, rat(n.a))), dur: mul(grid, rat(n.b - n.a)) }));
+  return out.map((n) => {
+    const note = { pitch: n.pitch, velocity: n.velocity, start: add(from, mul(grid, rat(n.a))), dur: mul(grid, rat(n.b - n.a)) };
+    return n.h < n.b ? { ...note, hand: mul(grid, rat(n.h - n.a)) } : note;
+  });
+}
+
+/**
+ * 격자에 맞춘 두 결과가 같은지. 녹음 중 누르고 있는 건반은 0.1초마다 길어지지만 격자 칸이 바뀔 때만 모양이 달라지므로,
+ * 같으면 트랙 나누기·화면 그리기를 건너뛴다
+ */
+export function sameTake(a: readonly TakeNote[], b: readonly TakeNote[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (x.pitch !== y.pitch || x.velocity !== y.velocity || cmp(x.start, y.start) !== 0 || cmp(x.dur, y.dur) !== 0) return false;
+    if ((x.hand === undefined) !== (y.hand === undefined) || (x.hand && y.hand && cmp(x.hand, y.hand) !== 0)) return false;
+  }
+  return true;
 }
 
 /** 메트로놈 딸깍 하나: 곡 시각(초), 마디 첫 박이면 accent */
@@ -217,8 +260,12 @@ interface Session {
   now: number;
   /** 재생이 멈춘 순간(cut). 그 뒤 시계는 다른 재생이거나 없으므로 건반·시각을 더 받지 않는다 */
   cut: boolean;
-  readonly keys: { pitch: number; velocity: number; on: number; off: number }[];
+  readonly keys: { pitch: number; velocity: number; on: number; off: number; release?: number }[];
   readonly held: Map<number, { velocity: number; on: number }>;
+  /** 서스테인 페달을 밟았는지 */
+  pedal: boolean;
+  /** 손은 뗐지만 페달로 이어지는 건반 (release = 손을 뗀 곡 초). 페달을 떼거나 같은 음을 다시 치면 끝난다 */
+  readonly sustained: Map<number, { velocity: number; on: number; release: number }>;
 }
 
 /**
@@ -237,6 +284,8 @@ export class MidiRecorder {
   /** 녹음 메트로놈. 시각은 녹음 시작 자리부터 흐른 곡 초 (녹음은 반복하지 않는다) */
   private readonly metronome: Metronome;
   private fromSeconds = 0;
+  /** 서스테인 페달을 밟았는지 (녹음 전에도 받아 둔다. 밟은 채 녹음을 시작해도 첫 음부터 걸리게) */
+  private pedalDown = false;
 
   constructor(private readonly clock: RecordClock) {
     this.metronome = new Metronome({
@@ -261,7 +310,7 @@ export class MidiRecorder {
   begin(song: Song, from: Rat, run: number, metronome: boolean): void {
     this.end();
     const fromSeconds = positionToSeconds(song.tempo, from);
-    this.session = { song, from, run, now: fromSeconds, cut: false, keys: [], held: new Map() };
+    this.session = { song, from, run, now: fromSeconds, cut: false, keys: [], held: new Map(), pedal: this.pedalDown, sustained: new Map() };
     this.fromSeconds = fromSeconds;
     if (metronome) this.metronome.begin({ song, from, countIn: true, beats: true });
     this.setStatus({ from, count: 0, run });
@@ -275,7 +324,7 @@ export class MidiRecorder {
     const heard = this.clock.heardSeconds();
     if (heard === undefined) return;
     s.now = Math.max(s.now, heard);
-    if (s.held.size > 0) this.onlive?.();
+    if (s.held.size > 0 || s.sustained.size > 0) this.onlive?.();
   }
 
   keyOn(pitch: number, velocity: number): void {
@@ -284,6 +333,8 @@ export class MidiRecorder {
     if (!s || s.cut || at === undefined) return;
     s.now = Math.max(s.now, at);
     this.release(s, pitch, at);
+    // 페달로 이어지던 같은 음은 다시 친 자리에서 끝난다
+    this.endSustained(s, pitch, at);
     s.held.set(pitch, { velocity, on: at });
     this.onlive?.();
   }
@@ -292,7 +343,28 @@ export class MidiRecorder {
     const s = this.session;
     if (!s || s.cut) return;
     const at = this.clock.heardSeconds() ?? s.now;
+    const held = s.held.get(pitch);
+    if (held && s.pedal) {
+      // 페달을 밟은 동안 손을 떼면 끝나지 않고 페달에 걸린다
+      s.held.delete(pitch);
+      s.sustained.set(pitch, { velocity: held.velocity, on: held.on, release: Math.max(held.on, at) });
+      this.setStatus({ from: s.from, count: s.keys.length + s.sustained.size, run: s.run });
+      this.onlive?.();
+      return;
+    }
     this.release(s, pitch, at);
+  }
+
+  /** 서스테인 페달을 밟았다(true)·뗐다. 떼면 페달에 걸린 음이 모두 그 자리에서 끝난다 */
+  pedal(down: boolean): void {
+    this.pedalDown = down;
+    const s = this.session;
+    if (!s || s.cut || s.pedal === down) return;
+    s.pedal = down;
+    if (down) return;
+    const at = this.clock.heardSeconds() ?? s.now;
+    s.now = Math.max(s.now, at);
+    for (const pitch of [...s.sustained.keys()]) this.endSustained(s, pitch, at);
   }
 
   /**
@@ -305,6 +377,7 @@ export class MidiRecorder {
     if (!s || s.cut) return;
     s.now = Math.max(s.now, heardSeconds);
     for (const pitch of [...s.held.keys()]) this.release(s, pitch, s.now);
+    for (const pitch of [...s.sustained.keys()]) this.endSustained(s, pitch, s.now);
     s.cut = true;
     clearInterval(this.timer);
     this.timer = undefined;
@@ -316,7 +389,17 @@ export class MidiRecorder {
     if (!held) return;
     s.held.delete(pitch);
     s.keys.push({ pitch, velocity: held.velocity, on: held.on, off: Math.max(held.on, at) });
-    this.setStatus({ from: s.from, count: s.keys.length, run: s.run });
+    this.setStatus({ from: s.from, count: s.keys.length + s.sustained.size, run: s.run });
+    this.onlive?.();
+  }
+
+  /** 페달에 걸린 음을 at에서 끝낸다 */
+  private endSustained(s: Session, pitch: number, at: number): void {
+    const held = s.sustained.get(pitch);
+    if (!held) return;
+    s.sustained.delete(pitch);
+    s.keys.push({ pitch, velocity: held.velocity, on: held.on, off: Math.max(held.release, at), release: held.release });
+    this.setStatus({ from: s.from, count: s.keys.length + s.sustained.size, run: s.run });
     this.onlive?.();
   }
 
@@ -329,8 +412,12 @@ export class MidiRecorder {
     if (!s) return undefined;
     const now = s.cut ? s.now : Math.max(s.now, this.clock.heardSeconds() ?? s.now);
     const whole = (sec: number) => secondsToWhole(s.song.tempo, Math.max(0, sec));
-    const keys = [...s.keys, ...[...s.held].map(([pitch, h]) => ({ pitch, velocity: h.velocity, on: h.on, off: Math.max(h.on, now) }))];
-    return { from: s.from, keys: keys.map((k) => ({ pitch: k.pitch, velocity: k.velocity, on: whole(k.on), off: whole(k.off) })) };
+    const keys = [
+      ...s.keys,
+      ...[...s.held].map(([pitch, h]) => ({ pitch, velocity: h.velocity, on: h.on, off: Math.max(h.on, now) })),
+      ...[...s.sustained].map(([pitch, h]) => ({ pitch, velocity: h.velocity, on: h.on, off: Math.max(h.release, now), release: h.release })),
+    ];
+    return { from: s.from, keys: keys.map((k) => toWhole(k, whole)) };
   }
 
   /**
@@ -346,10 +433,17 @@ export class MidiRecorder {
     if (!s) return undefined;
     if (!s.cut) s.now = Math.max(s.now, this.clock.heardSeconds() ?? s.now);
     for (const pitch of [...s.held.keys()]) this.release(s, pitch, s.now);
+    for (const pitch of [...s.sustained.keys()]) this.endSustained(s, pitch, s.now);
     this.setStatus(undefined);
     const whole = (sec: number) => secondsToWhole(s.song.tempo, Math.max(0, sec));
-    return { song: s.song, from: s.from, keys: s.keys.map((k) => ({ pitch: k.pitch, velocity: k.velocity, on: whole(k.on), off: whole(k.off) })) };
+    return { song: s.song, from: s.from, keys: s.keys.map((k) => toWhole(k, whole)) };
   }
+}
+
+/** 곡 초로 모은 건반 → 곡 위치(온음표). 페달로 이어졌으면 손을 뗀 자리도 */
+function toWhole(k: { pitch: number; velocity: number; on: number; off: number; release?: number }, whole: (sec: number) => number): TakeKey {
+  const key = { pitch: k.pitch, velocity: k.velocity, on: whole(k.on), off: whole(k.off) };
+  return k.release !== undefined && k.release < k.off ? { ...key, release: whole(k.release) } : key;
 }
 
 /** 녹음이 넣을 곳: 시작할 때의 곡 기록(owner)과 넣을 곳(target, 시작할 때 정한 녹음 트랙) */

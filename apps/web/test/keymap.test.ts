@@ -59,6 +59,24 @@ describe("키 설정", () => {
     expect(keysOf(resolve(keyed), "grid.double")).toEqual(["Shift+]", "F2"]);
   });
 
+  it("마디 넣기·빼기는 두 키 설정 모두 Alt+I / Alt+Shift+I이고 글 칸에서도 받는다", () => {
+    for (const p of PRESETS) {
+      const b = resolve({ preset: p, overrides: {} });
+      expect(commandFor(b, "Alt+I")).toBe("bar.insert");
+      expect(commandFor(b, "Alt+Shift+I")).toBe("bar.delete");
+      expect(conflicts(b)).toEqual([]);
+    }
+    expect(allowedWhileTyping("Alt+I")).toBe(true);
+    expect(allowedWhileTyping("Alt+Shift+I")).toBe(true);
+  });
+
+  it("사용자가 Alt+I를 다른 명령에 걸어 두었으면 그쪽이 이긴다", () => {
+    const b = resolve({ preset: "mmlce", overrides: { "note.tie": ["Alt+I"] } });
+    expect(commandFor(b, "Alt+I")).toBe("note.tie");
+    expect(keysOf(b, "bar.insert")).toEqual([]);
+    expect(keysOf(b, "bar.delete")).toEqual(["Alt+Shift+I"]);
+  });
+
   it("다른 명령이 쓰던 키를 가져오면 그쪽에서 뺀다", () => {
     const s = bind(DEFAULT_SETTINGS, "play.start", "Space");
     const b = resolve(s);

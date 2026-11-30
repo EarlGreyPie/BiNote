@@ -1,5 +1,10 @@
 import {
   add,
+  gameAt,
+  gameTempo,
+  usesTicks,
+  gameNotes,
+  keepExact,
   div,
   mul,
   rat,
@@ -14,6 +19,7 @@ import {
   type BarRange,
   METER_UNITS,
   carryTabStrings,
+  keepChainVolumes,
   unmarkNotes,
   cmp,
   eq,
@@ -50,7 +56,7 @@ import { TRACK_COLORS } from "./track-color.js";
 import { fitSlots } from "./slot-fit.js";
 import { gameScores, withoutDefaultStart } from "./game-output.js";
 import { pitchlessForOutput } from "./pitchless.js";
-import { mergeTies, sameSound } from "./compare.js";
+import { mergeTies, textMatches } from "./compare.js";
 import { audibleTempo, gameSource, localAt, shortestWriting, spliceText, surgicalSource, sameTempo, tempoAtPosition, tempoInsertOffset, tempoTokens, type TempoToken } from "./tempo-text.js";
 
 /** 곡 프로필로 연주자마다 악보 하나에 담는 트랙 수 (모르는 프로필이면 모바일) */
@@ -174,10 +180,10 @@ export function uniqueNoteIds(tracks: readonly Track[]): Track[] {
 }
 
 /** 템포 목록에서 지울 것들을 하나씩만 뺀다 (같은 위치·같은 빠르기가 여러 트랙에 있을 수 있음) */
-function removeEach(from: readonly TempoEvent[], remove: readonly TempoEvent[]): TempoEvent[] {
+function removeEach(from: readonly TempoEvent[], remove: readonly TempoEvent[], same: (e: TempoEvent, r: TempoEvent) => boolean = (e, r) => e.bpm === r.bpm && cmp(e.at, r.at) === 0): TempoEvent[] {
   const out = [...from];
   for (const r of remove) {
-    const i = out.findIndex((e) => e.bpm === r.bpm && cmp(e.at, r.at) === 0);
+    const i = out.findIndex((e) => same(e, r));
     if (i >= 0) out.splice(i, 1);
   }
   return out;
@@ -201,14 +207,19 @@ export function setTrackText(trackId: string, text: string): Command {
       // 읽을 때 여러 트랙에 같이 적힌 템포는 하나로 합쳐졌으므로, 다른 트랙 원문에 아직 적혀 있는 템포는 빼지 않는다
       const others = song.tracks.filter((t) => t.id !== trackId && t.mml).flatMap((t) => parseTrackText(t.id, t.mml!, lengths).tempo);
       const stillDeclared = (e: TempoEvent) => others.some((o) => o.bpm === e.bpm && cmp(o.at, e.at) === 0);
+      // 곡 템포 자리(정확한 분수)가 글에 적힌 자리(게임 셈)와 같은지. 틱 셈 게임이면 곡 자리의 게임 모양으로 견준다
+      const at = (m: TempoEvent, e: TempoEvent) => m.bpm === e.bpm && eq(gameAt(m.at, lengths), e.at);
       // 지도에 없던 옛 원문의 t(다른 악보 때문에 음 경계로 옮겨 적은 t)가 그대로 남아 있으면 지도에 더하지 않는다
-      const mirror = (e: TempoEvent) =>
-        old.tempo.some((o) => o.bpm === e.bpm && eq(o.at, e.at)) && !song.tempo.some((m) => m.bpm === e.bpm && eq(m.at, e.at));
+      const mirror = (e: TempoEvent) => old.tempo.some((o) => o.bpm === e.bpm && eq(o.at, e.at)) && !song.tempo.some((m) => at(m, e));
+      // 그대로 남은 템포는 곡의 정확한 자리를 지킨다 (틱 셈 게임에서 글자 하나 고쳤다고 템포가 틱으로 굳지 않게)
+      const exact = (e: TempoEvent) => song.tempo.find((m) => at(m, e) && old.tempo.some((o) => o.bpm === e.bpm && eq(o.at, e.at))) ?? e;
+      const removed = removeEach(song.tempo, old.tempo.filter((e) => !stillDeclared(e)), at);
+      // 글에는 타브 줄이 없으므로 옛 음의 줄을 시간·높이로 옮겨 받는다. 게임 모양이 그대로인 음은 옛 정확한 자리를 지킨다 (keepExact)
+      const notes = keepExact(track.notes, carryTabStrings(track.notes, now.notes), lengths);
       return {
         ...song,
-        tempo: normalizeTempo([...removeEach(song.tempo, old.tempo.filter((e) => !stillDeclared(e))), ...now.tempo.filter((e) => !mirror(e))]),
-        // 글에는 타브 줄이 없으므로 옛 음의 줄을 시간·높이로 옮겨 받는다
-        tracks: uniqueNoteIds(song.tracks.map((t) => (t.id === trackId ? { ...t, notes: carryTabStrings(track.notes, now.notes), mml: next } : t))),
+        tempo: normalizeTempo([...removed, ...now.tempo.filter((e) => !mirror(e)).map(exact)]),
+        tracks: uniqueNoteIds(song.tracks.map((t) => (t.id === trackId ? { ...t, notes: [...notes], mml: next } : t))),
       };
     },
     invert(before) {
@@ -278,10 +289,14 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
   const dropped: TempoEvent[] = [];
   const moved = new Map<string, TempoMove[]>();
   const chords = profile ? chordsPerScore(song, profile) : songChordsPerScore(song);
-  const placed = placeTempoByScore(song, chords, moved, locked, dropped, ends);
+  const outProfile = profile ?? songProfile(song);
+  // 템포 자리와 다시 읽어 맞춰 볼 템포는 출력기가 쓸 게임 모양(틱 셈 게임이면 틱 칸)으로 본다 (gameScores와 같이). 곡은 정확한 분수 그대로
+  const ticks = usesTicks(outProfile.length);
+  const shapedTempo = ticks ? gameTempo(song.tempo, outProfile.length) : song.tempo;
+  const shaped = ticks ? { ...song, tracks: song.tracks.map((t) => ({ ...t, notes: gameNotes(t.notes, outProfile.length).notes })), tempo: shapedTempo } : song;
+  const placed = placeTempoByScore(shaped, chords, moved, locked, dropped, ends);
   // 어느 채널에도 쓸 수 없는 템포가 있으면 (잠근 트랙만 경계가 맞는 등) 그대로 둔다. 뒤 음 경계로 옮겨 쓴 템포는 출력과 같으므로 괜찮다
   if (dropped.length > 0) return { song, kept: "tempo" };
-  const outProfile = profile ?? songProfile(song);
   const tracks: Track[] = [];
   for (const t of song.tracks) {
     // 잠근 트랙은 글도 그대로 둔다
@@ -295,10 +310,12 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
     const source = t.mml ? gameSource(t.mml, tempo, outProfile) : undefined;
     const shorter = source !== undefined && source.length < optimized.length ? shortestWriting(t.notes, tempo, [source], outProfile.length) : undefined;
     const mml: TrackText = { text: shorter ?? optimized };
-    const notes = carryTabStrings(t.notes, parseTrackText(t.id, mml, outProfile.length).notes);
-    // 출력기가 쓸 수 없는 길이(아주 짧은 셋잇단 등)는 버려지므로, 다시 읽은 음이 원래 음과 다르면
+    const read = parseTrackText(t.id, mml, outProfile.length).notes;
+    // 출력기가 쓸 수 없는 길이(아주 짧은 셋잇단 등)는 버려지므로, 다시 읽은 음이 원래 음(의 게임 모양)과 다르면
     // 곡을 그대로 둔다 (글자 수를 줄이려다 음을 잃지 않게)
-    if (!sameSound(t.notes, notes)) return { song, kept: "notes" };
+    if (!textMatches(read, t.notes, outProfile.length)) return { song, kept: "notes" };
+    // 틱 셈 게임에서 칸 밖 음(정확한 분수)은 그대로 둔다. 글은 게임 모양이고 곡은 정확한 자리를 지킨다
+    const notes = gameNotes(t.notes, outProfile.length).notes === t.notes ? carryTabStrings(t.notes, read) : t.notes;
     tracks.push({ ...t, notes, mml });
   }
   // 원문 끝 쉼표가 사라져 악보가 짧아지지 않게 악보 길이를 지킨다 (score-end.ts). 쉼표와 그 자리 템포만 붙으므로 음은 그대로.
@@ -317,7 +334,7 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
   }
   // 악보마다 글에 적힌 들리는 템포가 곡 템포(뒤 음 경계로 옮겨 쓴 것은 옮긴 자리)와 같은지 다시 읽어 본다.
   // 출력기가 아주 짧은 쉼표를 빼면 두 템포가 한 자리에 겹쳐 앞 템포가 들리지 않을 수 있다
-  const map = audibleTempo(song.tempo);
+  const map = audibleTempo(shapedTempo);
   for (const ids of scoreTrackIds(song, chords)) {
     // 글이 하나도 바뀌지 않은 악보(모두 잠근 악보 등)는 볼 것이 없다. 전에 뒤 음 경계로 옮겨 쓴 템포가 그대로 남아 있어도 괜찮다
     const unchanged = ids.every((id) => {
@@ -606,7 +623,8 @@ export function insertTime(at: Rat, length: Rat, label = "마디 넣기"): Comma
             const split = n.tie === "next" && next && cmp(n.start, at) < 0 && cmp(next.start, at) >= 0;
             return { ...n, start: shift(n.start), ...(split ? { tie: "none" as const } : {}) };
           });
-          return { ...rest, notes };
+          // &가 풀려 새로 소리 내게 된 뒤 음은 사슬 첫 음 v를 받는다 (게임은 & 뒤 v를 무시하고 첫 음 v로 이어 울렸다)
+          return { ...rest, notes: keepChainVolumes(notes, sorted) };
         }),
       };
       // 곡 처음(0)의 t는 지도처럼 제자리에 둔다
@@ -698,7 +716,8 @@ export function deleteTime(at: Rat, length: Rat, label = "마디 빼기"): Comma
             notes.push(joined ? now : { ...now, tie: "none" });
           });
           const { mml: _mml, ...rest } = t;
-          return { ...rest, notes };
+          // 사슬이 끊겨 새로 소리 내게 된 음은 사슬 첫 음 v를 받는다 (마디 넣기와 같은 규칙)
+          return { ...rest, notes: keepChainVolumes(notes, sorted) };
         }),
       };
       // 구간 안 자리는 구간 시작으로, 뒤는 구간만큼 당긴다
@@ -713,7 +732,7 @@ export function deleteTime(at: Rat, length: Rat, label = "마디 빼기"): Comma
  * 마디 빼기로 일부가 지워지거나 잘린 만든 기록(아르페지오·꾸밈음·슬라이드·트릴)은 그 표시를 모두 떼고 기록을 버린다.
  * 남겨 두면 되돌리기가 지운 마디의 원래 음을 앞 마디 자리에 다시 넣을 수 있다. 남은 음은 보통 음으로 그대로 둔다
  */
-function breakMade(song: Song, broken: ReadonlySet<string>): Song {
+export function breakMade(song: Song, broken: ReadonlySet<string>): Song {
   const tracks = song.tracks.map((t) =>
     t.notes.some((n) => n.made !== undefined && broken.has(n.made))
       ? { ...t, notes: t.notes.map((n) => (n.made !== undefined && broken.has(n.made) ? unmarkNotes([n])[0]! : n)) }
@@ -983,7 +1002,7 @@ function deleteTextTime(
 }
 
 /** 음 목록의 끝 (마지막 음 끝) */
-function notesEnd(notes: readonly Note[]): Rat {
+export function notesEnd(notes: readonly Note[]): Rat {
   let end: Rat = ZERO;
   for (const n of notes) {
     const e = add(n.start, n.dur);
@@ -1023,7 +1042,7 @@ function writtenBpmAt(song: Song, trackId: string, text: string, at: Rat): numbe
  * 길이 한도가 다르면 같은 글도 템포 자리가 달라 다시 읽는다
  */
 const textTempoCache = new WeakMap<TrackText, { readonly lengths: LengthLimit; readonly tempo: TempoEvent[] }>();
-function textTempo(trackId: string, mml: TrackText, lengths: LengthLimit): TempoEvent[] {
+export function textTempo(trackId: string, mml: TrackText, lengths: LengthLimit): TempoEvent[] {
   const hit = textTempoCache.get(mml);
   if (hit && hit.lengths === lengths) return hit.tempo;
   const tempo = parseTrackText(trackId, mml, lengths).tempo;
@@ -1039,21 +1058,28 @@ function textTempo(trackId: string, mml: TrackText, lengths: LengthLimit): Tempo
  * 음 끝이 바뀐 편집(끝 음을 지우거나 늘림)은 전처럼 음 끝이 길이다. 단 mode "tail"(만든 것 되돌리기·아르페지오 적용)은
  * 원문에 마지막 음 뒤 끝 쉼표가 실제로 있었으면(원문 게임 길이 > 옛 음 끝) 음 끝이 바뀌어도 그 길이를 지킨다
  * (쉼표만 있던 트랙에 원래 화음을 돌려놓거나, 접기로 베이스를 다른 트랙에 옮겨 비운 트랙의 끝 쉼표가 사라지지 않게).
+ * mode "hold"(짧게 끊기)는 원문이 없던 트랙도 옛 음 끝(원문이 있으면 원문 끝과 늦은 쪽)까지 쉼표로 늘 지킨다.
  * 끝 쉼표가 없던 원문(음이 끝까지 찬 원문)은 음 끝이 길이라, 손으로 늘린 음을 되돌릴 때 없던 쉼표를 새로 만들지 않는다.
  * 다시 읽은 음이 고친 음과 다르면(출력기가 쓸 수 없는 길이 등) 전처럼 원문 없이 둔다
  */
-export function keepTextEnd(before: Song, after: Song, trackIds: readonly string[], mode: "same-end" | "tail" = "same-end"): Song {
+export function keepTextEnd(before: Song, after: Song, trackIds: readonly string[], mode: "same-end" | "tail" | "hold" = "same-end"): Song {
   const lengths = songProfile(after).length;
   let out = after;
   for (const id of trackIds) {
     const old = before.tracks.find((t) => t.id === id);
     const now = out.tracks.find((t) => t.id === id);
-    if (!old?.mml || !now || now.mml) continue;
-    const end = textEnd(old.mml, undefined, lengths);
-    const last = notesEnd(now.notes);
-    const kept = mode === "tail" ? cmp(end, notesEnd(old.notes)) > 0 : eq(notesEnd(old.notes), last);
+    if (!old || !now || now.mml) continue;
+    if (!old.mml && mode !== "hold") continue;
+    // hold(짧게 끊기처럼 음을 줄이기만 하는 편집): 원문 끝과 옛 음 끝 가운데 늦은 쪽까지 늘 지킨다
+    const oldEnd = gameAt(notesEnd(old.notes), lengths);
+    const textAt = old.mml ? textEnd(old.mml, undefined, lengths) : oldEnd;
+    const end = mode === "hold" && cmp(oldEnd, textAt) > 0 ? oldEnd : textAt;
+    // 원문 길이는 게임 셈 자리라 음 끝도 게임 모양으로 견준다 (틱이 없는 게임이면 그대로)
+    const last = gameAt(notesEnd(now.notes), lengths);
+    // 옛 음 끝도 같은 게임 모양(oldEnd)으로 견준다 (틱 셈 게임에서 분수 자리 음이 그대로여도 다르다고 보지 않게)
+    const kept = mode === "hold" || (mode === "tail" ? cmp(end, oldEnd) > 0 : eq(oldEnd, last));
     if (!kept || cmp(end, last) <= 0) continue;
-    const mml = paddedText(out, now, textTempo(id, old.mml, lengths), end, lengths);
+    const mml = paddedText(out, now, old.mml ? textTempo(id, old.mml, lengths) : [], end, lengths);
     if (mml) out = { ...out, tracks: out.tracks.map((t) => (t.id === id ? { ...now, mml } : t)) };
   }
   return out;
@@ -1074,11 +1100,11 @@ export function padTrackEnd(song: Song, trackId: string, end: Rat): Song {
  * 출력기로 다시 쓴 트랙 글을 end(곡 위치)까지 가게 한다: 마지막 음 뒤 end 앞까지 own(원문이 적었던 템포)을 다시 적고,
  * 모자란 쉼표와 그 자리 템포를 붙인다. 다시 읽은 음이 고친 음과 다르거나 길이가 end가 아니면 undefined
  */
-function paddedText(song: Song, track: Track, own: readonly TempoEvent[], end: Rat, lengths: LengthLimit): TrackText | undefined {
+export function paddedText(song: Song, track: Track, own: readonly TempoEvent[], end: Rat, lengths: LengthLimit): TrackText | undefined {
   const base = withTailTempo(trackSource(song, track).text, own, end, lengths);
   const text = padScore([base], end, writtenBpmAt(song, track.id, base, end), lengths)[0]!;
   const mml: TrackText = { text };
-  return eq(textEnd(mml, undefined, lengths), end) && sameSound(track.notes, parseTrackText(track.id, mml, lengths).notes) ? mml : undefined;
+  return eq(textEnd(mml, undefined, lengths), end) && textMatches(parseTrackText(track.id, mml, lengths).notes, track.notes, lengths) ? mml : undefined;
 }
 
 /**
@@ -1097,9 +1123,9 @@ export function keepMovedEnd(before: Song, after: Song, move: (r: Rat) => Rat, e
     const now = out.tracks.find((t) => t.id === old.id);
     if (!old.mml || !now || now.mml) continue;
     const oldEnd = textEnd(old.mml, undefined, was);
-    if (cmp(oldEnd, notesEnd(old.notes)) <= 0) continue;
+    if (cmp(oldEnd, gameAt(notesEnd(old.notes), was)) <= 0) continue;
     const end = move(oldEnd);
-    if (cmp(end, notesEnd(now.notes)) <= 0) continue;
+    if (cmp(end, gameAt(notesEnd(now.notes), lengths)) <= 0) continue;
     const own = [
       ...textTempo(old.id, old.mml, was).map((e) => {
         const at = move(e.at);
@@ -1137,7 +1163,7 @@ function withTailTempo(text: string, own: readonly TempoEvent[], end: Rat, lengt
 }
 
 /** 여러 트랙의 음을 한 번에 바꾸는 명령 (MIDI 건반 화음 입력 등). 실행 취소 한 칸 */
-export function setTracksNotes(changes: readonly { trackId: string; notes: readonly Note[] }[], label = "음 넣기", keep: "same-end" | "tail" = "same-end"): Command {
+export function setTracksNotes(changes: readonly { trackId: string; notes: readonly Note[] }[], label = "음 넣기", keep: "same-end" | "tail" | "hold" = "same-end"): Command {
   const byId = new Map(changes.map((c) => [c.trackId, c.notes]));
   return {
     label,
@@ -2092,8 +2118,32 @@ function insertEdge(song: Song, ids: readonly string[], e: TempoEvent): { song: 
 function tempoCommand(label: string, change: (song: Song) => Song): Command {
   return songCommand(label, (song) => {
     const next = change(song);
-    return next === song ? song : withFreshTempo(song, next);
+    return next === song ? song : keepTempoEnds(song, withFreshTempo(song, next));
   });
+}
+
+/**
+ * 템포를 고쳐도 트랙 길이는 그대로 (tempoCommand). 끝 쉼표 뒤에 적힌 t(`c4r4t80`의 t80)를 지우거나 원문을 버리면
+ * 그 쉼표가 맨 끝이 돼 게임 길이에서 빠진다. 그런 트랙은 고친 글에 원래 끝까지 쉼표와 그 자리 빠르기를 붙인다.
+ * 지운 템포 값은 되살리지 않는다. 붙일 수 없으면(원문 앞 자리가 있는 글, 다시 읽은 음이 다름) 전처럼 둔다
+ */
+function keepTempoEnds(before: Song, after: Song): Song {
+  const lengths = songProfile(after).length;
+  let out = after;
+  for (const old of before.tracks) {
+    if (!old.mml) continue;
+    const now = out.tracks.find((t) => t.id === old.id);
+    if (!now) continue;
+    const end = trackEnd(old, songProfile(before).length);
+    if (cmp(trackEnd(now, lengths), end) >= 0) continue;
+    if (now.mml?.offset || old.mml.offset) continue;
+    // 끝에 적는 빠르기는 고친 곡 지도의 그 자리 값 (지운 템포를 되살리지 않고, 지도와 다른 빠르기를 새로 적지 않는다)
+    const text = padScore([trackSource(out, now).text], end, bpmBefore(out.tempo, end), lengths)[0]!;
+    const mml: TrackText = { text };
+    if (!eq(textEnd(mml, undefined, lengths), end) || !textMatches(parseTrackText(now.id, mml, lengths).notes, now.notes, lengths)) continue;
+    out = { ...out, tracks: out.tracks.map((t) => (t.id === now.id ? { ...now, mml } : t)) };
+  }
+  return out;
 }
 
 /**

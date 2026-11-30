@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { attenuateChordVolumes, defaultLengthLimit, History, MOBILE_PROFILE, planGhost, planHarmonic, planLabClear, planReverbBatch, planReverbStamp, rat, type Command, type Note, type Rat, type Song } from "@mmlce/core";
-import { addPlayer, addTrack, applyPlan, barSpans, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, duplicateTrack, distributeSong, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, planMergeTracks, planMoveNotes, rampTempos, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setTrackText, setTempoAt, setTempos, setTracksNotes, spreadSong } from "@mmlce/mml";
+import { addPlayer, addTrack, applyPlan, barSpans, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, distributeSong, duplicateTrack, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, pasteSongAt, planMergeTracks, planMoveNotes, rampTempos, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setNotesAndKeys, setTempoAt, setTempos, setTracksNotes, setTrackText, spreadSong } from "@mmlce/mml";
 import { pairBarTempo, tapTempos } from "../src/lib/tempoSync";
 import { newOutOfRangeTrack, newUnwritableTrack } from "../src/lib/writable";
 import { attenuationOptions, CHORD_ATT_DEFAULTS } from "../src/lib/chordAttPrefs";
@@ -45,6 +45,21 @@ describe("모든 편집은 실행 취소 기록 한 곳에서 쓸 수 없는 길
     expect(g.refused).toBe(true);
   });
 
+  it("다른 곡 이어 붙이기: 1/70 쉼표가 생기는 원본은 거절하고 곡이 그대로, 되는 원본은 실행 취소 한 번에 돌아간다", () => {
+    const s = song([note("a", [0, 1], [1, 1])]);
+    const opts = { at: rat(1), from: rat(0), to: rat(1), mode: "overwrite" as const, map: new Map([["t1", { kind: "track" as const, trackId: "t1" }]]), tempo: false, markers: false };
+    const h = guarded(s);
+    const good = song([note("x", [1, 4], [1, 4])]);
+    expect(h.run(pasteSongAt(good, opts)).tracks[0]!.notes.map((n) => n.start)).toEqual([rat(0), rat(5, 4)]);
+    expect(h.refused).toBe(false);
+    h.undo();
+    expect(h.song).toBe(s);
+    // 1/28 음 뒤 1/20 자리 음: 사이가 1/70 쉼표라 게임에 쓸 수 없다
+    const odd = song([note("p", [0, 1], [1, 28]), note("q", [1, 20], [1, 20])]);
+    expect(h.run(pasteSongAt(odd, opts))).toBe(s);
+    expect(h.refused).toBe(true);
+  });
+
   it("마디 넣기: 원래 있던 쓸 수 없는 조각은 밀기만 하면 막지 않는다", () => {
     const s = song([note("a", [0, 1], [1, 70]), note("b", [1, 1], [1, 4])]);
     const h = guarded(s);
@@ -86,6 +101,24 @@ describe("모든 편집은 실행 취소 기록 한 곳에서 쓸 수 없는 길
     const h = guarded(s);
     h.run(setTracksNotes([{ trackId: "t1", notes: [note("a", [0, 1], [1, 168])] }], "길이"));
     expect(h.refused).toBe(true);
+  });
+
+  it("조성 변환(높이와 조표만 바꿈)은 1/28 같은 잇단음 길이가 있는 곡에서도 검사를 지나고, 실행 취소 한 번에 음과 조표가 함께 돌아간다", () => {
+    const s = song([note("a", [0, 1], [1, 28], 64), note("b", [1, 28], [1, 28], 69)], [note("c", [0, 1], [1, 4], 71)]);
+    const h = guarded(s);
+    h.run(
+      setNotesAndKeys(
+        [
+          { trackId: "t1", notes: [{ ...s.tracks[0]!.notes[0]!, pitch: 63 }, { ...s.tracks[0]!.notes[1]!, pitch: 68 }] },
+          { trackId: "t2", notes: [{ ...s.tracks[1]!.notes[0]!, pitch: 70 }] },
+        ],
+        [{ at: rat(0), fifths: -3 }],
+        "조성 변환",
+      ),
+    );
+    expect(h.refused).toBe(false);
+    expect(h.song.keys).toEqual([{ at: rat(0), fifths: -3 }]);
+    expect(h.undo()).toEqual(s);
   });
 
   it("음 시간을 바꾸지 않는 템포·박자 편집, 화음 분산은 그대로 된다", () => {
@@ -356,7 +389,7 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
 
   it("App.svelte는 실행 취소 기록을 newHistory로만 만들고 history.run은 commit 안에서만 부른다", () => {
     expect(app.match(/new History\(/g)).toHaveLength(1);
-    expect(app).toContain("return new History(next, guardEdit, PC_GAME_ON ? settleToTicks : undefined);");
+    expect(app).toContain("return new History(next, guardEdit);");
     expect(app.match(/history\.run\(/g)).toHaveLength(1);
     expect(app).toContain("const next = history.run(command, options);");
   });

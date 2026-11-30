@@ -38,6 +38,9 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "event.marker",
   // 작업 메모 넣기(실험실)는 마커처럼 곡 위치에 쪽지를 붙일 뿐 고른 음을 바꾸지 않는다
   "event.memo",
+  // 마디 넣기·빼기는 템포처럼 곡 단위(모든 트랙을 밀고 당김). 오선보에서는 편집 커서, 없으면 곡 처음
+  "bar.insert",
+  "bar.delete",
   "tempo.tap",
   "play.toggle",
   "play.start",

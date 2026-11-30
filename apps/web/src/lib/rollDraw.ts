@@ -54,6 +54,10 @@ export interface GhostNote {
   readonly pitch: number;
   readonly kind?: "placed" | "dropped" | "cleared";
   readonly color?: string | undefined;
+  /** dropped 테를 흐린 색 대신 경고 색으로 (화음 병합 칸에서 빠질 음) */
+  readonly alert?: boolean;
+  /** 페달로 늘어난 음이면 꼬리가 시작하는 자리. 꼬리는 같은 색으로 조금 옅게 채운다 */
+  readonly tailFrom?: Rat | undefined;
 }
 
 /** 피아노롤 한 장을 그릴 때 필요한 것 (PianoRoll.svelte가 넘긴다) */
@@ -521,8 +525,19 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       const kind = n.kind ?? "placed";
       if (kind === "placed") {
         g.fillStyle = n.color ?? rec;
-        g.globalAlpha = 0.45;
-        g.fillRect(r.x + 0.5, r.y + 0.5, Math.max(2, r.w - 1), Math.max(2, r.h - 1));
+        const tail = n.tailFrom ? toFloat(n.tailFrom) - st : undefined;
+        if (tail !== undefined && tail > 0 && tail < du) {
+          // 손으로 친 부분은 지금처럼, 페달 꼬리는 옅게
+          const h = noteRect(v, st, tail, n.pitch);
+          const t = noteRect(v, st + tail, du - tail, n.pitch);
+          g.globalAlpha = 0.45;
+          g.fillRect(h.x + 0.5, h.y + 0.5, Math.max(2, h.w - 1), Math.max(2, h.h - 1));
+          g.globalAlpha = 0.18;
+          g.fillRect(t.x + 0.5, t.y + 0.5, Math.max(2, t.w - 1), Math.max(2, t.h - 1));
+        } else {
+          g.globalAlpha = 0.45;
+          g.fillRect(r.x + 0.5, r.y + 0.5, Math.max(2, r.w - 1), Math.max(2, r.h - 1));
+        }
         g.globalAlpha = 1;
         g.strokeStyle = rec;
         g.lineWidth = 1.5;
@@ -536,8 +551,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
         g.fillRect(r.x, r.y, r.w, r.h);
         g.globalAlpha = 1;
       }
-      g.strokeStyle = muted;
-      g.lineWidth = 1.5;
+      g.strokeStyle = n.alert ? rec : muted;
+      g.lineWidth = n.alert ? 2 : 1.5;
       g.setLineDash([3, 3]);
       g.strokeRect(r.x + 1, r.y + 1, Math.max(1, r.w - 2), Math.max(1, r.h - 2));
       g.setLineDash([]);

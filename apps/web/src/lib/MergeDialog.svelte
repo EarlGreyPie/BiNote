@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { barBeatAt, cmp, type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { mergeTracksResult, mergeTracksSong, type MergeLevel, type MergeTracksOptions, type MergeTracksResult } from "@mmlce/mml";
+  import { barBeatAt, cmp, rat, toFloat, type Command, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+  import { mergeTracksResult, mergeTracksSong, type DroppedNote, type MergeLevel, type MergeTracksOptions, type MergeTracksResult } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
+  import MergeBarView from "./MergeBarView.svelte";
   import { previewRows } from "./output";
   import SlotSwapNote from "./SlotSwapNote.svelte";
   import { loadStored, saveStored } from "./persist";
   import {
     defaultMergeRoles,
     defaultPriority,
+    barViewNotes,
     droppedBars,
     droppedListenStart,
     listenBarOf,
@@ -55,9 +57,15 @@
     /** 들을 곡을 넘긴다: range면 그 구간 되풀이, 아니면 from(없으면 커서)부터. keep이면 지금 들리던 자리에서 이어 간다 */
     onlisten?: ((song: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean }) => Promise<boolean>) | undefined;
     onstoplisten?: (() => void) | undefined;
+    /** 1.1 실험실 "병합에서 자세히 듣기"(mergeListen): 빠지는 음 강조 단추, 띠 재생선·띠 눌러 듣기, 롤 표시 */
+    lab?: boolean;
+    /** 미리 듣는 중인 곡 자리 (온음표, 띠 재생선) */
+    listenAt?: number | undefined;
+    /** 빠지는 음이 바뀔 때마다 알린다 (롤에 겹쳐 그리기). 칸이 사라지면 빈 목록 */
+    ondropped?: ((dropped: readonly DroppedNote[]) => void) | undefined;
   }
 
-  let { song, colors, profile, locked, activeTrackId, where, onseek, onapply, onclose, embedded = false, cursor, listening = false, onlisten, onstoplisten }: Props = $props();
+  let { song, colors, profile, locked, activeTrackId, where, onseek, onapply, onclose, embedded = false, cursor, listening = false, onlisten, onstoplisten, lab = false, listenAt, ondropped }: Props = $props();
 
   let dialog: HTMLElement;
   /** 창을 닫는다 (글자 수 맞추기 창 안이면 닫지 않는다: 곡이 바뀌면 그 창이 이 칸을 새로 만든다) */
@@ -137,8 +145,13 @@
     });
   });
 
-  const LISTEN_MODES: readonly MergeListenMode[] = ["before", "after", "dropped"];
-  const LISTEN_LABEL = { before: "ui.mergeListenBefore", after: "ui.mergeListenAfter", dropped: "ui.mergeListenDropped" } as const satisfies Record<MergeListenMode, string>;
+  const LISTEN_MODES = $derived<readonly MergeListenMode[]>(lab ? ["before", "after", "dropped", "focus"] : ["before", "after", "dropped"]);
+  const LISTEN_LABEL = {
+    before: "ui.mergeListenBefore",
+    after: "ui.mergeListenAfter",
+    dropped: "ui.mergeListenDropped",
+    focus: "ui.mergeListenFocus",
+  } as const satisfies Record<MergeListenMode, string>;
   const barLabel = (i: number) => {
     const b = bars[i];
     return b ? (b.lastBar > b.bar ? `${b.bar}-${b.lastBar}` : String(b.bar)) : "";
@@ -163,9 +176,26 @@
   const bars = $derived(canListen ? droppedBars(song, dropped.map((d) => d.note)) : []);
   const silent = $derived(dropped.length > 0 && dropped.every((d) => d.note.vol <= 0));
   const barListening = $derived(listening && barIndex !== undefined);
+  /** 실험실: 마디 그림에 보이는 마디 (목록 ▶·◀ ▶로 고르면 생기고, 멈춰도 남는다) */
+  let shownBar = $state<number | undefined>(undefined);
+  /** 실험실: 마디 그림에서 누른 빠지는 음 (목록의 그 줄을 밝힌다) */
+  let pickedNote = $state.raw<Note | undefined>(undefined);
+  const barView = $derived(lab && result && shownBar !== undefined && bars[shownBar] ? barViewNotes(song, result, ids, bars[shownBar]!) : undefined);
+  const barHead = $derived.by(() => {
+    const b = shownBar !== undefined ? bars[shownBar] : undefined;
+    if (!b || !barListening || barIndex !== shownBar || listenAt === undefined) return undefined;
+    const f = toFloat(b.from);
+    const len = toFloat(b.to) - f;
+    return len > 0 ? Math.min(1, Math.max(0, (listenAt - f) / len)) : undefined;
+  });
+  function pick(note: Note) {
+    pickedNote = note;
+    // 목록의 그 줄이 보이게 (보기 전용: 곡·커서는 바꾸지 않는다)
+    queueMicrotask(() => dialog?.querySelector(".gone-list li.picked")?.scrollIntoView({ block: "nearest" }));
+  }
 
   function target(m: MergeListenMode): Song | undefined {
-    return result ? mergeListenSong(song, result, ids, m, groupOnly) : undefined;
+    return result ? mergeListenSong(song, result, ids, m, groupOnly, profile) : undefined;
   }
   /** 소리 단추: 듣는 중이면 지금 자리(마디로 듣는 중이면 그 마디)에서 그 소리로 이어 가고, 같은 단추면 멈춘다 */
   function listen(m: MergeListenMode) {
@@ -197,6 +227,7 @@
     if (!next) return;
     mode = m;
     barIndex = i;
+    shownBar = i;
     void onlisten(next, { range: [b.from, b.to] });
   }
   function stepBar(delta: number) {
@@ -210,6 +241,28 @@
     if (listening && mode && mode !== "dropped") play(mode);
     else if (!listening) onstoplisten?.();
   }
+  /** 실험실: 띠를 누르면 그 자리부터 듣는다 (마디 되풀이는 끝내고 곡 전체 듣기로) */
+  function listenStrip(e: MouseEvent) {
+    if (!lab || !canListen || !onlisten) return;
+    const box = (e.currentTarget as Element).getBoundingClientRect();
+    if (box.width <= 0) return;
+    const x = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+    const m = mode ?? "before";
+    const next = target(m);
+    if (!next) return;
+    mode = m;
+    barIndex = undefined;
+    // 재생 시작 자리만 정한다 (곡 시간은 바꾸지 않는다): 재생기와 같은 1/960 온음표 격자
+    void onlisten(next, { from: rat(Math.round(x * toFloat(end) * 960), 960) });
+  }
+  /** 띠 재생선 자리 (0~1). 듣는 중이 아니면 없음 */
+  const headX = $derived(lab && listening && listenAt !== undefined && toFloat(end) > 0 ? Math.min(1, Math.max(0, listenAt / toFloat(end))) : undefined);
+  // 실험실: 롤에 빠지는 음을 겹쳐 그리게 알린다
+  $effect(() => {
+    const d = lab && canListen ? dropped : [];
+    untrack(() => ondropped?.(d));
+  });
+  $effect(() => () => untrack(() => ondropped?.([])));
   // 고르기(남기기·비우기·제외, 우선 트랙, 단계, 몰기, 묶음)를 바꾸거나 결과가 바뀌면 멈춘다. 옛 결과를 계속 들려주지 않는다
   // 소리를 준비 중이라 listening이 아직 false여도 그 요청을 끊어야 하므로 늘 부른다 (앱이 자기 미리 듣기일 때만 멈춘다)
   $effect(() => {
@@ -218,6 +271,8 @@
     untrack(() => {
       onstoplisten?.();
       barIndex = undefined;
+      shownBar = undefined;
+      pickedNote = undefined;
     });
   });
   // 칸이 사라지면(칸 바꾸기·적용 뒤 새로 만들기·닫기) 멈춘다
@@ -348,9 +403,22 @@
             </div>
             <p class="muted small">{t("ui.mergeListenHelp")}</p>
             {#if silent}<p class="muted small">{t("ui.mergeListenSilent")}</p>{/if}
+            {#if barView && shownBar !== undefined}
+              <MergeBarView view={barView} title={t("ui.mergeListenBar", { bar: barLabel(shownBar), n: shownBar + 1, count: bars.length })} {mode} head={barHead} {color} onpick={pick} />
+            {/if}
           </div>
         {/if}
-        <svg class="strip" viewBox="0 0 1000 {12 * (lanes.length + (dropped.length > 0 ? 1 : 0)) + 2}" preserveAspectRatio="none" role="img" aria-label={t("ui.mergePreview")}>
+        <!-- 띠 눌러 듣기는 마우스·펜 보조 동작 (같은 자리는 목록 자리 단추로도 들을 수 있다) -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <svg
+          class="strip"
+          class:seek={lab && canListen}
+          viewBox="0 0 1000 {12 * (lanes.length + (dropped.length > 0 ? 1 : 0)) + 2}"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={t("ui.mergePreview")}
+          onclick={listenStrip}
+        >
           {#each lanes as lane, k (lane.id)}
             <rect x="0" y={2 + 12 * k} width="1000" height="10" class="lane" />
             {#each lane.notes as n, i (i)}
@@ -361,6 +429,9 @@
             {#each dropped as d, i (i)}
               <rect x={spanX(d.note.start, end) * 1000} y={2 + 12 * lanes.length} width={Math.max(2, spanX(d.note.dur, end) * 1000)} height="10" class="gone" />
             {/each}
+          {/if}
+          {#if headX !== undefined}
+            <line x1={headX * 1000} x2={headX * 1000} y1="0" y2={12 * (lanes.length + 1) + 2} class="head" vector-effect="non-scaling-stroke" />
           {/if}
         </svg>
         {#if dropped.length > 0}
@@ -374,7 +445,7 @@
             {#each dropped as d, i (i)}
               {@const at = canListen ? listenBarOf(bars, song, d.note) : -1}
               {@const here = barListening && at >= 0 && at === barIndex}
-              <li class:here>
+              <li class:here class:picked={pickedNote === d.note}>
                 {#if at >= 0}
                   <button class="small play" aria-pressed={here} title={t("ui.mergeListenThisBar")} aria-label={t("ui.mergeListenThisBar")} onclick={() => listenBar(at)}>{here ? "■" : "▶"}</button>
                 {/if}
@@ -474,6 +545,13 @@
   .gone {
     fill: var(--danger);
   }
+  .strip.seek {
+    cursor: pointer;
+  }
+  .head {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
   .gone-list {
     list-style: none;
     margin: 0;
@@ -484,6 +562,10 @@
   }
   .gone-list li {
     padding: 1px 0;
+  }
+  .gone-list li.picked {
+    outline: 2px solid var(--danger);
+    outline-offset: -2px;
   }
   .gone-list li.here {
     background: color-mix(in srgb, var(--accent, #4a90e2) 18%, transparent);

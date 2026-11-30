@@ -75,7 +75,9 @@
     volumeMax: number;
     selectedVolume: number | null | undefined;
     onselectedvolume: (vol: number) => void;
-    hasCursor: boolean;
+    /** 마디 넣기·빼기 단축키 (메뉴 옆에 보이고 단추 풀이에 붙인다). 키가 없으면 undefined */
+    barKeys: { readonly insert: string | undefined; readonly delete: string | undefined };
+    /** 마디 넣기·빼기. 커서가 없으면 앱이 곡 처음에서 한다 (곡이 열려 있으면 늘 켜져 있다) */
     onbar: (kind: "insert" | "delete") => void;
     /** 전체 보기 (피아노롤·타브 모두. 앱이 보기에 맞게 부른다) */
     onfit: () => void;
@@ -142,7 +144,7 @@
     volumeMax,
     selectedVolume,
     onselectedvolume,
-    hasCursor,
+    barKeys,
     onbar,
     onfit,
     onzoom,
@@ -193,6 +195,8 @@
     referenceInput.click();
   }
 
+  /** 단추 풀이 뒤에 붙이는 단축키 (" (Alt+I)"). 키가 없으면 빈 글 */
+  const keyNote = (key: string | undefined) => (key ? ` (${key})` : "");
   const LAYERS: readonly RollLayer[] = ["track", "score", "all"];
   const layerLabel = (l: RollLayer) => t(l === "track" ? "ui.layerTrack" : l === "score" ? "ui.layerScore" : "ui.layerAll");
 
@@ -211,8 +215,8 @@
                 { separator: true } as const,
                 ...LAYERS.map((l) => ({ label: `${t("ui.layer")}: ${layerLabel(l)}`, checked: layer === l, run: () => onlayer(l) })),
                 { separator: true } as const,
-                { label: t("ui.insertBar"), title: t("ui.barHelp"), disabled: !hasCursor, run: () => onbar("insert") },
-                { label: t("ui.deleteBar"), title: t("ui.barHelp"), disabled: !hasCursor, run: () => onbar("delete") },
+                { label: t("ui.insertBar"), title: t("ui.barHelp"), hint: barKeys.insert, run: () => onbar("insert") },
+                { label: t("ui.deleteBar"), title: t("ui.barHelp"), hint: barKeys.delete, run: () => onbar("delete") },
                 { label: t("ui.zoomPitchIn"), run: () => onzoom("pitch", 1.25) },
                 { label: t("ui.zoomPitchOut"), run: () => onzoom("pitch", 1 / 1.25) },
               ]
@@ -354,10 +358,10 @@
     {#if !compact}
       <span class="sep"></span>
       <span class="group">
-        <button class="icon" disabled={!hasCursor} title={t("ui.barHelp")} aria-label={t("ui.insertBar")} onclick={() => onbar("insert")}>
+        <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.insert)} aria-label={t("ui.insertBar")} onclick={() => onbar("insert")}>
           <Icon name="plus" size={14} />{t("ui.insertBar")}
         </button>
-        <button class="icon" disabled={!hasCursor} title={t("ui.barHelp")} aria-label={t("ui.deleteBar")} onclick={() => onbar("delete")}>
+        <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.delete)} aria-label={t("ui.deleteBar")} onclick={() => onbar("delete")}>
           <Icon name="minus" size={14} />{t("ui.deleteBar")}
         </button>
       </span>

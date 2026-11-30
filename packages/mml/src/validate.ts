@@ -1,4 +1,4 @@
-import { INSTRUMENTS, add, barAt, chainFadeEnd, chainSampleEnd, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit } from "@mmlce/core";
+import { INSTRUMENTS, add, barAt, chainFadeEnd, chainSampleEnd, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { type Diagnostic, type ParseResult } from "./parser.js";
 import { canWriteExactly, mmlPitchRange } from "./printer.js";
@@ -464,6 +464,21 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
   for (const track of song.tracks) {
     for (const n of unwritableNotes(track, profile.length)) out.push({ level: "warning", code: "length-unwritable", trackId: track.id, noteId: n.id });
   }
+  // 틱 셈 게임(PC)에 넣을 모양으로 옮기면 생기는 문제: 가장 짧은 길이보다 짧은 음·틈, 한 틱에 모여 민 음 (곡은 그대로 두고 알린다)
+  out.push(...gameIssues(song, profile.length));
+  return out;
+}
+
+/** 곡 검사에 보일 게임 모양 문제 (gameNotes의 issues). 틱이 없는 게임이면 없다 */
+export function gameIssues(song: Song, limit: LengthLimit): SongDiagnostic[] {
+  if (!usesTicks(limit)) return [];
+  const out: SongDiagnostic[] = [];
+  for (const track of song.tracks) {
+    for (const issue of gameNotes(track.notes, limit).issues) {
+      const note = track.notes[issue.index];
+      if (note) out.push({ level: "warning", code: `game-${issue.kind}`, params: { min: limit.max }, trackId: track.id, noteId: note.id });
+    }
+  }
   return out;
 }
 
@@ -487,7 +502,8 @@ function sameNoteOverlaps(aNotes: readonly Note[], bNotes: readonly Note[]): Not
 
 /** 이 트랙에서 곡의 길이 셈으로 정확히 쓸 수 없는 음 (길이나 앞 쉼표를 쓸 수 없음) */
 export function unwritableNotes(track: Track, limit: LengthLimit): Note[] {
-  if (limit.ticks) return [];
+  // 틱 셈 게임은 어느 자리든 가장 가까운 틱으로 쓴다. 그때 생기는 문제는 gameIssues가 본다
+  if (usesTicks(limit)) return [];
   const sorted = [...track.notes].sort((a, b) => cmp(a.start, b.start));
   const out: Note[] = [];
   let end: Rat = { n: 0, d: 1 };

@@ -13,6 +13,8 @@ import {
   mergeGroups,
   mergeListenSong,
   parseMergeLevel,
+  quieterVolume,
+  barViewNotes,
   parseMergePartial,
   pitchLabel,
 } from "../src/lib/chordTools";
@@ -174,5 +176,80 @@ describe("병합 칸 들어 보기", () => {
     expect(parseMergePartial("1")).toBe(true);
     expect(parseMergePartial("0")).toBe(false);
     expect(parseMergePartial(null)).toBe(false);
+  });
+});
+
+describe("빠지는 음 강조 (1.1 실험실 mergeListen)", () => {
+  it("v를 볼륨 곡선으로 12 dB쯤 줄이고, 소리 나던 음은 v0으로 내리지 않는다", () => {
+    const p = MOBILE_PROFILE;
+    const dbOf = (v: number) => p.volumeCurve[v - p.volume.min]!;
+    const q = quieterVolume(p.volume.max, p);
+    expect(q).toBeLessThan(p.volume.max);
+    expect(Math.abs(dbOf(p.volume.max) - 12 - dbOf(q))).toBeLessThan(3);
+    expect(quieterVolume(1, p)).toBe(1);
+    expect(quieterVolume(0, p)).toBe(0);
+  });
+
+  it("빠지는 음은 원래 v, 나머지는 작게. 이 트랙들만이면 묶음 밖 트랙은 빼고 끄기·솔로를 푼다", () => {
+    const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
+    const tr = (id: string, text: string, extra: Partial<Track> = {}): Track => ({ id, playerId: "p1", name: id, color: "#000", role: "free", mute: false, solo: false, notes: parseTrackText(id, { text }).notes, spelling: {}, ...extra });
+    const s: Song = {
+      ...emptySong({ title: "", author: "", profileId: "mobile" }),
+      players: [piano],
+      tracks: [tr("a", "v12 o5 c4 c4 d4 d4", { mute: true }), tr("b", "v12 o4 c2 d2"), tr("c", "v12 o5 c4"), tr("x", "v12 o2 c1")],
+    };
+    const r = mergeTracksResult(s, MOBILE_PROFILE, { keep: ["a", "b"], remove: ["c"], level: 2 });
+    expect(r.dropped).toHaveLength(1);
+    const f = mergeListenSong(s, r, ["a", "b", "c"], "focus", true, MOBILE_PROFILE);
+    expect(f.tracks.map((t) => t.id)).toEqual(["a", "b", "c"]);
+    expect(f.tracks.every((t) => !t.mute && !t.solo)).toBe(true);
+    expect(f.tracks.find((t) => t.id === "c")!.notes.map((n) => n.vol)).toEqual([12]);
+    expect(f.tracks.find((t) => t.id === "a")!.notes.every((n) => n.vol < 12 && n.vol > 0)).toBe(true);
+    // 음 자리는 병합 전과 같다
+    expect(f.tracks.flatMap((t) => t.notes.map((n) => n.pitch))).toEqual(s.tracks.slice(0, 3).flatMap((t) => t.notes.map((n) => n.pitch)));
+    // 이 트랙들만을 끄면 곡 전체 (묶음 밖 트랙도 작게)
+    const all = mergeListenSong(s, r, ["a", "b", "c"], "focus", false, MOBILE_PROFILE);
+    expect(all.tracks.map((t) => t.id)).toEqual(["a", "b", "c", "x"]);
+    expect(all.tracks[0]!.mute).toBe(true);
+  });
+});
+
+describe("병합 칸 마디 그림 (1.1 실험실 mergeListen)", () => {
+  const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
+  const tr = (id: string, text: string): Track => ({ id, playerId: "p1", name: id, color: "#000", role: "free", mute: false, solo: false, notes: parseTrackText(id, { text }).notes, spelling: {} });
+
+  it("구간에 걸친 묶음 음만, 빠지는 음·옮겨 가는 음 표시, 구간 밖으로 걸친 음은 잘라 그린다", () => {
+    // a: o5c 두 번, 3박 쉼, 둘째 마디로 이어지는 o5d. c: 첫 박 o5c(a와 겹쳐 2단계에서 빠짐), 3박 o6e(a가 쉬는 자리로 옮겨 감)
+    const s: Song = {
+      ...emptySong({ title: "", author: "", profileId: "mobile" }),
+      players: [piano],
+      tracks: [tr("a", "o5 c4 c4 r4 d4&d1"), tr("b", "o4 c2 r2 c1"), tr("c", "o5 c4 r4 o6 e4 r4"), tr("x", "o2 c1")],
+    };
+    const r = mergeTracksResult(s, MOBILE_PROFILE, { keep: ["a", "b"], remove: ["c"], level: 2 });
+    expect(r.dropped.map((d) => d.note.pitch)).toEqual([72]);
+    const v = barViewNotes(s, r, ["a", "b", "c"], { from: rat(0), to: rat(1) });
+    // x는 묶음 밖이라 없다
+    expect(v.notes.every((n) => n.trackId !== "x")).toBe(true);
+    const c = v.notes.filter((n) => n.trackId === "c");
+    expect(c.map((n) => [n.pitch, n.kind])).toEqual([[72, "dropped"], [88, "moved"]]);
+    expect(c[1]!.to).toBe("a");
+    expect(c[1]!.x0).toBeCloseTo(0.5);
+    expect(c[1]!.x1).toBeCloseTo(0.75);
+    // 둘째 마디로 이어지는 d4&d1: 앞 음(3/4~1)만 첫 마디에 걸리고, 뒤 음은 구간 밖
+    const d = v.notes.filter((n) => n.trackId === "a" && n.pitch === 74);
+    expect(d).toHaveLength(1);
+    expect(d[0]!.x1).toBe(1);
+    expect(v.low).toBe(59);
+    expect(v.high).toBe(89);
+    expect(v.labels).toEqual([88, 72, 60]);
+    expect(v.lines.map((l) => [Number(l.x.toFixed(2)), l.measure])).toEqual([[0, true], [0.25, false], [0.5, false], [0.75, false]]);
+  });
+
+  it("구간에 음이 없으면 빈 그림", () => {
+    const s: Song = { ...emptySong({ title: "", author: "", profileId: "mobile" }), players: [piano], tracks: [tr("a", "o5 c4")] };
+    const v = barViewNotes(s, { dropped: [], moves: [] }, ["a"], { from: rat(4), to: rat(5) });
+    expect(v.notes).toEqual([]);
+    expect(v.labels).toEqual([]);
+    expect(v.high).toBeGreaterThan(v.low);
   });
 });

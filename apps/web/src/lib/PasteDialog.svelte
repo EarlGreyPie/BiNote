@@ -19,12 +19,14 @@
     replaceTarget?: string | undefined;
     onopen: (song: Song) => void;
     onappend: (song: Song) => void;
+    /** 실험실 다른 곡 이어 붙이기 창으로 넘긴다 (실험실을 켜고 곡이 열려 있을 때만 준다) */
+    onpasteat?: ((song: Song) => void) | undefined;
     /** 지금 트랙의 MML 원문을 이 글로 바꾼다 */
     onreplace?: ((text: string) => void) | undefined;
     onclose: () => void;
   }
 
-  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, onopen, onappend, onreplace, onclose }: Props = $props();
+  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -159,6 +161,9 @@
       {/if}
       <button onclick={replace} title={t("ui.pasteReplaceHint", { track: replaceTarget })}>{t("ui.pasteReplace")}</button>
       <span class="spacer"></span>
+    {/if}
+    {#if canAppend && onpasteat}
+      <button onclick={() => finish(onpasteat)} disabled={!ok} title={t("ui.labPasteAtHelp")}>{t("ui.pasteAtFromPaste")}</button>
     {/if}
     {#if canAppend}
       <button onclick={() => finish(onappend)} disabled={!ok}>{t("ui.pasteAppend")}</button>

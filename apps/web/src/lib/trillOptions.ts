@@ -1,4 +1,4 @@
-import { TRILL_OFFSET_LIMIT, TRILL_VOLUME_DEPTH_LIMIT, TRILL_VOLUME_PATTERNS, type TrillKind, type TrillVolumePattern } from "@mmlce/core";
+import { TIE_END_PARTS, TIE_RESTRIKES, TIE_SHAPES, TRILL_OFFSET_LIMIT, TRILL_VOLUME_DEPTH_LIMIT, TRILL_VOLUME_PATTERNS, type TieEndPart, type TieRestrike, type TieShape, type TrillKind, type TrillVolumePattern } from "@mmlce/core";
 import { parseStrings } from "./graceOptions";
 import { parseExcluded } from "./pickLines";
 
@@ -21,6 +21,10 @@ export interface TrillChoice {
   readonly volumeLower: number | "auto";
   /** 끊어 치기 (음마다 앞 절반만 소리) */
   readonly staccato: boolean;
+  /** 실험실 "이음줄 떨기 모양": &로 이을 때 높이 모양, 끝에서 떨기 비율, 다시 치기 섞기(0 = 안 함). 이 값이 없는 옛 기록은 번갈아·안 함 */
+  readonly shape: TieShape;
+  readonly endPart: TieEndPart;
+  readonly restrike: TieRestrike | 0;
 }
 
 export const TRILL_KEY = "mmlce.trill";
@@ -41,6 +45,9 @@ export const DEFAULT_TRILL: TrillChoice = {
   volumeDepth: 5,
   volumeLower: "auto",
   staccato: false,
+  shape: "alternate",
+  endPart: 2,
+  restrike: 0,
 };
 
 /** 저장해 둔 값을 읽는다. 모르는 값은 기본으로 */
@@ -59,6 +66,9 @@ export function parseTrillChoice(raw: unknown): TrillChoice {
     volumeDepth: step(v.volumeDepth, DEFAULT_TRILL.volumeDepth),
     volumeLower: v.volumeLower === "auto" ? "auto" : step(v.volumeLower, -1) < 0 ? DEFAULT_TRILL.volumeLower : step(v.volumeLower, 0),
     staccato: bool(v.staccato, DEFAULT_TRILL.staccato),
+    shape: TIE_SHAPES.includes(v.shape as TieShape) ? (v.shape as TieShape) : DEFAULT_TRILL.shape,
+    endPart: TIE_END_PARTS.includes(v.endPart as TieEndPart) ? (v.endPart as TieEndPart) : DEFAULT_TRILL.endPart,
+    restrike: TIE_RESTRIKES.includes(v.restrike as TieRestrike) ? (v.restrike as TieRestrike) : DEFAULT_TRILL.restrike,
   };
 }
 

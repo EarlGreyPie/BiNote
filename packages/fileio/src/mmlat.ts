@@ -1,5 +1,5 @@
 import { add, cmp, DEFAULT_BPM, emptySong, INSTRUMENTS, rat, ZERO, type InstrumentRef, type Note, type Player, type Rat, type Song, type Track } from "@mmlce/core";
-import { padTrackEnd, scoreEnd } from "@mmlce/mml";
+import { joinParts, padTrackEnd, scoreEnd } from "@mmlce/mml";
 import { channelToTrack, idMaker, readProfile, type ReadGameOption, mergeTempo, trackColor, type ChannelTempo, type FileDiagnostic } from "./common.js";
 import type { ReadResult } from "./threemle.js";
 
@@ -181,11 +181,9 @@ export function readMmlAt(text: string, options: MmlAtOptions = {}): MmlAtRead {
     // 파트마다 이어 읽는 악보책(PC 자브키엘의 악보집)은 장마다 같은 파트의 글을 그대로 잇는다: 장 머리는 템포·옥타브·길이를
     // 다시 적지 않고(splitParts) 게임도 앞 장에 이어 읽으므로, 이은 글 하나를 한 트랙으로 읽는다 (모바일처럼 권마다 시간으로 잇지 않는다)
     if (group.length > 1 && game.scoreBook.perPart) {
-      const count = Math.max(...group.map((b) => blocks[b]!.parts.length));
-      for (let i = 0; i < count; i++) {
-        const part = group.map((b) => blocks[b]!.parts[i] ?? "").join("");
+      joinParts(group.map((b) => blocks[b]!.parts)).forEach((part, i) => {
         tracks.push(channelToTrack({ name: `${player.name}-${i + 1}`, text: part, player, parse }, tracks.length, nextNoteId, tempo, diagnostics));
-      }
+      });
       return;
     }
     if (group.length === 1) {

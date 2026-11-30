@@ -1,7 +1,7 @@
-import { add, cmp, gameLengths, lengthLimitKey, sub, ZERO, type LengthLimit, type Rat } from "@mmlce/core";
-import { continues, mergeTies, sameSound } from "./compare.js";
+import { add, cmp, gameLengths, lengthLimitKey, sub, usesTicks, ZERO, type LengthLimit, type Rat } from "@mmlce/core";
+import { continues, mergeTies, textMatches } from "./compare.js";
 import { parseMml } from "./parser.js";
-import { mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
+import { gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
 
 /**
  * 글자 수를 줄이는 출력기 (설계 6장).
@@ -15,13 +15,15 @@ import { mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, sp
  * 옥타브 경계 음을 b+ / c- 로 쓰기. 끄는 옵션이 있다.
  * 결과는 다시 읽어 원래 음과 소리가 같은지 확인하고, 다르거나 더 길면 단순 출력기 결과를 쓴다.
  */
-export function optimizeMml(notes: readonly PrintableNote[], options: OptimizeOptions = {}): PrintResult {
+export function optimizeMml(input: readonly PrintableNote[], given: OptimizeOptions = {}): PrintResult {
+  // 출력기 들머리: 게임 모양으로 (틱 셈 한도일 때만 바뀐다). printMml은 이미 게임 모양인 음을 받아 그대로 둔다
+  const { notes, options } = gameInput(input, given);
   const fallback = printMml(notes, options);
   const lengths = printLengths(options);
   const optimized = optimizeText(notes, options, lengths);
   if (optimized === undefined || optimized.length >= fallback.text.length) return fallback;
   const check = parseMml(optimized, { octave: options.octave ?? 4, volume: options.volume ?? 8, lengths });
-  if (!sameSound(check.notes, mergeTies(notes))) return fallback;
+  if (!textMatches(check.notes, mergeTies(notes), lengths)) return fallback;
   return { text: optimized, diagnostics: fallback.diagnostics };
 }
 
@@ -406,7 +408,7 @@ function solve(elements: readonly Element[], options: OptimizeOptions, maxDots: 
  */
 const piecesCache = new Map<string, readonly Piece[]>();
 function pieces(lengths: LengthLimit): readonly Piece[] {
-  if (!lengths.ticks) return gameLengths(lengths);
+  if (!usesTicks(lengths)) return gameLengths(lengths);
   const key = lengthLimitKey(lengths);
   const hit = piecesCache.get(key);
   if (hit) return hit;

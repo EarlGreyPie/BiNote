@@ -13,7 +13,9 @@ export type SmfEvent =
   | { readonly tick: number; readonly type: "timeSig"; readonly beats: number; readonly unit: number }
   | { readonly tick: number; readonly type: "name"; readonly text: string }
   /** 마커 (FF 06). 곡 마커로 가져온다 */
-  | { readonly tick: number; readonly type: "marker"; readonly text: string };
+  | { readonly tick: number; readonly type: "marker"; readonly text: string }
+  /** 피치 벤드 (-8192-8191). 가져오지 않고 개수만 알린다 */
+  | { readonly tick: number; readonly type: "bend"; readonly channel: number; readonly value: number };
 
 export interface SmfTrack {
   readonly events: SmfEvent[];
@@ -28,47 +30,77 @@ export interface Smf {
   readonly tracks: SmfTrack[];
 }
 
-export class SmfError extends Error {}
+/** 읽을 수 없는 MIDI. code는 화면 글(diag.smf-*)을 고르는 열쇠 */
+export type SmfErrorCode = "smf-not-midi" | "smf-header" | "smf-format" | "smf-no-tracks" | "smf-smpte" | "smf-ppq-zero" | "smf-truncated" | "smf-broken";
+
+export class SmfError extends Error {
+  constructor(
+    readonly code: SmfErrorCode,
+    readonly params: Readonly<Record<string, string | number>> = {},
+    message: string = code,
+  ) {
+    super(message);
+    this.name = "SmfError";
+  }
+}
 
 export function readSmf(bytes: Uint8Array): Smf {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let pos = 0;
   const tag = () => String.fromCharCode(...bytes.subarray(pos, pos + 4));
-  if (bytes.length < 14 || tag() !== "MThd") throw new SmfError("MIDI 파일이 아닙니다");
+  if (bytes.length < 14 || tag() !== "MThd") throw new SmfError("smf-not-midi", {}, "MIDI 파일이 아닙니다");
   const headerLength = view.getUint32(4);
+  if (headerLength < 6 || 8 + headerLength > bytes.length) throw new SmfError("smf-header", {}, "MIDI 머리 길이가 맞지 않습니다");
   const format = view.getUint16(8);
+  if (format > 2) throw new SmfError("smf-format", { format }, `읽을 수 없는 MIDI 형식입니다: ${format}`);
   const count = view.getUint16(10);
+  if (count === 0) throw new SmfError("smf-no-tracks", {}, "MIDI 트랙이 없습니다");
   const division = view.getUint16(12);
   // SMPTE 시간 단위(최상위 비트)는 드물어서 받지 않는다
-  if (division & 0x8000) throw new SmfError("SMPTE 시간 단위 MIDI는 읽을 수 없습니다");
+  if (division & 0x8000) throw new SmfError("smf-smpte", {}, "SMPTE 시간 단위 MIDI는 읽을 수 없습니다");
+  // 4분음표 하나의 tick 수가 0이면 위치를 셀 수 없다
+  if (division === 0) throw new SmfError("smf-ppq-zero", {}, "MIDI 머리의 박 단위(PPQ)가 0입니다");
   pos = 8 + headerLength;
 
   const tracks: SmfTrack[] = [];
-  while (tracks.length < count && pos + 8 <= bytes.length) {
+  while (tracks.length < count) {
+    // 트랙 수를 실제보다 크게 적은 파일이 있다. 청크 경계에서 깔끔히 끝났으면 있는 트랙만 읽는다
+    if (pos === bytes.length && tracks.length > 0) break;
+    if (pos + 8 > bytes.length) throw new SmfError("smf-truncated", { track: tracks.length + 1 }, `MIDI 파일이 잘렸습니다: 트랙 ${count}개 가운데 ${tracks.length}개만 있습니다`);
     const name = tag();
     const length = view.getUint32(pos + 4);
     const start = pos + 8;
-    const end = Math.min(start + length, bytes.length);
+    const end = start + length;
+    if (end > bytes.length) throw new SmfError("smf-truncated", { track: tracks.length + 1 }, `MIDI 파일이 잘렸습니다: ${tracks.length + 1}번째 트랙이 파일 끝을 넘습니다`);
     pos = end;
+    // 모르는 청크는 건너뛴다 (표준이 허용한다)
     if (name !== "MTrk") continue;
-    tracks.push(readTrack(bytes, start, end));
+    tracks.push(readTrack(bytes, start, end, tracks.length + 1));
   }
   return { format, ppq: division, tracks };
 }
 
-function readTrack(bytes: Uint8Array, start: number, end: number): SmfTrack {
+function readTrack(bytes: Uint8Array, start: number, end: number, index: number): SmfTrack {
   const events: SmfEvent[] = [];
   let pos = start;
   let tick = 0;
   let running = 0;
-  const vlq = () => {
+  const broken = (what: string): never => {
+    throw new SmfError("smf-broken", { track: index }, `MIDI 파일이 깨졌습니다: ${index}번째 트랙의 ${what}`);
+  };
+  /** 남은 바이트가 n개 이상인지. 모자라면 까닭을 말하고 멈춘다 (없는 바이트를 0으로 읽어 가짜 음을 만들지 않게) */
+  const need = (n: number, what: string) => {
+    if (pos + n > end) broken(what);
+  };
+  const vlq = (what: string) => {
     let value = 0;
-    for (let i = 0; i < 4 && pos < end; i++) {
+    for (let i = 0; i < 4; i++) {
+      need(1, what);
       const b = bytes[pos++]!;
-      value = (value << 7) | (b & 0x7f);
-      if (!(b & 0x80)) break;
+      value = value * 128 + (b & 0x7f);
+      if (!(b & 0x80)) return value;
     }
-    return value;
+    return broken(what);
   };
   const text = (from: number, length: number) => {
     const raw = bytes.subarray(from, from + length);
@@ -81,13 +113,17 @@ function readTrack(bytes: Uint8Array, start: number, end: number): SmfTrack {
   };
 
   while (pos < end) {
-    tick += vlq();
+    tick += vlq("시간 간격");
+    need(1, "이벤트");
     let status = bytes[pos]!;
     if (status & 0x80) pos++;
-    else status = running; // 러닝 스테이터스
+    else if (running) status = running; // 러닝 스테이터스
+    else broken("첫 이벤트 상태 바이트");
     if (status === 0xff) {
+      need(1, "메타 이벤트");
       const type = bytes[pos++]!;
-      const length = vlq();
+      const length = vlq("메타 이벤트 길이");
+      need(length, "메타 이벤트 데이터");
       const data = pos;
       pos += length;
       if (type === 0x2f) return { events, endTick: tick };
@@ -104,20 +140,26 @@ function readTrack(bytes: Uint8Array, start: number, end: number): SmfTrack {
     }
     if (status === 0xf0 || status === 0xf7) {
       // 길이를 먼저 읽어야 길이 필드 자체를 건너뛴 만큼이 반영된다
-      const length = vlq();
+      const length = vlq("SysEx 길이");
+      need(length, "SysEx 데이터");
       pos += length;
       continue;
     }
+    // 그 밖의 시스템 메시지(F1-FE)는 SMF에 나오면 안 된다. 길이를 모르므로 더 읽을 수 없다
+    if (status > 0xf0) broken(`알 수 없는 상태 바이트 ${status.toString(16)}`);
     running = status;
     const kind = status & 0xf0;
     const channel = status & 0x0f;
-    const a = bytes[pos++]! & 0x7f;
     const twoBytes = kind !== 0xc0 && kind !== 0xd0;
+    need(twoBytes ? 2 : 1, "음 이벤트 데이터");
+    const a = bytes[pos++]! & 0x7f;
     const b = twoBytes ? bytes[pos++]! & 0x7f : 0;
     if (kind === 0x90 && b > 0) events.push({ tick, type: "noteOn", channel, pitch: a, velocity: b });
     else if (kind === 0x80 || kind === 0x90) events.push({ tick, type: "noteOff", channel, pitch: a });
     else if (kind === 0xc0) events.push({ tick, type: "program", channel, program: a });
     else if (kind === 0xb0) events.push({ tick, type: "control", channel, control: a, value: b });
+    // 피치 벤드는 가져오지 않지만 몇 개인지 알리려고 남긴다 (-8192-8191)
+    else if (kind === 0xe0) events.push({ tick, type: "bend", channel, value: ((b << 7) | a) - 8192 });
   }
   return { events, endTick: tick };
 }
@@ -133,7 +175,7 @@ export function writeSmf(smf: Smf): Uint8Array {
   u16(smf.tracks.length);
   u16(smf.ppq);
   for (const track of smf.tracks) {
-    const body = encodeTrack(track.events);
+    const body = encodeTrack(track.events, track.endTick);
     out.push(..."MTrk".split("").map((c) => c.charCodeAt(0)));
     u32(body.length);
     for (const b of body) out.push(b);
@@ -141,9 +183,10 @@ export function writeSmf(smf: Smf): Uint8Array {
   return Uint8Array.from(out);
 }
 
-const ORDER: Record<SmfEvent["type"], number> = { name: 0, tempo: 1, timeSig: 2, marker: 3, program: 4, control: 5, noteOff: 6, noteOn: 7 };
+const ORDER: Record<SmfEvent["type"], number> = { name: 0, tempo: 1, timeSig: 2, marker: 3, program: 4, control: 5, bend: 6, noteOff: 7, noteOn: 8 };
 
-function encodeTrack(events: readonly SmfEvent[]): number[] {
+/** 트랙 하나를 바이트로. End-of-Track은 endTick에 둔다 (마지막 이벤트보다 앞이면 마지막 이벤트 자리) */
+function encodeTrack(events: readonly SmfEvent[], endTick = 0): number[] {
   const out: number[] = [];
   const vlq = (v: number) => {
     const bytes = [v & 0x7f];
@@ -168,6 +211,11 @@ function encodeTrack(events: readonly SmfEvent[]): number[] {
       case "control":
         out.push(0xb0 | e.channel, e.control, e.value);
         break;
+      case "bend": {
+        const v = Math.max(0, Math.min(16383, e.value + 8192));
+        out.push(0xe0 | e.channel, v & 0x7f, v >> 7);
+        break;
+      }
       case "tempo":
         out.push(0xff, 0x51, 3, (e.usPerQuarter >> 16) & 255, (e.usPerQuarter >> 8) & 255, e.usPerQuarter & 255);
         break;
@@ -184,7 +232,7 @@ function encodeTrack(events: readonly SmfEvent[]): number[] {
       }
     }
   }
-  vlq(0);
+  vlq(Math.max(0, Math.round(endTick) - last));
   out.push(0xff, 0x2f, 0);
   return out;
 }

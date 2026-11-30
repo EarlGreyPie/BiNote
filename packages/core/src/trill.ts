@@ -1,6 +1,6 @@
 import { add, cmp, div, mul, rat, sub, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { foldPitch, soundingRangeOf, volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
+import { crossesTimbre, foldPitch, soundingRangeOf, volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
 import { shortestLength } from "./note-length.js";
 import { isCleanTrack, replaceNotes, trackIndex, type TrackIndex } from "./note-edit.js";
 
@@ -25,6 +25,24 @@ export type TrillKind = "trill" | "tremolo";
  */
 export type TrillVolumePattern = "same" | "alternate" | "accentFirst" | "accentBeat" | "crescendo" | "decrescendo";
 export const TRILL_VOLUME_PATTERNS: readonly TrillVolumePattern[] = ["same", "alternate", "accentFirst", "accentBeat", "crescendo", "decrescendo"];
+
+/**
+ * &로 이은 트릴(이어서)의 높이 모양 (실험실). 다시 치지 않고 높이만 바뀌는 사슬을 어떤 순서로 만들지.
+ * 간격은 상대 음 간격(offset)을 쓴다. 단계 하나의 길이는 음 하나 길이(length)
+ * - alternate: 본음과 상대 음을 번갈아 (예전 동작)
+ * - bendUp: 간격만큼 낮은 음에서 반음씩 올라와 본음에 머문다
+ * - upAndBack: 본음 → 상대 음 → 본음, 한 번
+ * - endTrill: 앞부분은 본음 그대로 두고 뒤쪽 일부(endPart)만 번갈아
+ * - endDroop: 끝부분에서 반음씩 간격만큼 내려가며 끝낸다
+ */
+export type TieShape = "alternate" | "bendUp" | "upAndBack" | "endTrill" | "endDroop";
+export const TIE_SHAPES: readonly TieShape[] = ["alternate", "bendUp", "upAndBack", "endTrill", "endDroop"];
+/** 끝에서 떨기가 번갈아 잇는 뒤쪽 비율: 1/2, 1/3, 1/4 */
+export type TieEndPart = 2 | 3 | 4;
+export const TIE_END_PARTS: readonly TieEndPart[] = [2, 3, 4];
+/** 다시 치기 섞기: 몇 단계마다 (또는 박마다) 이음줄을 끊어 다시 친다 */
+export type TieRestrike = 2 | 3 | 4 | "beat";
+export const TIE_RESTRIKES: readonly TieRestrike[] = [2, 3, 4, "beat"];
 
 export interface TrillVolume {
   readonly pattern: TrillVolumePattern;
@@ -53,6 +71,17 @@ export interface TrillOptions {
   readonly volume?: TrillVolume;
   /** 끊어 치기: 음마다 앞 절반만 소리 내고 뒤 절반은 쉼표 (&로 잇기와 함께 쓰지 않는다) */
   readonly staccato?: boolean;
+  /** 이어서(&로 잇기)일 때의 높이 모양 (실험실). 없으면 번갈아. 트레몰로·잇지 않을 때는 보지 않는다 */
+  readonly shape?: TieShape;
+  /** 끝에서 떨기가 번갈아 잇는 뒤쪽 비율 (없으면 2 = 뒤 절반) */
+  readonly endPart?: TieEndPart;
+  /**
+   * 다시 치기 섞기 (실험실, 이어서일 때만): 이 단계마다 이음줄을 끊어 그 음을 다시 친다. 게임은 이은 사슬 첫 음의 v만 쓰므로
+   * v 모양은 다시 치는 음에만 입히고, 이어 받는 음은 앞에서 친 음의 v를 그대로 둔다
+   */
+  readonly restrike?: TieRestrike;
+  /** &로 이은 사슬이 음색 경계를 넘으면 그 본음을 건너뛴다 (실험실 모양을 쓸 때 창이 켠다) */
+  readonly skipTimbre?: boolean;
   /** 이 길이를 게임 길이로 정확히 쓸 수 있는지 (출력기와 같은 판정) */
   readonly canWrite: (dur: Rat) => boolean;
   readonly locked?: ReadonlySet<string>;
@@ -75,6 +104,8 @@ export interface TrillSkipped {
   readonly bend: number;
   /** 상대 음이 MIDI 범위 밖이거나, 악기 음역 밖이라 게임이 옥타브째 접어 간격이 달라짐 */
   readonly range: number;
+  /** & 사슬이 음색 경계를 넘음 (skipTimbre일 때만 센다) */
+  readonly timbre: number;
 }
 
 export interface TrillResult {
@@ -156,36 +187,91 @@ function targetsOf(song: Song, picked: readonly Note[], kind: TrillKind): { trac
 }
 
 /**
- * 본음 하나를 나눈 높이·길이 (트랙과 상관없는 계산). 두 개보다 적게 나뉘거나 마지막 길이를 쓸 수 없으면 까닭
+ * 본음 하나를 나눈 높이·길이 (트랙과 상관없는 계산). 두 개보다 적게 나뉘거나 길이를 정확히 쓸 수 없는 조각이 있으면 까닭.
+ * 모양(shape)은 트릴을 &로 이을 때만 본다 (그 밖에는 번갈아). 남는 길이는 머무는 음(번갈아는 마지막 음)에 준다
  */
 export function trillPieces(
   dur: Rat,
   pitch: number,
-  options: Pick<TrillOptions, "kind" | "offset" | "length" | "startOther" | "endOnMain" | "canWrite">,
+  options: Pick<TrillOptions, "kind" | "offset" | "length" | "startOther" | "endOnMain" | "canWrite" | "shape" | "endPart"> & { readonly tie?: boolean },
   shortest: Rat,
 ): { ok: true; pieces: { pitch: number; dur: Rat }[] } | { ok: false; why: "short" | "unwritable" } {
   if (cmp(options.length, shortest) < 0) return { ok: false, why: "short" };
   const q = div(dur, options.length);
   const count = Math.floor(q.n / q.d);
   if (count < 2) return { ok: false, why: "short" };
-  const other = options.kind === "trill" ? pitch + options.offset : pitch;
-  const first = options.kind === "trill" && options.startOther;
+  const trill = options.kind === "trill";
+  const shape: TieShape = trill && options.tie ? (options.shape ?? "alternate") : "alternate";
+  const other = trill ? pitch + options.offset : pitch;
+  const step = options.length;
+  const steps = Math.abs(options.offset);
+  /** 본음 하나에 단계 n개를 쓰고 남는 길이 (머무는 음) */
+  const hold = (n: number) => sub(dur, mul(step, rat(n)));
   const pieces: { pitch: number; dur: Rat }[] = [];
-  for (let i = 0; i < count; i++) pieces.push({ pitch: (i % 2 === 1) !== first ? other : pitch, dur: options.length });
-  // 남는 길이는 마지막 음에 붙인다
-  const rest = sub(dur, mul(options.length, rat(count)));
-  if (rest.n !== 0) pieces[count - 1] = { ...pieces[count - 1]!, dur: add(options.length, rest) };
-  // 본음으로 끝내기: 마지막이 상대 음이면 앞 본음에 합친다 (본음·상대 음·본음이 남을 만큼은 있어야 한다)
-  if (options.kind === "trill" && options.endOnMain && pieces.length >= 3 && pieces.at(-1)!.pitch !== pitch) {
-    const last = pieces.pop()!;
-    pieces[pieces.length - 1] = { ...pieces.at(-1)!, dur: add(pieces.at(-1)!.dur, last.dur) };
+  /** 번갈아 n개 (first부터) */
+  const alternate = (n: number, first: boolean) => {
+    for (let i = 0; i < n; i++) pieces.push({ pitch: (i % 2 === 1) !== first ? other : pitch, dur: step });
+  };
+  /** 본음으로 끝내기: 마지막이 상대 음이면 앞 본음에 합친다 (본음·상대 음·본음이 남을 만큼은 있어야 한다) */
+  const endOnMain = () => {
+    if (trill && options.endOnMain && pieces.length >= 3 && pieces.at(-1)!.pitch !== pitch) {
+      const last = pieces.pop()!;
+      pieces[pieces.length - 1] = { ...pieces.at(-1)!, dur: add(pieces.at(-1)!.dur, last.dur) };
+    }
+  };
+  switch (shape) {
+    case "bendUp": {
+      // 낮은 음 steps개 + 머무는 본음 (본음도 단계 하나 이상)
+      if (count < steps + 1) return { ok: false, why: "short" };
+      for (let i = 0; i < steps; i++) pieces.push({ pitch: pitch - steps + i, dur: step });
+      pieces.push({ pitch, dur: hold(steps) });
+      break;
+    }
+    case "upAndBack": {
+      if (count < 3) return { ok: false, why: "short" };
+      pieces.push({ pitch, dur: step }, { pitch: other, dur: step }, { pitch, dur: hold(2) });
+      break;
+    }
+    case "endDroop": {
+      if (count < steps + 1) return { ok: false, why: "short" };
+      pieces.push({ pitch, dur: hold(steps) });
+      for (let i = 1; i <= steps; i++) pieces.push({ pitch: pitch - i, dur: step });
+      break;
+    }
+    case "endTrill": {
+      // 뒤쪽 1/endPart 안에 들어가는 단계 수만큼 번갈아 (상대 음부터), 앞은 본음 하나로 머문다
+      const back = div(dur, rat(options.endPart ?? 2));
+      const b = div(back, step);
+      const n = Math.floor(b.n / b.d);
+      if (n < 2 || count < n + 1) return { ok: false, why: "short" };
+      pieces.push({ pitch, dur: hold(n) });
+      alternate(n, true);
+      endOnMain();
+      break;
+    }
+    default: {
+      alternate(count, trill && options.startOther);
+      // 남는 길이는 마지막 음에 붙인다
+      const rest = hold(count);
+      if (rest.n !== 0) pieces[count - 1] = { ...pieces[count - 1]!, dur: add(step, rest) };
+      endOnMain();
+    }
   }
-  if (!options.canWrite(pieces.at(-1)!.dur)) return { ok: false, why: "unwritable" };
+  // 단계 길이가 아닌 조각(머무는 음, 남는 길이를 붙인 음)은 정확히 써져야 한다
+  if (pieces.some((p) => cmp(p.dur, step) !== 0 && !options.canWrite(p.dur))) return { ok: false, why: "unwritable" };
   return { ok: true, pieces };
 }
 
+/** 다시 치는 조각인지 (첫 조각은 언제나 친다). starts: 조각 시작 자리 */
+export function restrikeAt(i: number, start: Rat, restrike: TieRestrike | undefined): boolean {
+  if (i === 0) return true;
+  if (restrike === undefined) return false;
+  if (restrike === "beat") return div(start, rat(1, 4)).d === 1;
+  return i % restrike === 0;
+}
+
 export function planTrill(song: Song, picked: readonly Note[], options: TrillOptions, profile: GameProfile, newId: () => string): TrillResult {
-  const skipped = { tied: 0, short: 0, unwritable: 0, locked: 0, bend: 0, range: 0 };
+  const skipped = { tied: 0, short: 0, unwritable: 0, locked: 0, bend: 0, range: 0, timbre: 0 };
   const shortest = shortestLength(profile.length);
   const tracks = new Map<string, readonly Note[]>(song.tracks.map((t) => [t.id, t.notes]));
   const touched = new Set<string>();
@@ -194,6 +280,8 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
   let pieces = 0;
   const staccato = !!options.staccato;
   const tie = options.kind === "trill" && options.tie && !staccato;
+  // 다시 치기 섞기는 &로 이을 때만
+  const restrike = tie ? options.restrike : undefined;
   const targets = targetsOf(song, picked, options.kind);
   // 자동 낮추기: 같은 연주자·같은 시작에 함께 되풀이하는 본음이 둘 이상이면 화음 값.
   // 건너뛴 음(짧음·잠금 등)은 되풀이하지 않으므로 세지 않는다: 먼저 되풀이할 음을 다 정한 뒤 센다
@@ -225,8 +313,10 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
     const range = soundingRangeOf(profile, options.instrumentOf?.(tg.trackId));
     if (options.kind === "trill") {
       const other = main.pitch + options.offset;
+      // 아래에서 올라오기·끝에서 처지기는 상대 음을 쓰지 않는다 (만든 음은 아래 mainFold로 본다)
+      const usesOther = !(tie && (options.shape === "bendUp" || options.shape === "endDroop"));
       // 상대 음이 접히면 간격이 달라져 트릴이 되지 않는다 (본음이 접히는 만큼 같이 접히면 괜찮다)
-      if (options.offset === 0 || other < 0 || other > 127 || foldPitch(other, range) - foldPitch(main.pitch, range) !== options.offset) {
+      if (options.offset === 0 || (usesOther && (other < 0 || other > 127 || foldPitch(other, range) - foldPitch(main.pitch, range) !== options.offset))) {
         skipped.range++;
         continue;
       }
@@ -236,9 +326,15 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
       skipped.tied++;
       continue;
     }
-    const plan = trillPieces(main.dur, main.pitch, options, shortest);
+    const plan = trillPieces(main.dur, main.pitch, { ...options, tie }, shortest);
     if (!plan.ok) {
       skipped[plan.why]++;
+      continue;
+    }
+    // 모양이 만든 음(아래에서 올라오기·끝에서 처지기의 낮은 음 등)도 본음과 같은 만큼 접혀야 간격이 그대로다
+    const mainFold = foldPitch(main.pitch, range) - main.pitch;
+    if (plan.pieces.some((p) => p.pitch < 0 || p.pitch > 127 || foldPitch(p.pitch, range) - p.pitch !== mainFold)) {
+      skipped.range++;
       continue;
     }
     // 끊어 치기: 나눈 음마다 그 음 길이의 앞 절반만 소리, 나머지는 쉼표. 둘 다 게임 최단 이상이고 정확히 써져야 한다.
@@ -257,14 +353,37 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
       skipped.unwritable++;
       continue;
     }
-    // & 사슬: 트릴 음을 모두 이을 때, 또는 본음이 뒤 음에 &로 이어질 때 그 사슬의 높이 차를 재생처럼 접어 잰다
+    // 조각 시작 자리와 다시 치는 조각
+    const starts: Rat[] = [];
+    {
+      let from = main.start;
+      for (const p of plan.pieces) {
+        starts.push(from);
+        from = add(from, p.dur);
+      }
+    }
+    const strikes = plan.pieces.map((_, i) => restrikeAt(i, starts[i]!, restrike));
+    // & 사슬: 트릴 음을 모두 이을 때, 또는 본음이 뒤 음에 &로 이어질 때 그 사슬의 높이 차를 재생처럼 접어 잰다.
+    // 다시 치는 조각에서 사슬이 끊기므로 사슬마다 따로 잰다
     if (tie || main.tie === "next") {
-      const chain = tie ? plan.pieces.map((p) => p.pitch) : [plan.pieces.at(-1)!.pitch];
+      const chains: number[][] = [];
+      if (tie) plan.pieces.forEach((p, i) => (strikes[i] ? chains.push([p.pitch]) : chains.at(-1)!.push(p.pitch)));
+      else chains.push([plan.pieces.at(-1)!.pitch]);
+      const chain = chains.at(-1)!;
       let i = at;
       if (main.tie === "next") while (own[i]?.tie === "next" && own[i + 1] && cmp(end(own[i]!), own[i + 1]!.start) === 0) chain.push(own[++i]!.pitch);
-      const head = foldPitch(chain[0]!, range);
-      if (chain.some((p) => Math.abs(foldPitch(p, range) - head) > profile.tieBendLimit)) {
+      const tooFar = (c: readonly number[]) => {
+        const head = foldPitch(c[0]!, range);
+        return c.some((p) => Math.abs(foldPitch(p, range) - head) > profile.tieBendLimit);
+      };
+      if (chains.some(tooFar)) {
         skipped.bend++;
+        continue;
+      }
+      // 음색 경계를 &로 넘으면 게임이 새 구간 샘플로 바꿔 타서 소리가 튄다
+      const instrument = options.instrumentOf?.(tg.trackId);
+      if (options.skipTimbre && chains.some((c) => c.some((p, j) => j > 0 && p !== c[j - 1] && crossesTimbre(profile, instrument, c[j - 1]!, p)))) {
+        skipped.timbre++;
         continue;
       }
     }
@@ -272,17 +391,17 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
       tg,
       run: () => {
         const tabString = options.stringOf?.(main) ?? main.tabString;
-        const starts: Rat[] = [];
-        let from = main.start;
-        for (const p of plan.pieces) {
-          starts.push(from);
-          from = add(from, p.dur);
-        }
-        // &로 이으면 게임은 사슬 첫 음 v로만 울리므로 v 모양은 쓰지 않는다 (전체 낮추기만)
+        // &로 이으면 게임은 사슬 첫 음 v로만 울리므로 v 모양은 쓰지 않는다 (전체 낮추기만).
+        // 다시 치기 섞기면 v 모양을 다시 치는 음에만 입히고, 이어 받는 음은 앞에서 친 음의 v를 둔다
         const lower =
           options.volume?.lower === "auto" ? ((together.get(keyOf(tg)) ?? 1) > 1 ? profile.ornamentRepeatLower.chord : profile.ornamentRepeatLower.single) : (options.volume?.lower ?? 0);
-        const volume = options.volume ? { ...options.volume, lower, ...(tie ? { pattern: "same" as const } : {}) } : undefined;
-        const vols = trillVolumes(main.vol, starts, volume, profile.volume);
+        const volume = options.volume ? { ...options.volume, lower, ...(tie && restrike === undefined ? { pattern: "same" as const } : {}) } : undefined;
+        const vols: number[] = [];
+        if (restrike !== undefined) {
+          const struck = trillVolumes(main.vol, starts.filter((_, i) => strikes[i]), volume, profile.volume);
+          let k = -1;
+          for (let i = 0; i < starts.length; i++) vols.push(struck[strikes[i] ? ++k : k]!);
+        } else vols.push(...trillVolumes(main.vol, starts, volume, profile.volume));
         const notes: Note[] = plan.pieces.map((p, i) => {
           const last = i === plan.pieces.length - 1;
           const { made: _made, lab, ...body } = main;
@@ -294,7 +413,7 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
             pitch: p.pitch,
             vol: vols[i]!,
             // 마지막 음은 본음의 &를 이어받는다 (뒤 음과 이어져 있었으면 그대로)
-            tie: staccato ? "none" : last ? main.tie : tie ? "next" : "none",
+            tie: staccato ? "none" : last ? main.tie : tie && !strikes[i + 1] ? "next" : "none",
             // 실험실 표시(고스트·하모닉스)는 본음 높이 음에만 남긴다
             ...(lab && p.pitch === main.pitch ? { lab } : {}),
             ...(tabString !== undefined ? { tabString } : {}),

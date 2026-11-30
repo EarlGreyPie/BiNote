@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, PC_PROFILE, rat, type Note, type Player, type Song, type Track } from "@mmlce/core";
-import { cutText, distributeSong, fewerScrolls, gameScores, gameTimeline, mmlTokens, splitParts } from "../src/index.js";
+import { cutText, distributeSong, fewerScrolls, gameScores, gameTimeline, joinParts, mmlTokens, splitParts } from "../src/index.js";
 
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
 function busy(n: number, from = 0): Note[] {
@@ -66,5 +66,49 @@ describe("파트마다 이어 읽는 악보책 (PC 자브키엘)", () => {
     expect(MOBILE_PROFILE.scoreBook).toEqual({ perPart: false, maxScores: 20 });
     expect(PC_PROFILE.scoreBook.perPart).toBe(true);
     expect(PC_PROFILE.scoreBookGapMs).toBe(0);
+  });
+});
+
+describe("PC 악보집 나누기와 잇기 짝 (설계 묶음 3)", () => {
+  const rnd = (seed: number) => {
+    let s = seed >>> 0;
+    return () => ((s = (s * 1664525 + 1013904223) >>> 0), s / 4294967296);
+  };
+  const randomBusy = (seed: number, n: number): Note[] => {
+    const next = rnd(seed);
+    const lens = [rat(1, 8), rat(1, 16), rat(1, 20), rat(3, 16), rat(1, 4), rat(1, 12)];
+    const out: Note[] = [];
+    let at = rat(0);
+    for (let k = 0; k < n; k++) {
+      const dur = lens[Math.floor(next() * lens.length)]!;
+      out.push({ id: `r${k}`, start: at, dur, pitch: 40 + Math.floor(next() * 50), vol: 4 + Math.floor(next() * 10), tie: next() < 0.15 ? "next" : "none" });
+      at = rat(at.n * dur.d + dur.n * at.d, at.d * dur.d);
+    }
+    return out;
+  };
+
+  it("3-1 무작위 PC 곡 글을 splitParts 뒤 joinParts 하면 파트마다 한 글자도 다르지 않다", () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = song([track("a", randomBusy(seed, 400 + seed * 40)), track("b", randomBusy(seed + 100, 200)), track("c", randomBusy(seed + 200, 120))]);
+      const written = gameScores(s, 3, 3, 1200)[0]!.texts;
+      const book = splitParts(s, PC_PROFILE).books[0]!;
+      const joined = joinParts(book.scrolls.map((sc) => sc.parts));
+      book.trackIds.forEach((id, k) => expect(joined[k]).toBe(written.find((x) => x.trackId === id)?.text ?? ""));
+    }
+  });
+
+  it("3-3 장마다 파트 수가 달라도(2장은 1파트만 남음) 없는 파트는 빈 글로 잇는다", () => {
+    expect(joinParts([["ab", "cd", "ef"], ["gh"]])).toEqual(["abgh", "cd", "ef"]);
+    expect(joinParts([])).toEqual([]);
+  });
+
+  it("3-4 한 파트만 한도를 넘으면 다른 파트의 2장 칸은 비고, 이으면 처음 글", () => {
+    const s = song([track("a", busy(1500)), track("b", busy(40)), track("c", busy(20))]);
+    const book = splitParts(s, PC_PROFILE).books[0]!;
+    expect(book.scrolls.length).toBeGreaterThan(1);
+    expect(book.scrolls[1]!.parts.slice(1)).toEqual(["", ""]);
+    const written = gameScores(s, 3, 3, 1200)[0]!.texts;
+    const joined = joinParts(book.scrolls.map((sc) => sc.parts));
+    book.trackIds.forEach((id, k) => expect(joined[k]).toBe(written.find((x) => x.trackId === id)!.text));
   });
 });

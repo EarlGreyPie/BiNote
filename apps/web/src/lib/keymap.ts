@@ -51,6 +51,8 @@ export const COMMANDS = [
   "event.tempo",
   "event.marker",
   "event.memo",
+  "bar.insert",
+  "bar.delete",
   "tempo.tap",
   "record.toggle",
   "play.toggle",
@@ -128,6 +130,9 @@ const COMMON: Bindings = {
   "event.marker": ["Alt+M"],
   // 작업 메모 넣기 (실험실): 반복 구간이 있으면 그 범위, 없으면 편집 커서 자리
   "event.memo": ["Alt+N"],
+  // 커서 자리(없으면 곡 처음)에 한 마디 넣기·빼기. 좁은 화면에서 도구줄 단추가 숨어도 쓸 수 있게
+  "bar.insert": ["Alt+I"],
+  "bar.delete": ["Alt+Shift+I"],
   // 탭 템포를 켰을 때만 쓴다 (꺼져 있으면 키를 그대로 넘긴다)
   "tempo.tap": ["T"],
   // MIDI 건반 녹음 줄(실험실)이 열려 있을 때만 쓴다: 녹음 시작 / 멈추고 넣기

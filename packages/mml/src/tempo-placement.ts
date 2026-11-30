@@ -1,4 +1,4 @@
-import { add, charLimitAt, cmp, defaultLengthLimit, eq, normalizeTempo, songProfile, sub, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { add, charLimitAt, cmp, defaultLengthLimit, eq, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { scoreChunks } from "./clipboard.js";
 import { parseMml } from "./parser.js";
 import { canWriteExactly, type PrintableNote } from "./printer.js";
@@ -44,7 +44,11 @@ export function placeTempo(
 ): TempoEvent[][] {
   const out: TempoEvent[][] = channels.map(() => []);
   if (channels.length === 0) return out;
-  const sorted = channels.map((c) => [...c].sort((a, b) => cmp(a.start, b.start)));
+  // 틱 셈 게임이면 자리는 출력기가 쓸 게임 모양(틱 칸)의 음·템포로 정한다 (곡은 정확한 분수 그대로, 두 번 해도 같다).
+  // 템포 자리를 정하는 곳은 모두 여기를 지나므로 부르는 쪽마다 따로 맞추지 않는다
+  const ticks = usesTicks(lengths);
+  const shapedAt = (r: Rat) => (ticks ? gameAt(r, lengths) : r);
+  const sorted = channels.map((c) => [...(ticks ? gameNotes(c, lengths).notes : c)].sort((a, b) => cmp(a.start, b.start)));
   // 음 하나에 평균 3자 정도로 어림한 채널 글자 수
   const load = sorted.map((notes) => notes.length * 3);
   // 찬 비율 비교 (load[a] / limit[a] < load[b] / limit[b]). 나누지 않고 곱해 정수로 정확히 비교한다
@@ -52,7 +56,10 @@ export function placeTempo(
   const lighter = (a: number, b: number) => load[a]! * room(b) < load[b]! * room(a);
   const events = normalizeTempo(tempo);
 
-  events.forEach((t, k) => {
+  events.forEach((original, k) => {
+    const t = ticks ? { ...original, at: shapedAt(original.at) } : original;
+    // 같은 틱 칸으로 모인 템포는 마지막 것만 들린다
+    if (ticks && events[k + 1] && eq(shapedAt(events[k + 1]!.at), t.at)) return;
     let best = 0;
     let bestRank = 6;
     let bestSnap: Rat | undefined;
@@ -72,9 +79,10 @@ export function placeTempo(
     if (bestRank === 4) {
       const to = bestSnap!;
       // 옮긴 자리까지 다음 템포가 나오면 이 템포는 들리지 않는다
-      const next = nextOf ? nextOf(t) : events[k + 1]?.at;
+      const rawNext = nextOf ? nextOf(original) : events[k + 1]?.at;
+      const next = rawNext && shapedAt(rawNext);
       if (next && cmp(next, to) <= 0) {
-        dropped?.push(t);
+        dropped?.push(original);
         return;
       }
       event = { at: to, bpm: t.bpm };
@@ -138,9 +146,10 @@ export function placeTempoByScore(
   ends?: ReadonlyMap<string, Rat>,
 ): Map<string, TempoEvent[]> {
   const out = new Map<string, TempoEvent[]>();
-  const songTempo = audibleTempo(song.tempo);
   const profile = songProfile(song);
   const lengths = profile.length;
+  // 틱 셈 게임이면 악보 끝·템포 자리를 게임 모양(틱 칸)으로 본다 (placeTempo와 같이)
+  const songTempo = audibleTempo(usesTicks(lengths) ? gameTempo(song.tempo, lengths) : song.tempo);
   for (const ids of scoreTrackIds(song, maxChords)) {
     const tracks = ids.map((id) => song.tracks.find((t) => t.id === id)!);
     // 악보가 끝난 뒤 템포는 그 악보에 쓰지 않는다

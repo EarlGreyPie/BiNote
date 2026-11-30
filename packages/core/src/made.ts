@@ -2,14 +2,15 @@ import { add, cmp, sub, ZERO, type Rat } from "./rat.js";
 import type { Extras, Note, Song } from "./model.js";
 
 /**
- * 만든 기록: 아르페지오·꾸밈음·슬라이드·트릴 창으로 적용한 결과를 나중에 원래대로 되돌리거나, 옛 설정으로 창을 다시 열어 고치려고 남긴다.
+ * 만든 기록: 아르페지오·꾸밈음·슬라이드·트릴·짧게 끊기 창으로 적용한 결과를 나중에 원래대로 되돌리거나, 옛 설정으로 창을 다시 열어 고치려고 남긴다.
  * 곡(Song.made)에 기록 하나, 만들거나 바꾼 음에는 기록 id(Note.made)만 붙는다. 프로젝트 파일(.mme)에만 저장되고
  * MML·3MLE·.mmi·MIDI 출력은 그대로다. 곡 안의 상태라 실행 취소·다시 실행이 함께 따른다.
  * 결과만 계산하고 곡은 바꾸지 않는다 (트랙에 넣는 것은 @mmlce/mml의 restoreMadeCommand)
  */
 
-export type MadeTool = "arpeggio" | "grace" | "slide" | "trill";
-export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill"];
+/** gate: 실험실 짧게 끊기 (1.1). 이 도구를 모르는 옛 판은 기록을 버리고 음은 보통 음으로 연다 */
+export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate";
+export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate"];
 
 /** 트랙 하나의 음 묶음 */
 export interface MadeNotes {

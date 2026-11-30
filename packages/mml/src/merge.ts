@@ -3,7 +3,7 @@ import { chordsPerScore, scoreChunks } from "./clipboard.js";
 import { limitOf, trackLimits } from "./track-limits.js";
 import { optimizeMml } from "./optimizer.js";
 import { parseMml } from "./parser.js";
-import { sameSound } from "./compare.js";
+import { textMatches } from "./compare.js";
 import { canPlaceTempoAt } from "./tempo-placement.js";
 import { audibleTempo } from "./tempo-text.js";
 
@@ -219,7 +219,7 @@ export function mergeVoices(tracks: readonly (readonly Note[])[], options: Merge
 function printedLength(notes: readonly Note[], profile: GameProfile | undefined): number | undefined {
   if (notes.length === 0) return 0;
   const text = optimizeMml(notes, { profile }).text;
-  return sameSound(notes, parseMml(text, { lengths: profile?.length }).notes) ? text.length : undefined;
+  return textMatches(parseMml(text, { lengths: profile?.length }).notes, notes, profile?.length) ? text.length : undefined;
 }
 
 function insert(track: readonly Note[], unit: readonly Note[]): Note[] {

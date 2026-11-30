@@ -1,4 +1,4 @@
-import { add, cmp, sub, ZERO, type LengthLimit, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, sub, usesTicks, ZERO, type LengthLimit, type Note, type Rat, type Song } from "@mmlce/core";
 import { canWriteExactly, mmlPitchRange } from "@mmlce/mml";
 
 type Notes = readonly Pick<Note, "start" | "dur">[];
@@ -8,6 +8,8 @@ type Notes = readonly Pick<Note, "start" | "dur">[];
  * 출력기는 이런 길이의 남는 조각을 버리므로(음이 빠지거나 뒤 음이 당겨짐) 편집으로 새로 만들면 안 된다
  */
 export function unwritableLengths(notes: Notes, limit: LengthLimit): string[] {
+  // 틱 셈 게임(PC)은 어느 자리든 가장 가까운 틱으로 쓴다 (gameView). 그때 생기는 짧은 음·틈은 막지 않고 곡 검사가 알린다
+  if (usesTicks(limit)) return [];
   const sorted = [...notes].sort((a, b) => cmp(a.start, b.start));
   const out: string[] = [];
   let pos: Rat = ZERO;

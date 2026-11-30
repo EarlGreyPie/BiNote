@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
+import { appNames, BETA_ICON_FILES, isBetaVersion } from "./src/lib/appName";
 import { changelogSection } from "./src/lib/releaseNotes";
 import { pxToRemPlugin } from "./src/lib/uiScale";
 
@@ -80,6 +81,39 @@ function basicPitchModel(): Plugin {
   };
 }
 
+/**
+ * 베타 판(판 번호 -beta.N)이면 설치한 앱이 정식판과 구별되게 한다: 앱 이름에 "베타"(manifest name·short_name,
+ * 창 제목, 아이폰·아이패드 홈 화면 이름)를 붙이고, 아이콘을 BETA 표시를 붙인 것(beta-icons/)으로 바꾼다.
+ * 정식판은 아무것도 바꾸지 않는다
+ */
+function betaApp(version: string): Plugin {
+  const beta = isBetaVersion(version);
+  const names = appNames(beta);
+  const stable = appNames(false);
+  let outDir = "dist";
+  return {
+    name: "mmlce-beta-app",
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    transformIndexHtml(html) {
+      if (!beta) return html;
+      const from = `<title>${stable.title}</title>`;
+      if (!html.includes(from)) throw new Error(`index.html에 ${from}이 없습니다`);
+      return html.replace(from, () => `<title>${names.title}</title>\n    <meta name="apple-mobile-web-app-title" content="${names.short}" />`);
+    },
+    writeBundle() {
+      if (!beta) return;
+      const path = join(outDir, "manifest.webmanifest");
+      const manifest = JSON.parse(readFileSync(path, "utf8")) as { name: string; short_name: string };
+      manifest.name = names.installed;
+      manifest.short_name = names.short;
+      writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+      for (const f of BETA_ICON_FILES) copyFileSync(new URL(`./beta-icons/${f}`, import.meta.url), join(outDir, f));
+    },
+  };
+}
+
 /** git 명령 결과. git이 없거나(압축 파일로 받은 소스 등) 실패하면 "" */
 function git(args: string): string {
   try {
@@ -145,7 +179,7 @@ export default defineConfig({
   define: { __MMLCE_BUILD__: JSON.stringify(build), __MMLCE_NOTES__: JSON.stringify(notes), __MMLCE_NOTES_I18N__: JSON.stringify(notesI18n) },
   // GitHub Pages 등 하위 경로에 올려도 되도록 상대 경로로 만든다
   base: "./",
-  plugins: [svelte(), precacheList(build, notes, notesI18n), basicPitchModel()],
+  plugins: [svelte(), precacheList(build, notes, notesI18n), basicPitchModel(), betaApp(build.version)],
   // basic-pitch는 tfjs 전체를 부르지만 쓰는 것은 계산·모델 읽기뿐이다 (src/lib/tfjs.ts)
   // basic-pitch의 MIDI 파일 쓰기(@tonejs/midi)는 쓰지 않아 빈 자리로 둔다 (src/lib/tonejsStub.ts)
   resolve: {

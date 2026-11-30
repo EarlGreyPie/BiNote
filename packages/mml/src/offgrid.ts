@@ -1,4 +1,4 @@
-import { add, cmp, eq, isGameLength, lengthTicks, normalizeTempo, noteLengthValue, rat, sub, toFloat, songProfile, type Command, type LengthLimit, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, eq, isGameLength, usesTicks, lengthTicks, normalizeTempo, noteLengthValue, rat, sub, toFloat, songProfile, type Command, type LengthLimit, type Rat, type Song } from "@mmlce/core";
 import { parseMml } from "./parser.js";
 import { parseTrackText, setTrackText } from "./edit.js";
 
@@ -274,7 +274,7 @@ export function findOffgrid(song: Song): OffgridFix[] {
   const limit = offgridLimit(song);
   // 길이 숫자를 정수 틱으로 읽는 게임(PC 등)의 곡은 마비꼬와 같은 셈으로 이미 읽으므로 고칠 "어긋난 길이"가 없다
   // (그 곡의 잇단음은 일부러 틱으로 나눈 것이다: l20ccc19cc)
-  if (limit.ticks) return [];
+  if (usesTicks(limit)) return [];
   return song.tracks.flatMap((t) => {
     if (!t.mml) return [];
     const find = t.mmlDialect === "mabiicco" ? findTrackOffgridMabiicco : findTrackOffgrid;

@@ -1,10 +1,10 @@
-import { add, cmp, DEFAULT_BPM, structureMarkers, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type Rat, type Song, type TempoEvent, DEFAULT_PROFILE } from "@mmlce/core";
+import { add, cmp, DEFAULT_BPM, structureMarkers, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, DEFAULT_PROFILE, gameTempo } from "@mmlce/core";
 import { scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
 import { printMml, restText, type PrintableNote } from "./printer.js";
 import { placeTempo, type TempoMove } from "./tempo-placement.js";
 import { parseMml } from "./parser.js";
-import { sameSound } from "./compare.js";
+import { textMatches } from "./compare.js";
 import { audibleTempo } from "./tempo-text.js";
 import { bpmBefore, padScore, scoreEnd } from "./score-end.js";
 import { pitchlessForOutput } from "./pitchless.js";
@@ -703,16 +703,16 @@ function render(
     const parsed = score.map((k) => parseMml(out[k]!.text, { lengths }));
     const gameEnd = parsed.reduce<Rat>((m, p) => max(m, p.gameEnd), ZERO);
     score.forEach((k, i) => {
-      if (!eq(gameEnd, bookEnd) || !writesExactly(parsed[i]!, chunks[k]!, placed[i] ?? [], bookEnd)) lossy.push(song.tracks[k]!.id);
+      if (!eq(gameEnd, bookEnd) || !writesExactly(parsed[i]!, chunks[k]!, placed[i] ?? [], bookEnd, lengths)) lossy.push(song.tracks[k]!.id);
     });
   }
 }
 
 /** 다시 읽은 글의 음과 템포(권 길이 앞, 끝을 지키려고 붙인 템포는 빼고)가 notes·tempo와 같은지 */
-function writesExactly(parsed: ReturnType<typeof parseMml>, notes: readonly PrintableNote[], tempo: readonly TempoEvent[], bookEnd: Rat): boolean {
-  if (!sameSound(parsed.notes, notes)) return false;
+function writesExactly(parsed: ReturnType<typeof parseMml>, notes: readonly PrintableNote[], tempo: readonly TempoEvent[], bookEnd: Rat, lengths: LengthLimit | undefined): boolean {
+  if (!textMatches(parsed.notes, notes, lengths)) return false;
   const a = normalizeTempo(parsed.tempo.filter((e) => cmp(e.at, bookEnd) < 0));
-  const b = normalizeTempo(tempo.filter((e) => cmp(e.at, bookEnd) < 0));
+  const b = normalizeTempo(gameTempo(tempo, lengths).filter((e) => cmp(e.at, bookEnd) < 0));
   return a.length === b.length && a.every((e, i) => e.bpm === b[i]!.bpm && eq(e.at, b[i]!.at));
 }
 

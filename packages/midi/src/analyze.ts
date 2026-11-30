@@ -1,4 +1,4 @@
-import { cmp, rat, ZERO, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { cmp, LossCollector, rat, ZERO, type LossItem, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import type { Smf } from "./smf.js";
 import { suggestInstrument, type InstrumentSuggestion } from "./gm.js";
 
@@ -16,7 +16,7 @@ export interface RawNote {
   readonly voice?: string;
 }
 
-/** MIDI 파트 = (트랙, 채널) 하나. 악기 지정 화면의 한 줄 */
+/** MIDI 파트 = (트랙, 채널, 악기 번호) 하나. 악기 지정 화면의 한 줄. 곡 중간에 악기를 바꾼 채널은 악기마다 파트가 따로 생긴다 */
 export interface MidiPart {
   readonly id: string;
   readonly track: number;
@@ -52,6 +52,24 @@ export interface MidiAnalysis {
    * 템포·박자 위치를 그대로 쓴다 (가져오기 격자에 맞추지 않음). 받아 적은 음을 지금 곡의 템포에 놓을 때, 곡의 분수 위치를 지킨다
    */
   readonly keepTiming?: boolean;
+  /** 읽었지만 곡에 반영하지 않은 것. 가져오기 창에 개수를 알린다. 없으면 모두 반영 */
+  readonly ignored?: MidiIgnored;
+  /** ignored를 공통 손실 목록으로 (자리 포함, 온음표 단위). 없으면 모두 반영 */
+  readonly losses?: readonly LossItem[];
+}
+
+/** 가져오지 않은 MIDI 이벤트 수 (0인 것은 빠진다) */
+export interface MidiIgnored {
+  /** 피치 벤드 */
+  readonly bend?: number;
+  /** 채널 볼륨 (CC7) */
+  readonly volume?: number;
+  /** 익스프레션 (CC11) */
+  readonly expression?: number;
+  /** 뱅크 선택 (CC0·CC32) */
+  readonly bank?: number;
+  /** 곡 중간 악기 바꿈. 파트를 나눠 반영하지만 몇 군데인지 알린다 */
+  readonly programChange?: number;
 }
 
 /** MIDI 마커. 위치는 tick을 그대로 옮긴 정확한 분수(온음표 단위) */
@@ -64,10 +82,16 @@ export interface MidiMarker {
 }
 
 const SUSTAIN = 64;
+const DRUM_CHANNEL = 9;
+const VOLUME = 7;
+const EXPRESSION = 11;
+const BANK_MSB = 0;
+const BANK_LSB = 32;
 
 /**
  * SMF를 파트별 음 목록으로. 서스테인 페달은 음 길이로 푼다:
  * 페달을 밟은 동안 끈 음은 페달을 뗄 때(또는 같은 음을 다시 칠 때)까지 늘린다.
+ * 곡 중간 악기 바꿈(프로그램 변경)은 채널을 악기마다 파트로 나눈다. 바꿈을 가로질러 울리는 음은 칠 때의 악기 파트에 둔다.
  */
 export function analyzeMidi(smf: Smf): MidiAnalysis {
   const quarter = smf.ppq;
@@ -87,16 +111,26 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
   }
   markerTicks.sort((a, b) => a.tick - b.tick);
   tempoTicks.sort((a, b) => a.tick - b.tick);
-  const seconds = secondsAt(tempoTicks, quarter);
+  const seconds = tickSeconds(tempoTicks, quarter);
+  const ignored = { bend: 0, volume: 0, expression: 0, bank: 0, programChange: 0 };
+  const losses = new LossCollector();
 
   const parts: MidiPart[] = [];
   smf.tracks.forEach((track, trackIndex) => {
     const name = track.events.find((e) => e.type === "name")?.text ?? "";
-    const byChannel = new Map<number, { notes: RawNote[]; program: number }>();
+    // (채널, 악기 번호) → 음. 같은 채널에서 악기를 바꿨다가 되돌리면 같은 파트로 모인다
+    const byChannel = new Map<string, { channel: number; program: number; notes: RawNote[] }>();
     const program = new Map<number, number>();
+    const slotOf = (channel: number, prog: number) => {
+      // 드럼 채널의 프로그램 변경은 드럼 세트 바꿈이라 파트를 나누지 않는다
+      const key = channel === DRUM_CHANNEL ? `${channel}` : `${channel}:${prog}`;
+      let slot = byChannel.get(key);
+      if (!slot) byChannel.set(key, (slot = { channel, program: prog, notes: [] }));
+      return slot;
+    };
     const pedal = new Map<number, boolean>();
     // (채널, 음) → 켜진 음들 (같은 음이 겹쳐 켜질 수 있다)
-    const open = new Map<string, { tick: number; velocity: number; released: boolean }[]>();
+    const open = new Map<string, { tick: number; velocity: number; released: boolean; program: number }[]>();
     const sorted = [...track.events].sort((a, b) => a.tick - b.tick);
 
     const close = (channel: number, pitch: number, tick: number, which: "first" | "released") => {
@@ -107,9 +141,7 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
       if (i < 0) return;
       const [n] = list.splice(i, 1);
       if (tick <= n!.tick) return;
-      let slot = byChannel.get(channel);
-      if (!slot) byChannel.set(channel, (slot = { notes: [], program: program.get(channel) ?? 0 }));
-      slot.notes.push({
+      slotOf(channel, n!.program).notes.push({
         start: toWhole(n!.tick),
         dur: toWhole(tick - n!.tick),
         seconds: seconds(n!.tick),
@@ -120,10 +152,23 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
 
     for (const e of sorted) {
       if (e.type === "program") {
+        // 그 채널에서 이미 음을 친 뒤 다른 악기로 바꾸면 곡 중간 바꿈으로 센다
+        const before = program.get(e.channel) ?? 0;
+        if (e.channel !== DRUM_CHANNEL && e.program !== before && [...byChannel.values()].some((s) => s.channel === e.channel)) {
+          ignored.programChange++;
+          losses.add("midi-program-change", toWhole(e.tick));
+        }
         program.set(e.channel, e.program);
-        const slot = byChannel.get(e.channel);
-        if (slot && slot.notes.length === 0) slot.program = e.program;
-      } else if (e.type === "control" && e.control === SUSTAIN) {
+      } else if (e.type === "bend") {
+        ignored.bend++;
+        losses.add("midi-bend", toWhole(e.tick));
+      } else if (e.type === "control" && e.control !== SUSTAIN) {
+        const kind = e.control === VOLUME ? "volume" : e.control === EXPRESSION ? "expression" : e.control === BANK_MSB || e.control === BANK_LSB ? "bank" : undefined;
+        if (kind) {
+          ignored[kind]++;
+          losses.add(`midi-${kind}`, toWhole(e.tick));
+        }
+      } else if (e.type === "control") {
         const down = e.value >= 64;
         pedal.set(e.channel, down);
         if (!down) {
@@ -139,9 +184,10 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
         // 페달로 늘어나던 같은 음은 새로 칠 때 끝난다
         const list = open.get(key) ?? [];
         while (list.some((n) => n.released)) close(e.channel, e.pitch, e.tick, "released");
-        list.push({ tick: e.tick, velocity: e.velocity, released: false });
+        const prog = program.get(e.channel) ?? 0;
+        list.push({ tick: e.tick, velocity: e.velocity, released: false, program: prog });
         open.set(key, list);
-        if (!byChannel.has(e.channel)) byChannel.set(e.channel, { notes: [], program: program.get(e.channel) ?? 0 });
+        slotOf(e.channel, prog);
       } else if (e.type === "noteOff") {
         const list = open.get(`${e.channel}:${e.pitch}`);
         if (!list) continue;
@@ -158,8 +204,13 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
       while (list.length > 0) close(ch, p, lastTick, "first");
     }
 
-    for (const [channel, slot] of [...byChannel].sort((a, b) => a[0] - b[0])) {
-      if (slot.notes.length === 0) continue;
+    // 채널 순, 같은 채널 안에서는 먼저 친 악기 순 (Map은 처음 넣은 순서를 지킨다)
+    const slots = [...byChannel.values()].filter((s) => s.notes.length > 0).sort((a, b) => a.channel - b.channel);
+    for (const slot of slots) {
+      const channel = slot.channel;
+      const same = slots.filter((s) => s.channel === channel);
+      // 악기를 바꾼 채널의 둘째 악기부터는 id 뒤에 악기 번호를 붙인다 (바꿈이 없는 파일은 id가 전과 같다)
+      const extra = same.indexOf(slot) > 0 ? `p${slot.program}` : "";
       slot.notes.sort((a, b) => a.seconds - b.seconds || b.pitch - a.pitch);
       // 음이 아주 많아도(받아 적기 결과 수만 개) 인자 펼치기 한도에 걸리지 않게 하나씩 센다
       let low = 127;
@@ -168,9 +219,9 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
         if (n.pitch < low) low = n.pitch;
         if (n.pitch > high) high = n.pitch;
       }
-      const drum = channel === 9;
+      const drum = channel === DRUM_CHANNEL;
       parts.push({
-        id: `m${trackIndex + 1}c${channel + 1}`,
+        id: `m${trackIndex + 1}c${channel + 1}${extra}`,
         track: trackIndex,
         channel,
         name: name || `Track ${trackIndex + 1}`,
@@ -192,22 +243,50 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
   const pickup = pickupMark && sigTicks.some((at) => cmp(at, ZERO) === 0) && sigTicks.some((at) => cmp(at, ZERO) > 0);
   // 다른 자리에 있는 BS:pickup도 뜻이 없는 약속 글자라 곡 마커(구조 목록·작업 메모 목록)에 넣지 않는다
   const markers: MidiMarker[] = markerTicks.filter((m) => m.label.trim() !== PICKUP_MARKER).map((m) => ({ at: toWhole(m.tick), label: m.label }));
-  return { ppq: quarter, parts, tempo, timeSig, ...(markers.length > 0 ? { markers } : {}), ...(pickup ? { pickup } : {}) };
+  const counted = Object.fromEntries(Object.entries(ignored).filter(([, v]) => v > 0)) as MidiIgnored;
+  return {
+    ppq: quarter,
+    parts,
+    tempo,
+    timeSig,
+    ...(markers.length > 0 ? { markers } : {}),
+    ...(pickup ? { pickup } : {}),
+    ...(Object.keys(counted).length > 0 ? { ignored: counted, losses: losses.items() } : {}),
+  };
 }
 
-/** tick → 초 (템포 지도를 따라) */
-function secondsAt(tempo: readonly { tick: number; us: number }[], ppq: number): (tick: number) => number {
-  return (tick) => {
-    let seconds = 0;
-    let lastTick = 0;
-    let us = 500_000;
-    for (const t of tempo) {
-      if (t.tick >= tick) break;
-      seconds += ((t.tick - lastTick) * us) / ppq / 1e6;
-      lastTick = t.tick;
-      us = t.us;
+/**
+ * tick → 초 (템포 지도를 따라). 템포 구간마다 시작 tick·초를 미리 셈해 두고 이분 탐색으로 구간을 찾는다
+ * (템포가 수백 개인 곡에서 음마다 템포 목록을 처음부터 훑지 않게). tempo는 tick 순으로 정렬돼 있어야 한다
+ */
+export function tickSeconds(tempo: readonly { tick: number; us: number }[], ppq: number): (tick: number) => number {
+  // 구간 k: startTick[k]부터 us[k]. 첫 템포 앞은 기본 120 (500000us)
+  const startTick = [0];
+  const startSec = [0];
+  const us = [500_000];
+  for (const t of tempo) {
+    const k = startTick.length - 1;
+    // 같은 tick의 템포가 여럿이면 나중 것이 이긴다 (전과 같음)
+    const tick = Math.max(t.tick, startTick[k]!);
+    const sec = startSec[k]! + ((tick - startTick[k]!) * us[k]!) / ppq / 1e6;
+    if (tick === startTick[k]) {
+      us[k] = t.us;
+    } else {
+      startTick.push(tick);
+      startSec.push(sec);
+      us.push(t.us);
     }
-    return seconds + ((tick - lastTick) * us) / ppq / 1e6;
+  }
+  return (tick) => {
+    // tick보다 앞에서 시작한 마지막 구간 (tick과 같은 자리의 템포는 그 tick의 초에 영향을 주지 않는다)
+    let lo = 0;
+    let hi = startTick.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (startTick[mid]! < tick) lo = mid;
+      else hi = mid - 1;
+    }
+    return startSec[lo]! + ((tick - startTick[lo]!) * us[lo]!) / ppq / 1e6;
   };
 }
 

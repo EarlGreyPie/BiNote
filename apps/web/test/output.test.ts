@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, rat, type Song, type Track } from "@mmlce/core";
 import { parseTrackText } from "@mmlce/mml";
 import { analyzeSong } from "../src/lib/analysis";
-import { isCopied, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, previewRows, songOrdered, tempoAdvice, trackStamp, type PasteOrder } from "../src/lib/output";
+import { isCopied, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, pasteSlots, previewRows, songOrdered, tempoAdvice, trackStamp, type PasteOrder } from "../src/lib/output";
 
 function track(id: string, playerId: string, text: string): Track {
   return { id, playerId, name: id, color: "", role: "free", mute: false, solo: false, notes: parseTrackText(id, { text }).notes, spelling: {} };
@@ -199,14 +199,22 @@ describe("붙여넣는 순서", () => {
   });
 });
 
-describe("붙여넣는 순서 끌어 옮기기", () => {
+describe("붙여넣는 순서 끌어 옮기기·칸 목록 (1.1)", () => {
   const songIds = ["a", "b", "c", "d"];
-  it("끌어 놓은 칸으로 한 번에 옮기고, 곡 순서가 되면 직접 정한 순서를 푼다", () => {
+  it("끌어 놓은 칸으로 옮기고, 곡 순서가 되면 직접 정한 순서를 푼다", () => {
     const o: PasteOrder = { ids: ["a", "b", "c"], custom: false };
     expect(pasteOrderMove(o, "c", 0, songIds)).toEqual({ ids: ["c", "a", "b"], custom: true });
     expect(pasteOrderMove(o, "a", 9, songIds)).toEqual({ ids: ["b", "c", "a"], custom: true });
     expect(pasteOrderMove(o, "b", 1, songIds)).toBe(o);
     expect(pasteOrderMove({ ids: ["c", "a", "b"], custom: true }, "c", 2, songIds)).toEqual({ ids: ["a", "b", "c"], custom: false });
     expect(pasteOrderMove(o, "x", 0, songIds)).toBe(o);
+  });
+  it("소리 없는 트랙과 빈 칸을 줄로 보이고, 고른 트랙에만 차례를 매긴다", () => {
+    expect(pasteSlots(["b", "a", "c", null], ["a", "b"])).toEqual([
+      { kind: "track", id: "b", pick: 0 },
+      { kind: "track", id: "a", pick: 1 },
+      { kind: "silent", id: "c" },
+      { kind: "empty" },
+    ]);
   });
 });

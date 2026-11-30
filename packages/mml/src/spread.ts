@@ -9,7 +9,7 @@ import { fitSlots, type SlotSwap } from "./slot-fit.js";
 import { noteChains } from "./merge.js";
 import { optimizeMml } from "./optimizer.js";
 import { parseMml } from "./parser.js";
-import { sameSound } from "./compare.js";
+import { textMatches } from "./compare.js";
 import { placeTempoByScore } from "./tempo-placement.js";
 
 /**
@@ -263,7 +263,7 @@ export function autoSpreadSpans(
       if (!ids.includes(t.id)) continue;
       const text = optimizeMml(t.notes, { tempo: placed.get(t.id) ?? [], profile }).text;
       // 옮긴 뒤 출력기가 쓰지 못하는 길이(아주 짧은 쉼표 등)가 생기면 그 구간은 쓸 수 없다
-      out.set(t.id, sameSound(t.notes, parseMml(text, { lengths: profile.length }).notes) ? text.length : Infinity);
+      out.set(t.id, textMatches(parseMml(text, { lengths: profile.length }).notes, t.notes, profile.length) ? text.length : Infinity);
     }
     return out;
   };

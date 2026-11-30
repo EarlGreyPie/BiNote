@@ -233,6 +233,156 @@ describe("끊어 치기", () => {
   });
 });
 
+describe("이음줄 떨기 모양 (실험실)", () => {
+  const tied = (options: Partial<TrillOptions>, dur: Rat = rat(1, 4), pitch = 60, extra: Partial<Note> = {}) =>
+    run(songOf([n("a", rat(0), dur, pitch, extra)]), ["a"], { tie: true, ...options });
+  const sum = (notes: readonly Note[] | undefined) => (notes ?? []).reduce<Rat>((a, x) => add(a, x.dur), rat(0));
+
+  it("모양은 &로 이을 때만 본다: 잇지 않거나 트레몰로면 번갈아 그대로", () => {
+    expect(pitches(notesOf(tied({ shape: "bendUp", tie: false }), "t1"))).toEqual([60, 62, 60, 62, 60, 62, 60, 62]);
+    expect(pitches(notesOf(tied({ shape: "bendUp", kind: "tremolo" }), "t1"))).toEqual([60, 60, 60, 60, 60, 60, 60, 60]);
+    expect(shape(notesOf(tied({ shape: "alternate" }), "t1"))).toEqual(shape(notesOf(tied({}), "t1")));
+  });
+
+  it("Codex: 아래로 내려가는 모양이 만든 음이 음역에서 접히면 건너뛴다 (옥타브로 뛰지 않게)", () => {
+    const flute = () => "flute";
+    for (const sh of ["bendUp", "endDroop"] as const) {
+      const r = tied({ shape: sh, offset: 2, instrumentOf: flute }, rat(1, 4), 41);
+      expect(r.skipped.range).toBe(1);
+      expect(r.made).toBe(0);
+      // 음역 안이면 그대로 만든다
+      expect(tied({ shape: sh, offset: 2, instrumentOf: flute }, rat(1, 4), 60).made).toBe(1);
+    }
+  });
+
+  it("Codex: 아래에서 올라오기·끝에서 처지기는 쓰지 않는 상대 음이 접혀도 만든다", () => {
+    const flute = () => "flute";
+    for (const sh of ["bendUp", "endDroop"] as const) {
+      // 100+2 = 102는 플루트 음역 밖이지만 만든 음 98·99·100은 음역 안이다
+      const r = tied({ shape: sh, offset: 2, instrumentOf: flute }, rat(1, 4), 100);
+      expect(r.skipped.range).toBe(0);
+      expect(r.made).toBe(1);
+    }
+    // 상대 음을 쓰는 모양은 그대로 건너뛴다
+    expect(tied({ shape: "upAndBack", offset: 2, instrumentOf: flute }, rat(1, 4), 100).skipped.range).toBe(1);
+  });
+
+  it("아래에서 올라오기: 간격만큼 낮은 음에서 반음씩 올라와 남은 길이를 본음에 머문다", () => {
+    const r = tied({ shape: "bendUp", offset: 3 });
+    expect(shape(notesOf(r, "t1"))).toEqual(["57@0/1+1/32&", "58@1/32+1/32&", "59@1/16+1/32&", "60@3/32+5/32"]);
+    // 아래 간격(-3)도 크기만 쓴다
+    expect(pitches(notesOf(tied({ shape: "bendUp", offset: -3 }), "t1"))).toEqual([57, 58, 59, 60]);
+  });
+
+  it("올렸다 돌아오기: 본음 → 상대 음 → 본음 한 번, 남은 길이는 마지막 본음", () => {
+    expect(shape(notesOf(tied({ shape: "upAndBack" }), "t1"))).toEqual(["60@0/1+1/32&", "62@1/32+1/32&", "60@1/16+3/16"]);
+  });
+
+  it("끝에서 떨기: 앞은 본음으로 머물고 뒤 1/2·1/4만 상대 음부터 번갈아", () => {
+    expect(shape(notesOf(tied({ shape: "endTrill" }), "t1"))).toEqual(["60@0/1+1/8&", "62@1/8+1/32&", "60@5/32+1/32&", "62@3/16+1/32&", "60@7/32+1/32"]);
+    expect(pitches(notesOf(tied({ shape: "endTrill", endPart: 4 }), "t1"))).toEqual([60, 62, 60]);
+    // 본음으로 끝내기도 쓴다
+    expect(pitches(notesOf(tied({ shape: "endTrill", endPart: 2, startOther: true, endOnMain: true }, rat(7, 32)), "t1")).at(-1)).toBe(60);
+  });
+
+  it("끝에서 처지기: 머문 뒤 끝에서 반음씩 간격만큼 내려간다", () => {
+    expect(shape(notesOf(tied({ shape: "endDroop", offset: 2 }), "t1"))).toEqual(["60@0/1+3/16&", "59@3/16+1/32&", "58@7/32+1/32"]);
+  });
+
+  it("모양마다 조각 길이의 합 = 원래 길이, 쓸 수 없는 길이 없음, 시작 자리 그대로", () => {
+    for (const sh of ["alternate", "bendUp", "upAndBack", "endTrill", "endDroop"] as const) {
+      for (const dur of [rat(1, 4), rat(1, 6), rat(3, 8), rat(1, 2)]) {
+        const r = tied({ shape: sh, offset: 2 }, dur);
+        const out = notesOf(r, "t1")!;
+        expect(sum(out), `${sh} ${dur.n}/${dur.d}`).toEqual(dur);
+        expect(out.every((x) => canWrite(x.dur))).toBe(true);
+        expect(out[0]!.start).toEqual(rat(0));
+      }
+    }
+  });
+
+  it("너무 짧으면 건너뛴다 (단계 수 + 머무는 음 하나가 들어가야 한다)", () => {
+    expect(tied({ shape: "bendUp", offset: 8 }).skipped.short).toBe(1);
+    expect(tied({ shape: "endTrill", endPart: 4 }, rat(1, 8)).skipped.short).toBe(1);
+  });
+
+  it("머무는 음 길이를 정확히 쓸 수 없으면 건너뛴다 (틱 칸 프로필처럼 쓸 수 있는 길이가 다를 때)", () => {
+    const ticks = (x: Rat) => (x.n * 384) % x.d === 0;
+    // 1/5 음표는 384틱 칸에 안 맞는다: 머무는 음 1/5 - 2/32도 안 맞음
+    const r = tied({ shape: "upAndBack", canWrite: ticks }, rat(1, 5));
+    expect(r.skipped.unwritable).toBe(1);
+    expect(tied({ shape: "upAndBack", canWrite: ticks }, rat(3, 16)).made).toBe(1);
+  });
+
+  it("간격 한도: 사슬 높이 차가 tieBendLimit보다 크면 건너뛴다", () => {
+    const s = songOf([n("a", rat(0), rat(1, 2))]);
+    const picked = s.tracks[0]!.notes;
+    expect(planTrill(s, picked, { ...base, tie: true, shape: "bendUp", offset: 4 }, { ...MOBILE_PROFILE, tieBendLimit: 3 }, newId).skipped.bend).toBe(1);
+    expect(planTrill(s, picked, { ...base, tie: true, shape: "bendUp", offset: 3 }, { ...MOBILE_PROFILE, tieBendLimit: 3 }, newId).made).toBe(1);
+  });
+
+  it("음색 경계를 넘는 사슬은 skipTimbre일 때 건너뛴다 (경계 64: 62 → 64)", () => {
+    const lute = () => "lute";
+    expect(tied({ instrumentOf: lute, skipTimbre: true }, rat(1, 4), 62).skipped.timbre).toBe(1);
+    // 켜지 않으면 예전처럼 만든다
+    expect(tied({ instrumentOf: lute }, rat(1, 4), 62).made).toBe(1);
+    // 다시 치는 자리에서 사슬이 끊기면 넘지 않는다: 2단계마다 다시 치면 62&64는 남는다, 64(친 음) 시작 사슬은 64&62
+    expect(tied({ instrumentOf: lute, skipTimbre: true, restrike: 2 }, rat(1, 4), 62).skipped.timbre).toBe(1);
+    expect(tied({ instrumentOf: lute, skipTimbre: true, shape: "upAndBack", restrike: 2 }, rat(1, 4), 60).made).toBe(1);
+    // 경계 안에서는 그대로
+    expect(tied({ instrumentOf: lute, skipTimbre: true }, rat(1, 4), 60).made).toBe(1);
+  });
+
+  it("다시 치기 섞기: 그 단계마다 앞 음의 &를 끊고, v 모양은 다시 치는 음에만, 이어 받는 음은 친 음의 v", () => {
+    const r = tied({ restrike: 2, volume: { pattern: "crescendo", depth: 3, lower: 0 } });
+    expect(shape(notesOf(r, "t1"))).toEqual([
+      "60@0/1+1/32&",
+      "62@1/32+1/32",
+      "60@1/16+1/32&",
+      "62@3/32+1/32",
+      "60@1/8+1/32&",
+      "62@5/32+1/32",
+      "60@3/16+1/32&",
+      "62@7/32+1/32",
+    ]);
+    expect(notesOf(r, "t1")!.map((x) => x.vol)).toEqual([7, 7, 8, 8, 9, 9, 10, 10]);
+    // 박마다: 4분음표 자리에서 시작하는 조각만 친다
+    const beat = run(songOf([n("a", rat(0), rat(1, 2))]), ["a"], { tie: true, length: rat(1, 16), restrike: "beat" });
+    const out = notesOf(beat, "t1")!;
+    expect(out.filter((x, i) => i === 0 || out[i - 1]!.tie !== "next").map((x) => `${x.start.n}/${x.start.d}`)).toEqual(["0/1", "1/4"]);
+    // 다시 치기 없이 이으면 예전처럼 v 모양을 쓰지 않는다
+    expect(notesOf(tied({ volume: { pattern: "crescendo", depth: 3, lower: 0 } }), "t1")!.every((x) => x.vol === 10)).toBe(true);
+  });
+
+  it("다시 치기 섞기는 이을 때만: 잇지 않으면 보지 않는다", () => {
+    const r = tied({ tie: false, restrike: 2, volume: { pattern: "alternate", depth: 3, lower: 0 } });
+    expect(notesOf(r, "t1")!.every((x) => x.tie === "none")).toBe(true);
+    expect(notesOf(r, "t1")!.map((x) => x.vol)).toEqual([10, 7, 10, 7, 10, 7, 10, 7]);
+  });
+
+  it("마지막 조각은 본음의 &를 이어받는다 (뒤 음과 이어져 있었으면 그대로)", () => {
+    const r = run(songOf([n("a", rat(0), rat(1, 4), 60, { tie: "next" }), n("b", rat(1, 4), rat(1, 4))]), ["a"], { tie: true, shape: "endDroop", offset: 1, restrike: 2 });
+    expect(notesOf(r, "t1")!.at(-2)!.tie).toBe("next");
+  });
+
+  it("만든 기록: 모양·다시 치기를 읽고, 옛 기록은 번갈아·안 함으로", () => {
+    const made = parseTrillMade({ choice: { kind: "trill", offset: 3, length: "32", tie: true, shape: "bendUp", endPart: 3, restrike: "beat" }, strings: [], excluded: [] });
+    expect(made.choice).toMatchObject({ shape: "bendUp", endPart: 3, restrike: "beat" });
+    expect(parseTrillMade({ choice: { kind: "trill", tie: true, shape: "wobble", endPart: 5, restrike: 1 } }).choice).toMatchObject({ shape: "alternate", endPart: 2, restrike: 0 });
+    expect(parseTrillMade({ choice: { kind: "trill", offset: 1, length: "16", tie: true, volumeLower: 0 } }).choice).toMatchObject({ shape: "alternate", restrike: 0 });
+  });
+
+  it("옛 판이 새 기록을 열어도 깨지지 않는다: 새 칸만 더했고 예전 칸은 예전 값 범위 그대로", () => {
+    const old = ["kind", "offset", "length", "startOther", "endOnMain", "tie", "volumePattern", "volumeDepth", "volumeLower", "staccato"];
+    const now = parseTrillChoice({ shape: "endDroop", restrike: 3, tie: true });
+    const saved = JSON.parse(JSON.stringify({ choice: now })) as { choice: Record<string, unknown> };
+    // 옛 판은 모르는 칸을 버리고 예전 칸만 읽는다: 예전 칸이 모두 있고 값이 옛 판이 읽던 꼴과 같다
+    for (const key of old) expect(key in saved.choice, key).toBe(true);
+    expect(parseTrillChoice(Object.fromEntries(old.map((k) => [k, saved.choice[k]])))).toEqual({ ...now, shape: "alternate", endPart: 2, restrike: 0 });
+    expect(Object.keys(saved.choice).filter((k) => !old.includes(k)).sort()).toEqual(["endPart", "restrike", "shape"]);
+  });
+});
+
 describe("창 설정", () => {
   it("저장 값 읽기: 모르는 값은 기본", () => {
     expect(parseTrillChoice({ kind: "tremolo", offset: 0, length: "7", tie: 1, volumePattern: "loud", volumeDepth: 99, staccato: "y" })).toEqual({
@@ -246,6 +396,9 @@ describe("창 설정", () => {
       volumeDepth: 5,
       volumeLower: "auto",
       staccato: false,
+      shape: "alternate",
+      endPart: 2,
+      restrike: 0,
     });
     // beta.29에 만든 기록(v·끊어 치기 없음)도 지금과 같은 결과로 읽힌다
     // beta.29에 만든 기록(전체 낮추기 없음)은 낮추지 않은 것으로 읽어 다시 고치기가 같은 결과로 열린다

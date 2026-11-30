@@ -1,9 +1,11 @@
 # BiNote (바이노트)
 
-한국어 · [English](README.en.md) · [日本語](README.ja.md)
+한국어 · [English](README.en.md) · [日本語](README.ja.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-Hans.md)
 
 마비노기 모바일용 MML 악보 편집기입니다. MML을 피아노롤, 타브로 작성할 수 있습니다.
 화음별로 트랙으로 작성 가능하고, 여러 사운드팩으로 들어 보고, 게임 한도(글자 수·화음 수)에 맞게 최적화·분할하는 MML 편집도구입니다.
+
+**바로 쓰기: [binote.pages.dev](https://binote.pages.dev)**
 
 **마비노기**용 악보와는 일부 **호환성 문제**가 발생할 수 있습니다. 아래 호환성 문단을 참고해주세요.
 
@@ -89,7 +91,7 @@ MMLCE_SAMPLES=/경로/samples pnpm test
 - 기획, 게임 실측, QA: EarlGreyPie
 - 코드 작성: Claude
 - 코드 점검: GPT
-- 게임 동작은 직접 녹음하고 측정한 값을 기준으로 합니다.
+- 게임 동작은 직접 녹음하고 측정한 값을 기준으로 합니다. 측정 자료: [악기 음색 경계 실측 보고서](docs/measure/timbre-boundaries.md)
 
 **기존 도구와의 관계**
 

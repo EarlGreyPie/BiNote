@@ -83,7 +83,17 @@ export function cutText(text: string, limit: number): { pieces: string[]; stuck:
   return { pieces, stuck };
 }
 
-/** 곡을 파트마다 이어 읽는 악보책으로 (게임 글은 gameScores와 같다) */
+/**
+ * 파트마다 이어 읽는 악보책의 장들을 다시 파트마다 한 글로 잇는다 (splitParts의 짝). 게임처럼 장 머리에서 처음 값으로 돌아가지 않고
+ * 같은 파트의 글을 그대로 붙인다. 장마다 파트 수가 다르면 없는 파트는 빈 글로 본다.
+ * 불변 조건: 어떤 글이든 splitParts로 나눈 뒤 이으면 한 글자도 다르지 않다 (시험으로 지킨다)
+ */
+export function joinParts(scrolls: readonly (readonly string[])[]): string[] {
+  const count = Math.max(0, ...scrolls.map((s) => s.length));
+  return Array.from({ length: count }, (_, i) => scrolls.map((s) => s[i] ?? "").join(""));
+}
+
+/** 곡을 파트마다 이어 읽는 악보책으로 (게임 글은 gameScores와 같다). 다시 읽는 쪽은 joinParts */
 export function splitParts(song: Song, profile: GameProfile): PartSplit {
   const chords = chordsPerScore(song, profile);
   const indexOf = new Map<string, number>();

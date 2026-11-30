@@ -1,4 +1,4 @@
-import { add, cmp, DEFAULT_BPM, normalizeTempo, sub, ZERO, type LengthLimit, type Rat, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
+import { add, cmp, DEFAULT_BPM, gameAt, normalizeTempo, sub, ZERO, type LengthLimit, type Rat, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
 import { parseMml, type ParseResult } from "./parser.js";
 import { restText } from "./printer.js";
 
@@ -17,7 +17,7 @@ export function textEnd(mml: TrackText, parsed?: ParseResult, lengths?: LengthLi
   return mml.offset ? add(mml.offset, p.gameEnd) : p.gameEnd;
 }
 
-/** 트랙 길이: 원문이 있으면 원문의 게임 길이, 없으면 마지막 음 끝. lengths: 곡 프로필의 길이 한도 */
+/** 트랙 길이: 원문이 있으면 원문의 게임 길이, 없으면 마지막 음 끝의 게임 모양(틱 셈 게임이면 가장 가까운 틱). lengths: 곡 프로필의 길이 한도 */
 export function trackEnd(track: Track, lengths?: LengthLimit): Rat {
   if (track.mml) return textEnd(track.mml, undefined, lengths);
   let end: Rat = ZERO;
@@ -25,7 +25,7 @@ export function trackEnd(track: Track, lengths?: LengthLimit): Rat {
     const e = add(n.start, n.dur);
     if (cmp(e, end) > 0) end = e;
   }
-  return end;
+  return gameAt(end, lengths);
 }
 
 /** 악보 길이: 가장 긴 트랙 길이. ends를 주면 그 트랙은 그 길이로 본다 (음을 옮기기 전 길이 등). lengths: 곡 프로필의 길이 한도 */

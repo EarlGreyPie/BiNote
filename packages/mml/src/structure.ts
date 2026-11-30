@@ -1,5 +1,5 @@
 import { add, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
-import { keepTextEnd, setTracksNotes } from "./edit.js";
+import { keepTextEnd, restoreSong, setTracksNotes } from "./edit.js";
 import { newTrackColor } from "./track-color.js";
 
 
@@ -588,6 +588,22 @@ export function moveKey(from: Rat, to: Rat, label = "조표 옮기기"): Command
     if (!key || cmp(from, to) === 0) return song;
     return withKeys(song, [...(song.keys ?? []).filter((k) => cmp(k.at, from) !== 0 && cmp(k.at, to) !== 0), { ...key, at: to }]);
   });
+}
+
+/**
+ * 여러 트랙의 음과 곡 조표를 한 번에 바꾸는 명령 (조성 변환). keys가 undefined면 조표는 그대로 둔다.
+ * 음과 조표가 실행 취소 한 칸으로 함께 돌아가야 해서 한 명령으로 묶는다 (음만 돌아가고 조표가 남는 중간 상태가 없게)
+ */
+export function setNotesAndKeys(changes: readonly { trackId: string; notes: readonly Note[] }[], keys: readonly KeyEvent[] | undefined, label = "조성 변환"): Command {
+  const notes = setTracksNotes(changes, label);
+  return {
+    label,
+    apply(song) {
+      const next = changes.length > 0 ? notes.apply(song) : song;
+      return keys ? withKeys(next, keys) : next;
+    },
+    invert: (before) => restoreSong(before),
+  };
 }
 
 /** 조표 목록을 위치 순으로 정리해 넣는다: 앞 조표와 같은 값(곡 처음 다장조 포함)은 뺀다. 비면 필드를 지운다 */

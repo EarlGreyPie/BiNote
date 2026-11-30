@@ -30,3 +30,6 @@ const GUIDE_FILES: Record<Locale, string> = {
 export function guideUrl(locale: Locale): string {
   return `${REPO_URL}/blob/main/docs/${GUIDE_FILES[locale]}`;
 }
+
+/** 베타 문제 신고 양식(.github/ISSUE_TEMPLATE/beta.yml)을 바로 여는 주소 */
+export const BETA_ISSUE_URL = `${REPO_URL}/issues/new?template=beta.yml`;

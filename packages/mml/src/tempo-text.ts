@@ -1,5 +1,5 @@
-import { add, cmp, normalizeTempo, sub, ZERO, songProfile, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type TrackText } from "@mmlce/core";
-import { sameSound } from "./compare.js";
+import { add, cmp, gameTempo, normalizeTempo, sub, ZERO, songProfile, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type TrackText } from "@mmlce/core";
+import { textMatches } from "./compare.js";
 import { parseMml, type ParseResult } from "./parser.js";
 import type { PrintableNote } from "./printer.js";
 import { chordsPerScore } from "./clipboard.js";
@@ -133,12 +133,12 @@ export function shortestWriting(
   /** 곡 프로필의 길이 한도 (후보 글을 다시 읽을 때) */
   lengths?: LengthLimit,
 ): string | undefined {
-  const expected = audibleTempo(tempo);
+  const expected = audibleTempo(gameTempo(tempo, lengths));
   let best: string | undefined;
   for (const text of candidates) {
     if (text === undefined || (best !== undefined && text.length >= best.length)) continue;
     const parsed = parseMml(text, { lengths });
-    if (sameSound(parsed.notes, notes) && sameTempo(audibleTempo(parsed.tempo), expected)) best = text;
+    if (textMatches(parsed.notes, notes, lengths) && sameTempo(audibleTempo(parsed.tempo), expected)) best = text;
   }
   return best;
 }

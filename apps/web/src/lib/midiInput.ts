@@ -153,10 +153,25 @@ export function advance(at: Rat, dur: Rat): Rat {
   return add(at, dur);
 }
 
+/** 서스테인 페달(CC64)을 밟음으로 보는 값 (MIDI 파일 가져오기와 같은 기준) */
+export const PEDAL_DOWN = 64;
+/**
+ * 밟은 뒤 이 값 아래로 내려가야 뗀 것으로 본다. 연속 값을 보내는 페달이 64 근처에서 떨려도 꼬리가 잘게 끊기지 않게.
+ * 정해 둔 값이 아니라 제안이다 (실제 페달로 확인 필요)
+ */
+export const PEDAL_UP = 48;
+
+/** 페달 값(0~127)이 들어온 뒤 밟은 상태. 하프 페달도 밟음·뗌 둘로만 본다 (게임에 반쯤 밟은 소리가 없다) */
+export function pedalAfter(down: boolean, value: number): boolean {
+  return down ? value >= PEDAL_UP : value >= PEDAL_DOWN;
+}
+
 /** Web MIDI 연결. 건반 이벤트를 넘기고, 끊을 함수를 돌려준다 */
 export async function connectMidi(handlers: {
   onNoteOn: (pitch: number, velocity: number) => void;
   onNoteOff: (pitch: number) => void;
+  /** 서스테인 페달(CC64) 값. 채널은 가리지 않는다 (건반 한 대). 소스테누토·소프트 페달은 받지 않는다 */
+  onPedal?: (value: number) => void;
   onDevices: (names: string[]) => void;
 }): Promise<() => void> {
   const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
@@ -168,6 +183,7 @@ export async function connectMidi(handlers: {
     const kind = data[0]! & 0xf0;
     if (kind === 0x90 && data[2]! > 0) handlers.onNoteOn(data[1]!, data[2]!);
     else if (kind === 0x80 || (kind === 0x90 && data[2] === 0)) handlers.onNoteOff(data[1]!);
+    else if (kind === 0xb0 && data[1] === 64) handlers.onPedal?.(data[2]!);
   };
   const attach = () => {
     const names: string[] = [];

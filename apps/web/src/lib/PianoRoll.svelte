@@ -33,6 +33,7 @@
   import { onMount, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import { buttonName } from "./buttonName";
+  import { movedTooFar } from "./longPress";
   import { buttonNamesOn } from "./labs.svelte";
   import { volumeLabels } from "./volumeLabels.svelte";
   import { timbreZones } from "./timbreZones.svelte";
@@ -141,6 +142,8 @@
     onpreview?: (pitch: number, on: boolean) => void;
     /** 마디 번호 줄을 누르면 그 자리로 (3MLE처럼 원하는 곳부터 재생) */
     onseek?: (time: number) => void;
+    /** 마디 번호 줄을 오른쪽 클릭(터치·펜은 길게 누르기)했을 때: 누른 곡 위치(온음표)와 화면 자리. 없으면 메뉴가 없다 */
+    onbarmenu?: ((time: number, clientX: number, clientY: number) => void) | undefined;
     /** 템포·박자·마커 바뀜을 마디 번호 줄 아래에 표시 */
     showEvents?: boolean;
     /** 배경에 깔아 둘 로컬 영상 (떨어지는 음 영상을 보고 찍을 때). 맞춤 손잡이를 끌면 바뀐다 */
@@ -239,7 +242,7 @@
     loudnessGuide?: ((range: readonly [number, number]) => ReadonlyMap<string, number>) | undefined;
   }
 
-  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, showEvents = false, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide }: Props =
+  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide }: Props =
     $props();
 
   /** 레이어: 고른 트랙이 든 보기만 그리고 다루는 곡 (나머지 트랙은 롤에서 보이지도 눌리지도 않는다) */
@@ -995,6 +998,12 @@
   type EventPress = { label?: EventLabel; row: 0 | 1; at: number; x0: number; y0: number; slop: number; live: boolean; to: number; timer?: ReturnType<typeof setTimeout> };
   let eventPress = $state.raw<EventPress | undefined>(undefined);
   const LONG_PRESS_MS = 500;
+  /** 마디 번호 줄 길게 누르기 (터치·펜): 누른 자리와 타이머. 움직이거나 떼면 그만둔다 */
+  let rulerHold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
+  function endRulerHold() {
+    if (rulerHold) clearTimeout(rulerHold.timer);
+    rulerHold = undefined;
+  }
 
   function canvasXY(e: { clientX: number; clientY: number }): [number, number] {
     const rect = canvas.getBoundingClientRect();
@@ -1179,6 +1188,7 @@
       return;
     }
     if (pinch.down(e, canvasPoint(e))) {
+      endRulerHold();
       cancelGesture();
       pinchStart = { pxPerWhole, pxPerKey, start, edgePitch };
       canvas.setPointerCapture(e.pointerId);
@@ -1201,6 +1211,13 @@
       const at = pointer(e).time;
       if (label) openEvent(label, label.kind === "tempo" ? 0 : 1, toFloat(label.at));
       else if (row !== undefined && at !== undefined) openEvent(undefined, row, at);
+      else if (at !== undefined) onbarmenu?.(at, e.clientX, e.clientY);
+      return;
+    }
+    // 마디 번호 줄 오른쪽 클릭: 마디 메뉴
+    if (e.button === 2 && onbarmenu && inRuler(e)) {
+      const at = pointer(e).time;
+      if (at !== undefined) onbarmenu(at, e.clientX, e.clientY);
       return;
     }
     // 오른쪽 클릭: 고른 트랙의 음을 지운다
@@ -1263,8 +1280,15 @@
       return;
     }
     if (at.time !== undefined && inRuler(e)) {
-      // 마디 번호 줄: 그 자리로 커서, 재생 중이면 거기서부터
+      // 마디 번호 줄: 그 자리로 커서, 재생 중이면 거기서부터. 터치·펜으로 길게 누르면 마디 메뉴
       onseek?.(toFloat(snapNearest(at.time, division)));
+      endRulerHold();
+      if (onbarmenu && touchLike(e)) {
+        const time = at.time;
+        const x = e.clientX;
+        const y = e.clientY;
+        rulerHold = { x, y, timer: setTimeout(() => ((rulerHold = undefined), onbarmenu?.(time, x, y)), LONG_PRESS_MS) };
+      }
       return;
     }
     if (at.time === undefined) {
@@ -1386,6 +1410,7 @@
   }
 
   function onpointermove(e: PointerEvent) {
+    if (rulerHold && movedTooFar({ clientX: rulerHold.x, clientY: rulerHold.y }, e)) endRulerHold();
     const frame = pinch.move(e, canvasPoint(e));
     if (frame) {
       applyPinch(frame);
@@ -1564,6 +1589,7 @@
   }
 
   function onpointerup(e: PointerEvent) {
+    endRulerHold();
     const pinching = pinch.active;
     pinch.up(e);
     if (pinching) return;
@@ -1716,6 +1742,25 @@
     selected = mine;
     wideFor = mine;
     return ids.size > 0;
+  }
+
+  /**
+   * 여러 트랙의 음을 함께 고른다 (조건으로 음 고르기). 고른 트랙 음은 보통 고르기로, 다른 트랙 음은 함께 고른 음으로 둔다.
+   * 곡에 없는 id는 버린다
+   */
+  export function selectIdsAcross(ids: readonly string[]): void {
+    const own = new Set(active?.notes.map((n) => n.id) ?? []);
+    const known = new Set(song.tracks.flatMap((t) => t.notes.map((n) => n.id)));
+    const mine = new Set(ids.filter((id) => own.has(id)));
+    wide = new Set(ids.filter((id) => !own.has(id) && known.has(id)));
+    selected = mine;
+    wideFor = mine;
+  }
+
+  /** 함께 고른 다른 트랙의 음 (곡 트랙의 음 그대로). 여러 트랙 고르기가 아니면 빈 목록 */
+  export function wideSelection(): readonly Note[] {
+    if (!wideOn) return [];
+    return song.tracks.flatMap((t) => t.notes.filter((n) => wide.has(n.id)));
   }
 
   /** 여러 트랙을 함께 고른 상태인지 */
@@ -2096,6 +2141,7 @@
       if (!lane.drag) lane.hover = undefined;
     }}
     onpointercancel={(e) => {
+      endRulerHold();
       pinch.up(e);
       endEventPress();
       lane.cancel();

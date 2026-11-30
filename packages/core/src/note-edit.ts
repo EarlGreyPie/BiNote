@@ -22,8 +22,18 @@ function tidy(notes: readonly Note[], before?: readonly Note[], explicitVol?: Re
     const next = out[i + 1];
     if (n.tie === "next" && (!next || cmp(next.start, end(n)) !== 0)) out[i] = { ...n, tie: "none" };
   }
-  if (!before) return out;
-  // 편집 전 사슬에서 첫 음이 아니던 음 id → 그 사슬 첫 음의 v (&를 풀거나 앞 음을 자를 때 음을 복사하므로 객체가 아니라 id로 찾는다)
+  return before ? keepChainVolumes(out, before, explicitVol) : out;
+}
+
+/**
+ * 편집 전(before) & 사슬 가운데에 있던 음이 편집 뒤(notes, 시작 순) 앞 음과 더 이상 &로 바로 이어지지 않으면,
+ * 그 사슬 첫 음의 v를 준다. &로 이은 음은 게임에서 첫 음 v로 울렸으므로, 사슬이 끊겨도 들리던 볼륨이 바뀌지 않게 한다.
+ * 음은 id로 찾는다 (편집 중 음을 복사하므로). explicitVol에 든 음은 그대로 둔다 (호출하는 쪽이 볼륨을 일부러 정한 음).
+ * 음 편집(placeNote 등)과 마디 넣기·빼기가 함께 쓴다
+ */
+export function keepChainVolumes(notes: readonly Note[], before: readonly Note[], explicitVol?: ReadonlySet<string>): Note[] {
+  const out = [...notes];
+  // 편집 전 사슬에서 첫 음이 아니던 음 id → 그 사슬 첫 음의 v
   const headVol = new Map<string, number>();
   for (const chain of tieChains(before)) for (const n of chain.slice(1)) headVol.set(n.id, chain[0]!.vol);
   if (headVol.size === 0) return out;

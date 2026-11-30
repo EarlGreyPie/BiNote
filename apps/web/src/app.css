@@ -509,6 +509,26 @@ input[type="range"] {
 .empty-start > * {
   flex-shrink: 0;
 }
+/* 베타 판 첫 화면 맨 위의 베타 안내 */
+.beta-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 36em;
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  text-align: center;
+}
+.beta-notice p {
+  margin: 0;
+}
+.beta-notice .link {
+  color: var(--accent);
+  text-decoration: underline;
+}
 .empty-note {
   max-width: 36em;
   padding: 0 16px;

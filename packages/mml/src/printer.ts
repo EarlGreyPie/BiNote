@@ -1,4 +1,4 @@
-import { add, cmp, DEFAULT_PROFILE, eq, gameLengths, lengthLimitKey, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type TempoEvent } from "@mmlce/core";
+import { add, cmp, DEFAULT_PROFILE, eq, gameLengths, gameNotes, gameTempo, lengthLimitKey, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type TempoEvent } from "@mmlce/core";
 import type { Diagnostic } from "./parser.js";
 import { continues, dropDanglingTies } from "./compare.js";
 
@@ -200,7 +200,19 @@ function findExact(target: Rat, table: readonly Piece[]): Piece[] | undefined {
  * 음 목록을 MML 텍스트로 쓴다. 글자 수를 줄이는 최적화는 하지 않는 단순 출력기다
  * (최적화기는 4단계). 결과를 다시 parseMml로 읽으면 같은 음이 나와야 한다.
  */
-export function printMml(notes: readonly PrintableNote[], options: PrintOptions = {}): PrintResult {
+/**
+ * 출력기 들머리: 받은 음과 템포를 넘겨받은 길이 한도의 게임 모양으로 (gameView). 곡의 프로필이 아니라 한도(lengths·profile)만 본다.
+ * 틱이 없는 한도(모바일)면 받은 것 그대로라 출력은 한 글자도 바뀌지 않는다. 두 번 해도 같다
+ */
+export function gameInput<O extends PrintOptions>(notes: readonly PrintableNote[], options: O): { notes: readonly PrintableNote[]; options: O } {
+  const lengths = printLengths(options);
+  const shaped = gameNotes(notes, lengths).notes;
+  const tempo = options.tempo && gameTempo(options.tempo, lengths);
+  return { notes: shaped, options: tempo === options.tempo ? options : { ...options, tempo } };
+}
+
+export function printMml(input: readonly PrintableNote[], given: PrintOptions = {}): PrintResult {
+  const { notes, options } = gameInput(input, given);
   const table = pieceTable(printLengths(options));
   // 한 번 써 보고 가장 많이 나온 점 없는 토막 길이를 l 기본값으로 삼아 다시 쓴다
   const draft = printWith(notes, options, table, 4);

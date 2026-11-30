@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { trackInstrument, type Song } from "@mmlce/core";
+  import { songProfile, trackInstrument, usesTicks, type Song } from "@mmlce/core";
   import { mmiLayout, type MmiLayoutEntry, type WriteMmiOptions } from "@mmlce/fileio";
   import { instrumentLabel, t } from "./i18n.svelte";
-  import { mmiPrefs, setMmiExportQuick } from "./mmiPrefs.svelte";
+  import { mmiPrefs, setMmiExportQuick, setMmiExportTicks } from "./mmiPrefs.svelte";
 
   /**
    * 마비꼬(.mmi)로 저장. 마비꼬는 mml-track 하나가 악기 하나에 칸 3개(멜로디·화음1·화음2)와 노래 칸이라,
@@ -216,6 +216,13 @@
         {/each}
       </ol>
     {/if}
+  {/if}
+  {#if !usesTicks(songProfile(song).length)}
+    <label class="quick" title={t("ui.mmiTicksHelp")}>
+      <input type="checkbox" checked={mmiPrefs.exportTicks} onchange={(e) => setMmiExportTicks(e.currentTarget.checked)} />
+      {t("ui.mmiTicks")}
+    </label>
+    <p class="muted">{t("ui.mmiTicksHelp")}</p>
   {/if}
   <label class="quick">
     <input type="checkbox" checked={mmiPrefs.exportQuick} onchange={(e) => setMmiExportQuick(e.currentTarget.checked)} />

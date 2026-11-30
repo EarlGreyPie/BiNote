@@ -1,4 +1,4 @@
-import { add, cmp, eq, songProfile, type Command, type LengthLimit, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { add, cmp, eq, songProfile, withTicks, type Command, type LengthLimit, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { mergeTies } from "./compare.js";
 import { keepTextEnd, restoreSong } from "./edit.js";
 import { findTrackOffgridMabiicco, OFFGRID_CLEAN, spliceOffgrid } from "./offgrid.js";
@@ -26,7 +26,7 @@ export interface TupletRestore {
 
 /** 틱 칸으로 읽는 길이 셈 (마비꼬와 같은 셈). 곡의 길이 한도에 틱 규칙만 더한다 */
 function tickLimit(limit: LengthLimit): LengthLimit {
-  return { ...limit, ticks: { perWhole: OFFGRID_CLEAN, rounding: "floor" } };
+  return withTicks(limit, OFFGRID_CLEAN);
 }
 
 /** 트랙 하나 되살리기. 바꿀 것이 없거나 안전하게 되돌릴 수 없으면 undefined */

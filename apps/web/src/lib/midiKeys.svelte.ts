@@ -1,4 +1,4 @@
-import { ChordCollector, connectMidi } from "./midiInput";
+import { ChordCollector, connectMidi, pedalAfter } from "./midiInput";
 import { loadStored, saveStored } from "./persist";
 
 /** 건반 세기 → v 사용 여부와, 처음 켤 때 물어봤는지 (이 브라우저에 기억) */
@@ -14,6 +14,19 @@ export interface MidiKeysHandlers {
   unsupported(): void;
   /** 처음 켤 때 한 번: 건반 세기를 v로 넣을지 묻는다 (true = 넣기) */
   askVelocity(): boolean;
+  /**
+   * 페달을 밟은 동안 손을 뗀 음의 소리를 페달을 뗄 때까지 이어 갈지 (없으면 늘 이어 간다).
+   * 녹음 줄의 "페달"이 무시이고 녹음 중이면 false: 들리는 것과 들어가는 것이 같게
+   */
+  sustain?(): boolean;
+}
+
+/** 녹음이 받는 건반·페달 */
+export interface MidiCapture {
+  on(pitch: number, velocity: number): void;
+  off(pitch: number): void;
+  /** 페달을 밟았는지 (녹음으로 보내기 시작할 때 지금 상태로 한 번, 그 뒤 바뀔 때마다) */
+  pedal(down: boolean): void;
 }
 
 /**
@@ -31,6 +44,12 @@ export class MidiKeys {
   /** 누른 채인 건반들을 화음 하나로 모은다 (화음 건반 하나를 떼면 넣는다) */
   private chords = new ChordCollector();
   private held = new Set<number>();
+  /** 서스테인 페달(CC64)을 밟았는지. 녹음 중이 아닐 때도 늘 들고 있어, 밟은 채 녹음을 시작해도 맞다 */
+  private pedalDown = false;
+  /** 페달로 소리만 이어 가는 건반 (손은 뗐다). 페달을 떼면 소리를 끈다 */
+  private sustained = new Set<number>();
+  /** 마지막으로 받은 장치 수 (줄면 끊긴 장치가 있다) */
+  private deviceCount = 0;
 
   constructor(private readonly on: MidiKeysHandlers) {}
 
@@ -46,8 +65,21 @@ export class MidiKeys {
   /** 켜 두면 건반을 눌러도 악보에 넣지 않는다 (새 판으로 바꾸는 동안) */
   paused = false;
 
-  /** 녹음 중이면 건반을 화음 입력 대신 여기로 보낸다 (소리는 그대로 들려준다) */
-  capture: { on(pitch: number, velocity: number): void; off(pitch: number): void } | undefined;
+  private captureTo: MidiCapture | undefined;
+
+  /** 녹음 중이면 건반을 화음 입력 대신 여기로 보낸다 (소리는 그대로 들려준다). 넣을 때 지금 페달 상태를 바로 알린다 */
+  get capture(): MidiCapture | undefined {
+    return this.captureTo;
+  }
+  set capture(capture: MidiCapture | undefined) {
+    this.captureTo = capture;
+    capture?.pedal(this.pedalDown);
+  }
+
+  /** 페달을 밟았는지 */
+  get pedal(): boolean {
+    return this.pedalDown;
+  }
 
   /** 기다리던 화음을 지금 넣는다 (저장 직전 등) */
   flushPending(): void {
@@ -66,8 +98,13 @@ export class MidiKeys {
     this.disconnect = undefined;
     this.status = undefined;
     this.dropPending();
-    for (const pitch of this.held) this.on.previewOff(pitch);
+    for (const pitch of new Set([...this.held, ...this.sustained])) this.on.previewOff(pitch);
     this.held.clear();
+    this.sustained.clear();
+    // 끊으면 페달을 뗀 것으로 본다 (음이 끝없이 울리지 않게)
+    this.pedalDown = false;
+    this.captureTo?.pedal(false);
+    this.deviceCount = 0;
   }
 
   async toggle(): Promise<void> {
@@ -83,14 +120,23 @@ export class MidiKeys {
         },
         onNoteOff: (pitch) => {
           this.held.delete(pitch);
-          this.on.previewOff(pitch);
+          // 페달을 밟은 동안에는 손을 떼도 소리를 이어 가다가 페달을 뗄 때 끈다
+          if (session === this.session && this.pedalDown && (this.on.sustain?.() ?? true)) this.sustained.add(pitch);
+          else this.on.previewOff(pitch);
           if (session !== this.session || this.paused) return;
           if (this.capture) return this.capture.off(pitch);
           const chord = this.chords.up(pitch);
           if (chord) this.on.chord({ pitches: [...chord.pitches], velocity: chord.velocity });
         },
+        onPedal: (value) => {
+          if (session === this.session) this.setPedal(pedalAfter(this.pedalDown, value));
+        },
         onDevices: (names) => {
-          if (session === this.session && this.status) this.status = { ...this.status, devices: names };
+          if (session !== this.session) return;
+          // 장치가 끊기면 페달을 뗀 것으로 본다 (그 장치의 페달 뗌은 오지 않는다)
+          if (names.length < this.deviceCount) this.setPedal(false);
+          this.deviceCount = names.length;
+          if (this.status) this.status = { ...this.status, devices: names };
         },
       });
       if (session !== this.session) return disconnect();
@@ -102,8 +148,21 @@ export class MidiKeys {
     }
   }
 
+  /** 페달 상태를 바꾼다. 떼면 페달로 이어 가던 소리를 끄고, 녹음 중이면 녹음에 알린다 */
+  private setPedal(down: boolean): void {
+    if (down === this.pedalDown) return;
+    this.pedalDown = down;
+    if (!down) {
+      for (const pitch of this.sustained) if (!this.held.has(pitch)) this.on.previewOff(pitch);
+      this.sustained.clear();
+    }
+    if (!this.paused) this.captureTo?.pedal(down);
+  }
+
   private keyDown(pitch: number, velocity: number): void {
     if (this.paused) return;
+    // 페달로 울리던 같은 건반을 다시 치면 그 소리는 새로 친 소리로 바뀐다
+    this.sustained.delete(pitch);
     this.held.add(pitch);
     this.on.previewOn(pitch, velocity);
     if (this.capture) return this.capture.on(pitch, velocity);

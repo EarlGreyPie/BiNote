@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { emptySong, eq, MOBILE_PROFILE, rat, type Player, type Song, type Track } from "@mmlce/core";
-import { gameCharCounts, gamePaste, gameReadyText, optimizeMml, orderPasted, gameScores, parseMml, parseTrackText, pasteTempoChoices, shortestWriting, splitSong } from "../src/index.js";
+import { emptySong, eq, MOBILE_PROFILE, PC_PROFILE, rat, type Player, type Song, type Track } from "@mmlce/core";
+import { compactResult, placeTempoByScore, trackSource, gameCharCounts, gamePaste, gameReadyText, optimizeMml, orderPasted, gameScores, parseMml, parseTrackText, pasteTempoChoices, shortestWriting, splitSong } from "../src/index.js";
 
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
 const flute: Player = { id: "p2", name: "플루트", instrument: { canonical: "flute" } };
@@ -35,6 +35,53 @@ describe("gameScores", () => {
     const scores = gameScores(s, 2);
     expect(scores.map((x) => x.trackIds)).toEqual([["a", "b"], ["c"]]);
     for (const score of scores) expect(tempoOf(score.texts.map((x) => x.text))).toEqual(["0/1:140"]);
+  });
+});
+
+describe("Codex: PC 게임 템포 자리", () => {
+  it("분수로 둔 5잇단 곡도 템포 자리를 틱 칸으로 정해, 출력기 그대로 38틱에 쓴다", () => {
+    const notes = Array.from({ length: 5 }, (_, k) => ({ id: `n${k}`, start: rat(k, 5), dur: rat(1, 5), pitch: 60, vol: 8, tie: "none" as const }));
+    const t: Track = { id: "a", playerId: "p1", name: "a", color: "#000", role: "free", mute: false, solo: false, notes, spelling: {} };
+    const s: Song = { ...emptySong({ title: "", author: "", profileId: "pc" }), players: [piano], tracks: [t], tempo: [{ at: rat(0), bpm: 120 }, { at: rat(1, 10), bpm: 150 }] };
+    const text = gameScores(s, 6)[0]!.texts[0]!.text;
+    const ticks = parseMml(text, { lengths: PC_PROFILE.length }).tempo.filter((e) => e.bpm === 150).map((e) => Math.round((e.at.n * 384) / e.at.d));
+    expect(ticks).toEqual([38]);
+  });
+
+  it("클립보드로 복사(gamePaste)도 같은 틱 칸으로 템포 자리를 정한다", () => {
+    const notes = Array.from({ length: 5 }, (_, k) => ({ id: `n${k}`, start: rat(k, 5), dur: rat(1, 5), pitch: 60, vol: 8, tie: "none" as const }));
+    const t: Track = { id: "a", playerId: "p1", name: "a", color: "#000", role: "free", mute: false, solo: false, notes, spelling: {} };
+    const s: Song = { ...emptySong({ title: "", author: "", profileId: "pc" }), players: [piano], tracks: [t], tempo: [{ at: rat(0), bpm: 120 }, { at: rat(1, 10), bpm: 150 }] };
+    const out = gamePaste(s, ["a"], 6, 6, { tempo: true });
+    const text = out.texts[0]!.text;
+    const ticks = parseMml(text, { lengths: PC_PROFILE.length }).tempo.filter((e) => e.bpm === 150).map((e) => Math.round((e.at.n * 384) / e.at.d));
+    expect(ticks).toEqual([38]);
+    expect(out.asIs).toEqual([]);
+  });
+
+  it("글자 수 줄이기(compactResult)도 틱 칸으로 템포 자리를 정하고 맞춰 보아 줄인다 (곡은 정확한 분수 그대로)", () => {
+    const notes = Array.from({ length: 5 }, (_, k) => ({ id: `n${k}`, start: rat(k, 5), dur: rat(1, 5), pitch: 60, vol: 8, tie: "none" as const }));
+    const t: Track = { id: "a", playerId: "p1", name: "a", color: "#000", role: "free", mute: false, solo: false, notes, spelling: {} };
+    const s: Song = { ...emptySong({ title: "", author: "", profileId: "pc" }), players: [piano], tracks: [t], tempo: [{ at: rat(0), bpm: 120 }, { at: rat(1, 10), bpm: 150 }] };
+    const r = compactResult(s, PC_PROFILE);
+    expect(r.kept).toBeUndefined();
+    const text = r.song.tracks[0]!.mml!.text;
+    const ticks = parseMml(text, { lengths: PC_PROFILE.length }).tempo.filter((e) => e.bpm === 150).map((e) => Math.round((e.at.n * 384) / e.at.d));
+    expect(ticks).toEqual([38]);
+    expect(r.song.tracks[0]!.notes.map((n) => n.start)).toEqual(notes.map((n) => n.start));
+    expect(r.song.tempo.find((e) => e.bpm === 150)!.at).toEqual(rat(1, 10));
+  });
+
+  it("템포 자리는 한 곳(placeTempo)에서 틱 칸으로 정해, 3MLE 저장·원문 없는 트랙 글도 38틱에 쓴다", () => {
+    const notes = Array.from({ length: 5 }, (_, k) => ({ id: `n${k}`, start: rat(k, 5), dur: rat(1, 5), pitch: 60, vol: 8, tie: "none" as const }));
+    const t: Track = { id: "a", playerId: "p1", name: "a", color: "#000", role: "free", mute: false, solo: false, notes, spelling: {} };
+    const s: Song = { ...emptySong({ title: "", author: "", profileId: "pc" }), players: [piano], tracks: [t], tempo: [{ at: rat(0), bpm: 120 }, { at: rat(1, 10), bpm: 150 }] };
+    const tickOf = (at: { n: number; d: number }) => Math.round((at.n * 384) / at.d);
+    // write3mle의 tempoByTrack이 부르는 자리
+    const placed = placeTempoByScore(s, 6).get("a")!;
+    expect(placed.filter((e) => e.bpm === 150).map((e) => tickOf(e.at))).toEqual([38]);
+    const text = trackSource(s, t).text;
+    expect(parseMml(text, { lengths: PC_PROFILE.length }).tempo.filter((e) => e.bpm === 150).map((e) => tickOf(e.at))).toEqual([38]);
   });
 });
 

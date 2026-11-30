@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, widestLimit, type BookFit, type BookPlan, type BookProgress, type FewerBooks } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type DroppedNote, type FewerBooks, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import SpreadDialog from "./SpreadDialog.svelte";
@@ -58,6 +58,11 @@
     listening?: boolean;
     onlisten?: (song: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean }) => Promise<boolean>;
     onstoplisten?: () => void;
+    /** 1.1 실험실 mergeListen: 병합 칸 강조 단추·띠 재생선·롤 표시 */
+    mergeLab?: boolean;
+    /** 미리 듣는 곡 자리 (온음표) */
+    listenAt?: number | undefined;
+    ondropped?: (dropped: readonly DroppedNote[]) => void;
   }
 
   let p: Props = $props();
@@ -174,6 +179,9 @@
           listening={p.listening ?? false}
           {...p.onlisten ? { onlisten: p.onlisten } : {}}
           {...p.onstoplisten ? { onstoplisten: p.onstoplisten } : {}}
+          lab={p.mergeLab ?? false}
+          listenAt={p.listenAt}
+          {...p.ondropped ? { ondropped: p.ondropped } : {}}
           where={p.where}
           onseek={p.onseek}
           onapply={p.onapply}

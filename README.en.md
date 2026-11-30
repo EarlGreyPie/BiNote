@@ -1,9 +1,11 @@
 # BiNote
 
-[한국어](README.md) · English · [日本語](README.ja.md)
+[한국어](README.md) · English · [日本語](README.ja.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-Hans.md)
 
 BiNote is an MML score editor for Mabinogi Mobile. You write MML on a piano roll or a tab view.
 Each chord voice is its own track. You can listen with several soundpacks, and optimize or split the MML to fit the game limits (characters and chords per score).
+
+**Open the app: [binote.pages.dev](https://binote.pages.dev)**
 
 Scores for **Mabinogi** (the PC game) may have some **compatibility problems**. See "Compatibility" below.
 
@@ -57,7 +59,7 @@ Some scores (tuplets) may not carry over correctly to Mabinogi (PC). We do not r
 - Planning, in-game measurement, QA: EarlGreyPie
 - Code: Claude
 - Code review: GPT
-- Game behavior follows values we recorded and measured in the game ourselves.
+- Game behavior follows values we recorded and measured in the game ourselves. Measurement notes: timbre boundary report ([한국어](docs/measure/timbre-boundaries.md), [日本語](docs/measure/timbre-boundaries.ja.md))
 
 **Relation to existing tools**
 

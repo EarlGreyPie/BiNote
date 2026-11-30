@@ -39,6 +39,9 @@
     /** 덧녹음 / 바꿔 녹음 (친 마디의 녹음할 트랙 음을 비우고 넣기) */
     mode: "overdub" | "replace";
     onmode: (mode: "overdub" | "replace") => void;
+    /** 서스테인 페달: 꼬리부터 줄이기 / 끝까지 살리기 / 무시 */
+    pedal: "trim" | "keep" | "ignore";
+    onpedal: (pedal: "trim" | "keep" | "ignore") => void;
     /** 마지막 녹음 결과 */
     result: string;
     onrecord: () => void;
@@ -47,7 +50,7 @@
     onclose: () => void;
   }
 
-  let { recording, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, result, onrecord, onstop, onconnect, onclose }: Props = $props();
+  let { recording, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, pedal, onpedal, result, onrecord, onstop, onconnect, onclose }: Props = $props();
 
   const gridLabel = (n: number) => (n % 3 === 0 ? t("ui.midiRecordGridTuplet", { n: (n / 3) * 2 }) : t("ui.midiRecordGridNote", { n }));
   const keep = (e: Event) => e.preventDefault();
@@ -103,6 +106,18 @@
       }}>
       <option value="overdub">{t("ui.midiRecordOverdub")}</option>
       <option value="replace">{t("ui.midiRecordReplace")}</option>
+    </select>
+  </label>
+  <label title={t("ui.midiRecordPedalHelp")}>
+    {t("ui.midiRecordPedal")}
+    <select value={pedal} disabled={recording !== undefined} onchange={(e) => {
+        const v = e.currentTarget.value;
+        onpedal(v === "keep" || v === "ignore" ? v : "trim");
+        e.currentTarget.blur();
+      }}>
+      <option value="trim">{t("ui.midiRecordPedalTrim")}</option>
+      <option value="keep">{t("ui.midiRecordPedalKeep")}</option>
+      <option value="ignore">{t("ui.midiRecordPedalIgnore")}</option>
     </select>
   </label>
   <label title={t("ui.midiRecordGridHelp")}>

@@ -16,6 +16,7 @@
   import { optimizeMml, limitOf, trackLimits, widestLimit } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
   import { chordPrefs, setMidiMerge } from "./chordPrefs.svelte";
+  import LossList from "./LossList.svelte";
 
   interface Props {
     analysis: MidiAnalysis;
@@ -197,6 +198,7 @@
   </section>
 
   <h3>{t(musicXml ? "ui.musicXmlParts" : "ui.midiParts")}</h3>
+  {#if analysis.losses}<div class="muted"><LossList title={t("ui.lossMidiImport")} items={analysis.losses} timeSig={analysis.timeSig} /></div>{/if}
   <table>
     <thead>
       <tr>

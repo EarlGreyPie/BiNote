@@ -243,3 +243,18 @@ export function pasteOrderMove(order: PasteOrder, id: string, to: number, songId
   list.splice(j, 0, id);
   return settle(list, true, songIds);
 }
+
+/** 붙여넣는 칸 한 줄 (순서 목록에 보이는 모양) */
+export type PasteSlot =
+  /** 고른 트랙 (옮길 수 있다) */
+  | { readonly kind: "track"; readonly id: string; readonly pick: number }
+  /** 오르골·축음기 악보 길이·템포를 맞추려고 같이 붙는 소리 없는 트랙 (옮기지 않는다) */
+  | { readonly kind: "silent"; readonly id: string }
+  /** 같이 붙는 빈 칸 */
+  | { readonly kind: "empty" };
+
+/** 붙여넣는 글의 칸들 (gamePaste의 pasted)을 순서 목록 줄로. pick은 고른 트랙 사이 차례 (옮기기에 쓴다) */
+export function pasteSlots(pasted: readonly (string | null)[], selected: readonly string[]): PasteSlot[] {
+  let pick = 0;
+  return pasted.map((id) => (id === null ? { kind: "empty" } : selected.includes(id) ? { kind: "track", id, pick: pick++ } : { kind: "silent", id }));
+}

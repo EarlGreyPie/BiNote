@@ -2,6 +2,54 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.2 (2026-11-30)
+
+The second beta of 1.1. It is released only on the beta page (beta.binote.pages.dev). All new features are in **Labs** and are off at first.
+
+Mabinogi PC support (Switch game) needs more work and will come in 1.1.0-beta.3. It is still not shown in this beta.
+
+### Added to Labs
+- **Select notes by condition**: Open it from the Edit menu (with Labs on) or the Labs menu. It selects the notes that match conditions such as pitch, length, volume (v) and beat position, within the selection, the loop range, the score or the whole song. It only selects and does not change the song, so after selecting you fix those notes with tools such as Adjust volume.
+- **Snap selected notes to grid**: Snaps the start or end of the selected notes to the grid, or moves whole notes onto it, with a choice of strength and swing. It warns beforehand if a length the game can't use would appear. One undo reverts it.
+- **Cut short (mute/gate imitation)**: Writes the selected notes shorter than they were and leaves the rest as a rest. Cut by a ratio or a fixed length, only at phrase ends, or leave a quiet ghost note. Each track's character count before and after is shown.
+- **Tied trill shapes and mixed re-attacks**: With "Tie with &" on in the trill/tremolo window, you can choose a shape (Alternate, Bend up from below, Up and back, Trill at the end, Droop at the end) and mix in re-attacks. Notes that would cross a timbre boundary are skipped and counted. Not yet checked with in-game recordings.
+- **Major/minor change**: Keeps the tonic and turns a major song into the parallel minor, or a minor song into major (only the 3rd, 6th and 7th scale degrees move a semitone). Choose the kind of minor scale, and for the whole song the key signatures can change too. One undo reverts it.
+- **Listen closer in Merge chords**: Adds a "Highlight dropped" button, a playhead on the strip and a bar picture to Fit the character limit → Merge chords, and while the tab is open shows the notes to be dropped with a red dashed outline on the piano roll. The song is not changed.
+- **Export as game slots**: Shows the paste order in the Export MML window as the list of game score slots. On a wide screen slots 1-6 sit next to the track list, and silent tracks and empty slots that come along with a music box or gramophone score show as grey rows. The song is not changed.
+- **Sustain pedal in MIDI keyboard recording**: Notes released while the pedal is down are extended until the pedal is released (or the same key is struck again), the same rule as MIDI file import. Choose in the new **Pedal** box on the recording bar.
+  - **Trim tails first** (default): When tracks run short, the pedal tails (the part after you lift your finger) are shortened before any played note is dropped. The earliest tail goes first, and the lowest sounding note goes last. Tails never drop a played note or add a score.
+  - **Keep full length**: Tails take up tracks like played notes, and overflow follows the "If too many" setting. With "Spill into next score", the full pedal sound is kept across several scores.
+  - **Ignore**: The pedal does not change lengths (as before).
+  - Tails never erase existing notes; they end before them. Replace recording clears bars by the length you actually held. Tails are drawn lighter while you play.
+  - While the pedal is down, the key sound keeps ringing after you lift your finger (also when not recording). Half pedaling is treated as just down or up.
+
+### Changed
+- **A beta notice now appears at the top of the start screen on the beta page.** It shows the beta version and build, with a link straight to the beta bug report (issue) form. It does not appear on the official page.
+- **When you install the beta page as an app, it is named "BiNote 바이노트 베타" ("BiNote 베타" on the home screen) and its icon has a BETA badge.** The beta page has a different address, so it installs as a separate app and you can keep both.
+- **Saving to MabiIcco writes in MabiIcco tick math.** With "Write with MabiIcco tick math" in the Save to MabiIcco dialog (on at first), 5- and 7-tuplets and lengths such as l5 are written in the math MabiIcco reads, so they end exactly on the beat in MabiIcco too. The song does not change. Turned off, the file is the same as before.
+- **MIDI files are read and written more carefully.** A cut or broken MIDI file no longer makes stray notes; BiNote tells you why it can't be read. A channel that changes instrument partway is split into one part per instrument. Compressed MusicXML (.mxl) has a size limit. When saving as MIDI, notes so short they would become 0 ticks are kept as 1 tick.
+- **What MIDI import and save drop or change is shown in one list.** Pitch bends, channel volume (CC7), expression (CC11) and bank selects that are not imported, instrument changes partway through, and notes folded by octaves or lengthened to 1 tick when saving each get a row, and the place buttons take you to that bar.
+- **"Selected notes" in Transpose, Adjust volume, Fit to key and Chord attenuation now include notes selected together on other tracks**, when you select notes on several tracks in the piano roll by dragging the bar number row or with Select notes by condition.
+- **When you move a line in the paste order list, it slides to its new slot and briefly flashes where you dropped it.** Before, lines jumped instantly, so it was hard to notice that anything moved. This works the same for dragging ⠿ and for ▲ ▼.
+- **Lines you moved get a different color.** A line you dragged or moved with ▲ ▼ gets a colored bar on the left and a filled slot number, and the slot number in the track list above uses the same color. Lines that were only pushed aside keep their color, so you see just what you moved. Hover over a line to see which slot it had in song order.
+  - Going back to song order removes the color.
+  - If reduce motion is on in your device settings, lines do not slide; only the color changes.
+- **You can insert and delete a bar at the very start of the song after pressing ⏮ (Back to start).** Before, pressing ⏮ cleared the cursor, so the Insert bar / Delete bar buttons turned off, and the same happened right after opening a song. You press ⏮ to insert a bar at the start, but that was exactly when you could not.
+  - Now, with no cursor, insert and delete work at the start of the song. While a song is open the buttons are always on.
+  - Pressing ⏮ scrolls the piano roll (and the tab cursor in tab view) to the start, so you see the inserted bar right away.
+  - Inserting at the start still keeps the first tempo at the start, and the reference audio and background video offsets move along as before.
+- **Added shortcuts for Insert bar / Delete bar: Alt+I to insert, Alt+Shift+I to delete.** They are the same in both key presets (BiNote default and MabiIcco compatible), and you can change them in key settings. If you already put Alt+I on another command, your setting still wins.
+- **Added Insert bar and Delete bar to the Song menu** (just above Delete bars…, with the shortcut shown). On narrow windows (laptops, iPad) the toolbar buttons hide in the ⋯ menu, and in tab view they were not there at all, but the Song menu is always there whatever the width or view. The wide-screen toolbar buttons and the ⋯ menu items stay as they were.
+  - In tab view it works at the tab cursor (otherwise the edit cursor, and the song start if there is neither).
+- **On the tab, a note joined with & at the same pitch, `(5)`, is now called a "slur" instead of "held".** The tab help, the L (tie) button description and the guidebook all use the same name. A join at a different pitch, `5/7`, is still a slide.
+  - Only the name changed. Your song and the exported MML do not change.
+
+### Fixes
+- **In MIDI keyboard recording, holding a key down after playing about halfway through a song made the sound and input come late (lag).** This is fixed (the same fix as 1.0.1): the work that split all notes played so far into tracks every 0.1 seconds while a key is held is now much faster. The notes, tracks and v that get placed are exactly the same as before.
+- **Deleting or moving a tempo could silently shorten another track's trailing rest, cutting the end of the song.** When the tempo written right after a trailing rest (the t80 in `c4r4t80`) was removed, that rest became the last thing in the text and the game left it out of the length (deleting in the tempo list, tidying tempos and so on).
+  - Such tracks now get rests and the tempo at that spot up to their original end. The notes stay the same, and the deleted tempo stays deleted.
+- **Inserting a bar between notes joined with &, or deleting a bar in the middle of such a chain, changed the volume of the later note.** The game ignores a v written after & and keeps the first note's v, but when bar insert or delete broke the &, the later note started again at its own written v (for example, inserting a bar after the first bar of `v8c1&v4c1` made the second c quieter at v4). Now, as when moving or cutting notes, a note cut off from its chain gets the v of the chain's first note.
+
 ## 1.1.0-beta.1 (2026-11-28)
 
 The first beta of 1.1. It is released only on the beta page (beta.binote.pages.dev). It has everything in 1.0.0, plus the features newly made for 1.1. Most new features are in **Labs** and are off at first, so if you do not turn them on, BiNote works the same as 1.0.0. The beta page and the official page use separate storage, so songs and sound packs do not show up in the other. To move a song, save it as a project (.mme) file and open it again.

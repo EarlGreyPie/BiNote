@@ -208,7 +208,7 @@
   const span = $derived((width - LEFT) / pxPerWhole);
   const songEnd = $derived(Math.max(0, ...tracks.flatMap((tr) => tr.notes.map((n) => toFloat(n.start) + toFloat(n.dur)))));
   const timeMax = $derived(Math.max(span, songEnd + span * 0.5));
-  /** &로 이은 음 (이어 울림·슬라이드). 규칙은 tabMarks.tieLinks */
+  /** &로 이은 음 (이음줄·슬라이드). 규칙은 tabMarks.tieLinks */
   const links = $derived(tieLinks(tracks.map((t) => t.notes)));
   /** 슬라이드로 닿는 음 → 출발 음 (줄 배정이 같은 줄을 먼저 고른다) */
   const slides = $derived(new Map(links.flatMap((l) => (l.kind === "slide" ? [[l.to, l.from] as const] : []))));
@@ -1419,7 +1419,7 @@
     g.rect(labelEdge, 0, width - labelEdge, height);
     g.clip();
 
-    // 프렛 숫자·이어 울림 괄호·× 자리 (tabMarks: 곡의 모든 음이 이 가운데 하나로 보인다).
+    // 프렛 숫자·이음줄 괄호·× 자리 (tabMarks: 곡의 모든 음이 이 가운데 하나로 보인다).
     // 같은 줄에서 슬라이드로 이어진 음이 너무 붙어 있으면(48분음표 꾸밈음 등) "7\6\5"처럼 한 덩어리로 쓴다
     const tight = fontPx * 1.4;
     // 실험실을 켰으면 하모닉스 표시가 붙은 음을 "<12>"처럼 쓰고, 고스트 노트 숫자는 흐리게 쓴다
@@ -1427,7 +1427,7 @@
     const ghosts = labs.on ? new Set(tracks.flatMap((tr) => tr.notes.filter(isGhost).map((n) => n.id))) : undefined;
     const { placed, grouped } = marks;
     const box = (string: number, left: number, w: number) => g.fillRect(left, y(string) - fontPx / 2 - 1, w, fontPx + 2);
-    // 이어 울림: 숫자보다 먼저 그린다 (괄호가 넓어 뒤에 친 음 숫자를 덮지 않게 숫자가 위에 온다).
+    // 이음줄: 숫자보다 먼저 그린다 (괄호가 넓어 뒤에 친 음 숫자를 덮지 않게 숫자가 위에 온다).
     // 앞 숫자와 너무 붙었으면 호 없이 앞 표시 바로 오른쪽에 쓴다 (예전에는 건너뛰어 &로 이은 긴 음이 안 보였다)
     g.textAlign = "left";
     g.strokeStyle = css("--text");

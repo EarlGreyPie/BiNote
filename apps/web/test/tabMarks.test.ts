@@ -103,7 +103,7 @@ describe("타브에 안 나오는 음이 없다", () => {
 });
 
 describe("실험실 하모닉스 글자", () => {
-  it("하모닉스 표시가 맞는 줄·프렛이면 숫자 대신 <7>, 이어 울림 괄호도 같은 글자", () => {
+  it("하모닉스 표시가 맞는 줄·프렛이면 숫자 대신 <7>, 이음줄 괄호도 같은 글자", () => {
     const lab = { kind: "harmonic", type: "natural", pitch: 47, vol: 10, string: 6, fret: 7 } as const;
     const notes: Note[] = [
       { id: "a", start: rat(0), dur: rat(1, 4), pitch: 59, vol: 8, tie: "next", tabString: 6, lab },
