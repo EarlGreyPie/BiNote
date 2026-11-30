@@ -1,4 +1,6 @@
 import { samePlayerTab, type PlayerTab, type Song } from "./model.js";
+import type { Rat } from "./rat.js";
+import { frozenByEdit } from "./game-view.js";
 
 /**
  * 모든 편집(타이핑, 마우스, MIDI 건반)은 명령 하나가 된다.
@@ -8,6 +10,44 @@ export interface Command {
   readonly label: string;
   apply(song: Song): Song;
   invert(before: Song): Command;
+  /**
+   * 이 명령이 지키겠다는 약속 (있을 때만). 만드는 코드와 따로 쓴 검사(@mmlce/mml keepsPromise)가 앞뒤 곡을 견주어 보고,
+   * 어기면 편집 검사(History의 guard)가 곡을 그대로 둔다. 감싸는 명령(원곡 위치 옮김, 만든 기록)은 이 값을 그대로 넘긴다
+   */
+  readonly promise?: EditPromise;
+  /**
+   * 사용자가 값을 직접 정한 편집 (편집 화면·정보 칸·타브·고른 음 격자에 맞추기·박자 칸 밖 음 고치기). 굳음 검사(frozenByEdit)를 건너뛴다:
+   * 틱 밖 값이 틱 자리로 옮겨져도 정확한 값을 잃은 것이 아니라 요청한 변경이다. 굳음 검사는 앱이 스스로 계산하는 편집
+   * (글자 수 줄이기·템포 자리·변환 도구 등)이 게임 모양 값을 곡에 잘못 되적는 것을 막는 그물이다. 감싸는 명령도 이 값을 그대로 넘긴다
+   */
+  readonly retime?: true;
+}
+
+/** 명령에 "일부러 시간을 바꾼다" 표시를 붙인다 (굳음 검사를 건너뛴다) */
+export function retimed(command: Command): Command {
+  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), ...(command.promise ? { promise: command.promise } : {}), retime: true };
+}
+
+/**
+ * 명령의 약속. 모든 자리는 뒤 곡 자리다. gap이 있으면 앞 곡의 gap.at 뒤(같은 자리 포함, 곡 처음 0은 빼고) 자리는 gap.length만큼 뒤로 옮겨 견준다 (마디 넣기와 같은 규칙).
+ * 늘 보는 것: 어느 트랙도 옮긴 자리보다 짧아지지 않고 악보 길이도 줄지 않는다. 앞 곡의 마커가 모두 옮긴 자리에 있다.
+ * 범위 메모는 끝이 시작보다 뒤다. 음 id가 겹치지 않고 바뀐 트랙의 음이 겹치지 않는다
+ */
+export interface EditPromise {
+  /** 끼워 넣은 시간 (앞 곡 자리 at에 length) */
+  readonly gap?: { readonly at: Rat; readonly length: Rat };
+  /**
+   * 소리를 바꿔도 되는 구간 [from, to)와 그 안에서 음을 바꾸는 트랙. 트랙마다 구간 밖에서 울리는 소리(높이·볼륨·시작 자리)가 옮긴 앞 곡과 같고,
+   * 고른 트랙이 아닌 트랙은 음 목록이 옮긴 앞 곡과 같아야 한다. 없으면 소리는 보지 않는다 (짧게 끊기처럼 음 길이를 바꾸는 명령)
+   */
+  readonly sound?: { readonly from: Rat; readonly to: Rat; readonly tracks: readonly string[] };
+  /** 템포·박자·조표를 바꿔도 되는 구간 [from, to). 없으면 곡 전체에서 옮긴 앞 곡과 같아야 한다 (곡 끝 뒤는 보지 않는다) */
+  readonly maps?: { readonly from: Rat; readonly to: Rat };
+}
+
+/** 명령에 약속을 붙인다 (명령은 그대로 쓰고 약속만 더한다) */
+export function withPromise(command: Command, promise: EditPromise): Command {
+  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), promise, ...(command.retime ? { retime: true as const } : {}) };
 }
 
 interface Entry {
@@ -66,8 +106,11 @@ export class History {
   private tabMarks = new Map<string, number>();
   private nextMark = 1;
 
-  /** 마지막 run을 거절한 까닭. guard: 검사가 거절, range: 계산 중 분수 값이 안전한 정수 범위를 넘음 */
-  private lastRefusal: "guard" | "range" | undefined;
+  /**
+   * 마지막 run을 거절한 까닭. guard: 검사가 거절, range: 계산 중 분수 값이 안전한 정수 범위를 넘음,
+   * frozen: 곡 값(정확한 분수)이 틱 값으로 바뀔 뻔했다 (굳음 검사. 검사를 건너뛰는 편집에도 돈다)
+   */
+  private lastRefusal: "guard" | "range" | "frozen" | undefined;
 
   constructor(
     private current: Song,
@@ -131,7 +174,7 @@ export class History {
   }
 
   /** 마지막 run을 거절한 까닭 (거절하지 않았으면 undefined) */
-  get refusal(): "guard" | "range" | undefined {
+  get refusal(): "guard" | "range" | "frozen" | undefined {
     return this.lastRefusal;
   }
 
@@ -139,7 +182,7 @@ export class History {
    * 명령을 실행해 기록에 넣는다. 검사(guard)가 거절하면 곡도 기록도 그대로 두고 지금 곡을 돌려준다 (refused가 true).
    * 명령이 곡을 그대로 돌려주면 기록하지 않는다.
    * 명령이나 검사가 RangeError(분수 값이 안전한 정수 범위를 넘음)를 던지면 앱을 멈추지 않고 같은 식으로 거절한다 (refusal이 "range").
-   * unchecked: 검사를 일부러 건너뛰는 길 (MML 글 직접 입력처럼 쓴 글이 곧 출력인 편집)
+   * unchecked: 검사를 일부러 건너뛰는 길 (MML 글 직접 입력처럼 쓴 글이 곧 출력인 편집). 굳음 검사(frozenByEdit)는 건너뛰지 않는다 (refusal "frozen")
    */
   run(command: Command, options?: { readonly unchecked?: boolean }): Song {
     const before = this.current;
@@ -148,6 +191,8 @@ export class History {
       after = command.apply(before);
       this.lastRefusal =
         !options?.unchecked && after !== before && this.guard !== undefined && !this.guard(before, after, command) ? "guard" : undefined;
+      // 굳음 검사는 guard와 따로 늘 돈다 (MML 글 입력처럼 검사를 건너뛰는 편집에도). 틱 셈 게임 곡에서만 일이 있다
+      if (!this.lastRefusal && after !== before && !command.retime && frozenByEdit(before, after)) this.lastRefusal = "frozen";
     } catch (e) {
       // 분수 값이 안전한 정수 범위를 넘으면(서로 다른 불규칙 음길이가 아주 많이 쌓인 곡 등) 앱을 멈추지 않고 이 편집만 거절한다
       if (!(e instanceof RangeError)) throw e;

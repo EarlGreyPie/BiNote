@@ -197,3 +197,60 @@ export function parseBarList(text: string): BarRange[] | undefined {
 export function inBars(ranges: readonly BarRange[], bar: number): boolean {
   return ranges.some(([a, b]) => bar >= a && bar <= b);
 }
+
+/** 박까지 적은 마디 범위: bar마디 beat박(1부터. 없으면 마디 처음)부터 end마디 끝까지 (end가 Infinity면 곡 끝까지) */
+export interface BarBeatRange {
+  readonly bar: number;
+  readonly beat?: Rat;
+  readonly end: number;
+}
+
+/** "2.5" 같은 소수를 분수로 정확히 읽는다 (부동소수로 반올림하지 않는다) */
+function decimalRat(text: string): Rat {
+  const [whole, frac = ""] = text.split(".");
+  return rat(Number(whole! + frac), 10 ** frac.length);
+}
+
+/**
+ * 박까지 적은 마디 목록을 읽는다 (점점 느리게·빠르게 창). parseBarList가 읽는 것에 더해 앞쪽에만 박을 적을 수 있다:
+ * "16:3-17"(16마디 3박부터 17마디 끝까지), "16:2.5"(16마디 2.5박부터 그 마디 끝까지), "16:3-"(곡 끝까지).
+ * 박이 마디에 있는지는 박자표를 알아야 해서 barBeatStart가 따진다. 박을 적고 거꾸로 적은 범위(16:3-12)는 읽지 않는다
+ */
+export function parseBarBeatList(text: string): BarBeatRange[] | undefined {
+  const tokens = text
+    .replace(/[~–—〜～]/g, "-")
+    .replace(/[：]/g, ":")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s*:\s*/g, ":")
+    .split(/[,，、;\s]+/)
+    .filter((s) => s !== "");
+  if (tokens.length === 0) return undefined;
+  const out: BarBeatRange[] = [];
+  for (const token of tokens) {
+    const m = /^(\d+)(?::(\d+(?:\.\d+)?))?(?:-(\d*))?$/.exec(token);
+    if (!m) return undefined;
+    const a = Number(m[1]);
+    const b = m[3] === undefined ? a : m[3] === "" ? Infinity : Number(m[3]);
+    if (!Number.isSafeInteger(a) || a < 1 || (b !== Infinity && (!Number.isSafeInteger(b) || b < 1))) return undefined;
+    if (m[2] === undefined) {
+      out.push(a <= b ? { bar: a, end: b } : { bar: b, end: a });
+      continue;
+    }
+    if (m[2].length > 12) return undefined;
+    const beat = decimalRat(m[2]);
+    if (cmp(beat, rat(1)) < 0 || b < a) return undefined;
+    out.push(cmp(beat, rat(1)) === 0 ? { bar: a, end: b } : { bar: a, beat, end: b });
+  }
+  return out;
+}
+
+/**
+ * bar마디 beat박(1부터)의 자리. 박은 그 마디 박자표의 박(분모 음표: 4/4면 4분음표, 6/8이면 8분음표)이다.
+ * 그 마디 안에 없는 박(4/4에서 5박)이면 undefined
+ */
+export function barBeatStart(timeSig: readonly TimeSigEvent[], bar: number, beat: Rat): Rat | undefined {
+  if (cmp(beat, rat(1)) < 0 || bar < firstBarNumber(timeSig)) return undefined;
+  const [start, end] = barBounds(timeSig, bar);
+  const at = add(start, mul(sub(beat, rat(1)), rat(1, meterAt(timeSig, start).unit)));
+  return cmp(at, end) < 0 ? at : undefined;
+}

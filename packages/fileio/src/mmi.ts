@@ -1,6 +1,9 @@
 import {
   add,
   cmp,
+  countOf,
+  sameCount,
+  textLimit,
   gameAt,
   emptySong,
   gameNotes,
@@ -351,8 +354,11 @@ function mmiVerbatim(song: Song, entries: readonly MmiEntry[], tickLimit?: Lengt
   for (const entry of entries) {
     for (const track of entry.song ? [...entry.parts, entry.song] : entry.parts) {
       if (!fitsMmi(track)) return undefined;
-      // 마비꼬 틱 셈으로 읽은 원문이 곡 셈으로 읽은 원문의 게임 모양과 다르면 다시 쓴다
-      if (tickLimit && !tickReadMatches(track.mml, lengths, tickLimit)) return undefined;
+      // 원문은 쓸 셈과 같은 셈으로 쓰였을 때만 그대로 둔다 (원문 셈 표시 TrackText.count).
+      // 마비꼬 틱 셈으로 쓸 때 분수 셈 원문은 틱 셈으로 읽어도 같은 소리일 때만 그대로 쓴다 (l5ccccc 같은 원문은 다시 쓴다)
+      if (!sameCount(track.mml, tickLimit ?? lengths)) {
+        if (!tickLimit || countOf(textLimit(track.mml, lengths)) !== undefined || !tickReadMatches(track.mml, textLimit(track.mml, lengths), tickLimit)) return undefined;
+      }
       texts.set(track.id, track.mml.text);
       tempo.push(...tempoTokens(track.mml, undefined, lengths));
     }
@@ -532,8 +538,9 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
     if (track.mml) {
       // 원문과 같은 모양으로 끝낸다: 게임 길이(맨 끝 쉼표 하나는 게임이 길이에서 뺀다)까지는 쉼표와 템포로 채우고,
       // 그 뒤 원문의 맨 끝 쉼표는 템포 없이 쉼표로만 덧붙인다 (마비꼬에서는 길이에 들고 게임에서는 전처럼 빠진다)
-      const read = parseMml(track.mml.text, { lengths: songLengths });
-      const at = (r: Rat) => gameAt(shift(track.mml!.offset ? add(track.mml!.offset, r) : r), tickLimit);
+      const read = parseMml(track.mml.text, { lengths: textLimit(track.mml, songLengths) });
+      // 원문 끝(자기 셈으로 읽은 값)을 쓸 셈의 게임 모양으로 (다른 셈 원문도 같은 자리에서 끝나게)
+      const at = (r: Rat) => gameAt(shift(track.mml!.offset ? add(track.mml!.offset, r) : r), written);
       const gameEnd = at(read.gameEnd);
       const fullEnd = at(read.end);
       text = padScore([text], gameEnd, bpmBefore(song.tempo, add(gameEnd, lead)), written)[0]!;

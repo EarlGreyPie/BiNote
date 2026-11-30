@@ -3,6 +3,9 @@ import { expect, test as base, type BrowserContext, type Locator, type Page } fr
 /**
  * 화면 연기 시험이 함께 쓰는 준비와 손동작.
  * - 시험마다 새 브라우저 문맥이라 자동 보존·설정이 비어 있는 첫 방문으로 시작한다.
+ *   다만 실험실은 꺼 둔 채로 시작한다: 베타 판은 실험실 처음 값이 켬이라, 판 번호에 따라 시험이 달라지지 않게
+ *   mmlce.labs가 비어 있으면 "0"을 넣는다. 실험실이 필요한 시험은 "1"을 넣는다
+ *   (처음 값을 보는 시험은 이 준비 없이 새 문맥을 만든다).
  * - 콘솔 오류와 잡히지 않은 예외를 모아, 시험이 끝날 때 하나라도 있으면 실패로 친다.
  * - 클립보드 쓰기는 가로채 적어 둔다. 내보내기 창은 MML@ 글을 화면에 보이지 않고 클립보드로만 보내기 때문이다
  *   (운영체제 클립보드는 병렬로 도는 시험끼리 섞일 수 있어 쓰지 않는다).
@@ -20,8 +23,13 @@ declare global {
 /** 시험에 쓰는 짧은 MML@ 글: 연주자 하나, 트랙 둘 (가락 + 화음) */
 export const SAMPLE_MML = "MML@t120l8cdefgab>c,o3l2ceg;";
 
-/** 앱 문서가 뜨기 전에 넣는 준비: 바깥 창 함수 지우기, 클립보드 가로채기 */
+/** 앱 문서가 뜨기 전에 넣는 준비: 실험실 기본 끔, 바깥 창 함수 지우기, 클립보드 가로채기 */
 function prepareWindow(): void {
+  try {
+    if (localStorage.getItem("mmlce.labs") === null) localStorage.setItem("mmlce.labs", "0");
+  } catch {
+    // 저장소가 막힌 문맥은 그대로 둔다
+  }
   const w = window as unknown as Record<string, unknown>;
   delete w.showSaveFilePicker;
   delete w.showOpenFilePicker;

@@ -1,4 +1,4 @@
-import { emptySong, mul, pickupOf, rat, trackInstrument, ZERO, type Player, type Rat, type Song, type TempoEvent, type Track, songProfile } from "@mmlce/core";
+import { toGame, emptySong, mul, pickupOf, rat, trackInstrument, ZERO, type Player, type Rat, type Song, type TempoEvent, type Track, songProfile } from "@mmlce/core";
 import { bpmBefore, optimizeMml, padScore, placeTempoByScore, scoreEnd, scoreTrackIds, songChordsPerScore, type TempoMove, limitOf, trackLimits } from "@mmlce/mml";
 import { encodeCp949 } from "./cp949.js";
 import { channelToTrack, idMaker, readProfile, type ReadGameOption, instrumentFromProgram, mergeTempo, type ChannelTempo, verbatimTexts, type FileDiagnostic } from "./common.js";
@@ -170,7 +170,7 @@ export interface Write3mleOptions {
 /** 악보마다 곡 템포를 모두 넣을 자리, 곡 트랙 순서대로. 악보는 곡 프로필의 악기별 화음 수로 묶는다 (게임에 넣을 글과 같다) */
 function tempoByTrack(song: Song): { placed: TempoEvent[][]; moved: number } {
   const moved = new Map<string, TempoMove[]>();
-  const byScore = placeTempoByScore(song, songChordsPerScore(song), moved);
+  const byScore = placeTempoByScore(toGame(song), songChordsPerScore(song), moved);
   return { placed: song.tracks.map((t) => byScore.get(t.id) ?? []), moved: [...moved.values()].reduce((sum, list) => sum + list.length, 0) };
 }
 

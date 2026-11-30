@@ -3,6 +3,7 @@
   import {
     add,
     cmp,
+    pendingItem,
     eq,
     sub,
     DEFAULT_BPM,
@@ -16,6 +17,7 @@
     charLimitAt,
     DEFAULT_PROFILE,
     songProfile,
+    withPromise,
     type ArpResult,
     type SlidesResult,
     type GraceResult,
@@ -72,6 +74,7 @@
     structureMarkers,
     PROFILES,
     usesTicks,
+    retimed,
   } from "@mmlce/core";
   import {
     encode3mle,
@@ -97,6 +100,7 @@
     appendSong,
     planPasteAt,
     pasteSongAt,
+    promiseGuard,
     type PasteAtOptions,
     compactResult,
     compactSong,
@@ -148,8 +152,9 @@
     tempoToLengthsResult,
     tempoChangeTargetsInSpans,
     type TempoSpan,
-    rampTempos,
-    rampTemposResult,
+    rampTemposInSpans,
+    rampTemposInSpansResult,
+    barBeatSpans,
     convertTempoResult,
     type TempoRamp,
     type TempoChange,
@@ -174,6 +179,7 @@
     canWriteExactly,
     setTrackNotes,
     setTrackText,
+    trackSource,
     findOffgrid,
     fixOffgrid,
     type OffgridFix,
@@ -195,6 +201,7 @@
     foldTempoRangeResult,
     songProfileChange,
     setSongProfile,
+    lastTextFrozen,
     restoreTuplets,
     restoreTupletsSong,
     type DroppedNote,
@@ -256,6 +263,7 @@
   import { availableView, toggledTabView, viewAllows, viewTakesNoteInput, type ViewMode } from "./lib/viewRules";
   import { clock } from "./lib/time";
   import { forgetPack, loadPacks, savePack, savePackOrder } from "./lib/packStore";
+  import { BASIC_SOUND_LABEL, BASIC_SOUND_VERSION, basicPref, basicSoundMB, downloadBasic, forgetBasic, loadBasic, saveBasic, setBasicPref } from "./lib/basicSound";
   import { fileAccept, hasExtension } from "./lib/fileAccept";
   import { DragDepth, draggingFiles, draggingText, launchedFiles, launchQueueOf, planIncoming } from "./lib/fileDrop";
   import { isShareLaunch, takeShared, withoutShareQuery } from "./lib/shareInbox";
@@ -294,7 +302,8 @@
   import EventDialog from "./lib/EventDialog.svelte";
   import type { EventChanges } from "./lib/eventChanges";
   import TempoChangeDialog, { type TempoTarget } from "./lib/TempoChangeDialog.svelte";
-  import TempoRampDialog from "./lib/TempoRampDialog.svelte";
+  import TempoRampDialog, { type TempoRampPreview } from "./lib/TempoRampDialog.svelte";
+  import type { RampTarget } from "./lib/BarTargetRow.svelte";
   import TempoSnapDialog, { type TempoSnapPreview, type TempoSnapSettings } from "./lib/TempoSnapDialog.svelte";
   import TempoLengthDialog, { type TempoLengthPreview, type TempoLengthSettings } from "./lib/TempoLengthDialog.svelte";
   import { respaceAnchors } from "./lib/tempoLength";
@@ -1195,9 +1204,13 @@
     if (!history) return;
     const track = history.song.tracks.find((tr) => tr.id === trackId);
     // 편집기가 닫히며 남은 입력을 저장할 때 그 트랙이 이미 지워졌을 수 있다
-    if (!track || track.mml?.text === text || !editable(trackId) || picking) return;
-    // MML 글 직접 입력은 검사하지 않는다: 쓴 글이 곧 출력이고, 입력하는 중간 글을 거절하면 타이핑이 막힌다
-    commit(setTrackText(trackId, text), { unchecked: true });
+    // 그대로인지는 화면에 보이던 글(trackSource)과 견준다. 다른 게임 셈으로 쓴 원문이 남은 곡에서는 원문과 보이는 글이 다르다
+    if (!track || trackSource(history.song, track).text === text || !editable(trackId) || picking) return;
+    // MML 글 직접 입력은 검사하지 않는다: 쓴 글이 곧 출력이고, 입력하는 중간 글을 거절하면 타이핑이 막힌다 (굳음 검사는 History가 늘 한다)
+    if (!commit(setTrackText(trackId, text), { unchecked: true })) return;
+    // 고친 글을 곡과 맞추지 못해 트랙 전체를 글에서 읽었으면(PC 틱 셈) 틱 값이 된 음 수를 알린다 (조용히 굳지 않게)
+    const frozen = lastTextFrozen();
+    if (frozen > 0) refuse(t("ui.textFrozen", { count: frozen }));
   }
 
   /**
@@ -1234,7 +1247,12 @@
    * 결과 곡에 게임에 정확히 쓸 수 없는 길이(1/70 쉼표 등)가 새로 생기면 곡을 그대로 두고 이유를 알린다
    * (출력기가 그 조각을 버려 음이 빠지거나 당겨지지 않게). 받아들이는 편집은 옥타브째 옮겨 써질 음이 생기는지 보고 알리기만 한다
    */
-  function guardEdit(before: Song, after: Song): boolean {
+  function guardEdit(before: Song, after: Song, command: Command): boolean {
+    // 명령이 약속(트랙 끝·템포·메모·구간 밖 소리)을 들고 있으면 만드는 코드와 따로 앞뒤 곡을 견준다 (이어 붙이기, 짧게 끊기)
+    if (!promiseGuard(before, after, command)) {
+      error = t("ui.promiseEdit");
+      return false;
+    }
     // 편집 결과 곡의 프로필로 본다 (게임 바꾸기는 검사 없이 넣으므로 보통 지금 곡과 같다)
     const profile = songProfile(after);
     // 쓸 수 있는 음 높이 밖의 음 (직접 튜닝 G9 위에 카포·프렛, C0 아래로 반음 내리기 등)
@@ -1272,6 +1290,7 @@
     const next = history.run(command, options);
     // 검사가 거절했으면 검사가 이미 까닭을 알렸다. 계산 범위를 넘어 거절했으면 여기서 알린다
     if (history.refusal === "range") error = t("ui.rangeEdit");
+    if (history.refusal === "frozen") error = t("ui.frozenEdit");
     if (history.refused) return undefined;
     sync(next);
     return next;
@@ -1286,14 +1305,16 @@
   function commitTabInput(command: Command, digit: "first" | "join" | undefined) {
     const joins = digit === "join" && !!history && history.song === tabDigitSong;
     tabDigitSong = undefined;
-    if (!commit(command) || !history) return;
+    // 타브에서 직접 친 편집이라 굳음 검사를 건너뛴다 (편집 화면과 같다)
+    if (!commit(retimed(command)) || !history) return;
     if (joins) history.mergeLast();
     else if (digit === "first") tabDigitSong = history.song;
   }
 
   /** 곡에 넣었으면 true (잠근 트랙·영상 속도 재는 중·검사에서 거절되면 false) */
   function editNotes(trackId: string, notes: Note[], label: string): boolean {
-    return !!(history && editable(trackId) && !picking && commit(setTrackNotes(trackId, notes, label)));
+    // 편집 화면(피아노롤·정보 칸·단축키)에서 사용자가 직접 정한 값이라 PC 곡 굳음 검사를 건너뛴다 (retimed)
+    return !!(history && editable(trackId) && !picking && commit(retimed(setTrackNotes(trackId, notes, label))));
   }
 
   /** MML로 내보내기 창. 열려 있는 동안 곡이 바뀌면 바로 다시 센다 */
@@ -2489,7 +2510,7 @@
 
   function appendPasted(pasted: Song) {
     if (!history) return openSong(pasted, "");
-    // 다른 게임의 셈으로 읽은 글이면 열린 곡의 게임에 맞춘다 (음 자리가 기준, 셈이 달라지는 원문은 지운다)
+    // 다른 게임으로 읽은 글이면 열린 곡의 게임 이름표로 맞춘다 (원문은 자기 셈을 그대로 갖는다)
     const other = songProfileChange(pasted, songProfile(history.song).id).song;
     // 붙여 넣은 MML 글을 새 악보로 더한다: 글 그대로 출력되는 것은 새로 열기와 같아서 검사하지 않는다
     const next = commit(appendSong(other), { unchecked: true });
@@ -2534,6 +2555,8 @@
     "duplicate-target": "ui.pasteAtDuplicate",
     "missing-target": "ui.pasteAtMissing",
     "solo-score": "ui.pasteAtSolo",
+    "length-lost": "ui.pasteAtLengthLost",
+    range: "ui.rangeEdit",
     "check-failed": "ui.pasteAtCheckFailed",
   } as const;
 
@@ -2548,7 +2571,7 @@
     if (!result.ok) return t(PASTE_AT_PROBLEMS[result.problem]);
     const locked = lockedNames(changedTrackIds(before, result.song));
     if (locked && !confirm(t("ui.pasteAtLocked", { names: locked }))) return "";
-    const command = pasteSongAt(source, options, t("ui.labPasteAt"));
+    const command = pasteSongAt(source, options, t("ui.labPasteAt"), result.promise);
     const length = result.stats.length;
     const was = error;
     error = "";
@@ -2611,7 +2634,7 @@
       loadingPack = file.name;
       try {
         // 같은 이름 팩을 다시 올리면 바꿔 끼운다 (저장소도 이름 하나에 한 벌이라 다음에 열 때와 같게)
-        for (const old of engine.registry.list.filter((p) => p.label === file.name)) await engine.removePack(old.id);
+        for (const old of engine.registry.list.filter((p) => p.label === file.name && !p.basic)) await engine.removePack(old.id);
         await engine.addPack(file);
         const name = file.name;
         void savePack(file).then((ok) => {
@@ -2630,14 +2653,15 @@
 
   /** 사운드팩을 한 칸 위(-1)나 아래(+1)로. 저장해 둔 순서도 함께 바꾼다 */
   function movePack(id: string, step: -1 | 1) {
-    const list = [...engine.registry.list];
+    // 기본 소리는 늘 맨 끝이라 옮기지 않는다
+    const list = engine.registry.list.filter((p) => !p.basic);
     const i = list.findIndex((p) => p.id === id);
     const j = i + step;
     if (i < 0 || j < 0 || j >= list.length) return;
     [list[i], list[j]] = [list[j]!, list[i]!];
     engine.setPackOrder(list.map((p) => p.id));
     packs = [...engine.registry.list];
-    void savePackOrder(packs.map((p) => p.label));
+    void savePackOrder(packs.filter((p) => !p.basic).map((p) => p.label));
   }
 
   async function removePack(id: string) {
@@ -2670,8 +2694,141 @@
     packs = [...engine.registry.list];
     storedPacks = new Set([...restored].filter((name) => packs.some((p) => p.label === name)));
   }
-  void restorePacks();
+  void restorePacks().then(restoreBasic);
   void loadSaveTarget();
+
+  /**
+   * 기본 소리 상태. none: 받은 적 없음, getting: 받는 중, on: 쓰는 중, off: 받았지만 끔,
+   * lost: 켜 두었는데 저장한 것이 없어짐(브라우저 정리 등, 저절로 받지 않고 재생할 때 안내), failed: 받기 실패
+   */
+  let basicState = $state<"none" | "getting" | "on" | "off" | "lost" | "failed">("none");
+  /** 이 브라우저에 저장했는지 (못 했으면 이번에만 쓴다) */
+  let basicStored = $state(false);
+  /** 사운드팩 없이 재생을 눌렀을 때 뜨는 안내 */
+  let soundOffer = $state(false);
+  const userPacks = $derived(packs.filter((p) => !p.basic));
+  const basicPack = $derived(packs.find((p) => p.basic));
+
+  /** 새 기본 소리를 먼저 올리고, 성공했을 때만 옛 판을 내린다 (올리기에 실패하면 쓰던 판이 그대로 남는다) */
+  async function loadBasicPack(data: Blob): Promise<boolean> {
+    const olds = engine.registry.list.filter((p) => p.basic).map((p) => p.id);
+    try {
+      await engine.addPack(new File([data], BASIC_SOUND_LABEL), { basic: true });
+    } catch {
+      packs = [...engine.registry.list];
+      return false;
+    }
+    for (const id of olds) await engine.removePack(id);
+    packs = [...engine.registry.list];
+    return true;
+  }
+
+  /** 지난번에 켜 둔 기본 소리를 다시 올린다. 판이 바뀌었으면 옛 판을 쓰면서 새 판을 조용히 받아 바꾼다 */
+  async function restoreBasic() {
+    const pref = basicPref();
+    if (!pref) return;
+    const stored = await loadBasic();
+    if (!stored) {
+      // 저장한 것이 사라졌다: 폰 데이터를 아끼려고 저절로 받지 않고, 재생할 때 다시 받기를 권한다
+      basicState = pref === "on" ? "lost" : "none";
+      if (pref === "off") setBasicPref(undefined);
+      return;
+    }
+    basicStored = true;
+    if (pref === "off") {
+      basicState = "off";
+      return;
+    }
+    basicState = (await loadBasicPack(stored.data)) ? "on" : "failed";
+    if (basicState === "on" && stored.version !== BASIC_SOUND_VERSION) void getBasic(true);
+  }
+
+  /** 기본 소리 요청 세대. 끄기·지우기가 올려, 그 전에 시작한 받기의 결과를 버린다 */
+  let basicGen = 0;
+
+  /** 기본 소리를 받아 올리고 저장한다. quiet: 새 판으로 바꾸기 (실패해도 알리지 않고 옛 판을 쓴다) */
+  async function getBasic(quiet = false) {
+    if (basicState === "getting") return;
+    const gen = basicGen;
+    const before = basicState;
+    if (!quiet) basicState = "getting";
+    let data: Blob;
+    try {
+      data = await downloadBasic();
+    } catch {
+      if (gen !== basicGen) return;
+      if (!quiet) basicState = "failed";
+      return;
+    }
+    // 받는 사이 끄거나 지웠으면 이 결과를 버린다 (다시 올리거나 저장하지 않는다)
+    if (gen !== basicGen) return;
+    // 읽기까지 성공해야 저장한다 (반쯤 받았거나 망가진 파일은 남기지 않는다)
+    if (!(await loadBasicPack(data))) {
+      if (gen !== basicGen) return;
+      if (!quiet) basicState = "failed";
+      else basicState = before;
+      return;
+    }
+    if (gen !== basicGen) {
+      // 올리는 사이 끄거나 지웠다: 방금 올린 판도 내린다
+      for (const p of engine.registry.list.filter((x) => x.basic)) await engine.removePack(p.id);
+      packs = [...engine.registry.list];
+      return;
+    }
+    basicState = "on";
+    soundOffer = false;
+    setBasicPref("on");
+    const stored = await saveBasic(data);
+    if (gen !== basicGen) {
+      // 저장하는 사이 지웠으면 방금 저장한 것도 지운다 (끄기만 했으면 저장은 남겨도 된다)
+      // (basicState는 await 사이 지우기가 바꾼다. 타입 좁힘이 그걸 모르므로 넓혀 읽는다)
+      if ((basicState as typeof basicState | "none") === "none") await forgetBasic();
+      else basicStored = stored;
+      return;
+    }
+    basicStored = stored;
+    if (!basicStored && !quiet) error = t("ui.basicSoundNotStored");
+  }
+
+  /** 기본 소리 쓰기 켜기·끄기. 끄면 등록부에서 빼고 저장한 것은 남긴다 */
+  async function setBasicOn(on: boolean) {
+    if (!on) {
+      basicGen++;
+      for (const p of engine.registry.list.filter((x) => x.basic)) await engine.removePack(p.id);
+      packs = [...engine.registry.list];
+      basicState = "off";
+      setBasicPref("off");
+      return;
+    }
+    const stored = await loadBasic();
+    if (stored && (await loadBasicPack(stored.data))) {
+      basicState = "on";
+      setBasicPref("on");
+      if (stored.version !== BASIC_SOUND_VERSION) void getBasic(true);
+    } else await getBasic();
+  }
+
+  /** 저장한 기본 소리 지우기 */
+  async function removeBasic() {
+    basicGen++;
+    for (const p of engine.registry.list.filter((x) => x.basic)) await engine.removePack(p.id);
+    packs = [...engine.registry.list];
+    await forgetBasic();
+    setBasicPref(undefined);
+    basicStored = false;
+    basicState = "none";
+  }
+
+  /** 재생: 소리가 하나도 없으면 재생하지 않고 기본 소리 받기·사운드팩 추가를 권한다 */
+  function playOrOffer() {
+    if (!song) return;
+    if (packs.length === 0) {
+      soundOffer = true;
+      dismissedSig = "";
+      return;
+    }
+    void play();
+  }
 
   /** 끄기·솔로는 듣는 방법이라 실행 취소 기록에 넣지 않는다 */
   function updateTrack(id: string, change: Partial<Pick<Track, "mute" | "solo">>) {
@@ -3765,54 +3922,70 @@
   }
 
   /**
-   * 실험실 점점 느리게·빠르게: 반복 구간이 있으면 그 안, 없으면 고른 음이 걸친 구간 (실행 취소 한 칸).
-   * 열려 있는 동안 고른 음이 바뀌어도 연 때의 구간을 쓴다
+   * 점점 느리게·빠르게 (곡 → 템포): 마디 줄로 고른 자리(반복 구간 그대로 · 선택 마디만 · 고른 음 구간 · 마디 적기, 박까지)에
+   * 범위마다 계단 템포를 넣는다 (실행 취소 한 칸). 열려 있는 동안 고른 음이 바뀌어도 연 때의 고른 음 구간을 쓴다
    */
   let tempoRampOpen = $state(false);
-  let tempoRampAt = $state.raw<{ from: Rat; to: Rat; scope: string } | undefined>(undefined);
-  const tempoRampRange = $derived.by(() => {
-    const s = song;
-    if (!s) return undefined;
-    const where = (at: Rat) => {
-      const { bar, beat } = barBeatAt(s.timeSig, at);
-      return `${bar}:${Number.isInteger(beat) ? beat : beat.toFixed(2)}`;
-    };
-    const r = loopRat();
-    if (r) {
-      const [from, to] = r;
-      return { from, to, scope: t("ui.tempoChangeRange", { from: where(from), to: where(to) }) };
-    }
-    if (selectedNotes.length === 0) return undefined;
-    const from = selectedNotes.reduce((m, n) => (cmp(n.start, m) < 0 ? n.start : m), selectedNotes[0]!.start);
-    const to = selectedNotes.reduce((m, n) => (cmp(add(n.start, n.dur), m) > 0 ? add(n.start, n.dur) : m), add(selectedNotes[0]!.start, selectedNotes[0]!.dur));
-    return { from, to, scope: t("ui.tempoRampScopeNotes", { from: where(from), to: where(to) }) };
-  });
+  let tempoRampNotes = $state.raw<{ from: Rat; to: Rat; label: string } | undefined>(undefined);
+  let tempoRampCursorBar = $state(1);
+  /** 곡 자리를 마디:박으로 (창 표시) */
+  function barBeatLabel(s: Song, at: Rat): string {
+    const { bar, beat } = barBeatAt(s.timeSig, at);
+    return `${bar}:${Number.isInteger(beat) ? beat : beat.toFixed(2)}`;
+  }
   function openTempoRamp() {
-    if (!labs.on || !tempoRampRange) return;
-    tempoRampAt = tempoRampRange;
+    const s = song;
+    if (!s) return;
+    if (selectedNotes.length > 0) {
+      const from = selectedNotes.reduce((m, n) => (cmp(n.start, m) < 0 ? n.start : m), selectedNotes[0]!.start);
+      const to = selectedNotes.reduce((m, n) => (cmp(add(n.start, n.dur), m) > 0 ? add(n.start, n.dur) : m), add(selectedNotes[0]!.start, selectedNotes[0]!.dur));
+      tempoRampNotes = { from, to, label: `${barBeatLabel(s, from)} ~ ${barBeatLabel(s, to)}` };
+    } else tempoRampNotes = undefined;
+    tempoRampCursorBar = cursor === undefined ? 1 : barAt(s.timeSig, cursorExact !== undefined && toFloat(cursorExact) === cursor ? cursorExact : asRat(cursor));
     tempoRampOpen = true;
   }
-  function previewTempoRamp(ramp: TempoRamp) {
-    const s = history?.song;
-    const at = tempoRampAt;
-    if (!s || !at) return { steps: [], replaced: 0, rows: [] };
-    const r = rampTemposResult(s, ramp, at.from, at.to, profile.tempo);
-    return { steps: r.steps, replaced: r.replaced, rows: r.song === s ? [] : previewRows(s, r.song, profile) };
+  /** 고른 자리를 구간 목록으로. 없는 박이면 "invalid", 곡 끝 뒤뿐이면 "none" */
+  function tempoRampSpans(s: Song, target: RampTarget): (readonly [Rat, Rat])[] | "invalid" | "none" {
+    let spans: (readonly [Rat, Rat])[] | undefined;
+    if (target.kind === "notes") spans = tempoRampNotes ? [[tempoRampNotes.from, tempoRampNotes.to]] : [];
+    else if (target.kind === "loop") {
+      const r = loopRat();
+      spans = r ? [[r[0], r[1]]] : [];
+    } else if (target.kind === "loopBars") spans = tempoChangeLoop ? barSpans(s, [tempoChangeLoop.bars]) : [];
+    else spans = barBeatSpans(s, target.ranges);
+    if (!spans) return "invalid";
+    return spans.length === 0 ? "none" : spans;
   }
-  function applyTempoRamp(ramp: TempoRamp) {
-    const at = tempoRampAt;
+  function previewTempoRamp(ramp: TempoRamp, target: RampTarget): TempoRampPreview | "invalid" | "none" {
+    const s = history?.song;
+    if (!s) return "none";
+    const spans = tempoRampSpans(s, target);
+    if (typeof spans === "string") return spans;
+    const r = rampTemposInSpansResult(s, ramp, spans, profile.tempo);
+    const first = spans[0]!;
+    return {
+      steps: r.steps,
+      replaced: r.replaced,
+      rows: r.song === s ? [] : previewRows(s, r.song, profile),
+      spans: r.spans.map((x) => ({ ...x, label: `${barBeatLabel(s, x.from)} ~ ${barBeatLabel(s, x.to)}` })),
+      failed: r.failed,
+      here: bpmAt(s.tempo, first[0]),
+      back: bpmAt(s.tempo, first[1]),
+      after: normalizeTempo(r.song.tempo),
+    };
+  }
+  function applyTempoRamp(ramp: TempoRamp, target: RampTarget) {
     const before = history?.song;
-    if (!at || !before) return;
-    const failed = rampTemposResult(before, ramp, at.from, at.to, profile.tempo).failed;
-    runIfChanged(rampTempos(ramp, at.from, at.to, t("ui.tempoRamp"), profile.tempo));
+    if (!before) return;
+    const spans = tempoRampSpans(before, target);
+    if (typeof spans === "string") return;
+    const failed = rampTemposInSpansResult(before, ramp, spans, profile.tempo).failed;
+    runIfChanged(rampTemposInSpans(ramp, spans, t("ui.tempoRamp"), profile.tempo));
     if (failed.length > 0) {
       const reasons = [...new Set(failed.flatMap((f) => f.reasons))].map((r) => t(r === "n-note" ? "ui.tempoEdgeNNote" : "ui.tempoEdgeLength"));
       error = t("ui.tempoRampFailed", { scores: failed.map((f) => f.score + 1).join(", "), reasons: reasons.join(", ") });
     }
   }
-  $effect(() => {
-    if (!labs.on && tempoRampOpen) tempoRampOpen = false;
-  });
 
   /**
    * 실험실 1.1 템포 작업 도구: 음 시작을 원곡에 맞추기(snap)와 템포 정리(tidy). 마디 줄은 템포 한꺼번에 바꾸기 창과 같다.
@@ -4121,7 +4294,8 @@
     // 잠근 트랙이 끼면 묻고, 그래도 하겠다면 잠근 트랙까지 고친다 (조옮김·볼륨 일괄 조정과 같음)
     const locked = lockedNames(fixes.map((f) => f.trackId));
     if (locked && !confirm(t("ui.offgridLockedConfirm", { names: locked }))) return;
-    runIfChanged(fixOffgrid(fixes, t("ui.offgrid")));
+    // 일부러 박자 칸으로 옮기는 편집 (격자 맞추기와 같이 굳음 검사를 건너뛴다)
+    runIfChanged(retimed(fixOffgrid(fixes, t("ui.offgrid"))));
   }
 
   /**
@@ -4967,7 +5141,8 @@
     if (!history || !target || result.changes.length === 0 || staleMade(target.redo?.plan)) return;
     if (!result.changes.every((c) => editable(c.trackId))) return;
     // 마지막 음을 끊어도 트랙(악보) 길이는 그대로 (남은 자리는 쉼표)
-    const command = setTracksNotes(result.changes.map((c) => ({ trackId: c.trackId, notes: c.notes })), t("ui.labGate"), "hold");
+    // 약속: 트랙 끝·악보 길이가 줄지 않고 템포·박자·조표·메모는 그대로 (소리는 일부러 바꾸므로 보지 않는다)
+    const command = withPromise(setTracksNotes(result.changes.map((c) => ({ trackId: c.trackId, notes: c.notes })), t("ui.labGate"), "hold"), {});
     if (!commit(madeCommand(command, { tool: "gate", options: { choice }, picked: target.picked.map((n) => n.id) }, redoBase(target.redo)))) return;
     selectNoteIds(result.ids);
   }
@@ -5068,8 +5243,8 @@
   });
   const tempoRampItem: MenuItem = $derived({
     label: t("ui.tempoRamp") + "…",
-    title: tempoRampRange ? t("ui.tempoRampHelp") : t("ui.tempoRampNoRange"),
-    disabled: !tempoRampRange,
+    title: t("ui.tempoRampHelp"),
+    disabled: !song,
     run: openTempoRamp,
   });
   const tempoSnapItems: MenuAction[] = $derived([
@@ -5098,7 +5273,6 @@
     { label: t("ui.labMidiRecord"), title: t("ui.labMidiRecordHelp"), checked: recordOpen, disabled: !song, run: toggleRecord },
     { label: t("ui.labVideoBars"), title: t("ui.labVideoBarsHelp"), checked: videoBarsOpen, disabled: !song, run: toggleVideoBars },
     { separator: true },
-    tempoRampItem,
     ...tempoSnapItems,
     tempoLengthItem,
     fastRunItem,
@@ -5115,7 +5289,7 @@
     { label: t("ui.musicXmlExport"), title: t("ui.musicXmlExportHelp"), disabled: !song, run: saveMusicXml },
     { label: t("ui.labTranscribe") + "…", title: t(BASIC_SCRIPTOR_ON ? "ui.labTranscribeHelpScriptor" : "ui.labTranscribeHelp"), disabled: picking, run: openTranscribe },
     { label: t("ui.labStaff"), title: t("ui.labStaffHelp"), checked: staffOn, disabled: !song, run: toggleStaff },
-    // PC 마비노기 게임 바꾸기는 PC_GAME_ON일 때만 (1.1.0-beta.1에서는 숨겼고 beta.2에서 켰다)
+    // PC 마비노기 게임 바꾸기는 PC_GAME_ON일 때만 (beta.1·beta.2에서는 숨겼고 beta.3에서 다시 켰다)
     ...(PC_GAME_ON ? gameItems() : []),
   ]);
 
@@ -5149,23 +5323,17 @@
   /** 잇단음 되살리기 창. offer면 게임을 바꾼 뒤 권하는 것 */
   let tupletRestore = $state<{ offer: boolean } | undefined>(undefined);
   /**
-   * 실험실 게임 바꾸기: 곡의 게임 이름표를 바꾼다 (실행 취소 한 칸). 음·템포는 움직이지 않고, 새 게임 셈으로 읽으면
-   * 뜻이 달라지는 원문만 다시 쓴다 (songProfileChange). 묻는 창 없이 바꾸고, 다시 쓴 트랙 수와 끝 길이를 지키지 못한 트랙을 알린다
+   * 실험실 게임 바꾸기: 곡의 게임 이름표만 바꾼다 (실행 취소 한 칸). 음·템포·원문은 그대로다 (원문은 자기 셈을 갖고,
+   * 지금 게임 셈과 다른 원문은 곡에서 쓴 글을 보여 준다). 묻는 창 없이 바꾸고 바꾼 것을 알린다
    */
   function switchGame(profileId: string) {
     if (!song) return;
     const preview = songProfileChange(song, profileId);
     if (preview.song === song) return;
-    if (!commit(setSongProfile(profileId, t("ui.labGameProfile")), { unchecked: true })) return;
+    if (!commit(setSongProfile(profileId, t("ui.labGameProfile")))) return;
     // 정확한 분수 게임으로 왔고 틱으로 나뉜 잇단음(PC 글로 읽은 곡)이 있으면 되살리기를 권한다
     if (restoreTuplets(preview.song, lockedIds).tracks.length > 0) tupletRestore = { offer: true };
-    const names = (ids: readonly string[]) => ids.map((id) => preview.song.tracks.find((tr) => tr.id === id)?.name ?? id).join(", ");
-    const notes = [
-      t("ui.profileChanged", { game: t(`ui.profileName.${profileId}` as MessageKey), rewritten: preview.rewritten.length }),
-      ...(preview.endLost.length > 0 ? [t("ui.profileEndLost", { tracks: names(preview.endLost) })] : []),
-      ...(preview.endMoved.length > 0 ? [t("ui.profileEndMoved", { tracks: names(preview.endMoved) })] : []),
-    ];
-    refuse(notes.join(" "));
+    refuse(t("ui.profileChanged", { game: t(`ui.profileName.${profileId}` as MessageKey) }));
   }
 
   const editMenu: MenuItem[] = $derived([
@@ -5241,8 +5409,9 @@
           disabled: !song,
           run: () => (tempoChangeOpen = true),
         },
+        tempoRampItem,
         // 실험실을 켜면 템포 하위 메뉴에도 보인다
-        ...(labs.on ? [tempoRampItem, ...tempoSnapItems, tempoLengthItem] : []),
+        ...(labs.on ? [...tempoSnapItems, tempoLengthItem] : []),
         {
           label: t("ui.tempoFillScores") + ` (${tempoMissing})`,
           title: t("ui.tempoFillScoresHelp"),
@@ -5391,7 +5560,8 @@
     if (plan.changes.length === 0) return;
     const locked = lockedNames(plan.changes.map((c) => c.trackId));
     if (locked && !confirm(t("ui.snapLockedConfirm", { names: locked }))) return;
-    commit(setTracksNotes(plan.changes, t("ui.snapNotes")));
+    // 일부러 시간을 격자로 옮기는 편집이라 PC 곡의 굳음 검사를 건너뛴다 (틱 밖 값이 틱 자리로 가도 요청한 변경)
+    commit(retimed(setTracksNotes(plan.changes, t("ui.snapNotes"))));
   }
 
   // 음정 변환: 고른 음·트랙·악보·곡 전체를 반음 단위로 옮긴다
@@ -5987,6 +6157,8 @@
     else void store(new Uint8Array(result.wav), name);
     const missing = [...new Set(prepared.unresolved.map((u) => instrumentLabel({ canonical: u.instrument, program: u.program })))];
     if (missing.length > 0) error = t("ui.wavUnresolved", { list: missing.join(", ") });
+    // 기본 소리로 그린 트랙이 있으면 알린다 (게임 소리와 다름)
+    else if (prepared.request.patches.some((p) => engine.registry.isBasic(p.packId))) flash(t("ui.basicSoundWav"));
   }
   /** 저장 창이 떠 있는 동안 저장 단추를 다시 누르지 못하게 한다 */
   let wavSaving = $state(false);
@@ -6134,10 +6306,10 @@
         return true;
       case "play.toggle":
         if (playing) pause();
-        else if (song && packs.length > 0) void play();
+        else if (song) playOrOffer();
         return true;
       case "play.start":
-        if (song && packs.length > 0) void play();
+        if (song) playOrOffer();
         return true;
       case "play.fromEditCursor": {
         // 재생 위치를 편집 커서로 (타브는 타브 커서. 피아노롤은 편집 커서가 곧 재생 위치라 할 일이 없다)
@@ -6372,7 +6544,7 @@
     const text = analysis?.tracks.find((a) => a.track.id === activeTrackId)?.text;
     return text === undefined ? undefined : { count: exportChars?.get(activeTrackId!) ?? text.length, limit: charLimitOf(activeTrackId!) };
   });
-  const instrumentCount = $derived(packs.reduce((n, p) => n + p.instruments.length, 0));
+  const instrumentCount = $derived(userPacks.length > 0 ? userPacks.reduce((n, p) => n + p.instruments.length, 0) : (basicPack?.instruments.length ?? 0));
   /** 곡 검사 중 가장 무거운 단계 (상태줄 검사 단추 색) */
   const songCheckLevel = $derived.by(() => {
     const list = analysis?.song ?? [];
@@ -6382,9 +6554,16 @@
   });
 
   // 저장 알림·오류는 상태줄 위 패널에 모은다. 닫으면 같은 내용은 다시 띄우지 않는다
-  const hasMessages = $derived(!!error || playback.unresolved.length > 0 || notices.length > 0 || !!losses || offerUtf8 || audioChanged);
+  /** 사용자 팩이 있는데 기본 소리로 들리는 트랙의 악기 (재생 안내. 사용자 팩이 없으면 모두 기본 소리라 따로 적는다) */
+  const basicPlayed = $derived.by(() => {
+    void packs;
+    if (!song || !basicPack || userPacks.length === 0) return [];
+    return [...new Set(song.tracks.map((tr) => trackInstrument(song!, tr)).filter((ref) => engine.playsBasic(ref.canonical, ref.program, ref.packId)).map((ref) => instrumentLabel(ref)))];
+  });
+  const showSoundOffer = $derived(soundOffer && packs.length === 0);
+  const hasMessages = $derived(!!error || playback.unresolved.length > 0 || notices.length > 0 || !!losses || offerUtf8 || audioChanged || showSoundOffer || basicPlayed.length > 0);
   const messagesSig = $derived(
-    JSON.stringify([error, playback.unresolved.map((u) => u.instrument), notices.map((d) => diag(d)), losses?.items.map((l) => [l.kind, l.count]), offerUtf8, audioChanged]),
+    JSON.stringify([error, playback.unresolved.map((u) => u.instrument), notices.map((d) => diag(d)), losses?.items.map((l) => [l.kind, l.count]), offerUtf8, audioChanged, showSoundOffer, basicState, basicPlayed]),
   );
   let dismissedSig = $state("");
   const showMessages = $derived(hasMessages && messagesSig !== dismissedSig);
@@ -6394,7 +6573,15 @@
 
   const ownInstrument = (track: Track) => (song ? trackInstrument(song, track).canonical : "piano");
   /** 트랙의 지금 악기 글 (.2·.3 팩 악기는 하프(24.2)처럼) */
-  const ownInstrumentLabel = (track: Track) => instrumentLabel(song ? trackInstrument(song, track) : { canonical: "piano" });
+  const ownInstrumentLabel = $derived.by(() => {
+    void packs;
+    return (track: Track) => {
+      const ref = song ? trackInstrument(song, track) : { canonical: "piano" };
+      const label = instrumentLabel(ref);
+      // 기본 소리로 들리는 트랙은 이름 뒤에 표시 (게임 소리와 다름)
+      return song && engine.playsBasic(ref.canonical, ref.program, "packId" in ref ? ref.packId : undefined) ? `${label} · ${t("ui.basicSoundTag")}` : label;
+    };
+  });
   /** 트랙에서 고른 사운드팩 파일 이름 (없으면 자동) */
   const ownPack = (track: Track) => (song ? trackInstrument(song, track).packId : undefined);
   /** 트랙 편집기의 팩 고르기 항목: 지금 올린 팩 파일 이름 (같은 이름은 하나만) */
@@ -6936,6 +7123,10 @@
     {packs}
     stored={storedPacks}
     {loadingPack}
+    basic={{ state: basicState, stored: basicStored }}
+    ongetbasic={() => void getBasic()}
+    onbasicon={(on: boolean) => void setBasicOn(on)}
+    onremovebasic={() => void removeBasic()}
     onremovepack={removePack}
     onmovepack={movePack}
     onaddpack={() => packInput.click()}
@@ -7018,13 +7209,15 @@
     onclose={() => (tempoChangeOpen = false)}
   />
 {/if}
-{#if tempoRampOpen && tempoRampAt && song}
+{#if tempoRampOpen && song}
   <TempoRampDialog
-    scope={tempoRampAt.scope}
-    startBpm={bpmAt(song.tempo, tempoRampAt.from)}
-    backBpm={bpmAt(song.tempo, tempoRampAt.to)}
+    loopBars={tempoChangeLoop?.bars}
+    loopRange={tempoChangeLoop?.range}
+    notesRange={tempoRampNotes?.label}
+    cursorBar={tempoRampCursorBar}
     tempoRange={profile.tempo}
     limit={widestLimit(profile)}
+    splitPending={pendingItem(profile, "tieSplit")?.note}
     preview={previewTempoRamp}
     onapply={applyTempoRamp}
     onclose={() => (tempoRampOpen = false)}
@@ -7134,7 +7327,7 @@
     {#if playing}
       <button class="icon go" onclick={pause} title={t("ui.pauseHelp")} aria-label={t("ui.pause")}><Icon name="pause" fill /></button>
     {:else}
-      <button class="icon go" onclick={play} disabled={!song || packs.length === 0} title={t("ui.play") + hint("play.toggle")} aria-label={t("ui.play")}>
+      <button class="icon go" onclick={playOrOffer} disabled={!song} title={t("ui.play") + hint("play.toggle")} aria-label={t("ui.play")}>
         <Icon name="play" fill />
       </button>
     {/if}
@@ -7345,6 +7538,7 @@
         <div class="beta-notice" role="note">
           <strong>{t("ui.betaNoticeTitle", { version: __MMLCE_BUILD__.version, build: __MMLCE_BUILD__.build })}</strong>
           <p>{t("ui.betaNotice")}</p>
+          <p>{t("ui.betaNoticeLabs")}</p>
           <a class="link" href={BETA_ISSUE_URL} target="_blank" rel="noopener">{t("ui.betaReport")}</a>
         </div>
       {/if}
@@ -7358,6 +7552,9 @@
         <p class="muted empty-note">
           {t("ui.startPackNote")}
           <button class="link" onclick={() => (settings = { section: "packs" })}>{t("ui.addPack")}</button>
+          {#if basicState !== "off"}
+            · <button class="link" onclick={() => void getBasic()} disabled={basicState === "getting"}>{basicState === "getting" ? t("ui.basicSoundGetting") : t("ui.basicSoundGet", { mb: basicSoundMB() })}</button>
+          {/if}
         </p>
       {/if}
       <!-- 처음 쓰는 사람이 사용 안내서를 바로 찾도록 첫 화면에도 가이드북 링크를 둔다 -->
@@ -7418,7 +7615,7 @@
           onnotesmany={(changes, label) => {
             // 여러 트랙을 바꾸는 명령은 잠근 트랙이 하나라도 끼면 통째로 하지 않는다 (타브와 같다)
             if (!history || picking || changes.length === 0 || !changes.every((c) => editable(c.trackId))) return false;
-            return commit(setTracksNotes(changes, label)) !== undefined;
+            return commit(retimed(setTracksNotes(changes, label))) !== undefined;
           }}
           onmissingtracks={() => (error = t("ui.pasteTracksMissing"))}
           ontrim={(loss) => flash(overlapNotice(loss, t) ?? "")}
@@ -7750,6 +7947,17 @@
     >
   </div>
   {#if error}<p class="error">{error}</p>{/if}
+  {#if showSoundOffer}
+    <p class="sound-offer">
+      {t(basicState === "lost" ? "ui.basicSoundLost" : "ui.basicSoundOffer")}
+      <button onclick={() => void getBasic()} disabled={basicState === "getting"}>{basicState === "getting" ? t("ui.basicSoundGetting") : t("ui.basicSoundGet", { mb: basicSoundMB() })}</button>
+      <button class="link" onclick={() => packInput.click()}>{t("ui.addPack")}</button>
+      {#if basicState === "failed"}<span class="error">{t("ui.basicSoundFailed")}</span>{/if}
+    </p>
+  {/if}
+  {#if basicPlayed.length > 0}
+    <p class="muted">{t("ui.basicSoundPlaying", { count: basicPlayed.length, list: basicPlayed.join(", ") })}</p>
+  {/if}
   {#if playback.unresolved.length > 0}
     <p class="error">{t("ui.unresolved", { list: [...new Set(playback.unresolved.map((u) => instrumentLabel({ canonical: u.instrument, program: u.program })))].join(", ") })}</p>
   {/if}
@@ -7832,7 +8040,8 @@
   unplayable={viewMode === "tab" ? unplayable : 0}
   checkCount={analysis?.song.length ?? 0}
   checkLevel={songCheckLevel}
-  packCount={packs.length}
+  packCount={userPacks.length}
+  basicOn={!!basicPack}
   {instrumentCount}
   flash={compactNote}
   unsaved={unsavedNote}

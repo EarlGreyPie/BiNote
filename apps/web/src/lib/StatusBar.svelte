@@ -23,6 +23,8 @@
     /** 곡 검사 중 가장 무거운 단계. 검사 단추 색을 정한다 (오류: 빨간 바탕, 주의: 노란 바탕, 알림: 테두리만) */
     checkLevel?: "error" | "warning" | "info" | undefined;
     packCount: number;
+    /** 기본 소리를 올렸는지 (게임 소리와 다름을 상태줄에도 보인다) */
+    basicOn?: boolean;
     instrumentCount: number;
     /** 잠깐 보여 주는 한 줄 (글자 수 줄이기 결과 등) */
     flash: string;
@@ -41,7 +43,7 @@
     help?: Snippet | undefined;
   }
 
-  let { track, polyphony, chars, textCursor, unplayable, checkCount, checkLevel, packCount, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, messages, selection, checks, help }: Props = $props();
+  let { track, polyphony, chars, textCursor, unplayable, checkCount, checkLevel, packCount, basicOn = false, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, messages, selection, checks, help }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
 
@@ -89,8 +91,8 @@
       <Icon name="alert-triangle" size={14} />{t("ui.statusChecks", { count: checkCount })}
     </button>
   {/if}
-  <button class="status-btn" class:over={packCount === 0} title={packCount === 0 ? t("ui.statusNoPackHelp") : ""} onclick={onpacks}>
-    {packCount === 0 ? t("ui.statusNoPack") : t("ui.statusPacks", { count: packCount, instruments: instrumentCount })}
+  <button class="status-btn" class:over={packCount === 0 && !basicOn} title={basicOn ? t("ui.statusBasicHelp") : packCount === 0 ? t("ui.statusNoPackHelp") : ""} onclick={onpacks}>
+    {packCount === 0 ? (basicOn ? t("ui.statusBasic") : t("ui.statusNoPack")) : t("ui.statusPacks", { count: packCount, instruments: instrumentCount })}{packCount > 0 && basicOn ? ` ${t("ui.statusBasicPlus")}` : ""}
   </button>
   <button class="status-btn" class:on={panel === "help"} onclick={() => toggle("help")}>
     <Icon name="help" size={14} />{t("ui.help")}

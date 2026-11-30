@@ -2,6 +2,34 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.3 (2026-11-30)
+
+The third beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### New
+- **Added a free basic sound for when you have no soundpack.** Download it once from the notice that appears when you press Play, or from Settings → Soundpacks (about 1.2 MB). It is not the game's sound, and every place where it plays says so (track instrument name, status bar, WAV save notice). Soundpacks you load always come first, and instruments known only by number (such as instruments of the .2/.3 packs) are not replaced with the basic sound.
+
+### Added to Labs
+- **Switch game (Mabinogi PC) (back on)**: the feature hidden in 1.1.0-beta.1 and beta.2 is back in Labs, with its calculation rebuilt. Choose the game for the song from Labs menu → Game. Mabinogi PC is assumed to read length numbers on a grid of 384 ticks per whole note.
+  - Switching games changes only the song's game label. Notes, tempo and source text do not change by a single character, and switching back to Mobile gives exactly the original song. Source text written for another game is kept and shown as this game's text.
+  - Notes that do not fit the tick grid, such as quintuplets, keep their exact lengths in the song; only the text for the game, the clipboard and Fit the character limit write them in tick form.
+  - When you edit text in the MML editor, only the notes you touched take the text's values; untouched notes keep their exact lengths. If the text cannot be matched to the song and the whole track has to be read from the text, it tells you how many notes became tick values (Undo reverts it).
+  - If an edit would turn the song's exact note lengths into tick values, the edit is not made and you are told. Lengths you set yourself in the editor, the info panel or the tab, and snapping to the grid, go in as you set them.
+- **Join another song (back on)**: the feature hidden in 1.1.0-beta.2 is back in Labs, with its calculation rebuilt. From File → "Join another song…" (or the bar-number row menu, or the Paste MML@ window), paste a bar range of another song (.mme, .mml or .mmi file, or MML@ text) from a chosen bar of this song. Pick a destination track for each source track; tempo, meter, key and markers come along too. One undo reverts it.
+  - Before pasting it checks the result on its own: if sound outside the paste range, a track length (end rests), tempo, meter or memos would change, it leaves the song as it is and says why.
+  - End rests (score length) of the receiving and source tracks are kept, and a tempo written between end rests stays in place.
+  - The paste bar starts as the bar after the song ends (end rests included).
+  - When an overwrite does not end on this song's bar line, it warns that later bar lines shift, even when the meter is brought along. Tempos outside the game's tempo range are flagged in the preview.
+
+### Changes
+- **Labs is on from the start in the beta.** The beta is where you try new features first, so if you have never touched the Labs switch, it starts on. Turn it off in Settings → Labs and that choice is kept, even when the next beta comes. The beta notice on the start screen says so too. The regular version still starts with Labs off.
+- **Gradual tempo (rit./accel.) moved from Labs to Song → Tempo ▸, and you can now type bars.** Before, the window opened only with a loop range or selected notes. Now it always opens while a song is open, and you pick the spot in the **Bars** row at the top of the window (Loop range as is, Selected bars only, Selected notes, Type bars).
+  - Several ranges such as `12-16, 24-25` get one ramp each, with a single undo. You can also start from a beat, as in `16:3-17` (bar 16 beat 3 to the end of bar 17; half beats work too).
+  - **Start** is the tempo at that spot (default) or a value, and **End** is a % of the start or a value, so ranges that start at different tempos slow down by the same ratio.
+  - **Don't split notes** (on by default): steps that fall in the middle of a note are skipped and tempos are written only where a note or rest starts, so notes are not split with &. Fewer characters are added and fewer scores fail to take the tempo.
+  - The window shows a step graph and the start → end tempo of each range, and warns before applying about scores that cannot take a tempo.
+- **Cut short** goes through the same check: if a track or score would get shorter, or tempo or memos would change, the song is left as it is.
+
 ## 1.1.0-beta.2 (2026-11-30)
 
 The second beta of 1.1. It is released only on the beta page (beta.binote.pages.dev). All new features are in **Labs** and are off at first.

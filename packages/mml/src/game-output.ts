@@ -1,7 +1,7 @@
-import { charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
+import { toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
 import { mmlAt, pasteTrackIds, scoreChunks, type ScoreChunk } from "./clipboard.js";
 import { textMatches } from "./compare.js";
-import { trackSource } from "./edit.js";
+import { ownText, trackSource } from "./edit.js";
 import { optimizeMml } from "./optimizer.js";
 import { parseMml } from "./parser.js";
 import { placeTempo, placeTempoByScore, type TempoMove } from "./tempo-placement.js";
@@ -78,11 +78,8 @@ export function gameScores(
   // 높이와 상관없는 타악기(큰북·심벌즈)는 한 높이로 쓴다 (게임에 넣을 글에만)
   song = pitchlessForOutput(song, profile);
   const lengths = profile.length;
-  // 템포 자리는 출력기가 쓸 게임 모양(틱 셈 게임이면 틱 칸)의 음·템포로 정한다. 곡 자체는 정확한 분수 그대로
-  const shaped = usesTicks(lengths)
-    ? { ...song, tracks: song.tracks.map((t) => ({ ...t, notes: gameNotes(t.notes, lengths).notes })), tempo: gameTempo(song.tempo, lengths) }
-    : song;
-  const placed = placeTempoByScore({ ...shaped, tempo: withoutDefaultStart(audibleTempo(shaped.tempo)) }, maxChords, moved);
+  // 템포 자리는 출력기가 쓸 게임 모양 곡(toGame)으로 정한다. 곡 자체는 정확한 분수 그대로
+  const placed = placeTempoByScore(gameWithTempo(toGame(song, lengths), (map) => withoutDefaultStart(audibleTempo(map))), maxChords, moved);
   const chunks = scoreChunks(song, maxChords);
   /** 트랙마다 쓴 글. 출력기로 정확히 쓸 수 없으면 화면의 글 그대로 (asIs) */
   const written = new Map<string, { text: string; asIs: boolean }>();
@@ -209,11 +206,11 @@ export function gamePaste(
   const startsAtZero = map.length > 0 && cmp(map[0]!.at, ZERO) === 0;
   const tempo = options.tempo ? withoutDefaultStart(tempoBefore(startsAtZero ? map : [{ at: ZERO, bpm: DEFAULT_BPM }, ...map], cmp(end, ZERO) > 0 ? end : { n: 1, d: 1 })) : [];
   const moved: TempoMove[] = [];
-  // gameScores와 같이 템포 자리는 출력기가 쓸 게임 모양(틱 셈 게임이면 틱 칸)의 음·템포로 정한다
-  const ticks = usesTicks(lengths);
+  // gameScores와 같이 템포 자리는 출력기가 쓸 게임 모양 곡(toGame)으로 정한다
+  const game = toGame(song, lengths).song;
   const placed = placeTempo(
-    tracks.map((t) => (ticks ? gameNotes(t.notes, lengths).notes : t.notes)),
-    ticks ? gameTempo(tempo, lengths) : tempo,
+    ids.map((id) => game.tracks.find((t) => t.id === id)!.notes),
+    gameTempo(tempo, lengths),
     moved,
     undefined,
     undefined,
@@ -272,7 +269,7 @@ export function pasteTempoChoices(song: Song, selected: readonly string[], maxCh
   chunks.forEach((chunk, k) => {
     if (!chunk.trackIds.some((id) => selected.includes(id))) return;
     const tracks = chunk.trackIds.map((id) => song.tracks.find((t) => t.id === id)!);
-    const own = audibleTempo(tempoBefore(tracks.flatMap((t) => (t.mml ? tempoTokens(t.mml, undefined, lengths).map(({ at, bpm }) => ({ at, bpm })) : [])), scoreEnd(tracks, undefined, lengths)));
+    const own = audibleTempo(tempoBefore(tracks.flatMap((t) => (ownText(t, lengths) ? tempoTokens(t.mml!, undefined, lengths).map(({ at, bpm }) => ({ at, bpm })) : [])), scoreEnd(tracks, undefined, lengths)));
     const tempo = own.length > 0 ? tempoBefore(own, end) : songTempo;
     const same = out.find((c) => sameTempo(c.tempo, tempo));
     if (same) same.scores.push(k);

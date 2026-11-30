@@ -1,5 +1,6 @@
 BiNote 배포 파일에 함께 들어 있는 라이브러리와 라이선스
 글꼴은 fonts.txt를 보세요. BiNote 자체는 GPL-3.0 (소스: https://github.com/EarlGreyPie/BiNote 의 LICENSE).
+기본 소리(sounds/binote-basic.sf3)에 든 샘플의 출처는 맨 아래 "기본 소리" 절에 있습니다.
 
 ========================================================================
 @codemirror/commands 6.11.1 (MIT)
@@ -2290,4 +2291,32 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
+========================================================================
+기본 소리 (sounds/binote-basic.sf3) / BiNote basic sound
+========================================================================
+기본 소리는 게임 소리가 아닙니다. 아래 두 샘플과 BiNote가 직접 만든 합성음으로 만들었습니다.
+The basic sound is not the game's sound. It is built from the two sample sets below
+and synthesized tones made by BiNote.
 
+Salamander Grand Piano v3 (CC BY 3.0)
+  Author: Alexander Holm
+  Source: https://archive.org/details/SalamanderGrandPianoV3
+          (SFZ remap by kinwie: https://github.com/sfzinstruments/SalamanderGrandPiano)
+  License: Creative Commons Attribution 3.0 Unported
+           https://creativecommons.org/licenses/by/3.0/
+  Changes: one velocity layer (v10) only, every minor third from D#1 to F#7,
+           mixed to mono, resampled to 32 kHz, cut at 4 seconds with a fade-out,
+           compressed to Ogg Vorbis. Also used, with a low-pass filter, for the gramophone.
+  바꾼 것: 세기 한 층(v10)만, D#1-F#7 단3도마다 한 음, 모노·32 kHz, 4초에서 잘라 끝을 줄임,
+           Ogg Vorbis로 압축. 축음기는 같은 샘플에 높은 소리를 깎는 필터를 걸어 씁니다.
+
+Martin HD28 acoustic guitar (CC0)
+  Author: Jeff Learman, for the Discord SFZ GM Bank
+  Source: https://github.com/sfzinstruments/Discord-SFZ-GM-Bank
+          ("Discord GM/Melodic/026-Acoustic Guitar (steel)")
+  License: Creative Commons CC0 (public domain dedication)
+  Changes: mono, resampled to 32 kHz, cut at 3.5 seconds, compressed to Ogg Vorbis.
+           Also used for the lute, mandolin and harp with different envelopes.
+
+Flute, chalumeau, violin, harmonica, cat harmonica, music box, xylophone, bass drum, cymbal:
+  synthesized by BiNote's build script (packages/audio/scripts/basic-sound), GPL-3.0-only.

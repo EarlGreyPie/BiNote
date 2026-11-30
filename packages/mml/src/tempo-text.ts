@@ -1,4 +1,4 @@
-import { add, cmp, gameTempo, normalizeTempo, sub, ZERO, songProfile, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type TrackText } from "@mmlce/core";
+import { add, cmp, gameTempo, normalizeTempo, sameCount, textLimit, sub, ZERO, songProfile, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type TrackText } from "@mmlce/core";
 import { textMatches } from "./compare.js";
 import { parseMml, type ParseResult } from "./parser.js";
 import type { PrintableNote } from "./printer.js";
@@ -20,7 +20,7 @@ export interface TempoToken {
 
 /** lengths: 곡 프로필의 길이 한도 (parsed를 주지 않아 원문을 읽을 때) */
 export function tempoTokens(source: TrackText, parsed?: ParseResult, lengths?: LengthLimit): TempoToken[] {
-  parsed ??= parseMml(source.text, { lengths });
+  parsed ??= parseMml(source.text, { lengths: textLimit(source, lengths) });
   // 파서는 t를 읽을 때 템포와 값(kind "tempo")을 같은 순서로 하나씩 넣는다
   const spans = parsed.values.filter((v) => v.kind === "tempo");
   return parsed.tempo.map((e, k) => ({ at: source.offset ? add(e.at, source.offset) : e.at, bpm: e.bpm, span: spans[k]!.span }));
@@ -58,7 +58,7 @@ export function spliceText(text: string, edits: readonly { readonly span: readon
 
 /** 원문 하나를 수술할 수 있는지 (문법 오류가 있으면 손대지 않는다) */
 export function surgicalSource(source: TrackText, lengths?: LengthLimit): { parsed: ParseResult; tokens: TempoToken[] } | undefined {
-  const parsed = parseMml(source.text, { lengths });
+  const parsed = parseMml(source.text, { lengths: textLimit(source, lengths) });
   if (parsed.diagnostics.some((d) => d.level === "error")) return undefined;
   return { parsed, tokens: tempoTokens(source, parsed) };
 }
@@ -99,6 +99,8 @@ export function gameReadyText(text: string): string {
  */
 export function gameSource(source: TrackText, tempo: readonly TempoEvent[], profile: GameProfile): string | undefined {
   if (source.offset && cmp(source.offset, ZERO) !== 0) return undefined;
+  // 다른 셈으로 쓴 원문은 이 게임 글로 그대로 쓸 수 없다 (화면·출력은 곡에서 쓴 글)
+  if (!sameCount(source, profile.length)) return undefined;
   const parsed = parseMml(source.text, { lengths: profile.length });
   if (parsed.diagnostics.length > 0) return undefined;
   const inRange = parsed.values.every((v) => {

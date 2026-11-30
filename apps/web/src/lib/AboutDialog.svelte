@@ -99,6 +99,8 @@
     <DiagCopy />
   </div>
   <p class="muted small center">{t("ui.aboutCredit")}</p>
+  <!-- 기본 소리에 든 샘플의 출처 (CC BY 3.0은 만든 사람을 적어야 한다. 자세한 것은 third-party.txt) -->
+  <p class="muted small center">{t("ui.basicSoundCredit")}</p>
   <p class="muted small center">{t("ui.aboutUnofficial")}</p>
 </dialog>
 

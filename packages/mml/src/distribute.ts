@@ -1,4 +1,4 @@
-import { add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { toGame, add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { chordsPerScore, scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
 import { placeTempoByScore } from "./tempo-placement.js";
@@ -157,7 +157,7 @@ function baseOf(song: Song, profile: GameProfile, locked: ReadonlySet<string> | 
   const tracks = song.tracks.map((t) => ({ ...t, notes: [...t.notes].sort((a, b) => cmp(a.start, b.start)) }));
   // 템포 자리는 처음 한 번 정해 두고 어림한다 (옮기는 동안 매번 다시 정하면 느리다)
   // 게임에는 악보마다 템포를 넣으므로 악보마다 자리를 정한다. 잠근 트랙에는 맡기지 않는다 (글자 수 줄이기와 같게)
-  const placedBy = placeTempoByScore({ ...song, tracks }, chordsPerScore(song, profile), undefined, locked);
+  const placedBy = placeTempoByScore(toGame({ ...song, tracks }), chordsPerScore(song, profile), undefined, locked);
   const placed = tracks.map((t) => placedBy.get(t.id) ?? []);
   const sizes = tracks.map((t, k) => optimizeMml(t.notes, { tempo: placed[k] ?? [], profile }).text.length);
   lastBase = { song, profile, locked: lockedKey, tracks, placed, sizes };

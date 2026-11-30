@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { parseBarList, type BarRange } from "@mmlce/core";
+  import { parseBarBeatList, parseBarList, type BarBeatRange, type BarRange } from "@mmlce/core";
 
   /** 바꿀 자리: 곡 전체 · 선택 마디(반복 구간이 걸친 마디) · 반복 구간 그대로(마디선에 맞지 않을 때) · 적은 마디 */
   export type TempoTarget =
@@ -8,7 +8,29 @@
     | { readonly kind: "loop" }
     | { readonly kind: "bars"; readonly bars: readonly BarRange[] };
 
-  export type BarMode = "all" | "loopBars" | "loop" | "typed";
+  /** notes = 고른 음 구간 (점점 느리게·빠르게 창만) */
+  export type BarMode = "all" | "loopBars" | "loop" | "notes" | "typed";
+
+  /** 점점 느리게·빠르게 창의 자리: 모든 마디는 없고, 고른 음 구간과 박까지 적은 마디가 있다 */
+  export type RampTarget =
+    | { readonly kind: "loopBars" }
+    | { readonly kind: "loop" }
+    | { readonly kind: "notes" }
+    | { readonly kind: "beats"; readonly ranges: readonly BarBeatRange[] };
+
+  /** 점점 느리게·빠르게 창을 열 때 고를 칸: 반복 구간 그대로 → 선택 마디만 → 고른 음 구간 → 마디 적기 */
+  export function initialRampMode(loopBars: BarRange | undefined, loopRange: string | undefined, notesRange: string | undefined): BarMode {
+    return loopRange ? "loop" : loopBars ? "loopBars" : notesRange ? "notes" : "typed";
+  }
+
+  /** 점점 느리게·빠르게 창: 고른 칸과 적은 마디(박까지)를 자리로. 읽을 수 없으면 undefined */
+  export function rampTarget(mode: BarMode, text: string): RampTarget | undefined {
+    if (mode === "typed") {
+      const ranges = parseBarBeatList(text);
+      return ranges ? { kind: "beats", ranges } : undefined;
+    }
+    return mode === "all" ? undefined : { kind: mode };
+  }
 
   /** 창을 열 때 고를 칸: 반복 구간이 있으면 그 마디만 (마디선에 맞지 않는 반복 구간은 구간 그대로) */
   export function initialBarMode(loopBars: BarRange | undefined, loopRange: string | undefined): Exclude<BarMode, "typed"> {
@@ -21,7 +43,7 @@
       const bars = parseBarList(text);
       return bars ? { kind: "bars", bars } : undefined;
     }
-    return mode === "all" ? { kind: "all" } : { kind: mode };
+    return mode === "all" ? { kind: "all" } : mode === "notes" ? undefined : { kind: mode };
   }
 </script>
 
@@ -30,7 +52,8 @@
 
   /**
    * 마디 줄 (템포 한꺼번에 바꾸기 창, 음 시작을 원곡에 맞추기·템포 정리 창이 같이 쓴다):
-   * 모든 마디 · 선택 마디만 · 반복 구간 그대로 · 마디 적기
+   * 모든 마디 · 선택 마디만 · 반복 구간 그대로 · 마디 적기.
+   * 점점 느리게·빠르게 창은 ramp로 모든 마디를 숨기고, 고른 음 구간 칸을 더하고, 마디 적기에 박까지 받는다 (16:3-17)
    */
   interface Props {
     /** 라디오 묶음 이름 (창마다 다르게) */
@@ -43,15 +66,22 @@
     text: string;
     /** 칸을 바꾸거나 마디를 적을 때 */
     onpick?: () => void;
+    /** 점점 느리게·빠르게 창: 모든 마디 없음, 박까지 적기 */
+    ramp?: boolean;
+    /** 고른 음 구간 표시 (마디:박 - 마디:박). ramp일 때 음을 골랐으면 칸이 생긴다 */
+    notesRange?: string | undefined;
   }
 
-  let { name, loopBars, loopRange, mode = $bindable(), text = $bindable(), onpick }: Props = $props();
+  let { name, loopBars, loopRange, mode = $bindable(), text = $bindable(), onpick, ramp = false, notesRange }: Props = $props();
+  const invalid = $derived(mode === "typed" && text.trim() !== "" && !(ramp ? parseBarBeatList(text) : parseBarList(text)));
   const barSpan = (b: BarRange) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
 </script>
 
 <div class="bars-row">
   <span>{t("ui.volumeBars")}</span>
-  <label><input type="radio" {name} value="all" bind:group={mode} onchange={onpick} /> {t("ui.volumeBarsAll")}</label>
+  {#if !ramp}
+    <label><input type="radio" {name} value="all" bind:group={mode} onchange={onpick} /> {t("ui.volumeBarsAll")}</label>
+  {/if}
   <label title={loopBars ? undefined : t("ui.volumeBarsNoLoop")}>
     <input type="radio" {name} value="loopBars" bind:group={mode} onchange={onpick} disabled={!loopBars} />
     {loopBars ? t("ui.volumeBarsLoop", { bars: barSpan(loopBars) }) : t("ui.volumeBarsLoopNone")}
@@ -59,13 +89,24 @@
   {#if loopRange}
     <label><input type="radio" {name} value="loop" bind:group={mode} onchange={onpick} /> {t("ui.tempoBarsLoopExact", { range: loopRange })}</label>
   {/if}
+  {#if ramp && notesRange}
+    <label><input type="radio" {name} value="notes" bind:group={mode} onchange={onpick} /> {t("ui.tempoRampBarsNotes", { range: notesRange })}</label>
+  {/if}
   <label><input type="radio" {name} value="typed" bind:group={mode} onchange={onpick} /> {t("ui.volumeBarsTyped")}</label>
   {#if mode === "typed"}
-    <input class="bars" type="text" inputmode="text" placeholder={t("ui.volumeBarsPlaceholder")} bind:value={text} oninput={onpick} aria-label={t("ui.volumeBarsTyped")} />
+    <input
+      class="bars"
+      type="text"
+      inputmode="text"
+      placeholder={t(ramp ? "ui.tempoRampBarsPlaceholder" : "ui.volumeBarsPlaceholder")}
+      bind:value={text}
+      oninput={onpick}
+      aria-label={t("ui.volumeBarsTyped")}
+    />
   {/if}
 </div>
-{#if mode === "typed" && text.trim() !== "" && !parseBarList(text)}
-  <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+{#if invalid}
+  <p class="warn">{t(ramp ? "ui.tempoRampBarsInvalid" : "ui.volumeBarsInvalid")}</p>
 {/if}
 
 <style>

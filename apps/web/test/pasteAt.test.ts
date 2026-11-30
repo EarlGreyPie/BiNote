@@ -8,8 +8,8 @@ describe("실험실 다른 곡 이어 붙이기", () => {
   it("실험실 목록에 있고, 실험실이 꺼져 있거나 PASTE_AT_ON이 꺼져 있으면 메뉴와 창이 보이지 않는다", () => {
     expect(labs).toContain('{ id: "pasteAt", label: "ui.labPasteAt", help: "ui.labPasteAtHelp" }');
     expect(labs).toContain('(PASTE_AT_ON || f.id !== "pasteAt")');
-    // 1.1.0-beta.2에서는 숨긴다 (beta.3에서 다시 설계해 켠다)
-    expect(labs).toContain("export const PASTE_AT_ON = false;");
+    // 1.1.0-beta.3에서 다시 설계해 켠다 (beta.2에서는 숨김)
+    expect(labs).toContain("export const PASTE_AT_ON = true;");
     const menu = app.split("\n").filter((line) => line.includes('t("ui.pasteAtMenu")'));
     expect(menu.length).toBeGreaterThan(0);
     for (const line of menu) expect(line).toMatch(/labs\.on && PASTE_AT_ON \?/);

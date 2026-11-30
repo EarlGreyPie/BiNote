@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { add, barAt, cmp, isSoloInstrument, maxChordsOf, trackInstrument, type GameProfile, type Song, type Track } from "@mmlce/core";
+  import { add, barAt, cmp, isSoloInstrument, maxChordsOf, songProfile, trackInstrument, type GameProfile, type Song, type Track } from "@mmlce/core";
   import { autoMapTracks, barsSpan, gameCharCounts, limitOf, pasteDefaults, planPasteAt, trackLimits as slotLimits, widestLimit, type PasteAtOptions, type PasteProblem, type PasteResult, type PasteTarget } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
 
@@ -126,6 +126,8 @@
     "duplicate-target": "ui.pasteAtDuplicate",
     "missing-target": "ui.pasteAtMissing",
     "solo-score": "ui.pasteAtSolo",
+    "length-lost": "ui.pasteAtLengthLost",
+    range: "ui.rangeEdit",
     "check-failed": "ui.pasteAtCheckFailed",
   };
 
@@ -306,6 +308,7 @@
       {#if s.clamped > 0}<p class="muted">{t("ui.pasteAtClamped", { count: s.clamped })}</p>{/if}
       {#if !tempo && s.bpm.source !== undefined && s.bpm.source !== s.bpm.here}<p class="warn">{t("ui.pasteAtTempoOff", { source: s.bpm.source, here: s.bpm.here })}</p>{/if}
       {#if s.offBar}<p class="warn">{t("ui.pasteAtOffBar")}</p>{/if}
+      {#if s.tempoOutside > 0}<p class="warn">{t("ui.pasteAtTempoRange", { count: s.tempoOutside, min: songProfile(song).tempo.min, max: songProfile(song).tempo.max })}</p>{/if}
       {#if s.profileDiffers}<p class="muted">{t("ui.pasteAtProfile")}</p>{/if}
       {#each trackLimits as x (x.score)}<p class="warn">{t("ui.pasteAtTrackLimit", x)}</p>{/each}
       {#if chars === undefined}

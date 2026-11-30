@@ -1,8 +1,8 @@
 import { expect, exportMml, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 실험실 다른 곡 이어 붙이기: 파일 메뉴 → 다른 곡 이어 붙이기… (원본은 MML@ 글로 넣는다)
-// 1.1.0-beta.2에서는 기능을 숨겼다 (labs.svelte.ts PASTE_AT_ON = false, beta.3에서 다시 설계해 켠다). 켤 때 이 값도 true로
-const PASTE_AT_ON = false;
+// 1.1.0-beta.2에서는 숨겼다가 beta.3에서 다시 설계해 켰다 (labs.svelte.ts PASTE_AT_ON). 다시 끄면 이 값도 false로
+const PASTE_AT_ON = true;
 
 async function openPasteAt(page: import("@playwright/test").Page, source: string) {
   await menu(page, "파일", "다른 곡 이어 붙이기…");

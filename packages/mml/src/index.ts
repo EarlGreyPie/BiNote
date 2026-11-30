@@ -30,3 +30,6 @@ export * from "./pitchless.js";
 export * from "./track-color.js";
 export * from "./profile-change.js";
 export * from "./paste-at.js";
+export * from "./paste-block.js";
+export * from "./promise.js";
+export * from "./read-edit.js";

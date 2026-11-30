@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptySong, eq, MOBILE_PROFILE, PC_PROFILE, rat, type Player, type Song, type Track } from "@mmlce/core";
+import { emptySong, eq, toGame, MOBILE_PROFILE, PC_PROFILE, rat, type Player, type Song, type Track } from "@mmlce/core";
 import { compactResult, placeTempoByScore, trackSource, gameCharCounts, gamePaste, gameReadyText, optimizeMml, orderPasted, gameScores, parseMml, parseTrackText, pasteTempoChoices, shortestWriting, splitSong } from "../src/index.js";
 
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
@@ -78,7 +78,7 @@ describe("Codex: PC 게임 템포 자리", () => {
     const s: Song = { ...emptySong({ title: "", author: "", profileId: "pc" }), players: [piano], tracks: [t], tempo: [{ at: rat(0), bpm: 120 }, { at: rat(1, 10), bpm: 150 }] };
     const tickOf = (at: { n: number; d: number }) => Math.round((at.n * 384) / at.d);
     // write3mle의 tempoByTrack이 부르는 자리
-    const placed = placeTempoByScore(s, 6).get("a")!;
+    const placed = placeTempoByScore(toGame(s), 6).get("a")!;
     expect(placed.filter((e) => e.bpm === 150).map((e) => tickOf(e.at))).toEqual([38]);
     const text = trackSource(s, t).text;
     expect(parseMml(text, { lengths: PC_PROFILE.length }).tempo.filter((e) => e.bpm === 150).map((e) => tickOf(e.at))).toEqual([38]);

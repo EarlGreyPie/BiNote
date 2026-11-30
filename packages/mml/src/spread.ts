@@ -1,4 +1,4 @@
-import { add, cmp, meterGrid, sub, ZERO, type Command, type GameProfile, type Note, type Rat, type Song, type Track, type TimeSigEvent } from "@mmlce/core";
+import { toGame, add, cmp, meterGrid, sub, ZERO, type Command, type GameProfile, type Note, type Rat, type Song, type Track, type TimeSigEvent } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { limitOf, trackLimits } from "./track-limits.js";
 import { soundGroups } from "./distribute.js";
@@ -255,7 +255,7 @@ export function autoSpreadSpans(
   const picked = [...keep];
   const tried = new Set<string>();
   // 템포 자리는 처음 곡에서 한 번만 정해 어림한다 (템포가 많은 곡은 자리 정하기가 느리다). 정확한 수는 spreadResult가 센다
-  const placed = placeTempoByScore(song, chordsPerScore(song, profile), undefined, locked);
+  const placed = placeTempoByScore(toGame(song), chordsPerScore(song, profile), undefined, locked);
   // 트랙 글자 수 (ids에 든 트랙만 센다: 출력기는 느리다)
   const sizes = (s: Song, ids: readonly string[], known?: ReadonlyMap<string, number>) => {
     const out = new Map(known);

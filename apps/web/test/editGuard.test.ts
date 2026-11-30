@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { attenuateChordVolumes, defaultLengthLimit, History, MOBILE_PROFILE, planGhost, planHarmonic, planLabClear, planReverbBatch, planReverbStamp, rat, type Command, type Note, type Rat, type Song } from "@mmlce/core";
-import { addPlayer, addTrack, applyPlan, barSpans, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, distributeSong, duplicateTrack, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, pasteSongAt, planMergeTracks, planMoveNotes, rampTempos, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setNotesAndKeys, setTempoAt, setTempos, setTracksNotes, setTrackText, spreadSong } from "@mmlce/mml";
+import { addPlayer, addTrack, applyPlan, barSpans, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, distributeSong, duplicateTrack, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, pasteSongAt, planMergeTracks, planMoveNotes, rampTempos, rampTemposInSpans, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setNotesAndKeys, setTempoAt, setTempos, setTracksNotes, setTrackText, spreadSong } from "@mmlce/mml";
 import { pairBarTempo, tapTempos } from "../src/lib/tempoSync";
 import { newOutOfRangeTrack, newUnwritableTrack } from "../src/lib/writable";
 import { attenuationOptions, CHORD_ATT_DEFAULTS } from "../src/lib/chordAttPrefs";
@@ -189,6 +189,20 @@ describe("모든 편집은 실행 취소 기록 한 곳에서 쓸 수 없는 길
     g.run(rampTempos(ramp, rat(0), rat(1)));
     expect(g.refused).toBe(false);
     expect(g.song.tracks[0]!.mml!.text).toBe("t120 c4&t107c4&t93c4&t80c4 t120d4");
+    g.undo();
+    expect(g.song).toBe(before);
+  });
+
+  it("여러 마디 점점 느리게·빠르게(음을 쪼개지 않기)는 템포만 바꾸고 검사를 지나며, 실행 취소 한 번에 모든 구간이 돌아간다", () => {
+    const ramp = { startBpm: 0, endBpm: 0, step: rat(1, 4), curve: "linear" as const, restore: true, startFrom: "here" as const, endPercent: 75, noSplit: true };
+    const g = guarded(song([]));
+    g.run(setTrackText("t1", "t120 c1 d4e4f4g4 c2e2 a4b4>c4d4"));
+    const before = g.song;
+    g.run(rampTemposInSpans(ramp, barSpans(before, [[1, 1], [3, 4]])));
+    expect(g.refused).toBe(false);
+    expect(g.song.tracks[0]!.mml!.text).not.toContain("&");
+    expect(g.song.tracks[0]!.notes.map((n) => [n.start, n.dur])).toEqual(before.tracks[0]!.notes.map((n) => [n.start, n.dur]));
+    expect(g.song.tempo.map((e) => e.bpm)).toEqual([120, 120, 111, 103, 99, 94, 90]);
     g.undo();
     expect(g.song).toBe(before);
   });
@@ -394,13 +408,13 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
     expect(app).toContain("const next = history.run(command, options);");
   });
 
-  it("검사를 일부러 건너뛰는 길은 MML 글 직접 입력, MML 글 붙여 더하기, 게임 바꾸기 셋뿐", () => {
+  it("검사를 일부러 건너뛰는 길은 MML 글 직접 입력, MML 글 붙여 더하기 둘뿐 (게임 바꾸기는 이름표만 바꿔 검사를 지난다)", () => {
     const skips = app.split("\n").filter((line) => line.includes("unchecked: true"));
     expect(skips.map((line) => line.trim())).toEqual([
-      "commit(setTrackText(trackId, text), { unchecked: true });",
+      "if (!commit(setTrackText(trackId, text), { unchecked: true })) return;",
       "const next = commit(appendSong(other), { unchecked: true });",
-      'if (!commit(setSongProfile(profileId, t("ui.labGameProfile")), { unchecked: true })) return;',
     ]);
+    expect(app).toContain('if (!commit(setSongProfile(profileId, t("ui.labGameProfile")))) return;');
   });
 
   it("다른 화면 파일은 곡 기록을 직접 바꾸지 않는다", () => {

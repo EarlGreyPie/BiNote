@@ -1,4 +1,4 @@
-import { add, cmp, DEFAULT_BPM, gameAt, normalizeTempo, sub, ZERO, type LengthLimit, type Rat, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
+import { add, cmp, DEFAULT_BPM, gameAt, textLimit, normalizeTempo, sub, ZERO, type LengthLimit, type Rat, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
 import { parseMml, type ParseResult } from "./parser.js";
 import { restText } from "./printer.js";
 
@@ -11,15 +11,16 @@ import { restText } from "./printer.js";
  * 원문 없는 트랙은 끝 쉼표를 알 수 없으므로 마지막 음 끝이 길이다.
  */
 
-/** 원문의 게임 길이 (맨 끝 쉼표는 게임이 길이에서 뺀다), 곡 위치로. lengths: 곡 프로필의 길이 한도 (원문을 읽을 때) */
+/** 원문의 게임 길이 (맨 끝 쉼표는 게임이 길이에서 뺀다), 곡 위치로. 원문은 자기 셈(TrackText.count)으로 읽는다. lengths: 곡 프로필의 길이 한도 (틱 말고 나머지 값) */
 export function textEnd(mml: TrackText, parsed?: ParseResult, lengths?: LengthLimit): Rat {
-  const p = parsed ?? parseMml(mml.text, { lengths });
+  const p = parsed ?? parseMml(mml.text, { lengths: textLimit(mml, lengths) });
   return mml.offset ? add(mml.offset, p.gameEnd) : p.gameEnd;
 }
 
 /** 트랙 길이: 원문이 있으면 원문의 게임 길이, 없으면 마지막 음 끝의 게임 모양(틱 셈 게임이면 가장 가까운 틱). lengths: 곡 프로필의 길이 한도 */
 export function trackEnd(track: Track, lengths?: LengthLimit): Rat {
-  if (track.mml) return textEnd(track.mml, undefined, lengths);
+  // 원문 끝은 원문 자기 셈으로 읽은 값이라, 다른 셈으로 쓴 원문(모바일에서 쓴 글이 PC 곡에 있을 때)이면 게임 모양으로 옮긴다
+  if (track.mml) return gameAt(textEnd(track.mml, undefined, lengths), lengths);
   let end: Rat = ZERO;
   for (const n of track.notes) {
     const e = add(n.start, n.dur);

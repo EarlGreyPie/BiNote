@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { emptySong, MOBILE_PROFILE, PC_PROFILE, rat, type Note, type Player, type Song, type Track } from "@mmlce/core";
+import { emptySong, toGame, MOBILE_PROFILE, PC_PROFILE, rat, type Note, type Player, type Song, type Track } from "@mmlce/core";
 import { distributeChords, distributeSong, fitSlots, mergeResult, gameCharCounts, gameTimeline, mergeVoices, placeTempo, placeTempoByScore, trackLimits } from "../src/index.js";
 
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
@@ -120,7 +120,7 @@ describe("템포 자리 (찬 비율)", () => {
   it("같은 순위면 찬 비율(어림 ÷ 자리 한도)이 낮은 채널에 쓴다", () => {
     // 멜로디 100음(어림 300 ÷ 1200 = 0.25), 화음2 60음(180 ÷ 500 = 0.36): 글자 수로는 화음2, 비율로는 멜로디
     const s = { ...song([track("a", busy(100)), track("b", busy(90)), track("c", busy(60))]), tempo: [{ at: rat(0), bpm: 120 }, { at: rat(1), bpm: 90 }] };
-    const placed = placeTempoByScore(s, 3);
+    const placed = placeTempoByScore(toGame(s), 3);
     expect(placed.get("a")!.map((e) => e.bpm)).toContain(90);
     expect(placed.get("c")!.map((e) => e.bpm)).not.toContain(90);
   });

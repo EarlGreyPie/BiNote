@@ -1,6 +1,7 @@
 import {
   cmp,
   add,
+  countOf,
   getProfile,
   rat,
   ZERO,
@@ -161,7 +162,7 @@ const NOTE_KEYS = known<Note>({ id: true, start: true, dur: true, pitch: true, v
 const SOURCE_KEYS = known<SourceRef>({ id: true, kind: true, fileName: true, offsetSec: true });
 const INSTRUMENT_KEYS = known<InstrumentRef>({ canonical: true, packId: true, program: true });
 const TAB_KEYS = known<PlayerTab>({ tuning: true, capo: true, strings: true });
-const TEXT_KEYS = known<NonNullable<Track["mml"]>>({ text: true, offset: true });
+const TEXT_KEYS = known<NonNullable<Track["mml"]>>({ text: true, offset: true, count: true });
 const MIX_KEYS = known<NonNullable<Track["mix"]>>({ volume: true, pan: true, visible: true });
 const SPELLING_KEYS = known<SpellingHints>({ preferRelativeOctave: true, defaultLength: true });
 /** NoteLab은 갈래마다 필드가 달라 모든 갈래의 필드를 함께 적는다 */
@@ -225,12 +226,27 @@ function fileSong(song: Song): Obj {
       markers: song.markers.map((m) => unfold(m, MARKER_KEYS)),
       ...(song.keys ? { keys: song.keys.map((k) => unfold(k, KEY_KEYS)) } : {}),
       players: song.players.map((p) => unfold(p, PLAYER_KEYS)),
-      tracks: song.tracks.map((t) => unfold({ ...t, notes: t.notes.map(note) }, TRACK_KEYS)),
+      tracks: song.tracks.map((t) => unfold({ ...t, ...textCountField(t.mml, song), notes: t.notes.map(note) }, TRACK_KEYS)),
       sources: song.sources.map((s) => unfold(s, SOURCE_KEYS)),
       ...(song.made ? { made: song.made.map((r) => unfold({ ...r, before: groups(r.before), after: groups(r.after) }, MADE_KEYS)) } : {}),
     },
     SONG_KEYS,
   );
+}
+
+/**
+ * 틱 셈 게임(PC) 곡의 분수 셈 원문은 count 0으로 적는다. 칸이 없는 옛 PC 파일의 원문은 곡 게임의 틱 셈으로 읽어야 해서
+ * (그때 앱은 그렇게 읽었다), 새 파일에서는 "분수 셈"을 칸 없음과 다르게 적어 둔다. 모바일 곡은 둘이 같아 적지 않는다
+ */
+function textCountField(mml: Track["mml"], song: Song): { mml?: Track["mml"] } {
+  if (!mml || mml.count !== undefined) return {};
+  let ticks: number | undefined;
+  try {
+    ticks = countOf(getProfile(song.meta.profileId).length);
+  } catch {
+    ticks = undefined;
+  }
+  return ticks === undefined ? {} : { mml: { ...mml, count: 0 } };
 }
 
 const NOTES_MARK = "\u0000notes:";
@@ -537,7 +553,7 @@ function readSong(raw: Obj, diagnostics: FileDiagnostic[]): Song {
       solo: tr.solo === true,
       notes: readNotes(tr.notes, id, where, noteIds, profile.volume, diagnostics),
       spelling: readSpelling(tr.spelling),
-      ...readTrackText(tr.mml),
+      ...readTrackText(tr.mml, countOf(profile.length)),
       ...(readInstrument(tr.instrument) ? { instrument: readInstrument(tr.instrument)! } : {}),
       ...readMix(tr.mix),
       ...(tr.mmiSong === true ? { mmiSong: true } : {}),
@@ -695,11 +711,16 @@ function readSpelling(v: unknown): SpellingHints {
   };
 }
 
-function readTrackText(v: unknown): { mml?: NonNullable<Track["mml"]> } {
+/** songTicks: 곡 게임의 틱 셈 (온음표 하나의 틱 수, 분수 셈 게임이면 undefined) */
+function readTrackText(v: unknown, songTicks: number | undefined): { mml?: NonNullable<Track["mml"]> } {
   if (!isObject(v) || typeof v.text !== "string") return {};
   // 원문 시작 자리(offset)는 음수도 받는다. 음수 startDelta로 당겨진 원문이라 음과 같이 남겨야 어긋나지 않는다
   const offset = readRat(v.offset);
-  return { mml: offset ? { text: v.text, offset } : { text: v.text } };
+  // 원문을 쓴 셈 (온음표 하나의 틱 수). 0은 분수 셈(새 파일이 틱 셈 곡에 적는다).
+  // 칸이 없으면 옛 파일이다: 그때 앱은 원문을 곡 게임의 셈으로 읽었으므로 같게 읽는다 (모바일 곡이면 분수 셈)
+  const written = typeof v.count === "number" && Number.isInteger(v.count) && v.count >= 0 ? v.count : undefined;
+  const count = written === undefined ? songTicks : written > 0 ? written : undefined;
+  return { mml: { text: v.text, ...(offset ? { offset } : {}), ...(count !== undefined ? { count } : {}) } };
 }
 
 function readMix(v: unknown): { mix?: NonNullable<Track["mix"]> } {

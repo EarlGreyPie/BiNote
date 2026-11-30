@@ -1,4 +1,4 @@
-import { add, cmp, DEFAULT_PROFILE, instrumentByProgram, normalizeTempo, PROFILES, songProfile, type GameProfile, type Note, type Song, type Player, type Rat, type TempoEvent, type Track } from "@mmlce/core";
+import { add, cmp, textIn, sameCount, DEFAULT_PROFILE, instrumentByProgram, normalizeTempo, PROFILES, songProfile, type GameProfile, type Note, type Song, type Player, type Rat, type TempoEvent, type Track } from "@mmlce/core";
 import { audibleTempo, parseMml, sameTempo, scoresMissingTempo, type Diagnostic, type ParseOptions } from "@mmlce/mml";
 
 /** 파일을 읽다 생긴 문제. 어느 채널(트랙)에서 났는지 함께 남긴다 */
@@ -154,7 +154,8 @@ export function channelToTrack(
     solo: false,
     notes,
     spelling: {},
-    mml: input.offset ? { text: input.text, offset: input.offset } : { text: input.text },
+    // 읽은 셈을 원문에 적는다 (틱 셈 게임으로 읽었으면 그 틱 수. 원문은 늘 이 셈으로 다시 읽는다)
+    mml: textIn(input.text, input.parse?.lengths, input.offset),
   };
 }
 
@@ -209,7 +210,8 @@ export function verbatimTexts(song: Song): string[] | undefined {
   const tempo: TempoEvent[] = [];
   const lengths = songProfile(song).length;
   for (const track of song.tracks) {
-    if (!track.mml || track.mml.offset) return undefined;
+    // 지금 게임 셈으로 쓴 원문만 그대로 쓴다 (다른 셈 원문은 곡에서 쓴 글이 출력이다)
+    if (!track.mml || track.mml.offset || !sameCount(track.mml, lengths)) return undefined;
     texts.push(track.mml.text);
     tempo.push(...parseMml(track.mml.text, { lengths }).tempo);
   }

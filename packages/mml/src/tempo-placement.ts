@@ -1,4 +1,4 @@
-import { add, charLimitAt, cmp, defaultLengthLimit, eq, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { type GameSong, textLimit, add, charLimitAt, cmp, defaultLengthLimit, eq, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { scoreChunks } from "./clipboard.js";
 import { parseMml } from "./parser.js";
 import { canWriteExactly, type PrintableNote } from "./printer.js";
@@ -135,7 +135,7 @@ export function scoreTrackIds(song: Song, maxChords: number | ((playerId: string
  * moved를 주면 음을 쪼갤 수 없어 옮겨 쓴 템포를 악보(그 악보 첫 트랙 id)마다 적는다
  */
 export function placeTempoByScore(
-  song: Song,
+  game: GameSong,
   maxChords: number | ((playerId: string) => number) = Number.MAX_SAFE_INTEGER,
   moved?: Map<string, TempoMove[]>,
   /** 글을 다시 쓰지 않는 트랙(잠근 트랙). 템포를 맡기지 않고, 그 글에 이미 있는 템포는 다시 넣지 않는다 */
@@ -146,10 +146,11 @@ export function placeTempoByScore(
   ends?: ReadonlyMap<string, Rat>,
 ): Map<string, TempoEvent[]> {
   const out = new Map<string, TempoEvent[]>();
+  // 악보 끝·템포 자리는 게임 모양 곡(toGame)으로 본다. 곡의 정확한 분수와 견주지 않는다
+  const song = game.song;
   const profile = songProfile(song);
-  const lengths = profile.length;
-  // 틱 셈 게임이면 악보 끝·템포 자리를 게임 모양(틱 칸)으로 본다 (placeTempo와 같이)
-  const songTempo = audibleTempo(usesTicks(lengths) ? gameTempo(song.tempo, lengths) : song.tempo);
+  const lengths = game.limit ?? profile.length;
+  const songTempo = audibleTempo(song.tempo);
   for (const ids of scoreTrackIds(song, maxChords)) {
     const tracks = ids.map((id) => song.tracks.find((t) => t.id === id)!);
     // 악보가 끝난 뒤 템포는 그 악보에 쓰지 않는다
@@ -182,5 +183,5 @@ export function placeTempoByScore(
 function writtenTempo(track: Track, lengths: LengthLimit): TempoEvent[] {
   if (!track.mml) return [];
   const offset = track.mml.offset;
-  return normalizeTempo(parseMml(track.mml.text, { lengths }).tempo.map((t) => (offset ? { ...t, at: add(t.at, offset) } : t)));
+  return normalizeTempo(parseMml(track.mml.text, { lengths: textLimit(track.mml, lengths) }).tempo.map((t) => (offset ? { ...t, at: add(t.at, offset) } : t)));
 }

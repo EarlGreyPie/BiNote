@@ -267,7 +267,7 @@ describe("템포를 음 길이로 바꾸기: PC 곡 끝", () => {
     const text = "c5&c19";
     const lengths = songProfile(emptySong({ title: "", author: "", profileId: "pc" })).length;
     const base = songOf(["c4"]);
-    const song: Song = { ...base, meta: { ...base.meta, profileId: "pc" }, tracks: [{ ...base.tracks[0]!, notes: parseTrackText("t1", { text }, lengths).notes, mml: { text } }] };
+    const song: Song = { ...base, meta: { ...base.meta, profileId: "pc" }, tracks: [{ ...base.tracks[0]!, notes: parseTrackText("t1", { text, count: 384 }, lengths).notes, mml: { text, count: 384 } }] };
     const r = tempoToLengthsResult(song, span(rat(0), undefined), { scale: 1 });
     expect(r.failed).toEqual([]);
   });

@@ -41,4 +41,28 @@ describe("게임 모양 계산이 한 곳에만 있다", () => {
     expect(hits(/\b(snapSongToTicks|settleToTicks|songOnTicks|snapKeepingEnd|lostOnReturn)\b/)).toEqual([]);
     expect(hits(/new History\([^)]*,[^)]*,/)).toEqual([]);
   });
+
+  it("게임 바꾸기로 원문을 고쳐 쓰거나 음을 틱으로 바꾸던 옛 길이 다시 생기지 않는다 (beta.3 다시 설계)", () => {
+    expect(hits(/\b(keepExact|retextTrack|endLost|endMoved|profileEndLost|profileEndMoved)\b/)).toEqual([]);
+  });
+
+  it("음·템포를 게임 모양으로 바꾸는 gameNotes·gameTempo를 부르는 곳은 정해진 파일뿐 (나머지는 toGame을 거친다)", () => {
+    expect(hits(/\b(gameNotes|gameTempo)\(/)).toEqual([
+      "packages/core/src/game-view.ts",
+      "packages/fileio/src/mmi.ts",
+      "packages/mml/src/compare.ts",
+      "packages/mml/src/edit.ts",
+      "packages/mml/src/game-output.ts",
+      "packages/mml/src/printer.ts",
+      "packages/mml/src/read-edit.ts",
+      "packages/mml/src/split.ts",
+      "packages/mml/src/tempo-placement.ts",
+      "packages/mml/src/tempo-text.ts",
+      "packages/mml/src/validate.ts",
+    ]);
+  });
+
+  it("History는 편집마다 굳음 검사(frozenByEdit)를 돈다", () => {
+    expect(hits(/\bfrozenByEdit\(/)).toEqual(["packages/core/src/command.ts", "packages/core/src/game-view.ts"]);
+  });
 });

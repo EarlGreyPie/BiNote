@@ -7,7 +7,7 @@ import {
   gameNotes,
   gameTempo,
   History,
-  keepExact,
+  textIn,
   MOBILE_PROFILE,
   PC_PROFILE,
   rat,
@@ -58,8 +58,9 @@ function song(tracks: Track[], profileId = "pc"): Song {
 }
 /** 원문 글로 읽은 트랙 (곡의 게임 셈으로) */
 function textTrack(id: string, text: string, profileId: string, offset?: Rat): Track {
-  const mml = offset ? { text, offset } : { text };
-  return track(id, parseTrackText(id, mml, profileId === "pc" ? PC : MOBILE_PROFILE.length).notes, mml);
+  const lengths = profileId === "pc" ? PC : MOBILE_PROFILE.length;
+  const mml = textIn(text, lengths, offset);
+  return track(id, parseTrackText(id, mml, lengths).notes, mml);
 }
 const quintuplet = (from: Rat = rat(0), pitch = 60) => Array.from({ length: 5 }, (_, k) => note(`q${k}`, add(from, rat(k, 20)), rat(1, 20), pitch));
 /** 게임에 넣을 첫 악보 첫 글 */
@@ -239,11 +240,10 @@ describe("묶음 2: 정해진 사례", () => {
     expect(tempo[2]!.at).toEqual(rat(1, 5));
   });
 
-  it("2-9 모바일 c4r1t120, 원문 시작 1/5 → PC: 음 그대로, 원문은 다시 쓴 글, 트랙 끝 557/384", () => {
+  it("2-9 모바일 c4r1t120, 원문 시작 1/5 → PC: 이름표만 바뀌고 트랙은 그대로, 게임 글 끝은 557/384 (원문 끝 29/20의 게임 모양)", () => {
     const s = song([textTrack("a", "c4r1t120", "mobile", rat(1, 5))], "mobile");
     const r = songProfileChange(s, "pc");
-    expect(r.rewritten).toEqual(["a"]);
-    expect(r.song.tracks[0]!.notes).toBe(s.tracks[0]!.notes);
+    expect(r.song.tracks[0]).toBe(s.tracks[0]);
     expect(trackEnd(r.song.tracks[0]!, PC)).toEqual(tick(557));
     expect(parseMml(firstText(r.song), { lengths: PC }).end).toEqual(tick(557));
   });
@@ -251,39 +251,34 @@ describe("묶음 2: 정해진 사례", () => {
   it("2-10 쉼표만 있는 트랙 r1r1t120 → PC: 원문과 끝 그대로", () => {
     const s = song([textTrack("a", "r1r1t120", "mobile")], "mobile");
     const r = songProfileChange(s, "pc");
-    expect(r.rewritten).toEqual([]);
     expect(r.song.tracks[0]).toBe(s.tracks[0]);
     expect(trackEnd(r.song.tracks[0]!, PC)).toEqual(rat(2));
   });
 
-  it("2-11 l5ccccc → PC: 음 그대로(1/5 다섯), 글은 77·77·76·77·77틱, 끝 1. 2-12 다시 모바일: 음이 처음과 같다", () => {
+  it("2-11 l5ccccc → PC: 음 그대로(1/5 다섯), 글은 77·77·76·77·77틱, 끝 1. 2-12 다시 모바일: 곡이 처음과 같다", () => {
     const s = song([textTrack("a", "l5ccccc", "mobile")], "mobile");
     const pc = songProfileChange(s, "pc");
-    expect(pc.rewritten).toEqual(["a"]);
-    expect(pc.song.tracks[0]!.notes).toBe(s.tracks[0]!.notes);
+    expect(pc.song.tracks[0]).toBe(s.tracks[0]);
     const read = parseMml(firstText(pc.song), { lengths: PC });
     expect(mergeTies(read.notes).map((n) => ticksOf(n.dur))).toEqual([77, 77, 76, 77, 77]);
     expect(read.end).toEqual(rat(1));
     const back = songProfileChange(pc.song, "mobile").song;
-    expect(back.tracks[0]!.notes).toBe(s.tracks[0]!.notes);
-    expect(sameSound(parseMml(firstText(back), { lengths: MOBILE_PROFILE.length }).notes, s.tracks[0]!.notes)).toBe(true);
+    expect(back).toEqual(s);
+    expect(back.tracks[0]).toBe(s.tracks[0]);
   });
 
-  it("2-13 2-9를 다시 모바일로: 음이 처음과 같고, 끝은 557/384에 가장 가까운 쓸 수 있는 자리 (endMoved)", () => {
+  it("2-13 2-9 왕복: 끝은 정확히 29/20, 원문 글자 그대로", () => {
     const s = song([textTrack("a", "c4r1t120", "mobile", rat(1, 5))], "mobile");
-    const back = songProfileChange(songProfileChange(s, "pc").song, "mobile");
-    expect(back.song.tracks[0]!.notes).toBe(s.tracks[0]!.notes);
-    expect(back.endMoved).toEqual(["a"]);
-    const e = trackEnd(back.song.tracks[0]!, MOBILE_PROFILE.length);
-    expect(Math.abs(e.n / e.d - 557 / 384)).toBeLessThan(1 / 128);
+    const back = songProfileChange(songProfileChange(s, "pc").song, "mobile").song;
+    expect(back).toEqual(s);
+    expect(trackEnd(back.tracks[0]!, MOBILE_PROFILE.length)).toEqual(rat(29, 20));
   });
 
-  it("2-14 짧은 음 때문에 글로 정확히 쓸 수 없는 트랙 + 끝 쉼표 → PC: endLost에 트랙 (조용히 잃지 않는다)", () => {
-    // c5는 PC 셈으로 76틱이라 원문을 다시 써야 하고, 1/128(3틱) 음은 PC 글로 쓸 수 없다
+  it("2-14 짧은 음 때문에 글로 정확히 쓸 수 없는 트랙 + 끝 쉼표 → PC: 곡은 그대로, 곡 점검에 짧은 음이 적힌다", () => {
+    // 1/128(3틱) 음은 PC 글로 쓸 수 없다
     const t = textTrack("a", "c5c128c4r1t120", "mobile");
     const r = songProfileChange(song([t], "mobile"), "pc");
-    expect(r.endLost).toEqual(["a"]);
-    expect(r.song.tracks[0]!.notes).toBe(t.notes);
+    expect(r.song.tracks[0]).toBe(t);
     expect(gameNotes(t.notes, PC).issues.map((i) => i.kind)).toContain("short-note");
   });
 
@@ -293,7 +288,7 @@ describe("묶음 2: 정해진 사례", () => {
     expect(parseMml(firstText(s), { lengths: PC }).end).toEqual(tick(96));
   });
 
-  it("2-17 PC 곡 트랙 글에서 음 하나 높이만 고치면 그 음만 바뀌고 나머지는 정확한 자리 그대로 (keepExact)", () => {
+  it("2-17 PC 곡 트랙 글에서 음 하나 높이만 고치면 그 음만 바뀌고 나머지는 정확한 자리 그대로 (readEdit)", () => {
     const s = song([track("a", quintuplet())]);
     const text = firstText(s);
     const edited = text.replace(/c(?=19cc$)/, "d");
@@ -304,16 +299,18 @@ describe("묶음 2: 정해진 사례", () => {
     expect(out.map((n) => n.pitch)).toEqual([60, 60, 62, 60, 60]);
   });
 
-  it("2-18 길이 숫자 하나를 고치면 그 음과 뒤로 밀린 음은 글의 틱 자리, 앞 음은 그대로", () => {
+  it("2-18 길이 숫자 하나를 고치면 그 음만 글 값, 뒤 음은 늘어난 만큼(5틱)만 밀리고 길이는 분수 그대로, 앞 음은 그대로", () => {
     const s = song([track("a", quintuplet())]);
     // l20ccc19cc → l20cc16c19cc: 둘째 음을 16분(24틱)으로
     const out = setTrackText("a", "l20cc16c19cc").apply(s).tracks[0]!.notes;
-    expect(out[0]!.start).toEqual(rat(0));
-    expect(out[0]!.dur).toEqual(rat(1, 20));
-    expect(out[1]!.dur).toEqual(tick(24));
-    expect(out[2]!.start).toEqual(tick(43));
-    // 직접 keepExact: 맞는 짝이 없으면 읽은 음 그대로
-    expect(keepExact([], out, PC)).toBe(out);
+    const q = quintuplet();
+    expect(out[0]).toEqual(q[0]);
+    // 손댄 음: 앞 음의 정확한 끝에서 뒤 음의 정확한 시작까지
+    expect(out[1]!.start).toEqual(rat(1, 20));
+    expect(out[2]!.start).toEqual(add(rat(1, 10), tick(5)));
+    expect(out[1]!.dur).toEqual(sub(out[2]!.start, rat(1, 20)));
+    expect(out.slice(2).map((n) => n.dur)).toEqual(q.slice(2).map((n) => n.dur));
+    expect(out.slice(2).map((n) => n.id)).toEqual(q.slice(2).map((n) => n.id));
   });
 
   it("2-21 잠근 트랙도 음은 그대로 (게임 바꾸기는 음을 옮기지 않는다)", () => {
@@ -337,12 +334,10 @@ describe("묶음 2: 정해진 사례", () => {
     expect(songProfile(song([], "nope")).id).toBe("mobile");
   });
 
-  it("게임 바꾸기에서 음 끝까지 찬 원문은 원문 없이 두고, PC 셈과 같은 원문(l4cdef)은 그대로 둔다", () => {
+  it("게임 바꾸기는 원문을 건드리지 않는다: 셈이 다른 원문(l20ccccc)은 PC에서 곡에서 쓴 글(l20ccc19cc)로 보인다", () => {
     const s = song([textTrack("a", "l4cdef", "mobile"), textTrack("b", "l20ccccc", "mobile")], "mobile");
     const r = songProfileChange(s, "pc");
-    expect(r.song.tracks[0]).toBe(s.tracks[0]);
-    expect(r.rewritten).toEqual(["b"]);
-    expect(r.song.tracks[1]!.mml).toBeUndefined();
+    r.song.tracks.forEach((t, k) => expect(t).toBe(s.tracks[k]));
     expect(firstText({ ...r.song, tracks: [r.song.tracks[1]!] })).toBe("l20ccc19cc");
   });
 
@@ -367,7 +362,6 @@ describe("PC 프로필", () => {
   it("PC ↔ 노래 파트 제외는 셈이 같아 원문과 음을 그대로 둔다", () => {
     const s = song([textTrack("a", "l20ccc19cc", "pc")]);
     const r = songProfileChange(s, "pc-nosong");
-    expect(r.rewritten).toEqual([]);
     expect(r.song.tracks[0]).toBe(s.tracks[0]);
   });
 });

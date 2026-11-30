@@ -14,6 +14,11 @@ export interface SoundPackInfo {
   /** 이 팩에 준 뱅크 번호. 모든 팩이 뱅크 0을 써서 그대로 올리면 겹치므로 팩마다 다르게 준다 */
   readonly bank: number;
   readonly instruments: readonly PackInstrument[];
+  /**
+   * BiNote 기본 소리 팩 (앱에 딸린 무료 소리, 게임 소리와 다름). 늘 목록 맨 끝이고, 이름으로 알아본 악기만 대답한다.
+   * `mabi:번호`처럼 번호로만 아는 악기에는 대답하지 않는다: 번호만으로는 어떤 악기인지 몰라 다른 악기가 울릴 수 있다
+   */
+  readonly basic?: true;
 }
 
 /**
@@ -56,12 +61,22 @@ export class SoundPackRegistry {
     return this.packs;
   }
 
+  /** 기본 소리 팩이면 true */
+  isBasic(packId: string | undefined): boolean {
+    return packId !== undefined && this.packs.some((p) => p.id === packId && p.basic);
+  }
+
+  /** 기본 소리 팩을 늘 맨 끝에 둔다 (사용자 팩끼리의 순서는 그대로) */
+  private basicLast(list: readonly SoundPackInfo[]): SoundPackInfo[] {
+    return [...list.filter((p) => !p.basic), ...list.filter((p) => p.basic)];
+  }
+
   /** 다음에 올릴 팩이 받을 뱅크 번호. 신스에 먼저 올리고 등록할 때 쓴다 */
   get nextBank(): number {
     return this.bankCounter;
   }
 
-  add(id: string, label: string, source: PresetSource): SoundPackInfo {
+  add(id: string, label: string, source: PresetSource, options: { basic?: boolean } = {}): SoundPackInfo {
     if (this.packs.some((p) => p.id === id)) throw new Error(`이미 올린 사운드팩: ${id}`);
     const instruments = source.presets
       .filter((p) => p.bankMSB === 0 && !UNUSED.test(p.name))
@@ -70,8 +85,10 @@ export class SoundPackRegistry {
         return canonical ? { program: p.program, name: p.name, canonical } : { program: p.program, name: p.name };
       })
       .sort((a, b) => a.program - b.program);
-    const info: SoundPackInfo = { id, label, bank: this.bankCounter++, instruments };
-    this.packs.push(info);
+    const bank = this.bankCounter++;
+    const info: SoundPackInfo = options.basic ? { id, label, bank, instruments, basic: true } : { id, label, bank, instruments };
+    // 기본 소리를 먼저 올려 두었어도 새 사용자 팩은 그 앞에 들어간다
+    this.packs = this.basicLast([...this.packs, info]);
     return info;
   }
 
@@ -79,13 +96,13 @@ export class SoundPackRegistry {
     this.packs = this.packs.filter((p) => p.id !== id);
   }
 
-  /** 우선순위 바꾸기. 목록에 없는 팩은 뒤로 */
+  /** 우선순위 바꾸기. 목록에 없는 팩은 뒤로. 기본 소리는 어디에 두라 해도 맨 끝 */
   setOrder(ids: readonly string[]): void {
     const rank = (p: SoundPackInfo) => {
       const i = ids.indexOf(p.id);
       return i < 0 ? ids.length : i;
     };
-    this.packs = [...this.packs].sort((a, b) => rank(a) - rank(b));
+    this.packs = this.basicLast([...this.packs].sort((a, b) => rank(a) - rank(b)));
   }
 
   /**
@@ -96,6 +113,7 @@ export class SoundPackRegistry {
    * - 번호로만 찾을 때는 그 팩(또는 `preferPack`) 안에서만 찾는다. 팩마다 같은 번호가 다른 악기일 수 있어서
    *   (같은 기타가 한 팩은 30번, 다른 팩은 40번) 다른 팩의 같은 번호로 넘어가면 다른 악기가 울린다. 없으면 찾지 못한 악기
    * - 공통 ID(하프 등)는 같은 악기임이 이름으로 확인되므로 그 팩에 없으면 다른 팩에서도 찾는다
+   * - 기본 소리 팩은 늘 마지막에 보고(트랙에서 기본 소리를 고른 때만 먼저), 번호로는 찾지 않는다
    */
   resolve(instrument: string, program?: number, preferPack?: string): ResolvedPatch | undefined {
     const numbered = /^mabi:(\d+)$/.exec(instrument);
@@ -109,10 +127,11 @@ export class SoundPackRegistry {
       ...list.filter(want),
       ...list.filter((p) => !want(p)),
     ];
-    let order: readonly SoundPackInfo[] = first(own, this.packs);
+    let order: readonly SoundPackInfo[] = first(own, this.basicLast(this.packs));
     if (preferPack) order = first((p) => p.id === preferPack, order);
     for (const pack of order) {
-      const number = split && byNumber(pack) ? split.number : undefined;
+      if (pack.basic && numbered) continue;
+      const number = split && byNumber(pack) && !pack.basic ? split.number : undefined;
       const found = numbered
         ? number === undefined ? undefined : pack.instruments.find((i) => i.program === number)
         : (pack.instruments.find((i) => i.canonical === instrument) ??

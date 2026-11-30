@@ -1,6 +1,7 @@
-import { add, cmp, songProfile, toFloat, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { add, cmp, songProfile, toFloat, type GameProfile, type LengthLimit, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import {
   limitOf,
+  ownText,
   parseTrackText,
   trackLimits,
   trackSource,
@@ -23,14 +24,25 @@ interface ChannelResult {
   readonly limit: number;
   readonly text: string;
   readonly diagnostics: readonly Diagnostic[];
-  /** 음마다 원문 위치 (트랙 음 순서와 같다) */
+  /** 음마다 원문 위치 (indexed면 트랙 음 순서와 같다) */
   readonly spans: readonly (readonly [number, number])[];
+  /** 글의 음 토막이 트랙 음과 하나씩 같은 순서인지 (지금 게임 셈 원문이고 수가 같다) */
+  readonly indexed: boolean;
+}
+
+/**
+ * 글의 음 토막이 트랙 음과 하나씩 맞는지. 지금 게임 셈으로 쓴 원문이고 토막 수가 음 수와 같을 때만이다
+ * (다른 셈 원문은 곡에서 쓴 글을 보여 주고, PC 틱 셈 글은 정확한 분수 음 하나를 &로 이은 토막 여럿으로 쓸 수 있다)
+ */
+function indexedText(song: Song, track: Track, pieces: number): boolean {
+  return ownText(track, songProfile(song).length) && pieces === track.notes.length;
 }
 
 const cache = new WeakMap<Track, ChannelResult>();
 
 function channel(song: Song, track: Track, profile: GameProfile, limit: number): ChannelResult {
-  const hit = track.mml ? cache.get(track) : undefined;
+  const own = ownText(track, profile.length);
+  const hit = own ? cache.get(track) : undefined;
   if (hit && hit.profile === profile && hit.limit === limit) return hit;
   const source = trackSource(song, track);
   const { parsed } = parseTrackText(track.id, source, profile.length);
@@ -39,11 +51,12 @@ function channel(song: Song, track: Track, profile: GameProfile, limit: number):
     limit,
     text: source.text,
     // 원문 글자 수는 게임에 넣는 글 수가 아니다 (주석·줄바꿈·겹친 v·l은 내보낼 때 빠진다). 한도는 내보낼 때 글자 수로 본다 (gameCharCounts)
-    diagnostics: [...parsed.diagnostics, ...validateChannel(source.text, parsed, profile, limit).filter((d) => !(track.mml && d.code === "char-limit"))],
+    diagnostics: [...parsed.diagnostics, ...validateChannel(source.text, parsed, profile, limit).filter((d) => !(own && d.code === "char-limit"))],
     spans: parsed.notes.map((n) => n.span),
+    indexed: indexedText(song, track, parsed.notes.length),
   };
   // 원문에서 읽은 트랙만 담아 둔다 (출력한 글은 곡 템포에 따라 달라짐)
-  if (track.mml) cache.set(track, result);
+  if (own) cache.set(track, result);
   return result;
 }
 
@@ -72,7 +85,7 @@ export function analyzeSong(song: Song, profile: GameProfile, options: ValidateS
     const index = entry && d.noteId ? entry.track.notes.findIndex((n) => n.id === d.noteId) : -1;
     const span = entry?.result.spans[index];
     // 원문이 있는 트랙만 음 순서가 원문 순서와 같다 (출력한 글은 음이 나뉠 수 있음)
-    if (entry?.track.mml && span && !SONG_LIST_CODES.has(d.code)) {
+    if (entry?.result.indexed && span && !SONG_LIST_CODES.has(d.code)) {
       const list = located.get(entry.track.id) ?? [];
       list.push(d.params ? { level: d.level, code: d.code, params: d.params, span } : { level: d.level, code: d.code, span });
       located.set(entry.track.id, list);
@@ -97,7 +110,7 @@ export function analyzeSong(song: Song, profile: GameProfile, options: ValidateS
  */
 export function noteSpan(song: Song, track: Track, note: Note): readonly [number, number] | undefined {
   const { parsed, notes } = parseTrackText(track.id, trackSource(song, track), songProfile(song).length);
-  if (track.mml) {
+  if (indexedText(song, track, parsed.notes.length)) {
     const k = track.notes.findIndex((n) => n.id === note.id);
     if (k >= 0 && parsed.notes[k]) return parsed.notes[k]!.span;
   }
@@ -115,20 +128,22 @@ export interface TimedSpan {
 }
 
 // 출력한 글은 곡 템포에 따라 달라지므로 템포 목록도 같이 맞춰 본다
-// 첫 트랙이면 템포 명령이 들어가 글이 달라지므로 그것도 맞춰 본다
-const timelines = new WeakMap<Track, { tempo: Song["tempo"]; first: boolean; list: TimedSpan[] }>();
+// 첫 트랙이면 템포 명령이 들어가 글이 달라지므로 그것도 맞춰 본다.
+// 게임을 바꾸면 트랙·템포 객체는 그대로인데 보이는 글이 달라지므로 길이 한도(게임 셈)도 맞춰 본다
+const timelines = new WeakMap<Track, { tempo: Song["tempo"]; first: boolean; limit: LengthLimit; list: TimedSpan[] }>();
 
 /** 트랙 글의 음을 시간 순으로 (재생 중 지금 울리는 음을 글에서 짚을 때) */
 export function textTimeline(song: Song, track: Track): readonly TimedSpan[] {
   const hit = timelines.get(track);
   const first = song.tracks[0]?.id === track.id;
-  if (hit && (track.mml || (hit.tempo === song.tempo && hit.first === first))) return hit.list;
-  const { parsed, notes } = parseTrackText(track.id, trackSource(song, track), songProfile(song).length);
+  const limit = songProfile(song).length;
+  if (hit && hit.limit === limit && (ownText(track, limit) || (hit.tempo === song.tempo && hit.first === first))) return hit.list;
+  const { parsed, notes } = parseTrackText(track.id, trackSource(song, track), limit);
   const out = notes
     .map((n, k) => ({ start: toFloat(n.start), end: toFloat(add(n.start, n.dur)), span: parsed.notes[k]?.span }))
     .filter((x): x is TimedSpan => x.span !== undefined)
     .sort((a, b) => a.start - b.start);
-  timelines.set(track, { tempo: song.tempo, first, list: out });
+  timelines.set(track, { tempo: song.tempo, first, limit, list: out });
   return out;
 }
 
@@ -200,7 +215,7 @@ export function textCursorAt(song: Song, track: Track, pos: number): TextCursorH
   const piece = notes[hit.k]!;
   // 원문이 있으면 음 순서가 같다. 출력한 글은 템포 때문에 음이 나뉠 수 있어, 같은 높이로 그 자리에 걸린 음을 찾는다
   const note =
-    (track.mml ? track.notes[hit.k] : undefined) ??
+    (indexedText(song, track, notes.length) ? track.notes[hit.k] : undefined) ??
     track.notes.find((n) => n.pitch === piece.pitch && cmp(n.start, piece.start) <= 0 && cmp(piece.start, add(n.start, n.dur)) < 0);
   return note ? { at: hit.start, note } : { at: hit.start };
 }

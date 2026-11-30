@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BASIC_SOUND_LABEL } from "./basicSound";
   import { INSTRUMENTS, type Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
   import { diag, instrumentName, t } from "./i18n.svelte";
@@ -97,7 +98,7 @@
       >
         <option value={AUTO}>{t("ui.trackPackAuto")}</option>
         {#if packMissing && pack !== undefined}<option value={pack}>{pack} {t("ui.trackPackMissing")}</option>{/if}
-        {#each packLabels as label (label)}<option value={label}>{label}</option>{/each}
+        {#each packLabels as label (label)}<option value={label}>{label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label}</option>{/each}
       </select>
     {/if}
     <span class="muted">{t("ui.notes", { count: track.notes.length })}</span>

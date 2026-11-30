@@ -31,6 +31,7 @@
   import { SETTINGS_HELP, type SettingsHelp } from "./settingsHelp";
   import { setContext } from "svelte";
   import PackBar from "./PackBar.svelte";
+  import { basicSoundMB } from "./basicSound";
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
@@ -48,6 +49,11 @@
     onremovepack: (id: string) => void;
     onmovepack: (id: string, step: -1 | 1) => void;
     onaddpack: () => void;
+    /** 기본 소리 상태와 이 브라우저에 저장했는지 */
+    basic: { state: "none" | "getting" | "on" | "off" | "lost" | "failed"; stored: boolean };
+    ongetbasic: () => void;
+    onbasicon: (on: boolean) => void;
+    onremovebasic: () => void;
     masterVolume: number;
     onvolume: (v: number) => void;
     /** 악기별 음량 (dB). 키는 gainKey(팩 이름, 번호) */
@@ -86,6 +92,10 @@
     onremovepack,
     onmovepack,
     onaddpack,
+    basic,
+    ongetbasic,
+    onbasicon,
+    onremovebasic,
     masterVolume,
     onvolume,
     instrumentGains,
@@ -141,6 +151,7 @@
   /** 악기별 음량 범위 (dB) */
   const GAIN_RANGE = 12;
   const dbText = (db: number) => (db > 0 ? `+${db}` : `${db}`) + " dB";
+  const basicPackInfo = $derived(packs.find((p) => p.basic));
   const packChanged = (pack: SoundPackInfo) => pack.instruments.filter((i) => instrumentGains[gainKey(pack.label, i.program)]).length;
 
   let dialog: HTMLDialogElement;
@@ -186,7 +197,24 @@
       {/if}
       {#if section === "packs"}
         <div class="packs-list">
-          <PackBar {packs} {stored} loading={loadingPack} onremove={onremovepack} onmove={onmovepack} />
+          <PackBar packs={packs.filter((p) => !p.basic)} {stored} loading={loadingPack} onremove={onremovepack} onmove={onmovepack} />
+        </div>
+        <!-- 기본 소리: 목록 맨 아래 고정 줄. 올린 팩이 늘 먼저이고, 팩에 없는 악기만 이 소리로 채운다 -->
+        <div class="basic-sound">
+          <div class="pack">
+            <strong>{t("ui.basicSoundName")}</strong>
+            {#if basicPackInfo}<span class="muted">{t("ui.packInstruments", { count: basicPackInfo.instruments.length })}</span>{/if}
+            {#if basic.stored}<span class="muted" title={t("ui.packsStoredHelp")}>{t("ui.packsStored")}</span>{/if}
+            {#if basic.state === "on" || basic.state === "off"}
+              <Switch id="set-basic" checked={basic.state === "on"} onchange={() => onbasicon(basic.state !== "on")} />
+              <label for="set-basic">{t("ui.basicSoundUse")}</label>
+            {:else}
+              <button onclick={ongetbasic} disabled={basic.state === "getting"}>{basic.state === "getting" ? t("ui.basicSoundGetting") : t("ui.basicSoundGet", { mb: basicSoundMB() })}</button>
+            {/if}
+            {#if basic.stored}<button class="small" onclick={onremovebasic}>{t("ui.basicSoundForget")}</button>{/if}
+          </div>
+          <p class="muted help">{t("ui.basicSoundNote")}</p>
+          {#if basic.state === "failed"}<p class="error help">{t("ui.basicSoundFailed")}</p>{/if}
         </div>
         <button class="primary" onclick={onaddpack}>{t("ui.addPack")}…</button>
         <p class="muted help">{t("ui.packOrderHelp")}</p>
@@ -222,7 +250,7 @@
             {#each packs as pack (pack.id)}
               <details class="gains" open={packs.length === 1}>
                 <summary>
-                  <span class="pack-name">{pack.label}</span>
+                  <span class="pack-name">{pack.basic ? t("ui.basicSoundName") : pack.label}</span>
                   {#if packChanged(pack)}<span class="muted">{t("ui.instrumentGainsChanged", { count: packChanged(pack) })}</span>{/if}
                 </summary>
                 {#each pack.instruments as ins (ins.program)}
@@ -607,6 +635,18 @@
   .packs-list {
     display: grid;
     gap: 6px;
+  }
+  .basic-sound {
+    display: grid;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .basic-sound .pack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
   }
   .packs-list :global(.pack) {
     display: flex;

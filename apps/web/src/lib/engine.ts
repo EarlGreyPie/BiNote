@@ -628,10 +628,15 @@ export class Engine {
   readonly canonicalOf = (instrument: string, program: number | undefined, pack?: string) =>
     this.registry.resolve(instrument, program, this.registry.idOfLabel(pack))?.canonical;
 
+  /** 이 악기가 지금 기본 소리로 들리는지 (트랙 이름 옆 표시·재생 안내). pack은 트랙에서 고른 팩 파일 이름 */
+  readonly playsBasic = (instrument: string, program: number | undefined, pack?: string) =>
+    this.registry.isBasic(this.registry.resolve(instrument, program, this.registry.idOfLabel(pack))?.packId);
+
   /** 올린 사운드팩 파일 (WAV 저장 때 워커에서 다시 읽는다) */
   private packFiles = new Map<string, { bank: number; file: File }>();
 
-  async addPack(file: File): Promise<SoundPackInfo> {
+  /** basic: BiNote 기본 소리 팩 (등록부가 늘 맨 끝에 두고 번호로는 찾지 않는다) */
+  async addPack(file: File, options: { basic?: boolean } = {}): Promise<SoundPackInfo> {
     this.packVersion++;
     let synth = await this.live();
     const id = `${file.name}#${this.registry.nextBank}`;
@@ -650,7 +655,7 @@ export class Engine {
     const presets = synth.presetList
       .filter((p) => p.bankMSB === bank)
       .map((p) => ({ program: p.program, bankMSB: 0, name: p.name }));
-    const info = this.registry.add(id, file.name, { presets });
+    const info = this.registry.add(id, file.name, { presets }, options);
     // 등록부에 실제로 들어간 뒤에도 한 번 더 (그사이 예열을 마친 재생이 새 팩 없이 시작하지 않게)
     this.packVersion++;
     return info;

@@ -21,7 +21,14 @@ const NONE: Shift = { ms: 0, name: undefined };
 export function withReferenceShift(command: Command, ms: number, name?: string, video?: { readonly ms: number; readonly name: string | undefined }): Command {
   const v = video && video.ms !== 0 ? { ms: video.ms, name: video.name } : NONE;
   if (ms === 0 && v.ms === 0) return command;
-  const tagged: Command = { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before) };
+  // 약속(promise)도 그대로 넘긴다: 편집 검사가 감싼 명령에서도 약속을 본다
+  const tagged: Command = {
+    label: command.label,
+    apply: (song) => command.apply(song),
+    invert: (before) => command.invert(before),
+    ...(command.promise ? { promise: command.promise } : {}),
+    ...(command.retime ? { retime: true as const } : {}),
+  };
   shifts.set(tagged, { reference: ms === 0 ? NONE : { ms, name }, video: v });
   return tagged;
 }

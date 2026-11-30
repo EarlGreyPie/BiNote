@@ -1,4 +1,4 @@
-import { add, cmp, eq, isGameLength, usesTicks, lengthTicks, normalizeTempo, noteLengthValue, rat, sub, toFloat, songProfile, type Command, type LengthLimit, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, eq, sameCount, isGameLength, usesTicks, lengthTicks, normalizeTempo, noteLengthValue, rat, sub, toFloat, songProfile, type Command, type LengthLimit, type Rat, type Song } from "@mmlce/core";
 import { parseMml } from "./parser.js";
 import { parseTrackText, setTrackText } from "./edit.js";
 
@@ -276,7 +276,8 @@ export function findOffgrid(song: Song): OffgridFix[] {
   // (그 곡의 잇단음은 일부러 틱으로 나눈 것이다: l20ccc19cc)
   if (usesTicks(limit)) return [];
   return song.tracks.flatMap((t) => {
-    if (!t.mml) return [];
+    // 지금 게임 셈으로 쓴 원문만 본다 (틱 셈 원문은 화면에 곡에서 쓴 글이 보인다)
+    if (!t.mml || !sameCount(t.mml, limit)) return [];
     const find = t.mmlDialect === "mabiicco" ? findTrackOffgridMabiicco : findTrackOffgrid;
     return find(t.mml.text, limit, t.mml.offset).map((f) => ({ ...f, trackId: t.id }));
   });

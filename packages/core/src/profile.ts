@@ -181,7 +181,8 @@ export type PendingKey =
   | "lengthTicks"
   | "borrowedMeasurements"
   | "trackCharLimits"
-  | "scoreBookParts";
+  | "scoreBookParts"
+  | "tieSplit";
 
 /**
  * 실측 전 항목이 걸린 곳.
@@ -530,6 +531,14 @@ export const PC_PROFILE: GameProfile = {
         "PC에서 잰 값이 없어 옥타브·템포·볼륨 범위와 소리 측정값(음색 경계, 감쇠, 볼륨 곡선, 악보책 틈, 빠른 음 빠짐)을 " +
         "모바일 값으로 빌려 쓴다",
       since: "2026-11-16",
+    },
+    {
+      key: "tieSplit",
+      scope: "sound",
+      note:
+        "음 가운데에 템포를 넣으려고 &로 나눈 음(c2&t80c2)이 PC에서도 다시 치지 않고 이어 나는지. 모바일에서는 이어 난다. " +
+        "점점 느리게·빠르게 창은 음을 쪼개지 않기를 끌 때 이 항목을 알린다",
+      since: "2026-11-28",
     },
     {
       key: "trackCharLimits",
