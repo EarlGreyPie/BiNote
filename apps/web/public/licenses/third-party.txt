@@ -3,6 +3,34 @@ BiNote 배포 파일에 함께 들어 있는 라이브러리와 라이선스
 기본 소리(sounds/binote-basic.sf3)에 든 샘플의 출처는 맨 아래 "기본 소리" 절에 있습니다.
 
 ========================================================================
+@mmlce/ui 0.1.0 (MIT)
+========================================================================
+BiNote 저장소의 화면 부품 묶음(packages/ui)입니다. 이 묶음만 MIT 조건이고, 그 안에 든 남의 것은 packages/ui/THIRD-PARTY.txt에 있습니다(Lucide ISC, 아래 절과 같음).
+
+MIT License
+
+Copyright (c) 2026 EarlGreyPie
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+========================================================================
 @codemirror/commands 6.11.1 (MIT)
 ========================================================================
 MIT License

@@ -25,3 +25,4 @@ export * from "./key.js";
 export * from "./loss.js";
 export * from "./mode.js";
 export * from "./game-view.js";
+export * from "./repitch.js";

@@ -45,7 +45,7 @@ test("반 마디 칸의 고치기로 그 칸에서 시작하는 음만 제안만
   await openApp(page);
   await pasteAsNewSong(page, `MML@t120l4v10${"cccc".repeat(8)};`);
   await openReference(page);
-  await menu(page, "실험실", /원곡 대조 셈여림/);
+  await menu(page, "실험실", "녹음·녹화", /원곡 대조 셈여림/);
   const panel = page.locator("dialog.panel");
   // 크게 차이 나는 칸만 보면 3½ 한 줄
   const row = panel.locator("tbody tr");

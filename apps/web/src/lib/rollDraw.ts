@@ -124,6 +124,10 @@ export interface RollDrawOptions {
   readonly keyLock?: readonly KeyEvent[] | undefined;
   /** CSS 변수 값 (테마 색) */
   readonly css: (name: string) => string;
+  /** 캔버스 배율 (화면 1px = 캔버스 몇 px). 없으면 기기 배율(devicePixelRatio). 롤 녹화는 출력 크기에 맞춘 값을 준다 */
+  readonly ratio?: number | undefined;
+  /** 모든 트랙을 고른 트랙처럼 진하게 (롤 녹화: 영상에서 트랙마다 진하기가 다르지 않게) */
+  readonly allActive?: boolean | undefined;
 }
 
 /**
@@ -227,7 +231,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   const overVideo = o.overVideo;
   const cursorAt = o.cursorAt;
   const range = o.range;
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = o.ratio ?? (window.devicePixelRatio || 1);
   canvas.width = v.width * ratio;
   canvas.height = v.height * ratio;
   const g = canvas.getContext("2d");
@@ -371,7 +375,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   for (const track of tracks) {
     const range = trackSoundingRange(profile, s, track, o.canonicalOf);
     const instrument = o.timbreZones ? trackSoundingInstrument(s, track, o.canonicalOf) : undefined;
-    const isActive = track.id === activeId;
+    const isActive = track.id === activeId || !!o.allActive;
     let notes: readonly Note[] = track.notes;
     if (isActive && o.dragNotes.length > 0) {
       const dragged = new Set(o.dragNotes.map((n) => n.id));

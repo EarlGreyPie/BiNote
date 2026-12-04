@@ -50,7 +50,7 @@ async function sendsSong(page: Page, act: () => Promise<void>): Promise<void> {
 
 /** 나눌 자리 보기를 켠다 (곡이 바뀔 때마다 곡을 워커로 넘긴다) */
 async function showSplitPreview(page: Page): Promise<void> {
-  await sendsSong(page, () => menu(page, "보기", /악보책 나눌 자리 보기/));
+  await sendsSong(page, () => menu(page, "보기", "표시", /악보책 나눌 자리 보기/));
 }
 
 /** 첫 트랙의 음을 모두 고른다 */
@@ -105,7 +105,7 @@ test("슬라이드를 만든 곡도 워커로 넘어간다", async ({ page }) =>
   await showSplitPreview(page);
   await sendsSong(page, async () => {
     await selectFirstTrack(page);
-    await menu(page, "편집", /^슬라이드/);
+    await menu(page, "편집", "주법·꾸밈", /^슬라이드/);
     await page.locator("dialog[open] button.primary").first().click();
   });
 });
@@ -115,7 +115,7 @@ test("꾸밈음을 넣은 곡도 워커로 넘어간다", async ({ page }) => {
   await showSplitPreview(page);
   await sendsSong(page, async () => {
     await selectFirstTrack(page);
-    await menu(page, "편집", /^꾸밈음 넣기/);
+    await menu(page, "편집", "주법·꾸밈", /^꾸밈음 넣기/);
     await page.locator("dialog[open] button.primary").first().click();
   });
 });

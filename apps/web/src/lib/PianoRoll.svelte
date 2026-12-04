@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { editPickedNotes, tiePickedNotes } from "./selectionEdit";
   import {
     add,
     keyAt as keyFifthsAt,
@@ -22,7 +23,6 @@
     replaceNotes,
     sub,
     toFloat,
-    toggleTie,
     songProfile,
     type Note,
     type NoteClip,
@@ -44,9 +44,12 @@
   import { heldKeys } from "./selectKeys";
   import { t } from "./i18n.svelte";
   import { drawRoll, type GhostNote } from "./rollDraw";
+  import { recordPageStart, recordView, type RecordSource } from "./rollRecord";
   import type { CanonicalOf } from "./instrumentRange";
   import { carryViewStart, type ViewMemory } from "./viewCarry";
   import { Pinch, pinchRatio, type PinchFrame } from "./pinch";
+  import { touchLike } from "./pointerKind";
+  import { penHover, touchRole } from "./penMode.svelte";
   import { wholeToSecondsFn, type Peaks } from "./waveform";
   import type { NoteLook } from "./appearance";
   import { LANE_MAX, LANE_MIN, laneThickness, saveVolumeLane, volumeLane } from "./volumeLane.svelte";
@@ -977,6 +980,89 @@
   });
 
 
+  /**
+   * 실험실 롤 녹화의 그림 공급자: 출력 크기 캔버스에 배경 영상 프레임 → 롤 순서로 그린다.
+   * 롤은 지금 보기(보이는 트랙·확대·음역·방향·흐르기·음 색·테마)를 그대로 쓰되 선택·커서·끌기·손잡이·반복 구간 띠·
+   * 음량 레인·파형 띠·편집 표시(볼륨 숫자·음색 경계·조표 맞춤·악보책 분할)는 뺀다. 화면 넘김은 녹화 보기의 시간 길이로 따로 센다
+   */
+  export function recordSource(): RecordSource {
+    const layer = document.createElement("canvas");
+    /** 마지막으로 그린 배경 영상 장면 */
+    const still = document.createElement("canvas");
+    let stillReady = false;
+    let pageStart: number | undefined;
+    return {
+      withVideo: !!video && !!videoEl,
+      draw(g, outWidth, outHeight, at, frozen) {
+        const { view: base, scale } = recordView(view, { width: outWidth, height: outHeight });
+        const [from, to] = visibleTime(base);
+        const span = to - from;
+        const flow = !!videoStyle || rollFlow.mode === "flow";
+        pageStart = recordPageStart(pageStart ?? (at !== undefined ? Math.max(0, at - span * 0.1) : start), at, span, flow);
+        const rv = { ...base, start: pageStart };
+        // 바탕: 배경 영상이 있으면 화면처럼 페이지 바탕 위에 영상(투명도), 그 위에 바탕을 비운 롤
+        g.fillStyle = cssVar(video ? "--bg" : "--panel");
+        g.fillRect(0, 0, outWidth, outHeight);
+        // 배경 영상 장면은 still에 옮겨 두고 그것을 그린다. 꼬리(frozen) 동안은 재생선이 구간 끝에 서 있고 화면 영상은 구간 뒤로
+        // 흘러가므로, 구간 끝의 마지막 장면을 그대로 남긴다. 영상이 끝났으면(곡보다 짧음) 장면을 비운다
+        const el = videoEl;
+        if (video && el && at !== undefined && !frozen) {
+          if (el.readyState >= 2 && videoShowsFrame(el)) {
+            const w = el.videoWidth || outWidth;
+            const h = el.videoHeight || outHeight;
+            if (still.width !== w || still.height !== h) {
+              still.width = w;
+              still.height = h;
+            }
+            still.getContext("2d")?.drawImage(el, 0, 0, w, h);
+            stillReady = true;
+          } else stillReady = false;
+        }
+        if (video && stillReady) {
+          g.save();
+          g.globalAlpha = video.opacity;
+          if (videoStyle && videoSize) {
+            const m = videoMatrix(rv, video, videoSize[0], videoSize[1]);
+            g.setTransform(m[0] * scale, m[1] * scale, m[2] * scale, m[3] * scale, m[4] * scale, m[5] * scale);
+            g.drawImage(still, 0, 0, videoSize[0], videoSize[1]);
+          } else g.drawImage(still, 0, 0, outWidth, outHeight);
+          g.restore();
+        }
+        drawRoll(layer, {
+          view: rv,
+          song,
+          activeId: active?.id,
+          allActive: true,
+          dragNotes: [],
+          selected: new Set(),
+          box: undefined,
+          head: at,
+          division,
+          overVideo: !!video,
+          cursorAt: undefined,
+          range: undefined,
+          colors,
+          ruler: rulerSize(),
+          look,
+          showEvents,
+          lightKeys,
+          canonicalOf,
+          css: cssVar,
+          ratio: scale,
+        });
+        g.drawImage(layer, 0, 0, outWidth, outHeight);
+      },
+    };
+  }
+
+  /** 배경 영상의 지금 프레임을 녹화에 그릴지: 영상이 끝났으면(곡보다 짧은 영상) 마지막 장면을 남기지 않는다 */
+  function videoShowsFrame(el: HTMLVideoElement): boolean {
+    if (el.ended) return false;
+    const duration = Number.isFinite(el.duration) ? el.duration : Infinity;
+    if (seconds !== undefined && video && seconds + video.offset >= duration) return false;
+    return true;
+  }
+
   // Shift+클릭 = 재생 커서, Shift+끌기 = 반복 구간
   let marking = $state.raw<[number, number] | undefined>(undefined);
 
@@ -1092,7 +1178,6 @@
     return song.tracks.filter((t) => t.id !== active?.id).flatMap((t) => t.notes.filter((n) => wide.has(n.id)));
   }
 
-  const touchLike = (e: PointerEvent) => e.pointerType === "touch" || e.pointerType === "pen";
 
   /** 누른 자리의 음 (아주 짧아 좁게 그려진 음은 누를 자리를 넓혀 찾는다) */
   function hitNear(notes: readonly Note[], time: number, pitch: number, e: PointerEvent): Note | undefined {
@@ -1126,6 +1211,13 @@
   // 두 손가락 집기(아이패드 등): 시간 축·음 축을 손가락 벌린 방향대로 확대·축소하고, 가운데를 따라 옮긴다
   const pinch = new Pinch();
   let pinchStart: { pxPerWhole: number; pxPerKey: number; start: number; edgePitch: number } | undefined;
+  /**
+   * 펜 모드(실험실 펜 입력)에서 손가락 하나로 화면을 옮기는 중: 그 손가락과 누른 자리.
+   * 두 손가락 집기와 같은 셈(applyPinch)에 손가락 사이를 0으로 넣어 옮기기만 한다
+   */
+  let fingerPan: { id: number; at0: [number, number] } | undefined;
+  /** 손바닥으로 보고 버린 터치 (떼기까지 움직임도 받지 않는다) */
+  const dropped = new Set<number>();
 
   function canvasPoint(e: PointerEvent): [number, number] {
     const rect = canvas.getBoundingClientRect();
@@ -1187,14 +1279,36 @@
       speedPickDown(e);
       return;
     }
+    // 실험실 펜 입력: 펜이 닿아 있거나 막 뗀 때 닿은 터치는 손바닥으로 보고 버린다. 펜 모드면 손가락은 화면 옮기기만
+    const role = touchRole(e);
+    if (role === "drop") {
+      dropped.add(e.pointerId);
+      return;
+    }
+    // 손가락으로 화면을 옮기던 중 펜이 닿으면 옮기기를 끝내고 펜 동작을 한다
+    // 옮기던 손가락은 뗄 때까지 버린다 (남은 움직임·떼기가 펜 끌기를 따라가거나 끝내지 않게, 집기에도 세지 않게)
+    if (e.pointerType === "pen" && fingerPan) {
+      dropped.add(fingerPan.id);
+      pinch.forget(fingerPan.id);
+      fingerPan = undefined;
+      pinchStart = undefined;
+    }
     if (pinch.down(e, canvasPoint(e))) {
       endRulerHold();
       cancelGesture();
+      fingerPan = undefined;
       pinchStart = { pxPerWhole, pxPerKey, start, edgePitch };
       canvas.setPointerCapture(e.pointerId);
       return;
     }
     if (pinch.active) return;
+    if (role === "pan" && !inRuler(e) && !inWave(e) && pointer(e).time !== undefined) {
+      // 손가락 하나: 끌면 화면 옮기기, 톡 누르기는 아무 일 없음 (마디 번호 줄·파형 띠·건반 띠는 지금과 같다)
+      fingerPan = { id: e.pointerId, at0: canvasPoint(e) };
+      pinchStart = { pxPerWhole, pxPerKey, start, edgePitch };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     {
       // 음량 레인: 도구와 상관없이 늘 v 그리기 (지우개·가위도)
       const [lx, ly] = canvasXY(e);
@@ -1411,12 +1525,18 @@
 
   function onpointermove(e: PointerEvent) {
     if (rulerHold && movedTooFar({ clientX: rulerHold.x, clientY: rulerHold.y }, e)) endRulerHold();
+    if (dropped.has(e.pointerId)) return;
     const frame = pinch.move(e, canvasPoint(e));
     if (frame) {
       applyPinch(frame);
       return;
     }
     if (pinch.active) return;
+    if (fingerPan) {
+      if (e.pointerId === fingerPan.id) applyPinch({ mid0: fingerPan.at0, mid: canvasPoint(e), gap0: [0, 0], gap: [0, 0] });
+      // 옮기는 손가락이 아닌 포인터는 아래 편집 끌기를 따라가지 않는다
+      if (e.pointerType === "touch") return;
+    }
     if (lane.drag) {
       laneMove(e);
       return;
@@ -1564,13 +1684,16 @@
 
   /** 마우스를 음 위에 올리면 옮기기·길이 바꾸기 자리를 커서 모양으로 알려 준다 */
   function hover(e: PointerEvent) {
-    if (e.pointerType !== "mouse" || e.buttons !== 0) return;
+    // 펜을 띄운 채(실험실 펜 입력)면 음량 레인 미리 보기만 마우스처럼 띄운다. 펜에는 커서 모양이 없다
+    const pen = penHover(e);
+    if (!pen && (e.pointerType !== "mouse" || e.buttons !== 0)) return;
     const [hx, hy] = canvasXY(e);
     if (inLane(view, hx, hy)) {
       laneHoverAt(e, hx, hy);
       return;
     }
     if (lane.hover) lane.hover = undefined;
+    if (pen) return;
     let shape = "";
     const at = pointer(e);
     if (active && !eraser && at.time !== undefined && !inRuler(e)) {
@@ -1590,8 +1713,14 @@
 
   function onpointerup(e: PointerEvent) {
     endRulerHold();
+    if (dropped.delete(e.pointerId)) return;
     const pinching = pinch.active;
     pinch.up(e);
+    if (fingerPan?.id === e.pointerId) {
+      fingerPan = undefined;
+      pinchStart = undefined;
+      return;
+    }
     if (pinching) return;
     if (lane.drag) {
       laneUp();
@@ -1711,17 +1840,13 @@
   /** 고른 음 모두 바꾸기 (단축키·메뉴 명령이 부른다). change가 null을 돌려주면 지운다. 고른 음이 없으면 false */
   export function editSelected(change: (n: Note) => Note | null, label: string): boolean {
     if (!active || selectedNotes.length === 0) return false;
-    const changes = new Map<string, Note | null>();
-    for (const n of selectedNotes) {
-      const next = change(n);
-      if (next !== n) changes.set(n.id, next);
-    }
-    if (changes.size === 0) return true;
+    // 셈은 오선보와 같은 함수 (selectionEdit.ts)
+    const done = editPickedNotes(active.notes, selectedNotes, change);
+    if (done === undefined) return false;
+    if (done === "same") return true;
     // 정보 칸에서 길이를 늘리는 것처럼 고르지 않은 뒤 음을 먹을 수 있으므로 알린다
-    const loss = placeLoss(active.notes, changes);
-    noteTrim(onnotes(active.id, replaceNotes(active.notes, changes), label), loss);
-    const removed = [...changes].filter(([, n]) => n === null).map(([id]) => id);
-    if (removed.length > 0) selected = new Set([...selected].filter((id) => !removed.includes(id)));
+    noteTrim(onnotes(active.id, done.notes, label), done.loss);
+    if (done.removed.length > 0) selected = new Set([...selected].filter((id) => !done.removed.includes(id)));
     return true;
   }
 
@@ -1889,18 +2014,9 @@
   /** 고른 음을 다음 음과 &로 잇거나 푼다 (단축키 명령·Alt+클릭). 하나도 못 바꾸면 false */
   export function tieSelected(): boolean {
     if (!active || selectedNotes.length === 0) return false;
-    const first = selectedNotes[0]!;
-    let notes: Note[] | undefined = [...active.notes];
-    let changed = false;
-    for (const n of selectedNotes) {
-      const next = toggleTie(notes, n.id);
-      if (next) {
-        notes = next;
-        changed = true;
-      }
-    }
-    if (!changed) return false;
-    onnotes(active.id, notes, first.tie === "next" ? "이음줄 풀기" : "이음줄");
+    const done = tiePickedNotes(active.notes, selectedNotes);
+    if (!done) return false;
+    onnotes(active.id, done.notes, done.label);
     return true;
   }
 
@@ -2141,6 +2257,14 @@
       if (!lane.drag) lane.hover = undefined;
     }}
     onpointercancel={(e) => {
+      // 버린 손바닥·옮기던 손가락의 취소는 그 포인터만 잊는다 (펜으로 하던 편집은 그대로 이어진다)
+      if (dropped.delete(e.pointerId)) return;
+      if (fingerPan?.id === e.pointerId) {
+        fingerPan = undefined;
+        pinchStart = undefined;
+        pinch.up(e);
+        return;
+      }
       endRulerHold();
       pinch.up(e);
       endEventPress();

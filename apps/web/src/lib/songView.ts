@@ -39,6 +39,7 @@ export interface SongViewReset {
   readonly voicing: undefined;
   readonly tempoChangeOpen: false;
   readonly tempoRampOpen: false;
+  readonly fermataOpen: undefined;
   /** 실험실 음 시작을 원곡에 맞추기·템포 정리 창 */
   readonly tempoSnapOpen: undefined;
   /** 실험실 템포를 음 길이로 바꾸기 창 */
@@ -86,6 +87,7 @@ export function freshSongView(viewGen: number): SongViewReset {
     voicing: undefined,
     tempoChangeOpen: false,
     tempoRampOpen: false,
+    fermataOpen: undefined,
     tempoSnapOpen: undefined,
     tempoLengthOpen: false,
     meterOpen: false,

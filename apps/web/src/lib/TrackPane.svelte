@@ -235,6 +235,10 @@
     gap: 8px;
     flex: none;
     height: 36px;
+    /* 머리 줄(구조·MML 단추, 파일 이름)은 펜으로 길게 누르거나 그어도 글자가 골라져 복사 메뉴가 뜨지 않게 (아이패드 펜) */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
     padding: 0 8px;
     border-bottom: 1px solid var(--line);
     white-space: nowrap;

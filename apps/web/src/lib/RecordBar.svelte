@@ -42,6 +42,11 @@
     /** 서스테인 페달: 꼬리부터 줄이기 / 끝까지 살리기 / 무시 */
     pedal: "trim" | "keep" | "ignore";
     onpedal: (pedal: "trim" | "keep" | "ignore") => void;
+    /** 지금 앱이 보는 페달 상태 (밟았으면 표시한다. 밟지 않았는데 켜져 있으면 방향이 반대인 페달) */
+    pedalDown: boolean;
+    /** 페달 방향 뒤집기 */
+    pedalInvert: boolean;
+    onpedalinvert: (invert: boolean) => void;
     /** 마지막 녹음 결과 */
     result: string;
     onrecord: () => void;
@@ -50,7 +55,7 @@
     onclose: () => void;
   }
 
-  let { recording, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, pedal, onpedal, result, onrecord, onstop, onconnect, onclose }: Props = $props();
+  let { recording, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, pedal, onpedal, pedalDown, pedalInvert, onpedalinvert, result, onrecord, onstop, onconnect, onclose }: Props = $props();
 
   const gridLabel = (n: number) => (n % 3 === 0 ? t("ui.midiRecordGridTuplet", { n: (n / 3) * 2 }) : t("ui.midiRecordGridNote", { n }));
   const keep = (e: Event) => e.preventDefault();
@@ -120,6 +125,16 @@
       <option value="ignore">{t("ui.midiRecordPedalIgnore")}</option>
     </select>
   </label>
+  {#if connected}
+    <span class="pedal" class:on={pedalDown} title={t("ui.midiRecordPedalStateHelp")}>{pedalDown ? t("ui.midiRecordPedalDown") : t("ui.midiRecordPedalUp")}</span>
+  {/if}
+  <label title={t("ui.midiRecordPedalInvertHelp")}>
+    <input type="checkbox" checked={pedalInvert} disabled={recording !== undefined} onchange={(e) => {
+        onpedalinvert(e.currentTarget.checked);
+        e.currentTarget.blur();
+      }} />
+    {t("ui.midiRecordPedalInvert")}
+  </label>
   <label title={t("ui.midiRecordGridHelp")}>
     {t("ui.midiRecordGrid")}
     <select value={grid} disabled={recording !== undefined} onchange={(e) => {
@@ -157,12 +172,21 @@
   }
   /* 녹음할 트랙: 켜면 녹음 색 */
   .arm.on {
-    border-color: var(--danger, #d03030);
-    color: var(--danger, #d03030);
+    border-color: var(--danger);
+    color: var(--danger);
+    font-weight: 600;
+  }
+  /* 페달 상태: 밟으면 강조 */
+  .pedal {
+    color: var(--muted);
+    font-size: 0.9em;
+  }
+  .pedal.on {
+    color: var(--accent);
     font-weight: 600;
   }
   .rec {
-    color: var(--danger, #d03030);
+    color: var(--danger);
     font-variant-numeric: tabular-nums;
   }
 </style>

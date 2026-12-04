@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rat, staffBars, staffTrack, type Note } from "@mmlce/core";
-import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, keyWidth, linePlace, timeToX, visibleBars, wrapBars, xToTime } from "../src/lib/staffLayout";
+import { barColumns, barIndexAt, barOffsets, barWidths, followSystem, keyLead, keyWidth, linePlace, staffGeom, timeToX, visibleBars, wrapBars, xToTime } from "../src/lib/staffLayout";
 
 const note = (s: number, d: number, pitch = 60): Note => ({ id: `n${s}`, start: rat(s * 16, 16), dur: rat(d * 16, 16), pitch, vol: 8, tie: "none" });
 
@@ -10,11 +10,11 @@ describe("오선보 자리 잡기", () => {
   const tracks = [staffTrack(notes, bars, { min: 0, max: 15 })];
 
   it("음이 많은 마디가 넓고, 배율을 키우면 넓어진다. 자리는 폭을 이어 붙인 것", () => {
-    const w = barWidths(bars, tracks, 1);
+    const w = barWidths(bars, [tracks], 1);
     expect(w).toHaveLength(3);
     // 첫 마디는 박자표·템포 자리가 더 든다
     expect(w[0]).toBeGreaterThan(w[1]!);
-    expect(barWidths(bars, tracks, 2)[2]).toBeGreaterThanOrEqual(w[2]!);
+    expect(barWidths(bars, [tracks], 2)[2]).toBeGreaterThanOrEqual(w[2]!);
     expect(barOffsets([10, 20, 30])).toEqual([0, 10, 30, 60]);
   });
 
@@ -34,6 +34,26 @@ describe("오선보 자리 잡기", () => {
     expect(timeToX(bars, offsets, anchors, 0.25)).toBe(45);
     expect(timeToX(bars, offsets, anchors, 1.5)).toBe(150);
     for (const at of [0.1, 0.4, 0.75, 1.3, 2.9]) expect(xToTime(bars, offsets, anchors, timeToX(bars, offsets, anchors, at))).toBeCloseTo(at, 9);
+  });
+
+  it("음 자리가 시간 순으로 거꾸로여도 재생선은 뒤로 가지 않고 마디 밖으로 나가지 않는다", () => {
+    const offsets = linePlace([100, 100, 100]);
+    // 박자 밖 음·여러 단이 섞여 늦은 음(0.5)이 앞 음(0.25)보다 왼쪽에, 마지막 음은 마디 끝 너머에 그려진 경우
+    const anchors = new Map([[0, [{ at: 0, x: 20 }, { at: 0.25, x: 70 }, { at: 0.5, x: 55 }, { at: 0.75, x: 130 }]]]);
+    let prev = -Infinity;
+    for (let at = 0; at <= 1; at += 1 / 64) {
+      const x = timeToX(bars, offsets, anchors, at);
+      expect(x).toBeGreaterThanOrEqual(prev);
+      expect(x).toBeLessThanOrEqual(100);
+      prev = x;
+    }
+    // 빈 곳 누르기(xToTime)도 x가 늘면 시간이 줄지 않는다
+    let last = -Infinity;
+    for (let x = 0; x <= 100; x += 2) {
+      const at = xToTime(bars, offsets, anchors, x, [0, 0]);
+      expect(at).toBeGreaterThanOrEqual(last - 1e-12);
+      last = at;
+    }
   });
 
   it("줄바꿈: 줄 폭에 들어가는 만큼 한 줄에, 마지막 줄 말고는 줄 끝을 맞춘다", () => {
@@ -115,5 +135,48 @@ describe("조표 자리", () => {
     ]);
     // 2번 마디는 줄 첫 마디라 자리가 더해졌다
     expect(w.width[2]).toBeGreaterThanOrEqual(178);
+  });
+});
+
+describe("오선보 마디 폭과 단 높이 (빽빽한 마디)", () => {
+  const vol = { min: 0, max: 15 };
+  const run = (offset: number, dur: number, pitch: number) => Array.from({ length: 8 }, (_, k) => note(offset + k / 8, dur, pitch));
+
+  it("마디 폭은 모든 단·성부의 음 시작 자리(칸)를 합쳐 센다: 엇갈린 두 트랙이 한 트랙보다 넓다", () => {
+    // 8분음표 8개 (칸 8개) + 16분음표 사이사이 (칸 8개 더)
+    const a = run(0, 1 / 8, 72);
+    const b = run(1 / 16, 1 / 16, 72);
+    const bars = staffBars({ tracks: [{ notes: [...a, ...b] } as never], timeSig: [], tempo: [] });
+    const one = barWidths(bars, [[staffTrack(a, bars, vol)]], 1);
+    const two = barWidths(bars, [[staffTrack(a, bars, vol)], [staffTrack(b, bars, vol)]], 1);
+    expect(two[0]!).toBeGreaterThan(one[0]! * 1.6);
+  });
+
+  it("화음의 임시표는 머리마다 자리를 더한다", () => {
+    const plain = [note(0, 0.25, 60)];
+    const sharp = [note(0, 0.25, 61)];
+    const bars = staffBars({ tracks: [{ notes: plain } as never], timeSig: [], tempo: [] });
+    const w0 = barColumns([[staffTrack(plain, bars, vol)]], 0);
+    const w1 = barColumns([[staffTrack(sharp, bars, vol)]], 0);
+    expect(w0[0]!.acc).toBe(0);
+    expect(w1[0]!.acc).toBe(1);
+  });
+
+  it("단 높이는 곡 전체의 음역으로: 높은 음이 있으면 위 여백, 셈여림이 있으면 아래 셈여림 줄", () => {
+    const lowBars = staffBars({ tracks: [{ notes: [note(0, 1, 67)] } as never], timeSig: [], tempo: [] });
+    const mid = staffGeom([{ clef: "treble", voices: [staffTrack([note(0, 1, 67)], lowBars, vol, { dynamics: false })] }]);
+    const high = staffGeom([{ clef: "treble", voices: [staffTrack([note(0, 1, 96)], lowBars, vol, { dynamics: false })] }]);
+    expect(high.staveY[0]!).toBeGreaterThan(mid.staveY[0]!);
+    expect(high.height).toBeGreaterThan(mid.height);
+    expect(mid.dynamicY[0]).toBeUndefined();
+    const withDyn = staffGeom([{ clef: "treble", voices: [staffTrack([note(0, 1, 67)], lowBars, vol)] }]);
+    // 셈여림 줄은 맨 아래 줄(첫 줄 + 40)보다 아래
+    expect(withDyn.dynamicY[0]!).toBeGreaterThan(withDyn.staveY[0]! + 80);
+    // 두 단이면 둘째 단은 첫 단 셈여림 줄 아래에서 시작
+    const two = staffGeom([
+      { clef: "treble", voices: [staffTrack([note(0, 1, 67)], lowBars, vol)] },
+      { clef: "bass", voices: [staffTrack([note(0, 1, 40)], lowBars, vol, { dynamics: false })] },
+    ]);
+    expect(two.staveY[1]! + 40).toBeGreaterThan(two.dynamicY[0]!);
   });
 });

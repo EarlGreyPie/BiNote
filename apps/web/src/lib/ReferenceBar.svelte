@@ -28,9 +28,11 @@
     onlock: (on: boolean) => void;
     /** 프로젝트에 적힌 다른 이름 원곡의 맞춤값 (지금 원곡과 이름이 달라 자동으로 쓰지 않은 것). 누르면 그 어긋남을 쓴다 */
     saved?: { readonly name: string; readonly offsetMs: number } | undefined;
+    /** 실험실 원곡 다듬기 창 열기 (실험실이 꺼져 있으면 없다) */
+    oncut?: (() => void) | undefined;
   }
 
-  let { reference, onoffset, onvolume, onremove, showWave = $bindable(), tapOpen, ontaptempo, barDragMode, onbardrag, canVideo = false, videoOpen = false, onvideo, locked, onlock, saved }: Props = $props();
+  let { reference, onoffset, onvolume, onremove, showWave = $bindable(), tapOpen, ontaptempo, barDragMode, onbardrag, canVideo = false, videoOpen = false, onvideo, locked, onlock, saved, oncut }: Props = $props();
 </script>
 
 <div class="video-bar">
@@ -71,6 +73,9 @@
       <option value="pair">{t("ui.barDragPair")}</option>
     </select>
   </label>
+  {#if oncut}
+    <button class="small" title={t("ui.referenceCutButtonHelp")} onclick={oncut}>{t("ui.referenceCutButton")}</button>
+  {/if}
   {#if canVideo}
     <button class="small" class:on={videoOpen} title={t("ui.referenceVideoHelp")} onpointerdown={(e) => e.preventDefault()} onclick={onvideo}>{t("ui.referenceVideoShow")}</button>
   {/if}

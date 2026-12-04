@@ -66,6 +66,21 @@ export interface StaffItem {
   readonly dynamic?: string;
   /** 박자 밖 음이라 그리기용으로 자리·길이를 맞췄다 */
   readonly approx: boolean;
+  /** 이음줄 곡선 (높이가 바뀌는 & 사슬에 든 음). 곡선 하나가 이 조각의 앞·뒤로 어떻게 이어지는지 */
+  readonly slur?: StaffSlur;
+}
+
+/**
+ * 이음줄 곡선의 한쪽 끝.
+ * - edge: 사슬이 여기서 시작(끝)난다. 곡선 끝을 이 음에 둔다
+ * - through: 같은 단·성부의 바로 앞(뒤) 조각과 이어진다
+ * - open: 사슬이 다른 단·성부에서 이어진다. 반쪽 곡선으로 그린다
+ */
+export type StaffSlurSide = "edge" | "through" | "open";
+
+export interface StaffSlur {
+  readonly head: StaffSlurSide;
+  readonly tail: StaffSlurSide;
 }
 
 /** 화음의 다른 음 하나 */
@@ -231,6 +246,110 @@ export function staffBars(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Par
       tempo: marks,
     };
   });
+}
+
+/** 오선보 템포 묶음의 이름: 계속 느려짐 / 계속 빨라짐 / 오르내림 (악보 관례 글자라 번역하지 않는다) */
+export type StaffTempoRunKind = "rit." | "accel." | "rubato";
+
+/**
+ * 템포가 자주 바뀌는 구간 하나 (오선보 템포 "간략히" 보기에서 한 표시로 묶는다).
+ * 곡 시간으로 정하므로 화면 배율·배치와 상관없다
+ */
+export interface StaffTempoRun {
+  readonly kind: StaffTempoRunKind;
+  /** 묶음에 든 템포 표시 (시간 순, 3개 이상). 마지막 것이 구간이 끝난 뒤 머무는 템포 */
+  readonly marks: readonly { readonly at: Rat; readonly bpm: number }[];
+  /** 첫 표시가 든 마디 순서 */
+  readonly firstBar: number;
+  /** 마지막 표시가 든 마디 순서 */
+  readonly lastBar: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+/** 묶는 기준: 이어진 템포 표시 수 */
+export const STAFF_TEMPO_RUN_MIN = 3;
+
+/**
+ * 템포 묶음 (곡 전체에서 한 번 센다). 마디 목록의 템포 표시(같은 값으로 "바뀌는" 템포는 이미 빠져 있다)를 시간 순으로 보고,
+ * 이웃한 표시 사이가 한 마디 이하(앞 표시 자리 박자표의 온 마디 길이, 못갖춘마디도 본 박자표로)인 것끼리 잇는다.
+ * 이어진 표시가 STAFF_TEMPO_RUN_MIN개 이상이면 묶음 하나. 계속 느려지면 rit., 계속 빨라지면 accel., 아니면 rubato
+ */
+export function staffTempoRuns(bars: readonly StaffBar[]): StaffTempoRun[] {
+  const marks: { at: Rat; bpm: number; bar: number }[] = [];
+  bars.forEach((b, i) => {
+    for (const m of b.tempo) marks.push({ at: m.at, bpm: m.bpm, bar: i });
+  });
+  const runs: StaffTempoRun[] = [];
+  const flush = (chain: typeof marks) => {
+    if (chain.length < STAFF_TEMPO_RUN_MIN) return;
+    const bpms = chain.map((m) => m.bpm);
+    const down = bpms.every((b, k) => k === 0 || b < bpms[k - 1]!);
+    const up = bpms.every((b, k) => k === 0 || b > bpms[k - 1]!);
+    runs.push({
+      kind: down ? "rit." : up ? "accel." : "rubato",
+      marks: chain.map(({ at, bpm }) => ({ at, bpm })),
+      firstBar: chain[0]!.bar,
+      lastBar: chain[chain.length - 1]!.bar,
+      min: Math.min(...bpms),
+      max: Math.max(...bpms),
+    });
+  };
+  let chain: typeof marks = [];
+  for (const m of marks) {
+    const prev = chain[chain.length - 1];
+    if (prev) {
+      const sig = bars[prev.bar]!.shownSig ?? bars[prev.bar]!;
+      if (cmp(sub(m.at, prev.at), rat(sig.beats, sig.unit)) > 0) {
+        flush(chain);
+        chain = [];
+      }
+    }
+    chain.push(m);
+  }
+  flush(chain);
+  return runs;
+}
+
+/**
+ * &로 이은 음 (원래 트랙 기준). 큰보표는 여러 트랙을 합쳐 그려서, 합친 뒤의 앞뒤 음으로 &를 보면 다른 트랙 음과 이어진 것으로 잘못 볼 수 있다.
+ * 그래서 트랙마다 미리 찾아 넘긴다
+ */
+export interface StaffJoins {
+  /** 음 id → &로 바로 이은 다음 음 id (같은 트랙, 앞 음 끝 = 다음 음 시작) */
+  readonly next: ReadonlyMap<string, string>;
+  /** 음 id → &로 바로 앞에서 이어 받은 음 id */
+  readonly prev: ReadonlyMap<string, string>;
+  /** 이음줄 사슬 (&로 이은 사슬 가운데 높이가 한 번이라도 바뀌는 것): 음 id → 사슬의 음 id들 (차례대로) */
+  readonly slurOf: ReadonlyMap<string, readonly string[]>;
+}
+
+/** 트랙마다(한 배열 = 한 트랙) &로 이은 음과 이음줄 사슬을 찾는다. 같은 높이만 이은 사슬은 붙임줄이라 이음줄이 아니다 */
+export function staffJoins(tracks: readonly (readonly Note[])[]): StaffJoins {
+  const next = new Map<string, string>();
+  const prev = new Map<string, string>();
+  const slurOf = new Map<string, readonly string[]>();
+  for (const notes of tracks) {
+    const sorted = [...notes].filter((n) => n.dur.n > 0).sort((a, b) => cmp(a.start, b.start));
+    const pitch = new Map<string, number>();
+    for (let i = 0; i < sorted.length; i++) {
+      const n = sorted[i]!;
+      const m = sorted[i + 1];
+      pitch.set(n.id, n.pitch);
+      if (m && n.tie === "next" && cmp(endOf(n), m.start) === 0) {
+        next.set(n.id, m.id);
+        prev.set(m.id, n.id);
+      }
+    }
+    for (const n of sorted) {
+      if (prev.has(n.id) || !next.has(n.id)) continue;
+      const chain = [n.id];
+      for (let id = next.get(n.id); id !== undefined; id = next.get(id)) chain.push(id);
+      if (new Set(chain.map((id) => pitch.get(id))).size < 2) continue;
+      for (const id of chain) slurOf.set(id, chain);
+    }
+  }
+  return { next, prev, slurOf };
 }
 
 /** 음 하나 (트랙 안) */
@@ -509,20 +628,25 @@ export interface StaffTrackOptions {
   readonly chords?: ReadonlyMap<string, readonly Note[]>;
   /** 셈여림을 쓸지 (한 단의 둘째 성부는 겹쳐 쓰지 않는다). 기본 true */
   readonly dynamics?: boolean;
+  /** &로 이은 음 (원래 트랙 기준, staffJoins). 없으면 notes를 한 트랙으로 보고 찾는다 */
+  readonly joins?: StaffJoins;
 }
 
 export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], volume: { readonly min: number; readonly max: number }, options: StaffTrackOptions = {}): StaffTrack {
   const percussion = options.clef === "percussion";
   const sorted = [...notes].filter((n) => n.dur.n > 0).sort((a, b) => cmp(a.start, b.start));
-  const srcs: Src[] = sorted.map((note, i) => {
-    const prev = sorted[i - 1];
-    const next = sorted[i + 1];
-    const end = endOf(note);
+  const joins = options.joins ?? staffJoins([notes]);
+  const pitchOf = new Map<string, number>();
+  for (const n of sorted) pitchOf.set(n.id, n.pitch);
+  for (const list of options.chords?.values() ?? []) for (const n of list) pitchOf.set(n.id, n.pitch);
+  const srcs: Src[] = sorted.map((note) => {
+    const next = joins.next.get(note.id);
     return {
       note,
-      end,
-      joinedIn: !!prev && prev.tie === "next" && cmp(endOf(prev), note.start) === 0,
-      holdOut: note.tie === "next" && !!next && next.pitch === note.pitch && cmp(end, next.start) === 0,
+      end: endOf(note),
+      joinedIn: joins.prev.has(note.id),
+      // 다음 음이 다른 트랙 음과 합쳐진 화음이어도 원래 트랙에서 이은 음과 높이를 견준다
+      holdOut: next !== undefined && pitchOf.get(next) === note.pitch,
     };
   });
   let k = 0;
@@ -589,11 +713,12 @@ export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], vo
     const next = all[i + 1];
     if (!src || !next?.src) continue;
     if (cmp(add(item.start, item.dur), next.item.start) !== 0) continue;
-    if (next.src === src ? !endsNote : endsNote && src.holdOut && next.src.note.pitch === src.note.pitch) {
+    if (next.src === src ? !endsNote : endsNote && src.holdOut && next.src.note.pitch === src.note.pitch && joins.next.get(src.note.id) === next.src.note.id) {
       tied.add(item);
       tiedFrom.add(next.item);
     }
   }
+  const slurs = percussion ? new Map<StaffItem, StaffSlur>() : slurMarks(all, joins, sorted, options.chords);
   // 임시표(마디마다 새로. 붙임줄로 이어 받은 조각에는 쓰지 않는다)·셈여림(트랙 전체, 새로 치는 음에서 달라질 때)
   let dynamic: string | undefined;
   const out: StaffMeasure[] = measures.map((m, mi) => {
@@ -602,6 +727,8 @@ export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], vo
     const state = new Map<string, number>();
     const items = m.items.map((item) => {
       let next: StaffItem = tied.has(item) ? { ...item, tie: true } : item;
+      const slur = slurs.get(item);
+      if (slur) next = { ...next, slur };
       if (item.pitch === undefined) return next;
       if (tiedFrom.has(item)) next = { ...next, tiedIn: true };
       // 타악기는 음높이를 그리지 않아 임시표가 없다
@@ -635,6 +762,52 @@ export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], vo
   });
   const shown = new Set(all.map((x) => x.src));
   return { clef: options.clef ?? clefOf(sorted), measures: out, hidden: srcs.filter((x) => !shown.has(x)).length };
+}
+
+/** 조각의 음 id들 (대표 음 + 화음) */
+const idsOf = (item: StaffItem): string[] => (item.noteId === undefined ? [] : [item.noteId, ...(item.chord ?? []).map((c) => c.noteId)]);
+
+/**
+ * 이음줄 곡선 표시. 한 사슬에 곡선 하나: 조각마다 바로 앞·뒤 조각(같은 단·성부, 맞닿음)이 같은 사슬이면 through.
+ * 화음은 대표 음이나 화음 음 가운데 처음 찾은 사슬 하나만 쓴다 (여러 트랙이 같이 이어져도 곡선은 하나).
+ * 사슬이 다른 단·성부로 넘어가면 open (반쪽 곡선). 사슬 끝 음이 너무 짧아 안 그려졌으면 그려진 음에서 끝낸다 (edge)
+ */
+function slurMarks(all: readonly { item: StaffItem; src: Src | undefined }[], joins: StaffJoins, sorted: readonly Note[], chords: ReadonlyMap<string, readonly Note[]> | undefined): Map<StaffItem, StaffSlur> {
+  const out = new Map<StaffItem, StaffSlur>();
+  if (joins.slurOf.size === 0) return out;
+  // 이 단·성부에 든 음과 그려진 음
+  const lane = new Set<string>();
+  for (const n of sorted) {
+    lane.add(n.id);
+    for (const c of chords?.get(n.id) ?? []) lane.add(c.id);
+  }
+  const shown = new Set<string>();
+  for (const { item } of all) for (const id of idsOf(item)) shown.add(id);
+  const chainOf = (item: StaffItem | undefined): { chain: readonly string[]; at: number } | undefined => {
+    if (!item || item.rest) return undefined;
+    for (const id of idsOf(item)) {
+      const chain = joins.slurOf.get(id);
+      if (chain) return { chain, at: chain.indexOf(id) };
+    }
+    return undefined;
+  };
+  const touching = (a: StaffItem, b: StaffItem) => cmp(add(a.start, a.dur), b.start) === 0;
+  /** 사슬 남은 음이 모두 이 단에 있고 하나도 안 그려졌다 (= 여기서 끝으로 본다) */
+  const ends = (rest: readonly string[]) => rest.every((id) => lane.has(id) && !shown.has(id));
+  for (let i = 0; i < all.length; i++) {
+    const item = all[i]!.item;
+    const here = chainOf(item);
+    if (!here) continue;
+    const linked = (other: StaffItem | undefined, after: boolean): boolean => {
+      const there = chainOf(other);
+      if (!there || there.chain !== here.chain) return false;
+      return after ? there.at >= here.at && touching(item, other!) : there.at <= here.at && touching(other!, item);
+    };
+    const head: StaffSlurSide = linked(all[i - 1]?.item, false) ? "through" : ends(here.chain.slice(0, here.at)) ? "edge" : "open";
+    const tail: StaffSlurSide = linked(all[i + 1]?.item, true) ? "through" : ends(here.chain.slice(here.at + 1)) ? "edge" : "open";
+    out.set(item, { head, tail });
+  }
+  return out;
 }
 
 /**
@@ -716,15 +889,21 @@ export interface StaffGrandStaff {
  * 큰보표: 한 악보(연주자)의 트랙 음을 모두 합쳐 가온 도 기준으로 위(높은음자리표)·아래(낮은음자리표) 단에 나눈다.
  * 화음 압축으로 여러 트랙에 흩어진 음도 같은 자리·길이면 한 화음으로 다시 모인다. 곡은 바꾸지 않는다
  */
-export function staffGrand(notes: readonly Note[], bars: readonly StaffBar[], volume: { readonly min: number; readonly max: number }): { readonly upper: StaffGrandStaff; readonly lower: StaffGrandStaff } {
+export function staffGrand(
+  notes: readonly Note[],
+  bars: readonly StaffBar[],
+  volume: { readonly min: number; readonly max: number },
+  /** &로 이은 음 (원래 트랙 기준). 없으면 notes를 한 트랙으로 본다 */
+  joins: StaffJoins = staffJoins([notes]),
+): { readonly upper: StaffGrandStaff; readonly lower: StaffGrandStaff } {
   const high = notes.filter((n) => n.pitch >= GRAND_SPLIT);
   const low = notes.filter((n) => n.pitch < GRAND_SPLIT);
   const highVoices = staffVoices(high);
   // 셈여림은 한 번만: 위 단이 한 성부면 위 단 밑에, 두 성부면(밑에 둘째 성부 음이 있어 겹친다) 아래 단 밑에. 위 단이 비면 아래 단
   const dynamicsUp = highVoices.length === 1;
   const side = (voices: ReturnType<typeof staffVoices>, clef: "treble" | "bass", dynamics: boolean): StaffGrandStaff => {
-    if (voices.length === 0) return { voices: [staffTrack([], bars, volume, { clef })] };
-    const tracks = voices.map((v, i) => staffTrack(v.notes, bars, volume, { clef, chords: v.chords, dynamics: dynamics && i === 0 }));
+    if (voices.length === 0) return { voices: [staffTrack([], bars, volume, { clef, joins })] };
+    const tracks = voices.map((v, i) => staffTrack(v.notes, bars, volume, { clef, chords: v.chords, dynamics: dynamics && i === 0, joins }));
     return { voices: tracks.length > 1 ? shareAccidentals(tracks, bars) : tracks };
   };
   return {

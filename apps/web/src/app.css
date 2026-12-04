@@ -1,34 +1,45 @@
+/*
+ * 색. 공통 UI 규격(2판)의 역할 이름(--bg-canvas, --text-primary …, @mmlce/ui tokens.css)으로 값을 두고,
+ * 화면 코드가 쓰는 옛 이름(--bg, --panel, --text, --muted, --line, --danger)은 역할 이름을 따라가게 잇는다.
+ * 바이노트 색(classic)은 아래 값 그대로라 처음 화면은 바뀌지 않는다. 모던 미니멀(실험실)은 tokens.css의 역할 값을 쓴다.
+ * 바이노트 색 블록은 :root:not(...)처럼 선택자를 두 겹으로 적어, tokens.css의 [data-theme='light'·'dark'] 값보다 늘 앞선다.
+ */
 :root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --text: #1f2430;
-  --muted: #6b7280;
-  --line: #d9dde3;
-  /* 강조색: 설정에서 고른 색 (밝은·어두운 테마용 두 가지) */
+  /* 옛 이름 → 역할 이름 (화면 코드는 그대로 돈다) */
+  --bg: var(--bg-canvas);
+  --panel: var(--bg-panel);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--line-base);
+  --danger: var(--state-error);
+  /* 규격 본문 글꼴 대신 언어별 글꼴 차례를 쓴다 (아래 --ui-font) */
+  --font-body: var(--ui-font);
+  /* 강조색: 설정에서 고른 색 (밝은·어두운 테마용 두 가지). tokens.css의 MOBICAT 값(로즈 피치)을 덮는다 */
   --accent: var(--accent-light, #3b6fd8);
-  --danger: #c0392b;
+  /* 주 동작 단추 (규격 2판): 채움 --accent-fill은 tokens.css에서 --accent를 따른다. 글 색은 고른 강조색마다 appearance.ts가 단다 */
+  --on-accent: var(--on-accent-light, #ffffff);
   /* 악기 범위 밖이라 게임에서 옥타브째 접혀 나는 음 */
   --note-folded: #a3a9b4;
-  /* 템포·박자·마커 표시: 어두운 테마는 밝은 연보라처럼 밝기는 높이고 채도는 낮춰 눈부심 없이 잘 보이게 */
-  --ev-tempo: #7b45d6;
-  --ev-meter: #2f8a5f;
-  --ev-marker: #a47c12;
+  /* 템포·박자·조·마커·메모 표시: 값은 테마 블록의 규격 이름(--event-*)에 둔다. 어두운 테마는 밝기는 높이고 채도는 낮춰 눈부심 없이 */
+  --ev-tempo: var(--event-tempo);
+  --ev-meter: var(--event-meter);
+  --ev-marker: var(--event-marker);
   /* 오선보(실험실): 음표·오선 색 */
   --staff-ink: #1f2430;
   --staff-line: #8a909c;
-  --ev-key: #1f7fa8;
+  --ev-key: var(--event-key);
   /* 작업 메모 (실험실): 구조 마커와 헷갈리지 않게 다른 색 */
-  --ev-memo: #c0397a;
-  /* 피아노롤·타브 격자와 다른 트랙 진하기 (캔버스가 읽는다, rollDraw.ts rollTone) */
-  --roll-black-row: rgba(127, 127, 127, 0.1);
+  --ev-memo: var(--event-memo);
+  /* 피아노롤·타브 격자와 다른 트랙 진하기 (캔버스가 읽는다, rollDraw.ts rollTone). 검은건반 줄·흐린 음은 규격 값(tokens.css), 차분하게 보기가 아래에서 덮는다 */
+  --roll-black-row: var(--editor-black-key-row);
   /* 조표 맞춤 입력을 켰을 때 조 밖 줄 (검은건반 줄 위에 덧칠한다) */
   --roll-off-key: rgba(127, 127, 127, 0.16);
   --roll-sub-line: rgba(127, 127, 127, 0.12);
   --roll-unit-line: rgba(127, 127, 127, 0.18);
   --roll-beat-line: rgba(127, 127, 127, 0.32);
   --roll-sub-min-px: 6;
-  --roll-other-fill: 0.28;
-  --roll-other-edge: 0.7;
+  --roll-other-fill: var(--note-dim-fill);
+  --roll-other-edge: var(--note-dim-stroke);
   --tab-tint: 0.32;
   color-scheme: light;
   /* 셸 띠 높이와 컨트롤 높이 (터치 기기에서는 아래에서 키운다) */
@@ -46,44 +57,156 @@
     --ctl-h: 36px;
   }
 }
-/* 어두운 테마: 설정이 "시스템 따라가기"면 시스템을 따르고, "어둡게"면 늘 쓴다 */
+/* 바이노트 색 밝게 (처음 값). 앞 다섯 줄이 1.1.0-beta.3까지의 --bg·--panel·--text·--muted·--line, 그 밖은 새 역할 */
+:root:not([data-theme^="modern-minimal"]) {
+  --bg-canvas: #f6f7f9;
+  --bg-panel: #ffffff;
+  --text-primary: #1f2430;
+  --text-secondary: #6b7280;
+  --line-base: #d9dde3;
+  --state-error: #c0392b;
+  --bg-sidebar: #eef0f3;
+  --bg-raised: #f6f7f9;
+  --bg-hover: #eceef2;
+  --bg-active: #e2e5ea;
+  --line-faint: #e8ebef;
+  --line-strong: #bfc5cf;
+  --text-tertiary: #7d8390;
+  --state-live: #1f9d6b;
+  --state-stale: #b7791f;
+  --state-idle: #8a909c;
+  /* 규격 2판이 테마에 묶은 값(모서리·위험 동작 채움·트랙 8색)도 바이노트 값으로 둔다. 트랙·이벤트 색은 규격 2판과 같은 값(1-6은 scores.ts 위치 방식 색) */
+  --danger-fill: #c0392b;
+  --radius-check: 4px;
+  --radius-inner: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --radius-pill: 999px;
+  --track-1: #2f6fe4;
+  --track-2: #e0592f;
+  --track-3: #1f9d5c;
+  --track-4: #9146e0;
+  --track-5: #c48a00;
+  --track-6: #0094b3;
+  --track-7: #d64a8a;
+  --track-8: #6b7785;
+  --event-tempo: #7b45d6;
+  --event-meter: #2f8a5f;
+  --event-key: #1f7fa8;
+  --event-marker: #a47c12;
+  --event-memo: #c0397a;
+}
+/* 바이노트 색 어둡게: 설정이 "시스템 따라가기"(data-theme 없음)면 시스템을 따르고, "어둡게"면 늘 쓴다 */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #171a21;
-    --panel: #1f2430;
-    --text: #e6e8ec;
-    --muted: #9aa3b2;
-    --line: #333a48;
+  :root:not([data-theme]) {
+    --bg-canvas: #171a21;
+    --bg-panel: #1f2430;
+    --text-primary: #e6e8ec;
+    --text-secondary: #9aa3b2;
+    --line-base: #333a48;
+    --state-error: #ff7b6b;
+    --bg-sidebar: #1b1f28;
+    --bg-raised: #262c3a;
+    --bg-hover: #2a3140;
+    --bg-active: #333b4d;
+    --line-faint: #272d3a;
+    --line-strong: #4a5366;
+    --text-tertiary: #7a8496;
+    --state-live: #5fd6a2;
+    --state-stale: #e2c374;
+    --state-idle: #737b8b;
+    --danger-fill: #d03545;
+    --radius-check: 4px;
+    --radius-inner: 6px;
+    --radius-control: 8px;
+    --radius-card: 12px;
+    --radius-panel: 16px;
+    --radius-pill: 999px;
+    --track-1: #6ea2ff;
+    --track-2: #ff8a66;
+    --track-3: #4fcf8a;
+    --track-4: #c08cff;
+    --track-5: #f5c542;
+    --track-6: #3fd0ec;
+    --track-7: #ff8fc0;
+    --track-8: #a8b4c4;
     --accent: var(--accent-dark, #7fb4ff);
-    --danger: #ff7b6b;
+    --on-accent: var(--on-accent-dark, #121212);
     --note-folded: #5c6474;
-    --ev-tempo: #c5a8ff;
-    --ev-meter: #8fd1ad;
-    --ev-marker: #e2c374;
+    --event-tempo: #c5a8ff;
+    --event-meter: #8fd1ad;
+    --event-marker: #e2c374;
     /* 어두운 화면: 굵은 악보 글꼴이 하얗게 번쩍이지 않게 음표는 회백색, 오선은 더 옅게 */
     --staff-ink: #cacdd5;
     --staff-line: #737b8b;
-    --ev-key: #8fcbe6;
-    --ev-memo: #f29ab8;
+    --event-key: #8fcbe6;
+    --event-memo: #f29ab8;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #171a21;
-  --panel: #1f2430;
-  --text: #e6e8ec;
-  --muted: #9aa3b2;
-  --line: #333a48;
+  --bg-canvas: #171a21;
+  --bg-panel: #1f2430;
+  --text-primary: #e6e8ec;
+  --text-secondary: #9aa3b2;
+  --line-base: #333a48;
+  --state-error: #ff7b6b;
+  --bg-sidebar: #1b1f28;
+  --bg-raised: #262c3a;
+  --bg-hover: #2a3140;
+  --bg-active: #333b4d;
+  --line-faint: #272d3a;
+  --line-strong: #4a5366;
+  --text-tertiary: #7a8496;
+  --state-live: #5fd6a2;
+  --state-stale: #e2c374;
+  --state-idle: #737b8b;
+  --danger-fill: #d03545;
+  --radius-check: 4px;
+  --radius-inner: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --radius-pill: 999px;
+  --track-1: #6ea2ff;
+  --track-2: #ff8a66;
+  --track-3: #4fcf8a;
+  --track-4: #c08cff;
+  --track-5: #f5c542;
+  --track-6: #3fd0ec;
+  --track-7: #ff8fc0;
+  --track-8: #a8b4c4;
   --accent: var(--accent-dark, #7fb4ff);
-  --danger: #ff7b6b;
+  --on-accent: var(--on-accent-dark, #121212);
   --note-folded: #5c6474;
-  --ev-tempo: #c5a8ff;
-  --ev-meter: #8fd1ad;
-  --ev-marker: #e2c374;
+  --event-tempo: #c5a8ff;
+  --event-meter: #8fd1ad;
+  --event-marker: #e2c374;
   --staff-ink: #cacdd5;
   --staff-line: #737b8b;
-  --ev-key: #8fcbe6;
-  --ev-memo: #f29ab8;
+  --event-key: #8fcbe6;
+  --event-memo: #f29ab8;
+  color-scheme: dark;
+}
+/*
+ * 모던 미니멀 (실험실, 공통 UI 규격 2판). 바탕·선·글자·상태 색은 tokens.css의 역할 값을 그대로 쓰고,
+ * 여기서는 규격에 없는 것(강조색 짝, 경고 글, 접힌 음·오선보 색)만 새 바탕에 맞춘다. 트랙·이벤트 색도 tokens.css 값
+ */
+:root[data-theme="modern-minimal-light"] {
+  --warn: var(--state-stale);
+  --note-folded: #a6aab2;
+  --staff-ink: var(--text-primary);
+  --staff-line: #8b909a;
+  color-scheme: light;
+}
+:root[data-theme="modern-minimal-dark"] {
+  --warn: var(--state-stale);
+  --accent: var(--accent-dark, #7fb4ff);
+  --on-accent: var(--on-accent-dark, #121212);
+  --note-folded: #5d6068;
+  --staff-ink: #cfd1d6;
+  --staff-line: #767a84;
   color-scheme: dark;
 }
 

@@ -33,3 +33,5 @@ export * from "./paste-at.js";
 export * from "./paste-block.js";
 export * from "./promise.js";
 export * from "./read-edit.js";
+export * from "./fermata.js";
+export * from "./tempo-list.js";

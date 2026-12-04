@@ -73,4 +73,5 @@ BiNote は新機能を試すために、ベータページを別に運営して�
 BiNoteは[GNU GPL v3](LICENSE)(GPL-3.0-only)で公開しています。改変して配布する場合は、そのソースも同じライセンスで公開する必要があります。
 
 - 同梱ライブラリ(SpessaSynth Apache-2.0、CodeMirror・Svelte・VexFlow MIT など)の表示は[`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt)、フォント(OFL)の表示は[`fonts.txt`](apps/web/public/licenses/fonts.txt)にあります。
+- 画面部品パッケージ[`packages/ui`](packages/ui)だけは MIT です([`packages/ui/LICENSE`](packages/ui/LICENSE))。ほかのアプリでも使えるように分けてあり、BiNote のほかの部分は GPL-3.0-only のままです。
 - マビノギモバイルのサウンドパックや楽器名などゲーム資産の権利はネクソンにあり、このリポジトリには含まれていません。

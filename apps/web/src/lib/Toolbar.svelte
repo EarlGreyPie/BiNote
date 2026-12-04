@@ -195,6 +195,11 @@
     referenceInput.click();
   }
 
+  /** 배경 영상 고르기 창을 연다 (파일 → 가져오기 ▸ 가 쓴다. 피아노롤에서만) */
+  export function pickVideo(): void {
+    videoInput.click();
+  }
+
   /** 단추 풀이 뒤에 붙이는 단축키 (" (Alt+I)"). 키가 없으면 빈 글 */
   const keyNote = (key: string | undefined) => (key ? ` (${key})` : "");
   const LAYERS: readonly RollLayer[] = ["track", "score", "all"];

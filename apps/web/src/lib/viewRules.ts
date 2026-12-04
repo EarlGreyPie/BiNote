@@ -2,7 +2,7 @@ import type { CommandId } from "./keymap";
 
 /**
  * 편집 칸 보기: 피아노롤 · 타브 · 오선보(실험실).
- * 오선보는 보기 전용이라 고른 음을 고치는 명령을 받지 않는다. 그 규칙을 이 파일 한 곳에 둔다
+ * 오선보 탭은 음을 고를 수 있지만, 음의 자리와 길이를 바꾸는 명령은 받지 않는다. 그 규칙을 이 파일 한 곳에 둔다
  * (App의 run 입구와 메뉴 회색 처리, MIDI 건반 입력이 모두 여기를 묻는다).
  */
 export type ViewMode = "roll" | "tab" | "staff";
@@ -57,31 +57,34 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "view.tab",
   "view.orientation",
   "view.keymap",
-]);
-
-/**
- * 오선보에서 막는 명령: 고른 음 편집·고르기·붙여넣기·새 음 길이·녹음.
- * 새 명령을 더하면 위나 여기 둘 중 한 곳에 넣어야 테스트(viewRules.test.ts)를 지난다
- */
-export const STAFF_BLOCKED: ReadonlySet<string> = new Set([
+  // 오선보 고르기(1단계): 고른 트랙 안에서 고르고, 음의 자리·길이를 바꾸지 않는 명령만 연다
   "edit.selectAll",
-  "edit.selectTracks",
-  "edit.selectBefore",
-  "edit.selectAfter",
   "edit.copy",
   "edit.cut",
-  "edit.paste",
-  "edit.pasteInPlace",
-  "edit.duplicate",
-  "edit.lengthDouble",
-  "edit.lengthHalf",
-  "edit.dotToggle",
   "note.delete",
   "note.octaveUp",
   "note.octaveDown",
   "note.volumeUp",
   "note.volumeDown",
   "note.tie",
+  // 높이만 다시 넣기(2단계): 리듬은 둔 채 높이만 차례로 바꾼다. 피아노롤·타브에서는 할 일이 없다
+  "staff.repitch",
+]);
+
+/**
+ * 오선보에서 막는 명령: 여러 트랙·커서 앞뒤 고르기, 붙여넣기·복제, 길이 바꾸기, 자르기·붙이기, 녹음.
+ * 새 명령을 더하면 위나 여기 둘 중 한 곳에 넣어야 테스트(viewRules.test.ts)를 지난다
+ */
+export const STAFF_BLOCKED: ReadonlySet<string> = new Set([
+  "edit.selectTracks",
+  "edit.selectBefore",
+  "edit.selectAfter",
+  "edit.paste",
+  "edit.pasteInPlace",
+  "edit.duplicate",
+  "edit.lengthDouble",
+  "edit.lengthHalf",
+  "edit.dotToggle",
   "note.split",
   "note.glue",
   "record.toggle",
@@ -100,9 +103,17 @@ export function staffRuleKnown(command: CommandId): boolean {
   return command.startsWith("grid.") || STAFF_ALLOWED.has(command) || STAFF_BLOCKED.has(command);
 }
 
-/** MIDI 건반으로 음을 넣는 입력(스텝 입력·녹음)을 받는 보기인지. 오선보는 보기 전용이라 받지 않는다 */
+/**
+ * MIDI 건반으로 음을 넣는 입력(스텝 입력·녹음)을 받는 보기인지. 오선보는 새 음을 넣지 않아 받지 않는다.
+ * 오선보에서 높이만 다시 넣기가 켜져 있으면(repitching) 건반은 새 음이 아니라 높이 바꾸기로만 간다 (그 길은 repitchTakesMidi)
+ */
 export function viewTakesNoteInput(view: ViewMode): boolean {
   return view !== "staff";
+}
+
+/** MIDI 건반을 높이만 다시 넣기로 보내는지: 오선보 탭에서 그 방식이 켜져 있을 때만. 녹음은 계속 막는다 */
+export function repitchTakesMidi(view: ViewMode, repitching: boolean): boolean {
+  return view === "staff" && repitching;
 }
 
 /** Alt+T(타브 보기): 타브면 피아노롤로, 피아노롤·오선보면 타브로 */

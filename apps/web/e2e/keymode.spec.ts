@@ -12,7 +12,7 @@ test("다장조 → 다단조(자연): 추정한 조가 채워지고, 미·라·
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cdefgab>c,o3l2ceg;");
-  await menu(page, "실험실", /^조성 변환/);
+  await menu(page, "실험실", "고르기·고치기", /^조성 변환/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "조성 변환" })).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "지금 조" })).toHaveValue("0");

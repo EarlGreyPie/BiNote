@@ -2,6 +2,7 @@
  * 바깥에서 들어온 파일 나누기: 창에 끌어다 놓은 파일, 설치한 앱으로 연 파일(file_handlers),
  * 폰 공유 시트로 받은 파일(share_target)을 같은 규칙으로 나눈다.
  * 악보는 하나만 연다(열기 메뉴와 같은 길). 원곡 음원도 하나만, 사운드팩은 놓은 만큼 올린다. 나머지는 건너뛴다.
+ * 실험실 원곡 다듬기를 쓸 수 있으면(multiMedia) 둘째부터의 음원·영상은 건너뛰지 않고 따로 돌려준다.
  */
 import { hasExtension } from "./fileAccept";
 
@@ -21,7 +22,9 @@ export interface IncomingPlan<T> {
   readonly reference?: T;
   /** 올릴 사운드팩 */
   readonly packs: readonly T[];
-  /** 건너뛴 것: 모르는 형식, 둘째부터의 악보·원곡 */
+  /** 둘째부터의 음원·영상 (multiMedia일 때만. 실험실 원곡 다듬기 창에서 이어 붙일지 묻는다) */
+  readonly moreMedia: readonly T[];
+  /** 건너뛴 것: 모르는 형식, 둘째부터의 악보·원곡(multiMedia가 아니면) */
   readonly skipped: readonly T[];
 }
 
@@ -29,10 +32,11 @@ export interface IncomingPlan<T> {
  * 들어온 파일을 나눈다. scores: 악보로 여는 확장자 목록(".mme,.mml"), packs: 사운드팩 확장자 목록.
  * 악보·사운드팩 확장자를 먼저 본다 (.mid를 audio/midi로 알려 주는 브라우저가 있어 형식보다 앞선다)
  */
-export function planIncoming<T>(items: readonly T[], fileOf: (item: T) => NamedFile, lists: { scores: string; packs: string }): IncomingPlan<T> {
+export function planIncoming<T>(items: readonly T[], fileOf: (item: T) => NamedFile, lists: { scores: string; packs: string; multiMedia?: boolean }): IncomingPlan<T> {
   let score: T | undefined;
   let reference: T | undefined;
   const packs: T[] = [];
+  const moreMedia: T[] = [];
   const skipped: T[] = [];
   for (const item of items) {
     const { name, type } = fileOf(item);
@@ -42,10 +46,11 @@ export function planIncoming<T>(items: readonly T[], fileOf: (item: T) => NamedF
     } else if (hasExtension(name, lists.packs)) packs.push(item);
     else if (/^(audio|video)\//.test(type) || hasExtension(name, MEDIA_EXTENSIONS)) {
       if (reference === undefined) reference = item;
+      else if (lists.multiMedia) moreMedia.push(item);
       else skipped.push(item);
     } else skipped.push(item);
   }
-  return { ...(score !== undefined ? { score } : {}), ...(reference !== undefined ? { reference } : {}), packs, skipped };
+  return { ...(score !== undefined ? { score } : {}), ...(reference !== undefined ? { reference } : {}), packs, moreMedia, skipped };
 }
 
 /** 끌고 있는 것에 파일이 들었는지 (dataTransfer.types). 글만 끌면 false */

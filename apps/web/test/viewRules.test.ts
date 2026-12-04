@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMMANDS } from "../src/lib/keymap";
-import { availableView, isViewMode, staffRuleKnown, STAFF_BLOCKED, toggledTabView, viewAllows, viewTakesNoteInput } from "../src/lib/viewRules";
+import { availableView, isViewMode, repitchTakesMidi, staffRuleKnown, STAFF_BLOCKED, toggledTabView, viewAllows, viewTakesNoteInput } from "../src/lib/viewRules";
 
 describe("보기별 명령 규칙", () => {
   it("모든 명령이 오선보 규칙 표에 있다 (새 명령을 더하면 막을지 정해야 한다)", () => {
@@ -12,14 +12,29 @@ describe("보기별 명령 규칙", () => {
       expect(viewAllows("tab", c)).toBe(true);
     }
   });
-  it("오선보는 고른 음 편집·고르기·붙여넣기·녹음을 막는다", () => {
+  it("오선보는 자리·길이를 바꾸는 명령·붙여넣기·여러 트랙 고르기·녹음을 막는다 (12개)", () => {
     for (const c of STAFF_BLOCKED) expect(viewAllows("staff", c as (typeof COMMANDS)[number])).toBe(false);
-    for (const c of ["note.delete", "edit.paste", "edit.cut", "note.split", "edit.selectAll", "record.toggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+    expect(STAFF_BLOCKED.size).toBe(12);
+    for (const c of ["edit.paste", "edit.pasteInPlace", "edit.duplicate", "edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle", "note.split", "note.glue", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "record.toggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+  });
+  it("오선보 고르기(1단계)에서 여는 명령 9개", () => {
+    for (const c of ["edit.selectAll", "edit.copy", "edit.cut", "note.delete", "note.octaveUp", "note.octaveDown", "note.volumeUp", "note.volumeDown", "note.tie"] as const) {
+      expect(viewAllows("staff", c)).toBe(true);
+      expect(STAFF_BLOCKED.has(c)).toBe(false);
+    }
   });
   it("오선보에서도 실행 취소·재생·이동·저장·곡 단위 명령은 된다", () => {
     for (const c of ["edit.undo", "edit.redo", "play.toggle", "play.nextBar", "file.saveProject", "event.tempo", "edit.transpose", "track.next", "view.tab", "grid.16"] as const) {
       expect(viewAllows("staff", c)).toBe(true);
     }
+  });
+  it("높이만 다시 넣기: 오선보에서 켤 수 있고, 켜져 있을 때만 MIDI 건반이 높이 바꾸기로 간다", () => {
+    expect(viewAllows("staff", "staff.repitch")).toBe(true);
+    expect(repitchTakesMidi("staff", true)).toBe(true);
+    expect(repitchTakesMidi("staff", false)).toBe(false);
+    expect(repitchTakesMidi("roll", true)).toBe(false);
+    // 녹음은 계속 막는다
+    expect(viewAllows("staff", "record.toggle")).toBe(false);
   });
   it("오선보는 MIDI 건반 음 입력을 받지 않는다", () => {
     expect(viewTakesNoteInput("staff")).toBe(false);

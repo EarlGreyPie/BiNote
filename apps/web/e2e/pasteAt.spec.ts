@@ -1,11 +1,11 @@
 import { expect, exportMml, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 실험실 다른 곡 이어 붙이기: 파일 메뉴 → 다른 곡 이어 붙이기… (원본은 MML@ 글로 넣는다)
+// 실험실 다른 곡 이어 붙이기: 실험실 메뉴 → 가져오기·내보내기 ▸ → 다른 곡 이어 붙이기… (원본은 MML@ 글로 넣는다)
 // 1.1.0-beta.2에서는 숨겼다가 beta.3에서 다시 설계해 켰다 (labs.svelte.ts PASTE_AT_ON). 다시 끄면 이 값도 false로
 const PASTE_AT_ON = true;
 
 async function openPasteAt(page: import("@playwright/test").Page, source: string) {
-  await menu(page, "파일", "다른 곡 이어 붙이기…");
+  await menu(page, "실험실", "가져오기·내보내기", "다른 곡 이어 붙이기…");
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "다른 곡 이어 붙이기" })).toBeVisible();
   await dialog.getByText("또는 MML@ 글 붙여넣기").click();
@@ -20,6 +20,7 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await page.getByRole("button", { name: "파일", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "MML@ 붙여넣기" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "다른 곡 이어 붙이기…" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "실험실", exact: true })).toHaveCount(0);
 });
 
 (PASTE_AT_ON ? test : test.skip)("곡 끝 뒤에 이어 붙이면 템포까지 옮기고 실행 취소 한 번에 돌아간다", async ({ page }) => {

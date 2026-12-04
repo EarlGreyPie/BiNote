@@ -48,6 +48,7 @@ export const COMMANDS = [
   "note.tie",
   "note.split",
   "note.glue",
+  "staff.repitch",
   "event.tempo",
   "event.marker",
   "event.memo",
@@ -126,6 +127,8 @@ const COMMON: Bindings = {
   "note.tie": ["Alt+L"],
   "note.split": ["Alt+S"],
   "note.glue": ["Alt+G"],
+  // 오선보 탭(실험실): 높이만 다시 넣기 켜기·끄기
+  "staff.repitch": ["Alt+E"],
   "event.tempo": ["Alt+B"],
   "event.marker": ["Alt+M"],
   // 작업 메모 넣기 (실험실): 반복 구간이 있으면 그 범위, 없으면 편집 커서 자리

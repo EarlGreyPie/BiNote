@@ -1,31 +1,7 @@
 <script lang="ts" module>
-  /** 눌러서 고르는 항목 */
-  export interface MenuAction {
-    readonly label: string;
-    /** 오른쪽에 흐리게 보이는 단축키 */
-    readonly hint?: string | undefined;
-    readonly title?: string;
-    readonly disabled?: boolean;
-    /** 켜고 끄는 항목이면 지금 상태 (✓ 표시) */
-    readonly checked?: boolean;
-    readonly run: () => void;
-  }
-
-  /** 하위 메뉴(▸). 눌러야 열린다. 한 단계만 둔다(하위 안에 하위 없음) */
-  export interface MenuSub {
-    readonly label: string;
-    readonly title?: string;
-    readonly disabled?: boolean;
-    readonly items: readonly (MenuAction | { readonly separator: true })[];
-  }
-
-  /** 메뉴 항목. separator면 줄만 긋는다 */
-  export type MenuItem = { readonly separator: true } | MenuAction | MenuSub;
-
-  /** 하위 메뉴 줄이 꺼졌는지: 직접 껐거나, 고를 수 있는 항목이 하나도 없으면 */
-  export function subDisabled(sub: MenuSub): boolean {
-    return !!sub.disabled || !sub.items.some((it) => !("separator" in it) && !it.disabled);
-  }
+  // 메뉴 항목 모양은 메뉴 자리표(menuLayout.ts)와 같이 둔다 (시험에서 불러 쓰도록 .ts에)
+  import { subDisabled, type MenuAction, type MenuItem, type MenuSeparator, type MenuSub } from "./menuLayout";
+  export { subDisabled, type MenuAction, type MenuItem, type MenuSeparator, type MenuSub };
 </script>
 
 <script lang="ts">

@@ -110,10 +110,13 @@ export function noteCount(page: Page): Locator {
   return page.getByText(/^음 \d+개$/).first();
 }
 
-/** 위 띠 메뉴(파일·편집…)를 열고 항목을 누른다 */
-export async function menu(page: Page, top: string, item: string | RegExp): Promise<void> {
+/**
+ * 위 띠 메뉴(파일·편집…)를 열고 항목을 누른다. 하위 메뉴(▸) 안 항목은 묶음 이름부터 차례로 적는다
+ * (예: menu(page, "곡", "마디·박자", /^마디 지우기/))
+ */
+export async function menu(page: Page, top: string, ...path: (string | RegExp)[]): Promise<void> {
   await page.getByRole("button", { name: top, exact: true }).click();
-  await page.getByRole("menuitem", { name: item }).click();
+  for (const item of path) await page.getByRole("menuitem", { name: item }).click();
 }
 
 /**

@@ -42,12 +42,15 @@ function keyValues(lines: readonly string[]): Map<string, string> {
 
 /** 길이·값 숫자를 받는 명령: 음(a~g, 뒤에 +#-)·쉼표·l·o·v·t·n */
 const VALUE_COMMAND = /[a-gnrlovt]/i;
+/** 길이 뒤에 점을 받는 명령: 음(a~g)·쉼표·l */
+const DOT_COMMAND = /[a-grl]/i;
 
 /**
  * 3MLE는 명령과 숫자 사이의 빈칸·줄바꿈을 건너뛰고 읽는다 (`f 4` = `f4`, `l\n12` = `l12`).
  * 우리 파서는 떨어진 숫자를 모르는 글자로 보고 버려서, 그 음이 l 길이로 짧아지고 뒤가 모두 앞당겨졌다.
  * 3MLE 파일을 읽을 때 그런 빈칸을 지워 원문과 음 자리가 3MLE와 같게 한다. 주석 안은 건드리지 않는다.
- * 숫자를 이미 쓴 뒤의 빈칸(`c4 8`, `c4 .`)은 그대로 둔다
+ * 길이 뒤 점도 같다: 3MLE는 `c4⏎.d`를 `c4.d`로 읽으므로 음·쉼표·l 뒤 빈칸·줄바꿈 다음 점은 붙인다.
+ * 숫자를 이미 쓴 뒤 다시 오는 숫자(`c4 8`)는 그대로 둔다. 줄로 갈라진 숫자(`c1⏎6`)를 3MLE가 어떻게 읽는지는 아직 모른다
  */
 export function joinSpacedValues(text: string): { text: string; joined: number } {
   let out = "";
@@ -75,6 +78,21 @@ export function joinSpacedValues(text: string): { text: string; joined: number }
       joined++;
       i = j;
     }
+    // 음·쉼표·l 길이 뒤 점도 빈칸·줄바꿈을 건너뛰어 붙인다 (`c4⏎.` = `c4.`, `c4. .` = `c4..`)
+    if (!DOT_COMMAND.test(ch)) continue;
+    while (i < text.length && /[0-9]/.test(text[i]!)) out += text[i++];
+    // 건너뛴 빈칸·줄바꿈은 점 뒤로 옮겨 줄 모양을 남긴다
+    let moved = "";
+    for (;;) {
+      while (i < text.length && text[i] === ".") out += text[i++];
+      let k = i;
+      while (k < text.length && /\s/.test(text[k]!)) k++;
+      if (k === i || text[k] !== ".") break;
+      joined++;
+      moved += text.slice(i, k);
+      i = k;
+    }
+    out += moved;
   }
   return { text: out, joined };
 }

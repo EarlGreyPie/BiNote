@@ -22,6 +22,8 @@
   import { mmiPrefs, setMmiExportQuick, setMmiImportQuick } from "./mmiPrefs.svelte";
   import { canAskSave, canPickFolder, canShareFiles, pickSaveFolder, saveTarget, setSaveMode, setSaveShare } from "./saveTarget.svelte";
   import { LANE_MAX, LANE_MIN, saveVolumeLane, volumeLane, type LaneState } from "./volumeLane.svelte";
+  import PenProbe from "./PenProbe.svelte";
+  import { penMode, setPenFingers } from "./penMode.svelte";
   import { LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
 
   import Icon from "./Icon.svelte";
@@ -32,10 +34,12 @@
   import { setContext } from "svelte";
   import PackBar from "./PackBar.svelte";
   import { basicSoundMB } from "./basicSound";
+  import TapSyncDialog from "./TapSyncDialog.svelte";
+  import type { TapEngine } from "./tapCalibration";
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
-  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, type Appearance, type EditorFont, type NoteLook, type ThemeMode } from "./appearance";
+  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, type Appearance, type EditorFont, type NoteLook, type Palette, type ThemeMode } from "./appearance";
 
   /**
    * 설정 창: 사운드팩 · 재생 · 화면 · 입력 · 화음 · 저장 · 실험실 · 언어 · 단축키. 맨 아래에 판 정보.
@@ -61,6 +65,11 @@
     ongain: (key: string, db: number) => void;
     syncOffsetMs: number;
     onsync: (ms: number) => void;
+    /** 실험실 눌러서 맞추기: 엔진 쪽 (실험실을 켰을 때만 단추가 보인다). 시작 전에 onsyncbegin으로 재생·녹음을 멈춘다 */
+    tapEngine: TapEngine;
+    onsyncbegin: () => void;
+    /** 처음부터 눌러서 맞추기 창을 연다 (출력 바뀜 안내에서 열었을 때) */
+    initialTapSync?: boolean;
     /** 오디오 상태 칸: 재서 글로 돌려준다 / 오디오를 다시 만든다 */
     onaudioreport: () => Promise<string>;
     onaudiorebuild: () => Promise<void>;
@@ -102,6 +111,9 @@
     ongain,
     syncOffsetMs,
     onsync,
+    tapEngine,
+    onsyncbegin,
+    initialTapSync = false,
     onaudioreport,
     onaudiorebuild,
     lightKeys,
@@ -125,6 +137,10 @@
   setContext(SETTINGS_HELP, help);
   /** 설명(ⓘ)이 있는 칸 */
   const HAS_HELP: ReadonlySet<Section> = new Set(["playback", "display", "input", "chords", "save", "labs"]);
+
+  /** 눌러서 맞추기 창 */
+  // svelte-ignore state_referenced_locally
+  let tapSync = $state(initialTapSync && labs.on);
 
   /** 오디오 상태 칸에 보여 줄 글 (재기 전에는 빈 글) */
   let audioReport = $state("");
@@ -228,6 +244,7 @@
           <SettingRow label={t("ui.syncOffset")} for="set-sync" help={t("ui.syncOffsetHelp")}>
             <input id="set-sync" class="num wide" type="number" step="10" min="-1000" max="1000" value={syncOffsetMs} onchange={(e) => onsync(Number(e.currentTarget.value) || 0)} />
             <span class="muted">ms</span>
+            {#if labs.on}<button class="small" onclick={() => (tapSync = true)}>{t("ui.syncTap")}…</button>{/if}
           </SettingRow>
         </SettingGroup>
         <SettingGroup title={t("ui.settingGroupKeyLights")}>
@@ -301,6 +318,14 @@
               <option value="dark">{t("ui.themeDark")}</option>
             </select>
           </SettingRow>
+          {#if labs.on}
+            <SettingRow label={t("ui.palette")} for="set-palette" help={t("ui.paletteHelp")}>
+              <select id="set-palette" value={appearance.palette} onchange={(e) => onappearance({ ...appearance, palette: e.currentTarget.value as Palette })}>
+                <option value="classic">{t("ui.paletteClassic")}</option>
+                <option value="modern">{t("ui.paletteModern")}</option>
+              </select>
+            </SettingRow>
+          {/if}
           <SettingRow label={t("ui.accent")}>
             <span class="swatches">
               {#each ACCENTS as a (a.id)}
@@ -506,7 +531,22 @@
           <SettingRow label={t("ui.labLiveEdit")} for="set-lab-live" help={t("ui.labLiveEditHelp")}>
             <Switch id="set-lab-live" checked={labs.liveEdit} disabled={!labs.on} onchange={setLiveEdit} />
           </SettingRow>
+          <!-- 펜 입력: 글 칸 대신 고르기 (아이패드 손글씨 입력이 글 칸을 잡는다) -->
+          <SettingRow label={t("ui.penFingers")} for="set-lab-pen-fingers" help={t("ui.penFingersHelp")}>
+            <select id="set-lab-pen-fingers" value={penMode.fingers} disabled={!labs.on} onchange={(e) => setPenFingers(e.currentTarget.value === "edit" ? "edit" : "pan")}>
+              <option value="pan">{t("ui.penFingersPan")}</option>
+              <option value="edit">{t("ui.penFingersEdit")}</option>
+            </select>
+          </SettingRow>
         </SettingGroup>
+        {#if labs.on}
+          <!-- 펜 신호 확인: 애플펜슬·S펜이 보내는 신호를 기기에서 재 보는 칸 (곡은 바꾸지 않음) -->
+          <SettingGroup title={t("ui.penProbeTitle")}>
+            <SettingRow label={t("ui.penProbeTitle")} help={t("ui.penProbeHelp")}>
+              {#snippet below()}<PenProbe />{/snippet}
+            </SettingRow>
+          </SettingGroup>
+        {/if}
       {:else if section === "language"}
         <div class="langs" role="radiogroup" aria-label={t("ui.language")}>
           {#each LOCALES as l (l)}
@@ -534,6 +574,10 @@
     <button class="link" onclick={onabout}>{t("ui.aboutTitle")}…</button>
   </p>
 </dialog>
+
+{#if tapSync && labs.on}
+  <TapSyncDialog engine={tapEngine} current={syncOffsetMs} onbegin={onsyncbegin} onapply={onsync} onclose={() => (tapSync = false)} />
+{/if}
 
 <style>
   dialog {
@@ -790,11 +834,12 @@
     border: 2px solid var(--line);
     background: var(--sw-light);
   }
-  :global(:root[data-theme="dark"]) .swatch {
+  :global(:root[data-theme="dark"]) .swatch,
+  :global(:root[data-theme="modern-minimal-dark"]) .swatch {
     background: var(--sw-dark);
   }
   @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .swatch {
+    :global(:root:not([data-theme])) .swatch {
       background: var(--sw-dark);
     }
   }

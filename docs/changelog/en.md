@@ -2,6 +2,95 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.4 (2026-12-04)
+
+The fourth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### Added to Labs
+- **Selecting notes in the Staff tab**: the Staff tab goes from view-only to an editor where you can select notes. Note positions and lengths are not changed.
+  - Click a note to select it. Shift (or Ctrl)+click adds or removes, and dragging from an empty spot with a mouse or pen selects the notes in the rectangle. With a finger, turn on **Add to selection** in the header and tap. You select within one track at a time.
+  - ←→ selects the previous or next note and ↑↓ moves by a semitone. Select all, Copy, Cut, Delete, octave, v and slur (&) work on selected notes, and the Transpose, Bulk volume and Fit to key dialogs open with the "selected notes" scope.
+  - Paste, duplicate, length changes, split, join and the grace, trill, arpeggio and slide dialogs are used in the piano roll or tab. The length field in the status bar is read-only in the Staff tab.
+  - **What changes**: a single click on a note in the Staff tab now selects it instead of going to the piano roll. Use the **Open in piano roll** button next to the selected note or a double click to go there. To keep the old behavior, set **Tapping a note** in the header to **Goes to piano roll** (saved on this device).
+  - The selection is carried over between the Staff tab and the piano roll or tab. The Staff view pane above the editor shows the notes selected below with the same box.
+- **Re-enter pitches (Staff tab)**: turn on **Re-enter pitches** (Alt+E) in the header to keep the rhythm, v and & and change only the pitches, one after another.
+  - Pressing a note-name key A-G turns the marked note into that note in the octave closest to the current pitch of the note before it and moves to the next note. Note names always follow the bar's key signature (F in G major is F#). Fix accidentals with ↑↓ and octaves with Shift+↑↓.
+  - A MIDI key enters its pitch as is (keys pressed together use only the highest; v is unchanged).
+  - Notes tied at the same pitch with & change together; & between different pitches (slurs) changes note by note. Rests and notes too short to draw are skipped.
+  - ←→ skips without changing, clicking a note starts there, Ctrl+Z undoes one note, Esc finishes. It cannot be turned on for a percussion staff or during playback, and starting playback turns it off.
+- **Trim original**: open it with Labs → Import & export ▸ → **Trim original…**, or **Trim…** on the original bar. Pick the parts and order from one or more original files and bake them into one .wav that becomes the original, so you can follow an arrangement without the interlude, or a mashup of several songs, while it plays.
+  - Set each piece's start and end (drag a handle, press **Start here** / **End here** while listening, or type in 0.01 s steps), and reorder, duplicate, delete, add rests and listen to each join. Pieces from the current original show bar lines and the handles snap to them.
+  - Pieces are butted together with a 10 ms fade at both ends, so the result is exactly as long as the pieces added up.
+  - Baking makes it the original right away; save it as a 16-bit .wav on the finished screen. If the first piece comes from the current original, the offset moves so the bars you already wrote still line up.
+  - The piece list is written inside the baked .wav; open that .wav as the original and press Trim to get the list back.
+  - Dropping two or more audio or video files at once asks whether to join them in this window (with Labs off, only the first file opens as before).
+  - Limits: on a PC 30 minutes per source and 30 minutes of result; on iPad and phones 10 minutes each; 6 sources and 24 rows (values before device testing). Video files are used for their sound only. The song and the .mme format are unchanged.
+- **Record roll**: Labs → Record ▸ → **Record roll…** plays the piano roll (or tab) area you are viewing and records just that area to a video file (MP4, or WebM if MP4 isn't available). No menus, cursor or selection marks, at a fixed size (1280x720, 1920x1080, portrait too), on the loop range or the whole song, starting and stopping by itself.
+  - Reference audio can go in, and a background video picture is recorded under the roll.
+  - The picture and sound in the video are lined up by one clock: the time of the sound going into the file. The video comes out the same whatever the screen sync offset is, and even with a slow output such as Bluetooth.
+  - While recording, the screen (playhead and background video) follows the same clock as the video. With a slow output such as Bluetooth the screen may look slightly ahead of the sound you hear; the record window says so. After recording, the screen goes back to following the sound you hear.
+  - During the 1.5-second sound tail after the range, the playhead stays at the end of the range.
+  - If the audio stops for more than 2 seconds while recording, the part up to then is kept and you are told.
+  - The tab is recorded by copying the screen picture, so sharpness follows the screen size. The staff view is not recorded.
+  - It takes as long as the song and records at 1x, once, without the metronome. Switching tabs keeps only the part up to then.
+  - For PC Chrome and Edge. Hidden on iPad until checked on a device. The song is not changed.
+- **Tap to sync**: Open it with **Tap to sync…** next to Settings → Playback → Display sync. Press Space (or the big button) along with 12 clicks and it works out the correction so the playhead matches the sound. It replaces guessing "about 100-300 ms" when the browser doesn't know the full delay, such as with Bluetooth earphones.
+  - The first 4 taps are dropped while you find the beat, and the median of the rest is used. If your taps are uneven it asks you to try again and does not apply.
+  - It then repeats the click with a blinking dot at the new value: fine-tune in 10 ms steps until they blink together and press **Apply**. Cancel keeps the old value.
+  - As before, there is one value per browser (device). If the output changes while a correction is set, for example when a headset connects or disconnects, a hint asks you to sync again.
+  - The playhead, MIDI keyboard recording, metronome, tap tempo and background video all use this value. The song is not changed, and turning off Labs keeps the number field and its value.
+- **Fermata / breath mark**: Labs → Tempo ▸ → **Fermata / breath mark…**. Lowers the tempo only while the selected notes (or the note under the cursor) sound, so they ring longer while note lengths and later bar positions stay the same. One undo reverts it.
+  - **Fermata**: 1.25, 1.5 or 2 times (or 1.1-4). Every tempo in the range is divided by the factor, and the original tempo comes back at the end.
+  - **Breath mark**: slows only a short slice (l16) just before the end, so the next note comes 0.15, 0.25 or 0.4 seconds later (or the time you type). If that is not enough, the slice widens to l8, then l4.
+  - Before you apply, the window shows the tempo changes, the seconds added and the actual factor, whether the game tempo range (t32) stops it, scores it cannot write into, and the character count per track. It also notes that tempo applies to the whole song, so other tracks sounding there slow down too.
+- **Tempo list**: Labs → Tempo ▸ → **Tempo list**. A table of every tempo in the song that stays open (bar:beat, value, % from the previous one, time), where you edit or delete values, change several rows by ±BPM or %, or delete them together. It marks tempos out of range, sudden changes, same values and tempos in the middle of a note, and has Remove same values (tempos that would change the game length are kept), Add tempo at cursor and Loop range only. It follows undo and other edits, and each edit is one undo.
+- **Pen input (Apple Pencil, S Pen)**: When a pen touches the screen, "Pen mode" turns on. In the piano roll and tab, the pen edits as before, and fingers only move the view (one finger) and zoom (two fingers). Tapping with a finger does nothing, so a brushing palm or little finger does not add notes.
+  - Touches while the pen is down or just lifted (0.3 seconds) are treated as a palm and ignored.
+  - Hovering the pen shows the tab cell it would press and the volume lane value, like a mouse (on devices that support hover).
+  - Press "Pen mode" in the status bar to turn it off; it turns on again when the pen touches. Choose "Edit like the pen" under Settings → Labs "When using a pen, fingers" to keep only palm rejection.
+  - Apple Pencil squeeze, double-tap and barrel roll, and the S Pen side button, send no signal to web apps and are not used (checked on devices).
+- **Pen signal check**: At the bottom of Settings → Labs, a box shows the signals Apple Pencil or S Pen sends on this device (hover, side button, pressure, palm touches, cancel). Press [Copy signals] and send the text; it is used to tune pen input for each device. The song is not changed.
+- **Modern minimal colors**: you can pick the neutral gray colors of the shared screen standard used by MOBICAT, BiNote and Basic Scriptor. With Labs on, Settings → Display gets a **Color set** row where you choose BiNote default or Modern minimal.
+  - The theme (system, light, dark) and your accent color still apply. The default is BiNote's own colors, so nothing changes unless you pick it.
+  - Turning Labs off returns to the BiNote default colors and remembers your choice. The song is not changed.
+
+### Menus regrouped by kind
+Features and shortcuts are unchanged; only their places moved. Submenus (▸) are still one level deep, and shortcuts work the same inside a submenu.
+- **File**: a new **Import ▸** holds **Load original…** and **Load background video…**. They stay in the toolbar ⋯ menu too.
+- **Edit**: grouped into **Select ▸** (Select all, Select all tracks in range, notes before / after the cursor, Click other tracks' notes to switch) and **Techniques & ornaments ▸** (Arpeggio, Slide, Grace notes, Trill / tremolo, Restore original and Edit again, Recognize as arpeggio).
+- **Song**: grouped into **Change all at once ▸** (Transpose, Fit to key signature, Adjust volume, Chord attenuation), **Bars & time signature ▸**, **Tempo ▸**, **Tracks & scores ▸**, **Checks ▸** (Song checks, Find off-beat lengths, Fold review, Restore tuplets) and **Fit the character limit ▸**.
+- **View**: grouped into **Layout ▸** (Panel below/beside, Side by side, Vertical roll, number of editors), **Show ▸** (Events, Show score book cuts, Mark stop position in MML, Follow cursor) and **Panels & pads ▸** (Note list, MML keypad, Tab fret pad). "Click other tracks' notes to switch" moved to Edit → Select ▸, and the shortcut table is now only in the ? menu.
+- **Labs**: lab features now live only in the Labs menu. The lab items that also appeared in File, Edit, Song and View (Join another song, Select notes by condition, Snap selected notes to grid, Tempo list, Fermata / breath mark, Match note starts to the reference, Tidy tempos, Turn tempos into note lengths, Fix missing notes, Staff, Staff view) are gathered in the Labs menu.
+  - Inside Labs, items are grouped into **Techniques & ornaments ▸**, **Tempo ▸**, **Select & fix ▸**, **Record ▸** and **Import & export ▸**, so 26 rows became 11.
+  - When a lab feature becomes a regular feature, it moves to the regular menu group of the same name.
+
+### Labs polish
+- **Staff drawing overhaul**: only the drawing in the staff view and Staff tab changes. The song is not changed.
+  - **Brief tempo view** (header **Tempo**, saved on this device, Brief by default): a stretch where the tempo changes three or more times, each within a bar of the last, is shown as one mark, rit. (steadily slower), accel. (steadily faster) or rubato (up and down), with its range ("rubato ♩ = 40-110") and a dashed line to the end of the stretch. When the line wraps, "(rubato)" is written again at the start of the line. Clicking the mark opens the Tempo list. Switch to **All** to write every tempo; from the second one in a bar only the number is written.
+  - Tempo marks no longer overlap each other or high notes. A mark pushed aside is joined to its note by a short tick.
+  - Busy bars get more room: every note position on every staff and voice, and the accidentals of chords, are counted. In the brief view grouped tempos take no room, so the score gets shorter.
+  - Dynamics are written on one line under the staff, and second-voice rests are not drawn. A bar where only one voice sounds is drawn as a single voice.
+  - Staff height follows the song's range, and bar numbers move above the staff.
+- **Slur curves and track colors on the staff**: only the drawing in Staff view and the Staff tab changes. The song is not changed.
+  - A chain of &-joined notes that changes pitch (a slide, such as c&d&e) is drawn as one slur curve from start to end. The same pitch is still a tie. At the end of a line or of the drawn range it gets a half curve, and where it moves between the upper and lower grand-staff rows each row gets a half.
+  - & is looked up only within the original track, so the grand staff no longer ties a note to a touching note of another track by mistake.
+  - **Track colors** in the header (on by default) draws each note in its track's color. Grand-staff chord heads each get their own color, and the first column lists the joined track names in color. While track colors are on, notes off the beat grid are drawn faded instead of in another color.
+  - Clicking a chord head goes to the track of the note you clicked, not the chord's top note.
+
+### Changes
+- Screen colors and sizes now use the names of the shared screen standard. The screen looks the same. A list panel built to this standard is also ready for the tempo, memo, marker and version lists (used from the next beta).
+
+### Fixes
+- **When opening a 3MLE file (.mml), a `.` at the start of the line after `c4` was dropped, so the note lost its dot and every later note moved earlier.** This is fixed. 3MLE skips the line break or space and reads it as `c4.`.
+  - A dot after a space or line break following a note, rest, or l length is now joined to that length (`c4 .`, `r4⏎.`, `l4⏎.`, and an already dotted `c4.⏎.` too). The line break is kept, moved after the dot.
+  - Joined spots are counted in the "joined as 3MLE reads them" line of the open notice. Comments (`/* */`) are left untouched.
+  - Songs already saved as BiNote projects (.mme) keep the old lengths. Please reopen the original .mml file.
+  - MML@ paste and editor input are unchanged (the game does not accept MML with spaces).
+- **Fixed the staff sometimes stopping with "Couldn't draw the staff".** Drawing stopped when a chord joined with & (on a grand staff, notes that several tracks play at the same spot and length) reached the end of a line or of the drawn range, or was tied to a chord with a different number of heads. Ties now join only heads of the same pitch. If drawing fails once, it tries again when the song or layout changes.
+- **Fixed the staff playhead sometimes moving backwards.** In bars where off-beat notes or several staves and voices put notes out of time order, the playhead jumped back. The playhead now only moves forward and stays inside the bar. The staff above the editor draws the next chunk to the right in advance, so the playhead no longer jumps when a new chunk is drawn.
+- **You can now correct a sustain pedal that works backwards in MIDI keyboard recording.** Some pedals plugged into a keyboard report "down" when released, so notes and recorded lengths were held when you were not pressing it and cut when you pressed it. The recording bar now shows the pedal state the app sees (Down/Up); if it is backwards, turn on **Reverse pedal** (remembered in this browser).
+- On iPad, long-pressing or dragging the pen over the track pane header (Structure/MML buttons, track name) no longer selects its text and opens the Copy/Translate menu.
+
 ## 1.1.0-beta.3 (2026-11-30)
 
 The third beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

@@ -7,6 +7,7 @@
   import type { Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import { offPenMode, penInputOn, penMode } from "./penMode.svelte";
 
   /** 맨 아래 상태줄: 고른 트랙 · 동시발음 · 글자 수 · 검사 · 사운드팩 · 도움말. 패널은 줄 위로 펼친다 */
   interface Props {
@@ -86,6 +87,10 @@
     </span>
   {/if}
   <span class="spacer"></span>
+  {#if penInputOn() && penMode.on}
+    <!-- 펜 모드(실험실 펜 입력): 눌러 풀면 손가락이 다시 편집한다. 펜을 다시 대면 다시 켜진다 -->
+    <button class="status-btn on" title={t("ui.penModeOffHelp")} onclick={offPenMode}>{t("ui.penMode")}</button>
+  {/if}
   {#if checkCount > 0}
     <button class="status-btn checks {checkLevel ?? 'info'}" class:on={panel === "checks"} title={t("ui.statusChecksHelp")} onclick={() => toggle("checks")}>
       <Icon name="alert-triangle" size={14} />{t("ui.statusChecks", { count: checkCount })}

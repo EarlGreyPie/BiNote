@@ -1,0 +1,25 @@
+@mmlce/ui에 들어가는 남의 것과 그 조건
+
+이 묶음의 코드는 MIT 조건(LICENSE)이다. 아래는 이 묶음에 들어가거나 들어갈 남의 것이다.
+글꼴 파일(Pretendard GOV, D2Coding 등)은 이 묶음에 넣지 않고 쓰는 앱이 갖는다.
+
+========================================================================
+Lucide 아이콘 (ISC)
+========================================================================
+아이콘 모양은 Lucide(https://lucide.dev)의 SVG 경로를 가져다 쓴다.
+
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

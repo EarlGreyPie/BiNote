@@ -1,4 +1,4 @@
-import { staffGrand, staffKindOf, staffOctaveOf, staffTrack, trackInstrument, type Note, type Song, type StaffBar } from "@mmlce/core";
+import { staffGrand, staffJoins, staffKindOf, staffOctaveOf, staffTrack, trackInstrument, type Note, type Song, type StaffBar } from "@mmlce/core";
 import type { StaffRow } from "./staffDraw";
 
 /**
@@ -7,7 +7,8 @@ import type { StaffRow } from "./staffDraw";
  * - 타악기: 트랙마다 음높이 없는 한 단
  * - 나머지: 트랙마다 한 단 (음역에 따라 높은/낮은음자리표)
  * 단 순서는 트랙 순서를 따르고, 큰보표는 그 악보의 첫 트랙 자리에 놓는다.
- * 옥타브 표시(staffOctaveOf): 기타는 한 옥타브 높여 적고 8vb, 한 옥타브 높게 소리 나는 악기(soundingOctave)는 8va
+ * 옥타브 표시(staffOctaveOf): 기타는 한 옥타브 높여 적고 8vb, 한 옥타브 높게 소리 나는 악기(soundingOctave)는 8va.
+ * &로 이은 음(붙임줄·이음줄)은 트랙마다 따로 찾는다 (큰보표에서 다른 트랙 음과 잇지 않게)
  */
 export function staffRows(
   song: Song,
@@ -35,10 +36,13 @@ export function staffRows(
       if (merged.has(key)) continue;
       merged.add(key);
       // 같은 악보·같은 악기로 고른 트랙의 음을 모두 합친다 (그릴 범위 밖 트랙은 넣지 않는다)
-      const notes: Note[] = song.tracks.filter((t) => picked.has(t.id) && t.playerId === tr.playerId && trackInstrument(song, t).canonical === canonical).flatMap((t) => t.notes);
+      const group = song.tracks.filter((t) => picked.has(t.id) && t.playerId === tr.playerId && trackInstrument(song, t).canonical === canonical);
+      const notes: Note[] = group.flatMap((t) => t.notes);
       const player = song.players.find((p) => p.id === tr.playerId);
-      const g = staffGrand(written(notes), bars, volume);
-      rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices, braceDown: true, ...mark });
+      const g = staffGrand(written(notes), bars, volume, staffJoins(group.map((t) => t.notes)));
+      // 묶인 트랙 이름 (트랙 색을 켜면 맨 앞 칸에 각자 색으로 적어 범례로 쓴다)
+      const legend = group.map((t) => ({ trackId: t.id, name: t.name, color: colors.get(t.id) ?? "currentColor" }));
+      rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices, braceDown: true, legend, ...mark });
       rows.push({ trackId: id, name: "", color, clef: "bass", voices: g.lower.voices, ...mark });
       continue;
     }
@@ -51,4 +55,12 @@ export function staffRows(
     rows.push({ trackId: id, name: tr.name, color, clef: view.clef, voices: [view], ...mark });
   }
   return rows;
+}
+
+/** 음 id → 그 음의 트랙 id (그릴 트랙만). 큰보표는 트랙을 합쳐 그려서 음마다 트랙 색·누른 트랙을 여기서 찾는다 */
+export function staffTrackOf(song: Song, trackIds: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const picked = new Set(trackIds);
+  for (const tr of song.tracks) if (picked.has(tr.id)) for (const n of tr.notes) out.set(n.id, tr.id);
+  return out;
 }

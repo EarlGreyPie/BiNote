@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { attenuateChordVolumes, defaultLengthLimit, History, MOBILE_PROFILE, planGhost, planHarmonic, planLabClear, planReverbBatch, planReverbStamp, rat, type Command, type Note, type Rat, type Song } from "@mmlce/core";
-import { addPlayer, addTrack, applyPlan, barSpans, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, distributeSong, duplicateTrack, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, pasteSongAt, planMergeTracks, planMoveNotes, rampTempos, rampTemposInSpans, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setNotesAndKeys, setTempoAt, setTempos, setTracksNotes, setTrackText, spreadSong } from "@mmlce/mml";
+import { addPlayer, addTrack, applyPlan, barSpans, breath, changeTemposAt, fermata, removeSameTempos, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, distributeSong, duplicateTrack, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, pasteSongAt, planMergeTracks, planMoveNotes, rampTempos, rampTemposInSpans, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setNotesAndKeys, setTempoAt, setTempos, setTracksNotes, setTrackText, spreadSong } from "@mmlce/mml";
 import { pairBarTempo, tapTempos } from "../src/lib/tempoSync";
 import { newOutOfRangeTrack, newUnwritableTrack } from "../src/lib/writable";
 import { attenuationOptions, CHORD_ATT_DEFAULTS } from "../src/lib/chordAttPrefs";
@@ -203,6 +203,36 @@ describe("모든 편집은 실행 취소 기록 한 곳에서 쓸 수 없는 길
     expect(g.song.tracks[0]!.mml!.text).not.toContain("&");
     expect(g.song.tracks[0]!.notes.map((n) => [n.start, n.dur])).toEqual(before.tracks[0]!.notes.map((n) => [n.start, n.dur]));
     expect(g.song.tempo.map((e) => e.bpm)).toEqual([120, 120, 111, 103, 99, 94, 90]);
+    g.undo();
+    expect(g.song).toBe(before);
+  });
+
+  it("늘임표·숨표는 템포만 바꾸고 검사를 지나며, 음 자리·길이는 그대로, 실행 취소 한 번에 돌아간다", () => {
+    const g = guarded(song([]));
+    g.run(setTrackText("t1", "t120 c4d4e2 f4g4a2"));
+    const before = g.song;
+    g.run(fermata(1.5, rat(1, 2), rat(1), "늘임표", MOBILE_PROFILE.tempo));
+    expect(g.refused).toBe(false);
+    expect(g.song.tracks[0]!.mml!.text).toBe("t120 c4d4t80e2 t120f4g4a2");
+    g.run(breath(0.25, rat(3, 2), rat(2), "숨표", { range: MOBILE_PROFILE.tempo }));
+    expect(g.refused).toBe(false);
+    expect(g.song.tempo.length).toBeGreaterThan(3);
+    g.undo();
+    g.undo();
+    expect(g.song).toBe(before);
+  });
+
+  it("템포 목록 창의 여러 줄 바꾸기·같은 값 지우기는 검사를 지나고 실행 취소 한 번에 돌아간다", () => {
+    const g = guarded(song([]));
+    g.run(setTrackText("t1", "t120 c4 t120 d4 t90 e4 f4"));
+    const before = g.song;
+    g.run(removeSameTempos());
+    expect(g.refused).toBe(false);
+    expect(g.song.tracks[0]!.mml!.text).toBe("t120 c4 d4 t90 e4 f4");
+    g.run(changeTemposAt([rat(0), rat(1, 2)], { mode: "scale", value: 50 }));
+    expect(g.refused).toBe(false);
+    expect(g.song.tempo.map((e) => e.bpm)).toEqual([60, 45]);
+    g.undo();
     g.undo();
     expect(g.song).toBe(before);
   });
@@ -415,6 +445,23 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
       "const next = commit(appendSong(other), { unchecked: true });",
     ]);
     expect(app).toContain('if (!commit(setSongProfile(profileId, t("ui.labGameProfile")))) return;');
+  });
+
+  it("오선보 탭은 피아노 롤과 같은 한 길(editNotes: 잠긴 트랙·고르기 중 검사 → commit)로만 곡을 바꾼다", () => {
+    expect(app).toContain("onnotes={editNotes}");
+    expect(app).toContain("return !!(history && editable(trackId) && !picking && commit(retimed(setTrackNotes(trackId, notes, label))));");
+    const staff = readFileSync(new URL("lib/StaffView.svelte", dir), "utf8");
+    // 오선보는 곡 명령을 직접 만들지 않고 onnotes만 부른다
+    expect(staff).not.toMatch(/@mmlce\/mml/);
+    expect(staff.match(/onnotes\(active\.id/g)?.length).toBeGreaterThan(0);
+    // 높이 다시 넣기의 바꿀 음은 앱의 실제 실행 취소(되돌린 명령 이름)로만 되돌아간다
+    expect(app).toMatch(/const command = history\.undoCommand;\s+const was = history\.song;\s+const step = stepHistory\(history, "undo"\);\s+sync\(step\.song, true\);\s+staff\?\.historyStepped\("undo", command\?\.label, was, step\.song\);/);
+    expect(app).toContain('staff?.historyStepped("redo", command?.label, was, step.song);');
+  });
+
+  it("오선보 탭에서는 자리·길이를 바꾸는 실험실 격자 맞추기도 막는다 (메뉴와 적용 입구 둘 다)", () => {
+    expect(app).toContain("disabled: !song || !noteToolsHere || pickedNotes().length === 0, run: () => (snapOpen = true)");
+    expect(app).toMatch(/function applyNoteSnap\(options: SnapOptions\) \{[\s\S]{0,200}if \(!song \|\| !noteToolsHere\) return;/);
   });
 
   it("다른 화면 파일은 곡 기록을 직접 바꾸지 않는다", () => {

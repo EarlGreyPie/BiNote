@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("조표에 맞추기: 조 밖 음만 조표대로, 실행 취소 한 번에 돌아간다", async ({ page }) => {
-  await menu(page, "곡", /^조표에 맞추기/);
+  await menu(page, "곡", "한꺼번에 바꾸기", /^조표에 맞추기/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByLabel("곡 전체").check();
   await expect(dialog).toContainText("음 4개 가운데 조 밖 음 1개를 맞춥니다");
@@ -71,6 +71,7 @@ test("조표 맞춤: MML 편집기에서 친 음 글자도 조표대로, 바로 
 
 test("조표 맞춤: MML 키판의 음 단추도 조표대로", async ({ page }) => {
   await page.getByRole("button", { name: "보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "창·판" }).click();
   await page.getByRole("menuitemcheckbox", { name: "MML 키판" }).or(page.getByRole("menuitem", { name: "MML 키판" })).first().click();
   const editor = trackEditor(page);
   await editor.click();

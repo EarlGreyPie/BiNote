@@ -5,7 +5,7 @@ import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test, trac
 test("곡 메뉴 → 마디 지우기: 적은 마디를 모든 트랙에서 지우고 실행 취소 한 번에 돌아간다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@l1cdef,o3l1cdef;");
-  await menu(page, "곡", /^마디 지우기/);
+  await menu(page, "곡", "마디·박자", /^마디 지우기/);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("마디 적기").first().check();
   await dialog.getByRole("textbox", { name: "마디 적기" }).fill("2-3");
@@ -40,7 +40,7 @@ test("곡 메뉴 → 템포 ▸ → 템포 한꺼번에 바꾸기: 적은 마디
 test("곡 메뉴 → 음정 변환: 적은 마디만 옮기고 & 사슬은 첫 음 마디를 따르며, 실행 취소 한 번에 돌아간다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@l1cdef&f,l1<cdef;");
-  await menu(page, "곡", /^음정 변환/);
+  await menu(page, "곡", "한꺼번에 바꾸기", /^음정 변환/);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("곡 전체").check();
   await dialog.getByLabel("마디 적기").first().check();
@@ -84,10 +84,11 @@ test("Alt+I로 곡 처음에 마디를 넣고 Alt+Shift+I로 뺀다", async ({ p
   expect(await exportMml(page)).toBe("MML@l1def,l1<def;");
 });
 
-test("좁은 폭(1280px)에서도 곡 메뉴에 마디 넣기·빼기가 단축키와 함께 있다", async ({ page }) => {
+test("좁은 폭(1280px)에서도 곡 → 마디·박자 ▸ 에 마디 넣기·빼기가 단축키와 함께 있다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@l1cdef,l1<cdef;");
   await page.getByRole("button", { name: "곡", exact: true }).click();
+  await page.getByRole("menuitem", { name: "마디·박자" }).click();
   const item = page.getByRole("menuitem", { name: /^마디 넣기/ });
   await expect(item).toBeVisible();
   await expect(item).toContainText("Alt+I");

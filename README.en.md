@@ -73,4 +73,5 @@ Build steps and the package layout are in the [Korean README](README.md#개발).
 BiNote is released under the [GNU GPL v3](LICENSE) (GPL-3.0-only). If you distribute a modified version, you must release its source under the same license.
 
 - Notices for bundled libraries (SpessaSynth Apache-2.0, CodeMirror, Svelte and VexFlow MIT, and others) are in [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt). Font notices (OFL) are in [`fonts.txt`](apps/web/public/licenses/fonts.txt).
+- Only the screen component package [`packages/ui`](packages/ui) is MIT ([`packages/ui/LICENSE`](packages/ui/LICENSE)), so that sibling apps can reuse it. The rest of BiNote stays GPL-3.0-only.
 - The rights to game assets such as Mabinogi Mobile soundpacks and instrument names belong to Nexon. They are not in this repository.

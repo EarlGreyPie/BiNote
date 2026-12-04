@@ -2,6 +2,8 @@
   import { add, assignTab, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, mul, pasteClip, rat, shownMeters, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { Pinch, pinchRatio } from "./pinch";
+  import { touchLike } from "./pointerKind";
+  import { penHover, touchRole } from "./penMode.svelte";
   import { typeFretDigit, type DigitNote, pinShownStrings, placeTabNote, removeTabNote, setTabNoteLength, shownStrings, tieTabNote, type TabEdit } from "./tabInput";
   import { onMount, untrack } from "svelte";
   import { fonts } from "./fonts.svelte";
@@ -40,6 +42,7 @@
   import { arrowGoesToApp, editPicked, gluePicked, notesInRange, placeLayers, pruneSelection, scalePicked, selectionRange, tiePicked, type TrackChanges } from "./tabSelect";
   import { noteClipboard } from "./noteClipboard.svelte";
   import { rulerTicks, tabCellAt } from "./tabGrid";
+  import type { RecordSource } from "./rollRecord";
 
   interface Props {
     song: Song;
@@ -136,9 +139,11 @@
     themeKey?: string;
     /** 원곡 세기 안내선 (실험실, 원곡을 불러온 곡에서만 있다): 구간 [from, to)로 맞춘 사슬 첫 음 id → 목표 v. 없으면 안내선 단추도 숨는다 */
     loudnessGuide?: ((range: readonly [number, number]) => ReadonlyMap<string, number>) | undefined;
+    /** 실험실 롤 녹화 중: 커서·고르기·마우스 칸·반복 구간 띠·파형 띠를 그리지 않는다 (영상에 편집 표시가 들어가지 않게) */
+    recording?: boolean;
   }
 
-  let { song, ghost = [], themeKey = "", octaveKey, wave, onwaveoffset, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, oncursor, onlayers, onpastefull, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide }: Props = $props();
+  let { song, ghost = [], themeKey = "", octaveKey, wave, onwaveoffset, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, oncursor, onlayers, onpastefull, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false }: Props = $props();
 
   // 위쪽에 마디 번호 줄과 변속 줄 두 칸(위 칸 템포, 아래 칸 박자·마커), 원곡이 있으면 그 아래 파형 띠를 두고 그 아래에 첫 줄
   // 숫자판을 띄운 동안은 지판 자리를 위해 띠를 숨긴다 (도구 띠를 숨기는 것과 같은 규칙)
@@ -425,6 +430,23 @@
   // 두 손가락 집기(아이패드 등): 가로로 벌리면 확대·축소, 가운데를 따라 옮긴다
   const pinch = new Pinch();
   let pinchStart: { pxPerWhole: number; start: number } | undefined;
+  /** 펜 모드(실험실 펜 입력)에서 손가락 하나로 시간 축을 옮기는 중 (세로는 브라우저 스크롤). 지판과 음량 레인이 같이 쓴다 */
+  let fingerPan: { id: number; x0: number; start0: number } | undefined;
+  /** 손바닥으로 보고 버린 터치 (떼기까지 움직임도 받지 않는다) */
+  const dropped = new Set<number>();
+  /** 옮기던 손가락을 뗄 때까지 버린다 (펜이 닿았을 때) */
+  function dropPan() {
+    if (!fingerPan) return;
+    dropped.add(fingerPan.id);
+    pinch.forget(fingerPan.id);
+    fingerPan = undefined;
+  }
+  /** 손가락 옮기기: 누른 자리에서 가로로 옮긴 만큼 시간 축을 민다 */
+  function panTo(e: PointerEvent): boolean {
+    if (!fingerPan || fingerPan.id !== e.pointerId) return false;
+    start = Math.max(0, fingerPan.start0 - (e.clientX - fingerPan.x0) / pxPerWhole);
+    return true;
+  }
 
   function point(e: PointerEvent): [number, number] {
     const rect = canvas.getBoundingClientRect();
@@ -496,6 +518,13 @@
   }
 
   function onpointermove(e: PointerEvent) {
+    if (dropped.has(e.pointerId)) return;
+    if (!pinch.active && fingerPan?.id === e.pointerId) {
+      // 집기가 둘째 손가락을 맞을 때 첫 손가락의 지금 자리로 시작하게 자리를 계속 알린다
+      pinch.move(e, point(e));
+      panTo(e);
+      return;
+    }
     if (bandPress && Math.hypot(e.clientX - bandPress.x0, e.clientY - bandPress.y0) > bandPress.slop) cancelBandPress();
     if (waveDrag && wave) {
       const w = waveDrag;
@@ -521,7 +550,8 @@
         selectTo(at);
       }
     }
-    if (e.pointerType === "mouse") {
+    // 펜을 띄운 채(실험실 펜 입력)도 마우스처럼 누를 칸을 미리 보인다
+    if (e.pointerType === "mouse" || penHover(e)) {
       const [px, py] = point(e);
       rulerHover = !!onseek && px >= LEFT && py < RULER;
       waveHover = !!onwaveoffset && px >= LEFT && tabZone(eventSpots, px, py, TOP, fontPx, waveShown, eventFont, RULER) === "wave";
@@ -542,6 +572,12 @@
   }
 
   function onpointerup(e: PointerEvent) {
+    if (dropped.delete(e.pointerId)) return;
+    if (fingerPan?.id === e.pointerId) {
+      fingerPan = undefined;
+      pinch.up(e);
+      return;
+    }
     const press = bandPress;
     cancelBandPress();
     // 변속 줄을 그냥 눌렀다 떼면 그 자리가 재생 위치 (피아노롤 이벤트 줄과 같다)
@@ -623,7 +659,16 @@
   }
 
   function onpointerdown(e: PointerEvent) {
+    // 실험실 펜 입력: 펜이 닿아 있거나 막 뗀 때 닿은 터치는 손바닥으로 보고 버린다
+    const role = touchRole(e);
+    if (role === "drop") {
+      dropped.add(e.pointerId);
+      return;
+    }
+    // 손가락으로 옮기던 중 펜이 닿으면 옮기기를 끝내고 펜 동작을 한다. 옮기던 손가락은 뗄 때까지 버린다
+    if (e.pointerType === "pen") dropPan();
     if (pinch.down(e, point(e))) {
+      fingerPan = undefined;
       // 두 손가락이면 마디 번호 줄·파형 띠 끌기, 변속 줄 누르기는 그만두고 확대·축소
       marking = undefined;
       cancelBandPress();
@@ -691,6 +736,12 @@
           openEventAt(press.x, press.row);
         }, LONG_PRESS_MS);
       bandPress = press;
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+    // 펜 모드의 손가락 하나: 가로로 끌면 시간 축 옮기기, 톡 누르기는 아무 일 없음 (커서·숫자판을 두지 않는다)
+    if (role === "pan") {
+      fingerPan = { id: e.pointerId, x0: e.clientX, start0: start };
       canvas.setPointerCapture(e.pointerId);
       return;
     }
@@ -1137,21 +1188,32 @@
     const x = e.clientX - rect.left;
     return [x, e.clientY - rect.top, Math.max(0, start + (x - LEFT) / pxPerWhole)];
   }
-  const touchLike = (e: PointerEvent) => e.pointerType === "touch" || e.pointerType === "pen";
 
   function onlanedown(e: PointerEvent) {
     if (e.pointerType !== "mouse") e.preventDefault();
     if (e.button !== 0 || !laneCanvas) return;
+    const role = touchRole(e);
+    if (role === "drop") {
+      dropped.add(e.pointerId);
+      return;
+    }
+    if (e.pointerType === "pen") dropPan();
     const [x, y, t] = laneXY(e);
     if (x < LEFT) return;
+    // 펜 모드의 손가락: 음량 레인에서도 시간 축 옮기기만
+    if (role === "pan") {
+      fingerPan = { id: e.pointerId, x0: e.clientX, start0: start };
+      laneCanvas.setPointerCapture(e.pointerId);
+      return;
+    }
     if (lane.start(laneView, x, y, t, laneList, volumeRange, touchLike(e), e.shiftKey)) laneCanvas.setPointerCapture(e.pointerId);
   }
 
   function onlanemove(e: PointerEvent) {
-    if (!laneCanvas) return;
+    if (!laneCanvas || dropped.has(e.pointerId) || panTo(e)) return;
     const [x, y, t] = laneXY(e);
     if (lane.drag) lane.move(laneView, x, y, t, laneList, volumeRange, touchLike(e));
-    else if (e.pointerType === "mouse" && e.buttons === 0) {
+    else if ((e.pointerType === "mouse" && e.buttons === 0) || penHover(e)) {
       if (x < LEFT) lane.hover = undefined;
       else lane.hoverAt(t, laneList, activeTrackId, pxPerWhole);
     }
@@ -1178,7 +1240,12 @@
     saveVolumeLane({ state: volumeLane.state, size: volumeLane.size });
   }
 
-  function onlaneup() {
+  function onlaneup(e: PointerEvent) {
+    if (dropped.delete(e.pointerId)) return;
+    if (fingerPan?.id === e.pointerId) {
+      fingerPan = undefined;
+      return;
+    }
     const edits = lane.finish(song.tracks);
     if (edits.length > 0) onedit?.(edits, "음량 레인");
   }
@@ -1197,10 +1264,10 @@
     // 그 연주자 트랙만 옅은 선으로 같이 보인다 (타브에 나오는 트랙과 같게)
     drawVolumeLane(g, { view: laneView, song: { ...song, tracks: song.tracks.filter((t) => t.playerId === player || laneTracks.some((l) => l.id === t.id)) }, activeId: activeTrackId, selected: new Set(), colors, range: volumeRange, css }, { ...lane.draw(laneList), label: t("ui.laneName"), beatLines: true, guide: loudnessGuide && volumeLane.guide ? loudnessGuide(loop ?? visibleTime(laneView)) : undefined });
     // 타브 커서 칸: 위 지판과 같은 세로 띠 (음량 막대와 커서 자리를 맞춰 보게)
-    if (cursor) {
+    if (shownCursor) {
       g.fillStyle = css("--accent");
       g.globalAlpha = 0.14;
-      g.fillRect(LEFT + (toFloat(cursor.at) - start) * pxPerWhole, 0, pxPerWhole / division, laneHeight);
+      g.fillRect(LEFT + (toFloat(shownCursor.at) - start) * pxPerWhole, 0, pxPerWhole / division, laneHeight);
       g.globalAlpha = 1;
     }
     if (playhead !== undefined) {
@@ -1241,6 +1308,38 @@
     return getComputedStyle(host).getPropertyValue(name).trim() || "#888";
   }
 
+  // 녹화 중에는 편집 표시를 비운 값으로 그린다 (recording)
+  const NO_IDS: ReadonlySet<string> = new Set();
+  const shownCursor = $derived(recording ? undefined : cursor);
+  const shownHover = $derived(recording ? undefined : hoverCell);
+  const shownSelected = $derived(recording ? NO_IDS : selected);
+  const shownPlayCursor = $derived(recording ? undefined : playCursor);
+
+  /**
+   * 실험실 롤 녹화의 그림 공급자 (타브): 화면 캔버스(타브 줄 + 음량 레인)를 위아래로 이어 출력 크기에 비율을 지켜 가운데에 옮긴다.
+   * 그리기를 함수로 빼지 않고 화면 그림을 복사하므로 선명도는 화면 크기를 따른다. 녹화 중 화면은 recording으로 편집 표시를 뺀다
+   */
+  export function recordSource(): RecordSource {
+    return {
+      withVideo: false,
+      draw(g, outWidth, outHeight) {
+        g.fillStyle = css("--panel");
+        g.fillRect(0, 0, outWidth, outHeight);
+        const parts = [canvas, laneHeight > 0 ? laneCanvas : undefined].filter((c): c is HTMLCanvasElement => !!c && c.width > 0 && c.height > 0);
+        if (parts.length === 0) return;
+        const w = Math.max(...parts.map((c) => c.width));
+        const h = parts.reduce((sum, c) => sum + c.height, 0);
+        const scale = Math.min(outWidth / w, outHeight / h);
+        let y = (outHeight - h * scale) / 2;
+        const x = (outWidth - w * scale) / 2;
+        for (const c of parts) {
+          g.drawImage(c, x, y, c.width * scale, c.height * scale);
+          y += c.height * scale;
+        }
+      },
+    };
+  }
+
   $effect(() => {
     if (!canvas) return;
     const ratio = window.devicePixelRatio || 1;
@@ -1267,7 +1366,7 @@
     g.fillRect(LEFT, RULER - 1, width - LEFT, 1);
     // 원곡 파형 띠 (피아노롤과 같은 그리기): 변속 줄 아래, 첫 줄 위. 음 시작 눈금은 타브에 보이는 트랙 음으로
     // 바탕은 마디 번호 줄처럼 먼저 칠하고, 막대·눈금은 마디선 위에 그린다 (피아노롤 띠와 같은 순서)
-    if (waveShown && wave) {
+    if (waveShown && wave && !recording) {
       g.fillStyle = css("--bg");
       g.fillRect(LEFT, WAVE_TOP, width - LEFT, WAVE_SIZE);
     }
@@ -1290,8 +1389,8 @@
     g.globalAlpha = 1;
     // 커서 칸 세로 띠: 커서가 있는 격자 한 칸을 모든 줄에 옅게 (아래 음량 띠에도 같은 띠). 마디 번호 줄에는 조금 진하게
     const cellW = pxPerWhole / division;
-    if (cursor) {
-      const a = x(toFloat(cursor.at));
+    if (shownCursor) {
+      const a = x(toFloat(shownCursor.at));
       g.fillStyle = css("--accent");
       g.globalAlpha = 0.1;
       g.fillRect(a, TOP - fontPx, cellW, y(tuning.strings.length) - TOP + fontPx * 2);
@@ -1300,13 +1399,13 @@
       g.globalAlpha = 1;
     }
     // 마우스를 올린 칸도 마디 번호 줄에 옅게 (박 눈금과 맞춰 보게)
-    if (hoverCell) {
+    if (shownHover) {
       g.fillStyle = css("--accent");
       g.globalAlpha = 0.25;
-      g.fillRect(x(toFloat(hoverCell.at)), RULER - 4, cellW, 3);
+      g.fillRect(x(toFloat(shownHover.at)), RULER - 4, cellW, 3);
       g.globalAlpha = 1;
     }
-    if (waveShown && wave) {
+    if (waveShown && wave && !recording) {
       drawWaveStrip(g, {
         peaks: wave.peaks,
         offset: waveDrag?.live ? waveDrag.offset : wave.offset,
@@ -1324,7 +1423,7 @@
       });
     }
     // 반복 구간 (끄는 중이면 그 범위): 타브 전체에 옅은 띠, 마디 번호 줄은 조금 진하게 (피아노롤과 같은 색)
-    const range = marking ? ([Math.min(...marking), Math.max(...marking)] as const) : loop;
+    const range = recording ? undefined : marking ? ([Math.min(...marking), Math.max(...marking)] as const) : loop;
     if (range && range[1] > range[0]) {
       const a = x(range[0]);
       const b = x(range[1]);
@@ -1333,13 +1432,13 @@
       g.fillRect(a, 0, b - a, RULER);
     }
     // 재생 위치: 피아노롤과 같은 점선
-    if (playCursor !== undefined && playCursor >= start - 0.01 && playCursor <= end) {
+    if (shownPlayCursor !== undefined && shownPlayCursor >= start - 0.01 && shownPlayCursor <= end) {
       g.strokeStyle = css("--accent");
       g.lineWidth = 1.5;
       g.setLineDash([5, 4]);
       g.beginPath();
-      g.moveTo(x(playCursor), 0);
-      g.lineTo(x(playCursor), height);
+      g.moveTo(x(shownPlayCursor), 0);
+      g.lineTo(x(shownPlayCursor), height);
       g.stroke();
       g.setLineDash([]);
     }
@@ -1461,7 +1560,7 @@
         g.globalAlpha = 1;
       }
       // 고른 음: 숫자 칸을 강조색으로 옅게 (트랙 색 위에 덧칠해 알아보게)
-      if (f.ids.some((id) => selected.has(id))) {
+      if (f.ids.some((id) => shownSelected.has(id))) {
         g.globalAlpha = 0.38;
         g.fillStyle = css("--accent");
         box(f.string, f.left, f.width);
@@ -1522,7 +1621,7 @@
         const left = fretBoxLeft(x(toFloat(n.start)));
         if (!labelFits(prevEnd, left, 2)) continue;
         prevEnd = left + g.measureText(text).width;
-        g.fillStyle = css(selected.has(n.id) ? "--text" : "--muted");
+        g.fillStyle = css(shownSelected.has(n.id) ? "--text" : "--muted");
         g.fillText(text, left + 2, volumeY);
       }
       g.font = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
@@ -1531,28 +1630,28 @@
     g.restore();
 
     // 타브 커서: 그 줄·그 자리에 칸 표시
-    if (cursor) {
+    if (shownCursor) {
       // 숫자 칸(한 자리 숫자)을 감싸게 숫자와 같은 만큼 오른쪽으로
       g.font = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
       // 왼쪽 끝은 숫자 칸 왼쪽(마디선을 덮지 않게), 가운데는 숫자 가운데
-      const at = x(toFloat(cursor.at));
+      const at = x(toFloat(shownCursor.at));
       const cx = fretCenter(at, g.measureText("0").width);
       const left = fretBoxLeft(at);
       g.strokeStyle = css("--accent");
       g.lineWidth = 2;
-      g.strokeRect(left, y(cursor.string) - fontPx * 0.7, Math.max((cx - left) * 2, fontPx * 1.2), fontPx * 1.4);
+      g.strokeRect(left, y(shownCursor.string) - fontPx * 0.7, Math.max((cx - left) * 2, fontPx * 1.2), fontPx * 1.4);
     }
     // 누를 칸 미리보기: 커서와 같은 모양의 옅은 점선 네모 (커서와 같은 칸이면 그리지 않는다)
-    if (hoverCell && !(cursor && cursor.string === hoverCell.string && cmp(cursor.at, hoverCell.at) === 0)) {
+    if (shownHover && !(shownCursor && shownCursor.string === shownHover.string && cmp(shownCursor.at, shownHover.at) === 0)) {
       g.font = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
-      const at = x(toFloat(hoverCell.at));
+      const at = x(toFloat(shownHover.at));
       const cx = fretCenter(at, g.measureText("0").width);
       const left = fretBoxLeft(at);
       g.strokeStyle = css("--accent");
       g.lineWidth = 1.5;
       g.globalAlpha = 0.6;
       g.setLineDash([3, 2]);
-      g.strokeRect(left, y(hoverCell.string) - fontPx * 0.7, Math.max((cx - left) * 2, fontPx * 1.2), fontPx * 1.4);
+      g.strokeRect(left, y(shownHover.string) - fontPx * 0.7, Math.max((cx - left) * 2, fontPx * 1.2), fontPx * 1.4);
       g.setLineDash([]);
       g.globalAlpha = 1;
     }
@@ -1599,7 +1698,15 @@
       onpointerdown={onlanedown}
       onpointermove={onlanemove}
       onpointerup={onlaneup}
-      onpointercancel={() => lane.cancel()}
+      onpointercancel={(e) => {
+        // 버린 손바닥·옮기던 손가락의 취소는 그 포인터만 잊는다 (펜으로 그리던 음량은 그대로)
+        if (dropped.delete(e.pointerId)) return;
+        if (fingerPan?.id === e.pointerId) {
+          fingerPan = undefined;
+          return;
+        }
+        lane.cancel();
+      }}
       onpointerleave={() => {
         if (!lane.drag) lane.hover = undefined;
       }}

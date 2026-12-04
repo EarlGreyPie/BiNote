@@ -62,7 +62,7 @@ test("실험실 템포 정리: 비슷한 템포를 합치고 실행 취소 한 �
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cdeft121gabt119>ct120c;");
-  await page.getByRole("button", { name: "곡", exact: true }).click();
+  await page.getByRole("button", { name: "실험실", exact: true }).click();
   await page.getByRole("menuitem", { name: /^템포/ }).click();
   await page.getByRole("menuitem", { name: /^템포 정리/ }).click();
   const dialog = page.locator("dialog[open]");
@@ -80,7 +80,7 @@ test("실험실 음 시작을 원곡에 맞추기는 원곡이 없으면 막혀 
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cdef;");
-  await page.getByRole("button", { name: "곡", exact: true }).click();
+  await page.getByRole("button", { name: "실험실", exact: true }).click();
   await page.getByRole("menuitem", { name: /^템포/ }).click();
   await expect(page.getByRole("menuitem", { name: /^음 시작을 원곡에 맞추기/ })).toBeDisabled();
 });
@@ -90,7 +90,7 @@ test("실험실 템포를 음 길이로 바꾸기: 튀는 템포를 하나로 �
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l16ct60dt200et90ft120gabt100>c4;");
-  await page.getByRole("button", { name: "곡", exact: true }).click();
+  await page.getByRole("button", { name: "실험실", exact: true }).click();
   await page.getByRole("menuitem", { name: /^템포/ }).click();
   await page.getByRole("menuitem", { name: /^템포를 음 길이로 바꾸기/ }).click();
   const dialog = page.locator("dialog[open]");

@@ -3,6 +3,8 @@ import { loadStored, saveStored } from "./persist";
 
 /** 건반 세기 → v 사용 여부와, 처음 켤 때 물어봤는지 (이 브라우저에 기억) */
 const VELOCITY_KEY = "mmlce.midiVelocity";
+/** 서스테인 페달 방향을 뒤집을지 (이 브라우저에 기억) */
+const PEDAL_INVERT_KEY = "mmlce.midiPedalInvert";
 
 export interface MidiKeysHandlers {
   /** 누른 건반을 들려준다 */
@@ -44,8 +46,15 @@ export class MidiKeys {
   /** 누른 채인 건반들을 화음 하나로 모은다 (화음 건반 하나를 떼면 넣는다) */
   private chords = new ChordCollector();
   private held = new Set<number>();
-  /** 서스테인 페달(CC64)을 밟았는지. 녹음 중이 아닐 때도 늘 들고 있어, 밟은 채 녹음을 시작해도 맞다 */
-  private pedalDown = false;
+  /** 서스테인 페달(CC64)을 밟았는지. 녹음 중이 아닐 때도 늘 들고 있어, 밟은 채 녹음을 시작해도 맞다 (녹음 줄에 밟음 표시) */
+  private pedalDown = $state(false);
+  /**
+   * 페달 방향을 뒤집는다 (값 v를 127 - v로 본다). 건반에 따라 꽂은 페달의 방향이 반대라
+   * 떼고 있을 때 127, 밟으면 0을 보내는 일이 있다 (밟지 않았는데 소리가 이어지고, 밟으면 끊긴다)
+   */
+  private pedalInvertPref = $state(loadStored(PEDAL_INVERT_KEY, (raw) => raw === "1"));
+  /** 마지막으로 받은 페달 값 (뒤집기 전). 연결 뒤 아직 안 왔으면 undefined */
+  private pedalRaw: number | undefined;
   /** 페달로 소리만 이어 가는 건반 (손은 뗐다). 페달을 떼면 소리를 끈다 */
   private sustained = new Set<number>();
   /** 마지막으로 받은 장치 수 (줄면 끊긴 장치가 있다) */
@@ -81,6 +90,24 @@ export class MidiKeys {
     return this.pedalDown;
   }
 
+  /** 페달 방향을 뒤집었는지 */
+  get pedalInvert(): boolean {
+    return this.pedalInvertPref;
+  }
+
+  /** 페달 방향을 바꾼다. 받은 값이 있으면 지금 상태도 새 방향으로 다시 본다 (없으면 뗀 것으로 둔다) */
+  setPedalInvert(invert: boolean): void {
+    if (invert === this.pedalInvertPref) return;
+    this.pedalInvertPref = invert;
+    saveStored(PEDAL_INVERT_KEY, invert ? "1" : "0");
+    this.setPedal(this.pedalRaw === undefined ? false : pedalAfter(false, this.pedalValue(this.pedalRaw)));
+  }
+
+  /** 받은 페달 값을 방향에 맞춰 본다 */
+  private pedalValue(raw: number): number {
+    return this.pedalInvertPref ? 127 - raw : raw;
+  }
+
   /** 기다리던 화음을 지금 넣는다 (저장 직전 등) */
   flushPending(): void {
     const chord = this.chords.take();
@@ -103,6 +130,7 @@ export class MidiKeys {
     this.sustained.clear();
     // 끊으면 페달을 뗀 것으로 본다 (음이 끝없이 울리지 않게)
     this.pedalDown = false;
+    this.pedalRaw = undefined;
     this.captureTo?.pedal(false);
     this.deviceCount = 0;
   }
@@ -129,12 +157,17 @@ export class MidiKeys {
           if (chord) this.on.chord({ pitches: [...chord.pitches], velocity: chord.velocity });
         },
         onPedal: (value) => {
-          if (session === this.session) this.setPedal(pedalAfter(this.pedalDown, value));
+          if (session !== this.session) return;
+          this.pedalRaw = value;
+          this.setPedal(pedalAfter(this.pedalDown, this.pedalValue(value)));
         },
         onDevices: (names) => {
           if (session !== this.session) return;
           // 장치가 끊기면 페달을 뗀 것으로 본다 (그 장치의 페달 뗌은 오지 않는다)
-          if (names.length < this.deviceCount) this.setPedal(false);
+          if (names.length < this.deviceCount) {
+            this.pedalRaw = undefined;
+            this.setPedal(false);
+          }
           this.deviceCount = names.length;
           if (this.status) this.status = { ...this.status, devices: names };
         },

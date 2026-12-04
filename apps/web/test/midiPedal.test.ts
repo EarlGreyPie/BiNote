@@ -369,6 +369,51 @@ describe("MIDI 건반: 페달과 미리듣기 소리", () => {
   });
 });
 
+describe("MIDI 건반: 방향이 반대인 페달", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("방향 반대를 켜면 뗐을 때 127·밟을 때 0을 보내는 페달도 바르게 본다 (켜는 순간 받은 값으로 다시 본다)", async () => {
+    vi.stubGlobal("$state", Object.assign(<T>(v: T) => v, { raw: <T>(v: T) => v }));
+    const { MidiKeys } = await import("../src/lib/midiKeys.svelte");
+    const inputs = new Map<string, { name: string; onmidimessage: ((e: { data: Uint8Array }) => void) | null }>();
+    inputs.set("a", { name: "kb", onmidimessage: null });
+    vi.stubGlobal("navigator", { requestMIDIAccess: async () => ({ inputs, onstatechange: null }) });
+    const offs: number[] = [];
+    const pedals: boolean[] = [];
+    const keys = new MidiKeys({ previewOn: () => {}, previewOff: (p) => offs.push(p), chord: () => {}, unsupported: () => {}, askVelocity: () => false });
+    keys.setPedalInvert(false);
+    await keys.toggle();
+    const send = (data: number[]) => inputs.get("a")!.onmidimessage!({ data: new Uint8Array(data) });
+    keys.capture = { on: () => {}, off: () => {}, pedal: (d) => pedals.push(d) };
+    // 발을 뗀 채: 반대 방향 페달은 127을 보낸다 → 아직은 밟음으로 본다 (제보된 증상)
+    send([0xb0, 64, 127]);
+    expect(keys.pedal).toBe(true);
+    keys.setPedalInvert(true);
+    expect(keys.pedalInvert).toBe(true);
+    expect(keys.pedal).toBe(false);
+    // 손을 떼면 바로 끈다
+    send([0x90, 60, 100]);
+    send([0x80, 60, 0]);
+    expect(offs).toEqual([60]);
+    // 밟으면(0) 밟음, 떼면(127) 뗌
+    send([0xb0, 64, 0]);
+    expect(keys.pedal).toBe(true);
+    send([0x90, 62, 100]);
+    send([0x80, 62, 0]);
+    expect(offs).toEqual([60]);
+    send([0xb0, 64, 127]);
+    expect(keys.pedal).toBe(false);
+    expect(offs).toEqual([60, 62]);
+    expect(pedals).toEqual([false, true, false, true, false]);
+    // 받은 값이 없으면(다시 연결) 방향을 바꿔도 뗀 것으로 둔다
+    keys.stop();
+    await keys.toggle();
+    keys.setPedalInvert(false);
+    expect(keys.pedal).toBe(false);
+    keys.stop();
+  });
+});
+
 describe("MIDI 파일 가져오기와 같은 길이 (트랙이 넉넉할 때)", () => {
   it("같은 페달 입력을 녹음과 가져오기에 넣으면 음 길이가 같다", () => {
     // t120: 4분음표 = 0.5초, 온음표 = 2초. ppq 480

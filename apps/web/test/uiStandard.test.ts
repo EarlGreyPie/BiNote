@@ -1,0 +1,171 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_APPEARANCE, densityOf, paletteIn, parseAppearance, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
+
+/** 공통 UI 규격 2판 1걸음 (설계_UI표준_바이노트_맞추기.md A1·A2·지킴이) */
+const src = new URL("../src/", import.meta.url);
+const appCss = readFileSync(new URL("app.css", src), "utf8");
+const tokens = JSON.parse(readFileSync(new URL("../../../packages/ui/tokens/ui-tokens.json", import.meta.url), "utf8")) as {
+  color: Record<string, Record<string, string>>;
+};
+const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+/** 규격 색 역할 (--bg-canvas … --danger-fill) */
+const ROLES = Object.keys(tokens.color["modern-minimal-dark"]!)
+  .filter((k) => k !== "density" && k !== "shape")
+  .map((k) => `--${kebab(k)}`);
+/** tokens.css가 [data-theme='dark']·'light'에 다는 변수 모두 (역할 색 + 모서리 + 트랙 색, 2판) */
+const tokensCss = readFileSync(new URL("../../../packages/ui/tokens.css", import.meta.url), "utf8");
+function themeVars(theme: string): string[] {
+  const at = tokensCss.indexOf(`[data-theme='${theme}']{`);
+  expect(at, theme).toBeGreaterThanOrEqual(0);
+  return [...tokensCss.slice(at, tokensCss.indexOf("}", at)).matchAll(/\n\s*(--[a-z0-9-]+):/g)].map((m) => m[1]!);
+}
+
+/** app.css에서 선택자 블록 하나의 본문 */
+function block(selector: string): string {
+  const at = appCss.indexOf(`${selector} {`);
+  expect(at, selector).toBeGreaterThanOrEqual(0);
+  return appCss.slice(at, appCss.indexOf("}", at));
+}
+
+describe("색 묶음 (모던 미니멀, 실험실)", () => {
+  it("처음 값은 바이노트 기본이고, 저장된 값은 modern만 알아듣는다", () => {
+    expect(DEFAULT_APPEARANCE.palette).toBe("classic");
+    expect(parseAppearance(null).palette).toBe("classic");
+    expect(parseAppearance(JSON.stringify({ palette: "modern" })).palette).toBe("modern");
+    expect(parseAppearance(JSON.stringify({ palette: "rose" })).palette).toBe("classic");
+  });
+
+  it("모던 미니멀은 실험실을 켰을 때만 쓴다 (끄면 고른 값은 남기고 바이노트 색)", () => {
+    const modern = { ...DEFAULT_APPEARANCE, palette: "modern" as const };
+    expect(paletteIn(modern, true)).toBe("modern");
+    expect(paletteIn(modern, false)).toBe("classic");
+    expect(paletteIn(DEFAULT_APPEARANCE, true)).toBe("classic");
+  });
+
+  it("바이노트 색은 지금과 같은 data-theme, 모던 미니멀은 시스템 밝기를 보고 규격 이름을 단다", () => {
+    expect(themeAttrOf("system", "classic", true)).toBeUndefined();
+    expect(themeAttrOf("light", "classic", true)).toBe("light");
+    expect(themeAttrOf("dark", "classic", false)).toBe("dark");
+    expect(themeAttrOf("system", "modern", true)).toBe("modern-minimal-dark");
+    expect(themeAttrOf("system", "modern", false)).toBe("modern-minimal-light");
+    expect(themeAttrOf("light", "modern", true)).toBe("modern-minimal-light");
+    expect(themeAttrOf("dark", "modern", false)).toBe("modern-minimal-dark");
+  });
+
+  it("색 묶음이 바뀌면 캔버스를 다시 그린다 (실험실을 끄고 켤 때도)", () => {
+    const modern = { ...DEFAULT_APPEARANCE, palette: "modern" as const };
+    expect(themeKeyOf(modern, false, true)).not.toBe(themeKeyOf(DEFAULT_APPEARANCE, false, true));
+    expect(themeKeyOf(modern, false, false)).toBe(themeKeyOf(DEFAULT_APPEARANCE, false, false));
+    expect(themeKeyOf(modern, false, true)).not.toBe(themeKeyOf(modern, false, false));
+  });
+
+  it("밀도는 입력 방식으로: 마우스 촘촘하게, 손가락 넉넉하게", () => {
+    expect(densityOf(false)).toBe("compact");
+    expect(densityOf(true)).toBe("roomy");
+  });
+});
+
+describe("토큰 들이기 (옛 변수 → 역할 이름)", () => {
+  it("옛 이름은 역할 이름을 따라간다", () => {
+    const root = block(":root");
+    for (const [old, role] of [
+      ["--bg", "--bg-canvas"],
+      ["--panel", "--bg-panel"],
+      ["--text", "--text-primary"],
+      ["--muted", "--text-secondary"],
+      ["--line", "--line-base"],
+      ["--danger", "--state-error"],
+    ]) expect(root).toContain(`${old}: var(${role});`);
+  });
+
+  // 하나라도 빠지면 그 값은 tokens.css의 규격 'light'·'dark'(둥근 모서리 999 등) 값이 새어 들어오거나, 시스템 따라가기에서 비어 버린다
+  it("바이노트 밝게·어둡게 블록은 tokens.css가 테마에 다는 변수를 모두 정한다", () => {
+    const vars = [...new Set([...themeVars("light"), ...themeVars("dark"), ...themeVars("modern-minimal-dark")])];
+    expect(vars.length).toBeGreaterThanOrEqual(31);
+    for (const sel of [':root:not([data-theme^="modern-minimal"])', ":root:not([data-theme])", ':root[data-theme="dark"]']) {
+      const body = block(sel);
+      for (const v of vars) expect(body, `${sel} ${v}`).toMatch(new RegExp(`\\n\\s*${v}:`));
+    }
+  });
+
+  it("tokens.css의 MOBICAT 강조색은 바이노트 강조색으로 덮는다", () => {
+    const root = block(":root");
+    expect(root).toContain("--accent: var(--accent-light, #3b6fd8);");
+    expect(root).toContain("--on-accent: var(--on-accent-light, #ffffff);");
+    expect(tokensCss).toContain("--accent-fill:var(--accent);");
+    // 어두운 테마는 밝은 강조색이라 글 색도 따로 고른다
+    for (const sel of [":root:not([data-theme])", ':root[data-theme="dark"]', ':root[data-theme="modern-minimal-dark"]']) expect(block(sel)).toContain("--on-accent: var(--on-accent-dark, #121212);");
+  });
+
+  it("바이노트 기본 색은 1.1.0-beta.3까지와 같다 (처음 화면이 바뀌지 않는다)", () => {
+    const light = block(':root:not([data-theme^="modern-minimal"])');
+    for (const v of ["--bg-canvas: #f6f7f9", "--bg-panel: #ffffff", "--text-primary: #1f2430", "--text-secondary: #6b7280", "--line-base: #d9dde3", "--state-error: #c0392b"]) expect(light).toContain(v);
+    const dark = block(':root[data-theme="dark"]');
+    for (const v of ["--bg-canvas: #171a21", "--bg-panel: #1f2430", "--text-primary: #e6e8ec", "--text-secondary: #9aa3b2", "--line-base: #333a48", "--state-error: #ff7b6b"]) expect(dark).toContain(v);
+  });
+
+  it("모던 미니멀 블록은 역할 색을 덮어쓰지 않는다 (tokens.css 값을 그대로 쓴다)", () => {
+    for (const sel of [':root[data-theme="modern-minimal-light"]', ':root[data-theme="modern-minimal-dark"]']) {
+      const body = block(sel);
+      for (const role of ROLES) expect(body, `${sel} ${role}`).not.toMatch(new RegExp(`\\n\\s*${role}:`));
+    }
+  });
+
+  it("tokens.css를 app.css보다 먼저 읽는다", () => {
+    const main = readFileSync(new URL("main.ts", src), "utf8");
+    expect(main.indexOf('"@mmlce/ui/tokens.css"')).toBeGreaterThanOrEqual(0);
+    expect(main.indexOf('"@mmlce/ui/tokens.css"')).toBeLessThan(main.indexOf('"./app.css"'));
+  });
+});
+
+/**
+ * 지킴이: 화면 코드에 색 값·글자 크기 숫자를 직접 적은 곳의 수 (CSS 변수 정의 줄은 빼고 센다).
+ * 늘어나면 막는다. 새 코드는 변수(--text-primary, --type-body …)만 쓴다. 줄였으면 아래 기준 수도 줄인다.
+ * 다른 PR을 합치다 늘었다면 그 PR에서 변수로 바꾸는 것이 먼저이고, 어쩔 수 없을 때만 기준 수를 올리고 PR 설명에 적는다
+ */
+// 1.1.0-beta.4 통합에서 102·200으로 올림: 함께 합친 창들(늘임표·숨표, 원곡 다듬기, 롤 녹화, 눌러서 맞추기, 템포 목록, 펜 신호 확인, 오선보)이
+// 기존 창과 같은 배경 막(rgb 0 0 0 / 0.4)·그림자·제목 글자 크기를 그대로 적었다. var(--…, #색) 뒤 값은 지웠다. 창 공통 변수가 생기면 함께 줄인다
+const BASELINE = { colors: 102, fontSizes: 200 } as const;
+
+function styleSources(): { file: string; css: string }[] {
+  const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".svelte") || f.endsWith(".css"));
+  return files.map((file) => {
+    const text = readFileSync(new URL(file, src), "utf8");
+    const css = file.endsWith(".css") ? text : [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
+    return { file, css };
+  });
+}
+
+/** 변수 정의가 아닌 선언에 적힌 색 값·글자 크기 수 */
+function countLiterals(css: string): { colors: number; fontSizes: number } {
+  let colors = 0;
+  let fontSizes = 0;
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of noComments.matchAll(/(?:^|[;{])\s*([a-zA-Z-]+)\s*:([^;{}]*)/g)) {
+    const [, prop, value] = m as unknown as [string, string, string];
+    if (prop.startsWith("--")) continue;
+    colors += (value.match(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g) ?? []).length;
+    if (prop === "font-size" && /\d/.test(value.replace(/var\([^)]*\)/g, ""))) fontSizes++;
+    if (prop === "font" && /\d(?:px|rem|em)\b/.test(value)) fontSizes++;
+  }
+  return { colors, fontSizes };
+}
+
+describe("지킴이: 화면 코드의 색 값·글자 크기 숫자", () => {
+  it("직접 적은 색 값·글자 크기 수가 기준보다 늘지 않는다", () => {
+    const total = styleSources().reduce(
+      (a, { css }) => {
+        const c = countLiterals(css);
+        return { colors: a.colors + c.colors, fontSizes: a.fontSizes + c.fontSizes };
+      },
+      { colors: 0, fontSizes: 0 },
+    );
+    expect(total.colors).toBeLessThanOrEqual(BASELINE.colors);
+    expect(total.fontSizes).toBeLessThanOrEqual(BASELINE.fontSizes);
+  });
+
+  it("세는 법: 변수 정의는 빼고, 선언 값의 색·글자 크기만 센다", () => {
+    expect(countLiterals(":root { --bg: #fff; } a { color: #123456; background: rgba(0, 0, 0, 0.1); font-size: 12px; } b { font: 600 13px/1.4 var(--ui-font); font-size: var(--body-size); }")).toEqual({ colors: 2, fontSizes: 2 });
+  });
+});

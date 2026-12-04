@@ -1405,29 +1405,37 @@ export interface TempoChangeResult {
  * 끼우지 못한 악보는 원문을 그대로 두고 failed로 알린다
  */
 export function changeTemposResult(song: Song, change: TempoChange, from: Rat = ZERO, to?: Rat): TempoChangeResult {
+  return changeTemposByResult(song, (bpm) => changedBpm(bpm, change), from, to);
+}
+
+/**
+ * changeTemposResult의 본체: 구간 안 템포 값마다 bpmOf로 새 값을 정한다 (늘임표·숨표가 게임 범위에 맞춘 값을 쓰려고 따로 둔다).
+ * bpmOf는 같은 값에 늘 같은 값을 돌려주는 정수 함수여야 한다
+ */
+export function changeTemposByResult(song: Song, bpmOf: (bpm: number) => number, from: Rat = ZERO, to?: Rat): TempoChangeResult {
   const unchanged = { song, failed: [] };
   const inside = (at: Rat) => cmp(at, from) >= 0 && (to === undefined || cmp(at, to) < 0);
   if (to !== undefined && cmp(to, from) <= 0) return unchanged;
   const before = normalizeTempo(song.tempo);
   const bpmAt = (at: Rat) => before.filter((e) => cmp(e.at, at) <= 0).at(-1)?.bpm ?? DEFAULT_BPM;
-  const map: TempoEvent[] = before.map((e) => (inside(e.at) ? { at: e.at, bpm: changedBpm(e.bpm, change) } : e));
+  const map: TempoEvent[] = before.map((e) => (inside(e.at) ? { at: e.at, bpm: bpmOf(e.bpm) } : e));
   const end = song.tracks.reduce<Rat>((m, t) => t.notes.reduce((mm, n) => (cmp(add(n.start, n.dur), mm) > 0 ? add(n.start, n.dur) : mm), m), ZERO);
   // 새로 만드는 구간 경계 템포: 그 자리 앞뒤 빠르기가 달라지고 그 뒤에 음이 있을 때만
   const edges: TempoEvent[] = [];
   const edgeAt = (at: Rat, bpm: number) => {
-    if (cmp(end, at) > 0 && !before.some((e) => eq(e.at, at)) && changedBpm(bpmAt(at), change) !== bpmAt(at)) edges.push({ at, bpm });
+    if (cmp(end, at) > 0 && !before.some((e) => eq(e.at, at)) && bpmOf(bpmAt(at)) !== bpmAt(at)) edges.push({ at, bpm });
   };
-  edgeAt(from, changedBpm(bpmAt(from), change));
+  edgeAt(from, bpmOf(bpmAt(from)));
   if (to !== undefined) edgeAt(to, bpmAt(to));
   map.push(...edges);
   const tempo = normalizeTempo(map);
   const { tokens } = tempoChangeTargets(song, from, to);
   let textChanged = false;
   const tracks = song.tracks.map((t) => {
-    const hits = (tokens.get(t.id) ?? []).filter((h) => changedBpm(h.bpm, change) !== h.bpm);
+    const hits = (tokens.get(t.id) ?? []).filter((h) => bpmOf(h.bpm) !== h.bpm);
     if (!t.mml || hits.length === 0) return t;
     textChanged = true;
-    return { ...t, mml: { ...t.mml, text: spliceText(t.mml.text, hits.map((h) => ({ span: h.span, text: `t${changedBpm(h.bpm, change)}` }))) } };
+    return { ...t, mml: { ...t.mml, text: spliceText(t.mml.text, hits.map((h) => ({ span: h.span, text: `t${bpmOf(h.bpm)}` }))) } };
   });
   if (sameTempo(tempo, before) && !textChanged) return unchanged;
   const failures = new Map<number, Set<TempoEdgeFailure>>();

@@ -1,0 +1,398 @@
+{
+ "$comment": "공통 UI 규격 2판 2026-12-04. 원본은 이 파일 하나. MOBICAT은 XAML 사전으로, 웹(바이노트, Basic Scriptor)은 make-tokens-css.py 가 tokens.css 로 만든다. 값은 px(WPF는 DIP).",
+ "version": 2,
+ "font": {
+  "$comment": "title 은 워드마크 · 브랜드 자리 전용이고 웹은 생략해도 된다(본문 글꼴로 떨어진다). mono 는 프로그램이 고른다(한글 폭이 맞는 고정폭). 다국어 글꼴은 body 뒤에 붙인다.",
+  "body": "Pretendard GOV",
+  "title": "Wanted Sans Std",
+  "mono": "Consolas",
+  "numeric": "tabular"
+ },
+ "type": {
+  "caption": {
+   "size": 11,
+   "weight": 400
+  },
+  "label": {
+   "size": 12,
+   "weight": 400
+  },
+  "body": {
+   "size": 13,
+   "weight": 400
+  },
+  "title": {
+   "size": 15,
+   "weight": 600
+  },
+  "titleLarge": {
+   "size": 18,
+   "weight": 600
+  },
+  "number": {
+   "size": 22,
+   "weight": 600
+  },
+  "numberLarge": {
+   "size": 28,
+   "weight": 600
+  }
+ },
+ "weight": {
+  "regular": 400,
+  "medium": 500,
+  "semibold": 600
+ },
+ "space": {
+  "1": 2,
+  "2": 4,
+  "3": 6,
+  "4": 8,
+  "5": 12,
+  "6": 16,
+  "7": 20,
+  "8": 24,
+  "9": 32
+ },
+ "motion": {
+  "fast": 120,
+  "base": 180,
+  "slow": 260,
+  "easing": "cubic-bezier(0.33,1,0.68,1)"
+ },
+ "density": {
+  "$comment": "밀도는 테마와 따로 고른다. 테마는 기본 밀도만 정하고, 터치 입력(pointer: coarse)이면 테마와 상관없이 roomy 를 쓴다. 누르는 것은 compact 24, roomy 36 보다 작지 않게. 한 줄에 누르는 것이 넷을 넘으면 두 줄 높이(twoLine)를 쓴다.",
+  "compact": {
+   "control": {
+    "small": 24,
+    "regular": 28,
+    "large": 36
+   },
+   "row": {
+    "dense": 28,
+    "regular": 32,
+    "twoLine": 44
+   },
+   "body": 13,
+   "bar": {
+    "control": 48,
+    "tool": 44,
+    "toolSecond": 40,
+    "status": 28,
+    "statusTall": 32
+   },
+   "menuRow": 28,
+   "sliderThumb": 16
+  },
+  "roomy": {
+   "control": {
+    "small": 28,
+    "regular": 36,
+    "large": 44
+   },
+   "row": {
+    "dense": 36,
+    "regular": 42,
+    "twoLine": 56
+   },
+   "body": 14,
+   "bar": {
+    "control": 48,
+    "tool": 48,
+    "toolSecond": 44,
+    "status": 36,
+    "statusTall": 36
+   },
+   "menuRow": 36,
+   "sliderThumb": 20
+  }
+ },
+ "shape": {
+  "$comment": "모서리는 테마가 고른다(밀도와 무관). soft = 모던 미니멀, round = 어두운 · 라이트를 다듬을 때의 목표값(아직 적용 전).",
+  "soft": {
+   "check": 4,
+   "inner": 6,
+   "control": 8,
+   "card": 12,
+   "panel": 16,
+   "pill": 999
+  },
+  "round": {
+   "check": 999,
+   "inner": 13,
+   "control": 999,
+   "card": 24,
+   "panel": 24,
+   "pill": 999
+  }
+ },
+ "component": {
+  "$comment": "2판에서 더한 컨트롤 숫자(바이노트 요청).",
+  "menu": {
+   "padding": 4,
+   "radius": "control",
+   "itemRadius": "inner",
+   "separatorMargin": 4,
+   "shortcutType": "caption",
+   "elevation": 2,
+   "minWidth": 180
+  },
+  "slider": {
+   "track": 4,
+   "trackRadius": 2
+  },
+  "stepper": {
+   "buttonWidth": 24
+  },
+  "progress": {
+   "height": 4,
+   "radius": 2
+  },
+  "tooltip": {
+   "radius": "inner",
+   "paddingX": 8,
+   "paddingY": 5,
+   "type": "label",
+   "delayMs": 500,
+   "elevation": 2
+  },
+  "toast": {
+   "radius": "card",
+   "paddingX": 16,
+   "paddingY": 12,
+   "maxWidth": 420,
+   "showMs": 4000,
+   "place": "bottom-center",
+   "elevation": 3
+  },
+  "splitter": {
+   "hit": 8,
+   "line": 1,
+   "lineHover": 2
+  },
+  "focusRing": {
+   "width": 2,
+   "offset": 2,
+   "color": "accent",
+   "keyboardOnly": true
+  },
+  "disabled": {
+   "opacity": 0.45
+  },
+  "dialog": {
+   "radius": "panel",
+   "buttonMinWidth": 80,
+   "buttonGap": 8,
+   "elevation": 3
+  },
+  "commandPalette": {
+   "width": 560,
+   "radius": "panel",
+   "inputHeight": 36,
+   "row": 32,
+   "topPercent": 20,
+   "elevation": 3,
+   "shortcut": "Ctrl+K"
+  }
+ },
+ "elevation": {
+  "$comment": "그림자 단계. 어두운 테마는 같은 모양에 검정을 더 짙게(0.4 · 0.45 · 0.5).",
+  "0": "none",
+  "1": "0 0 0 0.5px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.08)",
+  "2": "0 0 0 0.5px rgba(0,0,0,.12), 0 4px 12px rgba(0,0,0,.16)",
+  "3": "0 0 0 0.5px rgba(0,0,0,.14), 0 12px 32px rgba(0,0,0,.24)"
+ },
+ "layer": {
+  "bar": 100,
+  "menu": 1000,
+  "dialog": 2000,
+  "toast": 3000,
+  "tooltip": 4000
+ },
+ "breakpoint": {
+  "$comment": "편집기형 · 도구형 공통. wide 이상: 옆 칸 둘 다 열 수 있음. medium: 옆 칸 하나만, 다른 하나는 서랍. narrow(태블릿 세로): 옆 칸은 모두 서랍, 옆줄 메뉴는 아이콘 줄 56. phone: 한 단, 아래 칸은 시트. 위 조작 줄: narrow 에서는 메뉴를 단추 하나로 접고 숫자판은 시간만 남긴다(나머지는 풍선). phone 에서는 재생 · 정지 · 시간만 남기고 나머지는 메뉴 단추 안.",
+  "wide": 1280,
+  "medium": 900,
+  "narrow": 600,
+  "sidebarRail": 56
+ },
+ "color": {
+  "modern-minimal-dark": {
+   "density": "compact",
+   "bgCanvas": "#1C1D20",
+   "bgSidebar": "#232428",
+   "bgPanel": "#27282C",
+   "bgRaised": "#303136",
+   "bgHover": "#35373C",
+   "bgActive": "#404248",
+   "lineFaint": "#303136",
+   "lineBase": "#3B3D43",
+   "lineStrong": "#50535A",
+   "textPrimary": "#F2F3F5",
+   "textSecondary": "#B3B7BF",
+   "textTertiary": "#969BA5",
+   "stateLive": "#5FD39A",
+   "stateStale": "#E3B55C",
+   "stateError": "#F0525C",
+   "stateIdle": "#6B7C90",
+   "shape": "soft",
+   "dangerFill": "#D03545"
+  },
+  "modern-minimal-light": {
+   "density": "compact",
+   "bgCanvas": "#F5F6F8",
+   "bgSidebar": "#EBECEF",
+   "bgPanel": "#FFFFFF",
+   "bgRaised": "#F2F3F5",
+   "bgHover": "#ECEDF0",
+   "bgActive": "#E2E4E8",
+   "lineFaint": "#ECEDF0",
+   "lineBase": "#DADCE1",
+   "lineStrong": "#C3C6CD",
+   "textPrimary": "#1C1D21",
+   "textSecondary": "#565B64",
+   "textTertiary": "#696E78",
+   "stateLive": "#13774A",
+   "stateStale": "#8A5A00",
+   "stateError": "#C4262F",
+   "stateIdle": "#7C8797",
+   "shape": "soft",
+   "dangerFill": "#C4262F"
+  },
+  "dark": {
+   "density": "roomy",
+   "bgCanvas": "#090D13",
+   "bgSidebar": "#090D13",
+   "bgPanel": "#111823",
+   "bgRaised": "#18202D",
+   "bgHover": "#1F2835",
+   "bgActive": "#27323F",
+   "lineFaint": "#1B2431",
+   "lineBase": "#2A3644",
+   "lineStrong": "#3A4859",
+   "textPrimary": "#F2F6FA",
+   "textSecondary": "#9FAEC0",
+   "textTertiary": "#7A8BA0",
+   "stateLive": "#5FD39A",
+   "stateStale": "#E3B55C",
+   "stateError": "#F0525C",
+   "stateIdle": "#6B7C90",
+   "shape": "round",
+   "dangerFill": "#D03545"
+  },
+  "light": {
+   "density": "roomy",
+   "bgCanvas": "#EEF1F5",
+   "bgSidebar": "#EEF1F5",
+   "bgPanel": "#FFFFFF",
+   "bgRaised": "#F3F5F8",
+   "bgHover": "#E9EDF2",
+   "bgActive": "#DDE3EA",
+   "lineFaint": "#E3E8EE",
+   "lineBase": "#D3DAE3",
+   "lineStrong": "#B7C2CF",
+   "textPrimary": "#19212C",
+   "textSecondary": "#4A5868",
+   "textTertiary": "#5F6E83",
+   "stateLive": "#13774A",
+   "stateStale": "#8A5A00",
+   "stateError": "#C4262F",
+   "stateIdle": "#7C8797",
+   "shape": "round",
+   "dangerFill": "#C4262F"
+  }
+ },
+ "accent": {
+  "$comment": "프로그램마다 기준색 하나(사용자가 고르게 해도 된다). 주 동작 단추 채움(fill)은 기준색 그대로다. 그 위 글 색(on)은 흰 글 대비가 4.5 : 1 이상이면 흰색, 아니면 onDark 다(make-tokens-css.py 의 on_accent). MOBICAT AccentThemes 의 AccentFaceText 와 같은 판단이다(2026-12-04 사용자 선택). 테마마다 강조색 값이 다르면(밝은 테마용 · 어두운 테마용 짝) 값마다 따로 판단한다.",
+  "onLight": "#FFFFFF",
+  "onDark": "#121212",
+  "mobicat": {
+   "base": "#EFA39B",
+   "fill": "#EFA39B",
+   "on": "#121212"
+  },
+  "binote": {
+   "base": "#3B6FD8",
+   "fill": "#3B6FD8",
+   "on": "#FFFFFF"
+  }
+ },
+ "danger": {
+  "$comment": "위험 동작(지우기 등). 확인 대화 창의 주 동작 자리에서만 dangerFill 채움 + 흰 글, 그 밖에서는 보통 단추에 StateError 글. 강조색이 붉어도 같은 규칙."
+ },
+ "editor": {
+  "$comment": "편집기형의 편집 판 색(바이노트가 실제 피아노 롤에서 맞춘 값, 2026-12-04). 트랙 색 차례는 파랑 · 주황 · 초록 · 보라 · 노랑 · 청록 · 분홍 · 회색으로 고정한다(저장된 곡의 색이 차례로 정해진다). 더 필요하면 같은 차례를 한 바퀴 더 돈다. 이벤트 색은 트랙 색과 색조만 같고 값은 따로다(줄 위 글자로 읽혀야 한다). 범위 밖 음 · 오선보 · 조표 밖 줄 색은 프로그램 몫.",
+  "role": {
+   "gridFaint": "lineFaint",
+   "gridBeat": "lineBase",
+   "gridBar": "lineStrong",
+   "blackKeyRow": "rgba(127,127,127,0.10)",
+   "note": "track",
+   "noteSelected": "textPrimary 테두리 2 + track 채움",
+   "playhead": "textPrimary"
+  },
+  "dimmedTrack": {
+   "$comment": "고르지 않은 트랙의 음 막대 불투명도.",
+   "fill": 0.28,
+   "stroke": 0.7
+  },
+  "track": {
+   "dark": [
+    "#6EA2FF",
+    "#FF8A66",
+    "#4FCF8A",
+    "#C08CFF",
+    "#F5C542",
+    "#3FD0EC",
+    "#FF8FC0",
+    "#A8B4C4"
+   ],
+   "light": [
+    "#2F6FE4",
+    "#E0592F",
+    "#1F9D5C",
+    "#9146E0",
+    "#C48A00",
+    "#0094B3",
+    "#D64A8A",
+    "#6B7785"
+   ]
+  },
+  "event": {
+   "dark": {
+    "tempo": "#C5A8FF",
+    "meter": "#8FD1AD",
+    "key": "#8FCBE6",
+    "marker": "#E2C374",
+    "memo": "#F29AB8"
+   },
+   "light": {
+    "tempo": "#7B45D6",
+    "meter": "#2F8A5F",
+    "key": "#1F7FA8",
+    "marker": "#A47C12",
+    "memo": "#C0397A"
+   }
+  }
+ },
+ "shortcut": {
+  "$comment": "must = 모든 프로그램이 지킨다. optional = 되면 쓰는 키(웹 브라우저 탭에서는 못 잡을 수 있다). 브라우저가 내주지 않는 Ctrl+N · T · W · Tab 은 규격에 넣지 않는다.",
+  "must": {
+   "default": "Enter",
+   "cancel": "Escape",
+   "save": "Ctrl+S",
+   "undo": "Ctrl+Z",
+   "redo": "Ctrl+Y, Ctrl+Shift+Z",
+   "find": "Ctrl+F",
+   "rename": "F2",
+   "delete": "Delete",
+   "playPause": "Space (편집기형만)",
+   "commandPalette": "Ctrl+K (명령 찾기를 둔 프로그램)"
+  },
+  "optional": {
+   "settings": "Ctrl+,",
+   "help": "F1",
+   "nav": "Ctrl+1..9"
+  }
+ }
+}

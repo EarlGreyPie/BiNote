@@ -1,6 +1,7 @@
 import { BASIC_SCRIPTOR_ON } from "./basicScriptor";
 import { currentIsBeta, labsStart } from "./labsStart";
 import { loadStored, saveStored } from "./persist";
+import { rollRecordShown } from "./rollRecord";
 
 /**
  * 실험실: 정식판 전에 먼저 써 보는 기능을 모아 두는 곳 (설정 → 실험실). 정식판(rc 포함)은 기본 끔, 베타 판(-beta.N)은 기본 켬이고 직접 끈 선택은 기억한다 (labsStart).
@@ -26,11 +27,11 @@ export const PC_GAME_ON = true;
 
 /**
  * 다른 곡 이어 붙이기를 보일지 (실험실 안에서만). 1.1.0-beta.2에서는 숨겼다가(Codex 점검 지적이 이어짐) beta.3에서
- * 다시 설계해(원본 조각·끝 장부·약속 검사) 켠다. 끄면 실험실 목록·파일 메뉴·마디 번호 줄 메뉴·MML@ 붙여넣기 창의 단추가 모두 숨는다
+ * 다시 설계해(원본 조각·끝 장부·약속 검사) 켠다. 끄면 실험실 목록·실험실 메뉴(가져오기·내보내기 ▸)·마디 번호 줄 메뉴·MML@ 붙여넣기 창의 단추가 모두 숨는다
  */
 export const PASTE_AT_ON = true;
 
-export type LabFeatureId = "ghost" | "harmonic" | "reverb" | "midiRecord" | "videoBars" | "arpFold" | "loudness" | "staff" | "musicXml" | "transcribe" | "noteDrop" | "tempoSnap" | "tempoLength" | "tempoFold" | "memo" | "loudnessGuide" | "gameProfile" | "notePick" | "noteSnap" | "mergeListen" | "exportSlots" | "gate" | "tieShape" | "keyMode" | "pasteAt";
+export type LabFeatureId = "ghost" | "harmonic" | "reverb" | "midiRecord" | "videoBars" | "arpFold" | "loudness" | "staff" | "musicXml" | "transcribe" | "noteDrop" | "tempoSnap" | "tempoLength" | "tempoFold" | "memo" | "loudnessGuide" | "gameProfile" | "notePick" | "noteSnap" | "mergeListen" | "exportSlots" | "gate" | "tieShape" | "keyMode" | "pasteAt" | "rollRecord" | "syncTap" | "fermata" | "tempoList" | "referenceCut" | "penInput" | "modernTheme";
 
 /** 고른 음을 바꾸는 창(LabNoteDialog)으로 여는 기능. 나머지는 저마다 메뉴·창이 있다 (새 기능이 이 창으로 잘못 열리지 않게 이름으로 적는다) */
 export type NoteLabId = "ghost" | "harmonic";
@@ -39,8 +40,8 @@ export const isNoteLab = (id: LabFeatureId): id is NoteLabId => id === "ghost" |
 export interface LabFeature {
   readonly id: LabFeatureId;
   /** 메뉴·설정에 쓰는 이름과 설명 문구 키 */
-  readonly label: "ui.labGhost" | "ui.labHarmonic" | "ui.labReverb" | "ui.labMidiRecord" | "ui.labVideoBars" | "ui.labArpFold" | "ui.labLoudness" | "ui.labStaff" | "ui.labMusicXml" | "ui.labTranscribe" | "ui.labNoteDrop" | "ui.labTempoSnap" | "ui.labTempoLength" | "ui.labTempoFold" | "ui.labMemo" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.pickNotes" | "ui.snapNotes" | "ui.labMergeListen" | "ui.labExportSlots" | "ui.labGate" | "ui.labTieShape" | "ui.labKeyMode" | "ui.labPasteAt";
-  readonly help: "ui.labTranscribeHelpScriptor" | "ui.labGhostHelp" | "ui.labHarmonicHelp" | "ui.labReverbHelp" | "ui.labMidiRecordHelp" | "ui.labVideoBarsHelp" | "ui.labArpFoldHelp" | "ui.labLoudnessHelp" | "ui.labStaffHelp" | "ui.labMusicXmlHelp" | "ui.labTranscribeHelp" | "ui.labNoteDropHelp" | "ui.labTempoSnapHelp" | "ui.labTempoLengthHelp" | "ui.labTempoFoldHelp" | "ui.labMemoHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPickNotesHelp" | "ui.labSnapNotesHelp" | "ui.labMergeListenHelp" | "ui.labExportSlotsHelp" | "ui.labGateHelp" | "ui.labTieShapeHelp" | "ui.labKeyModeHelp" | "ui.labPasteAtHelp";
+  readonly label: "ui.labGhost" | "ui.labHarmonic" | "ui.labReverb" | "ui.labMidiRecord" | "ui.labVideoBars" | "ui.labArpFold" | "ui.labLoudness" | "ui.labStaff" | "ui.labMusicXml" | "ui.labTranscribe" | "ui.labNoteDrop" | "ui.labTempoSnap" | "ui.labTempoLength" | "ui.labTempoFold" | "ui.labMemo" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.pickNotes" | "ui.snapNotes" | "ui.labMergeListen" | "ui.labExportSlots" | "ui.labGate" | "ui.labTieShape" | "ui.labKeyMode" | "ui.labPasteAt" | "ui.rollRecord" | "ui.labSyncTap" | "ui.labFermata" | "ui.labTempoList" | "ui.labReferenceCut" | "ui.labPenInput" | "ui.labModernTheme";
+  readonly help: "ui.labTranscribeHelpScriptor" | "ui.labGhostHelp" | "ui.labHarmonicHelp" | "ui.labReverbHelp" | "ui.labMidiRecordHelp" | "ui.labVideoBarsHelp" | "ui.labArpFoldHelp" | "ui.labLoudnessHelp" | "ui.labStaffHelp" | "ui.labMusicXmlHelp" | "ui.labTranscribeHelp" | "ui.labNoteDropHelp" | "ui.labTempoSnapHelp" | "ui.labTempoLengthHelp" | "ui.labTempoFoldHelp" | "ui.labMemoHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPickNotesHelp" | "ui.labSnapNotesHelp" | "ui.labMergeListenHelp" | "ui.labExportSlotsHelp" | "ui.labGateHelp" | "ui.labTieShapeHelp" | "ui.labKeyModeHelp" | "ui.labPasteAtHelp" | "ui.labRollRecordHelp" | "ui.labSyncTapHelp" | "ui.labFermataHelp" | "ui.labTempoListHelp" | "ui.labReferenceCutHelp" | "ui.labPenInputHelp" | "ui.labModernThemeHelp";
 }
 
 /** 실험실 기능 목록 (메뉴와 설정 설명이 이 순서를 따른다) */
@@ -56,7 +57,7 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "arpFold", label: "ui.labArpFold", help: "ui.labArpFoldHelp" },
   // 보기만: 곡을 바꾸지 않는다 (원곡을 불러온 곡에서 실험실 메뉴)
   { id: "loudness", label: "ui.labLoudness", help: "ui.labLoudnessHelp" },
-  // 보기만: 편집기 위 오선보 칸 (보기 메뉴에서 켜고 끈다)
+  // 보기만: 편집기 위 오선보 칸 (실험실 메뉴에서 켜고 끈다)
   { id: "staff", label: "ui.labStaff", help: "ui.labStaffHelp" },
   // 실험실 메뉴에 가져오기·내보내기 두 항목 (가져오기는 MIDI 가져오기 창을 같이 쓴다)
   { id: "musicXml", label: "ui.labMusicXml", help: "ui.labMusicXmlHelp" },
@@ -64,9 +65,9 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "transcribe", label: "ui.labTranscribe", help: BASIC_SCRIPTOR_ON ? "ui.labTranscribeHelpScriptor" : "ui.labTranscribeHelp" },
   // 메뉴 항목 없이 곡 검사에 연주 누락음 위험(fast-run-drop)이 더해지고, 그 줄의 고치기 창으로 고친다 (기준은 GameProfile.fastRunDrop, 실측 전)
   { id: "noteDrop", label: "ui.labNoteDrop", help: "ui.labNoteDropHelp" },
-  // 곡 → 템포 ▸ 에 음 시작을 원곡에 맞추기(원곡이 있을 때)와 템포 정리 두 항목. 곡 템포만 바꾼다 (실행 취소 한 칸)
+  // 실험실 → 템포 ▸ 에 음 시작을 원곡에 맞추기(원곡이 있을 때)와 템포 정리 두 항목. 곡 템포만 바꾼다 (실행 취소 한 칸)
   { id: "tempoSnap", label: "ui.labTempoSnap", help: "ui.labTempoSnapHelp" },
-  // 곡 → 템포 ▸ 에 템포를 음 길이로 바꾸기. 고른 구간의 템포를 펴고 음 자리·길이를 다시 쓴다 (실행 취소 한 칸)
+  // 실험실 → 템포 ▸ 에 템포를 음 길이로 바꾸기. 고른 구간의 템포를 펴고 음 자리·길이를 다시 쓴다 (실행 취소 한 칸)
   { id: "tempoLength", label: "ui.labTempoLength", help: "ui.labTempoLengthHelp" },
   // 메뉴 항목 없이 탭 템포·마디선 끌기·템포 창·음 시작 맞추기가 범위 밖 템포를 음 길이로 풀고, 곡 검사에 끝값에 닿은 템포를 정보로 더한다
   { id: "tempoFold", label: "ui.labTempoFold", help: "ui.labTempoFoldHelp" },
@@ -77,9 +78,9 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "loudnessGuide", label: "ui.labLoudnessGuide", help: "ui.labLoudnessGuideHelp" },
   // 실험실 메뉴의 게임 하위 메뉴: 곡의 게임 이름표를 바꾼다 (음은 움직이지 않고 글만 그 게임 모양으로 쓴다, 실행 취소 한 칸)
   { id: "gameProfile", label: "ui.labGameProfile", help: "ui.labGameProfileHelp" },
-  // 편집 메뉴와 실험실 메뉴에 한 항목. 곡은 바꾸지 않고 고르기만 한다 (고른 뒤 볼륨 일괄 조정 등 이미 있는 도구가 그 음에 작용)
+  // 실험실 → 고르기·고치기 ▸ 에 한 항목. 곡은 바꾸지 않고 고르기만 한다 (고른 뒤 볼륨 일괄 조정 등 이미 있는 도구가 그 음에 작용)
   { id: "notePick", label: "ui.pickNotes", help: "ui.labPickNotesHelp" },
-  // 편집 메뉴와 실험실 메뉴에 한 항목. 고른 음을 격자에 맞춘다 (실행 취소 한 칸)
+  // 실험실 → 고르기·고치기 ▸ 에 한 항목. 고른 음을 격자에 맞춘다 (실행 취소 한 칸)
   { id: "noteSnap", label: "ui.snapNotes", help: "ui.labSnapNotesHelp" },
   // 메뉴 항목 없이 화음 병합 칸(글자 수 맞추기)에 빠지는 음 강조 단추·롤 표시·띠 재생선이 더해진다. 곡은 바꾸지 않는다
   { id: "mergeListen", label: "ui.labMergeListen", help: "ui.labMergeListenHelp" },
@@ -89,9 +90,23 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "tieShape", label: "ui.labTieShape", help: "ui.labTieShapeHelp" },
   // 실험실 메뉴 "조성 변환…" 창. 곡에 남는 것은 보통 음과 보통 조표뿐이다 (Note.lab·만든 기록을 붙이지 않는다)
   { id: "keyMode", label: "ui.labKeyMode", help: "ui.labKeyModeHelp" },
-  // 파일 메뉴 "다른 곡 이어 붙이기…"로 연다 (다른 곡의 마디 구간을 이 곡의 고른 마디부터 모든 트랙째 붙이기)
+  // 실험실 → 가져오기·내보내기 ▸ "다른 곡 이어 붙이기…"로 연다 (다른 곡의 마디 구간을 이 곡의 고른 마디부터 모든 트랙째 붙이기)
   { id: "pasteAt", label: "ui.labPasteAt", help: "ui.labPasteAtHelp" },
-] satisfies LabFeature[]).filter((f) => (PC_GAME_ON || f.id !== "gameProfile") && (PASTE_AT_ON || f.id !== "pasteAt"));
+  // 실험실 메뉴 "롤 녹화…": 지금 보는 피아노롤·타브 영역만 재생하며 영상 파일로 찍는다. 곡은 바꾸지 않는다 (PC Chrome·Edge, 아이패드는 숨김)
+  { id: "rollRecord", label: "ui.rollRecord", help: "ui.labRollRecordHelp" },
+  // 설정 → 재생 → 화면 싱크 보정 옆 단추. 딸깍에 맞춰 눌러 보정 숫자를 채운다 (곡은 바꾸지 않는다, 숫자 칸은 실험실을 꺼도 그대로)
+  { id: "syncTap", label: "ui.labSyncTap", help: "ui.labSyncTapHelp" },
+  // 실험실 → 템포 ▸ 에 늘임표·숨표 한 항목. 고른 음(없으면 커서가 걸린 음) 구간의 템포만 낮춘다 (음 길이는 그대로, 실행 취소 한 칸)
+  { id: "fermata", label: "ui.labFermata", help: "ui.labFermataHelp" },
+  // 실험실 → 템포 ▸ 에 템포 목록 한 항목. 띄운 채로 쓰는 표 창이고, 고치는 것은 이미 있는 템포 명령으로 넣는다 (실행 취소 한 칸씩)
+  { id: "tempoList", label: "ui.labTempoList", help: "ui.labTempoListHelp" },
+  // 실험실 → 가져오기·내보내기 ▸ "원곡 다듬기…", 원곡 줄의 [다듬기…], 음원을 두 개 이상 놓을 때 묻기. 원곡 파일 여러 개에서 구간을 골라 .wav 하나로 구워 원곡으로 쓴다 (곡은 바꾸지 않는다)
+  { id: "referenceCut", label: "ui.labReferenceCut", help: "ui.labReferenceCutHelp" },
+  // 메뉴 항목 없이 펜이 닿으면 펜 모드: 롤·타브에서 손가락은 화면 옮기기·확대만, 손바닥 터치 버림, 띄운 펜으로 미리 보기 (penMode.svelte.ts)
+  { id: "penInput", label: "ui.labPenInput", help: "ui.labPenInputHelp" },
+  // 메뉴 항목 없이 설정 → 화면에 "색 묶음" 줄이 생긴다 (공통 UI 규격 2판 모던 미니멀, appearance.ts paletteIn). 곡은 바꾸지 않는다
+  { id: "modernTheme", label: "ui.labModernTheme", help: "ui.labModernThemeHelp" },
+] satisfies LabFeature[]).filter((f) => (PC_GAME_ON || f.id !== "gameProfile") && (PASTE_AT_ON || f.id !== "pasteAt") && (f.id !== "rollRecord" || rollRecordShown()));
 
 export const labs = $state({
   on: loadStored(LABS_KEY, (raw) => labsStart(raw, currentIsBeta())),
