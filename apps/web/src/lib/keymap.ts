@@ -66,6 +66,9 @@ export const COMMANDS = [
   "track.next",
   "track.moveUp",
   "track.moveDown",
+  // 트랙·악보 더하기: 기본 키 없이 명령만 둔다 (Ctrl+Shift+T 같은 자리는 브라우저가 먼저 가져간다). 키 설정에서 정할 수 있다
+  "track.add",
+  "score.add",
   "view.tab",
   "view.orientation",
   "view.keymap",

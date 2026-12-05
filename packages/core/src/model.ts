@@ -133,6 +133,17 @@ export interface TrackText {
   readonly offset?: Rat;
 }
 
+/**
+ * 원문이 버려진 트랙에 담아 둔 주석(/* *\/)이나 줄바꿈 하나. 원문 글 순서대로 Track.comments에 든다.
+ * at은 곡 위치: 원문에서 그 바로 뒤에 오던 음·쉼표의 시작 자리 (뒤에 아무것도 없으면 글 끝 자리).
+ * 출력기가 글을 새로 쓸 때 그 자리에 다시 적는다 (@mmlce/mml withComments). 게임에 넣는 글에는 넣지 않는다
+ */
+export type TrackComment =
+  /** 주석. text는 /* 와 *\/ 사이의 글 그대로 (빈칸·줄바꿈 포함) */
+  | { readonly kind: "comment"; readonly at: Rat; readonly text: string }
+  /** 줄바꿈. lines는 이어진 줄바꿈 수 (빈 줄 하나면 2) */
+  | { readonly kind: "break"; readonly at: Rat; readonly lines: number };
+
 /** 화음 하나 = 트랙 하나 = MML 채널 하나. 한 트랙은 동시에 한 음만 낸다. */
 export interface Track {
   readonly id: string;
@@ -151,6 +162,11 @@ export interface Track {
   readonly notes: readonly Note[];
   readonly spelling: SpellingHints;
   readonly mml?: TrackText;
+  /**
+   * 원문(mml)이 버려질 때 그 글에 있던 주석과 줄바꿈 (원문 순서). 원문이 있는 트랙에는 두지 않는다 (주석은 원문 글 안에 있다).
+   * 실행 취소 기록(History)이 원문이 사라진 트랙마다 담고, 화면 글·.mml 저장이 출력기 글에 다시 적는다
+   */
+  readonly comments?: readonly TrackComment[];
   /**
    * 이 트랙만 다른 악기로 연주할 때. 없으면 악보(연주자) 악기를 쓴다.
    * 게임은 악보 하나(최대 6트랙)에 연주자 여럿이 들어가고 연주자마다 악기가 따로다

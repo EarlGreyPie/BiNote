@@ -112,8 +112,42 @@ describe("명령과 숫자 사이 빈칸 (3MLE는 붙여 읽음)", () => {
 
   it("l·o·v·t·쉼표·반음 기호 뒤 빈칸과 줄바꿈도 붙이고, 주석과 숫자를 쓴 뒤 빈칸은 그대로", () => {
     expect(joinSpacedValues("l 8 o\n5 v 10 t 120 r 4 c+ 8 n 60").text).toBe("l8 o5 v10 t120 r4 c+8 n60");
-    expect(joinSpacedValues("c4 8 d4 . /* a 4 */ e").text).toBe("c4 8 d4 . /* a 4 */ e");
+    expect(joinSpacedValues("c4 8 d4 /* a 4 */ e").text).toBe("c4 8 d4 /* a 4 */ e");
     expect(joinSpacedValues("c d e").joined).toBe(0);
+  });
+});
+
+describe("길이 뒤 빈칸·줄바꿈 다음 점 (3MLE는 붙여 읽음)", () => {
+  const read = (body: string) => read3mle(["[Settings]", "TimeBase=960", "[ChannelProperty1]", "Name=멜로디", "Patch=0", "[Channel1]", body].join("\r\n"));
+
+  it("l8c4⏎.de: c는 점4분음표, 뒤 음이 앞당겨지지 않는다", () => {
+    const { song, diagnostics } = read("l8c4\r\n.de");
+    const notes = song.tracks[0]!.notes;
+    expect(notes.map((n) => n.dur)).toEqual([rat(3, 8), rat(1, 8), rat(1, 8)]);
+    expect(notes[2]!.start).toEqual(rat(1, 2));
+    expect(song.tracks[0]!.mml?.text).toBe("l8c4.\nde");
+    expect(diagnostics).toEqual([{ level: "info", code: "spaced-value-joined", params: { count: 1 }, span: [0, 0], where: "멜로디" }]);
+  });
+
+  it("빈칸 뒤 점, 쉼표·l 뒤 점, 숫자 없는 음, 이미 점이 있는 음", () => {
+    expect(joinSpacedValues("c4 .de").text).toBe("c4. de");
+    expect(joinSpacedValues("l4\n.c").text).toBe("l4.\nc");
+    expect(joinSpacedValues("r4\n.c").text).toBe("r4.\nc");
+    expect(joinSpacedValues("c\n.d").text).toBe("c.\nd");
+    expect(joinSpacedValues("c+ 4 \n . . d").text).toBe("c+4.. \n   d");
+    expect(joinSpacedValues("c4.\n.d").joined).toBe(1);
+    expect(joinSpacedValues("c4 .\n. d").joined).toBe(2);
+  });
+
+  it("주석 안과 o·v·t 뒤 점은 건드리지 않는다", () => {
+    expect(joinSpacedValues("c4 /* d4 . */ e").text).toBe("c4 /* d4 . */ e");
+    expect(joinSpacedValues("v10 .c").joined).toBe(0);
+    expect(joinSpacedValues("c4 d8").joined).toBe(0);
+  });
+
+  it("쉼표 길이도 바르게: r4⏎.c는 c가 3/8에서 시작", () => {
+    const notes = read("r4\n.c4").song.tracks[0]!.notes;
+    expect(notes[0]!.start).toEqual(rat(3, 8));
   });
 });
 

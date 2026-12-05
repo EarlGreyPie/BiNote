@@ -7,7 +7,7 @@ import { isCleanTrack, replaceNotes, trackIndex, type TrackIndex } from "./note-
 /**
  * 꾸밈음: 고른 음(본음) 앞에 짧은 음을 몇 개 붙인다. MML에는 길이 없는 꾸밈음이 없으므로 어느 한쪽 길이를 실제로 깎는다.
  * - 박 위에서(on): 꾸밈음이 본음 자리에서 시작하고 본음은 그만큼 늦게 시작한다. 본음이 화음이면(같은 연주자의 다른 트랙에서
- *   같은 때 시작하는 음) 화음 음도 함께 늦게 시작한다.
+ *   같은 때 시작하는 음) 고르지 않은 화음 음도 함께 늦게 시작한다. 함께 고른 화음 음은 저마다 꾸밈음을 받는다.
  * - 박 앞에서(before): 본음은 제자리. 꾸밈음이 바로 앞 음(또는 앞 쉼표)의 꼬리를 깎아 들어간다. 화음의 다른 음은 그대로.
  * 깎고 남는 길이는 게임 최단 길이 이상이고 정확히 쓸 수 있어야 한다 (반올림하지 않는다). 결과만 계산하고 곡은 바꾸지 않는다
  */
@@ -49,7 +49,7 @@ export interface GraceSkipped {
 export interface GraceResult {
   /** 바뀐 트랙과 그 트랙 음 전체. 바뀐 것이 없으면 빈 목록 */
   readonly changes: readonly { readonly trackId: string; readonly notes: readonly Note[] }[];
-  /** 꾸밈음을 붙인 본음(화음은 하나로 셈) 수 */
+  /** 꾸밈음을 붙인 본음 수 (함께 고른 화음 음은 트랙마다 셈) */
   readonly made: number;
   /** 만든 꾸밈음과 본음 (적용 뒤 고른 음으로 쓴다) */
   readonly ids: readonly string[];
@@ -76,27 +76,31 @@ interface Target {
 }
 
 /**
- * 고른 음을 본음 목록으로. 같은 연주자·같은 시작인 고른 음은 화음 하나로 보고 가장 높은 음에 꾸밈음을 붙인다
- * (나머지는 박 위에서일 때 화음 음으로 함께 늦어진다). 시작 순
+ * 고른 음을 본음 목록으로. 고른 음마다(트랙마다) 제 꾸밈음을 붙인다: 같은 연주자의 두 트랙에서 같은 때 시작하는 음을 함께 고르면
+ * 두 트랙 모두에 붙는다 (한 트랙에 겹친 음을 함께 고르면 그 가운데 가장 높은 음 하나). 고르지 않은 같은 연주자·같은 시작 음은
+ * 박 위에서일 때 화음 음으로 함께 늦어진다. 시작 순.
+ * dropped: 꾸밈음을 받지 못할 본음 자리(키). 그 음은 다른 본음의 화음 음으로 함께 늦어져 화음이 어긋나지 않는다
  */
-function targetsOf(song: Song, picked: readonly Note[]): Target[] {
+function targetsOf(song: Song, picked: readonly Note[], dropped: ReadonlySet<string> = new Set()): Target[] {
   const ids = new Set(picked.map((n) => n.id));
   const groups = new Map<string, { trackId: string; note: Note }>();
   for (const tr of song.tracks) {
     for (const n of tr.notes) {
       if (!ids.has(n.id)) continue;
-      const key = `${tr.playerId}|${n.start.n}/${n.start.d}`;
+      const key = `${tr.id}|${n.start.n}/${n.start.d}`;
       const was = groups.get(key);
       if (!was || n.pitch > was.note.pitch) groups.set(key, { trackId: tr.id, note: n });
     }
   }
+  /** 본음이 된 트랙·시작 (그 자리 음은 제 꾸밈음으로 늦어지므로 다른 본음의 화음 음으로 늦추지 않는다) */
+  const mains = new Set([...groups.values()].map((g) => targetKey(g.trackId, g.note)).filter((key) => !dropped.has(key)));
   const indexOf = new Map(song.tracks.map((t) => [t.id, trackIndex(t.notes)] as const));
   return [...groups.values()]
     .sort((a, b) => cmp(a.note.start, b.note.start))
     .map((g) => {
       const playerId = song.tracks.find((t) => t.id === g.trackId)?.playerId;
       const voices = song.tracks
-        .filter((t) => t.id !== g.trackId && t.playerId === playerId)
+        .filter((t) => t.id !== g.trackId && t.playerId === playerId && !mains.has(`${t.id}|${g.note.start.n}/${g.note.start.d}`))
         .flatMap((t) => {
           const index = indexOf.get(t.id)!;
           return index.startingAt(g.note.start).filter((n) => !index.isHeld(n)).map((n) => ({ trackId: t.id, id: n.id }));
@@ -104,6 +108,8 @@ function targetsOf(song: Song, picked: readonly Note[]): Target[] {
       return { trackId: g.trackId, id: g.note.id, voices };
     });
 }
+
+const targetKey = (trackId: string, note: Note) => `${trackId}|${note.start.n}/${note.start.d}`;
 
 /**
  * 지금 곡(tracks)의 트랙 색인을 트랙 음 배열마다 한 번만 만든다. 트랙이 바뀌면(새 배열) 새로 만든다.
@@ -217,19 +223,79 @@ export function graceMax(song: Song, picked: readonly Note[], options: Pick<Grac
   return each.length === 0 ? undefined : Math.min(...each);
 }
 
+/** 꾸밈음 높이가 MIDI 범위 밖이거나 & 사슬 높이 차가 너무 크면 그 까닭 */
+function pitchTrouble(
+  own: TrackIndex,
+  trackId: string,
+  main: Note,
+  pitches: readonly number[],
+  options: Pick<GraceOptions, "tie" | "instrumentOf">,
+  profile: GameProfile,
+): "range" | "bend" | undefined {
+  if (pitches.some((p) => p < 0 || p > 127)) return "range";
+  if (!options.tie) return undefined;
+  // & 사슬: 첫 꾸밈음부터 본음과 본음에 이어진 음까지. 재생처럼 접은 높이로 첫 음과의 차를 잰다
+  const range = soundingRangeOf(profile, options.instrumentOf?.(trackId));
+  const chain: number[] = [...pitches, main.pitch];
+  const sorted = own.sorted;
+  let at = own.indexOf(main.id);
+  while (sorted[at]?.tie === "next" && sorted[at + 1] && cmp(end(sorted[at]!), sorted[at + 1]!.start) === 0) chain.push(sorted[++at]!.pitch);
+  const head = foldPitch(pitches[0]!, range);
+  return chain.some((p) => Math.abs(foldPitch(p, range) - head) > profile.tieBendLimit) ? "bend" : undefined;
+}
+
+/**
+ * 본음 목록을 정한다. 함께 고른 화음 음은 저마다 본음이지만, 박 위에서 그 가운데 꾸밈음을 받지 못하는 음(높이 범위 밖·잠금·짧음 등)이
+ * 있으면 그 음만 제자리에 남아 화음이 어긋난다. 그래서 편집 전 곡에서 받지 못할 본음을 먼저 가려, 그 음은 다른 본음의
+ * 화음 음으로 함께 늦춘다 (예전처럼). 가린 음을 화음 음으로 넣으면 다른 본음이 더 받지 못할 수 있어, 바뀌지 않을 때까지 되풀이한다
+ */
+function settledTargets(
+  song: Song,
+  picked: readonly Note[],
+  total: Rat,
+  options: GraceOptions,
+  profile: GameProfile,
+  shortest: Rat,
+): { targets: Target[]; why: ReadonlyMap<string, keyof GraceSkipped> } {
+  const dropped = new Set<string>();
+  /** 가린 본음 id → 받지 못하는 까닭 */
+  const why = new Map<string, keyof GraceSkipped>();
+  const indexOf = indexer(new Map<string, readonly Note[]>(song.tracks.map((t) => [t.id, t.notes])));
+  for (;;) {
+    const targets = targetsOf(song, picked, dropped);
+    if (options.timing !== "on") return { targets, why };
+    let more = false;
+    for (const tg of targets) {
+      const main = indexOf(tg.trackId).get(tg.id);
+      if (!main) continue;
+      const key = targetKey(tg.trackId, main);
+      if (dropped.has(key)) continue;
+      const fit = room(indexOf, tg, total, options, shortest);
+      const bad = fit.ok ? pitchTrouble(indexOf(tg.trackId), tg.trackId, main, options.offsets.map((o) => main.pitch + o), options, profile) : fit.why;
+      if (bad) {
+        why.set(tg.id, bad);
+        dropped.add(key);
+        more = true;
+      }
+    }
+    if (!more) return { targets, why };
+  }
+}
+
 export function planGrace(song: Song, picked: readonly Note[], options: GraceOptions, profile: GameProfile, newId: () => string): GraceResult {
   const skipped = { tied: 0, short: 0, unwritable: 0, locked: 0, bend: 0, range: 0 };
   const shortest = shortestLength(profile.length);
-  const targets = targetsOf(song, picked);
   const tracks = new Map<string, readonly Note[]>(song.tracks.map((t) => [t.id, t.notes]));
   // 최대 개수: 처음 곡 기준. 넘으면 아무것도 바꾸지 않는다 (일부 본음에만 붙지 않게)
   const measured = graceMax(song, picked, options, profile);
   const max = measured ?? 0;
   const k = options.offsets.length;
   const none = { changes: [], made: 0, ids: [], skipped, max };
-  if (k === 0 || targets.length === 0) return { ...none, tooMany: false };
+  if (k === 0 || targetsOf(song, picked).length === 0) return { ...none, tooMany: false };
   if (measured !== undefined && k > measured) return { ...none, tooMany: true };
   const total = mul(options.length, rat(k));
+  // 받지 못할 본음은 편집 전 곡에서 정한 까닭으로 건너뛴다 (다른 본음이 화음 음으로 늦춘 뒤 다시 보면 판정이 달라질 수 있다)
+  const { targets, why } = settledTargets(song, picked, total, options, profile, shortest);
   const touched = new Set<string>();
   const ids: string[] = [];
   let made = 0;
@@ -242,6 +308,11 @@ export function planGrace(song: Song, picked: readonly Note[], options: GraceOpt
   const batch = song.tracks.every((t) => isCleanTrack(t.notes));
   const pending = new Map<string, Map<string, Note>>();
   for (const tg of targets) {
+    const was = why.get(tg.id);
+    if (was) {
+      skipped[was]++;
+      continue;
+    }
     const fit = room(indexOf, tg, total, options, shortest);
     if (!fit.ok) {
       skipped[fit.why]++;
@@ -249,22 +320,10 @@ export function planGrace(song: Song, picked: readonly Note[], options: GraceOpt
     }
     const main = fit.main!;
     const pitches = options.offsets.map((o) => main.pitch + o);
-    if (pitches.some((p) => p < 0 || p > 127)) {
-      skipped.range++;
+    const bad = pitchTrouble(indexOf(tg.trackId), tg.trackId, main, pitches, options, profile);
+    if (bad) {
+      skipped[bad]++;
       continue;
-    }
-    const own = indexOf(tg.trackId).sorted;
-    if (options.tie) {
-      // & 사슬: 첫 꾸밈음부터 본음과 본음에 이어진 음까지. 재생처럼 접은 높이로 첫 음과의 차를 잰다
-      const range = soundingRangeOf(profile, options.instrumentOf?.(tg.trackId));
-      const chain: number[] = [...pitches, main.pitch];
-      let at = indexOf(tg.trackId).indexOf(main.id);
-      while (own[at]?.tie === "next" && own[at + 1] && cmp(end(own[at]!), own[at + 1]!.start) === 0) chain.push(own[++at]!.pitch);
-      const head = foldPitch(pitches[0]!, range);
-      if (chain.some((p) => Math.abs(foldPitch(p, range) - head) > profile.tieBendLimit)) {
-        skipped.bend++;
-        continue;
-      }
     }
     const from = options.timing === "on" ? main.start : sub(main.start, total);
     const tabString = options.stringOf?.(main) ?? main.tabString;
@@ -298,5 +357,6 @@ export function planGrace(song: Song, picked: readonly Note[], options: GraceOpt
   }
   for (const [trackId, changes] of pending) tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys())));
   const changes = song.tracks.filter((t) => touched.has(t.id)).map((t) => ({ trackId: t.id, notes: tracks.get(t.id)! }));
-  return { changes, made, ids, skipped, max, tooMany: false };
+  // 고르지 않은 화음 음은 같은 화음의 본음 여럿이 함께 늦출 수 있다 (같은 음은 한 번만)
+  return { changes, made, ids: [...new Set(ids)], skipped, max, tooMany: false };
 }

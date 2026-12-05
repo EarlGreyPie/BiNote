@@ -87,6 +87,15 @@
     if (open) return close();
     place();
     open = true;
+    void keepInside();
+  }
+
+  /** 왼쪽 맞춤 판이 화면 오른쪽 밖으로 나가지 않게 (가로로 굴러가는 띠 끝의 단추 등). 판을 그린 뒤 너비를 재서 당긴다 */
+  async function keepInside() {
+    if (align === "right") return;
+    await tick();
+    const w = panel?.offsetWidth ?? 0;
+    if (w > 0 && pos.left + w > innerWidth - 4) pos = { ...pos, left: Math.max(4, innerWidth - w - 4) };
   }
 
   function inside(node: Node): boolean {

@@ -24,3 +24,4 @@ export * from "./fast-run.js";
 export * from "./fast-run-fit.js";
 export * from "./pitchless.js";
 export * from "./track-color.js";
+export * from "./comments.js";

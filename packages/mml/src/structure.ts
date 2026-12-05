@@ -91,13 +91,14 @@ function replaceWith(label: string, change: (song: Song) => Song): Command {
 }
 
 /** 연주자를 더한다. 빈 트랙 하나를 함께 만든다 */
-export function addPlayer(canonical: string, playerName: string, trackName: string, label = "연주자 추가"): Command {
+/** instrument를 주면 그 악기 참조(고른 사운드팩·번호까지)를 그대로 쓴다 (꽉 찬 악보와 같은 악기로 새 악보를 더할 때) */
+export function addPlayer(canonical: string, playerName: string, trackName: string, label = "연주자 추가", instrument?: InstrumentRef): Command {
   return replaceWith(label, (song) => {
     const playerId = nextId("p", song.players.map((p) => p.id));
     const trackId = nextId("t", song.tracks.map((t) => t.id));
     return {
       ...song,
-      players: [...song.players, { id: playerId, name: playerName, instrument: instrumentRef(canonical) }],
+      players: [...song.players, { id: playerId, name: playerName, instrument: instrument ? { ...instrument } : instrumentRef(canonical) }],
       tracks: [...song.tracks, blankTrack(song, trackId, playerId, trackName)],
     };
   });
@@ -229,12 +230,14 @@ export function splitSoloTracks(song: Song, playerId: string, split: SoloSplit):
   return next;
 }
 
-/** 연주자 마지막 트랙 뒤에 빈 트랙을 더한다 */
-export function addTrack(playerId: string, trackName: string, label = "트랙 추가"): Command {
+/** 연주자 마지막 트랙 뒤(after를 주면 그 트랙 바로 아래)에 빈 트랙을 더한다 */
+export function addTrack(playerId: string, trackName: string, label = "트랙 추가", after?: string): Command {
   return replaceWith(label, (song) => {
     if (!song.players.some((p) => p.id === playerId)) return song;
     const id = nextId("t", song.tracks.map((t) => t.id));
-    const last = song.tracks.map((t) => t.playerId).lastIndexOf(playerId);
+    // after가 이 연주자의 트랙이면 그 바로 아래, 아니면 연주자 마지막 트랙 뒤
+    const below = after === undefined ? -1 : song.tracks.findIndex((t) => t.id === after && t.playerId === playerId);
+    const last = below >= 0 ? below : song.tracks.map((t) => t.playerId).lastIndexOf(playerId);
     const tracks = [...song.tracks];
     tracks.splice(last + 1, 0, blankTrack(song, id, playerId, trackName));
     return { ...song, tracks };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, History, MOBILE_PROFILE, normalizeTempo, rat, type Song } from "@mmlce/core";
 import { barSpans, changedBpm, changeTempos, changeTemposInSpans, changeTemposKeepTimeInSpans, changeTemposKeepTimeInSpansResult, changeTemposResult, tempoChangeTargetsInSpans, compactSong, fillScoreTempo, keepScoreTempo, moveTempo, parseMml, parseTrackText, scoresMissingTempo, removeTempoAt, setTempoAt, setTempos, setTrackText, tempoChangeTargets, tempoInsertOffset, tempoMismatch, trackSource } from "../src/index.js";
-import { moveTrackToNewPlayer, setPlayerInstrument, shiftTrack } from "../src/structure.js";
+import { addTrack, moveTrackToNewPlayer, setPlayerInstrument, shiftTrack } from "../src/structure.js";
 
 /** 원문들로 곡을 만든다. null이면 원문 없는(음만 있는) 트랙 */
 function songOf(...texts: (string | { text: string; notesOnly: true })[]): Song {
@@ -355,6 +355,16 @@ describe("beta.8 점검: 옮긴 트랙의 악보 템포 (PR #91)", () => {
     const changed = keepScoreTempo(setPlayerInstrument("p3", "flute")).apply(placed);
     expect(changed).not.toBe(placed);
     expect(texts(changed)).toEqual(["t90c4", "t90d4", "e4"]);
+  });
+
+  it("꽉 찬 악보 중간에 트랙을 그대로 더해 밀려난 트랙도 템포를 적는다 (#389 점검)", () => {
+    const base = songOf("t90c4", "d4", "e4");
+    const s: Song = { ...base, players: [{ id: "p1", name: "오르골", instrument: { canonical: "music-box" } }] };
+    expect(scoresMissingTempo(addTrack("p1", "새", "트랙 추가", "t1").apply(s)).length).toBe(1);
+    const next = keepScoreTempo(addTrack("p1", "새", "트랙 추가", "t1")).apply(s);
+    expect(next.tracks.map((t) => t.id)).toEqual(["t1", "t4", "t2", "t3"]);
+    expect(scoresMissingTempo(next)).toEqual([]);
+    expect(mirrored(next)).toBe(true);
   });
 
   it("오르골 3+3 묶음 경계를 넘는 위·아래 옮기기도 템포를 적는다 (#97 점검 2번)", () => {

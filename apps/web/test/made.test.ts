@@ -140,12 +140,12 @@ describe("원래대로 되돌리기", () => {
     expect(plain(h.song)).toEqual(plain(s));
   });
 
-  it("꾸밈음(박 위에서, 화음 음도 늦춤)도 원래대로", () => {
+  it("꾸밈음(박 위에서, 두 트랙 화음에 저마다)도 원래대로", () => {
     const s = songOf([n("a", 0, 1, 60)], [n("b", 0, 1, 64)]);
     const h = new History(s);
     const picked = s.tracks.flatMap((t) => t.notes);
     const r = planGrace(s, picked, { offsets: [-2], length: rat(1, 64), timing: "on", tie: false, canWrite }, MOBILE_PROFILE, () => `g${++k}`);
-    expect(r.made).toBe(1);
+    expect(r.made).toBe(2);
     h.run(madeCommand(setTracksNotes(r.changes, "꾸밈음"), { tool: "grace", options: {}, picked: picked.map((x) => x.id) }));
     expect(h.song.made![0]!.tool).toBe("grace");
     restore(h, ["mk1"]);

@@ -2,6 +2,8 @@
   import type { Song, Track } from "@mmlce/core";
   import { instrumentLabel, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import Menu, { type MenuItem } from "./Menu.svelte";
+  import { lastTrackOf } from "./addTrackPlan";
   import StructureList from "./StructureList.svelte";
   import TrackMenu from "./TrackMenu.svelte";
   import type { ScoreGroup } from "./scores";
@@ -42,11 +44,22 @@
     popover = !popover;
   }
   let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string } | undefined>(undefined);
+
+  /** 띠 끝 `+` 단추의 작은 메뉴: 트랙 더하기(고른 트랙의 악보 끝) · 악보 더하기… */
+  const addItems: MenuItem[] = $derived([
+    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), run: () => actions.addTrack() },
+    { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), run: () => actions.addScore() },
+  ]);
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
 
   const activeGroup = $derived(groups.find((g) => activeTrackId !== undefined && g.trackIds.includes(activeTrackId))?.number);
   const playerOf = (id: string) => song.players.find((p) => p.id === id);
   const trackOf = (id: string) => song.tracks.find((tr) => tr.id === id);
+  /** 트랙이 든 악보의 마지막 트랙 (트랙 메뉴의 "이 악보에 트랙 더하기" 자리) */
+  const scoreLastOf = (id: string) => {
+    const g = groups.find((x) => x.trackIds.includes(id));
+    return g ? lastTrackOf(groups, g.number) : undefined;
+  };
 
   // 트랙을 고르면 팝오버를 닫는다. 이름을 두 번 눌러 바꿀 수 있게 잠깐 기다렸다가 닫고, 그 사이 두 번 누르면 열어 둔다
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -207,6 +220,8 @@
         </button>
       {/if}
     {/each}
+    <!-- 마지막 트랙 단추 바로 뒤: 트랙·악보 더하기 (PC 기본 화면에서 더하기가 늘 보이게) -->
+    <span class="add"><Menu icon="plus" title={t("ui.addTrackOrScore")} items={addItems} /></span>
     <span class="spacer"></span>
   </div>
   <button class="more" class:on={popover} title={t("ui.stripMore")} aria-label={t("ui.stripMore")} onclick={togglePopover}>
@@ -235,12 +250,30 @@
     track={menu.track}
     playerId={menu.playerId}
     playerName={playerOf(menu.playerId)?.name ?? ""}
+    scoreLast={menu.track ? scoreLastOf(menu.track.id) : undefined}
     {actions}
     onclose={() => (menu = undefined)}
   />
 {/if}
 
 <style>
+  .add {
+    display: inline-flex;
+    flex: none;
+  }
+  .add :global(.menu-button) {
+    min-height: 0;
+    height: 24px;
+    min-width: 24px;
+    padding: 0 4px;
+    border-radius: 12px;
+  }
+  @media (pointer: coarse) {
+    .add :global(.menu-button) {
+      height: 28px;
+      min-width: 36px;
+    }
+  }
   .flag {
     display: inline-flex;
     color: var(--muted);

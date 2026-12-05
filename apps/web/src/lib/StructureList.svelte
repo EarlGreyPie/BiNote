@@ -5,6 +5,7 @@
   import InlineName from "./InlineName.svelte";
   import TrackMenu from "./TrackMenu.svelte";
   import type { ScoreGroup } from "./scores";
+  import { lastTrackOf } from "./addTrackPlan";
   import { movedTooFar } from "./longPress";
   import type { TrackActions } from "./trackActions";
   import { dragStarted, dropSpot, dropTargetAt, isDragExempt, scoreRowId, type DropSpot } from "./trackDrag";
@@ -56,18 +57,21 @@
   const playerOf = (id: string) => song.players.find((p) => p.id === id);
   const scoreChars = (g: ScoreGroup) => g.trackIds.reduce((n, id) => n + (chars.get(id) ?? 0), 0);
 
-  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string } | undefined>(undefined);
+  /** scoreLast: 메뉴를 연 줄이 든 악보의 마지막 트랙 ("이 악보에 트랙 더하기" 자리) */
+  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; scoreLast: string | undefined } | undefined>(undefined);
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** 길게 눌러 메뉴를 연 직후 손을 떼며 들어오는 click은 먹는다 (안 그러면 고르기·접기가 같이 일어나 메뉴·팝오버가 닫힌다) */
   let longPressed = false;
   let pressAt: { clientX: number; clientY: number } | undefined;
 
-  function openMenu(e: { clientX: number; clientY: number }, track: Track | undefined, playerId: string) {
-    menu = { x: e.clientX, y: e.clientY, track, playerId };
+  /** 악보 줄은 score(악보 번호)를 주고, 트랙 줄은 그 트랙이 든 악보를 찾는다 */
+  function openMenu(e: { clientX: number; clientY: number }, track: Track | undefined, playerId: string, score?: number) {
+    const number = score ?? groups.find((g) => track && g.trackIds.includes(track.id))?.number;
+    menu = { x: e.clientX, y: e.clientY, track, playerId, scoreLast: number === undefined ? undefined : lastTrackOf(groups, number) };
   }
   /** 터치: 길게 누르면 메뉴 */
-  function press(e: PointerEvent, track: Track | undefined, playerId: string) {
+  function press(e: PointerEvent, track: Track | undefined, playerId: string, score?: number) {
     longPressed = false;
     if (e.pointerType === "mouse") return;
     const at = { clientX: e.clientX, clientY: e.clientY };
@@ -75,7 +79,7 @@
     clearTimeout(pressTimer);
     pressTimer = setTimeout(() => {
       longPressed = true;
-      openMenu(at, track, playerId);
+      openMenu(at, track, playerId, score);
     }, 550);
   }
   const release = () => clearTimeout(pressTimer);
@@ -173,7 +177,7 @@
   const dropBlocked = (playerId: string) => !!drag && actions.moveTargets(drag.trackId).find((x) => x.playerId === playerId)?.reason;
 
   /** 키보드: Enter·Space는 누르기, 메뉴 키·Shift+F10은 줄 메뉴 */
-  function rowKey(e: KeyboardEvent, activate: () => void, track: Track | undefined, playerId: string) {
+  function rowKey(e: KeyboardEvent, activate: () => void, track: Track | undefined, playerId: string, score?: number) {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -181,7 +185,7 @@
     } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
       e.preventDefault();
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      openMenu({ clientX: r.left + 24, clientY: r.bottom }, track, playerId);
+      openMenu({ clientX: r.left + 24, clientY: r.bottom }, track, playerId, score);
     }
   }
 </script>
@@ -204,9 +208,9 @@
       tabindex="0"
       aria-expanded={open}
       onclick={() => takeClick() && toggle(g)}
-      onkeydown={(e) => rowKey(e, () => toggle(g), undefined, g.playerId)}
-      oncontextmenu={(e) => (e.preventDefault(), openMenu(e, undefined, g.playerId))}
-      onpointerdown={(e) => press(e, undefined, g.playerId)}
+      onkeydown={(e) => rowKey(e, () => toggle(g), undefined, g.playerId, g.number)}
+      oncontextmenu={(e) => (e.preventDefault(), openMenu(e, undefined, g.playerId, g.number))}
+      onpointerdown={(e) => press(e, undefined, g.playerId, g.number)}
       onpointerup={release}
       onpointercancel={release}
       onpointermove={pressMove}
@@ -316,12 +320,14 @@
           </div>
         {/if}
       {/each}
+      <!-- 펼친 악보마다 그 악보 마지막 트랙 아래에 더한다 (다 찬 악보면 새 악보를 더할지 묻는다) -->
+      <div class="add">
+        <button class="add-btn" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack(g.playerId, lastTrackOf(groups, g.number))}>{t("ui.addTrack")}</button>
+      </div>
     {/if}
   {/each}
-  <div class="add muted">
-    <button class="link" onclick={actions.addTrack}>{t("ui.addTrack")}</button>
-    ·
-    <button class="link" onclick={actions.addScore}>{t("ui.addPlayer")}</button>
+  <div class="add end">
+    <button class="add-btn" title={t("ui.addPlayerHelp")} onclick={() => actions.addScore()}>{t("ui.addPlayer")}</button>
   </div>
 </div>
 
@@ -332,6 +338,7 @@
     track={menu.track}
     playerId={menu.playerId}
     playerName={playerOf(menu.playerId)?.name ?? ""}
+    scoreLast={menu.scoreLast}
     {actions}
     onclose={() => (menu = undefined)}
   />
@@ -537,16 +544,24 @@
     color: var(--danger);
     font-weight: 600;
   }
+  /* 더하기 단추: 글자 링크가 아니라 테두리 있는 단추, 본문 크기·본문 색 (손가락 화면은 44px) */
   .add {
-    padding: 4px 8px 6px 22px;
-    font-size: 12px;
+    padding: 2px 8px 4px 26px;
   }
-  .link {
-    border: none;
-    background: none;
-    min-height: 0;
-    padding: 0 2px;
-    color: inherit;
-    text-decoration: underline dotted;
+  .add.end {
+    padding: 6px 8px 8px;
+    border-top: 1px solid var(--line);
+  }
+  .add-btn {
+    font-size: inherit;
+    color: var(--text);
+    min-height: var(--ctl-h);
+    padding: 0 12px;
+  }
+  @media (pointer: coarse) {
+    .add-btn {
+      min-height: 44px;
+      min-width: 44px;
+    }
   }
 </style>

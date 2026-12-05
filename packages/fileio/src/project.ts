@@ -14,6 +14,7 @@ import {
   type KeyEvent,
   type Marker,
   type Note,
+  type TrackComment,
   type NoteLab,
   type Player,
   type PlayerTab,
@@ -151,6 +152,7 @@ const TRACK_KEYS = known<Track>({
   notes: true,
   spelling: true,
   mml: true,
+  comments: true,
   instrument: true,
   mix: true,
   mmiSong: true,
@@ -524,6 +526,8 @@ function readSong(raw: Obj, diagnostics: FileDiagnostic[]): Song {
       notes: readNotes(tr.notes, id, where, noteIds, profile.volume, diagnostics),
       spelling: readSpelling(tr.spelling),
       ...readTrackText(tr.mml),
+      // 담아 둔 주석·줄바꿈은 원문 없는 트랙에만 (원문이 있으면 주석은 원문 글 안에 있다)
+      ...(isObject(tr.mml) && typeof tr.mml.text === "string" ? {} : readComments(tr.comments)),
       ...(readInstrument(tr.instrument) ? { instrument: readInstrument(tr.instrument)! } : {}),
       ...readMix(tr.mix),
       ...(tr.mmiSong === true ? { mmiSong: true } : {}),
@@ -686,6 +690,19 @@ function readTrackText(v: unknown): { mml?: NonNullable<Track["mml"]> } {
   // 원문 시작 자리(offset)는 음수도 받는다. 음수 startDelta로 당겨진 원문이라 음과 같이 남겨야 어긋나지 않는다
   const offset = readRat(v.offset);
   return { mml: offset ? { text: v.text, offset } : { text: v.text } };
+}
+
+/** 원문을 잃은 트랙에 담아 둔 주석·줄바꿈 (Track.comments). 모르는 모양의 칸은 버린다 */
+function readComments(v: unknown): { comments?: TrackComment[] } {
+  const out: TrackComment[] = [];
+  for (const c of list(v)) {
+    if (!isObject(c)) continue;
+    const at = readRat(c.at);
+    if (!at || at.n < 0) continue;
+    if (c.kind === "comment" && typeof c.text === "string" && !c.text.includes("*/")) out.push({ kind: "comment", at, text: c.text });
+    else if (c.kind === "break" && Number.isSafeInteger(c.lines) && (c.lines as number) > 0) out.push({ kind: "break", at, lines: c.lines as number });
+  }
+  return out.length > 0 ? { comments: out } : {};
 }
 
 function readMix(v: unknown): { mix?: NonNullable<Track["mix"]> } {

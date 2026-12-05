@@ -38,6 +38,7 @@ import {
 } from "@mmlce/core";
 import { parseMml, type ParseResult } from "./parser.js";
 import { optimizeMml } from "./optimizer.js";
+import { withComments } from "./comments.js";
 import { canWriteExactly, lengthPieces, restText } from "./printer.js";
 import { bpmBefore, padScore, scoreEnd, tempoBefore, textEnd, trackEnd } from "./score-end.js";
 import { placeTempo, placeTempoByScore, scoreTrackIds, type TempoMove } from "./tempo-placement.js";
@@ -82,7 +83,7 @@ function inWindow(token: { readonly at: Rat; readonly bpm: number }, w: TempoWin
  * 원문(mml)에 이미 적힌 템포는 그대로 두고, 나머지는 원문 없는 첫 트랙에 출력기가 쓴다.
  * 원문 없는 트랙이 없으면 나머지는 빠진 템포다.
  */
-function scoreTempo(song: Song, ids: readonly string[]): { generated: Map<string, TempoEvent[]>; missing: TempoEvent[] } {
+function scoreTempo(song: Song, ids: readonly string[], moved?: TempoMove[]): { generated: Map<string, TempoEvent[]>; missing: TempoEvent[] } {
   const tracks = ids.map((id) => song.tracks.find((t) => t.id === id)!);
   const declared = tracks.flatMap((t) => (t.mml ? tempoTokens(t.mml) : []));
   // 악보가 끝난 뒤 템포는 그 악보에 쓰지 않는다 (score-end.ts)
@@ -95,7 +96,7 @@ function scoreTempo(song: Song, ids: readonly string[]): { generated: Map<string
   const [placed] = placeTempo(
     [free[0]!.notes],
     open.map((w) => w.event),
-    undefined,
+    moved,
     (e) => open.find((w) => eq(w.event.at, e.at))?.next,
   );
   generated.set(free[0]!.id, placed ?? []);
@@ -108,8 +109,24 @@ function scoreTempo(song: Song, ids: readonly string[]): { generated: Map<string
  */
 export function trackSource(song: Song, track: Track): TrackText {
   if (track.mml) return track.mml;
+  return { text: printedTrackText(song, track).text };
+}
+
+/**
+ * 원문 없는 트랙을 출력기로 쓴 화면 글 (trackSource). 그 악보 원문에 적히지 않은 곡 템포를 넣고,
+ * 원문을 잃을 때 담아 둔 주석·줄바꿈(Track.comments)을 제자리에 다시 적는다. 원문이 있어도 원문은 보지 않는다
+ */
+export function printedTrackText(
+  song: Song,
+  track: Track,
+): { readonly text: string; readonly diagnostics: ParseResult["diagnostics"]; /** 음 가운데라 뒤쪽 음 경계로 옮겨 적은 템포 수 */ readonly moved: number } {
   const score = songScores(song).find((ids) => ids.includes(track.id)) ?? [track.id];
-  return { text: optimizeMml(track.notes, { tempo: scoreTempo(song, score).generated.get(track.id) ?? [] }).text };
+  const moved: TempoMove[] = [];
+  const generated = scoreTempo(song, score, moved).generated.get(track.id);
+  const printed = optimizeMml(track.notes, { tempo: generated ?? [] });
+  const comments = track.mml ? [] : (track.comments ?? []);
+  const text = comments.length > 0 ? withComments(printed.text, comments) : printed.text;
+  return { text, diagnostics: printed.diagnostics, moved: generated ? moved.length : 0 };
 }
 
 export interface ParsedTrackText {
@@ -182,6 +199,8 @@ function removeEach(from: readonly TempoEvent[], remove: readonly TempoEvent[]):
 export function setTrackText(trackId: string, text: string): Command {
   return {
     label: "MML 입력",
+    // 쓴 글이 곧 원문: 글 속 주석·줄바꿈을 그대로 두고, 담아 두었던 주석(Track.comments)은 비운다 (keepTrackComments)
+    typed: true,
     apply(song) {
       const track = song.tracks.find((t) => t.id === trackId);
       if (!track) return song;
@@ -548,6 +567,7 @@ export function insertTime(at: Rat, length: Rat, label = "마디 넣기"): Comma
   const shift = (r: Rat) => (cmp(r, at) >= 0 ? add(r, length) : r);
   return {
     label,
+    moveTime: shift,
     apply(song) {
       const lengths = (PROFILES[song.meta.profileId] ?? getProfile("mobile")).length;
       const next: Song = {
@@ -602,6 +622,7 @@ export function deleteTime(at: Rat, length: Rat, label = "마디 빼기"): Comma
   const back = (r: Rat) => (cmp(r, end) >= 0 ? sub(r, length) : r);
   return {
     label,
+    moveTime: deleteSpansTime([[at, end]]),
     apply(song) {
       const lengths = (PROFILES[song.meta.profileId] ?? getProfile("mobile")).length;
       const tempo = removeSpan(song.tempo, at, end, length);
@@ -670,6 +691,23 @@ function breakMade(song: Song, broken: ReadonlySet<string>): Song {
       : t,
   );
   return pruneMade({ ...song, tracks });
+}
+
+/**
+ * 구간들 [시작, 끝)을 지울 때 곡 위치가 옮겨 가는 곳 (Command.moveTime): 구간 안은 구간 시작으로, 뒤는 앞에서 지운 길이만큼 당긴다.
+ * 구간은 겹치지 않아야 한다 (barSpans)
+ */
+export function deleteSpansTime(spans: readonly (readonly [Rat, Rat])[]): (r: Rat) => Rat {
+  const sorted = [...spans].sort((a, b) => cmp(a[0], b[0]));
+  return (r) => {
+    let removed: Rat = ZERO;
+    for (const [from, to] of sorted) {
+      if (cmp(r, from) < 0) break;
+      if (cmp(r, to) < 0) return sub(from, removed);
+      removed = add(removed, sub(to, from));
+    }
+    return sub(r, removed);
+  };
 }
 
 /** 곡에서 지울 마디 구간 [시작, 끝) 목록 (앞에서부터, 붙은 범위는 하나로). 곡 끝 뒤 마디는 뺀다 ("20-"는 곡 끝 마디까지) */
@@ -1096,6 +1134,24 @@ function songCommand(label: string, change: (song: Song) => Song): Command {
 }
 
 /**
+ * 템포 변환처럼 곡 위치를 옮기는 곡 명령. 옮기는 방법은 바꾸는 곡에 따라 정해지므로 apply가 마지막으로 낸 move를
+ * moveTime이 따른다 (History는 apply 바로 뒤에 moveTime을 읽는다). 곡을 바꾸지 않았으면 제자리
+ */
+function movingSongCommand(label: string, change: (song: Song) => TempoConvertResult): Command {
+  let move: ((at: Rat) => Rat) | undefined;
+  return {
+    label,
+    apply: (song) => {
+      const result = change(song);
+      move = result.move;
+      return result.song;
+    },
+    invert: (before) => restoreSong(before),
+    moveTime: (at) => (move ? move(at) : at),
+  };
+}
+
+/**
  * at 위치 템포를 bpm으로 (없으면 넣는다). 곡 템포 지도를 고치고 원문에 쓴 t도 함께 고친다:
  * 그 템포를 나타내던 원문의 t(그 자리 t, 음 경계로 옮겨 적은 t)는 숫자만 바꾸고, 그 템포가 없는 악보는 음·쉼표 경계가 있는
  * 원문 하나에 끼운다 (이미 t를 쓴 트랙 먼저. 원문 없는 트랙이 있으면 출력기가 넣으므로 끼우지 않는다).
@@ -1408,6 +1464,8 @@ export interface TempoConvertResult {
   readonly failed: readonly TempoConvertFailure[];
   /** 템포 × 배율이 정수가 아니라 반올림한 템포 (바꾸기 전 자리, 원래 값, 쓴 값). 이 구간은 빠르기가 아주 조금 달라진다 */
   readonly rounded: readonly { readonly at: Rat; readonly bpm: number; readonly to: number }[];
+  /** 바꿨으면 곡 위치가 옮겨 가는 곳 (바꾸기 전 → 뒤, Command.moveTime). 바꾸지 않았으면 없다 */
+  readonly move?: (r: Rat) => Rat;
 }
 
 /**
@@ -1619,7 +1677,7 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
     }
   }
   if (failed.length > 0) return { song, failed, rounded };
-  return { song: next, failed: [], rounded };
+  return { song: next, failed: [], rounded, move };
 }
 
 /** 곡 위치를 실제 초로 (분수 그대로) */
@@ -1671,7 +1729,7 @@ function offOutput(song: Song): { readonly trackId: string; readonly pitch: numb
 
 /** convertTempoResult를 실행 취소 한 칸 명령으로 (거절할 까닭·반올림한 템포는 convertTempoResult로 미리 알아본다) */
 export function convertTempo(scale: Rat, from: Rat = ZERO, to?: Rat, label = "실제 시간 유지 템포 변환"): Command {
-  return songCommand(label, (song) => convertTempoResult(song, scale, from, to).song);
+  return movingSongCommand(label, (song) => convertTempoResult(song, scale, from, to));
 }
 
 /**
@@ -1691,6 +1749,7 @@ export function changeTemposKeepTimeResult(song: Song, change: TempoChange, from
   [{ at: from, bpm: startBpm }, ...inside].forEach((e, k, all) => pieces.push({ at: e.at, bpm: e.bpm, end: all[k + 1]?.at ?? to }));
   let cur = song;
   const failed: TempoConvertFailure[] = [];
+  const moves: ((r: Rat) => Rat)[] = [];
   for (const p of [...pieces].reverse()) {
     const target = changedBpm(p.bpm, change);
     if (target === p.bpm) continue;
@@ -1700,14 +1759,21 @@ export function changeTemposKeepTimeResult(song: Song, change: TempoChange, from
       continue;
     }
     cur = r.song;
+    if (r.move) moves.push(r.move);
   }
   if (failed.length > 0) return { song, failed, rounded: [] };
-  return { song: cur, failed: [], rounded: [] };
+  return { song: cur, failed: [], rounded: [], ...chainedMove(moves) };
+}
+
+/** 차례로 한 곡 위치 옮기기들을 하나로 (없으면 빈 객체) */
+function chainedMove(moves: readonly ((r: Rat) => Rat)[]): { move?: (r: Rat) => Rat } {
+  if (moves.length === 0) return {};
+  return { move: (r) => moves.reduce((x, m) => m(x), r) };
 }
 
 /** changeTemposKeepTimeResult를 실행 취소 한 칸 명령으로 */
 export function changeTemposKeepTime(change: TempoChange, from: Rat = ZERO, to?: Rat, label = "템포 한꺼번에 바꾸기"): Command {
-  return songCommand(label, (song) => changeTemposKeepTimeResult(song, change, from, to).song);
+  return movingSongCommand(label, (song) => changeTemposKeepTimeResult(song, change, from, to));
 }
 
 /** 템포를 바꿀 구간 [from, to) (to가 없으면 곡 끝까지) */
@@ -1763,6 +1829,7 @@ export function changeTemposInSpans(change: TempoChange, spans: readonly TempoSp
 export function changeTemposKeepTimeInSpansResult(song: Song, change: TempoChange, spans: readonly TempoSpan[]): TempoConvertResult {
   const failed: TempoConvertFailure[] = [];
   let cur = song;
+  const moves: ((r: Rat) => Rat)[] = [];
   for (const [from, to] of tidySpans(spans).reverse()) {
     const r = changeTemposKeepTimeResult(cur, change, from, to);
     if (r.failed.length > 0) {
@@ -1770,14 +1837,15 @@ export function changeTemposKeepTimeInSpansResult(song: Song, change: TempoChang
       continue;
     }
     cur = r.song;
+    if (r.move) moves.push(r.move);
   }
   if (failed.length > 0) return { song, failed, rounded: [] };
-  return { song: cur, failed: [], rounded: [] };
+  return { song: cur, failed: [], rounded: [], ...chainedMove(moves) };
 }
 
 /** changeTemposKeepTimeInSpansResult를 실행 취소 한 칸 명령으로 */
 export function changeTemposKeepTimeInSpans(change: TempoChange, spans: readonly TempoSpan[], label = "템포 한꺼번에 바꾸기"): Command {
-  return songCommand(label, (song) => changeTemposKeepTimeInSpansResult(song, change, spans).song);
+  return movingSongCommand(label, (song) => changeTemposKeepTimeInSpansResult(song, change, spans));
 }
 
 /**

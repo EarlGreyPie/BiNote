@@ -76,19 +76,52 @@ function readInstrument(header: string, names: readonly InstrumentName[]): Instr
   return best?.instrument;
 }
 
+/**
+ * 글 안의 MML@ 악보 자리: MML@ 위치, 쉼표로 나눈 트랙 글, 끝(; 다음, 없으면 글 끝).
+ * /* *\/ 주석 안의 쉼표·세미콜론에서는 나누거나 끝내지 않는다. 닫히지 않은 주석은 주석으로 보지 않는다 (예전처럼 나눈다)
+ */
+function mmlAtSpans(text: string): { index: number; parts: string[]; end: number }[] {
+  const out: { index: number; parts: string[]; end: number }[] = [];
+  const head = /MML@/gi;
+  for (let m = head.exec(text); m; m = head.exec(text)) {
+    const parts: string[] = [];
+    let from = m.index + m[0].length;
+    let i = from;
+    while (i < text.length && text[i] !== ";") {
+      if (text[i] === "/" && text[i + 1] === "*") {
+        const close = text.indexOf("*/", i + 2);
+        if (close >= 0) {
+          i = close + 2;
+          continue;
+        }
+      }
+      if (text[i] === ",") {
+        parts.push(text.slice(from, i));
+        from = i + 1;
+      }
+      i++;
+    }
+    parts.push(text.slice(from, i));
+    const end = i < text.length ? i + 1 : i;
+    out.push({ index: m.index, parts, end });
+    head.lastIndex = end;
+  }
+  return out;
+}
+
 /** 글 안의 MML@ 악보를 머리줄과 함께 글 순서대로 찾는다 */
 export function findMmlAtBlocks(text: string, names: readonly InstrumentName[] = []): MmlAtBlock[] {
   const blocks: MmlAtBlock[] = [];
   let from = 0;
-  for (const m of text.matchAll(/MML@([^;]*)(;|$)/gi)) {
+  for (const m of mmlAtSpans(text)) {
     // 앞 악보 끝부터 이 MML@까지에서 가장 가까운 줄 하나만 머리줄로 본다 (그 위 글은 곡 소개일 때가 많다)
     const before = text.slice(from, m.index).split(/\r?\n/);
-    from = m.index + m[0].length;
+    from = m.end;
     const header = before.reverse().find((line) => line.trim() !== "")?.trim() ?? "";
     const { volume, rest } = readVolume(header);
     const instrument = readInstrument(header, names);
     blocks.push({
-      parts: m[1]!.split(",").map((t) => t.trim()),
+      parts: m.parts.map((t) => t.trim()),
       header,
       label: cleanLabel(rest),
       ...(volume !== undefined ? { volume } : {}),

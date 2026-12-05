@@ -85,3 +85,19 @@ describe("게임이 보는 채널 길이 (gameEnd)", () => {
     expect(parseMml(text).gameEnd).toEqual(expected);
   });
 });
+
+describe("주석·줄바꿈 목록 (comments)", () => {
+  it("닫힌 주석과 이어진 줄바꿈을 글 순서와 자리로 준다 (\\r\\n은 줄바꿈 하나)", () => {
+    const r = parseMml("c4 /* 가, 나 */\r\n\r\nd4\n/* 끝 */");
+    expect(r.comments.map((c) => (c.kind === "comment" ? [c.kind, c.text, c.at] : [c.kind, c.lines, c.at]))).toEqual([
+      ["comment", " 가, 나 ", { n: 1, d: 4 }],
+      ["break", 2, { n: 1, d: 4 }],
+      ["break", 1, { n: 1, d: 2 }],
+      ["comment", " 끝 ", { n: 1, d: 2 }],
+    ]);
+  });
+
+  it("닫히지 않은 주석은 넣지 않는다", () => {
+    expect(parseMml("c /* 열림").comments).toEqual([]);
+  });
+});

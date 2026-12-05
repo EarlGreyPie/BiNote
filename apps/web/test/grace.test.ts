@@ -133,12 +133,65 @@ describe("박 위에서 (본음이 늦게 시작)", () => {
     expect(notesOf(r, "t2")).toBeUndefined();
   });
 
-  it("화음을 여러 트랙에서 함께 고르면 가장 높은 음에 한 번만 붙인다", () => {
+  it("같은 연주자 두 트랙 화음을 함께 고르면 두 트랙 모두에 붙인다 (박 위에서)", () => {
     const s = songOf([n("a", rat(0), rat(1, 4), 60)], [n("b", rat(0), rat(1, 4), 64)]);
     const r = run(s, ["a", "b"], { offsets: [2] });
-    expect(r.made).toBe(1);
+    expect(r.made).toBe(2);
+    expect(shape(notesOf(r, "t1"))).toEqual(["62@0/1+1/64", "60@1/64+15/64"]);
     expect(shape(notesOf(r, "t2"))).toEqual(["66@0/1+1/64", "64@1/64+15/64"]);
-    expect(shape(notesOf(r, "t1"))).toEqual(["60@1/64+15/64"]);
+  });
+
+  it("함께 고른 화음 음 하나가 꾸밈음을 받지 못하면(높이 범위 밖) 그 음은 화음 음으로 함께 늦춘다 (Codex 재현)", () => {
+    const s = songOf([n("a", rat(0), rat(1, 4), 64)], [n("b", rat(0), rat(1, 4), 0)]);
+    const r = run(s, ["a", "b"], { offsets: [-2] });
+    expect(r.made).toBe(1);
+    expect(r.skipped.range).toBe(1);
+    expect(shape(notesOf(r, "t1"))).toEqual(["62@0/1+1/64", "64@1/64+15/64"]);
+    expect(shape(notesOf(r, "t2"))).toEqual(["0@1/64+15/64"]);
+  });
+
+  it("함께 고른 화음 음 하나가 잠근 트랙이면 화음을 통째로 건너뛴다 (예전과 같음)", () => {
+    const s = songOf([n("a", rat(0), rat(1, 4), 64)], [n("b", rat(0), rat(1, 4), 60)]);
+    const r = run(s, ["a", "b"], { offsets: [-2], locked: new Set(["t2"]) });
+    expect(r.made).toBe(0);
+    expect(r.changes).toEqual([]);
+  });
+
+  it("박 앞에서는 받지 못하는 화음 음이 있어도 다른 줄은 붙고 그 음은 그대로", () => {
+    const s = songOf([n("p", rat(0), rat(1, 4)), n("a", rat(1, 4), rat(1, 4), 64)], [n("q", rat(0), rat(1, 4)), n("b", rat(1, 4), rat(1, 4), 0)]);
+    const r = run(s, ["a", "b"], { offsets: [-2], timing: "before" });
+    expect(r.made).toBe(1);
+    expect(r.skipped.range).toBe(1);
+    expect(notesOf(r, "t2")).toBeUndefined();
+  });
+
+  it("두 트랙을 고르고 고르지 않은 셋째 화음 음은 한 번만 늦춘다", () => {
+    let s = songOf([n("a", rat(0), rat(1, 4), 60)], [n("b", rat(0), rat(1, 4), 64)]);
+    s = addTrack("p1", "트랙 4").apply(s);
+    const fourth = s.tracks.find((tr) => tr.name === "트랙 4")!.id;
+    s = { ...s, tracks: s.tracks.map((tr) => (tr.id === fourth ? { ...tr, notes: [n("c", rat(0), rat(1, 4), 67)] } : tr)) };
+    const r = run(s, ["a", "b"], { offsets: [2] });
+    expect(r.made).toBe(2);
+    expect(shape(notesOf(r, fourth))).toEqual(["67@1/64+15/64"]);
+    expect(r.ids.filter((id) => id === "c")).toHaveLength(1);
+  });
+
+  it("같은 연주자 두 트랙 화음을 함께 고르면 박 앞에서도 두 트랙 모두에 붙인다", () => {
+    const s = songOf([n("p", rat(0), rat(1, 4)), n("a", rat(1, 4), rat(1, 4), 64)], [n("q", rat(0), rat(1, 4)), n("b", rat(1, 4), rat(1, 4), 60)]);
+    const r = run(s, ["a", "b"], { timing: "before" });
+    expect(r.made).toBe(2);
+    expect(shape(notesOf(r, "t1"))).toEqual(["60@0/1+15/64", "62@15/64+1/64", "64@1/4+1/4"]);
+    expect(shape(notesOf(r, "t2"))).toEqual(["60@0/1+15/64", "58@15/64+1/64", "60@1/4+1/4"]);
+  });
+
+  it("두 트랙 화음 여러 개를 함께 고르면 트랙마다 모두 붙는다 (깔끔한 트랙 묶어 넣기)", () => {
+    const line = (p: string, pitch: number) => [0, 1, 2, 3].map((i) => n(`${p}${i}`, rat(i, 4), rat(1, 4), pitch + i));
+    const s = songOf(line("a", 60), line("b", 64));
+    const r = run(s, [...line("a", 60), ...line("b", 64)].map((x) => x.id), { offsets: [-1] });
+    expect(r.made).toBe(8);
+    expect(notesOf(r, "t1")).toHaveLength(8);
+    expect(notesOf(r, "t2")).toHaveLength(8);
+    expect(shape(notesOf(r, "t2")).slice(0, 2)).toEqual(["63@0/1+1/64", "64@1/64+15/64"]);
   });
 
   it("여러 본음을 함께 고르면 먼저 늦춘 음을 뒤 본음의 화음으로 다시 늦추지 않는다 (GPT 재현: c4,r16e4)", () => {

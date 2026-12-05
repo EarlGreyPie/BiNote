@@ -2,6 +2,50 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.0.2 (2026-12-05)
+
+The About BiNote window now has a link to the beta page. Adding tracks and scores is easier to find, and the guidebook now opens with a quick guide. Fixed wrong note lengths when a dot after a length in a 3MLE file is on the next line. Fixed comments (`/* */`) and line breaks in a track's MML text disappearing when you edit notes in the piano roll or tab or insert or delete bars, and comments of untouched tracks dropping out when saving as .mml. Also fixed notes being missed because of comments in 3MLE files and MML@ paste. Fixed grace notes going on only one track when notes on two tracks of the same player were picked together. The message shown when an edit is blocked is now short and says why.
+
+### Changes
+- **? menu → About BiNote now has an "Open the beta page" link.** It opens the beta page (beta.binote.pages.dev), where you can try new features early, in a new tab. The song you are editing stays as it is.
+  - The beta can be unstable. Songs and soundpacks are stored separately from the main page and do not show up on the beta, so to move a song, save it as a project (.mme) file and open it on the beta.
+  - On the beta page, the same spot shows a "Go back to the main page" link.
+  - Songs and exported MML are unchanged.
+- **`+` button at the end of the track strip**: with the panel below the roll (the PC default), a `+` now sits right after the last track button. Click it to choose **Add track** or **Add score…**.
+- **Structure list**: the faint `+ Track · + Score` text links are now real buttons. Each open score has a `+ Track` button below its last track, and `+ Score` sits at the end of the list. On iPad and phones they are finger-sized (44px).
+- **Track menu (⋯, right-click, long press)**: track rows gain **Add track below**; score rows gain **Add track to this score** and **Add score…**.
+- **Song menu**: Add track and Add score moved up, right below Song info.
+- **Full score**: if the score you add a track to already holds its limit (music box and gramophone 3, others 6), BiNote asks "Add a new score?" instead of blocking. **Add new score** adds a score with the same instrument and one empty track; **Add anyway** pushes the extra track to the next score as before.
+- **Shortcuts**: Add track and Add score are now commands. They have no default key; you can set one in Shortcuts (Ctrl+/).
+
+### Fixes
+- **When opening a 3MLE file (.mml), a `.` at the start of the line after `c4` was dropped, so the note lost its dot and every later note moved earlier.** This is fixed. 3MLE skips the line break or space and reads it as `c4.`.
+  - A dot after a space or line break following a note, rest, or l length is now joined to that length (`c4 .`, `r4⏎.`, `l4⏎.`, and an already dotted `c4.⏎.` too). The line break is kept, moved after the dot.
+  - Joined spots are counted in the "joined as 3MLE reads them" line of the open notice. Comments (`/* */`) are left untouched.
+  - Songs already saved as BiNote projects (.mme) keep the old lengths. Please reopen the original .mml file.
+  - MML@ paste and editor input are unchanged (the game does not accept MML with spaces).
+- **Editing even one note in the piano roll or tab removed every comment and line break from that track's MML text.** This is fixed. When you edit notes directly, BiNote rewrites the MML text, and it threw away comments and line breaks. Insert bar / Delete bar, Tidy MML text and tempo conversion that keeps real time did the same.
+  - Rewritten text now keeps comments and line breaks (blank lines too) in place. Their spot follows the next note, so inserting or deleting bars moves them along.
+  - A comment where a note was deleted stays at that spot, and one inside deleted bars stays where the bars were removed. A comment in the middle of a note is written before that note.
+  - Spacing and your own l, o and v habits are still not restored.
+  - One undo brings back the original text exactly. A comment you delete yourself in the MML box is not brought back.
+  - The text sent to the game and the in-game character count are unchanged (comments and line breaks are always removed there). Songs without comments keep exactly the same text.
+- **When saving as .mml (3MLE), editing one track in the roll removed comments and line breaks from every other track in the file.** They still showed on screen, the file did not have them, and there was no notice. This is fixed.
+  - Untouched tracks are now saved exactly as shown on screen. When everything must be rewritten because a score lacks a tempo, comments and line breaks are still written in place.
+- **In a 3MLE file, a line holding only `[text]` inside a comment cut the channel there, so the notes after it were not read.** This is fixed. An unclosed comment still only gives a warning and does not swallow the next channel.
+- **In MML@ paste, a comma or semicolon inside a comment split the track there.** This is fixed.
+- **Picking notes struck at the same time on two tracks of the same player (for example the melody and chord 1) and adding grace notes put them only on the track with the highest note.** This happened even with both lines ticked under Lines (tracks) for grace notes. This is fixed.
+  - Each ticked line now gets its own grace notes, with pitches counted from its own main note (for example `-2` is a whole step below each main note).
+  - To put them on one line only, untick the other lines. Unticked notes are delayed together on the beat as before, and stay put before the beat.
+  - Tracks of other players already got their own grace notes and are unchanged. Grace notes already added are not changed.
+- **The message shown when an edit is blocked was long and hard to follow.** Placing or moving a note on a finely split grid can leave a note or rest piece shorter than a 1/64 note, which the game cannot play, so BiNote does not make that edit. The message now states this reason first: "This edit was not made: the game cannot play notes or rests shorter than a 1/64 note."
+  - Only the wording changed; the rule is the same. A blocked edit does not change the song.
+
+### Guidebook
+- A new first chapter, **0. Quick guide**: new score → enter notes → listen → change instrument → add tracks and scores → save → export as MML.
+- Added a **Find by what you want to do** table and a short **glossary** (score, track, score book, sound pack, MML@).
+- Split the long Track panel items in chapter 3, added two FAQ entries ("Where do I add tracks and scores?", "It looks complicated. Where do I start?"), and updated the version note in the header to 1.0.
+
 ## 1.0.1 (2026-11-30)
 
 Moved lines in the paste order list of the Export MML window are now easy to see, and you can insert a bar at the very start of the song after pressing ⏮ (Back to start). Insert bar / Delete bar got shortcuts (Alt+I, Alt+Shift+I) and a place in the Song menu, and same-pitch & joins on the tab are now called slurs. Fixed late sound while holding a key in MIDI keyboard recording, trailing rests shrinking when a tempo is edited, and the later note's volume changing when inserting or deleting a bar breaks a & chain.

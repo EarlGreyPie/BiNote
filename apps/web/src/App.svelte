@@ -156,6 +156,8 @@
     canWriteExactly,
     setTrackNotes,
     setTrackText,
+    keepTrackComments,
+    deleteSpansTime,
     findOffgrid,
     fixOffgrid,
     type OffgridFix,
@@ -244,6 +246,8 @@
   import MmlKeyPad from "./lib/MmlKeyPad.svelte";
   import MasterVolume from "./lib/MasterVolume.svelte";
   import AddScoreDialog from "./lib/AddScoreDialog.svelte";
+  import AddTrackFullDialog from "./lib/AddTrackFullDialog.svelte";
+  import { addTrackPlan, type AddTrackPlan } from "./lib/addTrackPlan";
   import MmiExportDialog from "./lib/MmiExportDialog.svelte";
   import MmiImportDialog from "./lib/MmiImportDialog.svelte";
   import { mmiPrefs } from "./lib/mmiPrefs.svelte";
@@ -316,6 +320,7 @@
   import { keepShownColors, melodyTrackIds, peakPolyphony, scoreGroups, soundingAt, trackColors, type ColorScheme } from "./lib/scores";
   import PasteDialog from "./lib/PasteDialog.svelte";
   import MidiDialog from "./lib/MidiDialog.svelte";
+  import type { InstrumentRef } from "@mmlce/core";
   import TranscribeDialog from "./lib/TranscribeDialog.svelte";
   import { BASIC_SCRIPTOR_ON, pcEnvironmentNow } from "./lib/basicScriptor";
   import { analyzeMidi, decodeXml, isZip, looksLikeMusicXml, readMusicXml, readMxl, readSmf, songToMusicXml, songToSmfReport, writeSmf, type MidiAnalysis, type MusicXmlReport } from "@mmlce/midi";
@@ -465,6 +470,8 @@
   /** 곡 정보 창 (제목·지은이·메모) */
   let songInfoOpen = $state(false);
   let addScoreOpen = $state(false);
+  /** 트랙을 더하려는 악보가 다 찼을 때 묻는 창 (트랙 더하기 자리) */
+  let addTrackFull = $state<AddTrackPlan | undefined>(undefined);
   /** 마비꼬로 저장 창 (내보낼 트랙 고르기) */
   let mmiExportOpen = $state(false);
   let tuningName = $state<TuningName>("standard");
@@ -1124,7 +1131,7 @@
 
   /** 새 곡의 실행 취소 기록. 모든 편집이 지나는 run에 쓸 수 없는 길이 검사(guardEdit)를 건다 */
   function newHistory(next: Song): History {
-    return new History(next, guardEdit);
+    return new History(next, guardEdit, keepTrackComments);
   }
 
   /**
@@ -1230,7 +1237,7 @@
     // 편집 검사가 거절하면 검사가 까닭을 error에 적는다. 창에 가려 상태줄이 안 보이므로 그 글을 창에도 보인다
     const was = error;
     error = "";
-    const next = commit(replaceSong(t("ui.outputTempoConvert"), result.song));
+    const next = commit(replaceSong(t("ui.outputTempoConvert"), result.song, result.move));
     // 템포 변환은 그 구간 음 자리를 늘이거나 줄이므로 고정 자리는 풀고, 실행 취소하면 되돌린다
     if (next && next !== before) keepFixedAcross([]);
     if (next) {
@@ -2328,19 +2335,41 @@
   const activeTrack = $derived(song?.tracks.find((tr) => tr.id === activeTrackId));
   const activePlayer = $derived(song?.players.find((p) => p.id === song?.tracks.find((tr) => tr.id === activeTrackId)?.playerId));
 
-  function addTrackToPlayer() {
-    if (!history || !activePlayer) return;
+  /**
+   * 트랙 더하기: playerId가 없으면 고른 트랙의 악보(없으면 마지막 악보) 끝에, after를 주면 그 트랙 바로 아래에.
+   * 들어갈 악보가 한도(GameProfile)만큼 찼으면 막지 않고 새 악보를 더할지 묻는다
+   */
+  function requestAddTrack(playerId?: string, after?: string) {
+    if (!history) return;
     const s = history.song;
-    const n = s.tracks.filter((tr) => tr.playerId === activePlayer.id).length + 1;
-    const next = commit(addTrack(activePlayer.id, t("ui.newTrackName", { n }), t("ui.addTrack")));
+    const owner = playerId ?? activePlayer?.id ?? s.players[s.players.length - 1]?.id;
+    if (!owner) return;
+    const plan = addTrackPlan(s, groups, chordsOf, owner, after);
+    if (plan.full) addTrackFull = plan;
+    else addTrackAt(plan.playerId, plan.after);
+  }
+
+  /** 묻지 않고 더한다 (실행 취소 한 칸). 새 트랙을 고른다 */
+  function addTrackAt(playerId: string, after?: string) {
+    if (!history) return;
+    const s = history.song;
+    const n = s.tracks.filter((tr) => tr.playerId === playerId).length + 1;
+    const next = commit(keepScoreTempo(addTrack(playerId, t("ui.newTrackName", { n }), t("ui.addTrack"), after)));
     if (!next) return;
     activeTrackId = next.tracks.find((tr) => !s.tracks.some((o) => o.id === tr.id))?.id ?? activeTrackId;
   }
 
-  function addNewPlayer(canonical: string) {
+  /** 다 찬 악보 대신 같은 악기로 새 악보를 더한다 */
+  function addScoreLike(playerId: string) {
+    // 고른 사운드팩·번호까지 같은 악기로 (canonical만 넘기면 자동 팩으로 돌아간다)
+    const instrument = song?.players.find((p) => p.id === playerId)?.instrument;
+    if (instrument) addNewPlayer(instrument.canonical, instrument);
+  }
+
+  function addNewPlayer(canonical: string, instrument?: InstrumentRef) {
     if (!history) return;
     const s = history.song;
-    const next = commit(addPlayer(canonical, freshScoreName(s, canonical), t("ui.newTrackName", { n: 1 }), t("ui.addPlayer")));
+    const next = commit(addPlayer(canonical, freshScoreName(s, canonical), t("ui.newTrackName", { n: 1 }), t("ui.addPlayer"), instrument));
     if (!next) return;
     activeTrackId = next.tracks.find((tr) => !s.tracks.some((o) => o.id === tr.id))?.id ?? activeTrackId;
   }
@@ -2380,7 +2409,7 @@
   /** 이 자리에서 받은 MML@ 글로 붙여넣기 창을 열어도 되는지 (붙여넣기·글 끌어다 놓기가 함께 쓴다). 편집 칸과 열린 창 위는 아니다 */
   function canTakeMmlText(target: EventTarget | null): boolean {
     if (picking) return false;
-    if (showKeymap || paste || midi || settings || meterOpen || songInfoOpen || tupletOpen || eventEdit || addScoreOpen || mmiExportOpen) return false;
+    if (showKeymap || paste || midi || settings || meterOpen || songInfoOpen || tupletOpen || eventEdit || addScoreOpen || addTrackFull || mmiExportOpen) return false;
     return !(target as HTMLElement | null)?.closest?.(TYPING);
   }
 
@@ -3389,7 +3418,7 @@
     if (locked && !confirm(t("ui.outputTempoConvertLocked", { names: locked }))) return "";
     const was = error;
     error = "";
-    const next = commit(replaceSong(t("ui.tempoChange"), result.song));
+    const next = commit(replaceSong(t("ui.tempoChange"), result.song, result.move));
     // 음 자리를 늘이거나 줄이므로 악보책 고정 자리는 풀고, 실행 취소하면 되돌린다
     if (next && next !== before) keepFixedAcross([]);
     if (next) {
@@ -3658,7 +3687,7 @@
     const locked = lockedNames(changedTrackIds(before, after));
     if (locked && !confirm(t("ui.deleteBarsLocked", { names: locked }))) return;
     const spans = barSpans(before, bars);
-    commitBarEdit(replaceSong(label, after), deletePlan(before, spans), (list) => fixedAfterDelete(list, spans));
+    commitBarEdit(replaceSong(label, after, deleteSpansTime(spans)), deletePlan(before, spans), (list) => fixedAfterDelete(list, spans));
   }
 
   /** 일시정지: 지금 재생 자리를 커서로 두고 멈춘다. 다시 재생하면 그 자리부터 */
@@ -4501,6 +4530,9 @@
 
   const songMenu: MenuItem[] = $derived([
     { label: t("ui.songInfo"), title: t("ui.songInfoHelp"), disabled: !song, run: () => (songInfoOpen = true) },
+    // 트랙·악보 더하기는 자주 쓰므로 곡 정보 바로 아래에 둔다 (1.0.2, 쓰기 쉬움 재검토)
+    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), hint: keyOf("track.add"), disabled: !song || song.players.length === 0, run: () => requestAddTrack() },
+    { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), hint: keyOf("score.add"), disabled: !song, run: () => (addScoreOpen = true) },
     { separator: true },
     { label: t("ui.transpose") + "…", hint: keyOf("edit.transpose"), disabled: !song, run: () => run("edit.transpose") },
     { label: t("ui.volumeBulk") + "…", title: t("ui.volumeBulkHelp"), hint: keyOf("edit.volume"), disabled: !song, run: () => run("edit.volume") },
@@ -4548,9 +4580,6 @@
     },
     // 연주 누락음 고치기는 실험실을 켰을 때만 곡 메뉴에도 보인다
     ...(noteDropOn() ? [fastRunItem] : []),
-    { separator: true },
-    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), disabled: !activePlayer, run: addTrackToPlayer },
-    { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), disabled: !song, run: () => (addScoreOpen = true) },
     { separator: true },
     // MML로 내보내기는 파일 메뉴와 패널 ⋯ 메뉴에 있다
     {
@@ -5318,6 +5347,14 @@
       case "track.next":
         selectTrack(1);
         return true;
+      case "track.add":
+        if (!song) return false;
+        requestAddTrack();
+        return true;
+      case "score.add":
+        if (!song) return false;
+        addScoreOpen = true;
+        return true;
       case "track.moveUp":
       case "track.moveDown": {
         if (!activeTrackId) return false;
@@ -5472,7 +5509,7 @@
     if (event.defaultPrevented || event.isComposing) return;
     // 위 목록에 없는 대화 상자라도 모달로 열려 있으면 뒤의 곡에 단축키를 보내지 않는다.
     // 셈여림처럼 모달 아닌 창은 뒤의 편집기를 그대로 쓰라고 띄운 것이므로 단축키도 그대로 받는다
-    if (showKeymap || paste || midi || transposing || arpeggio || slide || grace || trill || labDialog || reverbDialog || voicing || settings || meterOpen || songInfoOpen || eventEdit || addScoreOpen || mmiExportOpen || recoverOpen || outputOpen || optimizing || fitOpen || modalOpen(document.querySelectorAll("dialog[open]"))) {
+    if (showKeymap || paste || midi || transposing || arpeggio || slide || grace || trill || labDialog || reverbDialog || voicing || settings || meterOpen || songInfoOpen || eventEdit || addScoreOpen || addTrackFull || mmiExportOpen || recoverOpen || outputOpen || optimizing || fitOpen || modalOpen(document.querySelectorAll("dialog[open]"))) {
       // 곡 저장 단축키는 막더라도 브라우저의 "페이지 저장"(HTML)으로 넘기지 않는다
       const blocked = keyName(event);
       if (blocked && commandFor(bindings, blocked)?.startsWith("file.save")) event.preventDefault();
@@ -5629,7 +5666,7 @@
       const next = runIfChanged(duplicateTrack(id, t("ui.duplicateTrackName", { name: track.name }), t("ui.duplicateTrack")));
       if (next) activeTrackId = next.tracks[next.tracks.findIndex((tr) => tr.id === id) + 1]?.id ?? activeTrackId;
     },
-    addTrack: addTrackToPlayer,
+    addTrack: requestAddTrack,
     addScore: () => (addScoreOpen = true),
     isMelody: (id) => melodyIds.has(id),
     // 끌 때는 "화음"으로 표시해 악보 첫 트랙 기본 멜로디에서도 빠지게 한다
@@ -5654,7 +5691,7 @@
 
   /** 패널 머리 ⋯ 메뉴: 곡 메뉴의 구성 항목과 같다 */
   const paneMenu: MenuItem[] = $derived([
-    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), disabled: !activePlayer, run: addTrackToPlayer },
+    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), disabled: !song || song.players.length === 0, run: () => requestAddTrack() },
     { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), run: () => (addScoreOpen = true) },
     { separator: true },
     { label: t("ui.distribute") + "…", title: t("ui.distributeHelp"), run: () => openFit("spread") },
@@ -6115,6 +6152,17 @@
 {/if}
 {#if addScoreOpen}
   <AddScoreDialog initial="piano" onadd={addNewPlayer} onclose={() => (addScoreOpen = false)} />
+{/if}
+{#if addTrackFull && addTrackFull.score !== undefined}
+  {@const plan = addTrackFull}
+  <AddTrackFullDialog
+    score={plan.score ?? 0}
+    limit={plan.limit}
+    instrument={instrumentName(song?.players.find((p) => p.id === plan.playerId)?.instrument.canonical ?? "piano")}
+    onnewscore={() => addScoreLike(plan.playerId)}
+    onanyway={() => addTrackAt(plan.playerId, plan.after)}
+    onclose={() => (addTrackFull = undefined)}
+  />
 {/if}
 {#if mmiImport}
   {@const pending = mmiImport}

@@ -46,12 +46,22 @@ export interface ParsedRest {
   readonly span: readonly [number, number];
 }
 
+/**
+ * 원문의 닫힌 주석 하나나 이어진 줄바꿈 하나 (글 순서). at은 그때까지 읽은 자리 = 바로 뒤에 오는 음·쉼표의 시작 자리.
+ * 닫히지 않은 주석은 넣지 않는다 (경고만)
+ */
+export type ParsedComment =
+  | { readonly kind: "comment"; readonly at: Rat; readonly text: string; readonly span: readonly [number, number] }
+  | { readonly kind: "break"; readonly at: Rat; readonly lines: number; readonly span: readonly [number, number] };
+
 export interface ParseResult {
   readonly notes: ParsedNote[];
   readonly rests: ParsedRest[];
   readonly values: WrittenValue[];
   readonly tempo: TempoEvent[];
   readonly diagnostics: Diagnostic[];
+  /** 닫힌 주석과 줄바꿈 (글 순서) */
+  readonly comments: ParsedComment[];
   /** 마지막 음·쉼표가 끝나는 위치 */
   readonly end: Rat;
   /**
@@ -81,6 +91,7 @@ export function parseMml(text: string, options: ParseOptions = {}): ParseResult 
   const tempo: TempoEvent[] = [];
   const diagnostics: Diagnostic[] = [];
   const values: WrittenValue[] = [];
+  const comments: ParsedComment[] = [];
   const written = (kind: WrittenValue["kind"], value: number, from: number, to: number) => {
     values.push({ kind, value, span: [from, to] });
   };
@@ -143,7 +154,15 @@ export function parseMml(text: string, options: ParseOptions = {}): ParseResult 
       statement = from;
 
       if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
-        i++;
+        // 이어진 빈칸·줄바꿈을 한 번에 건너뛰며 줄바꿈 수를 센다 (\r\n은 하나)
+        let lines = 0;
+        while (i < src.length) {
+          const c = src[i]!;
+          if (c === "\n" || (c === "\r" && src[i + 1] !== "\n")) lines++;
+          else if (c !== " " && c !== "\t" && c !== "\r") break;
+          i++;
+        }
+        if (lines > 0) comments.push({ kind: "break", at: pos, lines, span: [from, i] });
         continue;
       }
 
@@ -155,6 +174,7 @@ export function parseMml(text: string, options: ParseOptions = {}): ParseResult 
           diag("warning", "unclosed-comment", from, src.length);
           break;
         }
+        comments.push({ kind: "comment", at: pos, text: text.slice(i + 2, close), span: [from, close + 2] });
         i = close + 2;
         continue;
       }
@@ -286,7 +306,7 @@ export function parseMml(text: string, options: ParseOptions = {}): ParseResult 
   // (실측: a4r1t120 = a4r1 길이)
   const lastRest = rests[rests.length - 1];
   const trailing = lastRest !== undefined && lastRest.span[0] === lastToken;
-  return { notes, rests, values, tempo, diagnostics, end: pos, gameEnd: trailing ? lastRest.start : pos };
+  return { notes, rests, values, tempo, diagnostics, comments, end: pos, gameEnd: trailing ? lastRest.start : pos };
 }
 
 function endsAt(note: ParsedNote, pos: Rat): boolean {
