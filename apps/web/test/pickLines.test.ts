@@ -56,13 +56,13 @@ describe("트릴·트레몰로: 뺀 줄은 그대로", () => {
     h.undo();
     expect(h.song).toBe(s);
   });
-  it("트릴은 위 줄을 빼면 남은 줄 가운데 가장 높은 음에 건다", () => {
+  it("트릴은 체크한 줄마다 걸고, 위 줄을 빼면 남은 줄에만 건다", () => {
     const s = chord();
     let k = 0;
     const full = planTrill(s, all(s), trill("trill"), MOBILE_PROFILE, () => `x${++k}`);
-    expect(full.changes.map((c) => c.trackId)).toEqual([s.tracks[0]!.id]);
+    expect(full.changes.map((c) => c.trackId)).toEqual(s.tracks.map((t) => t.id));
     const lower = planTrill(s, pickedWithout(s, all(s), new Set([s.tracks[0]!.id])), trill("trill"), MOBILE_PROFILE, () => `y${++k}`);
-    expect(lower.changes.map((c) => c.trackId)).toEqual([s.tracks[1]!.id]);
+    expect(lower.changes.map((c) => c.trackId)).toEqual([s.tracks[1]!.id, s.tracks[2]!.id]);
   });
 });
 

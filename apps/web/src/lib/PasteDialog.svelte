@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { INSTRUMENTS, type Song } from "@mmlce/core";
+  import type { Song } from "@mmlce/core";
   import { readMmlAt } from "@mmlce/fileio";
   import { diag, instrumentName, t } from "./i18n.svelte";
-  import { pasteInstrumentNames, replaceSources } from "./pasteOptions";
+  import { PASTE_CHOICES as CHOICES, pasteInstrumentNames, pasteInstrumentRef as refOf, replaceSources } from "./pasteOptions";
 
   interface Props {
     /** 처음 채워 둘 글 (붙여넣기로 열었을 때) */
@@ -34,13 +34,7 @@
   let picked = $state<Record<string, string>>({});
   /** 덮어쓸 때 쓸 글 (replaceSources 차례) */
   let source = $state(0);
-  /** 번호가 알려진 가락 악기만 고를 수 있게 한다 (모바일 전용 악기는 팩마다 번호가 달라 뺀다) */
-  const CHOICES = INSTRUMENTS.filter((i) => i.program !== undefined && !i.percussion);
   const NAMES = pasteInstrumentNames(CHOICES);
-  const refOf = (id: string) => {
-    const info = CHOICES.find((i) => i.id === id) ?? CHOICES[0]!;
-    return { canonical: info.id, program: info.program! };
-  };
 
   $effect(() => {
     dialog.showModal();

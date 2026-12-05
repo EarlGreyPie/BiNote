@@ -2,6 +2,20 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.0.3 (2026-12-05)
+
+Fixed trills going on only one track when notes on two tracks of the same player were picked together. Fixed folk guitar, harmonica, cat harmonica, gramophone, bass drum and cymbal missing from the instrument list in the MML@ paste window.
+
+### Fixes
+- **Picking notes struck at the same time on two tracks of the same player (for example the melody and chord 1) and adding a trill put it only on the track with the highest note.** This happened even with both lines ticked under Lines (tracks) to split. It is the same problem fixed for grace notes in 1.0.2. This is fixed.
+  - Each ticked line now gets its own trill, with the other note counted from its own main note (for example `+2` is a whole step above each main note).
+  - To trill one line only, untick the other lines. Unticked notes stay as they are.
+  - Tremolo and slide already worked per line and are unchanged. Trills already made are not changed.
+- **The instrument picker in the MML@ paste window showed only 9 instruments, leaving out folk guitar, harmonica, cat harmonica, gramophone, bass drum and cymbal.** Add score and the structure list already offered them. This is fixed.
+  - Both the default instrument and the per-score instrument in the paste window now list all 15 instruments.
+  - These instrument names in a header line above the text (for example `Harmonica`, `Folk guitar`) are now recognized too.
+  - The pasted MML text and exported MML are unchanged.
+
 ## 1.0.2 (2026-12-05)
 
 The About BiNote window now has a link to the beta page. Adding tracks and scores is easier to find, and the guidebook now opens with a quick guide. Fixed wrong note lengths when a dot after a length in a 3MLE file is on the next line. Fixed comments (`/* */`) and line breaks in a track's MML text disappearing when you edit notes in the piano roll or tab or insert or delete bars, and comments of untouched tracks dropping out when saving as .mml. Also fixed notes being missed because of comments in 3MLE files and MML@ paste. Fixed grace notes going on only one track when notes on two tracks of the same player were picked together. The message shown when an edit is blocked is now short and says why.

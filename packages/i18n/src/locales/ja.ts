@@ -1316,7 +1316,7 @@ export const ja: Partial<Record<MessageKey, string>> = {
   "ui.trillNone": "分けられる音がありません。主音が音1つの長さの2倍以上必要です",
   "ui.trillSkipped": "スキップ: 弾き直さない音 {tied} · 短すぎる {short} · 長さを正確に書けない {unwritable} · ロックしたトラック {locked} · 音域外 {range}",
   "ui.trillLines": "分ける弦(トラック)",
-  "ui.trillLinesHelp": "選んだ音が複数の弦(トラック)にあるとき、使う弦だけチェックします。トレモロはチェックした弦をすべて分け、トリルはチェックした弦のうち一番高い音にかけます。外した弦の音はそのままです",
+  "ui.trillLinesHelp": "選んだ音が複数の弦(トラック)にあるとき、使う弦だけチェックします。トレモロはチェックした弦をすべて分け、トリルもチェックした弦ごとにかけます。外した弦の音はそのままです",
   "ui.trillVolume": "vの形",
   "ui.trillVolSame": "全部同じ",
   "ui.trillVolAlternate": "1つおきに小さく (速いと聞き取りにくい)",

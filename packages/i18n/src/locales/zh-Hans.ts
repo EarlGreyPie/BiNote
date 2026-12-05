@@ -1316,7 +1316,7 @@ export const zhHans: Partial<Record<MessageKey, string>> = {
   "ui.trillNone": "没有可以分的音。主音要至少是一个音长度的两倍",
   "ui.trillSkipped": "跳过: 不重新拨奏的音 {tied} · 太短 {short} · 长度无法精确写出 {unwritable} · 锁定的音轨 {locked} · 超出音域 {range}",
   "ui.trillLines": "要拆分的弦(音轨)",
-  "ui.trillLinesHelp": "所选音符在多条弦(音轨)上时，只勾选要用的弦。震音拆分所有勾选的弦，颤音加在勾选弦中最高的音上。未勾选的弦保持不变",
+  "ui.trillLinesHelp": "所选音符在多条弦(音轨)上时，只勾选要用的弦。震音拆分所有勾选的弦，颤音也加在每条勾选的弦上。未勾选的弦保持不变",
   "ui.trillVolume": "v 形状",
   "ui.trillVolSame": "全部一样",
   "ui.trillVolAlternate": "隔一个变小 (快时不易听出)",

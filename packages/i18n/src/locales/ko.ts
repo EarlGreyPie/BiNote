@@ -1314,7 +1314,7 @@ export const ko = {
   "ui.trillNone": "나눌 수 있는 음이 없습니다. 본음이 음 하나 길이의 두 배 이상이어야 합니다",
   "ui.trillSkipped": "건너뜀: 새로 치지 않는 음 {tied} · 너무 짧음 {short} · 길이를 정확히 쓸 수 없음 {unwritable} · 잠긴 트랙 {locked} · 음역 밖 {range}",
   "ui.trillLines": "나눌 줄(트랙)",
-  "ui.trillLinesHelp": "고른 음이 여러 줄(트랙)에 있으면 쓸 줄만 체크합니다. 트레몰로는 체크한 줄을 모두 나누고, 트릴은 체크한 줄 가운데 가장 높은 음에 겁니다. 뺀 줄의 음은 그대로 둡니다",
+  "ui.trillLinesHelp": "고른 음이 여러 줄(트랙)에 있으면 쓸 줄만 체크합니다. 트레몰로는 체크한 줄을 모두 나누고, 트릴도 체크한 줄마다 겁니다. 뺀 줄의 음은 그대로 둡니다",
   "ui.trillVolume": "v 모양",
   "ui.trillVolSame": "모두 같게",
   "ui.trillVolAlternate": "번갈아 작게 (빠르면 잘 안 들림)",

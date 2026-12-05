@@ -526,7 +526,7 @@ export const en: Partial<Record<MessageKey, string>> = {
   "ui.trillNone": "No note can be split. The main note must be at least twice the note length",
   "ui.trillSkipped": "Skipped: not re-attacked {tied} · too short {short} · length can't be written exactly {unwritable} · locked track {locked} · out of range {range}",
   "ui.trillLines": "Lines (tracks) to split",
-  "ui.trillLinesHelp": "When the picked notes are on several lines (tracks), tick only the ones to use. Tremolo splits every ticked line; a trill goes on the highest ticked note. Unticked lines stay as they are",
+  "ui.trillLinesHelp": "When the picked notes are on several lines (tracks), tick only the ones to use. Tremolo splits every ticked line, and a trill goes on every ticked line too. Unticked lines stay as they are",
   "ui.trillVolume": "v shape",
   "ui.trillVolSame": "All the same",
   "ui.trillVolAlternate": "Every other softer (hard to hear when fast)",

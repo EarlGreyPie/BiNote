@@ -97,12 +97,20 @@ describe("트릴", () => {
     expect(run(songOf([n("a", rat(0), rat(1, 4), 70)]), ["a"], { offset: 2, instrumentOf: () => "cat-harmonica" }).made).toBe(1);
   });
 
-  it("화음을 함께 고르면 같은 연주자 가운데 가장 높은 음에만 건다 (다른 연주자는 따로)", () => {
+  it("화음을 함께 고르면 같은 연주자 두 트랙에도 저마다 건다 (다른 연주자도 따로)", () => {
     const s = songOf([n("a", rat(0), rat(1, 4), 60)], [n("b", rat(0), rat(1, 4), 64)], [n("c", rat(0), rat(1, 4), 48)]);
     const r = run(s, ["a", "b", "c"]);
-    expect(notesOf(r, "t1")).toBeUndefined();
+    expect(pitches(notesOf(r, "t1"))).toEqual([60, 62, 60, 62, 60, 62, 60, 62]);
     expect(pitches(notesOf(r, "t2"))).toEqual([64, 66, 64, 66, 64, 66, 64, 66]);
-    expect(r.made).toBe(2);
+    expect(r.made).toBe(3);
+  });
+
+  it("같은 연주자 두 트랙 트릴 하나가 건너뛰어도 다른 트랙은 걸린다", () => {
+    const s = songOf([n("a", rat(0), rat(1, 4), 60)], [n("b", rat(0), rat(1, 4), 127)]);
+    const r = run(s, ["a", "b"]);
+    expect(r.made).toBe(1);
+    expect(r.skipped.range).toBe(1);
+    expect(notesOf(r, "t2")).toBeUndefined();
   });
 
   it("잠근 트랙은 건너뛴다", () => {

@@ -6,7 +6,7 @@ import { isCleanTrack, replaceNotes, trackIndex, type TrackIndex } from "./note-
 
 /**
  * 트릴·트레몰로: 고른 음 하나를 같은 길이의 짧은 음 여러 개로 바꾼다. MML에 트릴 기호가 없으므로 음을 실제로 나눠 쓴다.
- * - 트릴: 본음과 위(또는 아래) 음을 번갈아 친다. 같은 연주자·같은 시작인 고른 음(화음)은 가장 높은 음에만 건다.
+ * - 트릴: 본음과 위(또는 아래) 음을 번갈아 친다. 고른 화음 음은 트랙마다 건다 (한 트랙에 겹친 음을 함께 고르면 가장 높은 음 하나).
  * - 트레몰로: 같은 음을 되풀이한다. 고른 화음 음은 트랙마다 모두 되풀이한다.
  * 빠르기는 음 하나 길이(박자 기준)로 정하므로 템포를 따라간다. 본음 길이가 나누어떨어지지 않으면 남는 길이를 마지막 음에 붙인다
  * (반올림하지 않는다. 마지막 음 길이를 정확히 쓸 수 없으면 그 음은 건너뛴다). 결과만 계산하고 곡은 바꾸지 않는다
@@ -135,7 +135,7 @@ export const TRILL_OFFSET_LIMIT = 12;
 
 const end = (n: { start: Rat; dur: Rat }) => add(n.start, n.dur);
 
-/** 고른 음 → 나눌 본음 (트랙과 함께). 트릴은 같은 연주자·같은 시작인 고른 음 가운데 가장 높은 음만. 시작 순 */
+/** 고른 음 → 나눌 본음 (트랙과 함께). 트릴은 트랙마다 같은 시작인 고른 음 가운데 가장 높은 음 (다른 트랙 화음 음은 저마다). 시작 순 */
 function targetsOf(song: Song, picked: readonly Note[], kind: TrillKind): { trackId: string; note: Note }[] {
   const ids = new Set(picked.map((n) => n.id));
   const out: { trackId: string; note: Note }[] = [];
@@ -147,7 +147,7 @@ function targetsOf(song: Song, picked: readonly Note[], kind: TrillKind): { trac
         out.push({ trackId: tr.id, note: n });
         continue;
       }
-      const key = `${tr.playerId}|${n.start.n}/${n.start.d}`;
+      const key = `${tr.id}|${n.start.n}/${n.start.d}`;
       const was = groups.get(key);
       if (!was || n.pitch > was.note.pitch) groups.set(key, { trackId: tr.id, note: n });
     }

@@ -1,7 +1,19 @@
 import { LOCALES } from "@mmlce/i18n";
-import type { InstrumentInfo } from "@mmlce/core";
+import { INSTRUMENTS, type InstrumentInfo, type InstrumentRef } from "@mmlce/core";
 import type { InstrumentName, MmlAtBlock } from "@mmlce/fileio";
 import { instrumentNameIn } from "./instrumentLabel";
+
+/**
+ * 붙여넣기 창에서 고를 수 있는 악기: 악보 더하기·구조 목록과 같은 전체 목록.
+ * 모바일 전용 악기(포크 기타·하모니카 등)는 팩마다 번호가 달라 번호 없이 공통 ID만 적고, 듣기는 올린 팩에서 이름으로 찾는다
+ */
+export const PASTE_CHOICES: readonly InstrumentInfo[] = INSTRUMENTS;
+
+/** 공통 ID로 붙여넣을 악기. 번호가 알려진 악기만 번호를 적는다. 모르는 ID면 첫 악기 */
+export function pasteInstrumentRef(id: string, choices: readonly InstrumentInfo[] = PASTE_CHOICES): InstrumentRef {
+  const info = choices.find((i) => i.id === id) ?? choices[0]!;
+  return info.program === undefined ? { canonical: info.id } : { canonical: info.id, program: info.program };
+}
 
 /**
  * MML@ 글 머리줄에서 찾을 악기 이름: 고를 수 있는 악기마다 5개 언어 화면 이름과 공통 ID(piano 등).
@@ -10,8 +22,7 @@ import { instrumentNameIn } from "./instrumentLabel";
 export function pasteInstrumentNames(choices: readonly InstrumentInfo[]): InstrumentName[] {
   const out: InstrumentName[] = [];
   for (const info of choices) {
-    if (info.program === undefined) continue;
-    const instrument = { canonical: info.id, program: info.program };
+    const instrument = pasteInstrumentRef(info.id, choices);
     const names = new Set([info.id, info.id.replace(/-/g, " "), ...LOCALES.map((l) => instrumentNameIn(l, info.id))]);
     for (const name of names) out.push({ name, instrument });
   }
