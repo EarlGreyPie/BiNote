@@ -1,4 +1,5 @@
-import { cmp, DEFAULT_BPM, keyShort, shownMeters, defaultLengthLimit, isGameLength, mul, normalizeTempo, rat, toFloat, type LengthLimit, type Rat, type TempoEvent } from "@mmlce/core";
+import { cmp, DEFAULT_BPM, memoText, keyShort, shownMeters, defaultLengthLimit, isGameLength, mul, normalizeTempo, rat, toFloat, type LengthLimit, type Marker, type Rat, type TempoEvent } from "@mmlce/core";
+import { fitText, layoutMemoRow, memoFlag, textCells, TRACK_DOT, type MemoSpot } from "./memoRow";
 
 /**
  * 피아노롤 좌표 계산. 가로는 시간이 오른쪽으로 흐르고 건반이 왼쪽,
@@ -30,6 +31,11 @@ export interface RollView {
   readonly eventRow?: number;
   /** 마디 번호 줄 두께 (없으면 BAR_ROW). 화면 배율을 따른다 */
   readonly barRow?: number;
+  /**
+   * 메모 줄 두께 (실험실 작업 메모, 없거나 0이면 메모 줄 없음). 가로 롤은 마디 번호 줄 위 높이, 세로 롤은 마디 번호 줄 왼쪽 폭.
+   * 메모 줄이 있으면 작업 메모는 메모 줄에만 그리고 이벤트 줄(eventLabels)에서는 뺀다
+   */
+  readonly memoRow?: number;
 }
 
 export interface Rect {
@@ -581,7 +587,7 @@ export function stepNoteLength(now: Rat, factor: 2 | 0.5, limit: LengthLimit = d
 
 /** 작업 메모 라벨 글자: 쪽지 표시(끝낸 것은 체크) + 글 */
 export function memoLabelText(text: string, done: boolean): string {
-  return `${done ? "✓" : "✎"} ${text}`;
+  return `${memoFlag(done)} ${text}`;
 }
 
 /** 이벤트 줄 라벨 종류 */
@@ -632,6 +638,21 @@ export function barRowSize(v: RollView): number {
   return v.barRow ?? BAR_ROW;
 }
 
+/** 메모 줄 두께 (없으면 0) */
+export function memoRowSize(v: RollView): number {
+  return Math.max(0, v.memoRow ?? 0);
+}
+
+/** 마디 번호 줄이 시작하는 자리 (메모 줄 바로 다음). 가로 롤은 y, 세로 롤은 x */
+export function barTop(v: RollView): number {
+  return memoRowSize(v);
+}
+
+/** 마디 번호 줄이 끝나는 자리 (이벤트 줄은 그 다음부터) */
+export function barBottom(v: RollView): number {
+  return barTop(v) + barRowSize(v);
+}
+
 /** 마디 번호 글자 크기 (기본 줄 14px에 10px) */
 export function barFontSize(v: RollView): number {
   return barRowSize(v) - 4;
@@ -647,9 +668,9 @@ export function eventFontSize(v: RollView): number {
   return eventRowSize(v) - 3;
 }
 
-/** 마디 번호 줄 + 이벤트 줄 두 칸 두께 */
+/** 메모 줄 + 마디 번호 줄 + 이벤트 줄 두 칸 두께 */
 export function eventsBottom(v: RollView): number {
-  return barRowSize(v) + 2 * eventRowSize(v);
+  return barBottom(v) + 2 * eventRowSize(v);
 }
 
 /**
@@ -661,7 +682,7 @@ export function eventLabels(
   events: {
     readonly tempo: readonly { at: Rat; bpm: number }[];
     readonly timeSig: readonly { at: Rat; beats: number; unit: number; pickup?: boolean }[];
-    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat }[];
+    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat; trackId?: string }[];
     readonly keys?: readonly { at: Rat; fifths: number }[] | undefined;
   },
 ): EventLabel[] {
@@ -675,16 +696,17 @@ export function eventLabels(
     const w = width(text);
     const extra = { ...(id ? { id } : {}), ...(implicit ? { implicit } : {}), ...memo };
     return v.orientation === "horizontal"
-      ? { kind, at, text, x: p, y: barRowSize(v) + row * size, w, h: size, ...extra }
-      : { kind, at, text, x: 2, y: p + row * size, w, h: size, ...extra };
+      ? { kind, at, text, x: p, y: barBottom(v) + row * size, w, h: size, ...extra }
+      : { kind, at, text, x: barTop(v) + 2, y: p + row * size, w, h: size, ...extra };
   };
   const labels = [
     ...shownTempo(events.tempo).map((e) => place("tempo", e.at, `t${e.bpm}`, undefined, e.implicit)),
     // 못갖춘마디 박자표는 쓰지 않고 본 박자표만 보인다
     ...shownMeters(events.timeSig).map((e) => place("meter", e.at, `${e.beats}/${e.unit}`)),
-    ...events.markers.map((e) =>
+    // 메모 줄이 있으면 작업 메모는 메모 줄에만 (두 번 보이지 않게)
+    ...events.markers.filter((e) => !(e.kind === "memo" && memoRowSize(v) > 0)).map((e) =>
       e.kind === "memo"
-        ? place("marker", e.at, memoLabelText(e.label, !!e.done), e.id, false, { memo: e.done ? "done" : "open", ...(e.end ? { end: e.end } : {}) })
+        ? place("marker", e.at, memoLabelText(memoText(e), !!e.done), e.id, false, { memo: e.done ? "done" : "open", ...(e.end ? { end: e.end } : {}) })
         : place("marker", e.at, e.label, e.id),
     ),
     ...(events.keys ?? []).map((e) => place("key", e.at, keyShort(e.fifths))),
@@ -742,8 +764,76 @@ export function sameEvent(a: EventRef | undefined, b: EventRef | undefined): boo
 /** 이벤트 줄의 몇째 칸인지 (가로 롤만 칸으로 나뉜다). 0 = 템포 칸, 1 = 박자·마커 칸, undefined = 마디 번호 줄이나 밖 */
 export function eventRow(v: RollView, x: number, y: number): 0 | 1 | undefined {
   const along = v.orientation === "horizontal" ? y : x;
-  if (along < barRowSize(v) || along >= eventsBottom(v)) return undefined;
-  return along < barRowSize(v) + eventRowSize(v) ? 0 : 1;
+  if (along < barBottom(v) || along >= eventsBottom(v)) return undefined;
+  return along < barBottom(v) + eventRowSize(v) ? 0 : 1;
+}
+
+/** 메모 줄의 메모 하나 (화면 좌표 글 칸 x·y·w·h, 시간 축 자리는 MemoSpot) */
+export interface MemoLabel extends MemoSpot {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** 메모 줄 글자 크기 (이벤트 줄과 같다) */
+export function memoFontSize(v: RollView): number {
+  return eventFontSize(v);
+}
+
+/** 메모 줄 글 폭 어림 (굵은 고정폭 글꼴, 11px에서 반각 한 글자 6px). 그리기와 누르기가 같은 값을 쓴다 */
+export function memoTextWidth(v: RollView, text: string): number {
+  return Math.ceil(textCells(text) * ((memoFontSize(v) * 6) / 11));
+}
+
+/**
+ * 메모 줄 글 칸 자리. 가로 롤: 마디 번호 줄 위 한 줄에 걸린 자리 오른쪽으로, 다음 메모 앞까지 쓰고 넘치면 말줄임.
+ * 세로 롤: 마디 번호 줄 왼쪽 칸에 걸린 자리 바로 아래로, 칸 폭까지 쓰고 앞 메모와 겹치면 아래로 민다.
+ * 메모 줄이 없으면 빈 목록
+ */
+export function memoLabels(v: RollView, markers: readonly Marker[]): MemoLabel[] {
+  const size = memoRowSize(v);
+  if (size <= 0) return [];
+  const widthOf = (text: string) => memoTextWidth(v, text);
+  const row = eventRowSize(v);
+  if (v.orientation === "horizontal") {
+    const h = Math.min(size, row);
+    return layoutMemoRow(markers, (at) => timeToScreen(v, toFloat(at)), widthOf, v.width).map((s) => ({ ...s, x: s.left, y: Math.floor((size - h) / 2), w: s.right - s.left, h }));
+  }
+  // 세로 롤: 시간이 위로 가므로 글은 걸린 자리 바로 위에 쓰고(곡 처음 메모가 건반 띠에 가리지 않게), 앞 메모와 겹치면 위로 민다.
+  // 글은 칸 폭에 맞춰 줄인다
+  const room = size - 4;
+  const spots = layoutMemoRow(markers, (at) => timeToScreen(v, toFloat(at)), () => row, Infinity, 0);
+  const out: MemoLabel[] = [];
+  for (const s of spots) {
+    let y = s.pos - row;
+    for (let hit = out.find((o) => y < o.y + o.h && y + row > o.y); hit; hit = out.find((o) => y < o.y + o.h && y + row > o.y)) y = hit.y - row;
+    const flag = (s.trackId !== undefined ? TRACK_DOT + " " : "") + memoFlag(s.done) + " ";
+    const fit = fitText(s.text, room - widthOf(flag), widthOf);
+    const shown = (flag + fit).trimEnd();
+    out.push({ ...s, shown, cut: fit !== s.text, left: y, right: y + row, x: 2, y, w: Math.min(room, widthOf(shown)), h: row });
+  }
+  return out;
+}
+
+/** 화면 점에 걸린 메모 줄 메모 (터치는 넓게). 메모 줄 밖이면 undefined */
+export function memoLabelAt(v: RollView, labels: readonly MemoLabel[], x: number, y: number, touch = false): MemoLabel | undefined {
+  if (!inMemoRow(v, x, y)) return undefined;
+  const pad = touch ? 6 : 2;
+  const along = v.orientation === "horizontal" ? x : y;
+  for (let i = labels.length - 1; i >= 0; i--) {
+    const l = labels[i]!;
+    const [a, b] = v.orientation === "horizontal" ? [l.x, l.x + l.w] : [l.y, l.y + l.h];
+    if (along >= a - pad && along <= b + pad) return l;
+  }
+  return undefined;
+}
+
+/** 화면 점이 메모 줄 안인지 (건반 띠 쪽은 빼고) */
+export function inMemoRow(v: RollView, x: number, y: number): boolean {
+  const size = memoRowSize(v);
+  if (size <= 0) return false;
+  return v.orientation === "horizontal" ? y >= 0 && y < size && x >= v.keyboard : x >= 0 && x < size && y <= v.height - v.keyboard;
 }
 
 /** 음량 레인 맨 끝의 시간 스크롤바 칸 (값 칸에서 뺀다) */

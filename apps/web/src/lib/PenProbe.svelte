@@ -110,13 +110,13 @@
     height: 180px;
     margin: 4px 0;
     border: 1px dashed var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     background: var(--bg);
     display: grid;
     place-items: center;
     text-align: center;
     padding: 8px;
-    font-size: 12px;
+    font-size: var(--size-label);
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
@@ -127,13 +127,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .out {
     margin: 6px 0 0;
     max-height: 220px;
     overflow: auto;
-    font: 11px/1.4 "D2Coding", monospace;
+    font: var(--size-caption)/1.4 "D2Coding", monospace;
     white-space: pre-wrap;
     word-break: break-all;
     -webkit-user-select: text;

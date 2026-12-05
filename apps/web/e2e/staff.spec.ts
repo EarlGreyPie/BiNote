@@ -390,3 +390,28 @@ test("템포 간략히 보기: 자주 바뀌는 구간을 한 표시로 묶고, 
     }
   await page.screenshot({ path: process.env.STAFF_SHOT_TEMPO ?? test.info().outputPath("staff-tempo.png") });
 });
+
+test("큰보표 트랙대로 나누기: 오른손 트랙은 가온 도 아래로 내려가도 위 단, 왼손 트랙은 아래 단", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await openApp(page);
+  // 오른손(o5 가락, 중간에 o4a·o4g로 내려감) + 왼손(o3 반주, 중간에 o4d로 올라감). v가 다른 두 트랙
+  await pasteAsNewSong(page, "MML@t120v12o5l4cd<ag>e2.r4c1,v8o3l2c>d<g1c1;");
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".system .chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  await expect(staff.getByText("오선보를 그리지 못했어요")).toHaveCount(0);
+  // 음 머리 높이로 단 확인
+  const svg = staff.locator(".system .chunk svg").first();
+  const ys = await svg.evaluate((el) => [...el.querySelectorAll(".vf-stave")].map((s) => (s as SVGGElement).getBBox().y));
+  expect(ys.length).toBeGreaterThanOrEqual(2);
+  const heads = await svg.evaluate((el) => [...el.querySelectorAll(".vf-notehead")].map((n) => (n as SVGGElement).getBBox()).map((b) => b.y + b.height / 2));
+  // 두 단 사이 (단 상자 위 끝의 가운데)
+  const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
+  // 왼손 4음만 아래 단 (가온 도로 나누면 오른손 a·g가 아래 단으로 가고 왼손 d가 위로 온다). 위 단은 오른손 6음 + 쉼표 머리
+  expect(heads.filter((y) => y >= mid).length).toBe(4);
+  expect(heads.filter((y) => y < mid).length).toBeGreaterThanOrEqual(6);
+  // 셈여림: 트랙마다 하나씩 (v12 = f, v8 = mf)
+  await expect(svg.locator("text", { hasText: /^(f|mp|mf)$/ })).toHaveCount(2);
+  await page.screenshot({ path: process.env.STAFF_SHOT_GRAND ?? test.info().outputPath("staff-grand.png") });
+});

@@ -58,12 +58,12 @@
     padding: 4px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
   p {
     margin: 2px 8px 4px;
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .muted {
     color: var(--muted);

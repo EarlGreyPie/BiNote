@@ -87,11 +87,20 @@ export interface TabMarks {
   readonly grouped: ReadonlySet<string>;
 }
 
+/** 벤딩 사슬 하나 (실험실 벤딩 기록): 첫 음 숫자 칸 하나에 `7b9`처럼 모아 쓴다 */
+export interface TabBend {
+  /** 사슬의 음 id (첫 음이 칸의 주인) */
+  readonly ids: readonly string[];
+  /** 첫 음이 놓인 프렛 → 칸 글자. 쓸 수 없으면(벤딩 전 프렛이 0 아래) undefined: 예전처럼 슬라이드로 보인다 */
+  readonly text: (headFret: number) => string | undefined;
+}
+
 /**
  * 타브에 쓸 숫자·이음줄·× 자리. 그리는 쪽(TabView)과 테스트가 함께 쓴다: 곡의 모든 음이 이 가운데 하나로 보인다.
  * x는 시간(온음표 단위 실수) → 가로 px, textWidth는 글자 폭, tight는 이보다 가까운 두 숫자를 붙어 있다고 보는 px.
  * [from, to] 시간 밖의 숫자·괄호는 만들지 않는다 (화면 밖). 그리는 순서는 괄호 다음 숫자다: 친 음 숫자가 늘 위에 보인다.
- * labelOf가 글자를 주는 음은 프렛 숫자 대신 그 글자로 쓴다 (실험실 하모닉스 "<12>")
+ * labelOf가 글자를 주는 음은 프렛 숫자 대신 그 글자로 쓴다 (실험실 하모닉스 "<12>").
+ * bends(첫 음 id → 벤딩 사슬)가 있으면 그 사슬은 넓게 벌려도 늘 첫 음 칸 하나에 `7b9`·`7b9r7`·`7pb9r7`로 모은다
  */
 export function layoutTabMarks(
   events: readonly TabEvent[],
@@ -102,6 +111,7 @@ export function layoutTabMarks(
   from = -Infinity,
   to = Infinity,
   labelOf?: (note: Note, at: { readonly string: number; readonly fret: number }) => string | undefined,
+  bends?: ReadonlyMap<string, TabBend>,
 ): TabMarks {
   const placed = new Map<string, { string: number; fret: number; t: number }>();
   /** 음 id → 숫자 칸에 쓸 글자 (보통은 프렛 숫자) */
@@ -116,9 +126,23 @@ export function layoutTabMarks(
   for (const l of links) if (l.kind === "slide") slideFrom.set(l.to, l.from);
 
   const grouped = new Set<string>();
+  /** 벤딩 첫 음 id → 칸 글자와 사슬, 뒤 음 id → 첫 음 id (칸 글자를 쓸 수 있는 사슬만) */
+  const bendText = new Map<string, { text: string; ids: readonly string[] }>();
+  const bendMember = new Map<string, string>();
+  for (const [head, b] of bends ?? []) {
+    const at = placed.get(head);
+    // 첫 음 칸이 그려지지 않는 자리(화면 밖)면 모으지 않는다: 화면 안의 뒤 음이 예전처럼 걸음 숫자로 보이게
+    if (!at || at.t < from - 0.5 || at.t > to) continue;
+    const text = b.text(at.fret);
+    if (!text) continue;
+    bendText.set(head, { text, ids: b.ids });
+    for (const id of b.ids) if (id !== head) bendMember.set(id, head);
+  }
   const byString = new Map<number, { id: string; fret: number; t: number }[]>();
   for (const [id, p] of placed) {
     if (p.t < from - 0.5 || p.t > to) continue;
+    // 벤딩 뒤 음은 첫 음 칸이 맡는다 (다른 줄에 놓였어도)
+    if (bendMember.has(id)) continue;
     const list = byString.get(p.string) ?? [];
     list.push({ id, fret: p.fret, t: p.t });
     byString.set(p.string, list);
@@ -131,6 +155,17 @@ export function layoutTabMarks(
     let i = 0;
     while (i < list.length) {
       const first = list[i]!;
+      const bend = bendText.get(first.id);
+      if (bend) {
+        const mark: FretMark = { string, t: first.t, left: fretBoxLeft(x(first.t)), width: textWidth(bend.text) + 4, text: bend.text, ids: bend.ids };
+        frets.push(mark);
+        for (const id of bend.ids) {
+          boxOf.set(id, mark);
+          if (id !== first.id) grouped.add(id);
+        }
+        i++;
+        continue;
+      }
       let text = label.get(first.id)!;
       let j = i + 1;
       while (j < list.length) {
@@ -158,6 +193,8 @@ export function layoutTabMarks(
   const tailEnd = new Map<string, number>();
   for (const l of links) {
     if (l.kind !== "hold") continue;
+    // 벤딩 사슬 안의 같은 높이 토막은 칸 글자가 맡는다
+    if (bendMember.has(l.to)) continue;
     const a = placed.get(l.from);
     if (!a) {
       heldByMissing.set(l.to, l.from);

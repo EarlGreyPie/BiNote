@@ -72,14 +72,6 @@
   dialog {
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 6px;
@@ -109,11 +101,5 @@
   .full,
   .warn {
     color: var(--danger);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
   }
 </style>

@@ -62,7 +62,8 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await pasteAsNewSong(page, "MML@l1cdefgab,l1<efgabcd;");
   const roll = page.getByTestId("piano-roll");
   const box = (await roll.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + 6, { button: "right" });
+  // 맨 위는 실험실 메모 줄 (이벤트 줄 한 칸 + 4px = 18px), 마디 번호 줄은 그 아래
+  await page.mouse.click(box.x + box.width / 2, box.y + 18 + 6, { button: "right" });
   const menuBox = page.getByRole("menu");
   const title = await menuBox.locator("p").textContent();
   const bar = Number(/(\d+)마디/.exec(title ?? "")![1]);

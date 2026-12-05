@@ -363,11 +363,15 @@ export function seamPlan(plan: CutPlan, row: number, span = 2): CutPlan | undefi
 /** 조각 목록 칸 이름 (RIFF 칸 id, 4글자) */
 export const CUT_CHUNK_ID = "bnct";
 
+/** 영상 파일 이름 (beta.4에서 구운 목록에는 영상 표시가 없어 이름으로 본다) */
+export const VIDEO_NAME = /\.(mp4|m4v|mov|webm|mkv|ogv|avi)$/i;
+
 /** .wav 안에 적는 조각 목록 (판 1). 원본은 이름·길이만, 조각은 원본 번호와 시작·끝, 쉬는 구간은 길이 */
 interface CutListV1 {
   readonly v: 1;
   readonly app: "BiNote";
-  readonly sources: readonly { readonly name: string; readonly duration: number }[];
+  /** vd: 영상 파일에서 온 소리 (beta.5에 더함. 없으면 이름의 확장자로 본다) */
+  readonly sources: readonly { readonly name: string; readonly duration: number; readonly vd?: 1 }[];
   readonly pieces: readonly ({ readonly s: number; readonly a: number; readonly b: number } | { readonly g: number })[];
 }
 
@@ -377,7 +381,7 @@ export function encodeCutList(plan: CutPlan): Uint8Array {
   const list: CutListV1 = {
     v: 1,
     app: "BiNote",
-    sources: plan.sources.map((s) => ({ name: s.name, duration: round(s.duration) })),
+    sources: plan.sources.map((s) => ({ name: s.name, duration: round(s.duration), ...(s.video ? { vd: 1 as const } : {}) })),
     pieces: plan.pieces.map((p) => (p.kind === "gap" ? { g: round(p.length) } : { s: index.get(p.source) ?? -1, a: round(p.start), b: round(p.end) })),
   };
   return new TextEncoder().encode(JSON.stringify(list));
@@ -398,7 +402,8 @@ export function decodeCutList(bytes: Uint8Array): CutPlan | undefined {
   const sources: CutSource[] = [];
   for (const s of r.sources) {
     if (!s || typeof s.name !== "string" || !(typeof s.duration === "number" && s.duration > 0 && Number.isFinite(s.duration))) return undefined;
-    sources.push({ id: cutId("s"), name: s.name, duration: s.duration });
+    const video = s.vd === 1 || VIDEO_NAME.test(s.name);
+    sources.push({ id: cutId("s"), name: s.name, duration: s.duration, ...(video ? { video } : {}) });
   }
   const pieces: CutPiece[] = [];
   for (const p of r.pieces) {

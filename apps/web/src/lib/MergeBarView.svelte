@@ -73,7 +73,7 @@
   }
   .caption {
     grid-column: 1 / -1;
-    font-size: 0.8em;
+    font-size: var(--size-caption);
     color: var(--muted);
   }
   .note {
@@ -81,7 +81,7 @@
   }
   .names {
     position: relative;
-    font-size: 0.72em;
+    font-size: var(--size-caption);
     font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
@@ -95,7 +95,7 @@
     width: 100%;
     height: 120px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .bg {
     fill: var(--panel);

@@ -319,10 +319,10 @@
     {/if}
   {/if}
   {#if applyError}<p class="warn">{applyError}</p>{/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button class:danger={deleting > 0} disabled={!result?.ok} onclick={apply}>
+    <button class:primary={deleting === 0} class:danger={deleting > 0} disabled={!result?.ok} onclick={apply}>
       {deleting > 0 ? t("ui.pasteAtApplyDelete", { count: deleting }) : t("ui.pasteAtApply")}
     </button>
   </footer>
@@ -333,25 +333,15 @@
     width: min(620px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   h3 {
     margin: 12px 0 4px;
-    font-size: 0.95rem;
+    font-size: var(--size-body);
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 8px 12px;
@@ -391,10 +381,9 @@
     color: var(--muted);
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
-  .warn,
-  button.danger:not(:disabled) {
+  .warn {
     color: var(--danger);
   }
 </style>

@@ -203,7 +203,7 @@
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     padding: 0 10px 8px;
     box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
   }
@@ -220,7 +220,7 @@
     flex: 1;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .tools {
     display: flex;
@@ -258,7 +258,7 @@
     right: 0;
     height: 30px;
     border-bottom: 1px solid var(--line);
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .row.here {
     background: color-mix(in srgb, var(--accent) 12%, var(--panel));
@@ -309,10 +309,10 @@
     overflow: hidden;
   }
   .mark {
-    font-size: 0.75rem;
+    font-size: var(--size-label);
     padding: 0 4px;
     border: 1px solid var(--line);
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     white-space: nowrap;
   }
   .mark.warn {

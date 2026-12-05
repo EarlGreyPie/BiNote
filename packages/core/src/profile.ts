@@ -182,7 +182,8 @@ export type PendingKey =
   | "borrowedMeasurements"
   | "trackCharLimits"
   | "scoreBookParts"
-  | "tieSplit";
+  | "tieSplit"
+  | "shortestLength";
 
 /**
  * 실측 전 항목이 걸린 곳.
@@ -513,9 +514,18 @@ export const PC_PROFILE: GameProfile = {
   scoreBook: { perPart: true, maxScores: 10, choices: [5, 10] },
   maxChordsPerPlayer: 3,
   ensembleChordHint: [3, 6, 9, 12],
-  length: { ...MOBILE_PROFILE.length, ticks: { perWhole: 384, rounding: "floor" } },
+  // 가장 짧은 길이 l128 (모바일은 l64, l96부터 오류). 공개 강좌(마비컴포즈 MML 강좌)와 EarlGreyPie가 전한 말을 따른 값 (pending shortestLength)
+  length: { ...MOBILE_PROFILE.length, max: 128, ticks: { perWhole: 384, rounding: "floor" } },
   pending: [
     ...MOBILE_PROFILE.pending,
+    {
+      key: "shortestLength",
+      scope: "syntax",
+      note:
+        "가장 짧은 길이를 l128로 둔다(모바일은 l64). 공개 강좌와 전해 들은 말을 따른 값이고 게임에서 확인하지 않았다. " +
+        "확인 방법: 한 트랙에 l128 음 64개 뒤에 c4를 두어 한 바퀴 길이가 t60에서 3초인지(l64로 읽으면 5초) 재고, l128.과 r128도 오류 없이 받는지 본다",
+      since: "2026-12-05",
+    },
     {
       key: "lengthTicks",
       scope: "syntax",

@@ -2,6 +2,7 @@
  * 원곡 영상 띄우기: 원곡을 영상 파일로 불러왔을 때 그 화면을 떠 있는 작은 창(PC는 PiP도)으로 보여 준다.
  * 원곡 소리는 그대로 엔진이 내고, 영상은 소리 없이 원곡과 같은 자리를 따라간다.
  */
+import { bakedToSource, pieceLength, type CutPlan, type CutSource } from "./referenceCut";
 
 /** 영상으로 볼 만한 원곡 파일인지 (형식이 비어 있으면 확장자로 본다) */
 const VIDEO_EXT = [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".ogv", ".avi"];
@@ -55,4 +56,55 @@ export function parseFloatBox(text: string | null | undefined): FloatBox | undef
     // 깨진 값은 버린다
   }
   return undefined;
+}
+
+// ---- 원곡 다듬기로 구운 원곡: 영상 띄우기가 조각을 따라간다 (실험실 referenceCut, beta.5) ----
+
+/** 띄울 영상과 그 영상의 자리(초). source = 원본 id (구운 원곡이 아니면 PLAIN_SOURCE) */
+export interface VideoSpot {
+  readonly source: string;
+  readonly at: number;
+}
+
+/** 보통 원곡 영상 하나일 때의 원본 id */
+export const PLAIN_SOURCE = "reference";
+
+/**
+ * 구운 원곡의 t초에 보일 영상 자리. 영상 원본에서 온 조각이면 그 영상의 그 자리, 음원 조각·쉬는 구간·끝 밖이면 undefined(화면 없음).
+ * 원곡이 아직 시작 전(t < 0)이면 첫 조각의 시작 장면을 보인다 (보통 원곡 영상이 첫 장면에 멈춰 기다리는 것과 같다).
+ * hasVideo: 그 원본이 화면을 띄울 수 있는 영상인지 (파일이 있는 영상)
+ */
+export function cutVideoSpot(plan: CutPlan, t: number, hasVideo: (source: string) => boolean): VideoSpot | undefined {
+  const at = bakedToSource(plan, Math.max(0, t));
+  if (!at || "gap" in at || !hasVideo(at.source)) return undefined;
+  return at;
+}
+
+/**
+ * 다음 이음매에서 영상을 다른 자리로 건너뛰어야 하면 그 자리와 남은 초 (within초 안일 때만).
+ * 같은 원본에서 끊김 없이 이어지거나(앞 조각 끝 = 뒤 조각 시작), 다음이 영상 조각이 아니면 undefined.
+ * 두 번째 영상 요소를 미리 그 자리로 옮겨 두어 이음매의 멈칫을 줄인다
+ */
+export function nextCutVideoJump(plan: CutPlan, t: number, within: number, hasVideo: (source: string) => boolean): (VideoSpot & { readonly in: number }) | undefined {
+  const now = Math.max(0, t);
+  let pos = 0;
+  for (let i = 0; i < plan.pieces.length; i++) {
+    const p = plan.pieces[i]!;
+    const end = pos + pieceLength(p);
+    if (now < end) {
+      const next = plan.pieces[i + 1];
+      const left = end - now;
+      if (!next || next.kind === "gap" || left > within || !hasVideo(next.source)) return undefined;
+      if (p.kind === "clip" && p.source === next.source && Math.abs(p.end - next.start) < 1e-3) return undefined;
+      return { source: next.source, at: next.start, in: left };
+    }
+    pos = end;
+  }
+  return undefined;
+}
+
+/** 조각 목록에서 영상 원본들 (영상 띄우기를 쓸 수 있는지, 다시 고를 영상) */
+export function cutVideoSources(plan: CutPlan): readonly CutSource[] {
+  const used = new Set(plan.pieces.flatMap((p) => (p.kind === "clip" ? [p.source] : [])));
+  return plan.sources.filter((s) => s.video && used.has(s.id));
 }

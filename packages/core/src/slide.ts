@@ -94,20 +94,20 @@ export interface SlideSkipped {
 
 const end = (n: { start: Rat; dur: Rat }) => add(n.start, n.dur);
 
-/** 한 토막으로 쓰는 게임 길이인지 */
-function isOnePiece(dur: Rat, limit: LengthLimit): boolean {
+/** 한 토막으로 쓰는 게임 길이인지 (벤딩도 함께 쓴다) */
+export function isOnePiece(dur: Rat, limit: LengthLimit): boolean {
   return gameLengths(limit).some((g) => cmp(g.value, dur) === 0);
 }
 
 /** limit의 한 토막 길이 가운데 value 이하에서 가장 긴 것 */
-function pieceAtMost(value: Rat, limit: LengthLimit): Rat | undefined {
+export function pieceAtMost(value: Rat, limit: LengthLimit): Rat | undefined {
   let best: Rat | undefined;
   for (const g of gameLengths(limit)) if (cmp(g.value, value) <= 0 && (!best || cmp(g.value, best) > 0)) best = g.value;
   return best;
 }
 
 /** 길이를 게임 한 토막들로 정확히 쓸 수 있는지 (한 토막 또는 같은 높이 &로 이은 여러 토막) */
-function writable(dur: Rat, limit: LengthLimit): boolean {
+export function writable(dur: Rat, limit: LengthLimit): boolean {
   // 큰 것부터 채워 정확히 떨어지는지 (출력기는 더 넓게 찾지만 여기서는 걸음 길이를 고르는 데만 쓴다)
   const pieces = [...gameLengths(limit)].sort((a, b) => cmp(b.value, a.value));
   let left = dur;
@@ -398,7 +398,16 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
 
   if (made === 0) return { ...empty, skipped, shortened, skippedSemitones };
   const notes = replaceNotes(track.notes, changes, new Set(changes.keys()));
-  // 만든 사슬마다 샘플 끝에 닿는지 (재생·악보 검사와 같은 식). 사슬 전체(앞뒤로 이어진 음 포함)로 잰다
+  const sampleCut = sampleCutChains(song, notes, touched, profile, options.instrument);
+  return { notes, made, chain: chainIds, skipped, shortened, skippedSemitones, sampleCut, zoneBreaks, zoneCrossings, zoneAt, locked: false };
+}
+
+/**
+ * 만든 사슬 조각(touched)이 든 & 사슬 가운데 샘플 끝에 닿아 소리가 일찍 끊길 수 있는 것의 수 (재생·악보 검사와 같은 식).
+ * 사슬 전체(앞뒤로 이어진 음 포함)로 잰다. 슬라이드·벤딩이 함께 쓴다
+ */
+export function sampleCutChains(song: Song, notes: readonly Note[], touched: readonly (readonly Note[])[], profile: GameProfile, instrument: string): number {
+  const range = soundingRangeOf(profile, instrument);
   const after = tieChains(notes);
   const seen = new Set<Note[]>();
   let sampleCut = 0;
@@ -409,14 +418,14 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
       seen.add(chain);
       const steps: { at: number; pitch: number }[] = [];
       for (const x of chain) {
-        const pitch = fold(x.pitch);
+        const pitch = foldPitch(x.pitch, range);
         if (steps.at(-1)?.pitch !== pitch) steps.push({ at: positionToSeconds(song.tempo, x.start), pitch });
       }
-      const soundEnd = chainSampleEnd(profile, options.instrument, steps);
+      const soundEnd = chainSampleEnd(profile, instrument, steps);
       if (soundEnd < positionToSeconds(song.tempo, end(chain.at(-1)!)) - 1e-9) sampleCut++;
     }
   }
-  return { notes, made, chain: chainIds, skipped, shortened, skippedSemitones, sampleCut, zoneBreaks, zoneCrossings, zoneAt, locked: false };
+  return sampleCut;
 }
 
 /** 여러 트랙 슬라이드 결과 (화음: 줄마다 자기 트랙) */

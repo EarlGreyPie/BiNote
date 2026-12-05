@@ -1,0 +1,72 @@
+import type { Locale, MessageKey } from "@mmlce/i18n";
+
+/**
+ * 시작 화면(대문, 실험실)에서 쓰는 순수 계산.
+ * 화면 부품은 StartScreen.svelte, 설계는 프로젝트 파일 설계_시작화면_다시짜기.md.
+ */
+
+/** "불러올 수 있는 것"·"실험실" 카드의 한 줄 */
+export interface StartFormatRow {
+  /** 줄 이름 (파일·글·악보·음원) */
+  label: MessageKey;
+  /** 줄 내용 */
+  text: MessageKey;
+  /** 줄 끝에 붙는 글자 단추 (누르면 그 동작) */
+  action?: "paste" | "transcribe";
+  /** 음원 줄 끝의 Basic Scriptor 안내 (주소가 있을 때만) */
+  scriptorUrl?: string;
+}
+
+export interface StartFormatInput {
+  /** 실험실을 켰는지 */
+  labs: boolean;
+  /** PC 환경인지 (Basic Scriptor는 PC의 로컬 서버라 PC에서만 닿는다) */
+  pc: boolean;
+  /** Basic Scriptor를 켠 판인지 (BASIC_SCRIPTOR_ON) */
+  scriptorOn: boolean;
+  /** Basic Scriptor 안내 주소 (BASIC_SCRIPTOR_URL). 빈 글이면 아무것도 그리지 않는다 */
+  scriptorUrl: string;
+}
+
+/** 늘 되는 양식 (실험실과 상관없이) */
+export function startFormats(): StartFormatRow[] {
+  return [
+    { label: "ui.startFormatFile", text: "ui.startFormatFileList" },
+    { label: "ui.startFormatText", text: "ui.startFormatTextList", action: "paste" },
+  ];
+}
+
+/** 실험실 카드의 줄. 실험실을 끈 때는 카드째 없다(빈 목록) */
+export function startLabFormats(input: StartFormatInput): StartFormatRow[] {
+  if (!input.labs) return [];
+  const showScriptor = input.scriptorUrl !== "" && input.scriptorOn && input.pc;
+  return [
+    { label: "ui.startFormatScore", text: "ui.startFormatScoreList" },
+    { label: "ui.startFormatAudio", text: "ui.startFormatAudioList", action: "transcribe", ...(showScriptor ? { scriptorUrl: input.scriptorUrl } : {}) },
+  ];
+}
+
+/**
+ * 가이드북 0장 "퀵 가이드" 제목의 닻 이름 (GitHub가 제목에서 만드는 것과 같게).
+ * 제목을 고치면 시험(startScreen.test.ts)이 다섯 문서의 제목과 맞는지 알려 준다
+ */
+export const GUIDE_QUICK_ANCHORS: Record<Locale, string> = {
+  ko: "0-퀵-가이드",
+  en: "0-quick-guide",
+  ja: "0-クイックガイド",
+  "zh-TW": "0-快速指南",
+  "zh-Hans": "0-快速指南",
+};
+
+/** 시작 화면 배치 폭. 폰(<480)은 세 단추를 세로로 쌓는다 */
+export function startLayout(width: number): "phone" | "wide" {
+  return width < 480 ? "phone" : "wide";
+}
+
+/**
+ * 악보 열기 고르기 창의 확장자. 실험실을 켠 동안은 MusicXML(.musicxml·.mxl·.xml)도 고를 수 있게 한다
+ * (끌어다 놓기 openIncoming이 받는 목록과 같게). 여는 길(openPicked)은 이미 MusicXML을 받는다
+ */
+export function openExtensions(base: readonly string[], labs: boolean): string[] {
+  return labs ? [...base, ".musicxml", ".mxl", ".xml"] : [...base];
+}

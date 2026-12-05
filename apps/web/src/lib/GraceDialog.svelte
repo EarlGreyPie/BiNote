@@ -222,7 +222,7 @@
     {/if}
     {#if s.bend > 0}<p class="warn">{t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit })}</p>{/if}
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
       <button
@@ -241,18 +241,9 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .grid {
     display: grid;
@@ -263,8 +254,7 @@
   .grid > select {
     justify-self: start;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -283,7 +273,7 @@
     height: 110px;
     margin-top: 8px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .preview rect {
     fill: var(--muted);

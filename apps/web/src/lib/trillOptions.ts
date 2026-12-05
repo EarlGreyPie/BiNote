@@ -113,3 +113,19 @@ export function parseTrillMade(raw: unknown): TrillMade {
   const choice = parseTrillChoice(c && !("volumeLower" in c) ? { ...c, volumeLower: 0 } : v.choice);
   return { choice, ...(tab ? { tab } : {}), strings: parseStrings(v.strings), excluded: parseExcluded(v.excluded) };
 }
+
+/**
+ * 벤딩 도구(실험실)가 맡은 뒤 새로 고르지 못하게 숨긴 이음줄 떨기 모양 (설계: 벤딩 표현 검토 5.5).
+ * 옛 기록을 다시 고칠 때만 그 모양이 목록에 남는다
+ */
+export const HIDDEN_TIE_SHAPES: readonly TieShape[] = ["bendUp", "upAndBack"];
+
+/** 트릴 창 모양 목록: 숨긴 모양은 다시 고치는 기록의 모양(legacy)일 때만 */
+export function shownTieShapes(legacy: TieShape | undefined): TieShape[] {
+  return TIE_SHAPES.filter((p) => !HIDDEN_TIE_SHAPES.includes(p) || p === legacy);
+}
+
+/** 새로 여는 트릴 창(다시 고치기가 아님)의 처음 값: 기억해 둔 모양이 숨긴 모양이면 번갈아로 */
+export function freshTrillChoice(stored: TrillChoice): TrillChoice {
+  return HIDDEN_TIE_SHAPES.includes(stored.shape) ? { ...stored, shape: DEFAULT_TRILL.shape } : stored;
+}

@@ -5,6 +5,7 @@
   import InlineName from "./InlineName.svelte";
   import TrackMenu from "./TrackMenu.svelte";
   import type { ScoreGroup } from "./scores";
+  import { lastTrackOf } from "./addTrackPlan";
   import { movedTooFar } from "./longPress";
   import type { TrackActions } from "./trackActions";
   import { dragStarted, dropSpot, dropTargetAt, isDragExempt, scoreRowId, type DropSpot } from "./trackDrag";
@@ -27,21 +28,28 @@
     /** 트랙 악기 (악보 악기와 다르면 줄에 알약으로 보인다) */
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
+    /**
+     * 새 배치의 왼쪽 트랙 목록 칸 (실험실 newLayout): 악보를 모두 펼친 채 시작하고, 한 줄에 색 점·이름·M·S·글자 수 막대만 둔다
+     * (눈·잠금·악기는 줄 메뉴와 살펴보기 칸). 악보 머리 줄의 +로 그 악보에 트랙을 더한다
+     */
+    side?: boolean;
   }
 
-  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions }: Props = $props();
+  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, side = false }: Props = $props();
 
   // 접기·펼치기: 기본은 고른 트랙이 든 악보만 펼침. 눌러서 바꾼 것은 고른 트랙이 바뀌면 되돌린다
   let collapsed = $state<ReadonlySet<number>>(new Set());
   let opened = $state<ReadonlySet<number>>(new Set());
+  // 옆 칸은 모두 펼친 채로 두고 접은 것만 기억한다 (고른 트랙이 바뀌어도 되돌리지 않는다)
   $effect(() => {
     void activeTrackId;
+    if (side) return;
     collapsed = new Set();
     opened = new Set();
   });
 
   const activeGroup = $derived(groups.find((g) => activeTrackId !== undefined && g.trackIds.includes(activeTrackId))?.number);
-  const isOpen = (g: ScoreGroup) => (g.number === activeGroup ? !collapsed.has(g.number) : opened.has(g.number));
+  const isOpen = (g: ScoreGroup) => (side || g.number === activeGroup ? !collapsed.has(g.number) : opened.has(g.number));
 
   function toggle(g: ScoreGroup) {
     const flip = (s: ReadonlySet<number>) => {
@@ -49,7 +57,7 @@
       if (!next.delete(g.number)) next.add(g.number);
       return next;
     };
-    if (g.number === activeGroup) collapsed = flip(collapsed);
+    if (side || g.number === activeGroup) collapsed = flip(collapsed);
     else opened = flip(opened);
   }
 
@@ -57,18 +65,21 @@
   const playerOf = (id: string) => song.players.find((p) => p.id === id);
   const scoreChars = (g: ScoreGroup) => g.trackIds.reduce((n, id) => n + (chars.get(id) ?? 0), 0);
 
-  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string } | undefined>(undefined);
+  /** scoreLast: 메뉴를 연 줄이 든 악보의 마지막 트랙 ("이 악보에 트랙 더하기" 자리) */
+  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; scoreLast: string | undefined } | undefined>(undefined);
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** 길게 눌러 메뉴를 연 직후 손을 떼며 들어오는 click은 먹는다 (안 그러면 고르기·접기가 같이 일어나 메뉴·팝오버가 닫힌다) */
   let longPressed = false;
   let pressAt: { clientX: number; clientY: number } | undefined;
 
-  function openMenu(e: { clientX: number; clientY: number }, track: Track | undefined, playerId: string) {
-    menu = { x: e.clientX, y: e.clientY, track, playerId };
+  /** 악보 줄은 score(악보 번호)를 주고, 트랙 줄은 그 트랙이 든 악보를 찾는다 */
+  function openMenu(e: { clientX: number; clientY: number }, track: Track | undefined, playerId: string, score?: number) {
+    const number = score ?? groups.find((g) => track && g.trackIds.includes(track.id))?.number;
+    menu = { x: e.clientX, y: e.clientY, track, playerId, scoreLast: number === undefined ? undefined : lastTrackOf(groups, number) };
   }
   /** 터치: 길게 누르면 메뉴 */
-  function press(e: PointerEvent, track: Track | undefined, playerId: string) {
+  function press(e: PointerEvent, track: Track | undefined, playerId: string, score?: number) {
     longPressed = false;
     if (e.pointerType === "mouse") return;
     const at = { clientX: e.clientX, clientY: e.clientY };
@@ -76,7 +87,7 @@
     clearTimeout(pressTimer);
     pressTimer = setTimeout(() => {
       longPressed = true;
-      openMenu(at, track, playerId);
+      openMenu(at, track, playerId, score);
     }, 550);
   }
   const release = () => clearTimeout(pressTimer);
@@ -174,7 +185,7 @@
   const dropBlocked = (playerId: string) => !!drag && actions.moveTargets(drag.trackId).find((x) => x.playerId === playerId)?.reason;
 
   /** 키보드: Enter·Space는 누르기, 메뉴 키·Shift+F10은 줄 메뉴 */
-  function rowKey(e: KeyboardEvent, activate: () => void, track: Track | undefined, playerId: string) {
+  function rowKey(e: KeyboardEvent, activate: () => void, track: Track | undefined, playerId: string, score?: number) {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -182,14 +193,14 @@
     } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
       e.preventDefault();
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      openMenu({ clientX: r.left + 24, clientY: r.bottom }, track, playerId);
+      openMenu({ clientX: r.left + 24, clientY: r.bottom }, track, playerId, score);
     }
   }
 </script>
 
 <svelte:window onkeydowncapture={onwindowkeydown} />
 
-<div class="structure-list" class:dragging={!!drag} bind:this={listEl}>
+<div class="structure-list" class:side class:dragging={!!drag} bind:this={listEl}>
   {#each groups as g (g.number)}
     {@const player = playerOf(g.playerId)}
     {@const open = isOpen(g)}
@@ -205,16 +216,27 @@
       tabindex="0"
       aria-expanded={open}
       onclick={() => takeClick() && toggle(g)}
-      onkeydown={(e) => rowKey(e, () => toggle(g), undefined, g.playerId)}
-      oncontextmenu={(e) => (e.preventDefault(), openMenu(e, undefined, g.playerId))}
-      onpointerdown={(e) => press(e, undefined, g.playerId)}
+      onkeydown={(e) => rowKey(e, () => toggle(g), undefined, g.playerId, g.number)}
+      oncontextmenu={(e) => (e.preventDefault(), openMenu(e, undefined, g.playerId, g.number))}
+      onpointerdown={(e) => press(e, undefined, g.playerId, g.number)}
       onpointerup={release}
       onpointercancel={release}
       onpointermove={pressMove}
     >
       <span class="twist"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
       <strong>{t("ui.scoreN", { n: g.number })}</strong>
-      {#if player}
+      {#if player && side}
+        <span class="muted name">{instrumentName(player.instrument.canonical)}</span>
+        <span class="spacer"></span>
+        <span class="muted">{t("ui.scoreTrackCount", { count: g.trackIds.length })}</span>
+        <!-- 그 악보 끝에 트랙 더하기 (다 찬 악보면 새 악보를 더할지 묻는다). 마우스는 줄에 올리면 보이고 터치는 늘 보인다 -->
+        <button
+          class="ms add-here"
+          title={t("ui.addTrackToScore")}
+          aria-label={t("ui.addTrackToScore")}
+          onclick={(e) => (e.stopPropagation(), actions.addTrack(g.playerId, lastTrackOf(groups, g.number)))}><Icon name="plus" size={13} /></button
+        >
+      {:else if player}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <select
           class="pill"
@@ -230,8 +252,10 @@
         </select>
         <span class="muted name"><InlineName value={player.name} title={t("ui.renameHelp")} onrename={(name) => actions.renamePlayer(player.id, name)} /></span>
       {/if}
-      <span class="spacer"></span>
-      <span class="muted">{t("ui.scoreSummary", { tracks: g.trackIds.length, chars: scoreChars(g) })}</span>
+      {#if !side}
+        <span class="spacer"></span>
+        <span class="muted">{t("ui.scoreSummary", { tracks: g.trackIds.length, chars: scoreChars(g) })}</span>
+      {/if}
     </div>
     {#if open}
       {#each g.trackIds as id, k (id)}
@@ -279,11 +303,12 @@
             {#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if}
             <span class="tname"><InlineName value={track.name} title={t("ui.renameHelp")} onrename={(name) => actions.renameTrack(id, name)} /></span>
             <!-- 트랙 악기는 늘 보인다. 악보 악기와 다른 트랙만 강조색 테두리로 (악보 악기를 바꿔도 줄마다 무엇이 나는지 바로 보이게) -->
-            <span class="pill small-pill" class:own={!!player && own !== player.instrument.canonical} title={t("ui.trackInstrumentHelp")}>{instrumentName(own)}</span>
+            {#if !side}<span class="pill small-pill" class:own={!!player && own !== player.instrument.canonical} title={t("ui.trackInstrumentHelp")}>{instrumentName(own)}</span>{/if}
             {#if checks?.get(id)}
               <span class="checks" title={t("ui.editorChecks", { count: checks.get(id) ?? 0 })}><span class="alert-dot"></span>{checks.get(id)}</span>
             {/if}
             <span class="spacer"></span>
+            {#if !side}
             <button
               class="ms eye"
               class:off={view.hidden}
@@ -300,6 +325,9 @@
               aria-pressed={!!view.locked}
               onclick={(e) => (e.stopPropagation(), actions.view(id, { locked: !view.locked }))}><Icon name={view.locked ? "lock" : "lock-open"} size={13} /></button
             >
+            {:else if view.locked}
+              <span class="side-lock" title={t("ui.unlockTrack")}><Icon name="lock" size={12} /></span>
+            {/if}
             <button
               class="ms"
               class:lit={track.mute}
@@ -307,22 +335,32 @@
               onclick={(e) => (e.stopPropagation(), e.shiftKey ? actions.listenAll({ kind: track.mute ? "unmute" : "mute" }) : actions.listen(id, { mute: !track.mute }))}>{t("ui.muteShort")}</button
             >
             <button class="ms" class:lit={track.solo} title={t("ui.solo")} onclick={(e) => (e.stopPropagation(), actions.listen(id, { solo: !track.solo }))}>{t("ui.soloShort")}</button>
-            <span class="bar" class:over={count > charLimit(id)} title={`${count} / ${charLimit(id)}`}>
+            <span class="bar" class:over={count > charLimit(id)} title={`${count} / ${charLimit(id)}`} role="img" aria-label={`${t("ui.inspectorChars")} ${count} / ${charLimit(id)}`}>
               <span style:width="{Math.min(100, (count / charLimit(id)) * 100)}%"></span>
             </span>
-            <span class="count" class:over={count > charLimit(id)}>{count}</span>
+            {#if side}
+              <!-- 넘침은 색만으로 알리지 않는다 -->
+              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="alert-triangle" size={13} /></span>{/if}
+            {:else}
+              <span class="count" class:over={count > charLimit(id)}>{count}</span>
+            {/if}
             <button class="ms more" title={t("ui.trackMenu")} aria-label={t("ui.trackMenu")} onclick={(e) => menuButton(e, track, g.playerId)}
               ><Icon name="ellipsis" size={14} /></button
             >
           </div>
         {/if}
       {/each}
+      <!-- 펼친 악보마다 그 악보 마지막 트랙 아래에 더한다 (다 찬 악보면 새 악보를 더할지 묻는다). 옆 칸은 악보 머리 줄의 + -->
+      {#if !side}
+      <div class="add">
+        <button class="add-btn" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack(g.playerId, lastTrackOf(groups, g.number))}>{t("ui.addTrack")}</button>
+      </div>
+      {/if}
     {/if}
   {/each}
-  <div class="add muted">
-    <button class="link" onclick={actions.addTrack}>{t("ui.addTrack")}</button>
-    ·
-    <button class="link" onclick={actions.addScore}>{t("ui.addPlayer")}</button>
+  <div class="add end">
+    {#if side}<button class="add-btn" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack()}>{t("ui.addTrack")}</button>{/if}
+    <button class="add-btn" title={t("ui.addPlayerHelp")} onclick={() => actions.addScore()}>{t("ui.addPlayer")}</button>
   </div>
 </div>
 
@@ -333,6 +371,7 @@
     track={menu.track}
     playerId={menu.playerId}
     playerName={playerOf(menu.playerId)?.name ?? ""}
+    scoreLast={menu.scoreLast}
     {actions}
     onclose={() => (menu = undefined)}
   />
@@ -340,7 +379,7 @@
 
 <style>
   .structure-list {
-    font-size: 13px;
+    font-size: var(--size-body);
     container-type: inline-size;
   }
   .score-row:focus-visible,
@@ -423,7 +462,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 11px;
+    font-size: var(--size-caption);
     color: var(--danger);
     flex-shrink: 0;
   }
@@ -435,7 +474,7 @@
   }
   .melody {
     color: var(--track-color);
-    font-weight: 700;
+    font-weight: 600;
   }
   .dot {
     width: 10px;
@@ -454,11 +493,11 @@
     text-overflow: ellipsis;
   }
   .pill {
-    font-size: 12px;
+    font-size: var(--size-label);
     min-height: 0;
     height: 22px;
     padding: 0 4px;
-    border-radius: 11px;
+    border-radius: var(--radius-pill);
   }
   .small-pill {
     display: inline-flex;
@@ -477,7 +516,7 @@
     min-height: 0;
     height: 22px;
     padding: 0;
-    font-size: 11px;
+    font-size: var(--size-caption);
     font-weight: 600;
   }
   @media (pointer: coarse) {
@@ -504,7 +543,7 @@
   .bar {
     width: 56px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: var(--line);
     overflow: hidden;
     flex: none;
@@ -534,20 +573,78 @@
       display: none;
     }
   }
+  /* 옆 칸 (새 배치): 줄 높이를 밀도 단계로, 막대는 48, 머리 줄의 +는 올리면 보인다 (터치는 늘) */
+  .side .track-row,
+  .side .score-row {
+    min-height: var(--row-regular);
+  }
+  .side .bar {
+    display: block;
+    width: 48px;
+  }
+  .side .track-row {
+    gap: var(--space-2);
+  }
+  /* 옆 칸은 좁아서 번호·⋯ 단추를 빼고(오른쪽 클릭·길게 눌러 메뉴), 마우스는 줄을 끌어 옮기므로 손잡이도 터치에서만 */
+  .side .idx,
+  .side .ms.more {
+    display: none;
+  }
+  @media (pointer: fine) {
+    .side .grip {
+      display: none;
+    }
+  }
+  .side .add-here {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    visibility: hidden;
+  }
+  .side .score-row:hover .add-here,
+  .side .score-row:focus-within .add-here {
+    visibility: visible;
+  }
+  @media (pointer: coarse) {
+    .side .add-here {
+      visibility: visible;
+    }
+  }
+  .side .over-mark,
+  .side .side-lock {
+    display: inline-flex;
+    color: var(--danger);
+    flex: none;
+  }
+  .side .side-lock {
+    color: var(--muted);
+  }
+  .side .add.end {
+    display: flex;
+    gap: var(--space-2);
+  }
   .count.over {
     color: var(--danger);
     font-weight: 600;
   }
+  /* 더하기 단추: 글자 링크가 아니라 테두리 있는 단추, 본문 크기·본문 색 (손가락 화면은 44px) */
   .add {
-    padding: 4px 8px 6px 22px;
-    font-size: 12px;
+    padding: 2px 8px 4px 26px;
   }
-  .link {
-    border: none;
-    background: none;
-    min-height: 0;
-    padding: 0 2px;
-    color: inherit;
-    text-decoration: underline dotted;
+  .add.end {
+    padding: 6px 8px 8px;
+    border-top: 1px solid var(--line);
+  }
+  .add-btn {
+    font-size: inherit;
+    color: var(--text);
+    min-height: var(--ctl-h);
+    padding: 0 12px;
+  }
+  @media (pointer: coarse) {
+    .add-btn {
+      min-height: 44px;
+      min-width: 44px;
+    }
   }
 </style>

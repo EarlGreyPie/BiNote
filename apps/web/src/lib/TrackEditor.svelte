@@ -47,6 +47,8 @@
     oncursor?: ((pos: number) => void) | undefined;
     /** 조표 맞춤 글 입력 (MmlEditor accidental) */
     accidental?: ((before: string, letter: string) => string) | undefined;
+    /** 주석 입력 돕기 (MmlEditor commentKeys, 실험실 작업 메모) */
+    commentKeys?: boolean;
     /** 머리 줄 이름을 두 번 눌러 바꾸기 */
     onrename: (name: string) => void;
     /** 잠근 트랙이면 글을 고칠 수 없다. 머리 줄 자물쇠로 풀고 잠근다 */
@@ -58,7 +60,7 @@
     onclose?: (() => void) | undefined;
   }
 
-  let { track, index, text, diagnostics, color, instrument, instrumentLabel, pack, packLabels = [], charLimit, exportCount, showListen, reveal, playing, follow = false, oninstrument, onpack, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, onrename, onclose, locked = false, onlock, hold = false }: Props = $props();
+  let { track, index, text, diagnostics, color, instrument, instrumentLabel, pack, packLabels = [], charLimit, exportCount, showListen, reveal, playing, follow = false, oninstrument, onpack, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, onrename, onclose, locked = false, onlock, hold = false }: Props = $props();
 
   const count = $derived(exportCount ?? text.length);
   const over = $derived(count > charLimit);
@@ -150,6 +152,7 @@
         readonly={locked || hold}
         oncursor={oncursor ? (pos) => oncursor(pos) : undefined}
         {accidental}
+        {commentKeys}
       />
     </div>
   {/key}
@@ -188,7 +191,7 @@
     padding: 0;
   }
   .track-instrument {
-    font-size: 12px;
+    font-size: var(--size-label);
     min-height: 0;
     height: 24px;
     padding: 0 4px;
@@ -210,7 +213,7 @@
     min-height: 0;
     height: 24px;
     padding: 0;
-    font-size: 11px;
+    font-size: var(--size-caption);
     font-weight: 600;
   }
   .ms.lit {

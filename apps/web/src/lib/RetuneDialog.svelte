@@ -86,10 +86,10 @@
   {#if result.folded > 0}
     <p class="warn">{t("ui.transposeFolded", { count: result.folded })}</p>
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button disabled={!changed} onclick={apply}>{t("ui.apply")}</button>
+    <button class="primary" disabled={!changed} onclick={apply}>{t("ui.apply")}</button>
   </footer>
 </dialog>
 
@@ -98,27 +98,17 @@
     width: min(460px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 2px;
-    font-size: 1.05rem;
   }
   /* 제목 아래 한 줄: 이 창이 하는 일 (도구줄 단추는 짧게 "튜닝 변경"만 적는다) */
   .sub {
     margin: 0 0 8px;
-    font-size: 0.9rem;
+    font-size: var(--size-body);
     font-weight: 600;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 8px 12px;

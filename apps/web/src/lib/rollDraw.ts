@@ -3,6 +3,7 @@ import { DEFAULT_APPEARANCE, type NoteLook } from "./appearance";
 import { chainVolumes } from "./scores";
 import { drawVolumeLane, type LaneDraw } from "./laneDraw";
 import { type Peaks } from "./waveform";
+import type { CutPlan } from "./referenceCut";
 import { drawWaveStrip, noteStarts } from "./waveDraw";
 import { trackSoundingInstrument, trackSoundingRange, type CanonicalOf } from "./instrumentRange";
 import { zoneRows } from "./timbreZones";
@@ -27,6 +28,12 @@ import {
 import {
   barFontSize,
   barRowSize,
+  barBottom,
+  barTop,
+  memoFontSize,
+  memoLabels,
+  memoRowSize,
+  type MemoLabel,
   BLACK_KEY_LENGTH,
   eventFontSize,
   eventLabels,
@@ -43,6 +50,7 @@ import {
   type EventRef,
   type RollView,
 } from "./roll";
+import { memoDotSplit, TRACK_DOT } from "./memoRow";
 
 /**
  * 녹음 중 미리 보이는 음 (아직 곡에 넣지 않았다). kind: placed = 넣을 음(color = 들어갈 트랙 색),
@@ -101,13 +109,15 @@ export interface RollDrawOptions {
   readonly eventDrag?: { readonly label: EventLabel; readonly to: number } | undefined;
   /** 고른 이벤트 라벨 (휠로 템포 바꾸기·Del로 지우기) */
   readonly pickedEvent?: EventRef | undefined;
+  /** 메모 줄에서 끌어 옮기는 중인 메모와 갈 자리(온음표 단위) */
+  readonly memoDrag?: { readonly label: MemoLabel; readonly to: number } | undefined;
   /** 음 모양 (둥근 모서리·테두리·v 진하기·음 이름) */
   readonly look?: NoteLook | undefined;
   /**
    * 원곡 파형 띠: 마디 줄 안 [at, at + size) 자리에 그린다. offset = 원곡 어긋남(초, 원곡이 늦으면 양수):
    * 곡 시간 s초에 원곡 s + offset초가 들린다
    */
-  readonly wave?: { readonly peaks: Peaks; readonly offset: number; readonly at: number; readonly size: number } | undefined;
+  readonly wave?: { readonly peaks: Peaks; readonly offset: number; readonly at: number; readonly size: number; readonly cuts?: CutPlan | undefined } | undefined;
   /** 음량 레인 (view.lane이 있을 때 그린다) */
   readonly lane?: LaneDraw | undefined;
   /** 재생 중 지금 울리는 음의 건반에 트랙 색 불 켜기 */
@@ -157,8 +167,8 @@ function drawBookMarks(g: CanvasRenderingContext2D, v: RollView, books: readonly
     const text = label(b.book);
     g.font = 'bold 11px "D2Coding", ui-monospace, monospace';
     const tw = g.measureText(text).width + 6;
-    const x = horizontal ? p - tw - 2 : 2;
-    const y = horizontal ? 1 : p - 16;
+    const x = horizontal ? p - tw - 2 : barTop(v) + 2;
+    const y = horizontal ? barTop(v) + 1 : p - 16;
     g.globalAlpha = 1;
     g.fillStyle = b.fixed ? css("--accent") : css("--text");
     g.fillRect(x, y, tw, Math.min(bar - 2, 14));
@@ -639,6 +649,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       starts: noteStarts(s.tracks.filter((t) => !t.mute && (!solo || t.solo)), from, to),
       screenOf: (at) => timeToScreen(v, at),
       css: o.css,
+      cuts: w.cuts,
     });
   }
 
@@ -653,15 +664,17 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   else g.fillRect(ruler - 1, 0, 1, v.height - v.keyboard);
   // 마디 번호: 화면 배율을 따라 줄 두께와 같이 커진다 (기본 10px)
   g.font = `${barFontSize(v)}px "D2Coding", ui-monospace, monospace`;
+  // 메모 줄이 있으면 마디 번호 줄은 그 다음부터 (barTop)
+  const top = barTop(v);
   for (const gl of gridLines(s.timeSig, from, to)) {
     if (gl.kind !== "measure") continue;
     const p = timeToScreen(v, gl.at);
     g.fillStyle = line;
-    if (horizontal) g.fillRect(p, 0, 1, ruler);
-    else g.fillRect(0, p, ruler, 1);
+    if (horizontal) g.fillRect(p, top, 1, ruler - top);
+    else g.fillRect(top, p, ruler - top, 1);
     g.fillStyle = o.css("--muted");
-    if (horizontal) g.fillText(String(gl.bar), p + 3, barFontSize(v));
-    else g.fillText(String(gl.bar), 3, p - 3);
+    if (horizontal) g.fillText(String(gl.bar), p + 3, top + barFontSize(v));
+    else g.fillText(String(gl.bar), top + 3, p - 3);
   }
   if (o.wave) drawWave(g, o.wave);
   if (o.barDrag) {
@@ -701,7 +714,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     g.fillStyle = line;
     const row = eventRowSize(v);
     const font = eventFontSize(v);
-    if (horizontal) g.fillRect(v.keyboard, barRowSize(v) + row, v.width - v.keyboard, 1);
+    if (horizontal) g.fillRect(v.keyboard, barBottom(v) + row, v.width - v.keyboard, 1);
     const drawLabel = (l: EventLabel, p: number, dashed: boolean) => {
       const color = l.memo ? memoColor : colorOf[l.kind];
       // 범위 메모: 이벤트 줄 칸 아래쪽에 시작부터 끝까지 굵은 띠 (끄는 중이면 옮길 자리에)
@@ -766,6 +779,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     if (o.eventDrag) drawLabel(o.eventDrag.label, timeToScreen(v, o.eventDrag.to), true);
     g.font = saved;
   }
+
+  if (memoRowSize(v) > 0) drawMemoRow(g, v, s, o);
 
   // 건반 띠: 실제 피아노처럼 흰건반은 넓게, 검은건반은 짧고 좁게 (롤 쪽에 붙임). 음 칸은 반음마다 같다
   const k = v.pxPerKey;
@@ -880,4 +895,85 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     g.setLineDash([]);
   }
   if (head !== undefined) drawTimeLine(head, o.css("--accent"), 2);
+}
+
+/**
+ * 메모 줄 (실험실 작업 메모): 마디 번호 줄 위(세로 롤은 왼쪽) 한 줄에 메모만. 깃발과 글, 범위 메모는 범위만큼 띠,
+ * 끝낸 메모는 흐리게, 넘치는 글은 말줄임 (memoLabels). 걸린 자리는 롤 전체에 옅은 점선 (이벤트 줄 메모와 같다)
+ */
+function drawMemoRow(g: CanvasRenderingContext2D, v: RollView, s: Song, o: RollDrawOptions): void {
+  const horizontal = v.orientation === "horizontal";
+  const size = memoRowSize(v);
+  const color = o.css("--ev-memo");
+  const font = memoFontSize(v);
+  g.save();
+  // 메모 줄과 마디 번호 줄 사이 경계
+  g.fillStyle = o.css("--line");
+  if (horizontal) g.fillRect(v.keyboard, size - 1, v.width - v.keyboard, 1);
+  else g.fillRect(size - 1, 0, 1, v.height - v.keyboard);
+  g.font = `bold ${font}px "D2Coding", ui-monospace, monospace`;
+  const dragged = o.memoDrag?.label;
+  const draw = (l: MemoLabel, p: number, dashed: boolean) => {
+    // p: 지금 그리는 시간 자리 (끄는 중이면 놓을 자리). 글 칸·띠는 그만큼 옮긴다
+    const shift = p - l.pos;
+    g.fillStyle = color;
+    g.strokeStyle = color;
+    const alpha = g.globalAlpha;
+    if (l.endPos !== undefined) {
+      const a = l.pos + shift;
+      const b = l.endPos + shift;
+      g.globalAlpha = alpha * 0.45;
+      if (horizontal) g.fillRect(Math.min(a, b), size - 4, Math.max(1, Math.abs(b - a)), 3);
+      else g.fillRect(size - 4, Math.min(a, b), 3, Math.max(1, Math.abs(b - a)));
+    }
+    // 걸린 자리: 메모 줄 안은 진하게, 롤 쪽은 옅은 점선
+    g.globalAlpha = alpha;
+    if (horizontal) g.fillRect(p, 0, dashed ? 2 : 1, size);
+    else g.fillRect(0, p, size, dashed ? 2 : 1);
+    g.globalAlpha = alpha * (dashed ? 1 : 0.5);
+    g.lineWidth = dashed ? 2 : 1;
+    g.setLineDash([3, 3]);
+    g.beginPath();
+    if (horizontal) {
+      g.moveTo(p + 0.5, size);
+      g.lineTo(p + 0.5, v.height);
+    } else {
+      g.moveTo(size, p + 0.5);
+      g.lineTo(v.width, p + 0.5);
+    }
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = alpha;
+    const x = horizontal ? l.x + shift : l.x;
+    const y = horizontal ? l.y : l.y + shift;
+    if (!dashed && o.pickedEvent?.kind === "marker" && o.pickedEvent.id === l.id) {
+      g.globalAlpha = alpha * 0.22;
+      g.fillRect(x - 1, y, l.w + 3, l.h);
+      g.globalAlpha = alpha;
+      g.lineWidth = 1;
+      g.strokeRect(x - 0.5, y + 0.5, l.w + 2, l.h - 1);
+    }
+    // 주석에서 온 트랙 메모: 점만 그 트랙 색으로
+    const part = memoDotSplit(l);
+    if (part.dot) {
+      g.fillStyle = (l.trackId && (o.colors?.get(l.trackId) ?? s.tracks.find((t) => t.id === l.trackId)?.color)) || color;
+      g.fillText(TRACK_DOT, x, y + font);
+      g.fillStyle = color;
+    }
+    g.fillText(part.rest, x + (part.dot ? g.measureText(part.prefix).width : 0), y + font);
+  };
+  g.beginPath();
+  if (horizontal) g.rect(v.keyboard, 0, v.width - v.keyboard, v.height);
+  else g.rect(0, 0, v.width, v.height - v.keyboard);
+  g.clip();
+  // 시간으로 거르지 않고 모두 그린다(자르기로 화면 밖은 안 보인다): 화면 앞쪽 밖에서 시작한 긴 글도 보이는 만큼 그려
+  // 누르기(memoLabelAt)가 잡는 글 칸과 보이는 글 칸이 늘 같게
+  for (const l of memoLabels(v, s.markers)) {
+    const moving = dragged?.id === l.id;
+    g.globalAlpha = moving ? 0.35 : l.done ? 0.4 : 1;
+    draw(l, l.pos, false);
+  }
+  g.globalAlpha = 1;
+  if (o.memoDrag) draw(o.memoDrag.label, timeToScreen(v, o.memoDrag.to), true);
+  g.restore();
 }

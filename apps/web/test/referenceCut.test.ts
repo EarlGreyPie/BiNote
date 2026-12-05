@@ -263,6 +263,15 @@ describe("조각 목록 칸", () => {
     expect(decodeCutList(enc({ v: 1, sources: [{ name: "x", duration: -1 }], pieces: [] }))).toBeUndefined();
   });
 
+  it("영상 원본 표시를 적고 읽는다. 표시가 없는 옛 목록(beta.4)은 이름의 확장자로 본다", () => {
+    const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
+    const plan: CutPlan = { sources: [{ id: "v", name: "clip.MOV", duration: 3, video: true }, { id: "a", name: "song.mp3", duration: 3 }], pieces: [{ kind: "clip", id: "1", source: "v", start: 0, end: 1 }] };
+    const back = decodeCutList(encodeCutList(plan))!;
+    expect(back.sources.map((s) => s.video ?? false)).toEqual([true, false]);
+    const old = decodeCutList(enc({ v: 1, app: "BiNote", sources: [{ name: "a.webm", duration: 2 }, { name: "b.wav", duration: 2 }], pieces: [{ s: 0, a: 0, b: 1 }] }))!;
+    expect(old.sources.map((s) => s.video ?? false)).toEqual([true, false]);
+  });
+
   it(".wav 끝의 칸을 필요한 곳만 읽어 찾는다", async () => {
     const list = encodeCutList(p);
     const wav = createWav(1001, 1, 1000, list);

@@ -5,6 +5,7 @@ import {
   eq,
   gameAt,
   isCleanTrack,
+  memoText,
   meterAt,
   normalizeTempo,
   songProfile,
@@ -240,7 +241,11 @@ function mapsBreak(ref: Song, after: Song, p: EditPromise): PromiseBreak | undef
   return undefined;
 }
 
-/** 마커: 기준 곡의 마커는 그대로 있고, 새 마커는 id가 겹치지 않고 범위 메모 끝이 시작보다 뒤다 */
+/**
+ * 마커: 기준 곡의 마커는 그대로 있고, 새 마커는 id가 겹치지 않고 범위 메모 끝이 시작보다 뒤다.
+ * 주석에서 온 트랙 메모는 자리가 글 속 주석 자리를 따르고(기록의 다듬기), 트랙이 지워지면 곡 메모가 되므로
+ * 자리와 트랙은 보지 않고 메모 글만 본다
+ */
 function memoBreak(ref: Song, after: Song): PromiseBreak | undefined {
   const ids = new Set<string>();
   for (const m of after.markers) {
@@ -250,7 +255,12 @@ function memoBreak(ref: Song, after: Song): PromiseBreak | undefined {
   }
   for (const m of ref.markers) {
     const now = after.markers.find((x) => x.id === m.id);
-    if (!now || now.label !== m.label || !eq(now.at, m.at)) return "memos";
+    if (!now) return "memos";
+    if (m.kind === "memo" && m.trackId !== undefined) {
+      if (now.kind !== "memo" || memoText(now) !== memoText(m) || !!now.done !== !!m.done) return "memos";
+      continue;
+    }
+    if (now.label !== m.label || !eq(now.at, m.at)) return "memos";
     if ((m.end === undefined) !== (now.end === undefined)) return "memos";
     if (m.end && now.end && !eq(now.end, m.end)) return "memos";
   }

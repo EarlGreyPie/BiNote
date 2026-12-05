@@ -38,7 +38,8 @@ export interface TrackActions {
   /** 복제본만 든 새 악보를 만든다 */
   copyToNewScore(trackId: string): void;
   duplicate(trackId: string): void;
-  addTrack(): void;
+  /** 트랙 더하기. playerId가 없으면 고른 트랙의 악보 끝, after를 주면 그 트랙 바로 아래 (다 찬 악보면 App이 먼저 묻는다) */
+  addTrack(playerId?: string, after?: string): void;
   addScore(): void;
   /** 멜로디 트랙인지 (표시했거나 악보 첫 트랙), 표시 켜고 끄기 (실행 취소에 들어간다) */
   isMelody(trackId: string): boolean;

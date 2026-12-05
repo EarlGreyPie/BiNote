@@ -403,18 +403,9 @@
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .seg {
     display: inline-flex;
@@ -443,7 +434,7 @@
   }
   .box {
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     padding: 4px 10px 10px;
     margin-top: 8px;
   }
@@ -452,7 +443,7 @@
   }
   .code {
     width: 8em;
-    font-size: 1.05rem;
+    font-size: var(--size-title);
     letter-spacing: 0.1em;
   }
   .check {
@@ -461,7 +452,7 @@
   }
   .progress {
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: var(--line);
     margin-top: 10px;
     overflow: hidden;
@@ -481,13 +472,7 @@
     margin: 6px 0 0;
   }
   .small {
-    font-size: 0.85rem;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
+    font-size: var(--size-label);
   }
   .spacer {
     flex: 1;

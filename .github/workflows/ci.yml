@@ -1,13 +1,35 @@
 name: CI
 
+# GitHub Actions 무료 시간(월 2000분)을 아끼려고 아래 세 가지를 둔다. 형 검사·시험·화면 시험은 그대로 돈다
 on:
   push:
     branches: [main]
+    paths-ignore:
+      # 시험·빌드가 읽지 않는 글만 바뀌면 돌리지 않는다.
+      # README·CHANGELOG·docs/는 시험(docsTilde, releaseVersion)과 빌드가 읽으므로 여기에 넣지 않는다
+      - "dev docs/**"
+      - "CLAUDE.md"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
   pull_request:
+    # 기본 셋에 ready_for_review를 더한다: 초안을 준비 완료로 바꾸면 화면 시험까지 한 번 돈다
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "dev docs/**"
+      - "CLAUDE.md"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+
+# 같은 PR(또는 같은 가지)에 새로 밀어 넣으면 아직 돌고 있는 앞 실행은 멈춘다. 마지막 커밋만 결과가 남으면 된다
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    # 보통 6-10분이다. 무언가 걸려 멈추면 기본 6시간을 다 쓰지 않게 끊는다
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -19,7 +41,9 @@ jobs:
       - run: pnpm check
       - run: pnpm build
       # 화면 연기 시험 (점검 S40): 위에서 만든 dist를 vite preview로 띄워 Chromium으로 돈다
+      # 화면 시험은 실행 시간의 절반이 넘는다. 초안 PR에서는 건너뛰고, 준비 완료 PR과 main에서만 돈다
       - name: Playwright Chromium 설치
+        if: ${{ !github.event.pull_request.draft }}
         working-directory: apps/web
         # 러너가 우분투 패키지(글꼴 등)를 받지 못하는 날이 있다. 그때는 시험을 돌리지도 못하고 멈추므로 브라우저만 받아 이어 간다
         run: |
@@ -28,6 +52,7 @@ jobs:
             pnpm exec playwright install chromium
           }
       - name: 화면 연기 시험 (e2e)
+        if: ${{ !github.event.pull_request.draft }}
         run: pnpm --filter @mmlce/web e2e
       - name: 실패한 시험 기록 올리기
         if: failure()

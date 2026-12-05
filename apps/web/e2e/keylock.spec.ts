@@ -69,14 +69,14 @@ test("조표 맞춤: MML 편집기에서 친 음 글자도 조표대로, 바로 
   await expect(editor).toHaveText(/bf$/);
 });
 
-test("조표 맞춤: MML 키판의 음 단추도 조표대로", async ({ page }) => {
+test("조표 맞춤: MML 음 입력기의 음 단추도 조표대로", async ({ page }) => {
   await page.getByRole("button", { name: "보기", exact: true }).click();
-  await page.getByRole("menuitem", { name: "창·판" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "MML 키판" }).or(page.getByRole("menuitem", { name: "MML 키판" })).first().click();
+  await page.getByRole("menuitem", { name: "입력기" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "MML 음 입력기" }).or(page.getByRole("menuitem", { name: "MML 음 입력기" })).first().click();
   const editor = trackEditor(page);
   await editor.click();
   await page.keyboard.press("Control+End");
-  const pad = page.getByRole("toolbar", { name: "MML 키판" });
+  const pad = page.getByRole("toolbar", { name: "MML 음 입력기" });
   await pad.getByRole("button", { name: "f", exact: true }).click();
   await expect(editor).toHaveText(/bf\+$/);
   // 바로 뒤에 누른 키판 +·-는 붙인 것을 바꾼다 (f++ = G, f+- = F가 되지 않게)

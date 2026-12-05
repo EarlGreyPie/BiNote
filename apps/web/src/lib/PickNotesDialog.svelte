@@ -108,7 +108,7 @@
   <footer>
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button disabled={found === 0} onclick={pick}>{t("ui.pickApply")}</button>
+    <button class="primary" disabled={found === 0} onclick={pick}>{t("ui.pickApply")}</button>
   </footer>
 </dialog>
 

@@ -2,6 +2,153 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.5 (2026-12-05)
+
+The fifth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### The screen follows the shared UI standard
+- **Dialogs**: every dialog now has the same look: rounder corners (16), a soft shadow, and Cancel then the main action at the bottom right (buttons at least 80 wide). Dialogs that had no main button (Transpose, Adjust volume and others) now fill the apply button with the accent color.
+- **Buttons**: four kinds: normal, main action, text only and icon. Corners 8, a light background on hover, and an accent focus ring when you move with the keyboard. The text on the main button is white or dark, chosen for the accent color you picked.
+- **Segmented switches**: switches such as Piano roll / Tab / Staff and Horizontal / Vertical show the chosen part as a dark gray surface instead of the accent color. The volume lane Brush / Line and the length buttons of the tab number input work the same way. On/off buttons (original loudness guide, tab Chord / Select) keep the accent color, with the text color chosen to match it.
+- **Text**: sizes are reduced to 7 steps (11, 12, 13, 15, 18, 22, 28). Body text is 13 on PC and 14 on iPad and phones. Only three weights are used (400, 500, 600).
+- **Icons**: lines are a little thinner (1.5).
+- **Fonts per language**: the Japanese screen uses Pretendard JP, Traditional Chinese Noto Sans TC, and Simplified Chinese Noto Sans SC. They are downloaded only when you pick that language, and only the pieces holding characters on screen (install size is unchanged). Before the first download or when offline, device fonts are used as before; pieces downloaded once also show offline. Korean and English stay on Pretendard GOV.
+- BiNote's default colors (light and dark) and accent colors are unchanged.
+
+### Top bar on narrow screens
+- When the top bar does not fit on one line, it folds step by step by measuring the actual width, not by device type: (1) master volume and the tempo readout move into the play options (⏲) panel, (2) the BINOTE name becomes the app icon, (3) if it still does not fit, the five menus plus Help and Settings fold into one Menu (☰) button, (4) at phone width only the Menu button, Play, Stop and the time stay.
+- Undo, Redo, To start, Play, Stop and Loop stay up to step (3).
+- Fixed the Horizontal / Vertical switch at the right end of the toolbar being pushed off screen on iPad in landscape. When the toolbar overflows, the switch moves into the ⋯ menu, and the ⋯ menu always stays visible at the right end.
+
+### Export MML button in the top bar
+- An **Export MML** button now sits at the right of the top bar (left of Help). It opens the same window as File → Export MML and is greyed out when no song is open.
+- It is the only accent-filled button on screen, so the Play button no longer has a fill: it is a little larger and turns accent-coloured only while playing.
+- On a narrow top bar it drops its label at step (1) and keeps the icon, and it stays when the menus fold. On a phone it moves into the menu (☰).
+
+### Shortcuts
+- **Ctrl+comma** (Cmd+comma on Mac): opens Settings.
+- **F1**: opens the guidebook.
+- On devices where the browser takes these keys first they may not work; use the menus instead. You can change the keys in Settings → Shortcuts.
+
+### Adding tracks and scores is easier to find
+- **`+` button at the end of the track strip**: with the panel below the roll (the PC default), a `+` now sits right after the last track button. Click it to choose **Add track** or **Add score…**.
+- **Structure list**: the faint `+ Track · + Score` text links are now real buttons. Each open score has a `+ Track` button below its last track, and `+ Score` sits at the end of the list. On iPad and phones they are finger-sized (44px).
+- **Track menu (⋯, right-click, long press)**: track rows gain **Add track below**; score rows gain **Add track to this score** and **Add score…**.
+- **Song menu**: Add track and Add score moved out of the Tracks & scores ▸ submenu to the top level, right below Song info. Tracks & scores ▸ keeps Split / merge tracks.
+- **Full score**: if the score you add a track to already holds its limit (music box and gramophone 3, others 6), BiNote asks "Add a new score?" instead of blocking. **Add new score** adds a score with the same instrument and one empty track; **Add anyway** pushes the extra track to the next score as before.
+- **Shortcuts**: Add track and Add score are now commands. They have no default key; you can set one in Shortcuts (Ctrl+/).
+
+### Renamed
+- View → **Panels & pads ▸** is split into **Panels ▸** (Note list) and **Input pads ▸** (MML keypad, Tab fret pad).
+- The fret pad now has one name everywhere: **Tab fret pad** (it was also called Fret pad). It works the same.
+
+### Guidebook
+- A new first chapter, **0. Quick guide**: new score → enter notes → listen → change instrument → add tracks and scores → save → export as MML.
+- Added a **Find by what you want to do** table and a short **glossary** (score, track, score book, sound pack, MML@).
+- Split the long Track panel items in chapter 3, added two FAQ entries ("Where do I add tracks and scores?", "It looks complicated. Where do I start?"), and updated the version note in the header to 1.1.
+
+### Changes
+- **Picking notes struck at the same time on two tracks of the same player (for example the melody and chord 1) put a trill only on the track with the highest note.** This is fixed: each ticked line now gets its own trill, counted from its own main note (the same fix as for grace notes in 1.0.2).
+  - To trill one line only, untick the others. Unticked notes stay as they are.
+  - Bend, slide and tremolo already worked per line and are unchanged.
+- **Mabinogi PC songs now allow lengths down to l128.** Before, PC songs were held to l64 like mobile, so editing a PC song with l128 in it could be blocked ("the game cannot play notes or rests shorter than a 1/64 note…") or show short notes in the song check. PC songs now treat l128 (and l128.) as writable, and the blocked-edit message says 1/128. Mobile songs still stop at l64 (l96 and shorter error in the game).
+  - The PC l128 limit comes from a public guide and player reports and has not been measured in the game yet. The grid and new-note length lists do not offer 1/128 yet, so enter l128 in the MML text.
+- **The instrument picker in the MML@ paste window showed only 9 instruments, leaving out folk guitar, harmonica, cat harmonica, gramophone, bass drum and cymbal.** Add score and the structure list already offered them. This is fixed.
+  - Both the default instrument and the per-score instrument in the paste window now list all 15 instruments.
+  - These instrument names in a header line above the text (for example `Harmonica`, `Folk guitar`) are now recognized too.
+  - The pasted MML text and exported MML are unchanged.
+
+### Same as 1.0.2
+- **? menu → About BiNote now has an "Open the beta page" link.** It opens the beta page (beta.binote.pages.dev), where you can try new features early, in a new tab. The song you are editing stays as it is.
+  - The beta can be unstable. Songs and soundpacks are stored separately from the main page and do not show up on the beta, so to move a song, save it as a project (.mme) file and open it on the beta.
+  - On the beta page, the same spot shows a "Go back to the main page" link.
+  - Songs and exported MML are unchanged.
+- **Editing even one note in the piano roll or tab removed every comment and line break from that track's MML text.** This is fixed. When you edit notes directly, BiNote rewrites the MML text, and it threw away comments and line breaks. Insert bar / Delete bar, Tidy MML text and tempo conversion that keeps real time did the same.
+  - Rewritten text now keeps comments and line breaks (blank lines too) in place. Their spot follows the next note, so inserting or deleting bars moves them along.
+  - A comment where a note was deleted stays at that spot, and one inside deleted bars stays where the bars were removed. A comment in the middle of a note is written before that note.
+  - Spacing and your own l, o and v habits are still not restored.
+  - One undo brings back the original text exactly. A comment you delete yourself in the MML box is not brought back.
+  - The text sent to the game and the in-game character count are unchanged (comments and line breaks are always removed there). Songs without comments keep exactly the same text.
+- **When saving as .mml (3MLE), editing one track in the roll removed comments and line breaks from every other track in the file.** They still showed on screen, the file did not have them, and there was no notice. This is fixed.
+  - Untouched tracks are now saved exactly as shown on screen. When everything must be rewritten because a score lacks a tempo, comments and line breaks are still written in place.
+- **In a 3MLE file, a line holding only `[text]` inside a comment cut the channel there, so the notes after it were not read.** This is fixed. An unclosed comment still only gives a warning and does not swallow the next channel.
+- **In MML@ paste, a comma or semicolon inside a comment split the track there.** This is fixed.
+- **Picking notes struck at the same time on two tracks of the same player (for example the melody and chord 1) and adding grace notes put them only on the track with the highest note.** This happened even with both lines ticked under Lines (tracks) for grace notes. This is fixed.
+  - Each ticked line now gets its own grace notes, with pitches counted from its own main note (for example `-2` is a whole step below each main note).
+  - To put them on one line only, untick the other lines. Unticked notes are delayed together on the beat as before, and stay put before the beat.
+  - Tracks of other players already got their own grace notes and are unchanged. Grace notes already added are not changed.
+- **The message shown when an edit is blocked was long and hard to follow.** Placing or moving a note on a finely split grid can leave a note or rest piece shorter than a 1/64 note, which the game cannot play, so BiNote does not make that edit. The message now states this reason first: "This edit was not made: the game cannot play notes or rests shorter than a 1/64 note."
+  - Only the wording changed; the rule is the same. A blocked edit does not change the song.
+
+### Added to Labs
+- **New layout**: choose it in Labs → **Layout ▸** → **New layout** (the classic layout is the default). Only positions change, so switching keeps the song, selection, playback and scroll. The choice is stored on this device; the song and .mme file do not change.
+  - **Track list on the left**: every score expanded, each row with colour dot, name, M, S and a character bar (red with ⚠ when over). Drag to reorder, right-click (long press) menu and Ctrl+click work as in the structure list. Add with **+** in the pane header, the + on a score row, or **+ Track · + Score** at the end. While the pane is docked the track strip under the roll hides. Drag the edge to resize (200-360), double-click to reset to 240.
+  - **Inspector on the right**: the selected track (name, instrument, sound pack, polyphony, characters, checks) and selected notes (pitch, position, length, volume v). Starts closed; open it with the button at the right end of the top bar. The volume slider does the same as the toolbar's selected-note v, applied once on release and undone in one step. Locked tracks can't be edited.
+  - **Number panel in the top bar**: bar.beat.cell · time · tempo · meter · key. The third number is the grid cell inside the beat, with + when off the grid. Shows the playhead while playing, otherwise the edit cursor. Click tempo, meter or key to open that window. The meter picker moves from the toolbar to the panel, the Piano roll · Tab · Staff switch moves to the top bar, and only the roll's own zoom buttons remain. Master volume is in the play options (⏲) popover.
+  - **Bottom pane**: a header with [MML | List] tabs, the selected track, note and source character counts, export character count and a fold button. The List tab is the note list. Folding leaves only the header. The character count moves from the status bar to this header. In the new layout the editor is always under the roll, so "panel on the right" and side-by-side are unavailable (your saved choice is kept).
+  - **Screen width**: measured from the app width (a larger UI scale moves to a narrower step). From 1280 the track list is docked and the inspector docks when opened; 900-1279 the inspector floats over the roll; 600-899 (iPad portrait) both float and the track strip shows. Floating panes close on an outside tap or Esc and stay open while you pick tracks. Phones keep today's screen. Docked panes float instead when the roll would get narrower than 560.
+  - **Top bar folding**: key → meter → tempo in the number panel, the export label, the view switch (back to the toolbar), the BINOTE name, then the menus.
+  - **Shortcuts**: track list Alt+[, inspector Alt+], fold bottom pane Alt+\. Also in Labs → Layout ▸ and the command search, and changeable in Keyboard settings. Panes don't open or close while recording the roll.
+- **Command search**: open it with **Ctrl+K** (Cmd+K on Mac), the magnifier button on the top bar, or **?** → **Command search…**. Find any menu command by name and run it with Enter or a tap.
+  - Each row shows its menu place (for example Song › Tempo) and shortcut. Commands you can't use right now are grayed out.
+  - Names in all five languages work. Words separated by spaces also match the menu place.
+  - Running a command is the same as clicking the menu; a song change is one undo step.
+  - Without a keyboard (iPad, phone) use the magnifier button or the ? menu. With Labs off the button is hidden and Ctrl+K goes to the browser.
+- **Note row**: a thin row showing only work notes appears just above the bar number row in the piano roll and tab. Turn it on or off with Labs → **Work notes ▸** → **Note row**; it is on at first.
+  - While it is on, work notes show only in the note row instead of the event rows (tempo, meter, markers). Notes are no longer hidden in songs with many tempo changes, and they stay visible even with the event rows turned off. Turn it off to show notes in the event rows as before.
+  - A single-spot note shows a flag (✎) and its text, a range note shows a band over its range, and finished notes (✓) are dimmed. Text that runs into the next note is cut with an ellipsis (…), and hovering the mouse shows it in full.
+  - Click a note to open the edit dialog, drag it to move it, and double-click an empty spot (long-press with touch or pen) to add a note there. In the vertical roll it is a column to the left of the bar number row.
+  - The row keeps the same height, so with it on the view does not jump up and down even in songs without notes. Songs and the .mme format do not change.
+  - Work notes, Add note and Note row in the Labs menu are now grouped under a **Work notes ▸** submenu.
+- **Trim original: piece boundaries and source names on the waveform strip**: when the original is a .wav baked with Trim original, the waveform strip in the piano roll and tab shows piece boundary lines and source names. Rests show as a faint area. Click a name to open Trim original with that piece selected. The rest of the strip (drag to move the original, drag bar lines, click to jump) works as before.
+- **Trim original: Show video follows the pieces**: when a baked original has pieces from a video, **Show video** appears on the original bar and the tap tempo bar and shows the matching spot of the source video without re-encoding it. Audio pieces and rests show "no picture".
+  - The video for the next join is prepared 1.5 seconds ahead to reduce the stutter at joins (in PiP only one video is moved, so the stutter can be a little longer).
+  - After a reload or next time you open it, the source videos are not there, so pick them again with **Pick videos…** in the video window. Only videos whose name and length match are used.
+  - The piece list in the baked .wav now marks video sources. For .wav files baked in 1.1.0-beta.4, the file extension of the source name is used.
+- **Song versions (snapshots)**: in Labs → Versions & templates ▸ → **Versions…**, keep the current song under a name and bring that version back later. Handy before big changes such as shortening or merging chords.
+  - The list is saved inside the .mme file (outside the song) and in autosave. Undo does not roll the list back, and it travels with the file to other devices. Opening and saving in 1.0.x keeps the list too.
+  - **Restore this version** is one undo step, and the song just before restoring is kept as an automatic version ("Before restoring …"). Mute, solo and the view stay as they are now. You are told first if the version is for another game, and asked once more if some tracks are locked.
+  - Up to 20 named versions and 5 automatic ones (oldest deleted first). When you save to 3MLE, MabiIcco or MIDI while there are versions, you are reminded once per song to save as .mme too.
+- **Templates (song, track)**: open them with Labs → Versions & templates ▸ → **New from template…** and **Track templates…**.
+  - A song template holds scores, instruments and tab tunings, track names, colors, roles and track instruments, the opening tempo, meter and key, and the game (no notes). Structure markers are optional. Built-in templates: solo and ensembles of 2-4.
+  - A track template holds one track's name, color, role and instrument, and is added to the score of the selected track (one undo step). On scores that can't change instruments per track, such as the music box, it is added without the instrument.
+  - Templates live in this browser. Browser storage can be cleared, so keep them with **Export file**. A template file (.mme) always opens as a new untitled song, so saving never overwrites the template file. A normal .mme can also become a template with **Import file…**.
+- **Bend**: Labs → Techniques & ornaments ▸ → **Bend…**. Joins the selected notes (in the tab, the chord at the cursor if nothing is selected) with semitone steps and & to imitate a guitar bend. The game has no pitch bend, but notes of different pitch joined with & change pitch without being played again, so fast bends sound quite convincing.
+  - Shapes: bend up, bend and release, pre-bend and release. Width: half step, full step (default), 1½, 2.
+  - Choose whether the selected note is the bent pitch (default; by ear or from MIDI) or the pre-bend pitch (fretted pitch from tab).
+  - Speed Fast, Normal and Slow step at the game length nearest to about 30, 60 and 120 ms at the tempo there; you can also set the step length (l64-l8). Late bends (hold, then bend) and the release point (1/2, 1/3, 2/3 or a length) can be set.
+  - Crossing a timbre boundary keeps the tie by default and warns in the preview (or skip that note). The window shows the added character count.
+  - In the tab the chain is written in one box at the pre-bend fret as `7b9`, `7b9r7` or `7pb9r7`. A chain whose steps were edited by hand shows as a slide again.
+  - Restore original and Edit again in the Edit menu work. Older versions that don't know this record drop only the record and open the notes as normal notes. Output (MML, 3MLE, .mmi, MIDI) is a plain & chain.
+  - Bends narrower than a semitone and volume changes during a bend are not possible in the game. Slow bends sound like steps, close to a slide.
+- **Trill window shapes**: "From below" and "Up and back" among the slur shapes moved to the Bend tool and are hidden for new use. Old records can still be edited again.
+- **Comments become work notes**: `/* */` comments in the MML box become work notes of their track. When you open a song with Labs on, every comment is moved over to a note once (the text does not change by a single character), and after that the note is the original.
+  - Editing a note or ticking it done in the work note list or the edit window also changes the comment in the text. A finished note is written as `[x]` at the start of the comment (e.g. `/* [x] bar 17 volume */`). Deleting the note deletes the comment.
+  - Writing, editing or deleting a comment in the MML box updates the notes in the same undo step. Several pasted comments each become a note.
+  - Typing `/*` in the MML box adds `*/` right after it, so the notes after it are not silenced. **Ctrl+/** (inside the MML box) wraps or unwraps the selected text in a comment.
+  - Notes that come from comments show the track name and a track-color dot in the list, and a track-color dot on the note row. They are saved as comments in 3MLE (.mml) files and left out of the text for the game. They are not dragged: move the comment in the MML box instead.
+  - If the track is deleted, its notes stay as song notes. If you reopen a .mme whose comments were edited in an older version that does not know notes, the comments are rewritten from the notes.
+  - Empty comments (`/**/`) and unclosed comments are not moved to notes. If a track does not move over cleanly, it is left as it is and you are told.
+
+### Labs polish
+- **Grand staff split by track (Staff)**: on the grand staff for piano, harp, music box and gramophone, when one score has two or more tracks, each track now goes to the upper or lower staff instead of splitting every note at middle C (o4c). A song written with left and right hands on separate tracks shows the left hand on the lower staff and the right hand on the upper staff.
+  - A track goes to the upper staff if the middle value of its pitches is middle C or higher, otherwise to the lower staff. Its notes stay on that staff with ledger lines even when they cross middle C.
+  - Voices are decided bar by bar. If the tracks on a staff all have the same rhythm in a bar, they are drawn as one line of chords; otherwise the highest track is the stem-up voice and the rest are the stem-down voice. One track's melody no longer jumps between voices inside a bar.
+  - Dynamics are counted per track. When notes of two tracks with different v alternate, the marks no longer flip between mp and mf; a mark appears only where a track's v changes. Each staff writes the dynamics of its own tracks.
+  - With only one track, when all tracks fall on one staff, or when a track has more than a quarter of its notes six or more ledger lines away, notes are split at middle C as before.
+  - Only the drawing changes; songs and the .mme format stay the same.
+
+### New start screen (Labs)
+- The first screen you see with no song is now one column. At the top: "BiNote, an MML editor for Mabinogi Mobile" and three start buttons, **New score** · **Open** · **Recent work**. Only New score uses the main-action color. On phones the three buttons stack.
+- **Open** opens the file picker right away. While Labs is on, the picker also lets you choose MusicXML (.musicxml, .mxl, .xml) (the Open score menu item too).
+- **Recent work** scrolls down to the recent work list, flashes it once and puts focus on the first Restore. With reduced motion, it shows a still outline instead and clears it on your next press. With no recent work, the button is dimmed.
+- **What you can open** lists files (.mme, 3MLE .mml, MabiIcco .mmi, MIDI) and MML@ text copied from the game (with a Paste MML@ link); the **Labs** card lists MusicXML and audio (with a Transcribe from audio link).
+- With no sound pack, a **Sound** card shows two big buttons, **Get basic sound** · **Add sound pack**.
+- Links row: **Quick guide | Guide | About BiNote**. Quick guide jumps to chapter 0 of the guide.
+- In the beta, the title at the top reads "BiNote, an MML editor for Mabinogi Mobile / Beta | version", with a short note in small text below about new features and stability and a GitHub issues link. The old beta notice box is gone; the bottom line shows the build number and Report a problem.
+- In the recent work list (also in the Restore recent work dialog), Restore is a normal button, Remove is a text button, and "Open in another tab" is shown in dim text instead of red.
+- With Labs off, the previous first screen stays as it was.
+
 ## 1.1.0-beta.4 (2026-12-04)
 
 The fourth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

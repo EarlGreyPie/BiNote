@@ -537,7 +537,7 @@
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     padding: 12px 16px;
   }
   .output::backdrop {
@@ -588,7 +588,7 @@
     padding: 6px 0;
   }
   .badge {
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   .paste-order {
     margin: 6px 0 4px;
@@ -622,13 +622,13 @@
     border-top: 1px dashed var(--ev-marker);
     margin: 4px 0 2px;
     padding-top: 2px;
-    font-size: 0.8em;
+    font-size: var(--size-caption);
     color: var(--ev-marker);
   }
   .tag {
-    font-size: 0.8em;
+    font-size: var(--size-caption);
     border: 1px solid var(--line);
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     padding: 0 3px;
   }
   .order-head {
@@ -641,7 +641,7 @@
   }
   .paste-order li {
     border-left: 3px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     transition: background-color 0.4s;
   }
   /* 손으로 옮긴 줄 (끌어 놓거나 ▲ ▼를 누른 줄) */
@@ -720,9 +720,9 @@
     display: inline-block;
     min-width: 1.4em;
     padding: 0 3px;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: var(--line);
-    font-size: 0.85em;
+    font-size: var(--size-caption);
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -760,7 +760,7 @@
     font: inherit;
     color: inherit;
     cursor: pointer;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .fold {
     display: inline-flex;
@@ -809,7 +809,7 @@
     display: inline-block;
     width: 56px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: var(--line);
     overflow: hidden;
   }
@@ -826,10 +826,10 @@
   }
   .count {
     font-variant-numeric: tabular-nums;
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .note {
     margin: 2px 0 0;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
 </style>

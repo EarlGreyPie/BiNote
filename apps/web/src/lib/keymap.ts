@@ -68,9 +68,19 @@ export const COMMANDS = [
   "track.next",
   "track.moveUp",
   "track.moveDown",
+  // 트랙·악보 더하기: 기본 키 없이 명령만 둔다 (Ctrl+Shift+T 같은 자리는 브라우저가 먼저 가져간다). 키 설정에서 정할 수 있다
+  "track.add",
+  "score.add",
   "view.tab",
   "view.orientation",
   "view.keymap",
+  "view.settings",
+  "view.commandFind",
+  // 새 배치(실험실)의 칸 여닫기. 실험실을 끄거나 기본 배치면 키를 그대로 넘긴다
+  "view.trackPane",
+  "view.inspector",
+  "view.bottomFold",
+  "help.guide",
   "grid.double",
   "grid.half",
   ...GRID_DIVISIONS.map((d) => `grid.${d}` as const),
@@ -149,6 +159,15 @@ const COMMON: Bindings = {
   "play.toEnd": ["End"],
   // 격자 칸 ×2(성기게)·½(촘촘히). 길이 ×2·½(Ctrl+] / Ctrl+[)과 같은 [ ] 자리에 Shift.
   // 숫자 키(격자·MIDI 건반 스텝)·+/−·점 키와 겹치지 않고, Ctrl+Alt+방향키는 윈도우 화면 회전과 겹칠 수 있어 피한다
+  // 공통 UI 규격 "되면 쓰는 키": 설정(Ctrl+쉼표)·도움말(F1). 브라우저가 먼저 잡는 기기에서는 메뉴로 간다
+  "view.settings": ["Ctrl+,"],
+  "help.guide": ["F1"],
+  // 명령 찾기(실험실): 공통 UI 규격 "꼭 지키는 키". 실험실을 끄면 키를 그대로 넘긴다
+  "view.commandFind": ["Ctrl+K"],
+  // 새 배치(실험실) 칸 여닫기: 왼쪽 칸 [, 오른쪽 칸 ], 아래 칸 \ (Alt+숫자는 v 넣기, F6은 다음 마디가 쓴다)
+  "view.trackPane": ["Alt+["],
+  "view.inspector": ["Alt+]"],
+  "view.bottomFold": ["Alt+\\"],
   "grid.double": ["Shift+]"],
   "grid.half": ["Shift+["],
 };

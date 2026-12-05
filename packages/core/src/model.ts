@@ -48,7 +48,34 @@ export interface Marker {
   readonly done?: boolean;
   /** 범위 메모의 끝 (at보다 뒤, 메모에만). 없으면 한 자리 메모 */
   readonly end?: Rat;
+  /**
+   * 트랙 메모: 그 트랙 MML의 주석(/* *\/) 하나가 옮겨 온 작업 메모 (메모에만, 1.1 실험실 작업 메모). 이 트랙의 메모가 주석의 원본이고
+   * 글 속 주석은 메모를 글에 비춘 모습이다 (@mmlce/mml comment-memos). label은 주석 안 글 그대로(앞뒤 빈칸 포함)이고
+   * 머리의 [x]가 끝냄 표시다. 화면에는 memoText로 보인다. 트랙 메모는 범위가 없다
+   */
+  readonly trackId?: string;
   readonly extras?: Extras;
+}
+
+/** 주석 글 머리의 끝냄 표시 [x] (앞 빈칸 허용, 대소문자 무관) */
+const DONE_HEAD = /^(\s*)\[[xX]\]/;
+
+/** 주석 글이 끝냄 표시 [x]로 시작하는지 */
+export function doneHead(text: string): boolean {
+  return DONE_HEAD.test(text);
+}
+
+/** 주석 글에서 끝냄 표시 [x]와 그 뒤 빈칸 하나를 뗀다 (앞 빈칸은 둔다) */
+export function withoutDoneHead(text: string): string {
+  const m = DONE_HEAD.exec(text);
+  if (!m) return text;
+  const rest = text.slice(m[0].length);
+  return m[1] + (rest.startsWith(" ") ? rest.slice(1) : rest);
+}
+
+/** 화면에 보일 메모 글. 트랙 메모는 주석 글에서 끝냄 표시 [x]와 앞뒤 빈칸을 뺀 것 */
+export function memoText(m: Pick<Marker, "label" | "trackId">): string {
+  return m.trackId === undefined ? m.label : withoutDoneHead(m.label).trim();
 }
 
 /** 작업 메모인지 */
@@ -170,6 +197,20 @@ export interface TrackText {
   readonly count?: number;
 }
 
+/**
+ * 원문이 버려진 트랙에 담아 둔 주석(/* *\/)이나 줄바꿈 하나. 원문 글 순서대로 Track.comments에 든다.
+ * at은 곡 위치: 원문에서 그 바로 뒤에 오던 음·쉼표의 시작 자리 (뒤에 아무것도 없으면 글 끝 자리).
+ * 출력기가 글을 새로 쓸 때 그 자리에 다시 적는다 (@mmlce/mml withComments). 게임에 넣는 글에는 넣지 않는다
+ */
+export type TrackComment =
+  /**
+   * 주석. text는 /* 와 *\/ 사이의 글 그대로 (빈칸·줄바꿈 포함).
+   * memo는 이 주석과 짝인 트랙 작업 메모 id (1.1 실험실 작업 메모. 주석이 자리를 옮겨도 짝이 따라간다)
+   */
+  | { readonly kind: "comment"; readonly at: Rat; readonly text: string; readonly memo?: string }
+  /** 줄바꿈. lines는 이어진 줄바꿈 수 (빈 줄 하나면 2) */
+  | { readonly kind: "break"; readonly at: Rat; readonly lines: number };
+
 /** 화음 하나 = 트랙 하나 = MML 채널 하나. 한 트랙은 동시에 한 음만 낸다. */
 export interface Track {
   readonly id: string;
@@ -188,6 +229,22 @@ export interface Track {
   readonly notes: readonly Note[];
   readonly spelling: SpellingHints;
   readonly mml?: TrackText;
+  /**
+   * 원문(mml)이 버려질 때 그 글에 있던 주석과 줄바꿈 (원문 순서). 원문이 있는 트랙에는 두지 않는다 (주석은 원문 글 안에 있다).
+   * 실행 취소 기록(History)이 원문이 사라진 트랙마다 담고, 화면 글·.mml 저장이 출력기 글에 다시 적는다
+   */
+  readonly comments?: readonly TrackComment[];
+  /**
+   * 이 트랙의 주석을 작업 메모(Marker.trackId)로 옮겼는지 (1.1 실험실 작업 메모, 처음 한 번만). 옮긴 트랙은 메모가 주석의 원본이라
+   * 글 속 주석이 메모와 다르면 메모대로 다시 적는다. 사용자가 MML 칸에서 쓴 주석은 메모 고치기로 받는다 (@mmlce/mml comment-memos)
+   */
+  readonly commentMemos?: true;
+  /**
+   * 원문(mml) 글 속 메모 주석(닫혔고 빈칸 아닌 주석, 글 순서)마다 짝인 트랙 작업 메모 id ("" = 짝 없음).
+   * text는 이 목록을 만든 때의 원문 글: 원문 글이 그 뒤 바뀌었으면 이 목록은 쓰지 않는다 (글을 고친 명령이 목록을 몰라도 틀린 짝이 생기지 않게).
+   * 원문이 없는 트랙은 Track.comments의 주석마다 memo로 단다
+   */
+  readonly memoIds?: { readonly text: string; readonly ids: readonly string[] };
   /**
    * 이 트랙만 다른 악기로 연주할 때. 없으면 악보(연주자) 악기를 쓴다.
    * 게임은 악보 하나(최대 6트랙)에 연주자 여럿이 들어가고 연주자마다 악기가 따로다

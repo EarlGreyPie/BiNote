@@ -130,28 +130,19 @@
       <p class="warn">{t("ui.voiceBlocked", { count: result.blocked })}</p>
     {/if}
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button disabled={!usable[mode] || result.moved === 0} onclick={apply}>{t("ui.apply")}</button>
+    <button class="primary" disabled={!usable[mode] || result.moved === 0} onclick={apply}>{t("ui.apply")}</button>
   </footer>
 </dialog>
 
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   fieldset {
     border: 0;
@@ -166,12 +157,6 @@
     flex-wrap: wrap;
     gap: 6px 14px;
     margin: 6px 0 4px 24px;
-  }
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 10px;
   }
   .spacer {
     flex: 1;

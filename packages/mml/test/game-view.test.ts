@@ -199,8 +199,8 @@ describe("묶음 2: 정해진 사례", () => {
     expect(notes[1]!.start).toEqual(rat(1, 1000));
   });
 
-  it("2-4 3틱 음과 4틱 틈은 곡 검사에 짧은 음·짧은 틈으로 보인다 (PC만)", () => {
-    const notes = [note("a", rat(0), tick(3)), note("b", tick(7), rat(1, 4))];
+  it("2-4 2틱 음과 2틱 틈은 곡 검사에 짧은 음·짧은 틈으로 보인다 (PC만, 가장 짧은 l128이 3틱)", () => {
+    const notes = [note("a", rat(0), tick(2)), note("b", tick(4), rat(1, 4))];
     const { issues } = gameNotes(notes, PC);
     expect(issues).toEqual([
       { kind: "short-note", index: 0 },
@@ -209,6 +209,14 @@ describe("묶음 2: 정해진 사례", () => {
     const codes = (profileId: string) => validateSong(song([track("a", notes)], profileId), profileId === "pc" ? PC_PROFILE : MOBILE_PROFILE).map((d) => d.code);
     expect(codes("pc")).toEqual(expect.arrayContaining(["game-short-note", "game-short-gap"]));
     expect(codes("mobile").filter((c) => c.startsWith("game-"))).toEqual([]);
+  });
+
+  it("2-4b PC는 l128(3틱)까지 쓸 수 있고 모바일은 l64까지다 (편집 검사·곡 검사가 프로필을 따른다)", () => {
+    expect(PC_PROFILE.length.max).toBe(128);
+    expect(MOBILE_PROFILE.length.max).toBe(64);
+    const notes = [note("a", rat(0), tick(3)), note("b", tick(6), rat(1, 4))];
+    expect(gameNotes(notes, PC).issues).toEqual([]);
+    expect(parseMml("l128cc4", { lengths: PC }).notes.map((n) => n.dur)).toEqual([rat(1, 128), rat(1, 4)]);
   });
 
   it("2-5 &로 이은 3틱 + 3틱은 한 덩어리 6틱이라 문제 없음", () => {
@@ -275,8 +283,8 @@ describe("묶음 2: 정해진 사례", () => {
   });
 
   it("2-14 짧은 음 때문에 글로 정확히 쓸 수 없는 트랙 + 끝 쉼표 → PC: 곡은 그대로, 곡 점검에 짧은 음이 적힌다", () => {
-    // 1/128(3틱) 음은 PC 글로 쓸 수 없다
-    const t = textTrack("a", "c5c128c4r1t120", "mobile");
+    // 1/192(2틱) 음은 PC 글로 쓸 수 없다 (가장 짧은 l128이 3틱)
+    const t = textTrack("a", "c5c192c4r1t120", "mobile");
     const r = songProfileChange(song([t], "mobile"), "pc");
     expect(r.song.tracks[0]).toBe(t);
     expect(gameNotes(t.notes, PC).issues.map((i) => i.kind)).toContain("short-note");

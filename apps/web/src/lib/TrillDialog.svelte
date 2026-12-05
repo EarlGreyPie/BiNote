@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { canWriteExactly, optimizeMml, limitOf, trackLimits, widestLimit } from "@mmlce/mml";
-  import { add, cmp, planTrill, positionToSeconds, TIE_END_PARTS, TIE_RESTRIKES, TIE_SHAPES, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TieEndPart, type TieRestrike, type TieShape, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
+  import { add, cmp, planTrill, positionToSeconds, TIE_END_PARTS, TIE_RESTRIKES, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TieEndPart, type TieRestrike, type TieShape, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf } from "./roll";
-  import { DEFAULT_TRILL, formatTrillInput, parseTrillChoice, parseTrillInput, TRILL_KEY, TRILL_LENGTHS, type TrillChoice, type TrillLength } from "./trillOptions";
+  import { DEFAULT_TRILL, formatTrillInput, freshTrillChoice, shownTieShapes, parseTrillChoice, parseTrillInput, TRILL_KEY, TRILL_LENGTHS, type TrillChoice, type TrillLength } from "./trillOptions";
   import { loadStored, parseJson, saveStored } from "./persist";
   import { excludedOf, mainNoteOf, pickedTracks, pickedWithout } from "./pickLines";
   import LinePicker from "./LinePicker.svelte";
@@ -68,7 +68,10 @@
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
-  let choice = $state<TrillChoice>(initial ?? loadStored(TRILL_KEY, (raw) => parseTrillChoice(parseJson(raw))));
+  let choice = $state<TrillChoice>(initial ?? freshTrillChoice(loadStored(TRILL_KEY, (raw) => parseTrillChoice(parseJson(raw)))));
+  /** 아래에서 올라오기·올렸다 돌아오기는 벤딩 도구로 옮겨 숨긴다. 옛 기록을 다시 고칠 때만 목록에 남는다 */
+  // svelte-ignore state_referenced_locally
+  const shapes = shownTieShapes(initial?.shape);
   function set(change: Partial<TrillChoice>) {
     choice = { ...choice, ...change };
     saveStored(TRILL_KEY, JSON.stringify(choice));
@@ -306,7 +309,7 @@
         <span>{t("ui.trillShape")}</span>
         <span class="row" title={t("ui.trillShapeHelp")}>
           <select aria-label={t("ui.trillShape")} value={choice.shape} onchange={(e) => set({ shape: e.currentTarget.value as TieShape })}>
-            {#each TIE_SHAPES as p (p)}<option value={p}>{t(SHAPE_KEY[p])}</option>{/each}
+            {#each shapes as p (p)}<option value={p}>{t(SHAPE_KEY[p])}</option>{/each}
           </select>
           {#if choice.shape === "endTrill"}
             <label
@@ -360,7 +363,7 @@
     {#if s.bend > 0}<p class="warn">{t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit })}</p>{/if}
     {#if s.timbre > 0}<p class="warn">{t("ui.trillTimbre", { n: s.timbre })}</p>{/if}
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
       <button
@@ -379,18 +382,9 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .grid {
     display: grid;
@@ -398,8 +392,7 @@
     align-items: center;
     gap: 6px 12px;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -421,7 +414,7 @@
     height: 110px;
     margin-top: 8px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .preview rect {
     fill: var(--muted);

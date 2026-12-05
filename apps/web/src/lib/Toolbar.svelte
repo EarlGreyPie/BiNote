@@ -26,6 +26,7 @@
 </script>
 
 <script lang="ts">
+  import { flushSync } from "svelte";
   import { KEY_FIFTHS, METER_UNITS } from "@mmlce/core";
   import { keyOptionLabel } from "./keyLabel";
   import { t } from "./i18n.svelte";
@@ -119,6 +120,10 @@
     canDock: boolean;
     ondock: (dock: "right" | "bottom") => void;
     ontoggleside: () => void;
+    /** 새 배치(실험실): 박자는 위 띠 숫자판으로, 확대는 롤 안 단추만 (도구 줄을 덜어낸다) */
+    newLayout?: boolean;
+    /** 보기 전환을 도구 줄에 둘지 (새 배치는 위 띠로 올리고, 위 띠가 좁아 접히면 여기로 내린다) */
+    viewSwitch?: boolean;
   }
 
   let {
@@ -177,6 +182,8 @@
     canDock,
     ondock,
     ontoggleside,
+    newLayout = false,
+    viewSwitch = true,
   }: Props = $props();
 
   /** 새 음 길이 고르기. 잇단음…이면 창을 열고 고르기 칸은 지금 길이로 되돌린다 */
@@ -209,7 +216,43 @@
   const names = $derived(buttonNamesOn());
   const alignText = $derived(t("ui.tabAlign", { now: t(TAB_ALIGN_LABEL[tabAlign]), next: t(TAB_ALIGN_LABEL[nextTabAlign(tabAlign)]) }));
 
+  /**
+   * 도구줄이 한 줄에 안 들어가면(아이패드 가로 등) 가로·세로 전환을 ⋯ 메뉴로 넘긴다. 폭 숫자가 아니라 실제로 넘치는지 잰다
+   * (가로·세로 전환이 오른쪽 끝으로 밀려 화면 밖으로 나가던 것)
+   */
+  let bar = $state<HTMLDivElement | undefined>(undefined);
+  let dockFolded = $state(false);
+  function fitBar() {
+    const el = bar;
+    if (!el) return;
+    dockFolded = false;
+    flushSync();
+    if (el.scrollWidth > el.clientWidth + 1) {
+      dockFolded = true;
+      flushSync();
+    }
+  }
+  $effect(() => {
+    const el = bar;
+    if (!el) return;
+    const observer = new ResizeObserver(() => fitBar());
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+  // 도구줄 내용이 바뀌면 다시 잰다 (보기, 좁은 도구줄, 실험실, 언어)
+  $effect(() => {
+    void [viewMode, compact, labs.on, canDock, t("ui.dockSide"), tuningName, newLayout, viewSwitch];
+    queueMicrotask(fitBar);
+  });
+
   const moreMenu: MenuItem[] = $derived([
+    ...(canDock && dockFolded
+      ? [
+          { label: t("ui.dockSide"), title: t("ui.dockSideHelp"), checked: dock === "right", run: () => ondock("right") },
+          { label: t("ui.dockStack"), title: t("ui.dockStackHelp"), checked: dock === "bottom", run: () => ondock("bottom") },
+          { separator: true } as const,
+        ]
+      : []),
     ...(viewMode === "roll"
       ? [
           { label: t("ui.events"), title: t("ui.eventsHelp"), checked: showEvents, run: ontoggleevents },
@@ -244,7 +287,7 @@
 </script>
 
 {#snippet dockSwitch()}
-  {#if canDock}
+  {#if canDock && !dockFolded}
     <span class="seg dock" role="group" title={t("ui.dockSwitchHelp")} aria-label={t("ui.dockSwitch")}>
       <button class:on={dock === "right"} aria-pressed={dock === "right"} title={t("ui.dockSideHelp")} onclick={() => ondock("right")}>
         <Icon name="panel-right" size={14} />{t("ui.dockSide")}
@@ -284,16 +327,18 @@
   </span>
 {/snippet}
 
-<div class="toolbar" class:compact role="toolbar">
+<div class="toolbar" class:compact role="toolbar" bind:this={bar}>
+  {#if viewSwitch}
   <span class="seg">
-    <button class:on={viewMode === "roll"} onclick={() => onview("roll")}>{t("ui.pianoRoll")}</button>
-    <button class:on={viewMode === "tab"} title={t("ui.tabView") + tabHint} onclick={() => onview("tab")}>{t("ui.tabView")}</button>
+    <button class:on={viewMode === "roll"} aria-pressed={viewMode === "roll"} onclick={() => onview("roll")}>{t("ui.pianoRoll")}</button>
+    <button class:on={viewMode === "tab"} aria-pressed={viewMode === "tab"} title={t("ui.tabView") + tabHint} onclick={() => onview("tab")}>{t("ui.tabView")}</button>
     {#if labs.on}
       <!-- 오선보 보기 (실험실, 보기만) -->
-      <button class:on={viewMode === "staff"} title={t("ui.staffTabHelp")} onclick={() => onview("staff")}>{t("ui.staffView")}</button>
+      <button class:on={viewMode === "staff"} aria-pressed={viewMode === "staff"} title={t("ui.staffTabHelp")} onclick={() => onview("staff")}>{t("ui.staffView")}</button>
     {/if}
   </span>
   <span class="sep"></span>
+  {/if}
 
   {#if viewMode === "roll"}
     <button class="icon" class:on={tool === "pen"} title={names ? undefined : t("ui.toolPenHelp")} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") }} aria-pressed={tool === "pen"} onclick={() => ontool("pen")}>
@@ -326,7 +371,7 @@
       </button>
     {/if}
     <span class="sep"></span>
-    {@render meterField()}
+    {#if !newLayout}{@render meterField()}{/if}
     <label class="field">
       <span class="muted">{t("ui.grid")}</span>
       <select value={division} onchange={(e) => ondivision(Number(e.currentTarget.value))}>
@@ -342,6 +387,7 @@
       </select>
     </label>
     <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={selectedVolume} onselected={onselectedvolume} />
+    {#if !newLayout}
     <span class="sep"></span>
     <span class="group" title={t("ui.zoomHelp")}>
       <button class="icon" title={names ? undefined : t("ui.fitAllHelp")} aria-label={t("ui.fitAll")} use:buttonName={{ on: names, name: t("ui.fitAll") }} onclick={onfit}><Icon name="maximize" /></button>
@@ -360,6 +406,7 @@
         </button>
       {/if}
     </span>
+    {/if}
     {#if !compact}
       <span class="sep"></span>
       <span class="group">
@@ -385,7 +432,7 @@
     {/if}
   {:else if viewMode === "staff"}
     <!-- 오선보: 곡 단위 박자와 그릴 트랙(피아노롤과 같은 범위)만. 확대는 오선보 칸 머리에 있다 -->
-    {@render meterField()}
+    {#if !newLayout}{@render meterField()}{/if}
     <span class="spacer"></span>
     {@render dockSwitch()}
     <span class="field" title={t("ui.layerHelp")}>
@@ -430,7 +477,7 @@
     {#if onretune}
       <button title={`${t("ui.retune")}: ${t("ui.retuneHelp")}`} onclick={onretune}>{t("ui.retuneButton")}…</button>
     {/if}
-    {@render meterField()}
+    {#if !newLayout}{@render meterField()}{/if}
     {@render keyLockField()}
     <label class="field">
       <span class="muted">{t("ui.grid")}</span>
@@ -467,7 +514,8 @@
     <span class="spacer"></span>
     {@render dockSwitch()}
   {/if}
-  <Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreMenu} />
+  <!-- ⋯ 메뉴는 도구줄이 넘쳐 옆으로 밀려도 오른쪽 끝에 남는다 -->
+  <span class="more-end"><Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreMenu} /></span>
   <input type="file" accept={mediaAccept("audio/*,video/*")} onchange={onreference} hidden bind:this={referenceInput} />
   <input type="file" accept={mediaAccept("video/*")} onchange={onvideo} hidden bind:this={videoInput} />
 </div>

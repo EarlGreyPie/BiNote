@@ -115,7 +115,7 @@
 <style>
   .note {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .note.warn {
     color: var(--ev-marker);

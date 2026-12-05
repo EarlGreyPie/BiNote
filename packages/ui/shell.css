@@ -1,0 +1,101 @@
+/*
+ * 공통 UI 규격 2판 창 뼈대 부품: 옆 칸(머리 · 내용 · 폭 손잡이), 서랍(겹쳐 뜨는 옆 칸과 가림막), 숫자판 칸.
+ * 선택자는 모두 :where()로 감싸 우선순위가 0이다. 값은 토큰 변수만 쓴다 (controls.css와 같은 규칙).
+ * 칸 폭·자리(격자 몇째 칸인지)·쌓임 순서(z-index)는 쓰는 쪽 프로그램이 정한다.
+ * 조건: MIT (이 폴더의 LICENSE). 프로그램 쪽 파일을 불러오지 않는다.
+ */
+
+/* ───── 옆 칸 ───── */
+:where(.side-pane) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-sidebar);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+:where(.side-pane.left) {
+  border-right: 1px solid var(--line-base);
+}
+:where(.side-pane.right) {
+  border-left: 1px solid var(--line-base);
+}
+:where(.side-pane-head) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--row-regular);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--line-base);
+  font-weight: 600;
+  flex: none;
+}
+:where(.side-pane-head .spacer) {
+  flex: 1;
+}
+:where(.side-pane-body) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* 폭 손잡이: 칸 가장자리의 얇은 띠. 올리면 선이 보인다 */
+:where(.side-pane-grip) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--splitter-hit);
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+}
+:where(.side-pane.left .side-pane-grip) {
+  right: calc(var(--splitter-hit) / -2);
+}
+:where(.side-pane.right .side-pane-grip) {
+  left: calc(var(--splitter-hit) / -2);
+}
+:where(.side-pane-grip:hover) {
+  background: linear-gradient(var(--accent), var(--accent)) center / var(--splitter-line-hover) 100% no-repeat;
+}
+
+/* ───── 서랍: 옆 칸이 가운데 위에 겹쳐 뜬다 ───── */
+:where(.side-pane.drawer) {
+  box-shadow: var(--elevation-2);
+}
+:where(.side-scrim) {
+  position: fixed;
+  inset: 0;
+  background: var(--dialog-scrim);
+}
+
+/* ───── 숫자판 칸: 값(고정폭 숫자) 위, 작은 이름 아래 ───── */
+:where(.num-panel) {
+  display: inline-flex;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+:where(.num-cell) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-inner);
+  background: none;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+:where(button.num-cell:hover:not(:disabled)) {
+  background: var(--bg-hover);
+}
+:where(.num-cell .num-value) {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+:where(.num-cell .num-label) {
+  font-size: var(--size-caption);
+  color: var(--text-secondary);
+}

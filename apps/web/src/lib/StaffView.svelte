@@ -957,7 +957,7 @@
     /* 편집기 칸을 다 가리지 않게 */
     max-height: 65%;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     background: var(--panel);
     margin-bottom: 4px;
     overflow: hidden;
@@ -976,15 +976,15 @@
     gap: 8px;
     padding: 2px 6px;
     border-bottom: 1px solid var(--line);
-    font-size: 0.9em;
+    font-size: var(--size-label);
     flex-wrap: wrap;
   }
   .note {
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .approx-key {
     color: var(--ev-marker);
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .approx-key.dim {
     color: var(--muted);
@@ -1083,7 +1083,7 @@
   .pick {
     position: absolute;
     border: 2px solid var(--accent);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     pointer-events: none;
     z-index: 1;
@@ -1091,7 +1091,7 @@
   .target {
     position: absolute;
     border: 2px solid var(--ev-marker);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     background: color-mix(in srgb, var(--ev-marker) 16%, transparent);
     pointer-events: none;
     z-index: 1;
@@ -1099,14 +1099,14 @@
   .target-bar {
     position: absolute;
     width: 3px;
-    border-radius: 2px;
+    border-radius: var(--progress-radius);
     background: var(--ev-marker);
     pointer-events: none;
     z-index: 1;
   }
   .repitch-on {
     color: var(--ev-marker);
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .boxing {
     position: absolute;
@@ -1121,7 +1121,7 @@
     padding: 0;
     min-height: 0;
     border: none;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: transparent;
     cursor: pointer;
   }
@@ -1139,7 +1139,7 @@
     position: absolute;
     z-index: 3;
     white-space: nowrap;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
     background: var(--panel);
   }
   .resize {

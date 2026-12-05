@@ -102,7 +102,7 @@
   {:else if bars.length > 0}
     <p class="muted">{t("ui.deleteBarsNone")}</p>
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="danger" disabled={result.bars === 0} onclick={apply}>{t("ui.deleteBarsApply")}</button>
@@ -112,21 +112,11 @@
 <style>
   dialog {
     width: min(460px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 8px 12px;
@@ -146,10 +136,9 @@
     color: var(--muted);
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
-  .warn,
-  button.danger:not(:disabled) {
+  .warn {
     color: var(--danger);
   }
 </style>

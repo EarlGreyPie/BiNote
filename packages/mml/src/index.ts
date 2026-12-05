@@ -35,3 +35,5 @@ export * from "./promise.js";
 export * from "./read-edit.js";
 export * from "./fermata.js";
 export * from "./tempo-list.js";
+export * from "./comments.js";
+export * from "./comment-memos.js";

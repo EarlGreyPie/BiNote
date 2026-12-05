@@ -32,7 +32,7 @@
     <p>{t("ui.restoreTupletsResult", { tracks: plan.tracks.length, fixes, moved: plan.moved })}</p>
   {/if}
   {#if plan.left > 0}<p class="warn">{t("ui.restoreTupletsLeft", { count: plan.left })}</p>{/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button
@@ -49,31 +49,15 @@
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
-  }
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 6px 12px;
-    flex-wrap: wrap;
-    margin: 8px 0 0;
   }
   .spacer {
     flex: 1;
   }
   .help {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
     margin: 0;
   }
 </style>

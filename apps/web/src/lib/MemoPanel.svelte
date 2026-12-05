@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { toFloat, type Rat, type Song } from "@mmlce/core";
+  import { memoText, toFloat, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { memoListOf, memoWhere } from "./memos";
   import { loadStored, saveStored } from "./persist";
@@ -20,9 +20,13 @@
     /** 구조 마커를 메모로 */
     onmemo: (id: string) => void;
     onclose: () => void;
+    /** 트랙 id → 화면 트랙 색 (주석에서 온 트랙 메모에 그 트랙 색 점을 붙인다) */
+    colors?: ReadonlyMap<string, string> | undefined;
   }
 
-  let { song, now, onseek, ondone, onedit, onadd, onmemo, onclose }: Props = $props();
+  let { song, now, onseek, ondone, onedit, onadd, onmemo, onclose, colors }: Props = $props();
+  /** 트랙 메모의 트랙 이름 (트랙이 없으면 undefined) */
+  const trackName = (id: string | undefined) => (id === undefined ? undefined : song.tracks.find((tr) => tr.id === id)?.name);
 
   const ONLY_OPEN_KEY = "mmlce.memoPanel.onlyOpen";
   let onlyOpen = $state(loadStored(ONLY_OPEN_KEY, (raw) => raw === "1"));
@@ -60,7 +64,12 @@
           <input type="checkbox" checked={!!m.done} onchange={(e) => ondone(m.id, e.currentTarget.checked)} aria-label={t("ui.memoDone")} />
           <button class="go" onclick={() => onseek(m.at)} title={t("ui.memoGo")}>
             <span class="where">{memoWhere(song.timeSig, m)}</span>
-            <span class="text">{m.label}</span>
+            {#if m.trackId !== undefined && trackName(m.trackId) !== undefined}
+              <span class="track" title={t("ui.memoFromComment", { track: trackName(m.trackId) ?? "" })}
+                ><span class="dot" style:background={colors?.get(m.trackId) ?? song.tracks.find((tr) => tr.id === m.trackId)?.color}></span>{trackName(m.trackId)}</span
+              >
+            {/if}
+            <span class="text">{memoText(m)}</span>
           </button>
           <button class="small" onclick={() => onedit(m.id)} title={t("ui.memoEdit")} aria-label={t("ui.memoEdit")}>✎</button>
         </li>
@@ -98,7 +107,7 @@
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     padding: 0 10px 8px;
     box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
   }
@@ -116,7 +125,7 @@
     flex: 1;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .row {
     display: flex;
@@ -135,6 +144,19 @@
     gap: 6px;
     padding: 2px 0;
     border-bottom: 1px solid var(--line);
+  }
+  .track {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: none;
+    opacity: 0.8;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
   }
   li.here {
     background: color-mix(in srgb, var(--ev-memo) 14%, var(--panel));

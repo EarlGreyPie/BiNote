@@ -81,6 +81,7 @@
   import { i18n, t } from "./i18n.svelte";
   import { mmlHighlight, mmlTheme } from "./mml-highlight";
   import { searchPhrases } from "./mmlSearch";
+  import { autoCloseComment, toggleComment, type TextChange } from "./mmlCommentKeys";
 
   interface Props {
     text: string;
@@ -112,9 +113,14 @@
      * 키보드로 치거나 MML 키판을 눌러도 같다. 붙인 바로 뒤에 +·-·#을 치면 붙인 것을 그 글자로 바꾼다 (f++가 되지 않게)
      */
     accidental?: ((before: string, letter: string) => string) | undefined;
+    /**
+     * 주석 입력 돕기 (실험실 작업 메모): `/*`를 치면 `*\/`를 같이 넣고, Ctrl+/로 고른 글을 주석으로 묶고 푼다.
+     * 끄면 Ctrl+/는 앱의 단축키 목록으로 간다
+     */
+    commentKeys?: boolean;
   }
 
-  let { text, diagnostics, onedit, onundo, onredo, reveal, playing, follow = false, owner, readonly = false, oncursor, accidental }: Props = $props();
+  let { text, diagnostics, onedit, onundo, onredo, reveal, playing, follow = false, owner, readonly = false, oncursor, accidental, commentKeys = false }: Props = $props();
   // 남은 입력을 닫힐 때 저장하므로 주인은 만들 때 값으로 고정한다
   const ownerAtMount = untrack(() => owner);
 
@@ -156,6 +162,25 @@
     return true;
   }
 
+  function applyChange(v: EditorView, c: TextChange): void {
+    v.dispatch({ changes: { from: c.from, to: c.to, insert: c.insert }, selection: { anchor: c.anchor, head: c.head ?? c.anchor }, userEvent: "input.type" });
+  }
+  /** `/*`를 치면 `*\/`도 같이 넣는다 (주석 입력 돕기를 켰을 때). 처리했으면 true */
+  function commentInput(v: EditorView, from: number, to: number, typed: string): boolean {
+    if (!commentKeys || v.state.readOnly) return false;
+    const c = autoCloseComment(v.state.doc.toString(), from, to, typed);
+    if (!c) return false;
+    applyChange(v, c);
+    return true;
+  }
+  /** Ctrl+/: 고른 글을 주석으로 묶고 푼다. 돕기를 껐으면 false (앱 단축키로 넘긴다) */
+  function commentToggle(v: EditorView): boolean {
+    if (!commentKeys || v.state.readOnly) return false;
+    const { from, to } = v.state.selection.main;
+    applyChange(v, toggleComment(v.state.doc.toString(), from, to));
+    return true;
+  }
+
   /** 기다리던 입력을 바로 반영한다 (실행 취소 전, 포커스를 잃을 때) */
   function flush() {
     if (timer === undefined || !view) return;
@@ -178,6 +203,7 @@
             { key: "Mod-Shift-z", run: () => (flush(), onredo(), true) },
             // 찾기 칸은 Esc로 닫는다 (닫혀 있으면 Esc는 앱의 재생 멈춤으로 간다). Ctrl+F·H·F3은 앱 단축키(keymap.ts)가 searchEditor로 연다
             { key: "Escape", run: closeSearchPanel, scope: "editor search-panel" },
+            { key: "Mod-/", run: commentToggle },
             ...defaultKeymap,
           ]),
           // 바꾸기는 글 고치기와 같아서, 잠깐 멈춘 뒤 실행 취소 한 칸으로 곡에 들어간다 (모두 바꾸기도 한 칸)
@@ -202,16 +228,16 @@
               onedit(u.state.doc.toString(), ownerAtMount);
             }, COMMIT_DELAY_MS);
           }),
-          EditorView.inputHandler.of((v, from, to, text) => keyedInput(v, from, to, text)),
+          EditorView.inputHandler.of((v, from, to, text) => keyedInput(v, from, to, text) || commentInput(v, from, to, text)),
           EditorView.domEventHandlers({
             blur: () => flush(),
             focus: (_e, v) => {
               mmlPad.target = v;
-              mmlPad.typed = (text) => keyedInput(v, v.state.selection.main.from, v.state.selection.main.to, text);
+              mmlPad.typed = (text) => keyedInput(v, v.state.selection.main.from, v.state.selection.main.to, text) || commentInput(v, v.state.selection.main.from, v.state.selection.main.to, text);
             },
             pointerdown: (_e, v) => {
               mmlPad.target = v;
-              mmlPad.typed = (text) => keyedInput(v, v.state.selection.main.from, v.state.selection.main.to, text);
+              mmlPad.typed = (text) => keyedInput(v, v.state.selection.main.from, v.state.selection.main.to, text) || commentInput(v, v.state.selection.main.from, v.state.selection.main.to, text);
             },
           }),
           inputMode.of(inputModeFor(mmlPad.enabled)),

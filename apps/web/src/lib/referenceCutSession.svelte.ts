@@ -2,7 +2,7 @@
  * 원곡 다듬기 창이 닫혀도 남겨 두는 것 (같은 세션에서 다시 열면 그대로, 새로 고침하거나 곡을 바꾸면 사라진다).
  * 푼 소리는 여기에 두지 않는다 (창이 한 번에 하나만 들고 닫을 때 버린다). 원본마다 파일과 파형 요약만 든다
  */
-import { addSource, cutId, sameFile, sourceToBaked, type CutPlan, type CutSource, EMPTY_PLAN } from "./referenceCut";
+import { addSource, cutId, sameFile, VIDEO_NAME, sourceToBaked, type CutPlan, type CutSource, EMPTY_PLAN } from "./referenceCut";
 import type { Peaks } from "./waveform";
 
 export class CutSession {
@@ -96,7 +96,7 @@ export function sourceFromFile(file: File, duration: number, channels: number | 
     ...(channels !== undefined ? { channels } : {}),
     size: file.size,
     lastModified: file.lastModified,
-    video: /^video\//.test(file.type) || /\.(mp4|m4v|mov|webm)$/i.test(file.name),
+    video: /^video\//.test(file.type) || VIDEO_NAME.test(file.name),
   };
 }
 

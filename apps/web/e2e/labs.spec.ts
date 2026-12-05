@@ -160,7 +160,8 @@ test("실험실 처음 값: 베타 판은 켬이고 끄면 그대로 남는다",
     // 처음 값은 저장하지 않는다 (고른 적 없음과 직접 끔을 구별한다)
     expect(await page.evaluate(() => localStorage.getItem("mmlce.labs"))).toBeNull();
     if (beta) {
-      await expect(page.getByText("베타에서는 실험실 기능이 처음부터 켜져 있습니다.", { exact: false })).toBeVisible();
+      // 실험실이 켜진 베타는 새 시작 화면이고, 맨 위 베타 안내가 보인다
+      await expect(page.getByText("바이노트의 신기능을 사용하실 수 있습니다.", { exact: false })).toBeVisible();
       await page.getByRole("button", { name: "설정", exact: true }).click();
       const dialog = page.locator("dialog[open]");
       await dialog.getByRole("button", { name: "실험실", exact: true }).click();

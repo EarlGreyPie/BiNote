@@ -62,18 +62,9 @@
 <style>
   dialog {
     width: min(420px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 4px;
-    font-size: 1.05rem;
   }
   label {
     display: flex;
@@ -84,11 +75,5 @@
   input {
     width: 100%;
     box-sizing: border-box;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
   }
 </style>

@@ -238,22 +238,13 @@
   dialog {
     width: min(520px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 4px;
-    font-size: 1.05rem;
   }
   h3 {
     margin: 12px 0 4px;
-    font-size: 0.95rem;
+    font-size: var(--size-body);
   }
   .modes {
     display: flex;
@@ -262,7 +253,7 @@
   }
   fieldset {
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     margin: 6px 0;
     padding: 4px 8px;
   }
@@ -302,7 +293,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 2px 10px;
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .slot {
     display: inline-flex;
@@ -314,20 +305,14 @@
   }
   .tiny {
     padding: 0 4px;
-    font-size: 0.8em;
+    font-size: var(--size-caption);
   }
   .warn {
     margin: 2px 0 0;
     color: var(--warn, #b7791f);
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   .quick {
     margin-top: 10px;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
   }
 </style>

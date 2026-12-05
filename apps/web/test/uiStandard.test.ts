@@ -126,7 +126,10 @@ describe("토큰 들이기 (옛 변수 → 역할 이름)", () => {
  */
 // 1.1.0-beta.4 통합에서 102·200으로 올림: 함께 합친 창들(늘임표·숨표, 원곡 다듬기, 롤 녹화, 눌러서 맞추기, 템포 목록, 펜 신호 확인, 오선보)이
 // 기존 창과 같은 배경 막(rgb 0 0 0 / 0.4)·그림자·제목 글자 크기를 그대로 적었다. var(--…, #색) 뒤 값은 지웠다. 창 공통 변수가 생기면 함께 줄인다
-const BASELINE = { colors: 102, fontSizes: 200 } as const;
+// 1.1.0-beta.5 (UI 규격 2걸음): 대화 창 공통 모양(@mmlce/ui controls.css)과 글자 7단계 변수(--size-*)로 54·1까지 줄였다.
+// 남은 글자 크기 하나는 화면 배율의 html 글자 크기(calc(16Px * --ui-scale))다
+// 1.1.0-beta.5 통합: 함께 합친 창(트랙 더하기, 버전, 서식, 벤딩)도 공통 창 모양으로 바꿔 50·1
+const BASELINE = { colors: 46, fontSizes: 1 } as const;
 
 function styleSources(): { file: string; css: string }[] {
   const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".svelte") || f.endsWith(".css"));
@@ -167,5 +170,65 @@ describe("지킴이: 화면 코드의 색 값·글자 크기 숫자", () => {
 
   it("세는 법: 변수 정의는 빼고, 선언 값의 색·글자 크기만 센다", () => {
     expect(countLiterals(":root { --bg: #fff; } a { color: #123456; background: rgba(0, 0, 0, 0.1); font-size: 12px; } b { font: 600 13px/1.4 var(--ui-font); font-size: var(--body-size); }")).toEqual({ colors: 2, fontSizes: 2 });
+  });
+});
+
+/** 공통 UI 규격 2판 2걸음 (1.1.0-beta.5): 대화 창·글자·모서리·단추·아이콘 */
+describe("컨트롤 통일 (2걸음)", () => {
+  const sources = styleSources();
+  const decls = (prop: string) =>
+    sources.flatMap(({ file, css }) =>
+      [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;{}]+)`, "g"))].map((m) => `${file}: ${m[1]!.trim()}`),
+    );
+
+  it("글자 크기는 7단계 변수(--size-*)로만 쓴다", () => {
+    const bad = decls("font-size").filter((d) => !/: (var\(--size-(caption|label|body|title|title-large|number|number-large)\)|inherit|calc\(16Px \* var\(--ui-scale, 1\)\))$/.test(d));
+    expect(bad).toEqual([]);
+  });
+
+  it("굵기는 400·500·600만 (700·bold를 쓰지 않는다)", () => {
+    const bad = decls("font-weight").filter((d) => !/: (400|500|600|normal)$/.test(d));
+    expect(bad).toEqual([]);
+  });
+
+  it("모서리는 규격 변수(--radius-*, 진행 막대 2)나 원(50%)만", () => {
+    const bad = decls("border-radius").filter((d) => !/: (?:(?:var\(--(?:radius-[a-z]+|progress-radius)\)|0|50%)\s*)+$/.test(d));
+    expect(bad).toEqual([]);
+  });
+
+  it("대화 창은 공통 모양을 쓴다: 창마다 바탕·테두리·모서리·안 여백·가림막을 따로 적지 않는다", () => {
+    const bad: string[] = [];
+    for (const { file, css } of sources) {
+      for (const m of css.matchAll(/(?:^|\n)\s*dialog(::backdrop)?\s*\{([^}]*)\}/g)) {
+        if (m[1]) bad.push(`${file}: dialog::backdrop`);
+        else if (/(?:^|\n)\s*(background|border|border-radius|padding)\s*:/.test(m[2]!)) bad.push(`${file}: dialog`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("칸 전환의 고른 칸은 강조색이 아니라 고른 면(--bg-active)", () => {
+    const at = appCss.indexOf(".seg button.on,");
+    expect(at).toBeGreaterThanOrEqual(0);
+    const body = appCss.slice(at, appCss.indexOf("}", at));
+    expect(body).toContain("background: var(--bg-active)");
+    expect(body).not.toContain("--accent");
+  });
+
+  it("아이콘 선 굵기는 1.5", () => {
+    expect(readFileSync(new URL("lib/Icon.svelte", src), "utf8")).toContain('stroke-width="1.5"');
+  });
+
+  it("본문 글자는 밀도를 따른다 (마우스 13, 손가락 14)", () => {
+    expect(block("body")).toContain("font: var(--size-body)/1.5 var(--ui-font)");
+    expect(tokensCss).toMatch(/\[data-density='compact'\]\{[^}]*--body-size:13px/);
+    expect(tokensCss).toMatch(/\[data-density='roomy'\]\{[^}]*--body-size:14px/);
+  });
+
+  it("controls.css를 tokens.css 다음, app.css 앞에 읽는다", () => {
+    const main = readFileSync(new URL("main.ts", src), "utf8");
+    const at = main.indexOf('"@mmlce/ui/controls.css"');
+    expect(at).toBeGreaterThan(main.indexOf('"@mmlce/ui/tokens.css"'));
+    expect(at).toBeLessThan(main.indexOf('"./app.css"'));
   });
 });

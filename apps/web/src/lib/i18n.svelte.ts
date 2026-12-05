@@ -1,6 +1,7 @@
 import { loadStored, saveStored } from "./persist";
 import { describeDiagnostic, LOCALES, matchLocale, translate, type Locale, type MessageKey, type Params } from "@mmlce/i18n";
 import { instrumentLabelIn, instrumentNameIn } from "./instrumentLabel";
+import { loadLocaleFont } from "./localeFont";
 
 const STORAGE_KEY = "mmlce.locale";
 
@@ -31,7 +32,10 @@ export const i18n = $state({ locale: initialLocale() });
 applyHtmlLang(i18n.locale);
 
 function applyHtmlLang(locale: Locale): void {
-  if (typeof document !== "undefined") document.documentElement.lang = HTML_LANG[locale];
+  if (typeof document === "undefined") return;
+  document.documentElement.lang = HTML_LANG[locale];
+  // 일본어·중국어는 그 언어 글꼴 선언을 이때 처음 불러온다 (localeFont.ts)
+  loadLocaleFont(locale);
 }
 
 export function setLocale(locale: Locale): void {

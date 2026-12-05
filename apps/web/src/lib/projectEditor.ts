@@ -1,6 +1,6 @@
 import { defaultLengthLimit, type Extras, type Song } from "@mmlce/core";
 import { isViewMode, type ViewMode } from "./viewRules";
-import type { ProjectEditor, ProjectWriteOptions } from "@mmlce/fileio";
+import type { ProjectEditor, ProjectSnapshot, ProjectWriteOptions } from "@mmlce/fileio";
 import { isTuningName, type ScoreTuning, type TuningName } from "./tunings";
 import { NOTE_LENGTHS, type BackgroundVideo, type NoteLength } from "./roll";
 import { isGameLengthName, isGridDivision } from "./tuplet";
@@ -142,8 +142,8 @@ export function keptFields(result: { readonly editor?: ProjectEditor; readonly e
 }
 
 /** 프로젝트로 쓸 때의 설정: 지금 화면 상태에 연 파일의 모르는 칸을 더한다 (열고 저장만 해도 사라지지 않게) */
-export function projectWriteOptions(editor: EditorState, kept: KeptFields, app: string): ProjectWriteOptions {
-  return { editor: { ...kept.editor, ...editor }, app, ...(kept.file ? { extras: kept.file } : {}) };
+export function projectWriteOptions(editor: EditorState, kept: KeptFields, app: string, snapshots: readonly ProjectSnapshot[] = []): ProjectWriteOptions {
+  return { editor: { ...kept.editor, ...editor }, app, ...(kept.file ? { extras: kept.file } : {}), ...(snapshots.length > 0 ? { snapshots } : {}) };
 }
 
 type Obj = Record<string, unknown>;

@@ -7,6 +7,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
 import { appNames, BETA_ICON_FILES, isBetaVersion } from "./src/lib/appName";
 import { changelogSection } from "./src/lib/releaseNotes";
+import { isLocaleFontSource, woff2Only } from "./src/lib/localeFontFiles";
 import { pxToRemPlugin } from "./src/lib/uiScale";
 
 /**
@@ -27,6 +28,8 @@ function precacheList(info: { version: string }, notes: string, notesI18n: Recor
       const lab = (f: string) => {
         const item = bundle[f]!;
         if (f.includes("pitch.worker")) return true;
+        // 일본어·중국어 글꼴(조각 수십 MB와 그 선언 CSS)은 그 언어로 처음 볼 때 쓰는 것만 받는다 (src/lib/localeFont.ts)
+        if (item.type === "asset" && item.originalFileNames.some(isLocaleFontSource)) return true;
         // 받아 적기 조각 = basic-pitch를 담은 조각 (텐서플로도 함께 든다). 앱 첫 화면 조각에는 들지 않는다
         return item.type === "chunk" && !item.isEntry && item.moduleIds.some((id) => id.includes("@spotify/basic-pitch"));
       };
@@ -114,6 +117,18 @@ function betaApp(version: string): Plugin {
   };
 }
 
+/** 언어별 글꼴 선언(pretendard-jp, @fontsource/noto-sans-*)에서 woff 대체 파일을 빼, 쓰지 않을 파일을 배포하지 않는다 */
+function localeFontWoff2Only(): Plugin {
+  return {
+    name: "mmlce-locale-font-woff2",
+    enforce: "pre",
+    transform(code, id) {
+      if (!isLocaleFontSource(id) || !id.split("?")[0]!.endsWith(".css")) return null;
+      return { code: woff2Only(code), map: null };
+    },
+  };
+}
+
 /** git 명령 결과. git이 없거나(압축 파일로 받은 소스 등) 실패하면 "" */
 function git(args: string): string {
   try {
@@ -179,7 +194,7 @@ export default defineConfig({
   define: { __MMLCE_BUILD__: JSON.stringify(build), __MMLCE_NOTES__: JSON.stringify(notes), __MMLCE_NOTES_I18N__: JSON.stringify(notesI18n) },
   // GitHub Pages 등 하위 경로에 올려도 되도록 상대 경로로 만든다
   base: "./",
-  plugins: [svelte(), precacheList(build, notes, notesI18n), basicPitchModel(), betaApp(build.version)],
+  plugins: [svelte(), localeFontWoff2Only(), precacheList(build, notes, notesI18n), basicPitchModel(), betaApp(build.version)],
   // basic-pitch는 tfjs 전체를 부르지만 쓰는 것은 계산·모델 읽기뿐이다 (src/lib/tfjs.ts)
   // basic-pitch의 MIDI 파일 쓰기(@tonejs/midi)는 쓰지 않아 빈 자리로 둔다 (src/lib/tonejsStub.ts)
   resolve: {

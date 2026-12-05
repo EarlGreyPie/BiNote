@@ -1,0 +1,162 @@
+import { barAt, cmp, div, meterAt, meterGrid, mul, rat, sub, ZERO, type Rat, type TimeSigEvent } from "@mmlce/core";
+import { loadStored, parseJson, saveStored } from "./persist";
+
+/**
+ * 새 배치 (실험실 newLayout, 설계_창배치_새로짜기.md). 화면 요소를 옮기거나 다시 만들지 않고 `.app.shell2`의
+ * 격자 자리만 바꾼다. 여기는 그 자리를 정하는 순수 함수와 기기에 남기는 값이다 (곡·.mme·되돌리기에 들어가지 않는다).
+ */
+
+/** 기본 배치 / 새 배치 */
+export type ShellLayout = "classic" | "new";
+
+/** 옆 칸이 놓이는 모양: 붙어서 열림 · 롤 위에 겹쳐 뜸 · 닫힘 · 이 폭에서는 없음 */
+export type PaneMode = "dock" | "drawer" | "closed" | "none";
+
+/** 기기에 남기는 새 배치 값 (localStorage mmlce.shell) */
+export interface ShellPrefs {
+  readonly layout: ShellLayout;
+  /** 트랙 목록 칸을 열어 두었는지 (넓은 화면에서 붙어 있을 때) */
+  readonly left: boolean;
+  /** 살펴보기 칸을 열어 두었는지 */
+  readonly right: boolean;
+  /** 칸 폭 (px, 화면 배율 1 기준) */
+  readonly leftWidth: number;
+  readonly rightWidth: number;
+  /** 아래 칸(MML · 목록)을 머리 줄만 남기고 접었는지 */
+  readonly bottomFolded: boolean;
+  /** 아래 칸에서 보는 탭 */
+  readonly bottomTab: "mml" | "list";
+}
+
+export const LEFT_WIDTH = { min: 200, start: 240, max: 360 } as const;
+export const RIGHT_WIDTH = { min: 240, start: 280, max: 400 } as const;
+
+export const SHELL_START: ShellPrefs = {
+  layout: "classic",
+  left: true,
+  right: false,
+  leftWidth: LEFT_WIDTH.start,
+  rightWidth: RIGHT_WIDTH.start,
+  bottomFolded: false,
+  bottomTab: "mml",
+};
+
+const SHELL_KEY = "mmlce.shell";
+
+const clampWidth = (v: unknown, range: { min: number; start: number; max: number }) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(range.max, Math.max(range.min, Math.round(v))) : range.start;
+
+/** 저장한 글을 읽는다. 없거나 깨진 값은 처음 값으로 */
+export function parseShellPrefs(raw: string | null): ShellPrefs {
+  const o = parseJson(raw);
+  if (!o || typeof o !== "object") return SHELL_START;
+  const r = o as Record<string, unknown>;
+  return {
+    layout: r.layout === "new" ? "new" : "classic",
+    left: r.left !== false,
+    right: r.right === true,
+    leftWidth: clampWidth(r.leftWidth, LEFT_WIDTH),
+    rightWidth: clampWidth(r.rightWidth, RIGHT_WIDTH),
+    bottomFolded: r.bottomFolded === true,
+    bottomTab: r.bottomTab === "list" ? "list" : "mml",
+  };
+}
+
+export function loadShellPrefs(): ShellPrefs {
+  return loadStored(SHELL_KEY, parseShellPrefs);
+}
+
+export function saveShellPrefs(p: ShellPrefs): void {
+  saveStored(SHELL_KEY, JSON.stringify(p));
+}
+
+/** 칸 폭을 손잡이로 끌어 바꿀 때 허용 범위 안으로 */
+export function clampPaneWidth(side: "left" | "right", px: number): number {
+  return clampWidth(px, side === "left" ? LEFT_WIDTH : RIGHT_WIDTH);
+}
+
+/** 앱 폭 단계 (rem으로 잰다: 화면 배율을 키우면 같은 창도 좁은 단계로 간다) */
+export type ShellWidth = "wide" | "mid" | "narrow" | "phone";
+
+/** 1280 · 900 · 600 (px, 16px = 1rem) */
+export const SHELL_STEPS_REM = { wide: 80, mid: 56.25, narrow: 37.5 } as const;
+/** 가운데(롤)가 이보다 좁아지면 붙어 있던 옆 칸을 서랍으로 바꾼다 (560px) */
+export const CENTER_MIN_REM = 35;
+
+export function shellWidthOf(widthRem: number): ShellWidth {
+  if (widthRem >= SHELL_STEPS_REM.wide) return "wide";
+  if (widthRem >= SHELL_STEPS_REM.mid) return "mid";
+  if (widthRem >= SHELL_STEPS_REM.narrow) return "narrow";
+  return "phone";
+}
+
+export interface ShellPlan {
+  readonly width: ShellWidth;
+  readonly left: PaneMode;
+  readonly right: PaneMode;
+}
+
+/**
+ * 앱 폭(rem)·저장 값·지금 연 서랍으로 옆 칸 모양을 정한다.
+ * - 1280 이상: 왼쪽 붙음, 오른쪽은 열면 붙음
+ * - 900-1279: 왼쪽 붙음, 오른쪽은 열면 서랍
+ * - 600-899: 둘 다 서랍
+ * - 600 미만(폰): 옆 칸 없음 (지금 폰 화면 그대로)
+ * 붙은 칸 때문에 가운데가 560보다 좁아지면 오른쪽부터 서랍으로 바꾼다.
+ * drawer: 지금 서랍으로 열어 둔 칸 (한 번에 하나)
+ */
+export function shellPlan(widthRem: number, prefs: Pick<ShellPrefs, "left" | "right" | "leftWidth" | "rightWidth">, drawer: "left" | "right" | undefined): ShellPlan {
+  const width = shellWidthOf(widthRem);
+  if (width === "phone") return { width, left: "none", right: "none" };
+  const remOf = (px: number) => px / 16;
+  let leftDock = width !== "narrow" && prefs.left;
+  let rightDock = width === "wide" && prefs.right;
+  const center = () => widthRem - (leftDock ? remOf(prefs.leftWidth) : 0) - (rightDock ? remOf(prefs.rightWidth) : 0);
+  if (rightDock && center() < CENTER_MIN_REM) rightDock = false;
+  if (leftDock && center() < CENTER_MIN_REM) leftDock = false;
+  const mode = (docked: boolean, side: "left" | "right"): PaneMode => (docked ? "dock" : drawer === side ? "drawer" : "closed");
+  return { width, left: mode(leftDock, "left"), right: mode(rightDock, "right") };
+}
+
+/**
+ * 위 띠 접는 차례 (공통 UI 규격 A13). 한 줄에 들어갈 때까지 앞에서부터 하나씩 접는다.
+ * 기본 배치: 전체 음량·템포 표시(재생 선택 판으로)와 내보내기 글 → BINOTE 이름 → 메뉴 → 폰.
+ * 새 배치: 숫자판 조 → 박자 → 템포 → 내보내기 글 → 보기 전환(도구 줄로) → BINOTE 이름 → 메뉴 → 폰
+ */
+export type FoldStep = "volume" | "key" | "meter" | "tempo" | "exportText" | "viewSwitch" | "brand" | "menus" | "phone";
+
+export const FOLD_STEPS: Readonly<Record<ShellLayout, readonly (FoldStep | readonly FoldStep[])[]>> = {
+  // 기본 배치의 단계 번호(1 음량, 2 이름, 3 메뉴, 4 폰)는 #383 그대로 둔다. 내보내기 글은 음량과 함께 접는다
+  classic: [["volume", "exportText"], "brand", "menus", "phone"],
+  new: ["key", "meter", "tempo", "exportText", "viewSwitch", "brand", "menus", "phone"],
+};
+
+/** 이 배치에서 fold 단계까지 접었을 때 접힌 것들 */
+export function foldedSteps(layout: ShellLayout, fold: number): ReadonlySet<FoldStep> {
+  const out = new Set<FoldStep>();
+  FOLD_STEPS[layout].slice(0, fold).forEach((s) => (typeof s === "string" ? out.add(s) : s.forEach((x) => out.add(x))));
+  return out;
+}
+
+/**
+ * 숫자판의 마디.박.칸. 셋째 자리는 박 안에서 지금 격자(division, 온음표의 1/n)의 몇째 칸인지다.
+ * 격자에 안 맞는 자리는 그 앞 칸 번호에 +를 붙인다. 분수로 세고 정수 틱으로 바꾸지 않는다
+ */
+export function barBeatCell(timeSig: readonly TimeSigEvent[], at: Rat, division: number): string {
+  const pos = cmp(at, ZERO) < 0 ? ZERO : at;
+  const bar = barAt(timeSig, pos);
+  const sig = meterAt(timeSig, pos);
+  const { beat, measure } = meterGrid(sig);
+  // 마디 시작: 박자표 자리부터 마디 길이씩 (barAt과 같은 규칙)
+  const fromSig = sub(pos, sig.at);
+  const whole = div(fromSig, measure);
+  const k = Math.floor(whole.n / whole.d);
+  const inBar = sub(fromSig, mul(measure, rat(k)));
+  const b = div(inBar, beat);
+  const beatIdx = Math.floor(b.n / b.d);
+  const inBeat = sub(inBar, mul(beat, rat(beatIdx)));
+  const cells = mul(inBeat, rat(Math.max(1, Math.round(division))));
+  const cellIdx = Math.floor(cells.n / cells.d);
+  const off = cells.n % cells.d !== 0;
+  return `${bar}.${beatIdx + 1}.${cellIdx + 1}${off ? "+" : ""}`;
+}

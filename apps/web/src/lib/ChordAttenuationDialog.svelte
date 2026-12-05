@@ -212,10 +212,10 @@
   {#if !p.useBase}
     <p class="muted small">{t("ui.chordAttAgain")}</p>
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button disabled={result.changed === 0} onclick={apply}>{t("ui.apply")}</button>
+    <button class="primary" disabled={result.changed === 0} onclick={apply}>{t("ui.apply")}</button>
   </footer>
 </dialog>
 
@@ -224,30 +224,20 @@
     width: min(520px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   fieldset {
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     margin: 8px 0;
     padding: 4px 10px;
   }
   legend {
     padding: 0 4px;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 8px 12px;
@@ -268,7 +258,7 @@
     margin: 4px 0;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .warn {
     color: var(--danger);

@@ -213,24 +213,15 @@
 <style>
   dialog {
     width: min(400px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 4px;
-    font-size: 1.05rem;
   }
   .pad {
     display: block;
     width: 100%;
     min-height: 96px;
-    font-size: 1.1rem;
+    font-size: var(--size-title-large);
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
@@ -262,11 +253,5 @@
   }
   .error {
     color: var(--danger);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
   }
 </style>

@@ -135,7 +135,7 @@
     <p class="muted">{t("ui.labSkipped", { tied: s.tied, locked: s.locked, fret: s.fret, range: s.range, same: s.same })}</p>
   {/if}
   <p class="muted help">{t("ui.labPlainOutput")}</p>
-  <footer>
+  <footer class="actions">
     {#if clear}
       <button title={t("ui.labClearHelp")} disabled={clear.made === 0} onclick={unmark}>{t("ui.labClear")} ({clear.made})</button>
     {/if}
@@ -148,25 +148,16 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .lab {
-    font-size: 0.75rem;
+    font-size: var(--size-label);
     font-weight: normal;
     color: var(--accent);
     border: 1px solid var(--accent);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     padding: 0 4px;
     vertical-align: middle;
   }
@@ -176,8 +167,7 @@
     align-items: center;
     gap: 6px 12px;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -199,6 +189,6 @@
     margin: 4px 0;
   }
   .help {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
 </style>

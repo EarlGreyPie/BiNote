@@ -910,7 +910,7 @@
 
     {#each notes as n, k (k)}<p class="note">{n}</p>{/each}
 
-    <footer>
+    <footer class="actions">
       <span class:over={total > limits.resultSeconds}>{t("ui.cutResult", { length: clock(total), limit: clock(limits.resultSeconds) })}</span>
       <label>
         {t("ui.cutName")}
@@ -935,14 +935,6 @@
   dialog {
     width: min(960px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   header,
   footer,
@@ -961,7 +953,6 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.05rem;
   }
   section {
     border-top: 1px solid var(--line);
@@ -975,7 +966,7 @@
     align-items: center;
     gap: 4px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     padding: 2px 6px;
     max-width: 100%;
     overflow: hidden;
@@ -995,7 +986,7 @@
     align-items: center;
     gap: 6px;
     padding: 2px 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .row.selected {
     background: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -1034,7 +1025,7 @@
   }
   .seam {
     padding-left: 2.2em;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
     color: var(--muted);
   }
   .gap input {
@@ -1048,7 +1039,7 @@
     display: block;
     cursor: crosshair;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .zoom-tools input {
     width: 6em;
@@ -1070,7 +1061,7 @@
   .why,
   .small-note {
     margin: 4px 0;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   .done {
     border-top: none;

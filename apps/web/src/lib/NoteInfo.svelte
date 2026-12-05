@@ -119,7 +119,7 @@
     color: inherit;
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .num.bad {
     border-color: var(--danger);

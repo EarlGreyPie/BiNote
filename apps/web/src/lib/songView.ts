@@ -31,6 +31,8 @@ export interface SongViewReset {
   readonly trill: undefined;
   /** 실험실 짧게 끊기 창 */
   readonly gate: undefined;
+  /** 실험실 벤딩 창 */
+  readonly bend: undefined;
   readonly labDialog: undefined;
   readonly reverbDialog: undefined;
   /** 실험실 원곡 대조 셈여림 창 */
@@ -80,6 +82,7 @@ export function freshSongView(viewGen: number): SongViewReset {
     grace: undefined,
     trill: undefined,
     gate: undefined,
+    bend: undefined,
     labDialog: undefined,
     reverbDialog: undefined,
     loudnessOpen: false,

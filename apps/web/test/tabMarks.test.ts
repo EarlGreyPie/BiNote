@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { assignTab, harmonicLabel, rat, STANDARD_TUNING, type Note } from "@mmlce/core";
+import { assignTab, bendTabText, harmonicLabel, rat, STANDARD_TUNING, type Note } from "@mmlce/core";
 import { parseMml } from "@mmlce/mml";
-import { layoutTabMarks, struckNotes, tieLinks } from "../src/lib/tabMarks";
+import { layoutTabMarks, struckNotes, tieLinks, type TabBend } from "../src/lib/tabMarks";
 
 /** MML 트랙들 → 음 (트랙마다 id 앞글자를 달리한다) */
 function tracksOf(mmls: readonly string[]): Note[][] {
@@ -117,5 +117,53 @@ describe("실험실 하모닉스 글자", () => {
     expect(m.holds[0]?.text).toBe("(<7>)");
     // 표시 없는 같은 높이 음은 보통 숫자
     expect(m.frets.find((f) => f.ids.includes("c"))?.text).not.toContain("<");
+  });
+});
+
+describe("실험실 벤딩 글자", () => {
+  // g32&g+32&a8.&a4 (2번 줄 근처): 벤딩 사슬 a·b·c + 같은 높이로 이어 받은 d
+  const notes: Note[] = [
+    { id: "a", start: rat(0), dur: rat(1, 32), pitch: 67, vol: 8, tie: "next", tabString: 3 },
+    { id: "b", start: rat(1, 32), dur: rat(1, 32), pitch: 68, vol: 8, tie: "next", tabString: 3 },
+    { id: "c", start: rat(1, 16), dur: rat(3, 16), pitch: 69, vol: 8, tie: "next", tabString: 3 },
+    { id: "d", start: rat(1, 4), dur: rat(1, 4), pitch: 69, vol: 8, tie: "none", tabString: 3 },
+  ];
+  const layout = (zoom: number, bends?: Map<string, TabBend>) => {
+    const links = tieLinks([notes]);
+    const slides = new Map(links.flatMap((l) => (l.kind === "slide" ? [[l.to, l.from] as const] : [])));
+    const events = assignTab(struckNotes(notes), STANDARD_TUNING, new Map(), slides);
+    return layoutTabMarks(events, links, (t) => t * zoom, (text) => text.length * 7, 18, -Infinity, Infinity, undefined, bends);
+  };
+  const bend = new Map<string, TabBend>([["a", { ids: ["a", "b", "c"], text: (f) => bendTabText("up", f, 2) }]]);
+
+  it("넓게 벌려도 사슬을 첫 음 칸 하나에 7b9처럼 쓰고, 뒤 음 선은 긋지 않는다", () => {
+    for (const zoom of [220, 2000]) {
+      const m = layout(zoom, bend);
+      const box = m.frets.find((f) => f.ids.includes("a"))!;
+      expect(box.text).toMatch(/^\d+b\d+$/);
+      const [base, top] = box.text.split("b").map(Number);
+      expect(top! - base!).toBe(2);
+      expect(box.ids).toEqual(["a", "b", "c"]);
+      expect(m.frets.filter((f) => f.ids.includes("b") || f.ids.includes("c"))).toHaveLength(1);
+      expect(m.grouped.has("b") && m.grouped.has("c")).toBe(true);
+      // 사슬 뒤로 이어 받은 d는 괄호로 남는다
+      expect(m.holds.some((h) => h.ids.includes("d"))).toBe(true);
+    }
+  });
+
+  it("첫 음 칸이 화면 밖이면 모으지 않고 화면 안 뒤 음을 숫자로 보인다", () => {
+    const links = tieLinks([notes]);
+    const slides = new Map(links.flatMap((l) => (l.kind === "slide" ? [[l.to, l.from] as const] : [])));
+    const events = assignTab(struckNotes(notes), STANDARD_TUNING, new Map(), slides);
+    // 첫 음(0)이 from − 0.5보다 앞이 되도록 시간을 민 화면: 0.6부터
+    const shifted = events.map((e) => ({ ...e, start: e.notes.some((x) => x.note.id === "a") ? rat(-1, 2) : e.start }));
+    const m = layoutTabMarks(shifted, links, (t) => t * 2000, (text) => text.length * 7, 18, 0.01, 1, undefined, bend);
+    expect(m.frets.some((f) => f.ids.includes("c") && !f.text.includes("b"))).toBe(true);
+  });
+
+  it("벤딩 표시가 없으면 예전처럼 슬라이드 숫자", () => {
+    const m = layout(2000);
+    expect(m.frets.find((f) => f.ids.includes("a"))!.text).not.toContain("b");
+    expect(m.frets.some((f) => f.ids.includes("c"))).toBe(true);
   });
 });

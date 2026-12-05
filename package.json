@@ -19,7 +19,9 @@
   },
   "pnpm": {
     "overrides": {
-      "@codemirror/language": "6.12.4"
+      "@codemirror/language": "6.12.4",
+      "spessasynth_lib>spessasynth_core": "4.3.22",
+      "spessasynth_core>stb-vorbis": "0.0.6"
     }
   }
 }

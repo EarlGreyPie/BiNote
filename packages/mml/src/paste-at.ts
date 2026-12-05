@@ -1,5 +1,6 @@
 import {
   add,
+  memoText,
   barAt,
   barBounds,
   cmp,
@@ -678,15 +679,26 @@ function plan(song: Song, source: Song, o: PasteAtOptions): PasteResult {
     }
   }
 
-  // 마커 (작업 메모 포함): 같은 자리에 같은 이름이 있으면 넣지 않는다
+  // 마커 (작업 메모 포함): 곡 마커·곡 메모는 같은 자리에 같은 이름이 있으면 넣지 않는다
   if (o.markers && placedBlock.markers.length > 0) {
     const markerId = idMaker(
       s.markers.map((m) => m.id),
       "m",
     );
     const added: Marker[] = [];
-    for (const m of placedBlock.markers) {
-      if ([...s.markers, ...added].some((x) => eq(x.at, m.at) && x.label === m.label)) continue;
+    for (const raw of placedBlock.markers) {
+      // 주석에서 온 트랙 메모는 그 원본 트랙이 들어간 이 곡 트랙으로 옮겨 단다. 원본 트랙을 가져오지 않았으면 곡 메모로 (보이던 글 그대로)
+      let m: Marker = raw;
+      if (raw.trackId !== undefined) {
+        const to = placed.landed.get(raw.trackId);
+        if (to !== undefined) m = { ...raw, trackId: to };
+        else {
+          const { trackId: _t, ...rest } = raw;
+          m = { ...rest, label: memoText(raw) || "-" };
+        }
+      }
+      // 트랙 메모는 글 속 주석 하나하나라서 같은 자리·같은 글이 여럿이어도 모두 넣는다 (하나로 줄이면 붙인 글의 주석이 빠진다)
+      if (m.trackId === undefined && [...s.markers, ...added].some((x) => eq(x.at, m.at) && x.label === m.label && x.trackId === undefined)) continue;
       added.push({ ...m, id: markerId() });
     }
     if (added.length > 0) s = { ...s, markers: [...s.markers, ...added].sort((a, b) => cmp(a.at, b.at)) };

@@ -109,14 +109,6 @@
   dialog {
     width: min(640px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   header {
     display: flex;
@@ -126,7 +118,6 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.05rem;
   }
   .spacer {
     flex: 1;
@@ -157,15 +148,15 @@
   }
   kbd {
     font-family: "D2Coding", ui-monospace, Consolas, monospace;
-    font-size: 0.85rem;
+    font-size: var(--size-label);
     border: 1px solid var(--line);
-    border-radius: 4px 0 0 4px;
+    border-radius: var(--radius-check) 0 0 var(--radius-check);
     padding: 1px 6px;
   }
   .x {
     border: 1px solid var(--line);
     border-left: none;
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 var(--radius-check) var(--radius-check) 0;
     padding: 1px 5px;
     background: none;
     color: var(--muted);

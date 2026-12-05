@@ -1,7 +1,26 @@
 import { toGame, emptySong, mul, pickupOf, rat, trackInstrument, ZERO, type Player, type Rat, type Song, type TempoEvent, type Track, songProfile } from "@mmlce/core";
-import { bpmBefore, optimizeMml, padScore, placeTempoByScore, scoreEnd, scoreTrackIds, songChordsPerScore, type TempoMove, limitOf, trackLimits } from "@mmlce/mml";
+import {
+  audibleTempo,
+  bpmBefore,
+  limitOf,
+  optimizeMml,
+  ownText,
+  padScore,
+  parseMml,
+  placeTempoByScore,
+  printedTrackText,
+  sameTempo,
+  scoreEnd,
+  scoresMissingTempo,
+  scoreTrackIds,
+  songChordsPerScore,
+  trackComments,
+  trackLimits,
+  withComments,
+  type TempoMove,
+} from "@mmlce/mml";
 import { encodeCp949 } from "./cp949.js";
-import { channelToTrack, idMaker, readProfile, type ReadGameOption, instrumentFromProgram, mergeTempo, type ChannelTempo, verbatimTexts, type FileDiagnostic } from "./common.js";
+import { channelToTrack, idMaker, readProfile, type ReadGameOption, instrumentFromProgram, mergeTempo, type ChannelTempo, type FileDiagnostic } from "./common.js";
 
 /**
  * 3MLE .mml 파일. 공개된 파일 구조만 보고 독자 구현한다.
@@ -16,19 +35,47 @@ interface Section {
   readonly lines: string[];
 }
 
+/** 3MLE가 쓰는 구역 이름 */
+const KNOWN_SECTION = /^(?:Settings|ChannelProperty\d+|Channel\d+)$/;
+
 function sections(text: string): Section[] {
   const out: Section[] = [];
   let current: Section | undefined;
+  /** 채널 본문에서 아직 닫히지 않은 주석 안인지 */
+  let inComment = false;
   for (const raw of text.split(/\r?\n/)) {
     const header = /^\[([^\]]+)\]\s*$/.exec(raw);
-    if (header) {
+    // 채널 본문의 주석 안에 [글자]만 있는 줄은 본문이다 (거기서 채널을 끊으면 뒤 음을 못 읽는다).
+    // 3MLE 구역 이름이면 닫히지 않은 주석이 그 구역까지 삼키지 않게 지금처럼 구역으로 본다
+    if (header && !(inComment && !KNOWN_SECTION.test(header[1]!))) {
       current = { name: header[1]!, lines: [] };
       out.push(current);
+      inComment = false;
     } else if (current) {
       current.lines.push(raw);
+      if (/^Channel\d+$/.test(current.name)) inComment = commentOpenAfter(raw, inComment);
     }
   }
   return out;
+}
+
+/** 줄 하나를 읽은 뒤 /* *\/ 주석 안인지 */
+function commentOpenAfter(line: string, open: boolean): boolean {
+  let i = 0;
+  while (i < line.length) {
+    if (open) {
+      const close = line.indexOf("*/", i);
+      if (close < 0) return true;
+      open = false;
+      i = close + 2;
+    } else {
+      const start = line.indexOf("/*", i);
+      if (start < 0) return false;
+      open = true;
+      i = start + 2;
+    }
+  }
+  return open;
 }
 
 function keyValues(lines: readonly string[]): Map<string, string> {
@@ -200,17 +247,53 @@ function onThreeMleGrid(at: Rat): boolean {
   return mul(at, rat(THREEMLE_TPQN * 4)).d === 1;
 }
 
+/**
+ * 화면에 보이는 글 그대로 저장할 수 있으면 트랙마다 그 글과 출력기로 쓴 글인지.
+ * 원문이 있는 트랙은 원문 그대로(쓴 사람의 l·o·v 습관과 주석), 원문 없는 트랙은 출력기 글에 그 악보에 빠진 곡 템포와
+ * 담아 둔 주석·줄바꿈을 넣은 글(printedTrackText, 화면 글과 같다). 한 트랙만 롤에서 고쳐도 다른 트랙 원문이 지켜진다.
+ * 악보마다 곡 템포가 모두 적혀 있지 않거나, 글 속 템포를 모은 것이 곡 템포 지도와 다르거나(들리는 템포로 비교),
+ * 원문 앞 자리(마비꼬 startDelta)가 있는 트랙이 있으면 undefined (출력기로 모두 새로 쓴다)
+ */
+function screenTexts(song: Song): { texts: string[]; printed: boolean[]; diagnostics: FileDiagnostic[]; moved: number } | undefined {
+  if (song.tracks.some((t) => t.mml?.offset)) return undefined;
+  if (scoresMissingTempo(song).length > 0) return undefined;
+  const lengths = songProfile(song).length;
+  const texts: string[] = [];
+  const printed: boolean[] = [];
+  const diagnostics: FileDiagnostic[] = [];
+  const tempo: TempoEvent[] = [];
+  let moved = 0;
+  for (const track of song.tracks) {
+    // 지금 게임 셈으로 쓴 원문만 그대로 쓴다 (다른 셈 원문은 곡에서 쓴 글이 출력이다)
+    if (ownText(track, lengths)) {
+      texts.push(track.mml!.text);
+      printed.push(false);
+    } else {
+      const out = printedTrackText(song, track);
+      for (const d of out.diagnostics) diagnostics.push({ ...d, where: track.name });
+      moved += out.moved;
+      texts.push(out.text);
+      printed.push(true);
+    }
+    tempo.push(...parseMml(texts[texts.length - 1]!, { lengths }).tempo);
+  }
+  if (!sameTempo(audibleTempo(tempo), audibleTempo(song.tempo))) return undefined;
+  return { texts, printed, diagnostics, moved };
+}
+
 /** 곡을 3MLE 파일 문자열로 쓴다. 바이트로 바꿀 때는 encode3mle를 쓴다. */
 export function write3mle(song: Song, options: Write3mleOptions = {}): { text: string; diagnostics: FileDiagnostic[] } {
   const diagnostics: FileDiagnostic[] = [];
-  const verbatim = options.tempoTrackId ? undefined : verbatimTexts(song);
-  const byScore = verbatim || options.tempoTrackId ? undefined : tempoByTrack(song);
-  const placed = verbatim
+  const screen = options.tempoTrackId ? undefined : screenTexts(song);
+  const byScore = screen || options.tempoTrackId ? undefined : tempoByTrack(song);
+  const placed = screen
     ? []
     : options.tempoTrackId
     ? song.tracks.map((t) => (t.id === options.tempoTrackId ? [...song.tempo] : []))
     : byScore!.placed;
-  if (byScore && byScore.moved > 0) diagnostics.push({ level: "warning", code: "tempo-moved", params: { count: byScore.moved }, span: [0, 0], where: "" });
+  const moved = screen ? screen.moved : (byScore?.moved ?? 0);
+  if (moved > 0) diagnostics.push({ level: "warning", code: "tempo-moved", params: { count: moved }, span: [0, 0], where: "" });
+  if (screen) diagnostics.push(...screen.diagnostics);
   // 3MLE는 박자표 하나만 적는다. 못갖춘마디 곡은 본 박자표를 쓴다
   const sig = pickupOf(song.timeSig)?.main ?? song.timeSig[0];
   // 이 파일에는 처음 박자표 하나만 적고 마커는 적지 않는다. 말없이 빠지지 않게 알린다
@@ -235,20 +318,23 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
     return fallback;
   };
   const bodies = song.tracks.map((track, index) => {
-    const body = verbatim?.[index]?.replace(/\r?\n/g, "\r\n");
-    if (body !== undefined) return body;
+    if (screen) return screen.texts[index]!;
+    // 모두 새로 쓸 때도 주석·줄바꿈은 원문(또는 담아 둔 것)에서 꺼내 제자리에 다시 적는다
     const printed = optimizeMml(track.notes, { tempo: placed[index] ?? [], profile: songProfile(song) });
     for (const d of printed.diagnostics) diagnostics.push({ ...d, where: track.name });
-    return printed.text;
+    // 출력기 글은 곡 위치로 쓰고(앞 쉼표 포함) 주석 자리도 곡 위치라 원문 앞 자리를 빼지 않는다
+    return withComments(printed.text, trackComments(track));
   });
-  // 출력기로 다시 쓴 글은 원문 끝 쉼표가 사라지므로, 악보마다 원래 길이까지 채운다 (게임에 넣을 글과 같게)
-  if (!verbatim) {
+  // 출력기로 다시 쓴 글은 원문 끝 쉼표가 사라지므로, 악보마다 원래 길이까지 채운다 (게임에 넣을 글과 같게).
+  // 화면 글 그대로 쓸 때는 출력기 글에만 붙인다 (원문은 한 글자도 바꾸지 않는다)
+  const editable = screen?.printed;
+  if (!editable || editable.some((e) => e)) {
     for (const ids of scoreTrackIds(song, songChordsPerScore(song))) {
       const ks = ids.map((id) => song.tracks.findIndex((t) => t.id === id)).filter((k) => k >= 0);
       const profile = songProfile(song);
       const limits = trackLimits(song, profile);
       const end = scoreEnd(ks.map((k) => song.tracks[k]!), undefined, profile.length);
-      const padded = padScore(ks.map((k) => bodies[k]!), end, bpmBefore(song.tempo, end), profile.length, undefined, ks.map((k) => limitOf(limits, song.tracks[k]!.id, profile)));
+      const padded = padScore(ks.map((k) => bodies[k]!), end, bpmBefore(song.tempo, end), profile.length, editable && ks.map((k) => editable[k]!), ks.map((k) => limitOf(limits, song.tracks[k]!.id, profile)));
       ks.forEach((k, j) => (bodies[k] = padded[j]!));
     }
   }
@@ -258,7 +344,7 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
     if (offGrid > 0) diagnostics.push({ level: "warning", code: "3mle-off-grid", params: { count: offGrid }, span: [0, 0], where: track.name });
   }
   song.tracks.forEach((track, index) => {
-    const body = bodies[index]!;
+    const body = bodies[index]!.replace(/\r?\n/g, "\r\n");
     const n = index + 1;
     lines.push(
       "",

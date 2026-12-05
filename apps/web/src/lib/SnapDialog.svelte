@@ -100,7 +100,7 @@
   <footer>
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button disabled={plan.moved === 0 || plan.unwritable} onclick={apply}>{t("ui.apply")}</button>
+    <button class="primary" disabled={plan.moved === 0 || plan.unwritable} onclick={apply}>{t("ui.apply")}</button>
   </footer>
 </dialog>
 

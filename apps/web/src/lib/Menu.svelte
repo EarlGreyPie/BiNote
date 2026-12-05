@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import { portal } from "./portal";
   import { coarsePointer } from "./mmlPad.svelte";
@@ -22,9 +22,20 @@
     /** 펼침 방향: 단추 왼쪽 끝에 맞출지 오른쪽 끝에 맞출지 */
     align?: "left" | "right";
     items: readonly MenuItem[];
+    /**
+     * 접힌 위 메뉴(좁은 위 띠, A13): 맨 위 메뉴 여럿을 한 단추에 담는다. 판은 먼저 메뉴 이름 목록을 보이고,
+     * 하나를 누르면 같은 판이 그 메뉴로 바뀐다(그 안의 하위 메뉴는 그대로 열린다). items는 이름 목록 아래에 붙는다
+     */
+    tops?: readonly { label: string; items: readonly MenuItem[]; extra?: Snippet | undefined }[];
+    /** 판 맨 아래에 붙이는 내용 (재생 선택 판의 템포 표시·전체 음량 등) */
+    extra?: Snippet | undefined;
   }
 
-  let { label = "", icon, title, align = "left", items }: Props = $props();
+  let { label = "", icon, title, align = "left", items, tops, extra }: Props = $props();
+  /** 접힌 위 메뉴에서 연 맨 위 메뉴 (tops 안 자리) */
+  let topIndex = $state<number | undefined>(undefined);
+  /** 지금 판에 보이는 항목 (접힌 위 메뉴면 고른 맨 위 메뉴의 항목) */
+  const shown = $derived(tops && topIndex !== undefined ? (tops[topIndex]?.items ?? items) : items);
   let open = $state(false);
   let root: HTMLDivElement;
   let button: HTMLButtonElement;
@@ -40,7 +51,7 @@
   let subPos = $state<{ top: number; left?: number; right?: number; maxHeight: number; measuring?: boolean }>({ top: 0, maxHeight: 400 });
 
   const openSub = $derived.by(() => {
-    const it = sub ? items[sub.index] : undefined;
+    const it = sub ? shown[sub.index] : undefined;
     return it && "items" in it ? it : undefined;
   });
 
@@ -57,12 +68,39 @@
   function close() {
     open = false;
     sub = undefined;
+    topIndex = undefined;
+  }
+
+  /** 접힌 위 메뉴: 맨 위 메뉴 하나를 같은 판에 펼친다 (키보드로 열었으면 첫 줄로) */
+  async function showTop(index: number, focus: boolean) {
+    sub = undefined;
+    topIndex = index;
+    await tick();
+    focusRow(panel, 1, focus ? 0 : -1);
+  }
+
+  /** 접힌 위 메뉴: 이름 목록으로 돌아가 그 메뉴 줄로 초점을 돌린다 */
+  async function hideTop() {
+    const index = topIndex;
+    sub = undefined;
+    topIndex = undefined;
+    await tick();
+    if (index !== undefined) panel?.querySelector<HTMLButtonElement>(`[data-top="${index}"]`)?.focus();
   }
 
   function toggle() {
     if (open) return close();
     place();
     open = true;
+    void keepInside();
+  }
+
+  /** 왼쪽 맞춤 판이 화면 오른쪽 밖으로 나가지 않게 (가로로 굴러가는 띠 끝의 단추 등). 판을 그린 뒤 너비를 재서 당긴다 */
+  async function keepInside() {
+    if (align === "right") return;
+    await tick();
+    const w = panel?.offsetWidth ?? 0;
+    if (w > 0 && pos.left + w > innerWidth - 4) pos = { ...pos, left: Math.max(4, innerWidth - w - 4) };
   }
 
   function inside(node: Node): boolean {
@@ -99,7 +137,7 @@
    * hover: 마우스나 떠 있는 펜(애플펜슬 호버·S펜 에어 뷰)으로 열었으면 터치 기기여도 옆에 펼친다
    */
   async function showSub(index: number, row: HTMLElement, focus: boolean, hover = false) {
-    const it = items[index];
+    const it = shown[index];
     if (!it || !("items" in it) || subDisabled(it)) return;
     let mode = subMenuMode(coarsePointer && !hover, innerWidth, panel?.getBoundingClientRect().width ?? 220);
     if (mode === "flyout") {
@@ -151,6 +189,7 @@
     if (e.key === "Escape" && open) {
       e.stopPropagation();
       if (sub) void hideSub();
+      else if (topIndex !== undefined) void hideTop();
       else {
         close();
         button.focus();
@@ -158,18 +197,26 @@
       return;
     }
     if (!open) return;
+    // 판 아래 덧붙인 내용(전체 음량 슬라이더 등)은 화살표를 제 몫으로 쓴다 (줄 옮기기·뒤로 가기로 가로채지 않는다)
+    if (e.target instanceof HTMLElement && e.target.closest(".extra")) return;
     const el = e.currentTarget as HTMLElement;
     const active = document.activeElement as HTMLElement | null;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const rows = rowsOf(el);
       focusRow(el, e.key === "ArrowDown" ? 1 : -1, rows.indexOf(active as HTMLButtonElement));
+    } else if (e.key === "ArrowRight" && active?.dataset.top !== undefined) {
+      e.preventDefault();
+      void showTop(Number(active.dataset.top), true);
     } else if (e.key === "ArrowRight" && active?.dataset.sub !== undefined) {
       e.preventDefault();
       void showSub(Number(active.dataset.row), active, true);
     } else if (e.key === "ArrowLeft" && sub && (el === subPanel || sub.mode === "drill")) {
       e.preventDefault();
       void hideSub();
+    } else if (e.key === "ArrowLeft" && !sub && topIndex !== undefined) {
+      e.preventDefault();
+      void hideTop();
     }
   }
 
@@ -198,7 +245,7 @@
     if (!hover || sub?.mode === "drill") return;
     // 좁은 화면이라 옆에 펼칠 자리가 없으면 올려 두기로는 판을 바꾸지 않는다 (누를 때만)
     if (subMenuMode(false, innerWidth, panel?.getBoundingClientRect().width ?? 220) === "drill") return;
-    const it = items[index];
+    const it = shown[index];
     if (it && "items" in it) {
       if (sub?.index !== index) void showSub(index, e.currentTarget as HTMLElement, false, true);
     } else if (sub) sub = undefined;
@@ -292,8 +339,36 @@
         {#each openSub.items as item, i (i)}
           {#if "separator" in item}<hr />{:else}{@render action(item)}{/if}
         {/each}
+      {:else if tops && topIndex !== undefined}
+        <!-- 접힌 위 메뉴: 고른 맨 위 메뉴. 맨 위 줄로 이름 목록에 돌아간다 -->
+        <button role="menuitem" class="menu-item back" onclick={() => void hideTop()}>
+          <span class="check">‹</span>
+          <span class="label">{tops[topIndex]?.label}</span>
+          <span class="hint">{t("ui.menuBack")}</span>
+        </button>
+        <hr />
+        {@render list(shown, true)}
+        {@const topExtra = tops[topIndex]?.extra}
+        {#if topExtra}
+          <hr />
+          <div class="extra">{@render topExtra()}</div>
+        {/if}
       {:else}
+        {#if tops}
+          {#each tops as top, i (i)}
+            <button role="menuitem" class="menu-item" aria-haspopup="menu" data-top={i} onclick={(e) => void showTop(i, e.detail === 0)}>
+              <span class="check"></span>
+              <span class="label">{top.label}</span>
+              <span class="arrow" aria-hidden="true">▸</span>
+            </button>
+          {/each}
+          {#if items.length > 0}<hr />{/if}
+        {/if}
         {@render list(items, true)}
+        {#if extra}
+          <hr />
+          <div class="extra">{@render extra()}</div>
+        {/if}
       {/if}
     </div>
     {#if openSub && sub?.mode === "flyout"}
@@ -328,35 +403,34 @@
     position: fixed;
     z-index: 50;
     overflow-y: auto;
-    min-width: 220px;
-    padding: 4px;
+    /* 공통 UI 규격 메뉴: 안 여백 4, 모서리 8, 줄 모서리 6, 최소 폭 180(바이노트는 단축키 글이 있어 220), 그림자 2단 */
+    min-width: max(var(--menu-min-width), 220px);
+    padding: var(--menu-padding);
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    border-radius: var(--radius-control);
+    box-shadow: var(--elevation-2);
+  }
+  .extra {
+    padding: var(--space-2) var(--space-4);
   }
   .menu-item {
     display: flex;
     width: 100%;
     gap: 8px;
     align-items: center;
-    padding: 5px 8px;
+    min-height: var(--menu-row);
+    padding: var(--space-2) var(--space-4);
     border: none;
     background: none;
     text-align: left;
-    border-radius: 5px;
+    border-radius: var(--radius-inner);
   }
   .menu-item:hover:not(:disabled) {
     background: color-mix(in srgb, var(--accent) 18%, transparent);
   }
-  /* 터치 기기: 줄 높이 36px 이상 */
-  @media (pointer: coarse) {
-    .menu-item {
-      min-height: 36px;
-    }
-  }
   .menu-item:disabled {
-    opacity: 0.45;
+    opacity: var(--disabled-opacity);
   }
   .check {
     width: 1em;
@@ -367,7 +441,7 @@
   }
   .hint {
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--size-caption);
   }
   .arrow {
     color: var(--muted);
@@ -381,6 +455,6 @@
   hr {
     border: none;
     border-top: 1px solid var(--line);
-    margin: 4px 2px;
+    margin: var(--menu-separator-margin) var(--space-1);
   }
 </style>

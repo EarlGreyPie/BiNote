@@ -11,6 +11,7 @@ export * from "./meter.js";
 export * from "./arpeggio.js";
 export * from "./note-length.js";
 export * from "./slide.js";
+export * from "./bend.js";
 export * from "./grace.js";
 export * from "./trill.js";
 export * from "./volume.js";

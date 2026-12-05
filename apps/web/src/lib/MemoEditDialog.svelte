@@ -16,9 +16,11 @@
     /** 구조 마커로 바꾸기 (고칠 때만) */
     onmarker?: (() => void) | undefined;
     onclose: () => void;
+    /** 주석에서 온 트랙 메모면 그 트랙 이름 (글 속 주석으로도 적힌다는 안내를 보인다) */
+    track?: string | undefined;
   }
 
-  let { where, existing, onapply, onremove, onmarker, onclose }: Props = $props();
+  let { where, existing, onapply, onremove, onmarker, onclose, track }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -51,7 +53,7 @@
   {#if existing}
     <label class="row"><input type="checkbox" bind:checked={done} />{t("ui.memoDone")}</label>
   {/if}
-  <p class="muted small">{t("ui.memoNotExported")}</p>
+  <p class="muted small">{track !== undefined ? t("ui.memoCommentNote", { track }) : t("ui.memoNotExported")}</p>
   <div class="actions">
     {#if existing && onremove}
       <button
@@ -80,21 +82,12 @@
 <style>
   dialog {
     width: min(420px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 4px;
-    font-size: 1.05rem;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .text {
     width: 100%;
@@ -105,13 +98,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
-    flex-wrap: wrap;
   }
   .grow {
     flex: 1;

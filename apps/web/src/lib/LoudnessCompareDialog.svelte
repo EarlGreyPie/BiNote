@@ -335,7 +335,7 @@
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     padding: 0 12px 10px;
     box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
   }
@@ -376,7 +376,6 @@
   }
   h2 {
     margin: 0;
-    font-size: 0.95rem;
   }
   header > * {
     flex-shrink: 0;
@@ -446,7 +445,7 @@
     width: 100%;
     height: 80px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     background: var(--bg);
   }
   .graph.diff {
@@ -488,13 +487,13 @@
     max-height: 180px;
     overflow: auto;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   table {
     width: 100%;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
-    font-size: 0.9rem;
+    font-size: var(--size-body);
   }
   th,
   td {
@@ -522,7 +521,7 @@
   .fix {
     margin-left: 6px;
     padding: 0 6px;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
     cursor: pointer;
   }
   .link {
@@ -541,7 +540,7 @@
     color: var(--muted);
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .warn {
     color: var(--danger);

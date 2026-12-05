@@ -54,9 +54,18 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "track.next",
   "track.moveUp",
   "track.moveDown",
+  // 트랙·악보 더하기는 곡 구성만 바꾼다 (음의 자리·길이와 상관없음)
+  "track.add",
+  "score.add",
   "view.tab",
   "view.orientation",
   "view.keymap",
+  "view.settings",
+  "view.commandFind",
+  "view.trackPane",
+  "view.inspector",
+  "view.bottomFold",
+  "help.guide",
   // 오선보 고르기(1단계): 고른 트랙 안에서 고르고, 음의 자리·길이를 바꾸지 않는 명령만 연다
   "edit.selectAll",
   "edit.copy",

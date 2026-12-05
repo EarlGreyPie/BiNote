@@ -169,7 +169,7 @@
     <button class="small" onclick={() => onlisten(undefined)}>{t("ui.offgridListenBefore")}</button>
     <button class="small" disabled={!ok} onclick={() => onlisten(result)}>{t("ui.gateListenAfter")}</button>
   </div>
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
       <button
@@ -188,18 +188,9 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .grid {
     display: grid;
@@ -207,8 +198,7 @@
     align-items: center;
     gap: 6px 12px;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -224,7 +214,7 @@
     height: 110px;
     margin-top: 8px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .preview rect.old {
     fill: none;

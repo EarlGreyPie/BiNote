@@ -16,6 +16,7 @@ import {
   type KeyEvent,
   type Marker,
   type Note,
+  type TrackComment,
   type NoteLab,
   type Player,
   type PlayerTab,
@@ -75,6 +76,31 @@ export interface ProjectWriteOptions {
   readonly savedAt?: Date;
   /** 연 파일 맨 위에 있던 모르는 필드 (ProjectReadResult.extras). 그대로 다시 적는다 */
   readonly extras?: Extras;
+  /** 곡 스냅샷(남긴 판) 목록. 비었으면 적지 않는다 */
+  readonly snapshots?: readonly ProjectSnapshot[];
+  /** 서식 파일로 적을 때 서식 표시 (서식 파일은 열면 늘 이름 없는 새 곡이 된다) */
+  readonly template?: ProjectTemplateMark;
+}
+
+/**
+ * 곡 스냅샷: 이름 붙여 남긴 곡 한 판 (실험실 "버전"). 곡(Song) 밖, 파일 맨 위 snapshots 칸에 적는다.
+ * 곡 안에 두면 실행 취소가 목록까지 되돌리므로 밖에 둔다. 옛 앱(1.0.x)은 이 칸을 모르는 필드로 들고 있다가 그대로 다시 적는다
+ */
+export interface ProjectSnapshot {
+  readonly id: string;
+  readonly name: string;
+  /** 남긴 시각 (ISO 문자열) */
+  readonly savedAt: string;
+  /** 앱이 저절로 남긴 판이면 그 까닭 ("restore" = 다른 판으로 되살리기 직전). 없으면 사람이 남긴 판 */
+  readonly auto?: "restore";
+  readonly song: Song;
+  readonly extras?: Extras;
+}
+
+/** 서식 파일 표시 (파일 맨 위 template 칸). song = 곡 서식, track = 트랙 서식 */
+export interface ProjectTemplateMark {
+  readonly kind: "song" | "track";
+  readonly name: string;
 }
 
 /** 프로젝트 파일 객체. 자동 보존도 같은 모양을 쓴다. song은 곡(Song)에서 extras를 풀어 제자리에 적은 모양 */
@@ -88,12 +114,20 @@ export interface ProjectFile {
   readonly savedAt?: string;
   readonly song: Readonly<Record<string, unknown>>;
   readonly editor?: ProjectEditor;
+  readonly snapshots?: readonly Readonly<Record<string, unknown>>[];
+  /** 스냅샷들이 함께 쓰는 트랙 (이름 → 트랙). 판마다 바뀌지 않은 트랙을 한 번만 적는다 */
+  readonly snapshotTracks?: Readonly<Record<string, unknown>>;
+  readonly template?: ProjectTemplateMark;
 }
 
 export interface ProjectReadResult {
   readonly song: Song;
   readonly editor: ProjectEditor;
   readonly savedAt?: string;
+  /** 곡 스냅샷. 없으면 빈 목록 */
+  readonly snapshots: readonly ProjectSnapshot[];
+  /** 서식 파일이면 그 표시 */
+  readonly template?: ProjectTemplateMark;
   /** 파일 맨 위의 모르는 필드 (더 새 판이 더한 것). 저장할 때 ProjectWriteOptions.extras로 돌려준다 */
   readonly extras?: Extras;
   readonly diagnostics: FileDiagnostic[];
@@ -120,6 +154,8 @@ export function projectObject(song: Song, options: ProjectWriteOptions = {}): Pr
     // 붙은 음이 없는 만든 기록은 적지 않는다
     song: fileSong(pruneMade(song)),
     ...(options.editor ? { editor: options.editor } : {}),
+    ...(options.snapshots && options.snapshots.length > 0 ? fileSnapshots(options.snapshots) : {}),
+    ...(options.template ? { template: { kind: options.template.kind, name: options.template.name } } : {}),
   };
   return options.extras ? (unfold({ ...file, extras: options.extras }, FILE_KEYS) as unknown as ProjectFile) : file;
 }
@@ -132,13 +168,14 @@ function known<T>(names: Record<Exclude<keyof T, "extras">, true>): ReadonlySet<
   return new Set(Object.keys(names));
 }
 
-const FILE_KEYS = known<ProjectFile>({ format: true, version: true, minReader: true, app: true, savedAt: true, song: true, editor: true });
+const FILE_KEYS = known<ProjectFile>({ format: true, version: true, minReader: true, app: true, savedAt: true, song: true, editor: true, snapshots: true, snapshotTracks: true, template: true });
+const SNAPSHOT_KEYS: ReadonlySet<string> = new Set([...known<ProjectSnapshot>({ id: true, name: true, savedAt: true, auto: true, song: true }), "tracks"]);
 const SONG_KEYS = known<Song>({ meta: true, tempo: true, timeSig: true, markers: true, keys: true, players: true, tracks: true, sources: true, made: true, colorsKept: true });
 const META_KEYS = known<SongMeta>({ title: true, author: true, profileId: true, memo: true });
 const TEMPO_KEYS = known<TempoEvent>({ at: true, bpm: true });
 const TIME_SIG_KEYS = known<TimeSigEvent>({ at: true, beats: true, unit: true, pickup: true });
 const MADE_KEYS = known<MadeRecord>({ id: true, tool: true, options: true, trackId: true, picked: true, before: true, after: true, addedTracks: true });
-const MARKER_KEYS = known<Marker>({ id: true, at: true, label: true, kind: true, done: true, end: true });
+const MARKER_KEYS = known<Marker>({ id: true, at: true, label: true, kind: true, done: true, end: true, trackId: true });
 const KEY_KEYS = known<KeyEvent>({ at: true, fifths: true });
 const PLAYER_KEYS = known<Player>({ id: true, name: true, instrument: true, splitFrom: true, tab: true });
 const TRACK_KEYS = known<Track>({
@@ -153,6 +190,9 @@ const TRACK_KEYS = known<Track>({
   notes: true,
   spelling: true,
   mml: true,
+  comments: true,
+  commentMemos: true,
+  memoIds: true,
   instrument: true,
   mix: true,
   mmiSong: true,
@@ -213,6 +253,11 @@ function unfold(obj: object, names: ReadonlySet<string>): Obj {
   return out;
 }
 
+/** 트랙 하나를 파일 모양으로 (모르는 필드를 제자리에) */
+function fileTrack(t: Track, song: Song): Obj {
+  return unfold({ ...t, ...textCountField(t.mml, song), notes: t.notes.map((n) => unfold(n, NOTE_KEYS)) }, TRACK_KEYS);
+}
+
 /** 곡을 파일의 song 모양으로 (모르는 필드를 제자리에) */
 function fileSong(song: Song): Obj {
   const note = (n: Note) => unfold(n, NOTE_KEYS);
@@ -226,12 +271,113 @@ function fileSong(song: Song): Obj {
       markers: song.markers.map((m) => unfold(m, MARKER_KEYS)),
       ...(song.keys ? { keys: song.keys.map((k) => unfold(k, KEY_KEYS)) } : {}),
       players: song.players.map((p) => unfold(p, PLAYER_KEYS)),
-      tracks: song.tracks.map((t) => unfold({ ...t, ...textCountField(t.mml, song), notes: t.notes.map(note) }, TRACK_KEYS)),
+      tracks: song.tracks.map((t) => fileTrack(t, song)),
       sources: song.sources.map((s) => unfold(s, SOURCE_KEYS)),
       ...(song.made ? { made: song.made.map((r) => unfold({ ...r, before: groups(r.before), after: groups(r.after) }, MADE_KEYS)) } : {}),
     },
     SONG_KEYS,
   );
+}
+
+/**
+ * 스냅샷 목록을 파일 모양으로. 판의 곡은 트랙을 뺀 곡(song)과 트랙 이름 목록(tracks)으로 적고, 트랙 본문은 맨 위
+ * snapshotTracks에 이름(내용 해시)별로 한 번만 적는다. 판끼리 바뀌지 않은 트랙을 함께 써서 판이 늘어도 파일이 판 수만큼 커지지 않는다.
+ * 지금 곡(song)의 트랙은 가리키지 않는다: 옛 앱이 열어 곡을 고친 뒤 저장해도 판이 바뀌지 않게
+ */
+function fileSnapshots(list: readonly ProjectSnapshot[]): { snapshots: Obj[]; snapshotTracks: Obj } {
+  const pool: Record<string, Obj> = {};
+  const texts = new Map<string, string>();
+  const keyOf = (t: Track, song: Song): string => {
+    const { body, text } = cachedTrack(t, song);
+    let key = `t${hashText(text)}`;
+    for (let k = 2; texts.has(key) && texts.get(key) !== text; k++) key = `t${hashText(text)}-${k}`;
+    if (!texts.has(key)) {
+      texts.set(key, text);
+      pool[key] = body;
+    }
+    return key;
+  };
+  const snapshots = list.map((snap) => {
+    const song = pruneMade(snap.song);
+    const { tracks: _tracks, ...rest } = fileSong(song);
+    return unfold({ ...snap, song: rest, tracks: song.tracks.map((t) => keyOf(t, song)) }, SNAPSHOT_KEYS);
+  });
+  return { snapshots, snapshotTracks: pool };
+}
+
+/** 트랙 객체 → 파일 모양과 그 글 (곡 게임별). 곡은 바뀌지 않는 객체라 자동 보존이 같은 판을 다시 적을 때 다시 셈하지 않는다 */
+const trackCache = new WeakMap<Track, { readonly profileId: string; readonly body: Obj; readonly text: string }>();
+function cachedTrack(t: Track, song: Song): { body: Obj; text: string } {
+  const hit = trackCache.get(t);
+  if (hit && hit.profileId === song.meta.profileId) return hit;
+  const body = fileTrack(t, song);
+  const entry = { profileId: song.meta.profileId, body, text: JSON.stringify(body) };
+  trackCache.set(t, entry);
+  return entry;
+}
+
+/** 글의 53비트 해시 (cyrb53). 트랙 이름으로만 쓰고, 겹치면 글을 견주어 이름을 바꾼다 */
+function hashText(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/**
+ * 파일의 스냅샷 목록을 읽는다. 곡은 본 곡과 같은 검사(readSong)를 거친다. 칸이 모자라 읽을 수 없는 판은 빼고 한 번 알린다.
+ * 스냅샷 곡을 고친 진단은 본 곡 진단에 섞지 않는다 (되살릴 때 곡이 이미 고쳐진 모양이다)
+ */
+function readSnapshots(raw: unknown, poolRaw: unknown, diagnostics: FileDiagnostic[]): ProjectSnapshot[] {
+  const pool = isObject(poolRaw) ? poolRaw : {};
+  const out: ProjectSnapshot[] = [];
+  const ids = new Set<string>();
+  let broken = 0;
+  for (const item of list(raw)) {
+    if (!isObject(item) || !isObject(item.song) || typeof item.id !== "string" || item.id === "" || ids.has(item.id)) {
+      broken++;
+      continue;
+    }
+    // 트랙은 이름 목록(tracks)으로 적혀 있으면 함께 쓰는 트랙에서 찾는다. 하나라도 없으면 그 판은 읽지 않는다
+    let songRaw: Obj = item.song;
+    if (Array.isArray(item.tracks)) {
+      const tracks = item.tracks.map((k) => (typeof k === "string" && Object.hasOwn(pool, k) ? pool[k] : undefined));
+      if (tracks.some((t) => !isObject(t))) {
+        broken++;
+        continue;
+      }
+      songRaw = { ...item.song, tracks };
+    }
+    let song: Song;
+    try {
+      song = readSong(songRaw, []);
+    } catch {
+      broken++;
+      continue;
+    }
+    ids.add(item.id);
+    out.push({
+      id: item.id,
+      name: str(item.name),
+      savedAt: str(item.savedAt),
+      ...(item.auto === "restore" ? { auto: "restore" as const } : {}),
+      song,
+      ...withExtras(item, SNAPSHOT_KEYS),
+    });
+  }
+  if (broken > 0) warn(diagnostics, "project-snapshot-broken", "snapshots", { count: broken });
+  return out;
+}
+
+function readTemplateMark(raw: unknown): ProjectTemplateMark | undefined {
+  if (!isObject(raw) || (raw.kind !== "song" && raw.kind !== "track")) return undefined;
+  return { kind: raw.kind, name: str(raw.name) };
 }
 
 /**
@@ -345,10 +491,13 @@ export function projectFromObject(raw: unknown): ProjectReadResult {
   } else file = migrateProject(raw, version);
   if (!isObject(file.song)) throw new ProjectError("project-broken");
   const song = readSong(file.song, diagnostics);
+  const template = readTemplateMark(file.template);
   return {
     song,
     editor: isObject(file.editor) ? file.editor : {},
     ...(typeof file.savedAt === "string" ? { savedAt: file.savedAt } : {}),
+    snapshots: readSnapshots(file.snapshots, file.snapshotTracks, diagnostics),
+    ...(template ? { template } : {}),
     ...withExtras(file, FILE_KEYS),
     diagnostics,
   };
@@ -462,7 +611,9 @@ function readSong(raw: Obj, diagnostics: FileDiagnostic[]): Song {
   const markers: Marker[] = [];
   for (const [i, e] of list(raw.markers).entries()) {
     const at = isObject(e) ? readRat(e.at) : undefined;
-    if (isObject(e) && at && cmp(at, ZERO) >= 0) {
+    // 트랙 메모(주석에서 온 메모)는 트랙이 앞당겨 시작하면(마비꼬 startDelta 등) 0보다 앞에 있을 수 있다. 그 메모를 버리면 주석 맞추기가 글 속 주석까지 지우므로 남긴다
+    const trackMemo = isObject(e) && e.kind === "memo" && typeof e.trackId === "string" && e.trackId !== "";
+    if (isObject(e) && at && (trackMemo || cmp(at, ZERO) >= 0)) {
       // 작업 메모: kind·done·end는 메모일 때만 읽는다 (끝은 시작보다 뒤일 때만). 모르는 kind는 구조 마커로 본다
       const memo = e.kind === "memo";
       const end = memo ? readRat(e.end) : undefined;
@@ -472,7 +623,8 @@ function readSong(raw: Obj, diagnostics: FileDiagnostic[]): Song {
         label: str(e.label),
         ...(memo ? { kind: "memo" as const } : {}),
         ...(memo && e.done === true ? { done: true } : {}),
-        ...(end && cmp(end, at) > 0 ? { end } : {}),
+        // 트랙 메모(주석에서 온 메모)는 범위가 없다. 그 트랙이 없으면 아래에서 곡 메모로 바꾼다
+        ...(memo && typeof e.trackId === "string" && e.trackId ? { trackId: e.trackId } : end && cmp(end, at) > 0 ? { end } : {}),
         ...withExtras(e, MARKER_KEYS),
       });
     }
@@ -554,6 +706,10 @@ function readSong(raw: Obj, diagnostics: FileDiagnostic[]): Song {
       notes: readNotes(tr.notes, id, where, noteIds, profile.volume, diagnostics),
       spelling: readSpelling(tr.spelling),
       ...readTrackText(tr.mml, countOf(profile.length)),
+      // 담아 둔 주석·줄바꿈은 원문 없는 트랙에만 (원문이 있으면 주석은 원문 글 안에 있다)
+      ...(isObject(tr.mml) && typeof tr.mml.text === "string" ? {} : readComments(tr.comments)),
+      ...(tr.commentMemos === true ? { commentMemos: true as const } : {}),
+      ...readMemoIds(tr.memoIds),
       ...(readInstrument(tr.instrument) ? { instrument: readInstrument(tr.instrument)! } : {}),
       ...readMix(tr.mix),
       ...(tr.mmiSong === true ? { mmiSong: true } : {}),
@@ -721,6 +877,26 @@ function readTrackText(v: unknown, songTicks: number | undefined): { mml?: NonNu
   const written = typeof v.count === "number" && Number.isInteger(v.count) && v.count >= 0 ? v.count : undefined;
   const count = written === undefined ? songTicks : written > 0 ? written : undefined;
   return { mml: { text: v.text, ...(offset ? { offset } : {}), ...(count !== undefined ? { count } : {}) } };
+}
+
+/** 원문을 잃은 트랙에 담아 둔 주석·줄바꿈 (Track.comments). 모르는 모양의 칸은 버린다 */
+function readComments(v: unknown): { comments?: TrackComment[] } {
+  const out: TrackComment[] = [];
+  for (const c of list(v)) {
+    if (!isObject(c)) continue;
+    const at = readRat(c.at);
+    if (!at || at.n < 0) continue;
+    if (c.kind === "comment" && typeof c.text === "string" && !c.text.includes("*/"))
+      out.push({ kind: "comment", at, text: c.text, ...(typeof c.memo === "string" && c.memo ? { memo: c.memo } : {}) });
+    else if (c.kind === "break" && Number.isSafeInteger(c.lines) && (c.lines as number) > 0) out.push({ kind: "break", at, lines: c.lines as number });
+  }
+  return out.length > 0 ? { comments: out } : {};
+}
+
+/** 원문 글 속 메모 주석의 메모 id 목록 (Track.memoIds). 모양이 틀리면 버린다 (열 때 메모 맞추기가 글로 다시 짝짓는다) */
+function readMemoIds(v: unknown): { memoIds?: NonNullable<Track["memoIds"]> } {
+  if (!isObject(v) || typeof v.text !== "string" || !Array.isArray(v.ids) || !v.ids.every((x) => typeof x === "string")) return {};
+  return { memoIds: { text: v.text, ids: v.ids as string[] } };
 }
 
 function readMix(v: unknown): { mix?: NonNullable<Track["mix"]> } {

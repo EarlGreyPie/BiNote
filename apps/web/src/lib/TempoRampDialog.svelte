@@ -292,18 +292,9 @@
 <style>
   dialog {
     width: min(460px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .seg {
     display: inline-flex;
@@ -322,7 +313,7 @@
   /* 세 자리 템포와 위아래 화살표가 다 보이게 넉넉히 */
   .num {
     width: 5em;
-    font-size: 1.05rem;
+    font-size: var(--size-title);
     padding: 4px 6px;
     margin-left: 2px;
   }
@@ -336,7 +327,7 @@
     height: auto;
     margin-top: 10px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .graph rect {
     fill: var(--accent, #4a8cff);
@@ -351,7 +342,7 @@
     stroke-width: 2;
   }
   .graph text {
-    font-size: 9px;
+    font-size: var(--size-caption);
     fill: var(--muted, #888);
   }
   .rows {
@@ -369,12 +360,6 @@
   }
   .muted {
     margin: 6px 0 0;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
   }
   .spacer {
     flex: 1;

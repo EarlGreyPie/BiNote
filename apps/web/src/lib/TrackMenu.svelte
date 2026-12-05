@@ -12,11 +12,13 @@
     track: Track | undefined;
     playerId: string;
     playerName: string;
+    /** 이 줄이 든 악보(게임 악보 하나)의 마지막 트랙. "이 악보에 트랙 더하기"가 그 아래에 더한다 */
+    scoreLast?: string | undefined;
     actions: TrackActions;
     onclose: () => void;
   }
 
-  let { x, y, track, playerId, playerName, actions, onclose }: Props = $props();
+  let { x, y, track, playerId, playerName, scoreLast, actions, onclose }: Props = $props();
   /** 악기 고르는 중이면 어느 쪽 악기인지, "target"이면 옮길 악보, "color"면 트랙 색 고르는 중 */
   let picking = $state<"track" | "score" | "target" | "color" | undefined>(undefined);
   /** 이름 바꾸는 중이면 어느 쪽 이름인지 (메뉴 안 입력칸, 브라우저 prompt 창은 iPad에서 불편해서 안 쓴다) */
@@ -208,6 +210,7 @@
       <button role="menuitem" title={t("ui.trackMoveHelp")} disabled={!actions.canShift(track.id, 1)} onclick={() => run(() => actions.shift(track.id, 1))}>{t("ui.trackDown")}</button>
       <button role="menuitem" onclick={() => (picking = "target")}>{t("ui.moveTrackTo")}…</button>
       <button role="menuitem" onclick={() => run(() => actions.duplicate(track.id))}>{t("ui.duplicateTrack")}</button>
+      <button role="menuitem" title={t("ui.addTrackHelp")} onclick={() => run(() => actions.addTrack(playerId, track.id))}>{t("ui.addTrackBelow")}</button>
       {#if actions.viewOf(track.id).hidden}
         <button role="menuitem" onclick={() => run(() => actions.view(track.id, { hidden: false }))}>{t("ui.showTrack")}</button>
       {:else}
@@ -223,6 +226,8 @@
     {/if}
     <button role="menuitem" onclick={() => startRename("score")}>{t("ui.renameScore")}</button>
     <button role="menuitem" onclick={() => (picking = "score")}>{t("ui.scoreInstrumentMenu")}</button>
+    <button role="menuitem" title={t("ui.addTrackHelp")} onclick={() => run(() => actions.addTrack(playerId, scoreLast))}>{t("ui.addTrackToScore")}</button>
+    <button role="menuitem" title={t("ui.addPlayerHelp")} onclick={() => run(() => actions.addScore())}>{t("ui.addScoreMenu")}</button>
     <!-- 여러 트랙을 하나씩 M으로 끄지 않게 (끄기·솔로라 실행 취소에 안 들어간다) -->
     <hr />
     {#if track}
@@ -243,7 +248,7 @@
     padding: 4px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
   .rename {
@@ -305,7 +310,7 @@
   }
   .colors p {
     margin: 0;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   .swatches {
     display: grid;
@@ -316,7 +321,7 @@
     width: 28px;
     height: 28px;
     padding: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     border: 2px solid transparent;
   }
   .swatch:hover:not(:disabled) {
@@ -337,7 +342,7 @@
     height: 28px;
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     background: none;
   }
   hr {

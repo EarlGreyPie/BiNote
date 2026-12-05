@@ -31,7 +31,7 @@ export const PC_GAME_ON = true;
  */
 export const PASTE_AT_ON = true;
 
-export type LabFeatureId = "ghost" | "harmonic" | "reverb" | "midiRecord" | "videoBars" | "arpFold" | "loudness" | "staff" | "musicXml" | "transcribe" | "noteDrop" | "tempoSnap" | "tempoLength" | "tempoFold" | "memo" | "loudnessGuide" | "gameProfile" | "notePick" | "noteSnap" | "mergeListen" | "exportSlots" | "gate" | "tieShape" | "keyMode" | "pasteAt" | "rollRecord" | "syncTap" | "fermata" | "tempoList" | "referenceCut" | "penInput" | "modernTheme";
+export type LabFeatureId = "ghost" | "harmonic" | "reverb" | "midiRecord" | "videoBars" | "arpFold" | "loudness" | "staff" | "musicXml" | "transcribe" | "noteDrop" | "tempoSnap" | "tempoLength" | "tempoFold" | "memo" | "loudnessGuide" | "gameProfile" | "notePick" | "noteSnap" | "mergeListen" | "exportSlots" | "gate" | "tieShape" | "keyMode" | "pasteAt" | "rollRecord" | "syncTap" | "fermata" | "tempoList" | "referenceCut" | "penInput" | "modernTheme" | "commandFind" | "versions" | "templates" | "bend" | "newLayout";
 
 /** 고른 음을 바꾸는 창(LabNoteDialog)으로 여는 기능. 나머지는 저마다 메뉴·창이 있다 (새 기능이 이 창으로 잘못 열리지 않게 이름으로 적는다) */
 export type NoteLabId = "ghost" | "harmonic";
@@ -40,8 +40,8 @@ export const isNoteLab = (id: LabFeatureId): id is NoteLabId => id === "ghost" |
 export interface LabFeature {
   readonly id: LabFeatureId;
   /** 메뉴·설정에 쓰는 이름과 설명 문구 키 */
-  readonly label: "ui.labGhost" | "ui.labHarmonic" | "ui.labReverb" | "ui.labMidiRecord" | "ui.labVideoBars" | "ui.labArpFold" | "ui.labLoudness" | "ui.labStaff" | "ui.labMusicXml" | "ui.labTranscribe" | "ui.labNoteDrop" | "ui.labTempoSnap" | "ui.labTempoLength" | "ui.labTempoFold" | "ui.labMemo" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.pickNotes" | "ui.snapNotes" | "ui.labMergeListen" | "ui.labExportSlots" | "ui.labGate" | "ui.labTieShape" | "ui.labKeyMode" | "ui.labPasteAt" | "ui.rollRecord" | "ui.labSyncTap" | "ui.labFermata" | "ui.labTempoList" | "ui.labReferenceCut" | "ui.labPenInput" | "ui.labModernTheme";
-  readonly help: "ui.labTranscribeHelpScriptor" | "ui.labGhostHelp" | "ui.labHarmonicHelp" | "ui.labReverbHelp" | "ui.labMidiRecordHelp" | "ui.labVideoBarsHelp" | "ui.labArpFoldHelp" | "ui.labLoudnessHelp" | "ui.labStaffHelp" | "ui.labMusicXmlHelp" | "ui.labTranscribeHelp" | "ui.labNoteDropHelp" | "ui.labTempoSnapHelp" | "ui.labTempoLengthHelp" | "ui.labTempoFoldHelp" | "ui.labMemoHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPickNotesHelp" | "ui.labSnapNotesHelp" | "ui.labMergeListenHelp" | "ui.labExportSlotsHelp" | "ui.labGateHelp" | "ui.labTieShapeHelp" | "ui.labKeyModeHelp" | "ui.labPasteAtHelp" | "ui.labRollRecordHelp" | "ui.labSyncTapHelp" | "ui.labFermataHelp" | "ui.labTempoListHelp" | "ui.labReferenceCutHelp" | "ui.labPenInputHelp" | "ui.labModernThemeHelp";
+  readonly label: "ui.labGhost" | "ui.labHarmonic" | "ui.labReverb" | "ui.labMidiRecord" | "ui.labVideoBars" | "ui.labArpFold" | "ui.labLoudness" | "ui.labStaff" | "ui.labMusicXml" | "ui.labTranscribe" | "ui.labNoteDrop" | "ui.labTempoSnap" | "ui.labTempoLength" | "ui.labTempoFold" | "ui.labMemo" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.pickNotes" | "ui.snapNotes" | "ui.labMergeListen" | "ui.labExportSlots" | "ui.labGate" | "ui.labTieShape" | "ui.labKeyMode" | "ui.labPasteAt" | "ui.rollRecord" | "ui.labSyncTap" | "ui.labFermata" | "ui.labTempoList" | "ui.labReferenceCut" | "ui.labPenInput" | "ui.labModernTheme" | "ui.labCommandFind" | "ui.labVersions" | "ui.labTemplates" | "ui.labBend" | "ui.labNewLayout";
+  readonly help: "ui.labTranscribeHelpScriptor" | "ui.labGhostHelp" | "ui.labHarmonicHelp" | "ui.labReverbHelp" | "ui.labMidiRecordHelp" | "ui.labVideoBarsHelp" | "ui.labArpFoldHelp" | "ui.labLoudnessHelp" | "ui.labStaffHelp" | "ui.labMusicXmlHelp" | "ui.labTranscribeHelp" | "ui.labNoteDropHelp" | "ui.labTempoSnapHelp" | "ui.labTempoLengthHelp" | "ui.labTempoFoldHelp" | "ui.labMemoHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPickNotesHelp" | "ui.labSnapNotesHelp" | "ui.labMergeListenHelp" | "ui.labExportSlotsHelp" | "ui.labGateHelp" | "ui.labTieShapeHelp" | "ui.labKeyModeHelp" | "ui.labPasteAtHelp" | "ui.labRollRecordHelp" | "ui.labSyncTapHelp" | "ui.labFermataHelp" | "ui.labTempoListHelp" | "ui.labReferenceCutHelp" | "ui.labPenInputHelp" | "ui.labModernThemeHelp" | "ui.labCommandFindHelp" | "ui.labVersionsHelp" | "ui.labTemplatesHelp" | "ui.labBendHelp" | "ui.labNewLayoutHelp";
 }
 
 /** 실험실 기능 목록 (메뉴와 설정 설명이 이 순서를 따른다) */
@@ -50,6 +50,8 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "harmonic", label: "ui.labHarmonic", help: "ui.labHarmonicHelp" },
   // 고른 음을 짧게 쓰고 남은 자리를 쉼표로 (만든 기록에 남아 되돌리기·다시 고치기가 된다)
   { id: "gate", label: "ui.labGate", help: "ui.labGateHelp" },
+  // 고른 음을 반음 걸음 & 사슬로 바꿔 기타 벤딩을 흉내 낸다 (만든 기록에 남아 되돌리기·다시 고치기, 타브에 7b9 글자)
+  { id: "bend", label: "ui.labBend", help: "ui.labBendHelp" },
   { id: "reverb", label: "ui.labReverb", help: "ui.labReverbHelp" },
   { id: "midiRecord", label: "ui.labMidiRecord", help: "ui.labMidiRecordHelp" },
   { id: "videoBars", label: "ui.labVideoBars", help: "ui.labVideoBarsHelp" },
@@ -106,6 +108,14 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "penInput", label: "ui.labPenInput", help: "ui.labPenInputHelp" },
   // 메뉴 항목 없이 설정 → 화면에 "색 묶음" 줄이 생긴다 (공통 UI 규격 2판 모던 미니멀, appearance.ts paletteIn). 곡은 바꾸지 않는다
   { id: "modernTheme", label: "ui.labModernTheme", help: "ui.labModernThemeHelp" },
+  // Ctrl+K·위 띠 돋보기 단추·? 메뉴로 여는 명령 찾기 창. 지금 메뉴를 그대로 펼쳐 찾으므로 실행은 메뉴를 누른 것과 같다 (commandFind.ts). 곡은 바꾸지 않는다
+  { id: "commandFind", label: "ui.labCommandFind", help: "ui.labCommandFindHelp" },
+  // 실험실 → 배치 ▸ 에서 고른다 (기본은 기본 배치). 옆 칸 둘·숫자판·아래 칸 탭으로 자리만 바꾼다 (shellLayout.ts). 곡은 바꾸지 않는다
+  { id: "newLayout", label: "ui.labNewLayout", help: "ui.labNewLayoutHelp" },
+  // 실험실 → 버전·서식 ▸ 지금 판 남기기·버전 목록. 판 목록은 곡 밖에서 .mme 파일과 자동 보존에 함께 적힌다 (되살리기만 실행 취소 한 칸으로 곡을 바꾼다)
+  { id: "versions", label: "ui.labVersions", help: "ui.labVersionsHelp" },
+  // 실험실 → 버전·서식 ▸ 서식에서 새 곡·트랙 서식. 서식은 이 브라우저에 남고 파일로 내보내고 가져온다 (서식 파일은 늘 이름 없는 새 곡으로 열린다)
+  { id: "templates", label: "ui.labTemplates", help: "ui.labTemplatesHelp" },
 ] satisfies LabFeature[]).filter((f) => (PC_GAME_ON || f.id !== "gameProfile") && (PASTE_AT_ON || f.id !== "pasteAt") && (f.id !== "rollRecord" || rollRecordShown()));
 
 export const labs = $state({

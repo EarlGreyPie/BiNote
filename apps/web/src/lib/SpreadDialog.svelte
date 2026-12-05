@@ -278,21 +278,13 @@
   dialog {
     width: min(600px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 6px;
   }
   fieldset {
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     margin: 8px 0;
     padding: 6px 10px;
     display: flex;
@@ -368,7 +360,7 @@
     color: var(--danger);
   }
   .small {
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   footer {
     display: flex;

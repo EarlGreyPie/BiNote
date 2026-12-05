@@ -297,7 +297,7 @@
     </tbody>
   </table>
 
-  <footer>
+  <footer class="actions">
     {#if previewFailed}<span class="warn">{t("ui.midiBuildFailed")}</span>{/if}
     {#if preview}
       <span class="muted">
@@ -334,14 +334,6 @@
   dialog {
     width: min(920px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   header,
   footer,
@@ -356,11 +348,10 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.05rem;
   }
   h3 {
     margin: 12px 0 4px;
-    font-size: 0.95rem;
+    font-size: var(--size-body);
     display: flex;
     gap: 8px;
     align-items: center;
@@ -371,7 +362,7 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9rem;
+    font-size: var(--size-body);
   }
   th {
     text-align: left;

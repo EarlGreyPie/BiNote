@@ -179,7 +179,7 @@
   /* 페달 상태: 밟으면 강조 */
   .pedal {
     color: var(--muted);
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .pedal.on {
     color: var(--accent);

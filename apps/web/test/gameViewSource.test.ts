@@ -34,12 +34,18 @@ describe("게임 모양 계산이 한 곳에만 있다", () => {
   });
 
   it("sameSound(를 직접 부르는 코드는 compare.ts뿐 (글 견주기는 textMatches)", () => {
-    expect(hits(/\bsameSound\(/)).toEqual(["packages/mml/src/compare.ts"]);
+    // comments.ts는 글이 아니라 편집 앞뒤의 곡 음끼리 견준다 (소리가 같으면 주석 자리를 그대로 둔다)
+    expect(hits(/\bsameSound\(/)).toEqual(["packages/mml/src/comments.ts", "packages/mml/src/compare.ts"]);
   });
 
   it("곡의 음 자리를 틱으로 바꿔 곡에 되적는 함수가 다시 생기지 않는다", () => {
     expect(hits(/\b(snapSongToTicks|settleToTicks|songOnTicks|snapKeepingEnd|lostOnReturn)\b/)).toEqual([]);
-    expect(hits(/new History\([^)]*,[^)]*,/)).toEqual([]);
+    // 기록의 다듬기(세 번째 인자)는 주석·작업 메모 맞추기(settleEdit = keepTrackComments + settleCommentMemos) 하나만. 틱으로 되적는 다듬기는 다시 넣지 않는다
+    expect(hits(/new History\([^)]*,[^)]*,(?!\s*settleEdit\))/)).toEqual([]);
+    const app = readFileSync(join(root, "apps/web/src/App.svelte"), "utf8");
+    const settle = /function settleEdit\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/.exec(app)?.[1] ?? "";
+    expect(settle).toContain("settleCommentMemos(before, keepTrackComments(before, after, command), command");
+    expect(settle.replace(/\/\/.*$/gm, "")).not.toMatch(/tick|Tick|toGame|gameView/);
   });
 
   it("게임 바꾸기로 원문을 고쳐 쓰거나 음을 틱으로 바꾸던 옛 길이 다시 생기지 않는다 (beta.3 다시 설계)", () => {

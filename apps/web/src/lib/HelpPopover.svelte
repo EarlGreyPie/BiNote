@@ -46,7 +46,7 @@
   .help-body {
     display: grid;
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   ul {
     margin: 0;

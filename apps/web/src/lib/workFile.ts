@@ -28,13 +28,19 @@ export function restoreWorkFile<H>(recordName: string, stored: WorkFile<H> | und
   return { fileName: recordName, file: undefined, unsure: true };
 }
 
-/** 자동 보존이 비교하는 상태: 곡, 타브 튜닝(곡 밖 편집 상태), 파일 이름 (이름만 바뀌어도 다시 적는다) */
+/** 자동 보존이 비교하는 상태: 곡, 타브 튜닝(곡 밖 편집 상태), 파일 이름 (이름만 바뀌어도 다시 적는다), 곡 스냅샷 목록 */
 export interface AutosaveState<S> {
   readonly song: S;
   readonly tabs: string;
   readonly name: string;
+  /** 곡 밖에 함께 적는 목록 (곡 스냅샷). 같은 객체인지로 본다. 없으면 빈 목록과 같다 */
+  readonly snapshots?: readonly unknown[];
 }
 
 export function sameAutosave<S>(a: AutosaveState<S>, b: AutosaveState<S>): boolean {
-  return a.song === b.song && a.tabs === b.tabs && a.name === b.name;
+  return a.song === b.song && a.tabs === b.tabs && a.name === b.name && sameList(a.snapshots, b.snapshots);
+}
+
+function sameList(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean {
+  return a === b || ((a?.length ?? 0) === 0 && (b?.length ?? 0) === 0);
 }

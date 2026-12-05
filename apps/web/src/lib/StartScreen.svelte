@@ -1,0 +1,415 @@
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import { i18n, t } from "./i18n.svelte";
+  import RecoverList from "./RecoverList.svelte";
+  import { BETA_ISSUE_URL, guideQuickStartUrl, guideUrl } from "./links";
+  import { startFormats, startLabFormats, startLayout, type StartFormatRow } from "./startScreen";
+  import type { WorkSummary } from "./workStore";
+
+  /**
+   * 시작 화면(대문, 실험실을 켠 때). 곡이 없을 때 작업 칸에 한 기둥으로 놓는다.
+   * 위에서부터: 소개(베타 판은 베타 안내) → 세 가지 시작 → 불러올 수 있는 것(+실험실) → 소리 준비 → 링크 줄 → 지난 작업 → 베타 줄.
+   * 곡 데이터·편집 기록은 건드리지 않고, 동작은 모두 App이 넘긴 함수로 부른다
+   */
+  interface Props {
+    works: readonly WorkSummary[];
+    elsewhere?: ReadonlySet<string> | undefined;
+    /** 올린 사운드팩 수 (0이면 소리 준비 카드가 보인다) */
+    packCount: number;
+    basicState: "none" | "getting" | "on" | "off" | "lost" | "failed";
+    basicMB: string | number;
+    labs: boolean;
+    pc: boolean;
+    scriptorOn: boolean;
+    scriptorUrl: string;
+    /** 베타 판이면 판 번호·build (정식판은 undefined) */
+    beta?: { version: string; build: string } | undefined;
+    onnew: () => void;
+    onopen: () => void;
+    onpaste: () => void;
+    ontranscribe: () => void;
+    ongetbasic: () => void;
+    onaddpack: () => void;
+    onabout: () => void;
+    onrestore: (id: string) => void;
+    onforget: (id: string) => void;
+  }
+
+  let { works, elsewhere, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget }: Props = $props();
+
+  let width = $state(800);
+  const layout = $derived(startLayout(width));
+  const formats = startFormats();
+  const labFormats = $derived(startLabFormats({ labs, pc, scriptorOn, scriptorUrl }));
+  /** 마우스로 쓰는 기기에만 "끌어다 놓아도 열린다"를 보인다 */
+  const finePointer = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
+
+  /** 문제 신고 문장을 링크 앞·뒤로 가른다 (언어마다 링크 자리가 다르다) */
+  const contact = $derived(t("ui.startBetaContact", { link: "\u0000" }).split("\u0000"));
+
+  function act(row: StartFormatRow) {
+    if (row.action === "paste") onpaste();
+    else if (row.action === "transcribe") ontranscribe();
+  }
+
+  // ── "지난 작업" 단추: 목록으로 내려가 한 번 번쩍 (EarlGreyPie 2026-12-05 확정 A) ──
+  let recoverBox = $state<HTMLDivElement>();
+  let flashing = $state(false);
+  let outlined = $state(false);
+  let announce = $state("");
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function reducedMotion(): boolean {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function clearOutline() {
+    outlined = false;
+    removeEventListener("pointerdown", clearOutline, true);
+    removeEventListener("keydown", clearOutline, true);
+  }
+
+  function goRecover() {
+    const box = recoverBox;
+    if (!box || works.length === 0) return;
+    const reduce = reducedMotion();
+    const scroller = box.closest(".empty-start");
+    if (scroller instanceof HTMLElement) {
+      const sr = scroller.getBoundingClientRect();
+      const br = box.getBoundingClientRect();
+      const fits = br.top >= sr.top && br.bottom <= sr.bottom;
+      if (!fits) scroller.scrollTo({ top: scroller.scrollTop + (br.top - sr.top) - 16, behavior: reduce ? "auto" : "smooth" });
+    }
+    if (reduce) {
+      // 움직임 줄이기: 번쩍 대신 테두리를 가만히 두었다가 다음 누름·키 입력에 지운다
+      outlined = true;
+      setTimeout(() => {
+        addEventListener("pointerdown", clearOutline, true);
+        addEventListener("keydown", clearOutline, true);
+      });
+    } else {
+      // 다시 누르면 처음부터 다시 번쩍
+      flashing = false;
+      void box.offsetWidth;
+      flashing = true;
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => (flashing = false), 1200);
+    }
+    box.querySelector<HTMLButtonElement>("li button")?.focus({ preventScroll: true });
+    announce = "";
+    queueMicrotask(() => (announce = t("ui.startRecoverCount", { count: works.length })));
+  }
+
+  onDestroy(() => {
+    clearTimeout(flashTimer);
+    clearOutline();
+  });
+</script>
+
+<div class="start" class:phone={layout === "phone"} bind:clientWidth={width}>
+  <div class="intro">
+    {#if beta}
+      <!-- 베타 판: 맨 위에서 베타임을 알린다 (EarlGreyPie 2026-12-05 문구) -->
+      <h1>{t("ui.startBetaTitle", { version: beta.version })}</h1>
+      <p class="lead small">
+        {t("ui.startBetaNew")}<br />
+        {t("ui.startBetaUnstable")}<br />
+        {contact[0]}<a class="link" href={BETA_ISSUE_URL} target="_blank" rel="noopener">{t("ui.startBetaIssue")}</a>{contact[1] ?? ""}
+      </p>
+    {:else}
+      <h1>{t("ui.startTitle")}</h1>
+      <p class="lead">{t("ui.startLead")}</p>
+    {/if}
+  </div>
+
+  <div class="starts">
+    <button class="start-btn primary" onclick={onnew} title={t("ui.newSongHelp")} aria-label={t("ui.newSong")} aria-describedby="start-new-sub">
+      <span class="name">{t("ui.newSong")}</span>
+      <span class="sub" id="start-new-sub">{t("ui.startNewSongSub")}</span>
+    </button>
+    <button class="start-btn" onclick={onopen} title={t("ui.openFileHelp")} aria-label={t("ui.startOpen")} aria-describedby="start-open-sub">
+      <span class="name">{t("ui.startOpen")}</span>
+      <span class="sub" id="start-open-sub">{t("ui.startOpenSub")}</span>
+    </button>
+    <button class="start-btn" onclick={goRecover} disabled={works.length === 0} aria-label={t("ui.recoverTitle")} aria-describedby="start-recover-sub">
+      <span class="name">{t("ui.recoverTitle")}{#if works.length > 0}<span class="count">{works.length}</span>{/if}</span>
+      <span class="sub" id="start-recover-sub">{works.length > 0 ? t("ui.startRecoverSub") : t("ui.recoverEmpty")}</span>
+    </button>
+  </div>
+
+  <section>
+    <h2 class="label">{t("ui.startFormatsTitle")}</h2>
+    <dl class="card rows">
+      {#each formats as row (row.label)}
+        <div class="row">
+          <dt>{t(row.label)}</dt>
+          <dd>
+            {t(row.text)}{#if row.action}{" · "}<button class="link" onclick={() => act(row)}>{t("ui.paste")}</button>{/if}
+          </dd>
+        </div>
+      {/each}
+    </dl>
+    {#if finePointer}<p class="hint">{t("ui.startDropHint")}</p>{/if}
+  </section>
+
+  {#if labFormats.length > 0}
+    <section>
+      <h2 class="label">{t("ui.menuLabs")}</h2>
+      <dl class="card rows">
+        {#each labFormats as row (row.label)}
+          <div class="row">
+            <dt>{t(row.label)}</dt>
+            <dd>
+              {t(row.text)}{#if row.action}{" · "}<button class="link" onclick={() => act(row)}>{t("ui.labTranscribe")}</button>{/if}
+              {#if row.scriptorUrl}<br /><a class="link" href={row.scriptorUrl} target="_blank" rel="noopener">{t("ui.startScriptorNote")}</a>{/if}
+            </dd>
+          </div>
+        {/each}
+      </dl>
+    </section>
+  {/if}
+
+  {#if packCount === 0}
+    <section>
+      <h2 class="label">{t("ui.startSoundTitle")}</h2>
+      <div class="card sound">
+        <p>{t("ui.startSoundLead")}</p>
+        <div class="sound-btns" class:single={basicState === "off"}>
+          {#if basicState !== "off"}
+            <button class="start-btn" onclick={ongetbasic} disabled={basicState === "getting"}>
+              <span class="name">{basicState === "getting" ? t("ui.basicSoundGetting") : t("ui.startBasicSound")}</span>
+              <span class="sub">{t("ui.startBasicSoundSub", { mb: basicMB })}</span>
+            </button>
+          {/if}
+          <button class="start-btn" onclick={onaddpack}>
+            <span class="name">{t("ui.startAddPack")}</span>
+            <span class="sub">{t("ui.startAddPackSub")}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  {/if}
+
+  <nav class="links">
+    <a class="link" href={guideQuickStartUrl(i18n.locale)} target="_blank" rel="noopener">{t("ui.startQuickGuide")}</a>
+    <span class="sep" aria-hidden="true">|</span>
+    <a class="link" href={guideUrl(i18n.locale)} target="_blank" rel="noopener">{t("ui.helpGuide")}</a>
+    <span class="sep" aria-hidden="true">|</span>
+    <button class="link" onclick={onabout}>{t("ui.aboutTitle")}</button>
+  </nav>
+
+  {#if works.length > 0}
+    <div class="recover-box" class:flash={flashing} class:outlined bind:this={recoverBox}>
+      <RecoverList {works} {elsewhere} {onrestore} onforget={onforget} />
+    </div>
+  {/if}
+  <p class="sr-only" aria-live="polite">{announce}</p>
+
+  {#if beta}
+    <p class="beta-line">
+      {t("ui.startBetaBuild", beta)} · <a class="link" href={BETA_ISSUE_URL} target="_blank" rel="noopener">{t("ui.startBetaReport")}</a>
+    </p>
+  {/if}
+</div>
+
+<style>
+  .start {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: min(560px, 100%);
+    /* 화면이 남아도 가운데가 아니라 위에서부터 놓는다 (목록이 늘어도 단추 자리가 그대로) */
+    margin: 16px auto 0;
+    font-size: var(--size-body);
+  }
+  .start > * {
+    flex-shrink: 0;
+  }
+  .intro {
+    text-align: center;
+  }
+  h1 {
+    margin: 0;
+    font-size: var(--size-title-large);
+    font-weight: 600;
+    word-break: keep-all;
+    white-space: pre-line;
+  }
+  .lead {
+    margin: 8px 0 0;
+    color: var(--muted);
+  }
+  .lead.small {
+    font-size: var(--size-caption);
+  }
+  .starts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .start-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: 8px 12px;
+    border-radius: var(--radius-control);
+  }
+  .start-btn .name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+  .start-btn .sub {
+    color: var(--muted);
+    font-size: var(--size-caption);
+  }
+  .start-btn.primary .sub {
+    color: inherit;
+    opacity: 0.85;
+  }
+  .count {
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    color: var(--accent);
+    font-size: var(--size-caption);
+  }
+  /* 폰: 세 단추를 세로로 쌓고 이름 왼쪽·풀이 오른쪽 */
+  .phone .starts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .phone .starts .start-btn {
+    flex-direction: row;
+    justify-content: space-between;
+    min-height: 48px;
+  }
+  .phone {
+    margin-top: 0;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .label {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--size-label);
+    font-weight: 600;
+  }
+  .card {
+    padding: 4px 16px;
+    border-radius: var(--radius-card);
+    background: var(--panel);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 12%, transparent);
+  }
+  .rows {
+    margin: 0;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 4em minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 0;
+  }
+  .row + .row {
+    border-top: 1px solid var(--line);
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+    word-break: keep-all;
+  }
+  .hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--size-caption);
+  }
+  .sound {
+    padding: 12px 16px 16px;
+  }
+  .sound p {
+    margin: 0 0 12px;
+    color: var(--muted);
+  }
+  .sound-btns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .sound-btns.single,
+  .phone .sound-btns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .link {
+    border: none;
+    background: none;
+    min-height: 0;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+  }
+  .sep {
+    color: var(--line);
+  }
+  .recover-box :global(.recover) {
+    width: 100%;
+  }
+  .recover-box :global(ul) {
+    border-radius: var(--radius-card);
+  }
+  .recover-box.flash :global(ul) {
+    animation: start-flash 1.2s ease-out;
+  }
+  .recover-box.outlined :global(ul) {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  @keyframes start-flash {
+    from {
+      box-shadow: 0 0 0 2px var(--accent);
+      background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 2px transparent;
+      background-color: transparent;
+    }
+  }
+  .beta-line {
+    margin: 0 0 16px;
+    color: var(--muted);
+    font-size: var(--size-caption);
+    text-align: center;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* 터치 기기: 링크 누름 높이 44 */
+  @media (pointer: coarse) {
+    .links .link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+  }
+</style>

@@ -49,7 +49,7 @@ test("타브 줄을 손가락으로 눌러 숫자판을 열면 그 누르기가 
         await expect(noteCount(page)).toHaveText("음 8개");
         await expect(scroll).toHaveValue(start);
         await expect(page.getByRole("button", { name: "실행 취소" })).toBeDisabled();
-        await pad.getByRole("button", { name: "숫자판 닫기" }).tap();
+        await pad.getByRole("button", { name: "숫자 입력기 닫기" }).tap();
         await expect(pad).toBeHidden();
         await page.evaluate(() => ((window as unknown as { padClicks: number }).padClicks = 0));
       }

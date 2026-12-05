@@ -8,6 +8,16 @@ import { frozenByEdit } from "./game-view.js";
  */
 export interface Command {
   readonly label: string;
+  /**
+   * 사용자가 MML 칸에 쓴 글을 그대로 원문으로 삼는 명령이면 true. 그 글이 곧 원문이라 기록(History)의 다듬기(settle)가
+   * 글 속 주석·줄바꿈을 건드리지 않는다 (지운 주석을 되살리지 않게)
+   */
+  readonly typed?: boolean;
+  /**
+   * 이 명령이 곡 위치를 옮기는 방법 (바꾸기 전 곡 위치 → 바꾼 뒤 곡 위치). 마디 넣기·빼기, 실제 시간 템포 변환처럼 시간을
+   * 늘이고 줄이는 명령이 준다. 원문을 잃은 트랙의 주석·줄바꿈 자리를 음 둘레로 짐작하지 않고 이것으로 옮긴다 (keepTrackComments)
+   */
+  readonly moveTime?: (at: Rat) => Rat;
   apply(song: Song): Song;
   invert(before: Song): Command;
   /**
@@ -90,6 +100,32 @@ interface SavedTab {
  */
 export type EditGuard = (before: Song, after: Song, command: Command) => boolean;
 
+/**
+ * 명령 결과를 기록에 넣기 전에 다듬는다 (검사보다 먼저). 원문이 사라진 트랙의 주석·줄바꿈을 트랙에 담는 일처럼
+ * 모든 편집에 똑같이 해야 하는 일을 편집하는 길마다 따로 붙이지 않고 run·다시 실행 한 곳에서 한다.
+ * 바꿀 것이 없으면 after를 그대로 돌려준다
+ */
+export type EditSettle = (before: Song, after: Song, command: Command) => Song;
+
+/**
+ * 다듬기(settle)가 명령 결과를 더 바꾼 단계의 되돌리기. 명령의 되돌리기는 명령이 바꾼 것만 되돌리므로,
+ * 다듬기가 더 바꾼 트랙(그 트랙 전체)과 마커 목록은 앞 곡 것으로 함께 되돌린다 (트랙 메모처럼 다듬기가 마커를 고친 단계)
+ */
+function settledBackward(inner: Command, before: Song, raw: Song, settled: Song): Command {
+  const rawTracks = new Map(raw.tracks.map((t) => [t.id, t]));
+  const touched = new Set(settled.tracks.filter((t) => rawTracks.get(t.id) !== t).map((t) => t.id));
+  const old = new Map(before.tracks.map((t) => [t.id, t]));
+  const markers = settled.markers !== raw.markers;
+  return {
+    label: inner.label,
+    apply(song) {
+      const back = inner.apply(song);
+      const tracks = touched.size ? back.tracks.map((t) => (touched.has(t.id) && old.has(t.id) ? old.get(t.id)! : t)) : back.tracks;
+      return { ...back, tracks, ...(markers ? { markers: before.markers } : {}) };
+    },
+    invert: (b) => inner.invert(b),
+  };
+}
 
 /** 실행 취소·다시 실행 스택. 텍스트와 피아노롤이 같은 스택을 쓴다. */
 export class History {
@@ -115,6 +151,7 @@ export class History {
   constructor(
     private current: Song,
     private readonly guard?: EditGuard,
+    private readonly settle?: EditSettle,
   ) {
     this.rememberTabs();
   }
@@ -187,8 +224,10 @@ export class History {
   run(command: Command, options?: { readonly unchecked?: boolean }): Song {
     const before = this.current;
     let after: Song;
+    let raw: Song;
     try {
-      after = command.apply(before);
+      after = raw = command.apply(before);
+      if (after !== before && this.settle) after = this.settle(before, after, command);
       this.lastRefusal =
         !options?.unchecked && after !== before && this.guard !== undefined && !this.guard(before, after, command) ? "guard" : undefined;
       // 굳음 검사는 guard와 따로 늘 돈다 (MML 글 입력처럼 검사를 건너뛰는 편집에도). 틱 셈 게임 곡에서만 일이 있다
@@ -216,7 +255,7 @@ export class History {
     const removed = this.removedTabs(before, after);
     this.undoStack.push({
       forward: command,
-      backward: command.invert(before),
+      backward: after === raw ? command.invert(before) : settledBackward(command.invert(before), before, raw, after),
       ...(tabs ? { tabs, marks } : {}),
       ...(removed ? { removed } : {}),
     });
@@ -308,7 +347,10 @@ export class History {
     // 실행 취소한 뒤의 곡에서 이어 가면 실행 취소 전의 곡을 그대로 돌려놓는다. 그사이 바뀐 음소거·튜닝은 아래에서 다시 얹는다
     const memo = entry.undone?.from === this.current ? entry.undone.to : undefined;
     delete entry.undone;
-    const again = (): Song => entry.forward.apply(this.current);
+    const again = (): Song => {
+      const redone = entry.forward.apply(this.current);
+      return redone !== this.current && this.settle ? this.settle(this.current, redone, entry.forward) : redone;
+    };
     const next = keepTabs(keepListening(this.current, memo ?? again(), this.listening), this.tabs);
     // 음소거·튜닝을 얹어 객체가 달라졌으면, 다음에 다시 실행할 단계도 이 곡에서 이어지게 한다
     if (memo && next !== memo) this.retarget(memo, next);
@@ -367,11 +409,12 @@ function keepTabs(next: Song, remembered: ReadonlyMap<string, PlayerTab | undefi
   return changed ? { ...next, players } : next;
 }
 
-/** 곡 전체를 바꿔 끼우는 가장 단순한 명령. 되돌릴 때는 이전 곡으로 바꾼다. */
-export function replaceSong(label: string, next: Song): Command {
+/** 곡 전체를 바꿔 끼우는 가장 단순한 명령. 되돌릴 때는 이전 곡으로 바꾼다. moveTime: 곡 위치를 옮긴 편집이면 그 방법 (Command.moveTime) */
+export function replaceSong(label: string, next: Song, moveTime?: (at: Rat) => Rat): Command {
   return {
     label,
     apply: () => next,
     invert: (before) => replaceSong(label, before),
+    ...(moveTime ? { moveTime } : {}),
   };
 }

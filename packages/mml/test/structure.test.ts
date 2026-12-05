@@ -22,6 +22,20 @@ describe("악보 구성", () => {
     expect(s.players[1]!.instrument).toEqual({ canonical: "flute", program: 5 });
   });
 
+  it("악기 참조를 주면 고른 사운드팩과 번호까지 그대로 새 연주자에게 준다", () => {
+    const s = addPlayer("flute", "플루트 2", "트랙 1", "연주자 추가", { canonical: "flute", packId: "pack.3.dls", program: 77 }).apply(fresh());
+    expect(s.players[1]!.instrument).toEqual({ canonical: "flute", packId: "pack.3.dls", program: 77 });
+  });
+
+  it("after를 주면 그 트랙 바로 아래에 더하고, 다른 연주자의 트랙이면 연주자 끝에 붙인다", () => {
+    let s = addTrack("p1", "트랙 2").apply(fresh());
+    s = addPlayer("flute", "플루트 1", "트랙 1").apply(s);
+    const below = addTrack("p1", "새", "트랙 추가", "t1").apply(s);
+    expect(below.tracks.map((t) => [t.id, t.playerId])).toEqual([["t1", "p1"], ["t4", "p1"], ["t2", "p1"], ["t3", "p2"]]);
+    const other = addTrack("p1", "새", "트랙 추가", "t3").apply(s);
+    expect(other.tracks.map((t) => [t.id, t.playerId])).toEqual([["t1", "p1"], ["t2", "p1"], ["t4", "p1"], ["t3", "p2"]]);
+  });
+
   it("트랙을 더하며 음을 넣고, 실행 취소 한 번에 둘 다 되돌린다", () => {
     const h = new History(fresh());
     const note = { id: "x", start: rat(0), dur: rat(1, 8), pitch: 60, vol: 8, tie: "none" as const };

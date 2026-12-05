@@ -2,11 +2,11 @@
   import { i18n, t } from "./i18n.svelte";
   import DiagCopy from "./DiagCopy.svelte";
   import Icon from "./Icon.svelte";
-  import { changelogUrl, guideUrl, REPO_URL } from "./links";
+  import { changelogUrl, guideUrl, otherSite, REPO_URL } from "./links";
   import { applyUpdate, checkForUpdate, pwa } from "./pwa.svelte";
 
   /**
-   * BiNote 정보 창: 아이콘·이름·버전, 업데이트 확인, 링크(가이드북·소스·라이선스·신고), 진단 정보 복사.
+   * BiNote 정보 창: 아이콘·이름·버전, 업데이트 확인, 링크(가이드북·소스·라이선스·신고), 베타 페이지 안내, 진단 정보 복사.
    * 업데이트 확인은 지금 새 판이 있는지 바로 물어보고, 있으면 받아 둔다. 바꾸기는 새로고침 단추로
    */
   interface Props {
@@ -23,6 +23,9 @@
 
   /** 공개 사이트면 이 판을 빌드한 커밋의 소스로, 아니면 저장소 첫 화면으로 */
   const sourceUrl = __MMLCE_BUILD__.published && __MMLCE_BUILD__.commit ? `${REPO_URL}/tree/${__MMLCE_BUILD__.commit}` : REPO_URL;
+
+  /** 정식 판에서는 베타 페이지로, 베타 판에서는 정식 페이지로 가는 링크 */
+  const other = otherSite(__MMLCE_BUILD__.version);
 
   let dialog: HTMLDialogElement;
   $effect(() => {
@@ -94,6 +97,12 @@
     <a href="./licenses/third-party.txt" target="_blank" rel="noopener">{t("ui.aboutLicenses")}</a>
     <a href={`${REPO_URL}/issues/new/choose`} target="_blank" rel="noopener">{t("ui.aboutReport")}</a>
   </p>
+  <!-- 다른 쪽 페이지(베타 ↔ 정식). 저장 공간이 따로라 곡이 안 보이므로 옮기는 법을 같이 적는다. 새 탭으로 열어 고치던 곡은 그대로 둔다 -->
+  <p class="other">
+    {t(other.to === "beta" ? "ui.aboutBetaLead" : "ui.aboutStableLead")}
+    <a href={other.url} target="_blank" rel="noopener">{t(other.to === "beta" ? "ui.aboutBetaOpen" : "ui.aboutStableOpen")}</a>
+  </p>
+  <p class="muted small">{t(other.to === "beta" ? "ui.aboutBetaNote" : "ui.aboutStableNote")}</p>
   <!-- 신고할 때 붙여 넣을 판·브라우저·최근 오류 (문제 신고 양식에 칸이 있다) -->
   <div class="diag">
     <DiagCopy />
@@ -109,14 +118,6 @@
     width: min(420px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 20px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   .head {
     display: flex;
@@ -131,20 +132,20 @@
     gap: 14px;
   }
   .brand img {
-    border-radius: 12px;
+    border-radius: var(--radius-card);
     flex: none;
   }
   h2 {
     margin: 0;
-    font-size: 1.3rem;
+    font-size: var(--size-title-large);
   }
   h2 .ko {
     font-weight: 500;
-    font-size: 0.95rem;
+    font-size: var(--size-body);
   }
   .brand p {
     margin: 2px 0 0;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .version {
     display: flex;
@@ -157,7 +158,7 @@
     margin: 6px 0 0;
   }
   .small {
-    font-size: 11px;
+    font-size: var(--size-caption);
     text-align: center;
   }
   .status {
@@ -166,7 +167,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--size-label);
     text-align: center;
   }
   .links {
@@ -175,10 +176,19 @@
     justify-content: center;
     gap: 4px 12px;
     margin-top: 16px;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .links a {
     color: var(--accent);
+  }
+  .other {
+    margin-top: 14px;
+    font-size: var(--size-label);
+    text-align: center;
+  }
+  .other a {
+    color: var(--accent);
+    white-space: nowrap;
   }
   .center {
     text-align: center;

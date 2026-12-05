@@ -23,14 +23,14 @@
   }
   h3 {
     margin: 0 0 4px 2px;
-    font-size: 12px;
+    font-size: var(--size-label);
     font-weight: 600;
     color: var(--muted);
   }
   .box {
     background: color-mix(in srgb, var(--bg) 70%, var(--panel));
     border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     padding: 0 12px;
     min-width: 0;
   }

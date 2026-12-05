@@ -433,7 +433,7 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
 
   it("App.svelte는 실행 취소 기록을 newHistory로만 만들고 history.run은 commit 안에서만 부른다", () => {
     expect(app.match(/new History\(/g)).toHaveLength(1);
-    expect(app).toContain("return new History(next, guardEdit);");
+    expect(app).toContain("return new History(next, guardEdit, settleEdit);");
     expect(app.match(/history\.run\(/g)).toHaveLength(1);
     expect(app).toContain("const next = history.run(command, options);");
   });

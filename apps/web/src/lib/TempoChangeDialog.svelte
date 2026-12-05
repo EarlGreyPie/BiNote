@@ -124,18 +124,9 @@
 <style>
   dialog {
     width: min(380px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .seg {
     display: inline-flex;
@@ -149,7 +140,7 @@
   /* 세 자리 템포와 위아래 화살표가 다 보이게 넉넉히 */
   .row .num {
     width: 6em;
-    font-size: 1.1rem;
+    font-size: var(--size-title-large);
     padding: 4px 8px;
   }
   .warn {
@@ -164,12 +155,6 @@
     align-items: center;
     gap: 6px;
     margin-top: 10px;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
   }
   .spacer {
     flex: 1;

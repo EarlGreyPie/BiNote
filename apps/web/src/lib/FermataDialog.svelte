@@ -154,18 +154,9 @@
 <style>
   dialog {
     width: min(440px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .seg {
     display: inline-flex;
@@ -183,7 +174,7 @@
   }
   .num {
     width: 5em;
-    font-size: 1.05rem;
+    font-size: var(--size-title);
     padding: 4px 6px;
     margin-right: 2px;
   }
@@ -198,12 +189,6 @@
   }
   .warn {
     color: var(--warn);
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
   }
   .spacer {
     flex: 1;

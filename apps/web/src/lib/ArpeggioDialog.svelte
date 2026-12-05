@@ -279,7 +279,7 @@
   {#if result.cutCells && choice.style === "spread"}<p class="warn">{t("ui.arpSpreadBlocked", { n: result.cutCells })}</p>
   {:else if result.cutCells && result.cutCells > (result.sequential ?? 0)}<p class="warn">{t("ui.arpCutCells", { n: result.cutCells - (result.sequential ?? 0) })}</p>{/if}
   {#if !ok && !result.cutCells}<p class="warn">{t("ui.arpNothing")}</p><p class="hint">{t("ui.arpNothingAdopt")}</p>{/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
       <button
@@ -298,18 +298,9 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .grid {
     display: grid;
@@ -320,8 +311,7 @@
   .grid > select {
     justify-self: start;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -337,10 +327,10 @@
     height: 120px;
     background: var(--bg, transparent);
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .help {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
     margin: 0;
   }
   .dot {

@@ -583,11 +583,6 @@
   dialog {
     width: min(720px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
   }
   dialog[open] {
     display: flex;
@@ -603,7 +598,7 @@
     gap: 8px;
     align-items: baseline;
     padding: 2px 0;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .pack-name {
     font-weight: 600;
@@ -616,7 +611,7 @@
     grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 4.5em;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--size-label);
     padding: 2px 0;
   }
   .gain-name {
@@ -628,15 +623,12 @@
     width: 100%;
   }
   .gain-value {
-    font-size: 11px;
+    font-size: var(--size-caption);
     padding: 1px 4px;
     font-variant-numeric: tabular-nums;
   }
   .gain-value.changed {
     color: var(--accent);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   .head {
     display: flex;
@@ -645,7 +637,6 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.05rem;
   }
   .body {
     display: grid;
@@ -725,15 +716,15 @@
     margin: 0;
     padding: 6px 8px;
     border: 1px solid var(--line);
-    border-radius: 4px;
-    font-size: 11px;
+    border-radius: var(--radius-check);
+    font-size: var(--size-caption);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
   }
   .help {
     margin: -4px 0 0;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .about a {
     color: var(--accent);
@@ -751,7 +742,7 @@
     margin: 12px 0 0;
     padding-top: 8px;
     border-top: 1px solid var(--line);
-    font-size: 11px;
+    font-size: var(--size-caption);
   }
   .spacer {
     flex: 1;
@@ -775,7 +766,7 @@
     }
   }
   .folder-name {
-    font-size: 12px;
+    font-size: var(--size-label);
     font-weight: 600;
     overflow-wrap: anywhere;
   }
@@ -787,9 +778,9 @@
     justify-content: flex-end;
   }
   .chip {
-    font-size: 12px;
+    font-size: var(--size-label);
     padding: 2px 10px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--panel);
   }
   .chip[aria-pressed="true"] {
@@ -811,7 +802,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font-size: 12px;
+    font-size: var(--size-label);
     cursor: pointer;
   }
   .in-box {

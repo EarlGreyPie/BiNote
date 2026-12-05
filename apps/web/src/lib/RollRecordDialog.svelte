@@ -142,14 +142,6 @@
 <style>
   dialog {
     width: min(420px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   /* 녹화 중에는 창을 아래 구석으로 비켜 두고 바탕을 어둡게 하지 않는다 (찍히는 롤을 보면서 기다리게). 입력은 계속 막힌다 */
   dialog.live {
@@ -160,7 +152,6 @@
   }
   h2 {
     margin: 0 0 4px;
-    font-size: 1.05rem;
   }
   fieldset {
     border: none;
@@ -181,7 +172,7 @@
     margin: 6px 0;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
     margin: 4px 0;
   }
   progress {
@@ -189,11 +180,5 @@
   }
   .error {
     color: var(--danger);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
   }
 </style>

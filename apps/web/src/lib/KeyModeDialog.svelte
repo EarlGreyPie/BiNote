@@ -203,18 +203,9 @@
     width: min(520px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .row,
   .seg {
@@ -228,7 +219,7 @@
     width: 10em;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   p.muted {
     margin: 6px 0 0;
@@ -245,12 +236,6 @@
   ul {
     margin: 6px 0 0;
     padding-left: 1.2em;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
   }
   .spacer {
     flex: 1;

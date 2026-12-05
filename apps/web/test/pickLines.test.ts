@@ -56,25 +56,30 @@ describe("트릴·트레몰로: 뺀 줄은 그대로", () => {
     h.undo();
     expect(h.song).toBe(s);
   });
-  it("트릴은 위 줄을 빼면 남은 줄 가운데 가장 높은 음에 건다", () => {
+  it("트릴은 체크한 줄마다 걸고, 위 줄을 빼면 남은 줄에만 건다", () => {
     const s = chord();
     let k = 0;
     const full = planTrill(s, all(s), trill("trill"), MOBILE_PROFILE, () => `x${++k}`);
-    expect(full.changes.map((c) => c.trackId)).toEqual([s.tracks[0]!.id]);
+    expect(full.changes.map((c) => c.trackId)).toEqual(s.tracks.map((t) => t.id));
     const lower = planTrill(s, pickedWithout(s, all(s), new Set([s.tracks[0]!.id])), trill("trill"), MOBILE_PROFILE, () => `y${++k}`);
-    expect(lower.changes.map((c) => c.trackId)).toEqual([s.tracks[1]!.id]);
+    expect(lower.changes.map((c) => c.trackId)).toEqual([s.tracks[1]!.id, s.tracks[2]!.id]);
   });
 });
 
-describe("꾸밈음: 위 줄을 빼면 아래 줄에", () => {
-  it("남은 줄 가운데 가장 높은 음에 붙고, 실행 취소 한 번에 원래 곡", () => {
+describe("꾸밈음: 체크한 줄마다 붙고, 뺀 줄은 화음 음으로 함께 늦는다", () => {
+  it("위 줄을 빼면 남은 두 줄에 저마다 붙고, 뺀 위 줄은 늦게 시작, 실행 취소 한 번에 원래 곡", () => {
     const s = chord();
     const top = s.tracks[0]!.id;
     let k = 0;
     const r = planGrace(s, pickedWithout(s, all(s), new Set([top])), { offsets: [-2], length: rat(1, 32), timing: "on", tie: false, canWrite }, MOBILE_PROFILE, () => `g${++k}`);
-    expect(r.made).toBe(1);
+    expect(r.made).toBe(2);
     const mid = r.changes.find((c) => c.trackId === s.tracks[1]!.id)!;
     expect(mid.notes.map((n) => n.pitch)).toEqual([58, 60]);
+    const low = r.changes.find((c) => c.trackId === s.tracks[2]!.id)!;
+    expect(low.notes.map((n) => n.pitch)).toEqual([53, 55]);
+    const up = r.changes.find((c) => c.trackId === top)!;
+    expect(up.notes.map((n) => n.pitch)).toEqual([64]);
+    expect(up.notes[0]!.start).toEqual(rat(1, 32));
     const h = guarded(s);
     h.run(madeCommand(setTracksNotes(r.changes, "꾸밈음"), { tool: "grace", options: { excluded: [top] }, picked: all(s).map((n) => n.id) }));
     expect(h.refused).toBe(false);

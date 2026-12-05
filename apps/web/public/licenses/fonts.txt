@@ -10,6 +10,14 @@ BiNote에 들어 있는 글꼴과 라이선스
    Copyright © 2019, Steinberg Media Technologies GmbH (http://www.steinberg.net/), with Reserved Font Name "Bravura".
    Copyright © 2022, Steinberg Media Technologies GmbH (http://www.steinberg.net/), with Reserved Font Name "Academico".
 
+4. Pretendard JP 1.3.9 (https://github.com/orioncactus/pretendard)
+   일본어 화면에서만, 유니코드 조각 woff2(Regular, Medium, SemiBold)를 그대로 씁니다. SIL Open Font License 1.1 (아래 Pretendard 원문과 같음).
+   Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard JP.
+
+5. Noto Sans TC 5.3.1 / Noto Sans SC 5.3.1 (@fontsource, https://fonts.google.com/noto)
+   번체·간체 중국어 화면에서만, 유니코드 조각 woff2(400, 500, 600)를 그대로 씁니다. SIL Open Font License 1.1 (아래 원문과 같음).
+   Copyright: Google Inc. (@fontsource 꾸러미 LICENSE 머리말 그대로)
+
 ================================================================
 Pretendard 라이선스 원문
 ================================================================

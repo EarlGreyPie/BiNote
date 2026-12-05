@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOBILE_PROFILE, rat, staffBars, staffGrand, staffKindOf, staffOctaveOf, staffTrack, staffVoices, type Note, type Rat } from "../src/index.js";
+import { MOBILE_PROFILE, rat, staffBars, staffGrand, staffKindOf, staffLedgerLines, staffOctaveOf, staffTrack, staffVoices, type Note, type Rat } from "../src/index.js";
 
 const VOL = { min: 0, max: 15 };
 let id = 0;
@@ -111,5 +111,94 @@ describe("타악기 단", () => {
     const t = staffTrack(notes, barsOf(notes), VOL, { clef: "percussion" });
     expect(t.clef).toBe("percussion");
     expect(t.measures[0]!.items[0]!.accidental).toBeUndefined();
+  });
+});
+
+describe("큰보표 트랙에 맞추기", () => {
+  const pitches = (s: { voices: readonly { measures: readonly { items: readonly { pitch?: number; chord?: readonly { pitch: number }[] }[] }[] }[] }) =>
+    s.voices.flatMap((v) => v.measures.flatMap((m) => m.items.flatMap((i) => (i.pitch === undefined ? [] : [i.pitch, ...(i.chord ?? []).map((c) => c.pitch)])))).sort((a, b) => a - b);
+  const barsFor = (...tracks: Note[][]) => staffBars({ tracks: tracks.map((notes) => ({ notes }) as never), timeSig: [], tempo: [] });
+
+  it("오른손 트랙이 가온 도 아래로 내려가도 위 단에 덧줄로, 왼손 트랙이 올라가도 아래 단에", () => {
+    const right = [note(rat(0), rat(1, 4), 72), note(rat(1, 4), rat(1, 4), 57), note(rat(1, 2), rat(1, 2), 67)];
+    const left = [note(rat(0), rat(1, 2), 48), note(rat(1, 2), rat(1, 2), 62), note(rat(1), rat(1, 4), 43)];
+    const g = staffGrand([...right, ...left], barsFor(right, left), VOL, undefined, [right, left]);
+    expect(g.split).toBe("track");
+    expect(pitches(g.upper)).toEqual([57, 67, 72]);
+    expect(pitches(g.lower)).toEqual([43, 48, 62]);
+  });
+
+  it("트랙이 하나뿐이거나 한쪽 단으로 몰리면 가온 도로 나눈다", () => {
+    const one = [note(rat(0), rat(1, 4), 72), note(rat(0), rat(1, 4), 48)];
+    expect(staffGrand(one, barsFor(one), VOL, undefined, [one]).split).toBe("pitch");
+    const a = [note(rat(0), rat(1, 4), 72), note(rat(1, 4), rat(1, 4), 55), note(rat(1, 2), rat(1, 4), 74)];
+    const b = [note(rat(0), rat(1, 4), 67)];
+    const g = staffGrand([...a, ...b], barsFor(a, b), VOL, undefined, [a, b]);
+    expect(g.split).toBe("pitch");
+    expect(pitches(g.lower)).toEqual([55]);
+  });
+
+  it("덧줄이 아주 많은 음이 4분의 1을 넘는 트랙이 있으면 가온 도 나눔으로 되돌린다", () => {
+    expect(staffLedgerLines(60, "treble")).toBe(1);
+    expect(staffLedgerLines(96, "treble")).toBe(5);
+    expect(staffLedgerLines(98, "treble")).toBe(6);
+    expect(staffLedgerLines(43, "bass")).toBe(0);
+    expect(staffLedgerLines(76, "bass")).toBe(5);
+    expect(staffLedgerLines(77, "bass")).toBe(6);
+    // 왼손 트랙 가운데값은 가온 도 아래지만 절반이 아주 높다
+    const right = [note(rat(0), rat(1, 4), 72)];
+    const left = [note(rat(0), rat(1, 4), 40), note(rat(1, 4), rat(1, 4), 41), note(rat(1, 2), rat(1, 4), 86), note(rat(3, 4), rat(1, 4), 88)];
+    expect(staffGrand([...right, ...left], barsFor(right, left), VOL, undefined, [right, left]).split).toBe("pitch");
+  });
+
+  it("같은 단의 트랙이 같은 리듬이면 화음 한 줄, 다르면 높은 트랙이 첫 성부이고 마디 안에서 성부를 오가지 않는다", () => {
+    // 1마디: 두 트랙 같은 리듬 → 화음. 2마디: 리듬이 다름 → 높은 트랙(위)이 첫 성부
+    const hi = [note(rat(0), rat(1, 2), 76), note(rat(1, 2), rat(1, 2), 77), note(rat(1), rat(1, 4), 79), note(rat(5, 4), rat(1, 4), 81), note(rat(3, 2), rat(1, 2), 72)];
+    const mid = [note(rat(0), rat(1, 2), 72), note(rat(1, 2), rat(1, 2), 74), note(rat(1), rat(1, 2), 64), note(rat(3, 2), rat(1, 4), 76), note(rat(7, 4), rat(1, 4), 74)];
+    const low = [note(rat(0), rat(2), 48)];
+    const g = staffGrand([...hi, ...mid, ...low], barsFor(hi, mid, low), VOL, undefined, [hi, mid, low]);
+    expect(g.split).toBe("track");
+    const [v1, v2] = g.upper.voices;
+    const bar1 = v1!.measures[0]!.items.filter((i) => !i.rest);
+    expect(bar1.map((i) => [i.pitch, i.chord?.map((c) => c.pitch)])).toEqual([
+      [76, [72]],
+      [77, [74]],
+    ]);
+    expect(v2!.measures[0]!.items.every((i) => i.rest)).toBe(true);
+    const hiIds = new Set(hi.map((n) => n.id));
+    const midIds = new Set(mid.map((n) => n.id));
+    const bar2v1 = v1!.measures[1]!.items.filter((i) => !i.rest);
+    const bar2v2 = v2!.measures[1]!.items.filter((i) => !i.rest);
+    expect(bar2v1.every((i) => hiIds.has(i.noteId!))).toBe(true);
+    expect(bar2v2.every((i) => midIds.has(i.noteId!))).toBe(true);
+    expect(bar2v1.map((i) => i.pitch)).toEqual([79, 81, 72]);
+  });
+
+  it("셈여림은 트랙마다: v8·v12 트랙이 번갈아 나와도 처음 한 번씩만 적는다", () => {
+    const VOL15 = { min: 0, max: 15 };
+    const a: Note[] = [];
+    const b: Note[] = [];
+    for (let i = 0; i < 8; i++) (i % 2 ? a : b).push(note(rat(i, 4), rat(1, 4), i % 2 ? 50 : 48, { vol: i % 2 ? 8 : 12 }));
+    const right = [note(rat(0), rat(2), 72, { vol: 12 })];
+    const g = staffGrand([...a, ...b, ...right], barsFor(a, b, right), VOL15, undefined, [right, a, b]);
+    expect(g.split).toBe("track");
+    const marks = g.lower.voices.flatMap((v) => v.measures.flatMap((m) => m.items)).filter((i) => i.dynamic).sort((x, y) => x.start.n / x.start.d - y.start.n / y.start.d).map((i) => i.dynamic);
+    // b(v12)가 먼저 → f, a(v8)가 처음 나올 때 mf, 그 뒤로는 없음
+    expect(marks).toEqual(["f", "mf"]);
+    // 위 단도 자기 트랙 셈여림을 적는다
+    expect(g.upper.voices[0]!.measures[0]!.items[0]!.dynamic).toBe("f");
+  });
+
+  it("트랙이 셋이고 리듬이 모두 다르면 높은 트랙이 첫 성부, 나머지는 둘째 성부", () => {
+    const t1 = [note(rat(0), rat(1, 4), 84), note(rat(1, 4), rat(3, 4), 83)];
+    const t2 = [note(rat(0), rat(1, 2), 76), note(rat(1, 2), rat(1, 2), 74)];
+    const t3 = [note(rat(0), rat(3, 4), 67), note(rat(3, 4), rat(1, 4), 69)];
+    const low = [note(rat(0), rat(1), 48)];
+    const g = staffGrand([...t1, ...t2, ...t3, ...low], barsFor(t1, t2, t3, low), VOL, undefined, [t1, t2, t3, low]);
+    expect(g.upper.voices).toHaveLength(2);
+    // 높은 트랙은 첫 성부에만, 둘째 성부를 바라는 음은 첫 성부를 뺏지 않는다 (셋째 줄은 겹친 앞부분이 잘린다)
+    const ids = (v: number) => new Set(g.upper.voices[v]!.measures[0]!.items.map((i) => i.noteId));
+    for (const n of t1) expect(ids(0).has(n.id)).toBe(true);
+    for (const n of [...t2, ...t3]) expect(ids(0).has(n.id)).toBe(false);
   });
 });

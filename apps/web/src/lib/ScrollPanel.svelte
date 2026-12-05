@@ -123,7 +123,7 @@
     margin: 4px 0;
   }
   h3 {
-    font-size: 1em;
+    font-size: inherit;
     margin: 8px 0 4px;
   }
   table {

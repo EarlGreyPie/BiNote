@@ -163,29 +163,22 @@
     width: min(620px, calc(100vw - 32px));
     max-height: min(70vh, 640px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
   }
   h2 {
     margin: 0 0 6px;
-    font-size: 1.05rem;
   }
   p {
     margin: 4px 0;
   }
   .fine {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .pending {
     margin-left: 6px;
     padding: 0 5px;
     border: 1px solid var(--line);
-    border-radius: 4px;
-    font-size: 0.75rem;
+    border-radius: var(--radius-check);
+    font-size: var(--size-label);
     font-weight: normal;
     color: var(--muted);
     cursor: help;
@@ -214,12 +207,6 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-left: auto;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
   }
   .spacer {
     flex: 1;

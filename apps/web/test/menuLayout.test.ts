@@ -42,7 +42,7 @@ const BEFORE_BETA5: Record<string, readonly MenuSlot[]> = {
     "view.events", "view.splitPreview", "view.noteList", "view.pauseMark", "edit.pickBackground", "view.mmlPad", "view.tabPad", "view.followCursor", "view.language",
   ],
   실험실: [
-    "lab.ghost", "lab.harmonic", "lab.gate", "lab.reverb", "lab.reverbStamp", "lab.midiRecord", "lab.videoBars", "lab.rollRecord",
+    "lab.ghost", "lab.harmonic", "lab.gate", "lab.bend", "lab.reverb", "lab.reverbStamp", "lab.midiRecord", "lab.videoBars", "lab.rollRecord",
     "lab.tempoList", "lab.fermata", "lab.tempoSnap", "lab.tempoTidy", "lab.tempoLength", "lab.fastRun", "lab.pickNotes", "lab.snapNotes", "lab.keyMode",
     "lab.loudness", "lab.memoPanel", "lab.memoAdd", "lab.musicXmlImport", "lab.musicXmlExport", "lab.transcribe", "lab.staff", "lab.game", "lab.importGame",
   ],
@@ -93,6 +93,12 @@ describe("메뉴 자리표", () => {
     const ids = groups.map((g) => g.group);
     expect(new Set(ids).size).toBe(ids.length);
     expect(Object.keys(GROUP_LABELS).sort()).toEqual([...ids].sort());
+  });
+
+  it("트랙 더하기·악보 더하기는 곡 메뉴 맨 위 단계에 있다 (하위 메뉴 안이 아니다)", () => {
+    expect(MENU_LAYOUT.song).toContain("song.addTrack");
+    expect(MENU_LAYOUT.song).toContain("song.addScore");
+    expect(MENU_LAYOUT.song.indexOf("song.addTrack")).toBeLessThan(MENU_LAYOUT.song.indexOf("-"));
   });
 
   it("실험실 안 묶음은 정식 메뉴 묶음과 같은 이름을 쓴다 (승급할 때 옮길 곳)", () => {

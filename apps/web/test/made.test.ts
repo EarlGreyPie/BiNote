@@ -10,6 +10,8 @@ import {
   planSlides,
   planTrill,
   planGate,
+  planBends,
+  bendMarks,
   pruneMade,
   rat,
   recordMade,
@@ -141,12 +143,12 @@ describe("원래대로 되돌리기", () => {
     expect(plain(h.song)).toEqual(plain(s));
   });
 
-  it("꾸밈음(박 위에서, 화음 음도 늦춤)도 원래대로", () => {
+  it("꾸밈음(박 위에서, 두 트랙 화음에 저마다)도 원래대로", () => {
     const s = songOf([n("a", 0, 1, 60)], [n("b", 0, 1, 64)]);
     const h = new History(s);
     const picked = s.tracks.flatMap((t) => t.notes);
     const r = planGrace(s, picked, { offsets: [-2], length: rat(1, 64), timing: "on", tie: false, canWrite }, MOBILE_PROFILE, () => `g${++k}`);
-    expect(r.made).toBe(1);
+    expect(r.made).toBe(2);
     h.run(madeCommand(setTracksNotes(r.changes, "꾸밈음"), { tool: "grace", options: {}, picked: picked.map((x) => x.id) }));
     expect(h.song.made![0]!.tool).toBe("grace");
     restore(h, ["mk1"]);
@@ -210,6 +212,23 @@ describe("원래대로 되돌리기", () => {
     h.run(madeCommand(setTracksNotes(r.changes, "슬라이드"), { tool: "slide", options: {}, picked: picked.map((x) => x.id) }));
     restore(h, ["mk1"]);
     expect(plain(h.song)).toEqual(plain(s));
+  });
+
+  it("벤딩(실험실): 걸음 음까지 원래대로, .mme에 기록이 남고 다시 열어도 타브 벤딩 표시가 그대로", () => {
+    const s = songOf([n("a", 0, 4, 69), n("b", 4, 2, 64)]);
+    const h = new History(s);
+    const picked = [s.tracks[0]!.notes[0]!];
+    const r = planBends(s, picked, { shape: "up", semitones: 2, picked: "bent", speed: rat(1, 32), release: { fraction: rat(1, 2) }, zones: "keep", instrumentOf: () => "folk-guitar", canWrite }, MOBILE_PROFILE, (id) => `${id}.bd${++k}`);
+    expect(r.made).toBe(1);
+    h.run(madeCommand(setTracksNotes(r.changes, "벤딩"), { tool: "bend", options: { choice: { shape: "up" } }, picked: ["a"] }));
+    expect(h.song.made![0]!.tool).toBe("bend");
+    expect(bendMarks(h.song).get("a")?.ids).toHaveLength(3);
+    const back = readProject(writeProject(h.song));
+    expect(back.song.made![0]!.tool).toBe("bend");
+    expect(bendMarks(back.song).get("a")?.shape).toBe("up");
+    restore(h, ["mk1"]);
+    expect(plain(h.song)).toEqual(plain(s));
+    expect(bendMarks(h.song).size).toBe(0);
   });
 
   it("만든 음을 손댔으면 그 수를 세고, 손댄 음까지 지우고 되돌린다", () => {

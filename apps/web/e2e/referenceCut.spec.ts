@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import { expect, openApp, pasteAsNewSong, test } from "./fixtures";
 import { createWav, encodeCutList } from "../src/lib/referenceCut";
 
@@ -206,4 +207,86 @@ test("더하는 중에 창을 닫으면 그 파일은 다시 연 목록에 끼�
   await page.getByRole("button", { name: "다듬기…" }).click();
   await expect(cutDialog(page).locator(".row")).toHaveCount(1);
   await expect(cutDialog(page).getByRole("button", { name: "합쳐서 원곡으로 쓰기" })).toBeEnabled();
+});
+
+/** 원본 a.wav(음원) 0-2초 + 시험 영상 1-3초 + 쉬는 구간 1초로 구운 .wav (소리는 0이어도 된다) */
+function bakedWithVideo(): Buffer {
+  const list = encodeCutList({
+    sources: [
+      { id: "x", name: "a.wav", duration: 4 },
+      { id: "v", name: "tone-video.webm", duration: 4, video: true },
+    ],
+    pieces: [
+      { kind: "clip", id: "1", source: "x", start: 0, end: 2 },
+      { kind: "clip", id: "2", source: "v", start: 1, end: 3 },
+      { kind: "gap", id: "3", length: 1 },
+    ],
+  });
+  return Buffer.from(createWav(8000 * 5, 1, 8000, list).buffer);
+}
+
+test("구운 원곡의 파형 띠에 원본 이름이 보이고, 이름을 누르면 다듬기 창이 그 조각을 고른 채 열린다", async ({ page }) => {
+  await start(page, { name: "mix.wav", buffer: bakedWithVideo() });
+  const canvas = page.locator(".roll canvas").first();
+  const box = (await canvas.boundingBox())!;
+  const cursor = () => canvas.evaluate((c) => (c as HTMLCanvasElement).style.cursor);
+  // 파형 띠 줄 찾기: 위에서부터 내려가며 손 모양(grab)이나 이름(pointer)이 되는 줄
+  let y = 0;
+  for (let dy = 4; dy < 140 && !y; dy += 3) {
+    for (const fx of [0.3, 0.5, 0.7]) {
+      await page.mouse.move(box.x + box.width * fx, box.y + dy);
+      if (["grab", "pointer"].includes(await cursor())) {
+        y = box.y + dy;
+        break;
+      }
+    }
+  }
+  expect(y).toBeGreaterThan(0);
+  // 이름 상자 찾기: 왼쪽부터 오른쪽으로 손가락 모양(pointer)이 되는 자리. 둘째 조각(영상) 이름을 고른다
+  const found: number[] = [];
+  for (let x = box.x + 40; x < box.x + box.width - 4 && found.length < 400; x += 3) {
+    await page.mouse.move(x, y);
+    if ((await cursor()) === "pointer") found.push(x);
+  }
+  expect(found.length).toBeGreaterThan(0);
+  // 이름 상자가 둘(a, tone-video)이면 끊긴 곳 뒤가 둘째 조각
+  const gapAt = found.findIndex((x, i) => i > 0 && x - found[i - 1]! > 6);
+  const second = gapAt > 0 ? found[gapAt]! : found[0]!;
+  // 이름 상자 아래의 띠는 이름이 아니다 (끌기·누르기 그대로)
+  await page.mouse.move(second + 1, y + 18);
+  expect(await cursor()).toBe("grab");
+  await page.mouse.click(second + 1, y);
+  const dialog = cutDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".row.selected .name")).toHaveText(gapAt > 0 ? "tone-video.webm" : "a.wav");
+});
+
+test("구운 원곡에 영상 조각이 있으면 영상 띄우기가 원본 영상을 다시 골라 조각 자리를 따라가고, 쉬는 구간은 화면 없음", async ({ page }) => {
+  await start(page, { name: "mix.wav", buffer: bakedWithVideo() });
+  await page.getByRole("button", { name: "영상 띄우기" }).first().click();
+  const panel = page.getByRole("dialog", { name: "원곡 영상" });
+  await expect(panel.getByText(/원본 영상을 다시 골라 주세요: tone-video\.webm/)).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await panel.getByRole("button", { name: "영상 고르기…" }).click();
+  await (await chooser).setFiles(fileURLToPath(new URL("./assets/tone-video.webm", import.meta.url)));
+  await expect(panel.getByText(/원본 영상을 다시 골라 주세요/)).toHaveCount(0);
+
+  const offset = page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true });
+  const shown = () => page.evaluate(() => {
+    const v = [...document.querySelectorAll<HTMLVideoElement>(".ref-video video")].find((e) => !e.classList.contains("hidden"));
+    return v ? Math.round(v.currentTime * 10) / 10 : -1;
+  });
+  // 곡 처음 + 어긋남 2.5초 = 구운 원곡 2.5초 = 영상 조각(1-3초)의 0.5초 → 영상 1.5초
+  await offset.fill("2500");
+  await offset.press("Enter");
+  await expect.poll(shown).toBe(1.5);
+  // 구운 원곡 4.5초 = 쉬는 구간 → 화면 없음
+  await offset.fill("4500");
+  await offset.press("Enter");
+  await expect(panel.getByText("이 구간은 화면이 없어요 (음원 조각이나 쉬는 구간)")).toBeVisible();
+  await expect.poll(shown).toBe(-1);
+  // 구운 원곡 1초 = 음원 조각 → 화면 없음
+  await offset.fill("1000");
+  await offset.press("Enter");
+  await expect(panel.getByText("이 구간은 화면이 없어요 (음원 조각이나 쉬는 구간)")).toBeVisible();
 });

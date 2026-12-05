@@ -227,14 +227,6 @@
   dialog {
     width: min(760px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   header,
   .tabs,
@@ -252,7 +244,7 @@
   }
   .summary {
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     padding: 6px 10px;
     margin: 8px 0;
   }
@@ -273,7 +265,7 @@
     grid-template-columns: minmax(0, 14em) 1fr 4em;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .name {
     overflow: hidden;
@@ -290,7 +282,7 @@
   }
   .bar {
     height: 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     background: color-mix(in srgb, var(--line) 60%, transparent);
     overflow: hidden;
   }
@@ -326,7 +318,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .pane {
     padding-top: 6px;

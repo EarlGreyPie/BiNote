@@ -207,10 +207,10 @@ describe("가장자리 경우 (설계 문서 28가지 가운데 코드로 보는
     if (r.frozen === 0) expect(r.notes.filter((n) => ["a", "b", "c"].includes(n.id)).length).toBeGreaterThan(0);
   });
 
-  it("15 가장 짧은 길이(6틱)보다 짧은 음은 곡에 그대로, 게임 모양 문제로 적힌다", () => {
-    const s = song([track("a", [note("a", rat(0), rat(1, 128)), note("b", rat(1, 128), rat(1, 4))])]);
+  it("15 가장 짧은 길이(l128, 3틱)보다 짧은 음은 곡에 그대로, 게임 모양 문제로 적힌다", () => {
+    const s = song([track("a", [note("a", rat(0), rat(1, 192)), note("b", rat(1, 192), rat(1, 4))])]);
     const g = toGame(s);
-    expect(s.tracks[0]!.notes[0]!.dur).toEqual(rat(1, 128));
+    expect(s.tracks[0]!.notes[0]!.dur).toEqual(rat(1, 192));
     expect(g.issues.get("a")?.map((i) => i.kind)).toContain("short-note");
   });
 

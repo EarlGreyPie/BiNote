@@ -247,7 +247,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 8px;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .cut-row {
     margin: 2px 0;
@@ -257,16 +257,16 @@
   }
   .badge {
     padding: 0 6px;
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--accent) 25%, transparent);
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .modes {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 16px;
     margin: 4px 0;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .modes label {
     display: flex;
@@ -280,13 +280,13 @@
     gap: 8px;
     margin: 4px 0;
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .split {
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     padding: 8px 12px;
     margin: 8px 0;
     background: var(--panel);

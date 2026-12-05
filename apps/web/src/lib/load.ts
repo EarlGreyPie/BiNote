@@ -9,13 +9,22 @@ import {
   readMmlAt,
   readProject,
   type ProjectEditor,
+  type ProjectSnapshot,
+  type ProjectTemplateMark,
   type ReadResult,
 } from "@mmlce/fileio";
 import { t } from "./i18n.svelte";
 import { importGameId } from "./labs.svelte";
 
 /** 프로젝트 파일이면 편집 화면 상태와 모르는 맨 위 필드도 함께 */
-export type OpenResult = ReadResult & { readonly editor?: ProjectEditor; readonly extras?: Extras };
+export type OpenResult = ReadResult & {
+  readonly editor?: ProjectEditor;
+  readonly extras?: Extras;
+  /** 곡 스냅샷 (프로젝트 파일만) */
+  readonly snapshots?: readonly ProjectSnapshot[];
+  /** 서식 파일 표시 (프로젝트 파일만) */
+  readonly template?: ProjectTemplateMark;
+};
 
 /**
  * 확장자로 형식을 고른다. 프로젝트 확장자(PROJECT_EXTENSIONS)는 MMLCE 프로젝트, .mmi는 마비꼬, 게임 MML@ 글이면 그것으로,

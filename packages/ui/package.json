@@ -7,8 +7,11 @@
   "type": "module",
   "exports": {
     "./tokens.css": "./tokens.css",
+    "./controls.css": "./controls.css",
     "./onAccent": "./src/onAccent.ts",
-    "./*.svelte": "./src/*.svelte"
+    "./*.svelte": "./src/*.svelte",
+    "./commandSearch": "./src/commandSearch.ts",
+    "./shell.css": "./shell.css"
   },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"

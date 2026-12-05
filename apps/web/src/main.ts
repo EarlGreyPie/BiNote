@@ -3,8 +3,10 @@ import App from "./App.svelte";
 import { registerServiceWorker } from "./lib/pwa.svelte";
 import { watchWindowControls } from "./lib/windowControls";
 import { densityOf } from "./lib/appearance";
-// 공통 UI 규격 토큰(@mmlce/ui, MIT)을 먼저 읽고, 바이노트 색(app.css)이 그 위에 얹힌다
+// 공통 UI 규격 토큰과 컨트롤 모양(@mmlce/ui, MIT)을 먼저 읽고, 바이노트 색(app.css)이 그 위에 얹힌다
 import "@mmlce/ui/tokens.css";
+import "@mmlce/ui/controls.css";
+import "@mmlce/ui/shell.css";
 import "./fonts.css";
 import "./app.css";
 

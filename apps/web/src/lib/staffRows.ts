@@ -3,7 +3,8 @@ import type { StaffRow } from "./staffDraw";
 
 /**
  * 오선보에 그릴 단 목록. 악기마다 모양이 다르다 (staffKindOf):
- * - 큰보표(건반·하프 계열): 한 악보에서 같은 악기를 쓰는 트랙을 모두 합쳐 위·아래 두 단
+ * - 큰보표(건반·하프 계열): 한 악보에서 같은 악기를 쓰는 트랙을 모두 합쳐 위·아래 두 단.
+ *   트랙이 둘 이상이면 트랙마다 단을 정하고(왼손·오른손 트랙), 하나뿐이면 음마다 가온 도로 나눈다
  * - 타악기: 트랙마다 음높이 없는 한 단
  * - 나머지: 트랙마다 한 단 (음역에 따라 높은/낮은음자리표)
  * 단 순서는 트랙 순서를 따르고, 큰보표는 그 악보의 첫 트랙 자리에 놓는다.
@@ -37,9 +38,10 @@ export function staffRows(
       merged.add(key);
       // 같은 악보·같은 악기로 고른 트랙의 음을 모두 합친다 (그릴 범위 밖 트랙은 넣지 않는다)
       const group = song.tracks.filter((t) => picked.has(t.id) && t.playerId === tr.playerId && trackInstrument(song, t).canonical === canonical);
-      const notes: Note[] = group.flatMap((t) => t.notes);
+      const perTrack = group.map((t) => written(t.notes));
       const player = song.players.find((p) => p.id === tr.playerId);
-      const g = staffGrand(written(notes), bars, volume, staffJoins(group.map((t) => t.notes)));
+      // 트랙이 둘 이상이면 트랙마다 위·아래 단을 정한다 (트랙 음높이 가운데값, staffGrand)
+      const g = staffGrand(perTrack.flat(), bars, volume, staffJoins(group.map((t) => t.notes)), perTrack);
       // 묶인 트랙 이름 (트랙 색을 켜면 맨 앞 칸에 각자 색으로 적어 범례로 쓴다)
       const legend = group.map((t) => ({ trackId: t.id, name: t.name, color: colors.get(t.id) ?? "currentColor" }));
       rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices, braceDown: true, legend, ...mark });
