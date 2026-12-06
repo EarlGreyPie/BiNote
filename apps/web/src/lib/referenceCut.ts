@@ -4,7 +4,20 @@
  * - 조각마다 앞뒤 CUT_FADE(10ms) 코사인 반쪽 페이드를 넣고 겹치지 않게 맞대어 붙인다. 그래서 결과 길이 = 조각 길이의 합이다
  * - 결과는 16비트 PCM .wav. 끝에 앱 전용 칸(bnct)을 하나 더해 조각 목록을 적는다 (다른 프로그램은 모르는 칸을 건너뛴다)
  */
-import { CUT_FADE, MAX_CUT_GAP, MAX_CUT_ROWS, MAX_CUT_SOURCES, MIN_CUT_GAP, MIN_CUT_PIECE, type ReferenceCutLimits } from "./referenceCutLimits";
+import {
+  CUT_FADE,
+  CUT_NORMALIZE_PEAK,
+  MAX_CUT_GAIN,
+  MAX_CUT_GAP,
+  MAX_CUT_LANES,
+  MAX_CUT_ROWS,
+  MAX_CUT_SOURCES,
+  MIN_CUT_GAIN,
+  MIN_CUT_GAP,
+  MIN_CUT_PIECE,
+  type ReferenceCutLimits,
+} from "./referenceCutLimits";
+import { createFilter, type CutFilterKind } from "./referenceCutFx";
 
 /** 원본 파일 하나 (파일 손잡이는 창이 따로 든다) */
 export interface CutSource {
@@ -21,6 +34,9 @@ export interface CutSource {
   readonly video?: boolean;
 }
 
+/** 겹쳐 놓는 줄 번호 (1이 원래 줄, 1.1.0-beta.6) */
+export type CutLane = 1 | 2 | 3;
+
 export interface CutClip {
   readonly kind: "clip";
   readonly id: string;
@@ -28,6 +44,10 @@ export interface CutClip {
   /** 원본의 [start, end)초 */
   readonly start: number;
   readonly end: number;
+  /** 놓는 줄 (없으면 1). 같은 줄의 조각끼리 목록 차례대로 맞대어 놓는다 */
+  readonly lane?: CutLane;
+  /** 조각 음량(dB, 0 이하). 없으면 0 */
+  readonly gain?: number;
 }
 
 export interface CutGap {
@@ -35,14 +55,50 @@ export interface CutGap {
   readonly id: string;
   /** 쉬는 길이(초) */
   readonly length: number;
+  readonly lane?: CutLane;
 }
 
 export type CutPiece = CutClip | CutGap;
 
+/** 줄마다 굽기 때 거는 손질 (1.1.0-beta.6). 굽기 때 한 번만 걸려 재생 부담이 없다 */
+export interface CutLaneFx {
+  /** 줄 음량(dB, 0 이하) */
+  readonly gain?: number;
+  /** 낮은 음 줄이기 (베이스 덜기, 150Hz 아래) */
+  readonly lowCut?: true;
+  /** 높은 음 줄이기 (3kHz 위) */
+  readonly highCut?: true;
+  /** 가운데 소리 줄이기 (가운데 놓인 노래·멜로디를 덜기, 스테레오 원본만) */
+  readonly centerCut?: true;
+}
+
 export interface CutPlan {
   readonly sources: readonly CutSource[];
   readonly pieces: readonly CutPiece[];
+  /** 줄 1·2·3의 손질 (없으면 손질 없음) */
+  readonly lanes?: readonly (CutLaneFx | undefined)[];
+  /** 크기 맞추기: 결과의 가장 큰 소리를 -1 dBFS로 (겹친 줄이 있으면 늘 한다) */
+  readonly normalize?: true;
 }
+
+export const laneOf = (p: CutPiece): CutLane => p.lane ?? 1;
+/** 원래 줄(1)의 조각만 (영상 따라가기·파형 띠 경계·원곡 자리 셈은 이 줄만 본다) */
+export function mainPieces(plan: CutPlan): readonly CutPiece[] {
+  return plan.pieces.some((p) => laneOf(p) !== 1) ? plan.pieces.filter((p) => laneOf(p) === 1) : plan.pieces;
+}
+/** 조각이 있는 줄 (차례대로) */
+export function usedLanes(plan: CutPlan): CutLane[] {
+  const set = new Set(plan.pieces.flatMap((p) => (p.kind === "clip" ? [laneOf(p)] : [])));
+  return ([1, 2, 3] as const).filter((l) => set.has(l));
+}
+export function laneFx(plan: CutPlan, lane: CutLane): CutLaneFx {
+  return plan.lanes?.[lane - 1] ?? {};
+}
+export function clampGain(db: number): number {
+  return Number.isFinite(db) ? Math.max(MIN_CUT_GAIN, Math.min(MAX_CUT_GAIN, Math.round(db * 2) / 2)) : 0;
+}
+/** dB → 배율 */
+export const gainOf = (db: number | undefined) => (db ? 10 ** (db / 20) : 1);
 
 export const EMPTY_PLAN: CutPlan = { sources: [], pieces: [] };
 
@@ -57,9 +113,11 @@ export function pieceLength(p: CutPiece): number {
   return p.kind === "gap" ? p.length : p.end - p.start;
 }
 
-/** 구울 소리 길이(초) = 조각 길이의 합 */
+/** 구울 소리 길이(초) = 줄마다 조각 길이의 합 가운데 가장 긴 것 */
 export function planLength(plan: CutPlan): number {
-  return plan.pieces.reduce((sum, p) => sum + pieceLength(p), 0);
+  const by = [0, 0, 0];
+  for (const p of plan.pieces) by[laneOf(p) - 1]! += pieceLength(p);
+  return Math.max(...by);
 }
 
 export function sourceOf(plan: CutPlan, id: string): CutSource | undefined {
@@ -73,7 +131,7 @@ export function addSource(plan: CutPlan, source: CutSource): CutPlan {
   const same = plan.sources.find((s) => sameFile(s, source));
   const src = same ?? source;
   const clip: CutClip = { kind: "clip", id: cutId("p"), source: src.id, start: 0, end: src.duration };
-  return { sources: same ? plan.sources : [...plan.sources, source], pieces: [...plan.pieces, clip] };
+  return { ...plan, sources: same ? plan.sources : [...plan.sources, source], pieces: [...plan.pieces, clip] };
 }
 
 /** 이름·크기·고친 날이 모두 같으면 같은 파일 */
@@ -83,7 +141,7 @@ export function sameFile(a: Pick<CutSource, "name" | "size" | "lastModified">, b
 
 /** 원본을 빼면 그 원본의 조각도 함께 빠진다 */
 export function removeSource(plan: CutPlan, id: string): CutPlan {
-  return { sources: plan.sources.filter((s) => s.id !== id), pieces: plan.pieces.filter((p) => p.kind === "gap" || p.source !== id) };
+  return { ...plan, sources: plan.sources.filter((s) => s.id !== id), pieces: plan.pieces.filter((p) => p.kind === "gap" || p.source !== id) };
 }
 
 /** 원본 정보를 바꾼다 (다시 고른 파일의 크기·채널 등). id는 그대로라 조각은 그대로 이어진다 */
@@ -152,6 +210,41 @@ export function setGapLength(plan: CutPlan, id: string, length: number): CutPlan
   return mapPiece(plan, id, (p) => (p.kind === "gap" ? { ...p, length: clampGap(cents(length)) } : p));
 }
 
+/** 조각·쉬는 구간을 다른 줄로 (1이면 lane 칸을 지운다) */
+export function setPieceLane(plan: CutPlan, id: string, lane: CutLane): CutPlan {
+  if (lane < 1 || lane > MAX_CUT_LANES) return plan;
+  return mapPiece(plan, id, (p) => {
+    const { lane: _old, ...rest } = p;
+    return lane === 1 ? (rest as CutPiece) : ({ ...rest, lane } as CutPiece);
+  });
+}
+
+export function setClipGain(plan: CutPlan, id: string, db: number): CutPlan {
+  const g = clampGain(db);
+  return mapPiece(plan, id, (p) => {
+    if (p.kind !== "clip") return p;
+    const { gain: _old, ...rest } = p;
+    return g === 0 ? rest : { ...rest, gain: g };
+  });
+}
+
+/** 줄 손질 바꾸기. 빈 손질은 지운다 */
+export function setLaneFx(plan: CutPlan, lane: CutLane, change: { gain?: number; lowCut?: boolean; highCut?: boolean; centerCut?: boolean }): CutPlan {
+  const now = laneFx(plan, lane);
+  const gain = change.gain !== undefined ? clampGain(change.gain) : (now.gain ?? 0);
+  const pick = (k: "lowCut" | "highCut" | "centerCut") => change[k] ?? now[k] === true;
+  const fx: CutLaneFx = { ...(gain !== 0 ? { gain } : {}), ...(pick("lowCut") ? { lowCut: true } : {}), ...(pick("highCut") ? { highCut: true } : {}), ...(pick("centerCut") ? { centerCut: true } : {}) };
+  const lanes = [0, 1, 2].map((i) => (i === lane - 1 ? fx : plan.lanes?.[i]));
+  const empty = (f: CutLaneFx | undefined) => !f || Object.keys(f).length === 0;
+  const { lanes: _old, ...rest } = plan;
+  return lanes.every(empty) ? rest : { ...rest, lanes: lanes.map((f) => (empty(f) ? undefined : f)) };
+}
+
+export function setNormalize(plan: CutPlan, on: boolean): CutPlan {
+  const { normalize: _old, ...rest } = plan;
+  return on ? { ...rest, normalize: true } : rest;
+}
+
 function mapPiece(plan: CutPlan, id: string, f: (p: CutPiece) => CutPiece): CutPlan {
   return { ...plan, pieces: plan.pieces.map((p) => (p.id === id ? f(p) : p)) };
 }
@@ -193,7 +286,7 @@ export function canAddRow(plan: CutPlan): boolean {
 export function bakedToSource(plan: CutPlan, t: number): { readonly source: string; readonly at: number } | { readonly gap: true } | undefined {
   if (!(t >= 0)) return undefined;
   let pos = 0;
-  for (const p of plan.pieces) {
+  for (const p of mainPieces(plan)) {
     const len = pieceLength(p);
     if (t < pos + len) return p.kind === "gap" ? { gap: true } : { source: p.source, at: p.start + (t - pos) };
     pos += len;
@@ -209,7 +302,7 @@ export function bakedToSource(plan: CutPlan, t: number): { readonly source: stri
 export function sourceToBaked(plan: CutPlan, source: string, at: number): number | undefined {
   let pos = 0;
   let atEnd: number | undefined;
-  for (const p of plan.pieces) {
+  for (const p of mainPieces(plan)) {
     if (p.kind === "clip" && p.source === source) {
       if (at >= p.start - 1e-6 && at < p.end - 1e-6) return pos + Math.max(0, at - p.start);
       if (atEnd === undefined && Math.abs(at - p.end) <= 1e-6) atEnd = pos + (p.end - p.start);
@@ -226,7 +319,7 @@ export function sourceToBaked(plan: CutPlan, source: string, at: number): number
  */
 export function bakedOffset(plan: CutPlan, oldOffset: number, oldTime: (source: string, at: number) => number | undefined): number {
   let before = 0;
-  for (const p of plan.pieces) {
+  for (const p of mainPieces(plan)) {
     if (p.kind === "gap") {
       before += p.length;
       continue;
@@ -241,6 +334,7 @@ export function bakedOffset(plan: CutPlan, oldOffset: number, oldTime: (source: 
 /** 조각 하나가 결과에 놓이는 자리 (샘플 프레임 단위) */
 export interface PieceFrames {
   readonly piece: CutPiece;
+  readonly lane: CutLane;
   /** 결과에서 시작 프레임 */
   readonly at: number;
   readonly count: number;
@@ -251,20 +345,22 @@ export interface PieceFrames {
 /** 조각마다 결과의 몇 번째 프레임부터 몇 프레임인지. 합이 결과 길이다 (조각마다 반올림하므로 샘플 단위로 정확히 맞는다) */
 export function frameLayout(plan: CutPlan, rate: number): { readonly pieces: readonly PieceFrames[]; readonly total: number } {
   const out: PieceFrames[] = [];
-  let at = 0;
+  const ats = [0, 0, 0];
   for (const piece of plan.pieces) {
+    const lane = laneOf(piece);
+    const at = ats[lane - 1]!;
     if (piece.kind === "gap") {
       const count = Math.round(piece.length * rate);
-      out.push({ piece, at, count, from: 0 });
-      at += count;
+      out.push({ piece, lane, at, count, from: 0 });
+      ats[lane - 1] = at + count;
     } else {
       const from = Math.round(piece.start * rate);
       const count = Math.max(0, Math.round(piece.end * rate) - from);
-      out.push({ piece, at, count, from });
-      at += count;
+      out.push({ piece, lane, at, count, from });
+      ats[lane - 1] = at + count;
     }
   }
-  return { pieces: out, total: at };
+  return { pieces: out, total: Math.max(...ats) };
 }
 
 /** 결과 채널 수: 쓰는 원본이 모두 모노면 1, 아니면 2 */
@@ -301,43 +397,118 @@ export function mixMatrix(sourceChannels: number, outChannels: 1 | 2): readonly 
   return [[[0, 1]], [[1, 1]]];
 }
 
+/** 조각 하나를 섞는 법: 배율(줄 음량 × 조각 음량 × 겹친 줄 여유), 결과에 더할지, 줄 손질 */
+export interface ClipMix {
+  readonly gain: number;
+  /** 겹친 줄이 있으면 결과에 더한다 (없으면 덮어쓴다) */
+  readonly add: boolean;
+  readonly fx?: CutLaneFx;
+}
+
+export const PLAIN_MIX: ClipMix = { gain: 1, add: false };
+
+/**
+ * 조각의 섞는 법. lanes: 조각이 있는 줄 수. 겹친 줄이 있으면 줄 수만큼 나눠 더해 넘치지 않게 하고,
+ * 다 구운 뒤 크기 맞추기(normalizeWav)로 되돌린다
+ */
+export function clipMix(plan: CutPlan, piece: CutPiece, lanes: number): ClipMix {
+  const fx = laneFx(plan, laneOf(piece));
+  const gain = (gainOf(fx.gain) * gainOf(piece.kind === "clip" ? piece.gain : undefined)) / Math.max(1, lanes);
+  return { gain, add: lanes > 1, ...(fx.lowCut || fx.highCut || fx.centerCut ? { fx } : {}) };
+}
+
+/** 원본 채널들의 i번째 프레임을 결과 채널 c로 섞는 함수 (가운데 소리 줄이기면 (L - R)/2를 두 채널에) */
+function sampler(src: readonly Float32Array[], outChannels: 1 | 2, fx: CutLaneFx | undefined): (c: number, s: number) => number {
+  if (fx?.centerCut && src.length >= 2) {
+    const l = src[0]!;
+    const r = src[1]!;
+    return (_c, s) => (l[s]! - r[s]!) * 0.5;
+  }
+  const matrix = mixMatrix(src.length, outChannels);
+  return (c, s) => {
+    let x = 0;
+    for (const [ch, w] of matrix[c]!) x += src[ch]![s]! * w;
+    return x;
+  };
+}
+
+/** 결과 채널마다 거르개 사슬 (손질이 없으면 그대로 돌려주는 함수) */
+function filters(outChannels: 1 | 2, fx: CutLaneFx | undefined, rate: number): ((c: number, x: number) => number) {
+  if (!fx?.lowCut && !fx?.highCut) return (_c, x) => x;
+  const kinds: CutFilterKind[] = [...(fx.lowCut ? (["lowCut"] as const) : []), ...(fx.highCut ? (["highCut"] as const) : [])];
+  const chains = Array.from({ length: outChannels }, () => kinds.map((k) => createFilter(k, rate)));
+  return (c, x) => {
+    let y = x;
+    for (const f of chains[c]!) y = f.process(y);
+    return y;
+  };
+}
+
 /**
  * 조각 하나를 16비트 결과(채널이 섞인 Int16Array)에 적는다. src: 푼 원본 채널들.
- * 원본이 조금 짧게 풀렸으면(길이 차이) 모자란 자리는 0으로 둔다
+ * 원본이 조금 짧게 풀렸으면(길이 차이) 모자란 자리는 0으로 둔다. mix.add면 이미 적힌 소리에 더한다 (넘치면 끝값에서 멈춤)
  */
-export function writeClip(out: Int16Array, outChannels: 1 | 2, frames: PieceFrames, src: readonly Float32Array[], rate: number): void {
-  const matrix = mixMatrix(src.length, outChannels);
+export function writeClip(out: Int16Array, outChannels: 1 | 2, frames: PieceFrames, src: readonly Float32Array[], rate: number, mix: ClipMix = PLAIN_MIX): void {
+  const read = sampler(src, outChannels, mix.fx);
+  const filter = filters(outChannels, mix.fx, rate);
   const fade = fadeFrames(frames.count, rate);
   const length = src[0]?.length ?? 0;
   for (let i = 0; i < frames.count; i++) {
     const s = frames.from + i;
     if (s >= length) break;
-    const g = fadeGain(i, frames.count, fade);
+    const g = fadeGain(i, frames.count, fade) * mix.gain;
     const base = (frames.at + i) * outChannels;
     for (let c = 0; c < outChannels; c++) {
-      let x = 0;
-      for (const [ch, w] of matrix[c]!) x += src[ch]![s]! * w;
-      out[base + c] = toInt16(x * g);
+      const x = filter(c, read(c, s)) * g;
+      out[base + c] = mix.add ? toInt16(out[base + c]! / 32767 + x) : toInt16(x);
     }
   }
 }
 
-/** 듣기용(이음매 듣기): 조각 하나를 실수 결과 채널에 적는다 */
-export function writeClipFloat(out: readonly Float32Array[], frames: PieceFrames, src: readonly Float32Array[], rate: number): void {
+/** 듣기용(이음매·겹친 자리 듣기): 조각 하나를 실수 결과 채널에 적는다 (mix.add면 더한다) */
+export function writeClipFloat(out: readonly Float32Array[], frames: PieceFrames, src: readonly Float32Array[], rate: number, mix: ClipMix = PLAIN_MIX): void {
   const outChannels = out.length === 1 ? 1 : 2;
-  const matrix = mixMatrix(src.length, outChannels);
+  const read = sampler(src, outChannels, mix.fx);
+  const filter = filters(outChannels, mix.fx, rate);
   const fade = fadeFrames(frames.count, rate);
   const length = src[0]?.length ?? 0;
   for (let i = 0; i < frames.count; i++) {
     const s = frames.from + i;
     if (s >= length) break;
-    const g = fadeGain(i, frames.count, fade);
+    const g = fadeGain(i, frames.count, fade) * mix.gain;
     for (let c = 0; c < outChannels; c++) {
-      let x = 0;
-      for (const [ch, w] of matrix[c]!) x += src[ch]![s]! * w;
-      out[c]![frames.at + i] = x * g;
+      const x = filter(c, read(c, s)) * g;
+      out[c]![frames.at + i] = mix.add ? out[c]![frames.at + i]! + x : x;
     }
   }
+}
+
+/** 크기 맞추기를 할지: 고른 경우와 겹친 줄이 있을 때 (줄 수만큼 낮춰 더했으므로) */
+export function needsNormalize(plan: CutPlan): boolean {
+  return plan.normalize === true || usedLanes(plan).length > 1;
+}
+
+/** 16비트 결과의 가장 큰 소리를 target(-1 dBFS)으로 맞춘다. 돌려주는 값은 곱한 배율 (소리가 없으면 1) */
+export function normalizeWav(data: Int16Array, target = CUT_NORMALIZE_PEAK): number {
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = Math.abs(data[i]!);
+    if (v > peak) peak = v;
+  }
+  if (peak === 0) return 1;
+  const k = (target * 32767) / peak;
+  if (Math.abs(k - 1) < 1e-3) return 1;
+  for (let i = 0; i < data.length; i++) data[i] = toInt16((data[i]! / 32767) * k);
+  return k;
+}
+
+/** 실수 결과(듣기용)를 같은 규칙으로 맞춘다 */
+export function normalizeFloat(out: readonly Float32Array[], target = CUT_NORMALIZE_PEAK): void {
+  let peak = 0;
+  for (const ch of out) for (let i = 0; i < ch.length; i++) peak = Math.max(peak, Math.abs(ch[i]!));
+  if (peak === 0) return;
+  const k = target / peak;
+  for (const ch of out) for (let i = 0; i < ch.length; i++) ch[i] = ch[i]! * k;
 }
 
 export function toInt16(x: number): number {
@@ -350,12 +521,61 @@ export function toInt16(x: number): number {
  * 두 줄 모두 조각이 아니면(쉬는 구간끼리) undefined
  */
 export function seamPlan(plan: CutPlan, row: number, span = 2): CutPlan | undefined {
-  const a = plan.pieces[row - 1];
+  const before = seamBefore(plan, row);
+  const a = before === undefined ? undefined : plan.pieces[before];
   const b = plan.pieces[row];
   if (!a || !b || (a.kind === "gap" && b.kind === "gap")) return undefined;
-  const tail: CutPiece = a.kind === "gap" ? { ...a, length: Math.min(a.length, span) } : { ...a, start: Math.max(a.start, a.end - span) };
-  const head: CutPiece = b.kind === "gap" ? { ...b, length: Math.min(b.length, span) } : { ...b, end: Math.min(b.end, b.start + span) };
-  return { sources: plan.sources, pieces: [tail, head] };
+  const lane = laneOf(b);
+  const strip = (p: CutPiece): CutPiece => {
+    const { lane: _l, ...rest } = p;
+    return rest as CutPiece;
+  };
+  const tail: CutPiece = strip(a.kind === "gap" ? { ...a, length: Math.min(a.length, span) } : { ...a, start: Math.max(a.start, a.end - span) });
+  const head: CutPiece = strip(b.kind === "gap" ? { ...b, length: Math.min(b.length, span) } : { ...b, end: Math.min(b.end, b.start + span) });
+  const fx = laneFx(plan, lane);
+  return { sources: plan.sources, pieces: [tail, head], ...(Object.keys(fx).length > 0 ? { lanes: [fx] } : {}) };
+}
+
+/** row 줄 앞에서 같은 줄에 놓인 바로 앞 조각의 번호 (이음매). 없으면 undefined */
+export function seamBefore(plan: CutPlan, row: number): number | undefined {
+  const b = plan.pieces[row];
+  if (!b) return undefined;
+  for (let i = row - 1; i >= 0; i--) if (laneOf(plan.pieces[i]!) === laneOf(b)) return i;
+  return undefined;
+}
+
+/** 조각이 결과에서 시작하는 초 (그 줄 안에서) */
+export function pieceStartAt(plan: CutPlan, id: string): number | undefined {
+  const pos = [0, 0, 0];
+  for (const p of plan.pieces) {
+    const l = laneOf(p) - 1;
+    if (p.id === id) return pos[l];
+    pos[l]! += pieceLength(p);
+  }
+  return undefined;
+}
+
+/**
+ * 결과의 [from, to)초만 잘라 낸 작은 목록 (겹친 자리 들어 보기). 줄마다 그 구간에 걸친 조각을 잘라 넣고,
+ * 구간 처음과 조각 사이 빈 곳은 쉬는 구간으로 채운다. 줄 음량·손질·크기 맞추기는 그대로 둔다
+ */
+export function windowPlan(plan: CutPlan, from: number, to: number): CutPlan {
+  const pieces: CutPiece[] = [];
+  const pos = [0, 0, 0];
+  const cursor = [from, from, from];
+  for (const p of plan.pieces) {
+    const l = laneOf(p) - 1;
+    const start = pos[l]!;
+    const len = pieceLength(p);
+    pos[l] = start + len;
+    const a = Math.max(from, start);
+    const b = Math.min(to, start + len);
+    if (b - a <= 1e-6 || p.kind === "gap") continue;
+    if (a - cursor[l]! > 1e-6) pieces.push({ kind: "gap", id: cutId("p"), length: a - cursor[l]!, ...(p.lane ? { lane: p.lane } : {}) });
+    pieces.push({ ...p, id: cutId("p"), start: p.start + (a - start), end: p.start + (b - start) });
+    cursor[l] = b;
+  }
+  return { sources: plan.sources, pieces, ...(plan.lanes ? { lanes: plan.lanes } : {}), ...(plan.normalize ? { normalize: true as const } : {}) };
 }
 
 // ---- .wav 쓰기와 조각 목록 칸 ----
@@ -375,14 +595,45 @@ interface CutListV1 {
   readonly pieces: readonly ({ readonly s: number; readonly a: number; readonly b: number } | { readonly g: number })[];
 }
 
+/**
+ * 판 2 (1.1.0-beta.6): 겹친 줄(l)·조각 음량(gn)·줄 손질(fx)·크기 맞추기(nm)를 더한다. 이런 것이 없는 목록은 판 1로 적어
+ * 옛 앱도 그대로 다시 고칠 수 있게 한다. 판 1만 아는 옛 앱은 판 2 목록을 "목록 없는 보통 .wav"로 다뤄 소리만 쓴다
+ */
+interface CutListV2 extends Omit<CutListV1, "v" | "pieces"> {
+  readonly v: 2;
+  readonly pieces: readonly ({ readonly s: number; readonly a: number; readonly b: number; readonly l?: 2 | 3; readonly gn?: number } | { readonly g: number; readonly l?: 2 | 3 })[];
+  readonly fx?: readonly ({ readonly gn?: number; readonly lc?: 1; readonly hc?: 1; readonly cc?: 1 } | null)[];
+  readonly nm?: 1;
+}
+
+/** 판 2 칸이 필요한지 */
+function needsV2(plan: CutPlan): boolean {
+  return plan.normalize === true || (plan.lanes?.some((f) => !!f && Object.keys(f).length > 0) ?? false) || plan.pieces.some((p) => p.lane !== undefined || (p.kind === "clip" && !!p.gain));
+}
+
 export function encodeCutList(plan: CutPlan): Uint8Array {
   const index = new Map(plan.sources.map((s, i) => [s.id, i]));
   const round = (x: number) => Math.round(x * 1e6) / 1e6;
-  const list: CutListV1 = {
-    v: 1,
+  const sources = plan.sources.map((s) => ({ name: s.name, duration: round(s.duration), ...(s.video ? { vd: 1 as const } : {}) }));
+  if (!needsV2(plan)) {
+    const list: CutListV1 = {
+      v: 1,
+      app: "BiNote",
+      sources,
+      pieces: plan.pieces.map((p) => (p.kind === "gap" ? { g: round(p.length) } : { s: index.get(p.source) ?? -1, a: round(p.start), b: round(p.end) })),
+    };
+    return new TextEncoder().encode(JSON.stringify(list));
+  }
+  const lane = (p: CutPiece) => (p.lane && p.lane !== 1 ? { l: p.lane } : {});
+  const list: CutListV2 = {
+    v: 2,
     app: "BiNote",
-    sources: plan.sources.map((s) => ({ name: s.name, duration: round(s.duration), ...(s.video ? { vd: 1 as const } : {}) })),
-    pieces: plan.pieces.map((p) => (p.kind === "gap" ? { g: round(p.length) } : { s: index.get(p.source) ?? -1, a: round(p.start), b: round(p.end) })),
+    sources,
+    pieces: plan.pieces.map((p) =>
+      p.kind === "gap" ? { g: round(p.length), ...lane(p) } : { s: index.get(p.source) ?? -1, a: round(p.start), b: round(p.end), ...lane(p), ...(p.gain ? { gn: p.gain } : {}) },
+    ),
+    ...(plan.lanes ? { fx: plan.lanes.map((f) => (f && Object.keys(f).length > 0 ? { ...(f.gain ? { gn: f.gain } : {}), ...(f.lowCut ? { lc: 1 as const } : {}), ...(f.highCut ? { hc: 1 as const } : {}), ...(f.centerCut ? { cc: 1 as const } : {}) } : null)) } : {}),
+    ...(plan.normalize ? { nm: 1 as const } : {}),
   };
   return new TextEncoder().encode(JSON.stringify(list));
 }
@@ -396,8 +647,10 @@ export function decodeCutList(bytes: Uint8Array): CutPlan | undefined {
     return undefined;
   }
   if (!raw || typeof raw !== "object") return undefined;
-  const r = raw as Partial<CutListV1>;
-  if (r.v !== 1 || !Array.isArray(r.sources) || !Array.isArray(r.pieces)) return undefined;
+  const r = raw as Partial<Omit<CutListV2, "v">> & { v?: unknown };
+  if ((r.v !== 1 && r.v !== 2) || !Array.isArray(r.sources) || !Array.isArray(r.pieces)) return undefined;
+  const v2 = r.v === 2;
+  const laneIn = (x: unknown): { lane?: CutLane } => (v2 && (x === 2 || x === 3) ? { lane: x } : {});
   if (r.sources.length > MAX_CUT_SOURCES || r.pieces.length > MAX_CUT_ROWS) return undefined;
   const sources: CutSource[] = [];
   for (const s of r.sources) {
@@ -410,14 +663,23 @@ export function decodeCutList(bytes: Uint8Array): CutPlan | undefined {
     if (!p || typeof p !== "object") return undefined;
     if ("g" in p) {
       if (!(typeof p.g === "number" && p.g > 0 && Number.isFinite(p.g))) return undefined;
-      pieces.push({ kind: "gap", id: cutId("p"), length: clampGap(p.g) });
+      pieces.push({ kind: "gap", id: cutId("p"), length: clampGap(p.g), ...laneIn(p.l) });
       continue;
     }
     const src = typeof p.s === "number" ? sources[p.s] : undefined;
     if (!src || typeof p.a !== "number" || typeof p.b !== "number" || !(p.a >= 0 && p.b > p.a && p.b <= src.duration + 1e-3)) return undefined;
-    pieces.push({ kind: "clip", id: cutId("p"), source: src.id, start: p.a, end: Math.min(p.b, src.duration) });
+    const gain = v2 && typeof p.gn === "number" ? clampGain(p.gn) : 0;
+    pieces.push({ kind: "clip", id: cutId("p"), source: src.id, start: p.a, end: Math.min(p.b, src.duration), ...laneIn(p.l), ...(gain ? { gain } : {}) });
   }
-  return { sources, pieces };
+  let plan: CutPlan = { sources, pieces };
+  if (v2 && Array.isArray(r.fx)) {
+    for (const [i, f] of r.fx.slice(0, MAX_CUT_LANES).entries()) {
+      if (!f || typeof f !== "object") continue;
+      plan = setLaneFx(plan, (i + 1) as CutLane, { ...(typeof f.gn === "number" ? { gain: f.gn } : {}), lowCut: f.lc === 1, highCut: f.hc === 1, centerCut: f.cc === 1 });
+    }
+  }
+  if (v2 && r.nm === 1) plan = setNormalize(plan, true);
+  return plan;
 }
 
 const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;

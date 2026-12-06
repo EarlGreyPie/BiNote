@@ -346,7 +346,7 @@
   const tempoLabels = $derived(tempoTexts(bars, tempoRuns, tempoMode));
   const tempoOptions = $derived({ mode: tempoMode, runs: tempoRuns, texts: tempoLabels });
   /** 단마다 높이 (곡 전체의 음역으로 한 번) */
-  const geom = $derived(staffGeom(rows));
+  const geom = $derived(staffGeom(rows, trackColors));
   const widths = $derived(
     barWidths(
       bars,

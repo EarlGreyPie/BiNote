@@ -26,6 +26,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { flushSync } from "svelte";
   import { KEY_FIFTHS, METER_UNITS } from "@mmlce/core";
   import { keyOptionLabel } from "./keyLabel";
@@ -124,9 +125,15 @@
     newLayout?: boolean;
     /** 보기 전환을 도구 줄에 둘지 (새 배치는 위 띠로 올리고, 위 띠가 좁아 접히면 여기로 내린다) */
     viewSwitch?: boolean;
+    /** 도구 줄 맨 앞에 둘 것 (새 배치: 접힌 트랙 목록 칸을 펴는 › 단추. 칸 바로 옆 자리) */
+    lead?: Snippet | undefined;
+    /** 도구 줄 맨 끝(⋯ 오른쪽)에 둘 것 (새 배치: 접힌 살펴보기 칸을 펴는 ‹ 단추) */
+    trail?: Snippet | undefined;
   }
 
   let {
+    lead,
+    trail,
     viewMode,
     onview,
     tabHint,
@@ -222,13 +229,20 @@
    */
   let bar = $state<HTMLDivElement | undefined>(undefined);
   let dockFolded = $state(false);
+  /** 피아노롤 레이어(고른 트랙·악보·전체) 고르기도 도구줄에 둔다. 가로·세로 전환을 넘기고도 넘칠 때만 ⋯ 메뉴로 */
+  let layerFolded = $state(false);
   function fitBar() {
     const el = bar;
     if (!el) return;
     dockFolded = false;
+    layerFolded = false;
     flushSync();
     if (el.scrollWidth > el.clientWidth + 1) {
       dockFolded = true;
+      flushSync();
+    }
+    if (viewMode === "roll" && el.scrollWidth > el.clientWidth + 1) {
+      layerFolded = true;
       flushSync();
     }
   }
@@ -239,9 +253,9 @@
     observer.observe(el);
     return () => observer.disconnect();
   });
-  // 도구줄 내용이 바뀌면 다시 잰다 (보기, 좁은 도구줄, 실험실, 언어)
+  // 도구줄 내용이 바뀌면 다시 잰다 (보기, 좁은 도구줄, 실험실, 언어, 도구, 조표 맞춤 칸)
   $effect(() => {
-    void [viewMode, compact, labs.on, canDock, t("ui.dockSide"), tuningName, newLayout, viewSwitch];
+    void [viewMode, compact, labs.on, canDock, t("ui.dockSide"), tuningName, newLayout, viewSwitch, tool, keyLock];
     queueMicrotask(fitBar);
   });
 
@@ -258,10 +272,11 @@
           { label: t("ui.events"), title: t("ui.eventsHelp"), checked: showEvents, run: ontoggleevents },
           { label: t("ui.verticalRoll"), title: t("ui.verticalRollHelp"), checked: orientation === "vertical", run: ontoggleorientation },
           { label: t("ui.sideBySide"), title: t("ui.sideBySideHelp"), checked: canSide && sideBySide, disabled: !canSide, run: ontoggleside },
+          ...(layerFolded
+            ? [{ separator: true } as const, ...LAYERS.map((l) => ({ label: `${t("ui.layer")}: ${layerLabel(l)}`, checked: layer === l, run: () => onlayer(l) }))]
+            : []),
           ...(compact
             ? [
-                { separator: true } as const,
-                ...LAYERS.map((l) => ({ label: `${t("ui.layer")}: ${layerLabel(l)}`, checked: layer === l, run: () => onlayer(l) })),
                 { separator: true } as const,
                 { label: t("ui.insertBar"), title: t("ui.barHelp"), hint: barKeys.insert, run: () => onbar("insert") },
                 { label: t("ui.deleteBar"), title: t("ui.barHelp"), hint: barKeys.delete, run: () => onbar("delete") },
@@ -328,6 +343,7 @@
 {/snippet}
 
 <div class="toolbar" class:compact role="toolbar" bind:this={bar}>
+  {@render lead?.()}
   {#if viewSwitch}
   <span class="seg">
     <button class:on={viewMode === "roll"} aria-pressed={viewMode === "roll"} onclick={() => onview("roll")}>{t("ui.pianoRoll")}</button>
@@ -420,8 +436,8 @@
     {/if}
     <span class="spacer"></span>
     {@render dockSwitch()}
-    {#if !compact}
-      <span class="field" title={t("ui.layerHelp")}>
+    {#if !layerFolded}
+      <span class="field layer" title={t("ui.layerHelp")}>
         <span class="muted">{t("ui.layer")}</span>
         <span class="seg">
           {#each LAYERS as l (l)}
@@ -515,7 +531,7 @@
     {@render dockSwitch()}
   {/if}
   <!-- ⋯ 메뉴는 도구줄이 넘쳐 옆으로 밀려도 오른쪽 끝에 남는다 -->
-  <span class="more-end"><Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreMenu} /></span>
+  <span class="more-end"><Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreMenu} />{@render trail?.()}</span>
   <input type="file" accept={mediaAccept("audio/*,video/*")} onchange={onreference} hidden bind:this={referenceInput} />
   <input type="file" accept={mediaAccept("video/*")} onchange={onvideo} hidden bind:this={videoInput} />
 </div>

@@ -46,6 +46,8 @@
   import { t } from "./i18n.svelte";
   import { drawRoll, type GhostNote } from "./rollDraw";
   import { recordPageStart, recordView, type RecordSource } from "./rollRecord";
+  import { bakeBackdrop, drawBackdrop, vizScale, WIDE_SHARE, type SceneBackdrop, type SceneFrame, type SceneImage, type SceneVizInput } from "./recordScene";
+  import { createVizState, drawViz, makePalette, stripHeight, vizDemoState, vizStep, VIZ_HEIGHT, type VizPalette } from "./visualizer/visualizer";
   import type { CanonicalOf } from "./instrumentRange";
   import { carryViewStart, type ViewMemory } from "./viewCarry";
   import { Pinch, pinchRatio, type PinchFrame } from "./pinch";
@@ -926,6 +928,15 @@
     return getComputedStyle(host).getPropertyValue(name).trim() || "#888";
   }
 
+  /** CSS 색 변수를 캔버스가 읽은 꼴(#rrggbb 또는 rgba(...))로 (color-mix 같은 값도 숫자 색이 된다) */
+  function cssColor(name: string): string {
+    const c = document.createElement("canvas").getContext("2d");
+    if (!c) return cssVar(name);
+    c.fillStyle = "#888888";
+    c.fillStyle = cssVar(name);
+    return String(c.fillStyle);
+  }
+
   /** 끄는 음을 지금 놓으면 고르는 트랙에서 잘리거나 지워질 음 (놓을 때 placeNote·replaceNotes와 같은 규칙) */
   const dragLoss = $derived.by((): PlaceLoss | undefined => {
     if (!drag || !active) return undefined;
@@ -1002,15 +1013,58 @@
    * 롤은 지금 보기(보이는 트랙·확대·음역·방향·흐르기·음 색·테마)를 그대로 쓰되 선택·커서·끌기·손잡이·반복 구간 띠·
    * 음량 레인·파형 띠·편집 표시(볼륨 숫자·음색 경계·조표 맞춤·악보책 분할)는 뺀다. 화면 넘김은 녹화 보기의 시간 길이로 따로 센다
    */
-  export function recordSource(): RecordSource {
+  export function recordSource(scene: { readonly image?: SceneImage | undefined; readonly viz?: SceneVizInput | undefined } = {}): RecordSource {
     const layer = document.createElement("canvas");
+    // 녹화 꾸미기의 배경 이미지: 배경 영상이 열려 있으면 영상이 이기고 이미지는 쉰다.
+    // 어둡게·흐리게는 출력 크기를 처음 알 때(첫 장) 한 번만 굽는다
+    const image = video && videoEl ? undefined : scene.image;
+    let backdrop: SceneBackdrop | undefined;
+    const backdropFor = (width: number, height: number): SceneBackdrop | undefined => {
+      if (!image) return undefined;
+      if (!backdrop || backdrop.width !== width || backdrop.height !== height)
+        backdrop = { width, height, baked: bakeBackdrop(image.bitmap, { width, height }, image.look, cssVar("--bg")), zoom: image.look.zoom, focus: image.look.focus };
+      return backdrop;
+    };
+    // 녹화 꾸미기의 시각화 (모비캣 여섯 모양, lib/visualizer). 상태는 이 녹화 하나에 하나, 시계는 녹화 시계 하나
+    const viz = scene.viz;
+    /** 넓게 깔기 물결은 롤 뒤에 깔리므로 롤 바탕을 비워야 보인다 (배경 그림이 없어도) */
+    const wideViz = !!viz && viz.style === "ribbon" && viz.place === "wide";
+    const vizState = createVizState();
+    let palette: VizPalette | undefined;
+    /** wide = 롤 뒤 넓게 깔기 층, 아니면 롤 위 진행 띠 층. 한 장에 둘 중 한 층에서만 그리고 한 걸음 간다 */
+    const vizLayer = (g: CanvasRenderingContext2D, outWidth: number, outHeight: number, frame: SceneFrame | undefined, wide: boolean) => {
+      if (!viz) return;
+      const style = viz.style;
+      const place = style === "ribbon" ? viz.place : "band";
+      if ((place === "wide") !== wide) return;
+      palette ??= makePalette({ accent: cssColor("--accent"), canvas: cssColor("--bg"), track: cssColor("--line") });
+      const u = vizScale(outWidth, outHeight);
+      const width = outWidth / u;
+      const height = wide ? (outHeight * WIDE_SHARE) / u : VIZ_HEIGHT[style];
+      const clock = frame?.clock ?? 0;
+      const position = wide ? 1 : (viz.demo?.position ?? frame?.position ?? 0);
+      const state = viz.demo ? vizDemoState(viz.demo.level, position, width) : vizState;
+      if (!viz.demo) vizStep(state, { clock, peak: viz.peak(), position, strength: viz.strength, style, width });
+      const total = (wide ? height : stripHeight(style)) * u;
+      g.save();
+      // 진행 띠: 가로 롤은 아래, 세로 롤(건반이 아래)은 위에 붙이고 위아래를 뒤집는다 (막대가 맨 위)
+      if (!wide && view.orientation !== "horizontal") {
+        g.translate(0, total);
+        g.scale(u, -u);
+      } else {
+        g.translate(0, outHeight - total);
+        g.scale(u, u);
+      }
+      drawViz(g, state, { style, palette, width, height, position, clock, bar: !wide });
+      g.restore();
+    };
     /** 마지막으로 그린 배경 영상 장면 */
     const still = document.createElement("canvas");
     let stillReady = false;
     let pageStart: number | undefined;
     return {
-      withVideo: !!video && !!videoEl,
-      draw(g, outWidth, outHeight, at, frozen) {
+      withVideo: (!!video && !!videoEl) || !!image,
+      draw(g, outWidth, outHeight, at, frozen, frame) {
         const { view: base, scale } = recordView(view, { width: outWidth, height: outHeight });
         const [from, to] = visibleTime(base);
         const span = to - from;
@@ -1018,8 +1072,14 @@
         pageStart = recordPageStart(pageStart ?? (at !== undefined ? Math.max(0, at - span * 0.1) : start), at, span, flow);
         const rv = { ...base, start: pageStart };
         // 바탕: 배경 영상이 있으면 화면처럼 페이지 바탕 위에 영상(투명도), 그 위에 바탕을 비운 롤
-        g.fillStyle = cssVar(video ? "--bg" : "--panel");
+        const backdrop = backdropFor(outWidth, outHeight);
+        g.fillStyle = cssVar(video || backdrop ? "--bg" : "--panel");
         g.fillRect(0, 0, outWidth, outHeight);
+        // 배경 이미지 (구워 둔 그림을 다가가기 배율로 옮기기만 한다)
+        if (backdrop) drawBackdrop(g, backdrop, outWidth, outHeight, frame?.progress ?? 0);
+        // 넓게 깔기 물결은 롤 뒤에 (배경 영상이 있으면 영상 위에 그린다)
+        const wideAfterVideo = !!video;
+        if (!wideAfterVideo) vizLayer(g, outWidth, outHeight, frame, true);
         // 배경 영상 장면은 still에 옮겨 두고 그것을 그린다. 꼬리(frozen) 동안은 재생선이 구간 끝에 서 있고 화면 영상은 구간 뒤로
         // 흘러가므로, 구간 끝의 마지막 장면을 그대로 남긴다. 영상이 끝났으면(곡보다 짧음) 장면을 비운다
         const el = videoEl;
@@ -1045,6 +1105,7 @@
           } else g.drawImage(still, 0, 0, outWidth, outHeight);
           g.restore();
         }
+        if (wideAfterVideo) vizLayer(g, outWidth, outHeight, frame, true);
         drawRoll(layer, {
           view: rv,
           song,
@@ -1055,7 +1116,7 @@
           box: undefined,
           head: at,
           division,
-          overVideo: !!video,
+          overVideo: !!video || !!backdrop || wideViz,
           cursorAt: undefined,
           range: undefined,
           colors,
@@ -1068,6 +1129,16 @@
           ratio: scale,
         });
         g.drawImage(layer, 0, 0, outWidth, outHeight);
+        // 진행 띠는 롤 위 가장자리에 (롤의 눈금 줄·건반에 가리지 않게)
+        vizLayer(g, outWidth, outHeight, frame, false);
+        // 서서히 나타남·어두워짐: 배경 이미지를 깐 녹화만 맨 위에 --bg를 알파로 덮는다
+        if (backdrop && frame && frame.cover > 0) {
+          g.save();
+          g.globalAlpha = Math.min(1, frame.cover);
+          g.fillStyle = cssVar("--bg");
+          g.fillRect(0, 0, outWidth, outHeight);
+          g.restore();
+        }
       },
     };
   }

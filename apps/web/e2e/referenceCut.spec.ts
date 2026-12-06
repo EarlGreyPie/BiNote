@@ -290,3 +290,49 @@ test("구운 원곡에 영상 조각이 있으면 영상 띄우기가 원본 영
   await offset.press("Enter");
   await expect(panel.getByText("이 구간은 화면이 없어요 (음원 조각이나 쉬는 구간)")).toBeVisible();
 });
+
+test("겹친 줄: 둘째 파일을 줄 2에 놓으면 결과 길이가 긴 줄을 따르고, 줄 손질을 고른 채 굽는다 (1.1.0-beta.6)", async ({ page }) => {
+  await start(page, { name: "ref.wav", buffer: tone(6, 440) });
+  await page.getByRole("button", { name: "다듬기…" }).click();
+  const dialog = cutDialog(page);
+  await dialog.locator("input[type=file][multiple]").setInputFiles({ name: "b.wav", mimeType: "audio/wav", buffer: tone(4, 880) });
+  await expect(dialog.locator(".row")).toHaveCount(2);
+  await expect(dialog.getByText(/결과 길이 0:10 \//)).toBeVisible();
+
+  await dialog.locator(".row").nth(1).getByRole("combobox", { name: "줄" }).selectOption("2");
+  await expect(dialog.getByText(/결과 길이 0:06 \//)).toBeVisible();
+  // 다른 줄이 되면 이음매 듣기는 사라진다
+  await expect(dialog.getByRole("button", { name: /이음매/ })).toHaveCount(0);
+  const lanes = dialog.getByRole("region", { name: "줄 음량과 굽기 때 손질" });
+  await expect(lanes.getByText("줄 2", { exact: true })).toBeVisible();
+  await lanes.getByRole("checkbox", { name: "낮은 음 줄이기" }).first().check();
+  await expect(lanes.getByRole("checkbox", { name: "크기 맞추기" })).toBeChecked();
+  await expect(lanes.getByRole("checkbox", { name: "크기 맞추기" })).toBeDisabled();
+  await dialog.locator(".row").nth(1).getByRole("spinbutton", { name: "조각 음량" }).fill("-6");
+  await dialog.locator(".row").nth(1).getByRole("spinbutton", { name: "조각 음량" }).blur();
+
+  await dialog.getByRole("textbox", { name: "이름" }).fill("stack");
+  await dialog.getByRole("button", { name: "합쳐서 원곡으로 쓰기" }).click();
+  await expect(dialog.getByText(/다 됐어요\. 길이 0:06/)).toBeVisible();
+  await expect(page.getByText("stack.wav · 0:06")).toBeVisible();
+
+  // 다시 열면 줄·음량이 남아 있다 (조각 목록 칸 판 2)
+  page.once("dialog", (d) => void d.accept());
+  await dialog.getByRole("button", { name: "닫기" }).first().click();
+  await page.getByRole("button", { name: "다듬기…" }).click();
+  await expect(cutDialog(page).locator(".row").nth(1).getByRole("combobox", { name: "줄" })).toHaveValue("2");
+  await expect(cutDialog(page).locator(".row").nth(1).getByRole("spinbutton", { name: "조각 음량" })).toHaveValue("-6");
+});
+
+test("지금 곡 굽기: 사운드팩이 없으면 창 안에 까닭을 알린다 (1.1.0-beta.6)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4v10cdefgab;");
+  await page.getByRole("button", { name: "실험실", exact: true }).click();
+  await page.getByRole("menuitem", { name: /가져오기·내보내기/ }).click();
+  await page.getByRole("menuitem", { name: /원곡 다듬기/ }).click();
+  const dialog = cutDialog(page);
+  await dialog.getByRole("button", { name: "지금 곡 굽기" }).click();
+  await expect(dialog.getByText("WAV로 저장하려면 사운드팩을 먼저 불러오세요", { exact: false })).toBeVisible();
+  await expect(dialog.locator(".row")).toHaveCount(0);
+});

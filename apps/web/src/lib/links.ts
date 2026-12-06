@@ -1,3 +1,4 @@
+import { isBetaVersion } from "./appName";
 import type { Locale } from "@mmlce/i18n";
 import { GUIDE_QUICK_ANCHORS } from "./startScreen";
 
@@ -50,10 +51,8 @@ export const STABLE_URL = "https://binote.pages.dev";
 /** 베타 페이지 (새 기능을 먼저 시험하는 판). 주소가 달라 곡·사운드팩 저장 공간이 정식 페이지와 따로다 */
 export const BETA_URL = "https://beta.binote.pages.dev";
 
-/** 베타 판인지: 판 번호가 1.1.0-beta.2처럼 -beta.N으로 끝난다 (주소가 아니라 판 번호로 가린다) */
-export function isBetaVersion(version: string): boolean {
-  return /-beta\.\d+$/.test(version);
-}
+/** 베타 페이지 판인지는 appName.ts 한 곳에서 정한다 (-beta.N과 -rc.N). 주소가 아니라 판 번호로 가린다 */
+export { isBetaVersion };
 
 /**
  * 정보 창에서 건너갈 다른 쪽 페이지: 정식 판에서는 베타 페이지, 베타 판에서는 정식 페이지.

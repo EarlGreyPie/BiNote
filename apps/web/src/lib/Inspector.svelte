@@ -119,6 +119,8 @@
     {/if}
   </section>
 
+  <!-- 고른 음이 없으면 이 자리에 곡 요약이 온다 (InspectorSong) -->
+  {#if notes.length > 0}
   <section aria-label={t("ui.inspectorNotes")}>
     <h3>{t("ui.inspectorNotes")}{#if notes.length > 1}<span class="muted count">{t("ui.inspectorNoteCount", { count: notes.length })}</span>{/if}</h3>
     {#if notes.length === 0 || !first}
@@ -159,6 +161,7 @@
       </label>
     {/if}
   </section>
+  {/if}
 </div>
 
 <style>

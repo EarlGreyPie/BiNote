@@ -51,10 +51,18 @@ test("살펴보기 칸: 고른 음 세기를 바꾸면 되돌리기 한 번에 �
   await pasteAsNewSong(page, SAMPLE_MML);
   const right = page.locator("aside.side-pane.right");
   await expect(right).toBeVisible();
-  await expect(right).toContainText("고른 음이 없어요");
+  // 고른 음이 없으면 그 자리에 곡 요약, 아래에 접힌 검사 묶음
+  const song = right.getByRole("region", { name: "곡", exact: true });
+  await expect(song).toContainText("t120");
+  await expect(song).toContainText("모두 한도 안");
+  const checks = right.getByRole("region", { name: "곡 검사" });
+  await expect(checks.getByRole("button", { name: /곡 검사/ })).toHaveAttribute("aria-expanded", "false");
+  await checks.getByRole("button", { name: /곡 검사/ }).click();
+  await expect(checks).toContainText("걸리는 것이 없어요");
   await focusRoll(page);
   await page.keyboard.press("Control+a");
   await expect(right).toContainText("음 8개");
+  await expect(song).toHaveCount(0);
   const slider = right.getByRole("slider", { name: "세기 v" });
   await slider.fill("5");
   await expect(right).toContainText("v5");
@@ -103,6 +111,20 @@ test("아래 칸: 목록 탭과 접기, 단축키로 칸 여닫기", async ({ pa
   await expect(page.locator(".strip-wrap")).toBeVisible();
   await page.keyboard.press("Alt+[");
   await expect(page.locator("aside.side-pane.left")).toBeVisible();
+  // 칸 머리의 ‹ 로 접으면 도구 줄 맨 앞(칸 바로 옆)에 › 펴기 단추가 나오고, 누르면 다시 펴진다
+  await page.locator("aside.side-pane.left").getByRole("button", { name: "칸 접기" }).click();
+  await expect(page.locator("aside.side-pane.left")).toHaveCount(0);
+  const expand = page.locator(".toolbar").getByRole("button", { name: "트랙 목록 펴기" });
+  await expect(expand).toBeVisible();
+  await expand.click();
+  await expect(page.locator("aside.side-pane.left")).toBeVisible();
+  await expect(expand).toHaveCount(0);
+  // 오른쪽 살펴보기 칸도 같은 원리: 도구 줄 맨 끝 ‹ 로 펴고 (1440 폭은 붙는다), 칸 머리 › 로 접는다
+  await page.locator(".toolbar").getByRole("button", { name: "살펴보기 칸 펴기" }).click();
+  await expect(page.locator("aside.side-pane.right")).toBeVisible();
+  await page.locator("aside.side-pane.right").getByRole("button", { name: "칸 접기" }).click();
+  await expect(page.locator("aside.side-pane.right")).toHaveCount(0);
+  await expect(page.locator(".toolbar").getByRole("button", { name: "살펴보기 칸 펴기" })).toBeVisible();
 });
 
 test("아이패드 세로 폭: 옆 칸은 서랍으로 뜨고 바깥을 누르면 닫힌다", async ({ page }) => {
@@ -115,7 +137,7 @@ test("아이패드 세로 폭: 옆 칸은 서랍으로 뜨고 바깥을 누르�
   // 서랍이 없을 때는 트랙 띠로 트랙을 바꾼다
   await expect(page.locator(".strip-wrap")).toBeVisible();
   expect(await topbar(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  await topbar(page).getByRole("button", { name: "트랙 목록 칸" }).click();
+  await page.locator(".toolbar").getByRole("button", { name: "트랙 목록 펴기" }).click();
   const drawer = page.locator("aside.side-pane.left.drawer");
   await expect(drawer).toBeVisible();
   // 트랙을 골라도 닫히지 않는다
@@ -124,7 +146,7 @@ test("아이패드 세로 폭: 옆 칸은 서랍으로 뜨고 바깥을 누르�
   await page.locator(".side-scrim").click({ position: { x: 700, y: 600 } });
   await expect(drawer).toHaveCount(0);
   // 여는 단추에 초점이 남아 있어도 Esc로 닫힌다
-  await topbar(page).getByRole("button", { name: "트랙 목록 칸" }).click();
+  await page.locator(".toolbar").getByRole("button", { name: "트랙 목록 펴기" }).click();
   await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);
@@ -141,4 +163,54 @@ test("폰 폭은 새 배치를 골라도 지금 폰 화면 그대로다", async 
   await expect(topbar(page).getByRole("button", { name: "MML로 내보내기" })).toHaveCount(0);
   await topbar(page).getByRole("button", { name: "메뉴", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /MML로 내보내기/ })).toBeVisible();
+});
+
+test("살펴보기 칸 검사: 다른 트랙 글 검사를 누르면 그 트랙을 골라 MML 글 자리를 보인다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "new", right: true })));
+  await page.addInitScript(() => localStorage.setItem("mmlce.inspector.checksOpen", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l8cdefgab>c,o4l0c;");
+  const right = page.locator("aside.side-pane.right");
+  const kind = right.getByRole("region", { name: "곡 검사" }).locator("li > button.kind").first();
+  await expect(kind).toBeVisible();
+  await kind.click();
+  await right.locator(".places button.place").first().click();
+  await expect(right.getByRole("region", { name: "고른 트랙" })).toContainText("연주자 1-2");
+  await expect(page.locator(".editors .cm-content").first()).toContainText("l0c");
+});
+
+test("살펴보기 칸 검사: 악보 단위 검사(채널 한도)는 악보 이름을 보인다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "new", right: true })));
+  await page.addInitScript(() => localStorage.setItem("mmlce.inspector.checksOpen", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@c,c,c,c,c,c,c;");
+  const right = page.locator("aside.side-pane.right");
+  const kinds = right.getByRole("region", { name: "곡 검사" }).locator("li > button.kind");
+  await kinds.filter({ hasText: /7/ }).first().click();
+  await expect(right.locator(".places button.place").first()).toContainText(/\S/);
+});
+
+test("악기 바꾸기: 새 배치 왼쪽 칸 악보 머리에서 우클릭 없이 고른다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "new" })));
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  const left = page.locator("aside.side-pane.left");
+  await left.getByRole("combobox", { name: "악기", exact: true }).first().selectOption("flute");
+  await expect(page.locator(".editors select.track-instrument").first()).toHaveValue("flute");
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".editors select.track-instrument").first()).not.toHaveValue("flute");
+});
+
+test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에서 이 트랙만 바꾼다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  await page.getByRole("button", { name: "가로", exact: true }).click();
+  const pill = page.locator(".track-row").first().getByRole("combobox", { name: "트랙 악기" });
+  await pill.selectOption("flute");
+  await expect(pill).toHaveValue("flute");
+  await expect(pill).toHaveClass(/own/);
 });

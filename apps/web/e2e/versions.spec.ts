@@ -77,3 +77,38 @@ test("버전은 .mme에 함께 저장되고, 그 파일을 다시 열면 목록�
   await menu(page, "실험실", "버전·서식", /^버전 목록/);
   await expect(dlg.getByRole("option", { name: /남긴 판/ })).toBeVisible();
 });
+
+test("버전 2단계: 견주기에서 바뀐 트랙을 보고 이 트랙만 가져오면 옛 음이 돌아오고, 되돌리기 기록 줄로 앞 시점에 간다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  page.on("dialog", (d) => void d.accept());
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4cdef;");
+  await menu(page, "실험실", "버전·서식", /^버전 목록/);
+  const dlg = page.getByRole("dialog", { name: "버전 목록" });
+  await dlg.getByRole("textbox", { name: "버전 이름" }).fill("처음 판");
+  await dlg.getByRole("button", { name: "지금 판 남기기" }).click();
+  await dlg.getByRole("button", { name: "닫기" }).click();
+
+  await focusRoll(page);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Delete");
+  expect(await exportMml(page)).not.toMatch(/c.*d.*e.*f/);
+
+  await menu(page, "실험실", "버전·서식", /^버전 목록/);
+  // 되돌리기 기록에 지운 편집이 보인다
+  const history = dlg.getByRole("listbox", { name: "되돌리기 기록" });
+  await expect(history.getByRole("option")).toHaveCount(2);
+  await dlg.getByRole("option", { name: /처음 판/ }).click();
+  await dlg.getByRole("button", { name: "견주기" }).click();
+  await expect(dlg.getByText(/바뀜 · 음 4 → 0/)).toBeVisible();
+  await dlg.getByRole("button", { name: "이 트랙만 가져오기" }).click();
+  await dlg.getByRole("button", { name: "닫기" }).click();
+  expect(await exportMml(page)).toMatch(/c.*d.*e.*f/);
+
+  // 되돌리기 기록 맨 위(처음)로 가면 붙여 넣은 곡 처음으로
+  await menu(page, "실험실", "버전·서식", /^버전 목록/);
+  await expect(history.getByRole("option")).toHaveCount(3);
+  await history.getByRole("option").nth(1).click();
+  await dlg.getByRole("button", { name: "닫기" }).click();
+  expect(await exportMml(page)).not.toMatch(/c.*d.*e.*f/);
+});

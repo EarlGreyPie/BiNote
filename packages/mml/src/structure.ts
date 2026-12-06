@@ -1,6 +1,6 @@
 import { add, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
 import { keepTextEnd, restoreSong, setTracksNotes } from "./edit.js";
-import { newTrackColor } from "./track-color.js";
+import { newTrackColor, paintByScore, paintSixColors, withScoreTone } from "./track-color.js";
 
 
 /** 지금 곡에 없는 id (prefix + 지금 가장 큰 번호 + 1). 지운 트랙의 음소거 등은 History가 새 트랙에 물려주지 않는다 */
@@ -52,7 +52,7 @@ function withProgram(ref: InstrumentRef, programFor: ProgramForPack | undefined)
   return program === undefined ? rest : { ...rest, program };
 }
 
-function blankTrack(song: Pick<Song, "tracks">, id: string, playerId: string, name: string): Track {
+function blankTrack(song: Pick<Song, "tracks"> & Partial<Pick<Song, "players">>, id: string, playerId: string, name: string): Track {
   return {
     id,
     playerId,
@@ -650,6 +650,26 @@ export function setTrackColor(trackId: string, color: string | undefined, label 
     }
     return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? next : t)) };
   });
+}
+
+/** 바뀐 트랙 색이 없으면 곡을 그대로 돌려준다 (실행 취소에 빈 칸이 생기지 않게) */
+function sameColors(before: Song, after: Song): Song {
+  return after.tracks.every((t, i) => t.color === before.tracks[i]?.color) && after.colorsKept === before.colorsKept ? before : after;
+}
+
+/** 악보마다 색 칠하기 (악보마다 톤, 실험실 scoreColors): 고정 안 한 트랙 전부. 실행 취소 한 칸 */
+export function paintScoreColors(label = "악보마다 색 칠하기"): Command {
+  return replaceWith(label, (song) => sameColors(song, paintByScore(song)));
+}
+
+/** 6색으로 다시 칠하기: 고정 안 한 트랙을 악보마다 기본 6색 차례로. 실행 취소 한 칸 */
+export function paintSixTrackColors(label = "6색으로 다시 칠하기"): Command {
+  return replaceWith(label, (song) => sameColors(song, paintSixColors(song)));
+}
+
+/** 악보(연주자)의 톤 바꾸기: 고정 안 한 트랙의 색은 그대로, 톤만 바꾼다. 실행 취소 한 칸 */
+export function setScoreTone(playerId: string, tone: number, label = "악보 색 톤"): Command {
+  return replaceWith(label, (song) => sameColors(song, withScoreTone(song, playerId, tone)));
 }
 
 /** 트랙 역할 (멜로디 표시 등). 음은 그대로 */

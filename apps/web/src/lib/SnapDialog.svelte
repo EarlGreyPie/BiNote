@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { rat } from "@mmlce/core";
+  import { rat, type LengthLimit } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { loadStored, parseJson, saveStored } from "./persist";
+  import { isGridDivision } from "./tuplet";
   import { SNAP_GRIDS, type SnapOptions, type SnapPlan, type SnapWhat, type SwingRatio } from "./snapGrid";
 
   interface Props {
@@ -11,9 +12,12 @@
     check: (options: SnapOptions) => SnapPlan & { readonly unwritable: boolean };
     onapply: (options: SnapOptions) => void;
     onclose: () => void;
+    /** 곡 프로필의 길이 한도: 칸 하나가 게임이 받는 한 토막인 격자만 보인다 (1/128은 PC 게임만) */
+    limit: LengthLimit;
   }
 
-  let { picked, check, onapply, onclose }: Props = $props();
+  let { picked, check, onapply, onclose, limit }: Props = $props();
+  const grids = $derived(SNAP_GRIDS.filter((g) => isGridDivision(g.d, limit)));
 
   const KEY = "mmlce.noteSnap";
   const STRENGTHS = [25, 50, 75, 100] as const;
@@ -27,7 +31,7 @@
   const parse = (raw: unknown): Saved => {
     const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
     return {
-      grid: SNAP_GRIDS.some((g) => g.d === v.grid) ? (v.grid as number) : 16,
+      grid: SNAP_GRIDS.some((g) => g.d === v.grid && isGridDivision(g.d, limit)) ? (v.grid as number) : 16,
       what: v.what === "start" || v.what === "end" ? v.what : "move",
       strength: STRENGTHS.includes(v.strength as never) ? (v.strength as Saved["strength"]) : 100,
       swing: v.swing === "8" || v.swing === "16" ? v.swing : "",
@@ -63,7 +67,7 @@
   <div class="grid">
     <span>{t("ui.snapGrid")}</span>
     <select bind:value={form.grid} disabled={!!form.swing}>
-      {#each SNAP_GRIDS as g (g.d)}<option value={g.d}>{g.d % 3 === 0 ? t("ui.snapGridTriplet", { n: g.d }) : t("ui.midiGridNote", { n: g.d })}</option>{/each}
+      {#each grids as g (g.d)}<option value={g.d}>{g.d % 3 === 0 ? t("ui.snapGridTriplet", { n: g.d }) : t("ui.midiGridNote", { n: g.d })}</option>{/each}
     </select>
 
     <span>{t("ui.snapWhat")}</span>

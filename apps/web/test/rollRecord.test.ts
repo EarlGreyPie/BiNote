@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { rat, type Song } from "@mmlce/core";
+import { buildSchedule } from "@mmlce/audio";
+import { getProfile, rat, type Song } from "@mmlce/core";
 import { newSong, parseTrackText } from "@mmlce/mml";
 import type { RollView } from "../src/lib/roll";
 import {
+  barsSpan,
   canRecordRoll,
+  fadesReference,
   captureClock,
   pickRecordFormat,
   recordBytes,
@@ -16,6 +19,8 @@ import {
   songUntil,
   recordPhase,
   RECORD_END_TRACK,
+  RECORD_LEAD,
+  songBars,
   RECORD_STALL_MS,
   RECORD_TAIL,
   RECORD_TRIM,
@@ -50,6 +55,86 @@ describe("롤 녹화 구간", () => {
     expect(recordSpan(song(), [2, 2])?.bars).toBeUndefined(); // 구간이 비면 곡 전체
     const empty = { ...song(), tracks: song().tracks.map((t) => ({ ...t, notes: [] })) };
     expect(recordSpan(empty, undefined)).toBeUndefined();
+  });
+});
+
+describe("롤 녹화 마디 고르기", () => {
+  it("첫 마디 처음부터 끝 마디 끝까지 (끝 마디까지 다 찍는다)", () => {
+    const span = barsSpan(song(), [2, 3])!;
+    expect(span.from).toBe(1);
+    expect(span.to).toBe(3);
+    expect(span.end).toEqual(rat(3));
+    expect(span.fromSeconds).toBeCloseTo(2);
+    expect(span.toSeconds).toBeCloseTo(6);
+    expect(span.bars).toEqual([2, 3]);
+    expect(barsSpan(song(), [3, 3])!.bars).toEqual([3, 3]);
+  });
+
+  it("거꾸로 적으면 바꿔 읽고, 끝 마디가 곡 끝을 넘으면 곡 끝 마디로 낮춘다. 첫 마디가 곡 끝 뒤면 찍지 않는다", () => {
+    expect(barsSpan(song(), [3, 2])!.bars).toEqual([2, 3]);
+    expect(songBars(song())).toEqual({ min: 1, max: 4 });
+    const over = barsSpan(song(), [3, 99])!;
+    expect(over.bars).toEqual([3, 4]);
+    expect(over.to).toBe(4);
+    expect(barsSpan(song(), [5, 9])).toBeUndefined();
+    // 0마디는 없는 곡: 가장 작은 마디로 올린다
+    expect(barsSpan(song(), [0, 1])!.bars).toEqual([1, 1]);
+    expect(barsSpan(song(), [1.5, 2])).toBeUndefined();
+    const empty = { ...song(), tracks: song().tracks.map((t) => ({ ...t, notes: [] })) };
+    expect(songBars(empty)).toBeUndefined();
+    expect(barsSpan(empty, [1, 1])).toBeUndefined();
+  });
+
+  it("못갖춘마디: 0마디는 짧은 마디 길이 그대로, 1마디는 본 박자표 자리부터", () => {
+    const s: Song = { ...song(), timeSig: [{ at: rat(0), beats: 1, unit: 4, pickup: true }, { at: rat(1, 4), beats: 4, unit: 4 }] };
+    expect(songBars(s)).toEqual({ min: 0, max: 4 });
+    const pickup = barsSpan(s, [0, 0])!;
+    expect(pickup.end).toEqual(rat(1, 4));
+    expect(pickup.bars).toEqual([0, 0]);
+    const range = barsSpan(s, [0, 2])!;
+    expect(range.from).toBe(0);
+    expect(range.end).toEqual(rat(9, 4));
+  });
+
+  it("박자표가 중간에 바뀌어도 마디 자리를 분수로 센다 (3/8 마디 = 960 격자에 안 맞는 자리도 그대로)", () => {
+    // 4/4 두 마디 뒤 3/8 (마디 길이 3/8)
+    const s: Song = { ...song(), timeSig: [{ at: rat(0), beats: 4, unit: 4 }, { at: rat(2), beats: 3, unit: 8 }] };
+    const span = barsSpan(s, [3, 4])!;
+    expect(span.from).toBe(2);
+    expect(span.end).toEqual(rat(11, 4));
+    expect(span.bars).toEqual([3, 4]);
+  });
+
+  it("템포가 바뀌면 구간 초를 템포 지도로 센다", () => {
+    const s: Song = { ...song(), tempo: [{ at: rat(0), bpm: 120 }, { at: rat(2), bpm: 60 }] };
+    const span = barsSpan(s, [2, 3])!;
+    expect(span.fromSeconds).toBeCloseTo(2);
+    // 2마디(120) 2초 + 3마디(60) 4초
+    expect(span.toSeconds).toBeCloseTo(8);
+  });
+
+  it("앞 여유는 녹화 길이에 더한다", () => {
+    const span = barsSpan(song(), [2, 2])!;
+    expect(recordSeconds(span, RECORD_LEAD)).toBeCloseTo(RECORD_LEAD + 2 + RECORD_TAIL);
+    // 앞머리 동안(시계가 구간 처음보다 앞)은 재생선이 구간 처음에 선다
+    expect(recordPhase(span.fromSeconds - RECORD_LEAD, span)).toMatchObject({ kind: "lead", seconds: span.fromSeconds, progress: 0 });
+  });
+
+  it("원곡 줄여 끄기는 원곡을 넣고 구간이 곡 끝보다 앞에서 끝날 때만", () => {
+    expect(fadesReference(song(), barsSpan(song(), [2, 3])!, true)).toBe(true);
+    expect(fadesReference(song(), barsSpan(song(), [2, 3])!, false)).toBe(false);
+    expect(fadesReference(song(), barsSpan(song(), [2, 4])!, true)).toBe(false);
+    expect(fadesReference(song(), recordSpan(song(), undefined)!, true)).toBe(false);
+  });
+
+  it("구간 처음을 걸쳐 울리는 음은 구간 처음에서 소리를 낸다 (롤에 보이는데 소리가 없는 일이 없다)", () => {
+    // c2(1-2마디) d2(3-4마디): 2마디부터 찍으면 c는 2마디 처음에서 소리 난다
+    const s0 = song();
+    const s: Song = { ...s0, tracks: s0.tracks.map((t) => ({ ...t, notes: parseTrackText(t.id, { text: "o4 c1&c1 d1&d1" }).notes })) };
+    const span = barsSpan(s, [2, 3])!;
+    const ons = buildSchedule(songUntil(s, span.end), getProfile("mobile"), { from: rat(span.from) }).events.filter((e) => e.type === "on");
+    expect(ons[0]).toMatchObject({ note: 60, time: 0 });
+    expect(ons.map((e) => e.note)).toContain(62);
   });
 });
 

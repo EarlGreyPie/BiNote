@@ -12,10 +12,10 @@ describe("보기별 명령 규칙", () => {
       expect(viewAllows("tab", c)).toBe(true);
     }
   });
-  it("오선보는 자리·길이를 바꾸는 명령·붙여넣기·여러 트랙 고르기·녹음을 막는다 (12개)", () => {
+  it("오선보는 자리·길이를 바꾸는 명령·붙여넣기·여러 트랙 고르기·녹음·다음 음까지 늘이기를 막는다 (13개)", () => {
     for (const c of STAFF_BLOCKED) expect(viewAllows("staff", c as (typeof COMMANDS)[number])).toBe(false);
-    expect(STAFF_BLOCKED.size).toBe(12);
-    for (const c of ["edit.paste", "edit.pasteInPlace", "edit.duplicate", "edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle", "note.split", "note.glue", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "record.toggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+    expect(STAFF_BLOCKED.size).toBe(13);
+    for (const c of ["edit.paste", "edit.pasteInPlace", "edit.duplicate", "edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle", "note.split", "note.glue", "edit.legato", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "record.toggle"] as const) expect(viewAllows("staff", c)).toBe(false);
   });
   it("오선보 고르기(1단계)에서 여는 명령 9개", () => {
     for (const c of ["edit.selectAll", "edit.copy", "edit.cut", "note.delete", "note.octaveUp", "note.octaveDown", "note.volumeUp", "note.volumeDown", "note.tie"] as const) {

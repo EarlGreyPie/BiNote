@@ -4,7 +4,7 @@
  * 화면에 그리는 값이라 곡 위치를 소수(온음표 단위)로 센다
  */
 import { secondsToWhole, type TempoEvent } from "@mmlce/core";
-import { pieceLength, sourceOf, stemOf, type CutPlan } from "./referenceCut";
+import { mainPieces, pieceLength, sourceOf, stemOf, type CutPlan } from "./referenceCut";
 
 /** 파형 띠의 조각 하나 (곡 위치, 온음표 단위 소수) */
 export interface CutMark {
@@ -28,7 +28,8 @@ export function cutMarks(plan: CutPlan, offset: number, tempo: readonly TempoEve
   const startRate = secondsToWhole(tempo, 1e-3) / 1e-3;
   const whole = (s: number) => (s <= 0 ? s * startRate : secondsToWhole(tempo, s));
   let pos = 0;
-  for (const p of plan.pieces) {
+  // 겹친 줄(2·3)은 경계를 그리지 않는다 (원래 줄만)
+  for (const p of mainPieces(plan)) {
     const len = pieceLength(p);
     const a = pos - offset;
     const b = a + len;

@@ -40,7 +40,8 @@ export const DEFAULT_SLIDE: SlideChoice = {
   step: "auto",
 };
 
-const LENGTHS = NOTE_LENGTHS.filter((l): l is Exclude<(typeof NOTE_LENGTHS)[number], "grid"> => l !== "grid");
+// 슬라이드 창은 게임 한도로 거르지 않으므로 PC 전용 128은 두지 않는다
+const LENGTHS = NOTE_LENGTHS.filter((l): l is Exclude<(typeof NOTE_LENGTHS)[number], "grid" | "128"> => l !== "grid" && l !== "128");
 
 /** 저장해 둔 값을 읽는다. 모르는 값은 기본으로 */
 export function parseSlideChoice(raw: unknown): SlideChoice {

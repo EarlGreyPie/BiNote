@@ -738,7 +738,7 @@ export class Engine {
     let last: Unresolved[] = [];
     const ready = await preparePlay({
       plan: () => {
-        const schedule = buildSchedule(song, songProfile(song), { ...(from ? { from } : {}), canonicalOf: this.canonicalOf });
+        const schedule = buildSchedule(song, songProfile(song), { ...(from ? { from } : {}), canonicalOf: this.canonicalOf, ...(this.listenDb.size > 0 ? { trackDb: this.listenDb } : {}) });
         const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
         last = unresolved;
         this.ensureChannels(Math.max(-1, ...patches.map((p) => p.channel)));
@@ -767,7 +767,8 @@ export class Engine {
     this.fromSeconds = from ? positionToSeconds(song.tempo, from) : 0;
     this.runOrigin = this.player!.startTime ?? 0;
     // 녹화 갈래가 열려 있으면 이 재생이 녹화 시계의 기준이다. 녹화는 1배속·반복 없음·처음부터만 (아니면 시계를 두지 않는다)
-    if (this.capture) this.capture.run = rate === 1 && !loop && !(offset > 0) && !lead ? { from: this.fromSeconds, origin: this.runOrigin } : undefined;
+    // 시작 늦춤(lead, 롤 녹화의 "앞에 1초 여유")은 그대로 시계에 든다: 그동안 시계가 구간 처음보다 앞(앞머리)이다. 끝없는 재생(MIDI 녹음)만 뺀다
+    if (this.capture) this.capture.run = rate === 1 && !loop && !(offset > 0) && !lead?.endless ? { from: this.fromSeconds, origin: this.runOrigin } : undefined;
     this.liveRun = { request, from, profileId: song.meta.profileId, tempo: JSON.stringify(song.tempo), tracks: audibleTrackIds(song).join("\n"), endless: !!lead?.endless };
     this.noReference = noReference;
     if (noReference) this.stopReference();
@@ -790,7 +791,7 @@ export class Engine {
     if (!run || !player?.playing || run.request !== this.playRequest || run.endless) return { result: "idle" };
     if (song.meta.profileId !== run.profileId || JSON.stringify(song.tempo) !== run.tempo || audibleTrackIds(song).join("\n") !== run.tracks) return { result: "restart" };
     const plan = () => {
-      const schedule = buildSchedule(song, songProfile(song), { ...(run.from ? { from: run.from } : {}), canonicalOf: this.canonicalOf });
+      const schedule = buildSchedule(song, songProfile(song), { ...(run.from ? { from: run.from } : {}), canonicalOf: this.canonicalOf, ...(this.listenDb.size > 0 ? { trackDb: this.listenDb } : {}) });
       return { schedule, ...assignPatches(schedule, this.registry, this.gains) };
     };
     const version = this.packVersion;
@@ -875,6 +876,11 @@ export class Engine {
 
   /** 악기별 음량(dB). 설정 창에서 바꾸면 재생 중인 소리에도 바로 적용한다 */
   private gains: InstrumentGains = {};
+  /** 실험실 듣기 음량: 트랙마다 더할 dB (재생과 재생 중 바로 듣기에만, WAV 저장에는 쓰지 않는다) */
+  private listenDb: ReadonlyMap<string, number> = new Map();
+  setListenDb(map: ReadonlyMap<string, number>): void {
+    this.listenDb = map;
+  }
   private playingPatches: readonly SlotPatch[] = [];
 
   setInstrumentGains(gains: InstrumentGains): void {
@@ -1247,16 +1253,28 @@ export class Engine {
   /**
    * 실험실 롤 녹화의 소리 갈래 (녹화 중에만 있다). run = 녹화 시계의 기준 (갈래를 연 뒤 1배속·반복 없이 시작한 재생, 그 전에는 undefined)
    */
-  private capture: { context: AudioContext; mix: GainNode; dest: MediaStreamAudioDestinationNode; reference: boolean; run: CaptureRun | undefined } | undefined;
+  private capture:
+    | {
+        context: AudioContext;
+        mix: GainNode;
+        dest: MediaStreamAudioDestinationNode;
+        /** 녹음 갈래에만 있는 원곡 음량 (구간 끝 줄여 끄기). 원곡을 넣지 않으면 없다 */
+        reference: GainNode | undefined;
+        run: CaptureRun | undefined;
+        analyser?: AnalyserNode;
+        samples?: Float32Array<ArrayBuffer>;
+      }
+    | undefined;
   /** 녹화 중 오디오를 새로 만들어(출력 기기 바뀜 등) 소리 갈래가 끊겼다 */
   oncapturelost: (() => void) | undefined;
 
   /**
    * 실험실 롤 녹화: 스피커로 가는 소리를 한 갈래 더 뽑아 MediaStream으로 준다 (합성음은 리미터 뒤, 원곡은 원곡 길 끝).
    * 소리는 늦추지 않는다. 그림은 이 갈래를 지나는 소리의 곡 시각(captureSeconds)으로 그린다.
-   * withReference가 false면 원곡은 넣지 않는다. 오디오를 만들 수 없으면 undefined
+   * withReference가 false면 원곡은 넣지 않는다. analyse면 같은 갈래에 AnalyserNode를 물려 capturePeak로 소리 크기를 읽는다
+   * (실험실 녹화 꾸미기의 시각화). 오디오를 만들 수 없으면 undefined
    */
-  async captureAudio(withReference: boolean): Promise<MediaStream | undefined> {
+  async captureAudio(withReference: boolean, options: { readonly analyse?: boolean } = {}): Promise<MediaStream | undefined> {
     this.releaseCapture();
     await this.live();
     const context = this.context;
@@ -1267,12 +1285,38 @@ export class Engine {
     this.limiter.connect(mix);
     // 기다리는 동안 다른 녹화가 갈래를 만들었으면 먼저 끊는다 (갈래는 늘 하나)
     this.releaseCapture();
+    // 원곡은 이 갈래만의 음량을 거친다 (구간 끝에서 녹음 쪽만 줄여 끈다. 스피커로 듣는 소리는 그대로)
+    let reference: GainNode | undefined;
     if (withReference) {
       this.referenceOut(context);
-      this.referenceTap?.connect(mix);
+      reference = context.createGain();
+      reference.connect(mix);
+      this.referenceTap?.connect(reference);
     }
-    this.capture = { context, mix, dest, reference: withReference, run: undefined };
+    const analyser = options.analyse ? context.createAnalyser() : undefined;
+    if (analyser) {
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0;
+      mix.connect(analyser);
+    }
+    this.capture = { context, mix, dest, reference, run: undefined, ...(analyser ? { analyser, samples: new Float32Array(analyser.fftSize) } : {}) };
     return dest.stream;
+  }
+
+  /**
+   * 녹화 갈래를 지나는 소리의 크기 (선형 0-1, 분석 창 안 절댓값 최대 = peak, RMS 아님). 파일에 들어가는 소리와 같다.
+   * 분석을 켜지 않았거나 갈래가 없으면 null
+   */
+  capturePeak(): number | null {
+    const c = this.capture;
+    if (!c?.analyser || !c.samples || this.context !== c.context) return null;
+    c.analyser.getFloatTimeDomainData(c.samples);
+    let peak = 0;
+    for (const v of c.samples) {
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+    return Math.min(1, peak);
   }
 
   /**
@@ -1283,6 +1327,22 @@ export class Engine {
     const c = this.capture;
     if (!c?.run || this.context !== c.context) return undefined;
     return captureClock(c.run, c.context.currentTime, this.limiterLag);
+  }
+
+  /**
+   * 녹음 갈래의 원곡 소리를 곡 시각 until(초)까지 length초 동안 줄여 끈다 (롤 녹화: 구간이 곡 가운데서 끝날 때 뚝 끊기지 않게).
+   * 스피커로 듣는 원곡과 곡 자료는 건드리지 않는다. 녹화 재생이 시작한 뒤(시계 기준이 있을 때)에만 부른다
+   */
+  fadeCaptureReference(until: number, length: number): void {
+    const c = this.capture;
+    if (!c?.reference || !c.run || this.context !== c.context) return;
+    // 원곡은 리미터만큼 늦춘 뒤 이 갈래에 든다: 곡 시각 t의 원곡은 오디오 시각 origin + (t - from) + 리미터 지연에 지난다
+    const end = c.run.origin + (until - c.run.from) + this.limiterLag;
+    const begin = Math.max(c.context.currentTime, end - Math.max(0, length));
+    const gain = c.reference.gain;
+    gain.cancelScheduledValues(0);
+    gain.setValueAtTime(1, begin);
+    gain.linearRampToValueAtTime(0, Math.max(begin, end));
   }
 
   /**
@@ -1299,11 +1359,13 @@ export class Engine {
       // 이미 끊긴 노드
     }
     try {
-      if (c.reference) this.referenceTap?.disconnect(c.mix);
+      if (c.reference) this.referenceTap?.disconnect(c.reference);
     } catch {
       // 이미 끊긴 노드
     }
+    c.reference?.disconnect();
     c.mix.disconnect();
+    c.analyser?.disconnect();
     for (const t of c.dest.stream.getTracks()) t.stop();
   }
 

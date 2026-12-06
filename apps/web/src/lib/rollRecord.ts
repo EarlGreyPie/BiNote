@@ -1,7 +1,8 @@
-import { add, barsOfRange, cmp, positionToSeconds, rat, sub, toFloat, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, barBounds, barsOfRange, cmp, firstBarNumber, positionToSeconds, rat, sub, toFloat, ZERO, type Note, type Rat, type Song } from "@mmlce/core";
 import { isTouchWebKit } from "./audioHealth";
 import { songEnd } from "./editNav";
 import type { RollView } from "./roll";
+import type { SceneFrame } from "./recordScene";
 
 /**
  * 실험실 "롤 녹화": 피아노롤(또는 타브) 영역만 재생하면서 그대로 영상 파일로 찍는다 (실시간 방식).
@@ -14,6 +15,10 @@ import type { RollView } from "./roll";
 export const RECORD_FPS = 30;
 /** 끝에 붙이는 소리 꼬리(초) */
 export const RECORD_TAIL = 1.5;
+/** "앞에 1초 여유 두기": 구간 첫 장면을 소리 없이 이만큼(초) 찍은 뒤 흐른다. 처음 잡은 값 (써 보고 고친다) */
+export const RECORD_LEAD = 1;
+/** 구간이 곡 가운데서 끝날 때 녹음 갈래의 원곡 소리를 구간 끝까지 줄여 끄는 길이(초). 처음 잡은 값 */
+export const RECORD_REFERENCE_FADE = 0.3;
 /** 화면이 넘길 때 재생선 앞에 남기는 몫 (화면 롤의 따라가기와 같다) */
 const PAGE_LEAD = 0.1;
 
@@ -50,7 +55,7 @@ export function recordBytes(seconds: number, size: RecordSize, withVideo: boolea
   return Math.max(0, seconds) * ((recordBitrate(size, withVideo) + RECORD_AUDIO_BITRATE) / 8);
 }
 
-/** 녹화할 구간: 반복 구간이 있으면 그 구간, 없으면 곡 처음부터 끝까지 (온음표 단위와 곡 초) */
+/** 녹화할 구간: 반복 구간·고른 마디·곡 전체 가운데 하나 (온음표 단위와 곡 초) */
 export interface RecordSpan {
   readonly from: number;
   readonly to: number;
@@ -58,22 +63,56 @@ export interface RecordSpan {
   readonly end: Rat;
   readonly fromSeconds: number;
   readonly toSeconds: number;
-  /** 반복 구간이면 마디 [첫, 끝] (파일 이름에 쓴다). 곡 전체면 undefined */
+  /** 반복 구간·고른 마디면 마디 [첫, 끝] (파일 이름에 쓴다). 곡 전체면 undefined */
   readonly bars: readonly [number, number] | undefined;
 }
 
 const asRat = (time: number): Rat => rat(Math.round(time * 960), 960);
 
+/** 자리 한 쌍(분수)으로 구간을 만든다. 길이가 0 이하면 undefined */
+function spanOf(song: Song, from: Rat, to: Rat, bars: readonly [number, number] | undefined): RecordSpan | undefined {
+  if (!(cmp(to, from) > 0)) return undefined;
+  const fromSeconds = positionToSeconds(song.tempo, from);
+  const toSeconds = positionToSeconds(song.tempo, to);
+  return { from: toFloat(from), to: toFloat(to), end: to, fromSeconds, toSeconds, bars };
+}
+
+/** 반복 구간이 있으면 그 구간, 없으면 곡 처음부터 끝까지 */
 export function recordSpan(song: Song, loop: readonly [number, number] | undefined): RecordSpan | undefined {
   const range = loop && loop[1] > loop[0] ? loop : undefined;
   // 반복 구간은 화면이 쓰는 온음표 수(재생과 같은 960 격자로 읽는다), 곡 끝은 음 끝 분수 그대로
-  const from: Rat = range ? asRat(range[0]) : rat(0);
-  const to: Rat = range ? asRat(range[1]) : songEnd(song.tracks);
-  if (!(toFloat(to) > toFloat(from))) return undefined;
-  const fromSeconds = positionToSeconds(song.tempo, from);
-  const toSeconds = positionToSeconds(song.tempo, to);
-  const bars = range ? barsOfRange(song.timeSig, from, to) : undefined;
-  return { from: toFloat(from), to: toFloat(to), end: to, fromSeconds, toSeconds, bars };
+  if (!range) return spanOf(song, ZERO, songEnd(song.tracks), undefined);
+  const from = asRat(range[0]);
+  const to = asRat(range[1]);
+  return spanOf(song, from, to, barsOfRange(song.timeSig, from, to));
+}
+
+/**
+ * 녹화 창 "마디 고르기"에 쓸 마디 범위: 첫 마디 번호(못갖춘마디면 0)와 곡 끝(마지막 음 끝)이 든 마디 번호.
+ * 빈 곡이면 undefined
+ */
+export function songBars(song: Song): { readonly min: number; readonly max: number } | undefined {
+  const end = songEnd(song.tracks);
+  if (!(cmp(end, ZERO) > 0)) return undefined;
+  return { min: firstBarNumber(song.timeSig), max: barsOfRange(song.timeSig, ZERO, end)[1] };
+}
+
+/**
+ * 고른 마디 [첫, 끝]의 구간: 첫 마디 처음부터 끝 마디 끝까지 (박자표에서 분수로 센다. 960 격자로 읽지 않는다).
+ * 거꾸로 적으면 바꿔 읽고, 끝 마디가 곡 끝을 넘으면 곡 끝 마디로 낮춘다. 첫 마디가 곡 끝보다 뒤면(또는 빈 곡) undefined
+ */
+export function barsSpan(song: Song, bars: readonly [number, number]): RecordSpan | undefined {
+  const range = songBars(song);
+  if (!range || !bars.every(Number.isSafeInteger)) return undefined;
+  const lo = Math.max(range.min, Math.min(bars[0], bars[1]));
+  const hi = Math.min(range.max, Math.max(bars[0], bars[1]));
+  if (lo > hi) return undefined;
+  return spanOf(song, barBounds(song.timeSig, lo)[0], barBounds(song.timeSig, hi)[1], [lo, hi]);
+}
+
+/** 녹음 갈래의 원곡 소리를 구간 끝에서 줄여 끌지: 원곡을 넣고, 구간이 곡 끝(마지막 음 끝)보다 앞에서 끝날 때 */
+export function fadesReference(song: Song, span: RecordSpan, withReference: boolean): boolean {
+  return withReference && cmp(span.end, songEnd(song.tracks)) < 0;
 }
 
 /**
@@ -105,9 +144,9 @@ export function songUntil(song: Song, to: Rat): Song {
   return { ...song, tracks: [...tracks, { ...base, id: RECORD_END_TRACK, name: RECORD_END_TRACK, notes: [end], mute: false, solo: anySolo }] };
 }
 
-/** 녹화 길이(초): 구간 + 소리 꼬리 */
-export function recordSeconds(span: RecordSpan): number {
-  return span.toSeconds - span.fromSeconds + RECORD_TAIL;
+/** 녹화 길이(초): (앞 여유 +) 구간 + 소리 꼬리 */
+export function recordSeconds(span: Pick<RecordSpan, "fromSeconds" | "toSeconds">, lead = 0): number {
+  return lead + span.toSeconds - span.fromSeconds + RECORD_TAIL;
 }
 
 /** 파일 형식: MP4(H.264+AAC)를 먼저, 없으면 WebM. 둘 다 없으면 undefined */
@@ -136,7 +175,7 @@ export function pickRecordFormat(supported: (mime: string) => boolean): RecordFo
   return undefined;
 }
 
-/** 파일 이름: `곡이름.mp4`, 반복 구간이면 `곡이름_12-24마디.mp4` (마디 글은 문구 함수가 만든다) */
+/** 파일 이름: `곡이름.mp4`, 반복 구간·고른 마디면 `곡이름_12-24마디.mp4` (마디 글은 문구 함수가 만든다) */
 export function recordFileName(base: string, ext: string, bars: readonly [number, number] | undefined, barsText: (from: number, to: number) => string): string {
   const safe = base.replace(/[\\/:*?"<>|]/g, "_");
   return bars ? `${safe}_${barsText(bars[0], bars[1])}.${ext}` : `${safe}.${ext}`;
@@ -187,9 +226,12 @@ export function rollRecordShown(): boolean {
 
 /** 녹화용 캔버스에 한 장 그리는 것 (피아노롤·타브). head = 녹화 시계로 센 재생선 자리(온음표) */
 export interface RecordSource {
-  /** head = 재생선 자리. frozen = 꼬리 (재생선은 구간 끝에 서 있고, 배경 영상은 마지막 장면을 쓴다) */
-  draw(g: CanvasRenderingContext2D, width: number, height: number, head: number | undefined, frozen?: boolean): void;
-  /** 배경 영상(그림)을 함께 그리는지 (비트레이트를 올린다) */
+  /**
+   * head = 재생선 자리. frozen = 꼬리 (재생선은 구간 끝에 서 있고, 배경 영상은 마지막 장면을 쓴다).
+   * frame = 녹화 시계에서 셈한 진행률·덮개 알파 (녹화 꾸미기의 다가가기·나타남·어두워짐). 없으면 움직임 없이 그린다
+   */
+  draw(g: CanvasRenderingContext2D, width: number, height: number, head: number | undefined, frozen?: boolean, frame?: SceneFrame): void;
+  /** 배경 영상이나 배경 이미지(실사 그림)를 함께 그리는지 (비트레이트를 올린다) */
   readonly withVideo: boolean;
 }
 
@@ -223,16 +265,16 @@ export class RollRecorder {
   }
 
   /** 한 장 그린다 */
-  draw(head: number | undefined, frozen = false): void {
+  draw(head: number | undefined, frozen = false, frame?: SceneFrame): void {
     this.g.setTransform(1, 0, 0, 1, 0, 0);
     this.g.globalAlpha = 1;
-    this.source.draw(this.g, this.size.width, this.size.height, head, frozen);
+    this.source.draw(this.g, this.size.width, this.size.height, head, frozen, frame);
   }
 
-  /** 녹화를 시작한다. audio가 없으면 그림만. head = 첫 장의 재생선 자리 (구간 처음) */
-  start(audio: MediaStream | undefined, head: number): void {
+  /** 녹화를 시작한다. audio가 없으면 그림만. head = 첫 장의 재생선 자리 (구간 처음), frame = 첫 장의 꾸미기 시각 */
+  start(audio: MediaStream | undefined, head: number, frame?: SceneFrame): void {
     // 첫 장을 그려 둔 뒤 캡처를 연다 (빈 첫 프레임이 들어가지 않게)
-    this.draw(head);
+    this.draw(head, false, frame);
     const video = this.canvas.captureStream(RECORD_FPS);
     const tracks = [...video.getVideoTracks(), ...(audio?.getAudioTracks() ?? [])];
     const stream = new MediaStream(tracks);
@@ -325,7 +367,7 @@ export const RECORD_STALL_MS = 2000;
 
 /**
  * 녹화 한 번의 구간 (녹화 시계 값만으로 가른다):
- * lead = 앞머리(재생 준비·시작 늦춤, 재생선을 구간 처음에), body = 본 구간(재생선 = 시계),
+ * lead = 앞머리(재생 준비·시작 늦춤·"앞에 1초 여유", 재생선을 구간 처음에), body = 본 구간(재생선 = 시계),
  * tail = 꼬리(구간 끝 뒤 RECORD_TAIL초, 재생선을 구간 끝에 세우고 배경 영상은 마지막 장면), end = 끝(녹화 멈춤).
  * seconds = 화면·녹화에 쓸 곡 시각, progress = 0-1
  */

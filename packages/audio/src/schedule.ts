@@ -68,15 +68,20 @@ export interface ScheduleOptions {
    * 팩의 프리셋 이름이 냥모니카면 냥모니카 음역·샘플 길이로 그린다. 모르면 undefined
    */
   readonly canonicalOf?: (instrument: string, program: number | undefined, pack?: string) => string | undefined;
+  /**
+   * 실험실 듣기 음량 (1.1.0-beta.6): 트랙마다 더할 dB. 앱에서 들을 때만 쓰고 MML·곡 검사·WAV에는 닿지 않는다 (듣기 층).
+   * 세기가 이미 가장 크면(127) 더 커지지 않는다
+   */
+  readonly trackDb?: ReadonlyMap<string, number>;
 }
 
 /**
  * 프로필의 v → dB 표를 MIDI 세기로. SoundFont/DLS 기본 감쇠가 세기 v에 대해
  * 약 40·log10(v/127) dB라서 그 역함수를 쓴다. 실측 곡선이 들어오면 표만 바뀐다.
  */
-export function velocityForVolume(profile: GameProfile, vol: number): number {
+export function velocityForVolume(profile: GameProfile, vol: number, extraDb = 0): number {
   const index = Math.min(Math.max(vol, profile.volume.min), profile.volume.max) - profile.volume.min;
-  const db = profile.volumeCurve[index] ?? 0;
+  const db = (profile.volumeCurve[index] ?? 0) + (Number.isFinite(extraDb) ? extraDb : 0);
   if (!Number.isFinite(db)) return 0;
   return Math.max(1, Math.min(127, Math.round(127 * 10 ** (db / 40))));
 }
@@ -250,7 +255,7 @@ export function buildSchedule(song: Song, profile: GameProfile, options: Schedul
         }
       }
       closeChain();
-      const velocity = velocityForVolume(profile, note.vol);
+      const velocity = velocityForVolume(profile, note.vol, options.trackDb?.get(track.id) ?? 0);
       if (velocity === 0) continue;
       events.push({ slot, note: pitch, velocity, trackId: track.id, time: on, type: "on" });
       const steps = [{ at: on, pitch }];

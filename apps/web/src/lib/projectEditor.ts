@@ -1,9 +1,11 @@
+import { clampListenDb } from "./listenMix";
 import { defaultLengthLimit, type Extras, type Song } from "@mmlce/core";
 import { isViewMode, type ViewMode } from "./viewRules";
 import type { ProjectEditor, ProjectSnapshot, ProjectWriteOptions } from "@mmlce/fileio";
 import { isTuningName, type ScoreTuning, type TuningName } from "./tunings";
 import { NOTE_LENGTHS, type BackgroundVideo, type NoteLength } from "./roll";
 import { isGameLengthName, isGridDivision } from "./tuplet";
+import { parseRecordScene, type RecordSceneFit } from "./recordScene";
 
 /**
  * 프로젝트 파일과 자동 보존에 함께 남기는 편집 화면 상태.
@@ -111,6 +113,12 @@ export interface EditorState {
   readonly video?: VideoFit;
   /** 트랙 id → 보기 상태 (숨기거나 잠근 트랙만) */
   readonly trackView?: Readonly<Record<string, TrackViewState>>;
+  /** 실험실 듣기 음량: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  readonly listenDb?: Readonly<Record<string, number>>;
+  /** 게임처럼 듣기 (듣기 음량을 잠시 끔) */
+  readonly listenGame?: true;
+  /** 실험실 녹화 꾸미기: 손잡이 값과 고른 배경 이미지의 파일 이름뿐 (이미지는 이 기기에만 두고 여기 넣지 않는다) */
+  readonly recordScene?: RecordSceneFit;
 }
 
 /** 화면 상태의 아는 칸 이름. EditorState에 칸을 더하면 여기에도 더해야 타입 검사를 지난다 */
@@ -126,6 +134,9 @@ const EDITOR_KEYS: ReadonlySet<string> = new Set(
     reference: true,
     video: true,
     trackView: true,
+    listenDb: true,
+    listenGame: true,
+    recordScene: true,
   } satisfies Record<keyof EditorState, true>),
 );
 
@@ -214,6 +225,17 @@ export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
     }
     if (Object.keys(views).length > 0) out.trackView = views;
   }
+  if (isObject(raw.listenDb)) {
+    const map: Record<string, number> = {};
+    for (const tr of song.tracks) {
+      const db = clampListenDb(raw.listenDb[tr.id]);
+      if (db) map[tr.id] = db;
+    }
+    if (Object.keys(map).length > 0) out.listenDb = map;
+  }
+  if (raw.listenGame === true) out.listenGame = true;
+  const scene = parseRecordScene(raw.recordScene);
+  if (scene) out.recordScene = scene;
   return out;
 }
 

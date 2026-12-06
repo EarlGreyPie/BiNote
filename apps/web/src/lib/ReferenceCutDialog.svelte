@@ -2,11 +2,12 @@
   import { t } from "./i18n.svelte";
   import { clock } from "./time";
   import { computePeaks, peakRange, type Peaks } from "./waveform";
-  import { MAX_CUT_ROWS, MAX_CUT_SOURCES, PC_CUT_LIMITS, type ReferenceCutLimits } from "./referenceCutLimits";
+  import { MAX_CUT_GAIN, MAX_CUT_ROWS, MAX_CUT_SOURCES, MIN_CUT_GAIN, PC_CUT_LIMITS, type ReferenceCutLimits } from "./referenceCutLimits";
   import {
     addGap,
     bakeProblem,
     canAddRow,
+    clipMix,
     clipsOf,
     createWav,
     duplicateRow,
@@ -14,13 +15,26 @@
     finishWav,
     frameLayout,
     matchesSource,
+    laneFx,
+    laneOf,
     moveRow,
+    needsNormalize,
+    normalizeFloat,
+    normalizeWav,
     outputChannels,
+    pieceStartAt,
     pieceLength,
     planLength,
     removeRow,
     removeSource,
+    seamBefore,
     seamPlan,
+    setClipGain,
+    setLaneFx,
+    setNormalize,
+    setPieceLane,
+    usedLanes,
+    windowPlan,
     setClipEnd,
     setClipStart,
     setGapLength,
@@ -30,6 +44,7 @@
     writeClipFloat,
     type BakeProblem,
     type CutClip,
+    type CutLane,
     type CutPlan,
     type CutSource,
     type SourceProblem,
@@ -67,10 +82,12 @@
     onbaked: (file: File, plan: CutPlan) => Promise<boolean>;
     /** 구운 .wav 저장. 저장했으면 true */
     onsave: (file: File) => Promise<boolean>;
+    /** 지금 곡(소리 내는 트랙)을 .wav로 구워 돌려준다 (1.1.0-beta.6). 못 구우면 그 까닭 글 */
+    onbakesong?: (() => Promise<File | string>) | undefined;
     onclose: () => void;
   }
 
-  let { engine, session, limits, bars, current, incoming, onbaked, onsave, onclose }: Props = $props();
+  let { engine, session, limits, bars, current, incoming, onbaked, onsave, onbakesong, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let fileInput: HTMLInputElement;
@@ -90,8 +107,10 @@
   let done = $state<{ file: File; length: number; video: boolean } | undefined>(undefined);
   let saved = $state(false);
   let saving = $state(false);
-  /** 듣는 중인 것: 원본 id(크게 보기·조각 듣기) 또는 이음매 */
-  let listening = $state.raw<{ source: string } | { seam: number } | undefined>(undefined);
+  /** 듣는 중인 것: 원본 id(크게 보기·조각 듣기), 이음매, 겹친 자리 */
+  let listening = $state.raw<{ source: string } | { seam: number } | { window: string } | undefined>(undefined);
+  /** 지금 곡을 굽는 중 */
+  let songBaking = $state(false);
   /** 듣는 자리 (원본 초) */
   let playhead = $state<number | undefined>(undefined);
 
@@ -428,7 +447,7 @@
       if (f.piece.kind !== "clip") continue;
       const buffer = await bufferOf(f.piece.source, rate);
       if (!buffer || token !== listenToken) return;
-      writeClipFloat(out, f, channelsOf(buffer), rate);
+      writeClipFloat(out, f, channelsOf(buffer), rate, clipMix(small, f.piece, 1));
     }
     const buffer = engine.makeBuffer(out, rate);
     if (!buffer) return;
@@ -438,6 +457,58 @@
       if (listening === mine) listening = undefined;
     });
   }
+
+  /** 겹친 자리 들어 보기: 이 조각이 놓인 자리부터 4초를 모든 줄을 섞어 (줄 음량·손질·크기 맞추기까지) 튼다 */
+  async function listenWindow(id: string, span = 4) {
+    stopListening();
+    const token = listenToken;
+    const at = pieceStartAt(session.plan, id);
+    if (at === undefined) return;
+    const small = windowPlan(session.plan, at, at + span);
+    const rate = await engine.outputRate();
+    if (token !== listenToken) return;
+    const layout = frameLayout(small, rate);
+    const lanes = usedLanes(small).length;
+    const out = Array.from({ length: outputChannels(small) }, () => new Float32Array(layout.total));
+    // 원본을 하나씩 풀어 그 원본의 조각을 모두 더한다
+    for (const id of new Set(small.pieces.flatMap((p) => (p.kind === "clip" ? [p.source] : [])))) {
+      const buffer = await bufferOf(id, rate);
+      if (!buffer || token !== listenToken) return;
+      for (const f of layout.pieces) if (f.piece.kind === "clip" && f.piece.source === id) writeClipFloat(out, f, channelsOf(buffer), rate, { ...clipMix(small, f.piece, lanes), add: true });
+    }
+    if (needsNormalize(small)) normalizeFloat(out);
+    const buffer = engine.makeBuffer(out, rate);
+    if (!buffer) return;
+    const mine = { window: id };
+    listening = mine;
+    await engine.playAudition(buffer, 0, buffer.duration, () => {
+      if (listening === mine) listening = undefined;
+    });
+  }
+
+  /** 지금 곡을 구워 원본으로 더한다. 조각이 이미 있으면 겹치는 줄 2에 놓는다 */
+  async function bakeSong() {
+    if (!onbakesong || songBaking || locked() || importing) return;
+    songBaking = true;
+    notes = [];
+    try {
+      const had = session.plan.pieces.some((p) => p.kind === "clip");
+      const before = new Set(session.plan.pieces.map((p) => p.id));
+      const file = await onbakesong();
+      if (!alive) return;
+      if (typeof file === "string") {
+        notes = [file];
+        return;
+      }
+      await addFiles([file], false);
+      const added = session.plan.pieces.find((p) => !before.has(p.id));
+      if (added && had && laneOf(added) === 1) edit(setPieceLane(session.plan, added.id, 2));
+    } finally {
+      songBaking = false;
+    }
+  }
+
+  const lanesUsed = $derived(usedLanes(plan));
 
   const listeningSource = $derived(listening && "source" in listening ? listening.source : undefined);
   const canMark = $derived(!!selectedClip && listeningSource === selectedClip.source && playhead !== undefined);
@@ -683,6 +754,7 @@
       const rate = await engine.outputRate();
       const layout = frameLayout(target, rate);
       const channels = outputChannels(target);
+      const lanes = usedLanes(target).length;
       let wav: ReturnType<typeof createWav> | undefined = createWav(layout.total, channels, rate, encodeCutList(target));
       // 쓰는 원본을 처음 쓰는 차례로, 이미 풀어 둔 것(지금 원곡·앞에 푼 것)을 먼저
       const order = [...new Set(target.pieces.flatMap((p) => (p.kind === "clip" ? [p.source] : [])))];
@@ -692,13 +764,15 @@
         if (token !== bakeToken) return;
         if (!buffer) throw new Error(`missing ${id}`);
         const src = channelsOf(buffer);
-        for (const f of layout.pieces) if (f.piece.kind === "clip" && f.piece.source === id) writeClip(wav.data, channels, f, src, rate);
+        for (const f of layout.pieces) if (f.piece.kind === "clip" && f.piece.source === id) writeClip(wav.data, channels, f, src, rate, clipMix(target, f.piece, lanes));
         // 다 적은 원본은 버린다 (다음 원본을 풀기 전에)
         if (cache?.id === id) cache = undefined;
         baking = (k + 1) / order.length;
         await new Promise((r) => setTimeout(r, 0));
         if (token !== bakeToken) return;
       }
+      // 겹친 줄은 줄 수만큼 낮춰 더했으므로 크기를 되돌린다 (크기 맞추기를 고른 경우도)
+      if (needsNormalize(target)) normalizeWav(wav.data);
       finishWav(wav);
       const file = new File([wav.buffer], `${(session.name.trim() || "reference").replace(/[\\/:*?"<>|]/g, "_")}.wav`, { type: "audio/wav" });
       wav = undefined;
@@ -783,6 +857,11 @@
       {#if current && session.refSource === undefined && session.basePlan}
         <button class="small" title={t("ui.cutUseCurrentHelp")} disabled={plan.sources.length >= MAX_CUT_SOURCES || !canAddRow(plan)} onclick={useCurrent}>{t("ui.cutUseCurrent")}</button>
       {/if}
+      {#if onbakesong}
+        <button class="small" title={t("ui.cutBakeSongHelp")} disabled={songBaking || plan.sources.length >= MAX_CUT_SOURCES || importing || baking !== undefined || !canAddRow(plan)} onclick={() => void bakeSong()}>
+          {songBaking ? t("ui.cutBakeSongBusy") : t("ui.cutBakeSong")}
+        </button>
+      {/if}
       {#if decoding}<span class="muted">{t("ui.cutDecoding", { name: decoding })}</span>{/if}
     </section>
 
@@ -792,13 +871,16 @@
       {/if}
       {#each plan.pieces as p, i (p.id)}
         {@const src = p.kind === "clip" ? sourceOf(plan, p.source) : undefined}
-        {#if i > 0}
+        {#if i > 0 && seamBefore(plan, i) !== undefined}
           <div class="seam">
             <button class="small link" disabled={baking !== undefined} onclick={() => void listenSeam(i)}>↳ {t("ui.cutSeam")} ▶</button>
           </div>
         {/if}
         <div class="row" class:selected={p.id === session.selected} role="group" aria-label={`${i + 1}`}>
           <span class="num">{i + 1}</span>
+          <select class="lane" aria-label={t("ui.cutLane")} title={t("ui.cutLaneHelp")} value={laneOf(p)} onchange={(e) => edit(setPieceLane(session.plan, p.id, Number(e.currentTarget.value) as CutLane))}>
+            {#each [1, 2, 3] as l (l)}<option value={l}>{t("ui.cutLaneN", { n: l })}</option>{/each}
+          </select>
           {#if p.kind === "clip"}
             <button class="name link" title={src?.name} onclick={() => (session.selected = p.id)}>{src?.name ?? "?"}</button>
             <canvas
@@ -826,6 +908,15 @@
             ></canvas>
             <span class="time">{fine(p.start)} - {fine(p.end)}</span>
             <span class="time muted">{fine(pieceLength(p))}</span>
+            <label class="gain" title={t("ui.cutGainHelp")}>
+              <input type="number" min={MIN_CUT_GAIN} max={MAX_CUT_GAIN} step="0.5" value={p.gain ?? 0} aria-label={t("ui.cutGain")} onchange={(e) => edit(setClipGain(session.plan, p.id, Number(e.currentTarget.value)))} />
+              dB
+            </label>
+            {#if laneOf(p) !== 1 || lanesUsed.length > 1}
+              <button class="small" title={t("ui.cutListenHereHelp")} disabled={!resolved(p.source)} onclick={() => (listening && "window" in listening && listening.window === p.id ? stopListening() : void listenWindow(p.id))}>
+                {listening && "window" in listening && listening.window === p.id ? "■" : "▶"} {t("ui.cutListenHere")}
+              </button>
+            {/if}
             {#if !resolved(p.source)}
               <button class="small" disabled={importing} onclick={() => relink(p.source)}>{t("ui.cutRelink")}</button>
             {:else}
@@ -866,6 +957,30 @@
         <button class="small" disabled={!canAddRow(plan)} onclick={() => edit(addGap(session.plan, 1, selectedIndex >= 0 ? selectedIndex + 1 : session.plan.pieces.length))}>{t("ui.cutAddGap")}</button>
       </div>
     </section>
+
+    {#if plan.pieces.length > 0}
+      <section class="lanes" aria-label={t("ui.cutLanesTitle")}>
+        <strong>{t("ui.cutLanesTitle")}</strong>
+        {#each lanesUsed as l (l)}
+          {@const fx = laneFx(plan, l)}
+          <div class="lane-row">
+            <span>{t("ui.cutLaneN", { n: l })}</span>
+            <label>
+              <input type="number" min={MIN_CUT_GAIN} max={MAX_CUT_GAIN} step="0.5" value={fx.gain ?? 0} aria-label={t("ui.cutLaneGain", { n: l })} onchange={(e) => edit(setLaneFx(session.plan, l, { gain: Number(e.currentTarget.value) }))} />
+              dB
+            </label>
+            <label title={t("ui.cutLowCutHelp")}><input type="checkbox" checked={fx.lowCut === true} onchange={(e) => edit(setLaneFx(session.plan, l, { lowCut: e.currentTarget.checked }))} /> {t("ui.cutLowCut")}</label>
+            <label title={t("ui.cutHighCutHelp")}><input type="checkbox" checked={fx.highCut === true} onchange={(e) => edit(setLaneFx(session.plan, l, { highCut: e.currentTarget.checked }))} /> {t("ui.cutHighCut")}</label>
+            <label title={t("ui.cutCenterCutHelp")}><input type="checkbox" checked={fx.centerCut === true} onchange={(e) => edit(setLaneFx(session.plan, l, { centerCut: e.currentTarget.checked }))} /> {t("ui.cutCenterCut")}</label>
+          </div>
+        {/each}
+        <label title={t("ui.cutNormalizeHelp")}>
+          <input type="checkbox" checked={needsNormalize(plan)} disabled={lanesUsed.length > 1} onchange={(e) => edit(setNormalize(session.plan, e.currentTarget.checked))} />
+          {t("ui.cutNormalize")}
+        </label>
+        {#if lanesUsed.length > 1}<p class="muted small">{t("ui.cutLanesNote")}</p>{/if}
+      </section>
+    {/if}
 
     {#if selectedClip && selectedSource}
       <section class="zoom">
@@ -1017,6 +1132,27 @@
   }
   .time {
     font-variant-numeric: tabular-nums;
+  }
+  .gain input,
+  .lane-row input[type="number"] {
+    width: 4.5em;
+  }
+  select.lane {
+    width: auto;
+  }
+  .lanes {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .lane-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .lanes p {
+    margin: 0;
   }
   .tools {
     margin-left: auto;

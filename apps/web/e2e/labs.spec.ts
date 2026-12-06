@@ -140,11 +140,11 @@ test("실험실을 끄면 템포 창에 길이로 풀기 단추가 없다", asyn
   await expect(dialog.getByRole("button", { name: "길이로 풀어 넣기" })).toHaveCount(0);
 });
 
-// 베타 판(판 번호 -beta.N)은 실험실을 고른 적이 없으면 켠 채 시작하고, 직접 끈 선택은 새로 고쳐도 남는다. 정식판은 끈 채 시작한다.
+// 베타 페이지 판(판 번호 -beta.N, -rc.N)은 실험실을 고른 적이 없으면 켠 채 시작하고, 직접 끈 선택은 새로 고쳐도 남는다. 정식판은 끈 채 시작한다.
 // 다른 시험은 준비(fixtures)가 실험실을 "0"으로 넣으므로, 이 시험은 그 준비 없이 새 문맥을 만든다
 test("실험실 처음 값: 베타 판은 켬이고 끄면 그대로 남는다", async ({ browser, baseURL, viewport, locale, timezoneId }) => {
   const version = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
-  const beta = /-beta\.\d+$/.test(version);
+  const beta = /-(?:beta|rc)\.\d+$/.test(version);
   const context = await browser.newContext({
     viewport,
     ...(baseURL !== undefined && { baseURL }),

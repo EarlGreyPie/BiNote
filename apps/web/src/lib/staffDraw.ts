@@ -1,5 +1,5 @@
 import { staffSpell, staffTempoRuns, toFloat, type StaffAccidental, type StaffBar, type StaffClef, type StaffItem, type StaffTempoRun, type StaffTrack } from "@mmlce/core";
-import { STAFF_TOP, staffGeom, type BarPlace, type StaffGeom, type TimeAnchors } from "./staffLayout";
+import { LABEL_GAP, LABEL_LINE, STAFF_TOP, STAVE_LINE0, staffGeom, staffRowLabels, type BarPlace, type StaffGeom, type TimeAnchors } from "./staffLayout";
 import { BAR_NUMBER_FONT, estimateTextWidth, placeTexts, runContinued, TEMPO_FONT, tempoTexts, TEXT_GAP, type StaffTempoMode, type TempoText } from "./staffTempo";
 import { dimColor } from "./staffColor";
 
@@ -40,7 +40,7 @@ export interface StaffRow {
    * "8va": 한 옥타브 높게 소리 난다 (실로폰·오르골. 음은 MML 높이 그대로)
    */
   readonly octave?: "8va" | "8vb";
-  /** 큰보표: 묶어 그린 트랙들 (트랙 색을 켜면 맨 앞 칸에 이름을 각자 색으로 적는다) */
+  /** 큰보표: 이 단에 그린 트랙들 (트랙 색을 켜면 맨 앞 칸에 이름을 각자 색으로 적는다. 가온 도로 나눴으면 모두 위 단에) */
   readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly color: string }[];
 }
 
@@ -268,7 +268,7 @@ export function drawStaff(
 ): StaffDrawn {
   const { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, StaveTie, Accidental, Dot, Fraction } = vf;
   const { repeatKey = false, trackOf, noteColor } = options;
-  const geom = options.geom ?? staffGeom(rows);
+  const geom = options.geom ?? staffGeom(rows, options.noteColor !== undefined);
   /** 음 머리 색 (트랙 색을 끄면 글자색) */
   const headColor = (id: string | undefined) => (noteColor && id !== undefined ? noteColor(id) : undefined) ?? ink.text;
   host.replaceChildren();
@@ -618,7 +618,7 @@ export function drawStaff(
  * 맨 앞 칸: 트랙 이름(트랙 색)과 음자리표. 스크롤해도 왼쪽에 붙어 있는 칸에 그린다.
  * trackColor가 있으면(트랙 색 켬) 큰보표는 악보 이름 밑에 묶인 트랙 이름을 각자 색으로 적어 범례로 쓴다
  */
-export function drawGutter(vf: VexFlowModule, host: HTMLElement, rows: readonly StaffRow[], width: number, ink: StaffInk, trackColor?: (trackId: string) => string, geom: StaffGeom = staffGeom(rows)): void {
+export function drawGutter(vf: VexFlowModule, host: HTMLElement, rows: readonly StaffRow[], width: number, ink: StaffInk, trackColor?: (trackId: string) => string, geom: StaffGeom = staffGeom(rows, trackColor !== undefined)): void {
   const rowY = (r: number) => geom.staveY[r]!;
   const { Renderer, Stave, BarlineType, StaveConnector } = vf;
   host.replaceChildren();
@@ -638,21 +638,27 @@ export function drawGutter(vf: VexFlowModule, host: HTMLElement, rows: readonly 
     stave.setContext(ctx).drawWithStyle();
     ctx.save();
     ctx.setFont("sans-serif", 11, "bold");
-    const short = (name: string) => (name.length > 10 ? name.slice(0, 9) + "…" : name);
-    if (trackColor && row.legend && row.legend.length > 0) {
-      // 위 단 위: 악보 이름 + 첫 트랙, 아래 단 위(두 단 사이): 나머지 트랙 (한 악보 트랙은 셋까지라 다 들어간다)
-      ctx.setFillStyle(ink.muted);
-      ctx.fillText(short(row.name), 4, rowY(r) + 8);
-      const below = rows[r + 1];
-      row.legend.forEach((tr, k) => {
-        const y = k === 0 ? rowY(r) + 24 : below ? rowY(r + 1) + 2 + k * 13 : rowY(r) + 24 + k * 13;
-        ctx.setFillStyle(trackColor(tr.trackId));
-        ctx.fillText(short(tr.name), 4, y);
-      });
-    } else if (row.name) {
-      ctx.setFillStyle(trackColor ? trackColor(row.trackId) : row.color);
-      ctx.fillText(short(row.name), 4, rowY(r) + 26);
-    }
+    // 칸 폭에 맞게 줄인다. 트랙 이름은 끝(번호)이 서로 달라서 가운데를 줄인다: "연주자 1-6" → "연주…1-6"
+    const fit = (name: string, room: number): string => {
+      if (ctx.measureText(name).width <= room) return name;
+      const chars = [...name];
+      const tail = chars.slice(-3).join("");
+      for (let head = chars.length - 4; head > 0; head--) {
+        const t = chars.slice(0, head).join("") + "…" + tail;
+        if (ctx.measureText(t).width <= room) return t;
+      }
+      return "…" + tail;
+    };
+    // 이름은 단 맨 위 줄 바로 위에서부터 위로 쌓는다 (자리는 staffGeom이 labelLines만큼 비워 둔다)
+    const lines = staffRowLabels(row, !!trackColor);
+    const line0 = rowY(r) + STAVE_LINE0;
+    // 큰보표 아래 단 이름은 중괄호 안쪽(위·아래 단 사이)에 들어가므로 중괄호 오른쪽에 적는다
+    const x = rows[r - 1]?.braceDown ? pad + 4 : 4;
+    lines.forEach((label, k) => {
+      const y = line0 - LABEL_GAP - (lines.length - 1 - k) * LABEL_LINE;
+      ctx.setFillStyle(label.trackId === undefined ? ink.muted : trackColor ? trackColor(label.trackId) : row.color);
+      ctx.fillText(fit(label.name, width - x - 2), x, y);
+    });
     ctx.restore();
     return stave;
   });

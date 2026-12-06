@@ -2,7 +2,7 @@
  * 원곡 영상 띄우기: 원곡을 영상 파일로 불러왔을 때 그 화면을 떠 있는 작은 창(PC는 PiP도)으로 보여 준다.
  * 원곡 소리는 그대로 엔진이 내고, 영상은 소리 없이 원곡과 같은 자리를 따라간다.
  */
-import { bakedToSource, pieceLength, type CutPlan, type CutSource } from "./referenceCut";
+import { bakedToSource, mainPieces, pieceLength, type CutPlan, type CutSource } from "./referenceCut";
 
 /** 영상으로 볼 만한 원곡 파일인지 (형식이 비어 있으면 확장자로 본다) */
 const VIDEO_EXT = [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".ogv", ".avi"];
@@ -87,12 +87,14 @@ export function cutVideoSpot(plan: CutPlan, t: number, hasVideo: (source: string
  */
 export function nextCutVideoJump(plan: CutPlan, t: number, within: number, hasVideo: (source: string) => boolean): (VideoSpot & { readonly in: number }) | undefined {
   const now = Math.max(0, t);
+  // 겹친 줄(2·3)이 있어도 영상은 원래 줄(1)만 따라간다
+  const pieces = mainPieces(plan);
   let pos = 0;
-  for (let i = 0; i < plan.pieces.length; i++) {
-    const p = plan.pieces[i]!;
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i]!;
     const end = pos + pieceLength(p);
     if (now < end) {
-      const next = plan.pieces[i + 1];
+      const next = pieces[i + 1];
       const left = end - now;
       if (!next || next.kind === "gap" || left > within || !hasVideo(next.source)) return undefined;
       if (p.kind === "clip" && p.source === next.source && Math.abs(p.end - next.start) < 1e-3) return undefined;
@@ -105,6 +107,6 @@ export function nextCutVideoJump(plan: CutPlan, t: number, within: number, hasVi
 
 /** 조각 목록에서 영상 원본들 (영상 띄우기를 쓸 수 있는지, 다시 고를 영상) */
 export function cutVideoSources(plan: CutPlan): readonly CutSource[] {
-  const used = new Set(plan.pieces.flatMap((p) => (p.kind === "clip" ? [p.source] : [])));
+  const used = new Set(mainPieces(plan).flatMap((p) => (p.kind === "clip" ? [p.source] : [])));
   return plan.sources.filter((s) => s.video && used.has(s.id));
 }

@@ -15,12 +15,17 @@
     /** 이 줄이 든 악보(게임 악보 하나)의 마지막 트랙. "이 악보에 트랙 더하기"가 그 아래에 더한다 */
     scoreLast?: string | undefined;
     actions: TrackActions;
+    /** "tone"이면 악보 색 톤 고르기 판으로 바로 연다 (트랙 목록 악보 줄의 색 점) */
+    start?: "tone" | undefined;
     onclose: () => void;
   }
 
-  let { x, y, track, playerId, playerName, scoreLast, actions, onclose }: Props = $props();
+  let { x, y, track, playerId, playerName, scoreLast, actions, start, onclose }: Props = $props();
   /** 악기 고르는 중이면 어느 쪽 악기인지, "target"이면 옮길 악보, "color"면 트랙 색 고르는 중 */
-  let picking = $state<"track" | "score" | "target" | "color" | undefined>(undefined);
+  // svelte-ignore state_referenced_locally
+  let picking = $state<"track" | "score" | "target" | "color" | "tone" | undefined>(start);
+  /** 톤 이름 (0 기본, 1 연한, 2 진한, 3 사이 색) */
+  const TONE_NAMES = ["ui.scoreTone0", "ui.scoreTone1", "ui.scoreTone2", "ui.scoreTone3"] as const;
   /** 이름 바꾸는 중이면 어느 쪽 이름인지 (메뉴 안 입력칸, 브라우저 prompt 창은 iPad에서 불편해서 안 쓴다) */
   let renaming = $state<"track" | "score" | undefined>(undefined);
   let draft = $state("");
@@ -177,6 +182,20 @@
     {:else}
       <button role="menuitem" title={t("ui.trackColorPinHelp")} disabled={!now} onclick={() => run(() => now && actions.setColor(id, now))}>{t("ui.trackColorPin")}</button>
     {/if}
+  {:else if picking === "tone"}
+    {@const now = actions.scoreTone?.(playerId)}
+    <div class="colors" role="group" aria-label={t("ui.scoreToneMenu")}>
+      <p class="muted">{t("ui.scoreToneHelp")}</p>
+    </div>
+    {#each TONE_NAMES.slice(0, actions.toneCount ?? 4) as key, tone (key)}
+      <button role="menuitemradio" class="tone" aria-checked={now === tone} class:on={now === tone} onclick={() => run(() => actions.setScoreTone?.(playerId, tone))}>
+        <span class="tone-name">{t(key)}</span>
+        <span class="tone-swatches">{#each actions.toneSwatches?.(tone) ?? [] as c, i (i)}<span style:background={c}></span>{/each}</span>
+      </button>
+    {/each}
+    <hr />
+    <button role="menuitem" title={t("ui.paintScoreColorsHelp")} onclick={() => run(() => actions.paintScoreColors?.())}>{t("ui.paintScoreColors")}</button>
+    <button role="menuitem" title={t("ui.paintSixColorsHelp")} onclick={() => run(() => actions.paintSixColors?.())}>{t("ui.paintSixColors")}</button>
   {:else if picking}
     {#each INSTRUMENTS as inst (inst.id)}
       <button
@@ -226,6 +245,9 @@
     {/if}
     <button role="menuitem" onclick={() => startRename("score")}>{t("ui.renameScore")}</button>
     <button role="menuitem" onclick={() => (picking = "score")}>{t("ui.scoreInstrumentMenu")}</button>
+    {#if actions.scoreTonesShown?.()}
+      <button role="menuitem" title={t("ui.scoreToneHelp")} onclick={() => (picking = "tone")}>{t("ui.scoreToneMenu")}…</button>
+    {/if}
     <button role="menuitem" title={t("ui.addTrackHelp")} onclick={() => run(() => actions.addTrack(playerId, scoreLast))}>{t("ui.addTrackToScore")}</button>
     <button role="menuitem" title={t("ui.addPlayerHelp")} onclick={() => run(() => actions.addScore())}>{t("ui.addScoreMenu")}</button>
     <!-- 여러 트랙을 하나씩 M으로 끄지 않게 (끄기·솔로라 실행 취소에 안 들어간다) -->
@@ -290,6 +312,27 @@
   }
   button:disabled {
     opacity: 0.45;
+  }
+  .tone {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tone.on {
+    font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .tone-name {
+    min-width: 4.5em;
+  }
+  .tone-swatches {
+    display: inline-flex;
+    gap: 2px;
+  }
+  .tone-swatches span {
+    width: 12px;
+    height: 10px;
+    border-radius: var(--radius-check);
   }
   .dot {
     display: inline-block;

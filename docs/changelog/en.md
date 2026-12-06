@@ -2,6 +2,99 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.6 (2026-12-06)
+
+The sixth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### 1/128 grid for PC game songs (Labs)
+- In PC Mabinogi songs, whose shortest length is l128, the grid list gets **1/96 and 1/128**, and **128** appears as a new note length. Grid ½ (Shift+[) also goes from 1/64 down to 1/128.
+- The **Snap selected notes to grid** window also offers 1/96 and 1/128 for PC songs. With a strength below 100, notes are no longer re-rounded to a coarser cell than the one you picked.
+- Mobile songs still stop at 1/64. When you switch a PC song to mobile, 1/128 goes back to 1/64 and 1/96 to 1/48.
+- Key settings get Grid 1/96 and Grid 1/128 commands (no default key). In mobile songs they do nothing.
+
+### Compare versions, listen to an old version, take a track, undo history (Labs)
+- Pick a version in Versions and press **Compare** to see, per track, changed or same, the note count, the game character count (version → now) and the bars whose notes differ. Press a row to go to that bar.
+- **Listen to this version**: plays it from the edit cursor without restoring it. Closing the window stops it.
+- **Overlay on roll**: shows that version's notes of the selected track as dashed outlines on the piano roll. Turn it off with Labs → Versions & templates ▸ → Hide version overlay.
+- **Take this track**: replaces just one changed track with the version's one (one undo step). Work memos, comments, mute and solo stay as they are now, and made-tool marks such as arpeggio are removed so the notes come in as plain notes. Locked tracks and tracks not in the current song are not taken.
+- The Versions window now has an **Undo history** at the bottom. It lists the edits since opening; press a row to go right after that edit.
+
+### Duplicate section, marker list and go to bar (Labs)
+- Labs → Select & fix ▸ → **Duplicate section…**: inserts a bar range once more with all tracks, tempo and time signature, 1 to 8 times, right after it or before a chosen bar, and pushes the rest back. It previews the notes coming in, the notes pushed back and each track's character count, and one undo step reverts it. Structure markers come along if you choose; work memos and made-tool marks are not duplicated.
+- Labs → Select & fix ▸ → **Marker list**: a floating panel listing structure markers by position, name and time. Press a row to go there; the buttons at the end of a row set the loop range up to the next marker or open the duplicate window.
+- New **Go to bar** (Ctrl+G) and **Previous marker / Next marker** (Ctrl+Shift+←/→ in the BiNote key layout).
+
+### Play picked notes only, volume scatter, extend to next note (Labs)
+- Labs → Select & fix ▸ → **Play picked notes only**: plays just the picked notes, from the first to the end of the last. With nothing picked it plays the current track's notes inside the loop. The song, mute and solo stay as they are.
+- The Volume (bulk) window has a new **Scatter** mode. It moves each sound's v within ±1-3 steps and previews the game character count. **Reshuffle** picks another result.
+- Labs → Techniques & ornaments ▸ → **Extend to next note**: extends the picked notes up to the start of the next note in the same track (the opposite of Cut short). It is kept as a made-tool record, so Restore original reverts it.
+
+### Per-track listening volume and Move to v (Labs)
+- Labs → Record ▸ → **Listening volume**: a floating panel with a fader per track (-30 dB to +6 dB) applied only when listening in the app. Moving it during playback is heard right away. It never touches the song, MML, song check or WAV export, and it is saved in the project file (.mme).
+- While any fader is in use the status bar shows **Listening volume on**. **Game-like listening** turns them all off for a while.
+- **Move to v**: bakes the fader into that track's v by the game's volume law and returns the fader to 0. It first shows the target and actual average dB and how many sounds stop at the v limit, and one undo step reverts it.
+
+### Trim original: overlay lanes, volume, bake current song, bake-time fixes (Labs)
+- Choose a **Lane** (1, 2, 3) per piece to bake lanes 2 and 3 on top of lane 1, for vocals over a backing or two songs stacked. The result is still one .wav, and video follow and waveform boundaries use lane 1 only.
+- Set piece and lane volume (0 dB to -30 dB), per-lane **Cut lows, Cut highs, Cut center**, and **Normalize** (-1 dBFS) for the result. Fixes are applied once while baking and never to your song's playback. Overlay lanes are added without clipping and then normalized.
+- **▶ Overlap** plays 4 seconds from a piece's spot with all lanes mixed.
+- **Bake current song**: bakes the current song to WAV and adds it as a source, on lane 2 if there are already pieces. Use it to lay down a finished backing and keep working with that track muted.
+- Lanes, volumes and fixes are kept in the .wav piece list chunk (version 2) and come back when reopened. Lists without them are still written as version 1.
+
+### rc versions are marked as beta too
+- From 1.1.0 on, rc (release candidate) versions also go on the beta page. So a version ending in -rc.N, such as 1.1.0-rc.1, now looks like a beta: "Beta" in the installed app name and window title, the BETA icon, the beta notice and problem report link at the top of the start screen, and the "Go back to the main page" link in About BiNote.
+- Labs also starts on, as in the beta. If you turned it off yourself in Settings → Labs, it stays off.
+- Songs and storage don't change. The beta page has its own address, so its storage stays separate from the stable page as before.
+
+### Added to Labs
+- **Folding the side panes in the new layout**: the × in a side pane header is now an arrow. Fold the track list with ‹ and the inspector with ›. A folded pane comes back from the arrow right beside where it was, at the start (track list ›) or end (inspector ‹) of the toolbar. The two pane buttons in the top bar are gone. The Alt+[ and Alt+] shortcuts stay.
+- **Filling the space under the inspector**: with no notes selected, the "Selected notes" spot shows a song summary (title, length and bars, tempo range, meter and key, scores, tracks and notes, tracks over the limit). Below it, song checks are grouped one line per kind ("name count ⌄"); open a line to list its places and click one to go there. Track text checks (the "Checks n" in the editor header) are counted too. When there are work memos, a memo group appears: click to go there, double-click to open the memo. The checks and memo groups start folded and remember their state on this device.
+- **Recording backdrop (background image)**: The Record roll window gets a **Backdrop** section. The image you pick with **Choose image…** (or drop on the window) fills the video background, and the piano roll is drawn on top.
+  - Choose **Darken** (0-80%, 45% at first), **Blur** (off, soft, strong), **Keep** (top, middle, bottom) and **Slow zoom** (up to 1.06× over the recording), and check them in the one-frame preview.
+  - The video fades in over the first 0.4 seconds and fades out over the last second of the sound tail. All movement follows the recording clock.
+  - The image stays on this device (it is saved again with the long side reduced to 2560, which drops data such as the shooting location). The song file (.mme) keeps only the image name and the settings, and nothing goes into the MML. Opened on another device, it asks you to choose the image again.
+  - If a background video is open, the video wins and the image is not used. Not available for tab recordings yet. PNG, JPEG or WebP, up to 30 MB. The song is not changed.
+- **Recording backdrop (visualizer)**: In the Backdrop section, **Visualizer** adds one of the six shapes of the MOBICAT progress bar (Wave, Clear wave, Bars, Mirror bars, Recorded waveform, Light band) to the video. It moves with the loudness of the recorded sound (including the reference audio if you add it).
+  - **Placement**: Progress strip (default) sits on the edge of the video (bottom for a horizontal roll, top for a vertical one) and also works as a progress bar. Wide puts a large wave behind the bottom of the roll (Wave only).
+  - **Strength**: Subtle or Strong. The default is no visualizer, so the video stays as before unless you pick one.
+  - Works without a background image and together with a background video. Movement follows the recording clock, and the size scales with the video size (values not yet measured).
+- **Pick bars in Record roll**: The Record roll range gets **Pick bars**. Type the first and last bar in two number fields without closing the window and drawing a loop on the roll.
+  - Recording runs to the end of the last bar. The fields start at the loop range if there is one, otherwise from the bar at the playhead (or the cursor when stopped) to the last bar of the song. With a pickup bar you can start from bar 0.
+  - A reversed range is read the other way round, and a last bar past the song end is lowered to the last bar of the song. If the first bar is past the song end, the start button is disabled with the reason. The bars are remembered for this song while the app is open, and the loop range on the roll is not changed.
+  - **Add 1 second before the start** (off by default) records the first frame silently for one second before it moves, for joining videos.
+  - When the range ends mid-song and reference audio is included, the reference in the video fades out over 0.3 seconds up to the range end. What you hear and the song are not changed. The file name gets "bars12-24".
+
+### Changing instruments without right-click
+- In the new layout's track list, click the instrument name in a score header to pick an instrument right away. Until now it could only be changed from the right-click (or ⋯) menu.
+- In the classic layout's track list (side dock), the instrument on each track row can be picked directly too. Picking the score's instrument makes the track follow the score again.
+
+### Piano roll layer buttons back on the toolbar
+- The **Selected track | Score | All** buttons are back on the piano roll toolbar. On screens 1700px wide or narrower they were only in the ⋯ menu. Now they show whenever the toolbar has room, and move to the ⋯ menu only when it really runs out (after the side/stack switch has moved first). Same in the classic and new layouts.
+
+### Changes
+- **Fixed track names on a grand staff (piano and others) in the staff view not lining up with the staff their track is drawn on.** With track colors on, track names are written in the left column, but only the first track was placed at the upper staff and all the others were stacked above the lower staff. Names of tracks drawn on the upper staff ended up at the lower staff, and with many tracks the names ran into the bass clef.
+  - When a song splits the staves by track, each name now sits above the staff that track is drawn on (higher tracks first). When it splits each note at middle C, tracks span both staves, so all names go above the upper staff.
+  - When there are several names, the staff gets that much room above it so names never overlap the lines or the clef. Lower-staff names sit to the right of the brace, and names too long for the column are shortened in the middle.
+  - Songs and exported MML do not change.
+
+### Labs
+- **Score color tones**: in songs with two or more scores, each score gets its own color tone. Score 1 keeps today's 6 colors (base), score 2 is light, score 3 is deep, score 4 is in-between (a hue between two neighboring colors), and it repeats from the fifth score. Tracks inside one score are still told apart by the 6 colors.
+  - Songs with one score look exactly as before.
+  - Each score starts its colors one step later, so in songs with one track per part the melodies also get different colors.
+  - New tracks, new scores, duplicated tracks, imported songs (MIDI, MusicXML, MML text, 3MLE, Mabiicco) and added songs get these colors. If an added song uses a tone this song already uses, it moves to an unused tone.
+  - The color is saved on the track as before, so moving or reordering tracks keeps it. Track colors you picked yourself always stay.
+  - Existing songs stay as they are when opened. **Labs → Select & fix ▸ Color by score** recolors them at once, and **Recolor with 6 colors** goes back (one undo).
+  - **Track list**: a score color stripe on the left of each score row and its track rows, and a color dot before the score name. Click the dot to pick that score's tone (base, light, deep, in-between). The score row menu also has **Score color tone…**.
+  - All colors keep at least 3:1 contrast with the background in light and dark themes and Calm view. That is why the light tone in the light theme is a softer, less saturated color rather than a very pale one.
+  - **Hue per score** in Settings → Track colors now uses the same 24 colors. Before, scores from about the fourth one mixed with their neighbors.
+  - Turning Labs off removes the new color rule and the dots and stripes; colors already applied stay. Opened in 1.0.x, the saved colors show as they are (without the theme pair).
+
+### Fixes
+- **Making an arpeggio (up, down or up-down) in the tab view reversed the order on chords where a higher string held a lower note than a lower string.** For example, with string 1 open (E4) and string 2 at fret 8 (G4) played together, Up played string 1 before string 2, because the order was always set by pitch. This is fixed.
+  - An arpeggio opened from the tab view now follows **string order**: Up goes from the bottom string (the 6th string side) to the top, Down the other way. Spread, roll and cycle all work this way.
+  - A note under the order field in the window says it follows string order.
+  - An arpeggio opened from the piano roll still uses pitch order. Random and arpeggios already made are not changed.
+
 ## 1.1.0-beta.5 (2026-12-05)
 
 The fifth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

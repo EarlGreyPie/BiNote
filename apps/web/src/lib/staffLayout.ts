@@ -13,7 +13,29 @@ export const STAFF_TOP = 26;
 export const STAFF_ZOOM = { min: 0.6, max: 2.5, step: 1.2 } as const;
 
 /** VexFlow 단(Stave) y에서 첫 줄(맨 위 줄)까지 (기본 여백 4칸 × 10px) */
-const STAVE_LINE0 = 40;
+export const STAVE_LINE0 = 40;
+/** 맨 앞 칸 이름: 맨 위 줄에서 가장 아래 이름 바닥선까지, 이름 한 줄 높이 (글자 11px) */
+export const LABEL_GAP = 14;
+export const LABEL_LINE = 13;
+
+/** 맨 앞 칸에 이름을 적는 단 (StaffRow의 이름 부분) */
+export interface StaffLabelRow {
+  readonly trackId: string;
+  readonly name: string;
+  readonly legend?: readonly { readonly trackId: string; readonly name: string }[];
+}
+
+/**
+ * 맨 앞 칸에서 단 위에 적을 이름들 (위에서 아래 순서). trackId가 없으면 악보 이름(흐린 글자).
+ * 트랙 색을 켜면 큰보표는 악보 이름 밑에 그 단에 그린 트랙 이름을 쌓는다 (트랙대로 나눴으면 아래 단 트랙은 아래 단 위에)
+ */
+export function staffRowLabels(row: StaffLabelRow, trackColors: boolean): { readonly name: string; readonly trackId?: string }[] {
+  const legendMode = trackColors && row.legend !== undefined;
+  const out: { name: string; trackId?: string }[] = [];
+  if (row.name) out.push(legendMode ? { name: row.name } : { name: row.name, trackId: row.trackId });
+  if (legendMode) for (const t of row.legend!) out.push({ name: t.name, trackId: t.trackId });
+  return out;
+}
 /** 오선 다섯 줄의 높이 */
 const STAFF_LINES = 40;
 /** 음 높이 한 칸(줄↔칸)의 px */
@@ -50,7 +72,11 @@ export interface StaffGeom {
  * 줄(조각)마다 다르게 하지 않고 곡 전체에 한 값이라, 스크롤·줄 자리 셈이 그리기 전에 정해진다.
  * 템포 줄은 맨 위 단 위 STAFF_TOP 안에 있고, 맨 위 단의 높은 음은 그 아래 여백 안에 든다
  */
-export function staffGeom(rows: readonly { readonly clef: StaffClef; readonly voices: readonly StaffTrack[] }[]): StaffGeom {
+export function staffGeom(
+  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[] } & Partial<StaffLabelRow>)[],
+  /** 트랙 색을 켰나 (켜면 큰보표 단 위에 트랙 이름을 쌓으므로 그만큼 비운다) */
+  trackColors = false,
+): StaffGeom {
   const staveY: number[] = [];
   const dynamicY: (number | undefined)[] = [];
   let y = STAFF_TOP;
@@ -80,7 +106,10 @@ export function staffGeom(rows: readonly { readonly clef: StaffClef; readonly vo
         }
       }
     });
-    above = Math.max(MIN_ABOVE, above + 4);
+    // 맨 앞 칸 이름이 위 단 음자리표·줄에 겹치지 않게: 이름 줄 수만큼 위를 비운다
+    const labels = row.trackId === undefined ? 0 : staffRowLabels({ trackId: row.trackId, name: row.name ?? "", ...(row.legend ? { legend: row.legend } : {}) }, trackColors).length;
+    const labelRoom = labels === 0 ? 0 : LABEL_GAP + (labels - 1) * LABEL_LINE + 12;
+    above = Math.max(MIN_ABOVE, above + 4, labelRoom);
     let under = Math.max(MIN_BELOW, below + 4);
     const line0 = y + above;
     staveY.push(line0 - STAVE_LINE0);

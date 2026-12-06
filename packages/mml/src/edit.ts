@@ -62,7 +62,7 @@ import { limitOf, trackLimits } from "./track-limits.js";
 import { distributeChords, type BookFit } from "./distribute.js";
 import { mergeChords, type MergeResult } from "./merge.js";
 import { gameTimeline } from "./game-timeline.js";
-import { TRACK_COLORS } from "./track-color.js";
+import { TRACK_COLORS, scoreTonesEnabled, shiftAddedTones, usedTones } from "./track-color.js";
 import { fitSlots } from "./slot-fit.js";
 import { gameScores, withoutDefaultStart } from "./game-output.js";
 import { pitchlessForOutput } from "./pitchless.js";
@@ -630,11 +630,13 @@ export function appendSong(other: Song, label = "악보 더하기"): Command {
             placed.set(t.playerId, k + 1);
             return t.colorPinned ? t : { ...t, color: TRACK_COLORS[k % TRACK_COLORS.length]! };
           });
+      // 악보마다 톤(실험실): 더하는 악보의 톤이 받는 곡과 겹치면 안 쓰는 톤으로 옮긴다 (색 차례는 그대로)
+      const toned = scoreTonesEnabled() ? shiftAddedTones(colored, [...players.values()].map((p) => p.id), usedTones(song)) : colored;
       return {
         ...song,
         tempo: normalizeTempo([...song.tempo, ...other.tempo]),
         players: [...song.players, ...players.values()],
-        tracks: [...song.tracks, ...colored],
+        tracks: [...song.tracks, ...toned],
       };
     },
     invert: (before) => restoreSong(before),

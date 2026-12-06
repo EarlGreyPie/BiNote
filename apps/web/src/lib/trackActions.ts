@@ -13,6 +13,18 @@ export interface TrackActions {
   isColorPinned(trackId: string): boolean;
   /** 트랙 색을 정해 고정한다(#rrggbb). undefined면 고정을 푼다 (실행 취소에 들어간다) */
   setColor(trackId: string, color: string | undefined): void;
+  /** 악보마다 톤(실험실 scoreColors)을 보일지: 트랙 목록 악보 줄의 색 점·띠, 악보 메뉴의 톤 고르기 */
+  scoreTonesShown?: (() => boolean) | undefined;
+  /** 악보(연주자)의 톤 (트랙 색에서 읽는다, 0 기본·1 연한·2 진한·3 사이 색). 읽을 색이 없으면 undefined */
+  scoreTone?: ((playerId: string) => number | undefined) | undefined;
+  /** 톤 하나의 화면 색 6개 (고르기 판 미리 보기) */
+  toneSwatches?: ((tone: number) => readonly string[]) | undefined;
+  toneCount?: number | undefined;
+  /** 악보 톤 바꾸기 (고정 안 한 트랙, 실행 취소 한 칸) */
+  setScoreTone?: ((playerId: string, tone: number) => void) | undefined;
+  /** 곡 전체를 악보마다 톤으로 칠하기, 6색으로 다시 칠하기 (실행 취소 한 칸) */
+  paintScoreColors?: (() => void) | undefined;
+  paintSixColors?: (() => void) | undefined;
   playerInstrument(playerId: string, canonical: string): void;
   trackInstrument(trackId: string, canonical: string): void;
   /** 트랙에서 들을 사운드팩 (파일 이름, undefined면 자동). 악기 고르기와 같은 대상(트랙 악기 또는 악보 악기)에 적용 */

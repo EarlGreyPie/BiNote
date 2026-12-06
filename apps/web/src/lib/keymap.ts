@@ -7,9 +7,10 @@
 /** 격자 단축키가 고르는 칸 (온음표의 1/n) */
 /**
  * 격자(편집 칸). 게임 음길이 한도(GameProfile.length)와 같을 필요는 없다: 격자가 게임 최단 길이보다 잘게 찍힌 음은
- * 출력할 때 검사(unrepresentable-length)가 알린다
+ * 출력할 때 검사(unrepresentable-length)가 알린다.
+ * 1/96·1/128은 가장 짧은 길이가 l128인 게임(PC 마비노기)에서만 고를 수 있다. 목록은 곡 프로필의 길이 한도로 거른다(gridDivisions)
  */
-export const GRID_DIVISIONS = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64] as const;
+export const GRID_DIVISIONS = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128] as const;
 export type GridDivision = (typeof GRID_DIVISIONS)[number];
 
 export const COMMANDS = [
@@ -32,6 +33,7 @@ export const COMMANDS = [
   "edit.lengthDouble",
   "edit.lengthHalf",
   "edit.dotToggle",
+  "edit.legato",
   "edit.find",
   "edit.replace",
   "edit.findNext",
@@ -64,6 +66,11 @@ export const COMMANDS = [
   "play.toEnd",
   "play.prevBar",
   "play.nextBar",
+  // 실험실 마커 목록(beta.6): 앞·뒤 구조 마커로, 마디로 가기. 실험실을 끄면 키를 그대로 넘긴다
+  "play.prevMarker",
+  "play.nextMarker",
+  "play.goToBar",
+  "play.picked",
   "track.prev",
   "track.next",
   "track.moveUp",
@@ -164,6 +171,8 @@ const COMMON: Bindings = {
   "help.guide": ["F1"],
   // 명령 찾기(실험실): 공통 UI 규격 "꼭 지키는 키". 실험실을 끄면 키를 그대로 넘긴다
   "view.commandFind": ["Ctrl+K"],
+  // 마디로 가기(실험실): 마디 번호를 물어 그 첫머리로 (브라우저의 다음 찾기 Ctrl+G 자리)
+  "play.goToBar": ["Ctrl+G"],
   // 새 배치(실험실) 칸 여닫기: 왼쪽 칸 [, 오른쪽 칸 ], 아래 칸 \ (Alt+숫자는 v 넣기, F6은 다음 마디가 쓴다)
   "view.trackPane": ["Alt+["],
   "view.inspector": ["Alt+]"],
@@ -184,6 +193,9 @@ const MMLCE: Bindings = {
   // 재생 커서를 앞·뒤 마디 첫머리로 (글 칸에서는 낱말 건너뛰기로 둔다)
   "play.prevBar": ["Ctrl+Left"],
   "play.nextBar": ["Ctrl+Right"],
+  // 앞·뒤 구조 마커로 (실험실). 마디 앞·뒤에 Shift
+  "play.prevMarker": ["Ctrl+Shift+Left"],
+  "play.nextMarker": ["Ctrl+Shift+Right"],
   // 타브 보기의 +/−와 같게: 고른 음 길이, 고른 음이 없으면 새 음 길이를 ×2 / ½ (Shift를 눌러 치는 +도)
   "edit.lengthDouble": ["Ctrl+]", "=", "Shift+=", "Num+"],
   "edit.lengthHalf": ["Ctrl+[", "-", "Num-"],

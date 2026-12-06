@@ -44,7 +44,15 @@
     }
     popover = !popover;
   }
-  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string } | undefined>(undefined);
+  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; start?: "tone" | undefined } | undefined>(undefined);
+  /** 악보마다 톤(실험실): 악보 이름표 왼쪽 띠와 색 점 (누르면 그 악보 톤 고르기) */
+  const banded = $derived(!!actions.scoreTonesShown?.());
+  const bandOf = (g: ScoreGroup) => (g.trackIds[0] ? colors.get(g.trackIds[0]) : undefined);
+  function toneButton(e: MouseEvent, playerId: string) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: r.left, y: r.bottom, track: undefined, playerId, start: "tone" };
+  }
 
   /** 띠 끝 `+` 단추의 작은 메뉴: 트랙 더하기(고른 트랙의 악보 끝) · 악보 더하기… */
   const addItems: MenuItem[] = $derived([
@@ -175,7 +183,8 @@
     {#each groups as g (g.number)}
       {@const player = playerOf(g.playerId)}
       {#if g.number === activeGroup}
-        <span class="chip on">{t("ui.scoreN", { n: g.number })} {player ? instrumentLabel(player.instrument) : ""}</span>
+        <span class="chip on" class:banded style:--score-color={banded ? bandOf(g) : undefined}
+          >{#if banded}<button class="score-dot" title={t("ui.scoreToneMenu")} aria-label={t("ui.scoreToneMenu")} onclick={(e) => toneButton(e, g.playerId)}></button>{/if}{t("ui.scoreN", { n: g.number })} {player ? instrumentLabel(player.instrument) : ""}</span>
         {#each g.trackIds as id, k (id)}
           {@const track = trackOf(id)}
           {#if track}
@@ -211,6 +220,8 @@
       {:else}
         <button
           class="chip folded"
+          class:banded
+          style:--score-color={banded ? bandOf(g) : undefined}
           class:drop-after={drag?.over?.rowId === scoreRowId(g.number) && !dropBlocked(g.playerId)}
           class:drop-blocked={drag?.over?.rowId === scoreRowId(g.number) && !!dropBlocked(g.playerId)}
           data-drop="score"
@@ -251,13 +262,30 @@
     track={menu.track}
     playerId={menu.playerId}
     playerName={playerOf(menu.playerId)?.name ?? ""}
-    scoreLast={menu.track ? scoreLastOf(menu.track.id) : undefined}
+    scoreLast={menu.track ? scoreLastOf(menu.track.id) : menu.start ? lastTrackOf(groups, groups.find((g) => g.playerId === menu!.playerId)?.number ?? 0) : undefined}
+    start={menu.start}
     {actions}
     onclose={() => (menu = undefined)}
   />
 {/if}
 
 <style>
+  .chip.banded {
+    border-left: 3px solid var(--score-color, transparent);
+  }
+  .score-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    min-height: 0;
+    padding: 0;
+    margin-right: 4px;
+    vertical-align: middle;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+    background: var(--score-color);
+    cursor: pointer;
+  }
   .add {
     display: inline-flex;
     flex: none;

@@ -85,7 +85,7 @@ function basicPitchModel(): Plugin {
 }
 
 /**
- * 베타 판(판 번호 -beta.N)이면 설치한 앱이 정식판과 구별되게 한다: 앱 이름에 "베타"(manifest name·short_name,
+ * 베타 페이지 판(판 번호 -beta.N, -rc.N)이면 설치한 앱이 정식판과 구별되게 한다: 앱 이름에 "베타"(manifest name·short_name,
  * 창 제목, 아이폰·아이패드 홈 화면 이름)를 붙이고, 아이콘을 BETA 표시를 붙인 것(beta-icons/)으로 바꾼다.
  * 정식판은 아무것도 바꾸지 않는다
  */

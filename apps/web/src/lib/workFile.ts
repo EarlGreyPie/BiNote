@@ -28,7 +28,7 @@ export function restoreWorkFile<H>(recordName: string, stored: WorkFile<H> | und
   return { fileName: recordName, file: undefined, unsure: true };
 }
 
-/** 자동 보존이 비교하는 상태: 곡, 타브 튜닝(곡 밖 편집 상태), 파일 이름 (이름만 바뀌어도 다시 적는다), 곡 스냅샷 목록 */
+/** 자동 보존이 비교하는 상태: 곡, 곡 밖 편집 상태(타브 튜닝·녹화 꾸미기의 키), 파일 이름 (이름만 바뀌어도 다시 적는다), 곡 스냅샷 목록 */
 export interface AutosaveState<S> {
   readonly song: S;
   readonly tabs: string;

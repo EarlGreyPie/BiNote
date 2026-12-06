@@ -1,4 +1,4 @@
-import { add, cmp, toFloat, type Note, type Rat, type TabEvent } from "@mmlce/core";
+import { add, assignTab, cmp, toFloat, type Note, type Rat, type TabEvent, type TabTuning } from "@mmlce/core";
 import { fretBoxLeft } from "./tabEvents";
 
 /**
@@ -41,6 +41,19 @@ export function struckNotes(notes: readonly Note[]): Note[] {
     if (!held) out.push(n);
     prev = n;
   }
+  return out;
+}
+
+/** 타브 줄 배정 (TabView가 그리는 것과 같다): 이음줄 뒷음은 빼고, 슬라이드로 닿는 음은 출발 음 줄을 먼저 고른다 */
+export function tabEventsOf(tracks: readonly { readonly notes: readonly Note[] }[], tuning: TabTuning, links: readonly TieLink[] = tieLinks(tracks.map((t) => t.notes))): TabEvent[] {
+  const slides = new Map(links.flatMap((l) => (l.kind === "slide" ? [[l.to, l.from] as const] : [])));
+  return assignTab(tracks.flatMap((t) => struckNotes(t.notes)), tuning, new Map(), slides);
+}
+
+/** 타브에 보이는 줄: 음 id → 줄 (1이 맨 윗줄). 칠 수 없어 줄에 놓이지 않은 음과 이음줄 뒷음은 없다 */
+export function tabStringsOf(tracks: readonly { readonly notes: readonly Note[] }[], tuning: TabTuning): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of tabEventsOf(tracks, tuning)) for (const x of e.notes) if (x.at) out.set(x.note.id, x.at.string);
   return out;
 }
 

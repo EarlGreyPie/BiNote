@@ -38,12 +38,14 @@
     title?: string | undefined;
     /** 다시 고치기: 창을 닫고 원래 음으로 되돌린다 (있으면 "원래대로" 버튼) */
     onrestore?: (() => void) | undefined;
+    /** 타브 보기에서 열었으면 음 id → 보이는 타브 줄 (순서를 줄로 정한다) */
+    tabStrings?: ReadonlyMap<string, number> | undefined;
     /** 적용: 결과와 만든 기록에 남길 고른 것 */
     onapply: (result: ArpResult, made: ArpMade) => void;
     onclose: () => void;
   }
 
-  let { song, trackId, picked, division, lengthRange, tupletLength, range, maxTracks, locked, colorsFor, initial, title, onrestore, onapply, onclose }: Props = $props();
+  let { song, trackId, picked, division, lengthRange, tupletLength, range, maxTracks, locked, colorsFor, tabStrings, initial, title, onrestore, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -113,6 +115,7 @@
         locked,
         ...(src === "together" ? { tracks: chordTracks } : {}),
         ...(fold > 0 ? { fold } : {}),
+        ...(tabStrings ? { tabStrings } : {}),
       },
       newId,
     );
@@ -201,6 +204,10 @@
       <option value="updown">{t("ui.arpOrderUpDown")}</option>
       <option value="random">{t("ui.arpOrderRandom")}</option>
     </select>
+    {#if tabStrings && choice.order !== "random"}
+      <span></span>
+      <span class="muted help">{t("ui.arpTabOrderHelp")}</span>
+    {/if}
     <span>{t("ui.arpLength")}</span>
     <select value={length} onchange={(e) => set({ length: e.currentTarget.value as ArpChoice["length"] })}>
       {#each lengths as l (l)}<option value={l}>{lengthLabel(l)}</option>{/each}

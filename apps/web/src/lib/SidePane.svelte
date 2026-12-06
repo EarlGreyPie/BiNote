@@ -20,10 +20,12 @@
     /** 손잡이를 두 번 누르면 처음 폭 */
     onreset: () => void;
     actions?: Snippet | undefined;
+    /** 접기 단추 설명 (단축키 붙임) */
+    closeTitle?: string | undefined;
     children: Snippet;
   }
 
-  let { side, title, mode, width, onclose, onresize, onreset, actions, children }: Props = $props();
+  let { side, title, mode, width, onclose, onresize, onreset, actions, closeTitle, children }: Props = $props();
 
   let from: { x: number; width: number; scale: number } | undefined;
   /** 화면 배율: 칸 폭은 rem으로 그리므로 끈 거리(px)를 배율로 나눠 배율 1 기준 px로 센다 */
@@ -55,7 +57,8 @@
     <span class="side-title">{title}</span>
     <span class="spacer"></span>
     {@render actions?.()}
-    <button class="icon" title={t("ui.paneClose")} aria-label={t("ui.paneClose")} onclick={onclose}><Icon name="x" size={14} /></button>
+    <!-- 접기: 화살표는 칸이 들어가는 쪽. 다시 펴기는 위 띠 양 끝의 화살표 단추 -->
+    <button class="icon" title={closeTitle ?? t("ui.paneClose")} aria-label={t("ui.paneClose")} aria-expanded="true" onclick={onclose}><Icon name={side === "left" ? "chevron-left" : "chevron-right"} size={14} /></button>
   </div>
   <div class="side-pane-body">
     {@render children()}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rat, staffBars, staffTrack, type Note } from "@mmlce/core";
-import { barColumns, barIndexAt, barOffsets, barWidths, followSystem, keyLead, keyWidth, linePlace, staffGeom, timeToX, visibleBars, wrapBars, xToTime } from "../src/lib/staffLayout";
+import { barColumns, barIndexAt, barOffsets, barWidths, followSystem, keyLead, keyWidth, linePlace, staffGeom, staffRowLabels, timeToX, visibleBars, wrapBars, xToTime } from "../src/lib/staffLayout";
 
 const note = (s: number, d: number, pitch = 60): Note => ({ id: `n${s}`, start: rat(s * 16, 16), dur: rat(d * 16, 16), pitch, vol: 8, tie: "none" });
 
@@ -178,5 +178,24 @@ describe("오선보 마디 폭과 단 높이 (빽빽한 마디)", () => {
       { clef: "bass", voices: [staffTrack([note(0, 1, 40)], lowBars, vol, { dynamics: false })] },
     ]);
     expect(two.staveY[1]! + 40).toBeGreaterThan(two.dynamicY[0]!);
+  });
+
+  it("트랙 색을 켠 큰보표: 단 위에 이름을 쌓을 자리를 비워, 맨 위 줄과 겹치지 않는다", () => {
+    const lowBars = staffBars({ tracks: [{ notes: [note(0, 1, 67)] } as never], timeSig: [], tempo: [] });
+    const voices = [staffTrack([note(0, 1, 67)], lowBars, vol, { dynamics: false })];
+    const legend = ["PL1", "PL2", "PL3", "PR1"].map((n) => ({ trackId: n, name: n }));
+    const row = { clef: "treble" as const, voices, trackId: "PL1", name: "악보1", legend };
+    expect(staffRowLabels(row, true).map((l) => l.name)).toEqual(["악보1", "PL1", "PL2", "PL3", "PR1"]);
+    expect(staffRowLabels(row, true)[0]!.trackId).toBeUndefined();
+    // 트랙 색을 끄면 악보 이름 하나 (트랙 색 대신 단 색)
+    expect(staffRowLabels(row, false)).toEqual([{ name: "악보1", trackId: "PL1" }]);
+    const on = staffGeom([row], true);
+    const off = staffGeom([row], false);
+    // 이름 다섯 줄: 가장 위 이름 바닥선(맨 위 줄 - 14 - 4×13)이 단 자리(STAFF_TOP=26) 안
+    const line0 = on.staveY[0]! + 40;
+    expect(line0 - 14 - 4 * 13 - 9).toBeGreaterThanOrEqual(26);
+    expect(on.staveY[0]!).toBeGreaterThan(off.staveY[0]!);
+    // 아래 단: 이름이 없으면 비우지 않는다
+    expect(staffRowLabels({ trackId: "PL1", name: "", legend: [] }, true)).toEqual([]);
   });
 });

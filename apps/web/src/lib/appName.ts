@@ -15,9 +15,13 @@ export interface AppNames {
 const STABLE: AppNames = { title: "BiNote 바이노트", installed: "BiNote 바이노트", short: "BiNote" };
 const BETA: AppNames = { title: "BiNote 바이노트 베타", installed: "BiNote 바이노트 베타", short: "BiNote 베타" };
 
-/** 베타 판인가: 판 번호가 "-beta.N"으로 끝날 때만 (1.1.0-beta.2 등). 정식판(1.0.0)과 rc는 아니다 */
+/**
+ * 베타 페이지에 올리는 판인가: 판 번호가 "-beta.N"이나 "-rc.N"으로 끝날 때 (1.1.0-beta.2, 1.1.0-rc.1 등).
+ * 1.1.0부터 rc도 베타 페이지에 올리므로(EarlGreyPie 2026-12-05) 앱 이름·아이콘·베타 안내·정보 창 링크·실험실 처음 값(켬, EarlGreyPie 2026-12-06)은 베타와 같게 한다.
+ * 정식판(1.1.0)은 아니다
+ */
 export function isBetaVersion(version: string): boolean {
-  return /-beta\.\d+$/.test(version);
+  return /-(?:beta|rc)\.\d+$/.test(version);
 }
 
 export function appNames(beta: boolean): AppNames {

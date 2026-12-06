@@ -128,6 +128,19 @@ describe("큰보표 트랙에 맞추기", () => {
     expect(pitches(g.lower)).toEqual([43, 48, 62]);
   });
 
+  it("단마다 든 트랙을 알려 준다: 트랙대로면 높은 트랙이 앞, 음 없는 트랙은 위 단 끝, 가온 도로 나누면 모두 위 단", () => {
+    const right = [note(rat(0), rat(1, 4), 72), note(rat(1, 4), rat(1, 4), 67)];
+    const right2 = [note(rat(0), rat(1, 4), 64)];
+    const left = [note(rat(0), rat(1, 2), 48)];
+    const left2 = [note(rat(0), rat(1, 2), 43)];
+    const all = [left, right2, [], right, left2];
+    const g = staffGrand(all.flat(), barsFor(...all), VOL, undefined, all);
+    expect(g.split).toBe("track");
+    expect(g.trackSides).toEqual({ upper: [3, 1, 2], lower: [0, 4] });
+    const one = [note(rat(0), rat(1, 4), 72), note(rat(0), rat(1, 4), 48)];
+    expect(staffGrand(one, barsFor(one), VOL, undefined, [one, []]).trackSides).toEqual({ upper: [0, 1], lower: [] });
+  });
+
   it("트랙이 하나뿐이거나 한쪽 단으로 몰리면 가온 도로 나눈다", () => {
     const one = [note(rat(0), rat(1, 4), 72), note(rat(0), rat(1, 4), 48)];
     expect(staffGrand(one, barsFor(one), VOL, undefined, [one]).split).toBe("pitch");

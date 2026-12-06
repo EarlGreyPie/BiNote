@@ -32,7 +32,7 @@
   import { carryViewStart, type ViewMemory } from "./viewCarry";
   import { volumeLabels } from "./volumeLabels.svelte";
   import { labelFits, volumeLabelNotes } from "./volumeLabels";
-  import { layoutTabMarks, struckNotes, tieLinks } from "./tabMarks";
+  import { layoutTabMarks, tabEventsOf, tieLinks } from "./tabMarks";
   import { labs } from "./labs.svelte";
   import { fretBoxLeft, fretCenter, layoutTabEvents, rulerRelease, TAB_RULER, TAB_RULER_BASELINE, TAB_RULER_FONT, tabEventAction, tabEventBottom, tabEventRowH, tabEventAt, tabEventRow, tabEventText, tabMarkerText, tabTop, tabWaveTop, tabZone, type TabEventRow, type TabEventSpot } from "./tabEvents";
   import { isDoubleTap, layoutMemoRow, memoDotSplit, memoSpotAt, TRACK_DOT, type MemoSpot } from "./memoRow";
@@ -240,11 +240,9 @@
       ]),
     ),
   );
-  /** 슬라이드로 닿는 음 → 출발 음 (줄 배정이 같은 줄을 먼저 고른다) */
-  const slides = $derived(new Map(links.flatMap((l) => (l.kind === "slide" ? [[l.to, l.from] as const] : []))));
   /** 음 id → 트랙 id (여러 트랙을 모아 보일 때 숫자에 트랙 색을 칠한다) */
   const trackOf = $derived(new Map(tracks.flatMap((t) => t.notes.map((n) => [n.id, t.id] as const))));
-  const events = $derived(assignTab(tracks.flatMap((t) => struckNotes(t.notes)), tuning, new Map(), slides));
+  const events = $derived(tabEventsOf(tracks, tuning, links));
   /** 녹음 중 친 음의 줄·프렛 (곡 음과 따로 배정한다) */
   // 넣을 음만 숫자로 (빠질 음·비울 음은 피아노롤에서만 보인다)
   const ghostEvents = $derived(ghost.length === 0 ? [] : assignTab(ghost.filter((n) => (n.kind ?? "placed") === "placed").map((n, i) => ({ id: `ghost${i}`, start: n.start, dur: n.dur, pitch: n.pitch, vol: 0, tie: "none" as const })), tuning));

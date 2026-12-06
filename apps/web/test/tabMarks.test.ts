@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assignTab, bendTabText, harmonicLabel, rat, STANDARD_TUNING, type Note } from "@mmlce/core";
 import { parseMml } from "@mmlce/mml";
-import { layoutTabMarks, struckNotes, tieLinks, type TabBend } from "../src/lib/tabMarks";
+import { layoutTabMarks, struckNotes, tabStringsOf, tieLinks, type TabBend } from "../src/lib/tabMarks";
 
 /** MML 트랙들 → 음 (트랙마다 id 앞글자를 달리한다) */
 function tracksOf(mmls: readonly string[]): Note[][] {
@@ -165,5 +165,15 @@ describe("실험실 벤딩 글자", () => {
     const m = layout(2000);
     expect(m.frets.find((f) => f.ids.includes("a"))!.text).not.toContain("b");
     expect(m.frets.some((f) => f.ids.includes("c"))).toBe(true);
+  });
+});
+
+describe("tabStringsOf (아르페지오 줄 순서에 넘기는 보이는 줄)", () => {
+  it("적어 둔 줄(tabString)과 자동 배정한 줄을 음 id마다, 이음줄 뒷음은 빼고", () => {
+    const e: Note = { id: "e", start: rat(0), dur: rat(1, 4), pitch: 64, vol: 8, tie: "none", tabString: 1 };
+    const g: Note = { id: "g", start: rat(0), dur: rat(1, 4), pitch: 67, vol: 8, tie: "next", tabString: 2 };
+    const held: Note = { id: "h", start: rat(1, 4), dur: rat(1, 4), pitch: 67, vol: 8, tie: "none" };
+    const map = tabStringsOf([{ notes: [e] }, { notes: [g, held] }], STANDARD_TUNING);
+    expect([map.get("e"), map.get("g"), map.has("h")]).toEqual([1, 2, false]);
   });
 });

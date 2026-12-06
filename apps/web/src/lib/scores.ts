@@ -1,4 +1,5 @@
 import { add, chainVolumes, cmp, type Note, type Rat, type Song } from "@mmlce/core";
+import { SCORE_TONES, toneSlot } from "@mmlce/mml";
 
 /** 사슬 볼륨은 core 한곳에서 계산한다 (울림·재생·표시가 같은 판정) */
 export { chainVolumes };
@@ -59,7 +60,7 @@ export function visibleTrackIds(song: Song, groups: readonly ScoreGroup[], view:
 /**
  * 트랙 색 방식.
  * - position: 악보 안 위치마다 같은 색 (어느 악보든 1번 파랑, 2번 주황 …)
- * - score: 악보마다 색 계열, 같은 악보 안 트랙은 색조를 조금씩 돌리고 진하기를 번갈아 구분
+ * - score: 악보마다 톤 (기본·연한·진한·사이 색), 같은 악보 안 트랙은 6색으로 구분. 보는 방식이라 트랙을 옮기면 색이 바뀐다
  * - stored: 트랙마다 고정 색 (기본). 트랙을 만들 때 받은 색(파일에 저장됨)을 그대로 써서 순서를 바꾸거나 다른 악보로 옮겨도 색이 안 바뀐다
  * 어느 방식이든 사용자가 정한 색(colorPinned)이 있는 트랙은 그 색을 쓴다
  */
@@ -79,9 +80,41 @@ const CALM_POSITION_COLORS: Record<PaletteTheme, readonly string[]> = {
 };
 /** 트랙을 만들 때 차례로 주는 6색(파일에 저장되는 값). 고정 색 방식은 이 색을 테마에 맞는 위치 방식 색으로 바꿔 보여 준다 */
 const CREATED_COLORS = ["#4f8cff", "#ff7a59", "#2bb673", "#b061ff", "#f2b705", "#00b8d9"];
-const SCORE_HUES = [218, 14, 145, 275, 45, 190, 330, 95];
-/** 악보 방식: 같은 악보 안 k번째 트랙의 색조 어긋남. 진하기만으로 나누면 6트랙이 구분되지 않아서 */
-const HUE_STEPS = [0, 26, -26, 52, -52, 78];
+
+/**
+ * 악보마다 톤(24색, @mmlce/mml SCORE_TONE_COLORS)의 톤 1·2·3을 화면에 보일 색. 톤 0은 위의 위치 방식 6색 그대로.
+ * 바탕과 대비 3:1 이상(밝은 테마는 흰 바탕, 어두운 테마는 #262c3a)이 되도록 고른 값 (scores.test.ts가 잰다)
+ */
+const TONE_COLORS: Record<PaletteTheme, readonly (readonly string[])[]> = {
+  light: [
+    ["#6991d7", "#cd7d65", "#639f78", "#a580da", "#af8d56", "#5f9aac"],
+    ["#0943a7", "#a53001", "#046b3b", "#6318a4", "#8b6106", "#00647b"],
+    ["#594dcc", "#b1610b", "#07857c", "#b10e76", "#808e04", "#267bae"],
+  ],
+  dark: [
+    ["#acc7f7", "#fec3b1", "#aee6c2", "#d8c0fa", "#ffefc8", "#b0ebf8"],
+    ["#4a76c5", "#be5a3b", "#1b965c", "#8f62c4", "#b99008", "#0d97ae"],
+    ["#8583e8", "#dd851c", "#0bb9aa", "#e165a4", "#a8c74e", "#51b4ed"],
+  ],
+};
+const CALM_TONE_COLORS: Record<PaletteTheme, readonly (readonly string[])[]> = {
+  light: [
+    ["#7b92b6", "#b0897b", "#7b9786", "#988bad", "#9e9170", "#75979d"],
+    ["#254474", "#7d4735", "#345d46", "#53416f", "#715e2a", "#295d67"],
+    ["#535694", "#956636", "#387971", "#89506b", "#70834b", "#47748e"],
+  ],
+  dark: [
+    ["#becce3", "#e6cac1", "#c6dcce", "#d2cbe1", "#e8dfc6", "#c5dbdf"],
+    ["#62789e", "#9a6e5f", "#638971", "#7e7196", "#96875b", "#60878d"],
+    ["#8e91c1", "#b9936f", "#74ada4", "#b9899f", "#a0b180", "#83a6bb"],
+  ],
+};
+
+/** 톤·색 칸의 화면 색 */
+export function toneColor(tone: number, hue: number, theme: PaletteTheme, calm = false): string {
+  if (tone === 0) return (calm ? CALM_POSITION_COLORS : POSITION_COLORS)[theme][hue]!;
+  return (calm ? CALM_TONE_COLORS : TONE_COLORS)[theme][tone - 1]![hue]!;
+}
 
 /** 트랙 색 고르기 판에 보여 줄 색 (밝은·어두운 테마 어디서나 보이도록 중간 진하기) */
 export const PICK_COLORS: readonly string[] = [
@@ -97,8 +130,9 @@ export function trackColors(song: Song, groups: readonly ScoreGroup[], scheme: C
   const out = new Map<string, string>();
   const palette = (calm ? CALM_POSITION_COLORS : POSITION_COLORS)[theme];
   for (const t of song.tracks) {
-    const k = CREATED_COLORS.indexOf(t.color.toLowerCase());
-    out.set(t.id, !t.colorPinned && k >= 0 ? palette[k]! : t.color);
+    // 저장 색이 24색 표에 있으면 테마에 맞는 짝 색으로 (실험실을 꺼도 늘: 켠 채 만든 곡을 끈 채 열어도 테마 색이 맞게)
+    const slot = t.colorPinned ? undefined : toneSlot(t.color);
+    out.set(t.id, slot ? toneColor(slot.tone, slot.hue, theme, calm) : t.color);
   }
   if (scheme === "stored") return out;
   const pinned = new Set(song.tracks.filter((t) => t.colorPinned).map((t) => t.id));
@@ -107,10 +141,9 @@ export function trackColors(song: Song, groups: readonly ScoreGroup[], scheme: C
       if (pinned.has(id)) return;
       if (scheme === "position") out.set(id, palette[k % palette.length]!);
       else {
-        const hue = (SCORE_HUES[(g.number - 1) % SCORE_HUES.length]! + HUE_STEPS[k % HUE_STEPS.length]! + 360) % 360;
-        // 진하기는 두 단계를 번갈아 (밝은 테마 42/56%, 어두운 테마 62/74%)
-        const light = (theme === "dark" ? 62 : 42) + (k % 2) * (theme === "dark" ? 12 : 14);
-        out.set(id, `hsl(${hue} ${calm ? 34 : 72}% ${light}%)`);
+        // 악보마다 톤: 악보 차례로 톤(기본·연한·진한·사이 색), 색 차례는 악보 차례만큼 밀어서 (악보마다 색 칠하기와 같은 모양)
+        const n = g.number - 1;
+        out.set(id, toneColor(n % SCORE_TONES, (n + k) % palette.length, theme, calm));
       }
     });
   }

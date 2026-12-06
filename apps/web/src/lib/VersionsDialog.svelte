@@ -4,10 +4,13 @@
   import type { ProjectSnapshot } from "@mmlce/fileio";
   import { t } from "./i18n.svelte";
   import { SNAPSHOT_AUTO_MAX, SNAPSHOT_NAME_MAX, SNAPSHOT_NAMED_MAX, snapshotCounts } from "./snapshots";
+  import type { TrackDiff, VersionDiff } from "./versionCompare";
 
   /**
    * 버전 목록 창 (실험실 → 버전·서식 ▸). 지금 판 남기기, 고른 판 되살리기·이름 바꾸기·지우기.
-   * 목록은 곡 밖에 있어 실행 취소와 상관없고 .mme 파일에 함께 저장된다. 되살리기만 곡을 바꾸며 앱이 실행 취소 한 칸으로 넣는다
+   * 목록은 곡 밖에 있어 실행 취소와 상관없고 .mme 파일에 함께 저장된다. 되살리기만 곡을 바꾸며 앱이 실행 취소 한 칸으로 넣는다.
+   * 2단계(beta.6): 고른 판과 지금 곡 견주기(트랙마다 음 수·글자 수·달라진 마디), 옛 판 들어 보기(창이 열린 동안만, 편집은 창이 막는다),
+   * 롤에 옛 판 겹쳐 보기, 이 트랙만 가져오기(실행 취소 한 칸), 아래 칸의 되돌리기 기록 목록(눌러서 그 시점으로)
    */
   interface Props {
     snapshots: readonly ProjectSnapshot[];
@@ -21,9 +24,57 @@
     onrename: (id: string, name: string) => void;
     onremove: (id: string) => void;
     onclose: () => void;
+    /** 고른 판과 지금 곡 견주기 (곡을 바꾸지 않는다) */
+    compare: (id: string) => VersionDiff | undefined;
+    /** 옛 판 들어 보기 / 멈추기. listening = 듣고 있는 판 id */
+    listening: string | undefined;
+    onlisten: (id: string) => void;
+    onstoplisten: () => void;
+    /** 롤에 옛 판을 겹쳐 보기 (창을 닫는다) */
+    onoverlay: (id: string) => void;
+    /** 그 트랙의 그 자리로 가기 (창을 닫는다) */
+    ongo: (trackId: string, bar: number) => void;
+    /** 옛 판의 트랙 하나만 지금 곡으로 */
+    ontake: (id: string, trackId: string) => void;
+    /** 되돌리기 기록: 실행 취소할 수 있는 단계(오래된 것부터)와 다시 실행할 수 있는 단계(다음 것부터) */
+    undoLabels: readonly string[];
+    redoLabels: readonly string[];
+    /** steps < 0: 그만큼 실행 취소, > 0: 그만큼 다시 실행 */
+    onstep: (steps: number) => void;
   }
 
-  let { snapshots, profileId, profileName, defaultName, onsave, onrestore, onrename, onremove, onclose }: Props = $props();
+  let {
+    snapshots,
+    profileId,
+    profileName,
+    defaultName,
+    onsave,
+    onrestore,
+    onrename,
+    onremove,
+    onclose,
+    compare,
+    listening,
+    onlisten,
+    onstoplisten,
+    onoverlay,
+    ongo,
+    ontake,
+    undoLabels,
+    redoLabels,
+    onstep,
+  }: Props = $props();
+
+  /** 견주기 칸을 연 판 */
+  let comparing = $state<string | undefined>(undefined);
+  const diff = $derived(comparing !== undefined ? compare(comparing) : undefined);
+  $effect(() => {
+    if (comparing !== undefined && !snapshots.some((s) => s.id === comparing)) comparing = undefined;
+  });
+  const statusText = (d: TrackDiff) =>
+    d.status === "same" ? t("ui.versionDiffSame") : d.status === "added" ? t("ui.versionDiffAdded") : d.status === "removed" ? t("ui.versionDiffRemoved") : t("ui.versionDiffChanged");
+  const num = (v: number | undefined) => (v === undefined ? "-" : String(v));
+  const BAR_SHOW = 12;
 
   let dialog: HTMLDialogElement;
   $effect(() => {
@@ -116,10 +167,65 @@
     {/each}
   </ListPanel>
   <p class="muted small">{t("ui.versionsLimits", { named: SNAPSHOT_NAMED_MAX, auto: SNAPSHOT_AUTO_MAX })}</p>
-  <div class="actions">
+  <div class="tools">
     <button disabled={!pickedSnap} onclick={() => pickedSnap && onrestore(pickedSnap.id)}>{t("ui.versionRestore")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && startRename(pickedSnap)}>{t("ui.versionRename")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && onremove(pickedSnap.id)}>{t("ui.versionRemove")}</button>
+  </div>
+  <div class="tools">
+    <button disabled={!pickedSnap} aria-pressed={!!pickedSnap && comparing === pickedSnap.id} onclick={() => pickedSnap && (comparing = comparing === pickedSnap.id ? undefined : pickedSnap.id)}>{t("ui.versionCompare")}</button>
+    {#if pickedSnap && listening === pickedSnap.id}
+      <button onclick={onstoplisten}>{t("ui.versionListenStop")}</button>
+    {:else}
+      <button disabled={!pickedSnap} title={t("ui.versionListenHelp")} onclick={() => pickedSnap && onlisten(pickedSnap.id)}>{t("ui.versionListen")}</button>
+    {/if}
+    <button disabled={!pickedSnap} title={t("ui.versionOverlayHelp")} onclick={() => pickedSnap && onoverlay(pickedSnap.id)}>{t("ui.versionOverlay")}</button>
+  </div>
+  {#if diff && comparing !== undefined}
+    {@const snapName = snapshots.find((s) => s.id === comparing)?.name ?? ""}
+    <ListPanel title={t("ui.versionCompareTitle", { name: snapName })} ariaLabel={t("ui.versionCompare")}>
+      {#each diff.tracks as d, k (d.id)}
+        <ListRow size="twoLine" focusable={k === 0} title={d.name} onselect={() => d.bars.length > 0 && d.status !== "removed" && ongo(d.id, d.bars[0]!)}>
+          {d.name}
+          {#snippet sub()}
+            {[
+              statusText(d),
+              t("ui.versionDiffNotes", { old: d.notesOld, now: d.notesNow }),
+              t("ui.versionDiffChars", { old: num(d.charsOld), now: num(d.charsNow) }),
+              d.bars.length > 0 && d.status === "changed" ? t("ui.versionDiffBars", { bars: d.bars.slice(0, BAR_SHOW).join(", ") + (d.bars.length > BAR_SHOW ? " …" : "") }) : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          {/snippet}
+          {#snippet trail()}
+            {#if d.status === "changed"}
+              <button class="small" title={t("ui.versionTakeHelp")} onclick={(e) => (e.stopPropagation(), ontake(comparing!, d.id))}>{t("ui.versionTake")}</button>
+            {/if}
+          {/snippet}
+        </ListRow>
+      {/each}
+    </ListPanel>
+    {#if diff.meterDiffers || diff.tempoDiffers || diff.gameDiffers}
+      <p class="muted small">{[diff.meterDiffers ? t("ui.versionDiffMeter") : "", diff.tempoDiffers ? t("ui.versionDiffTempo") : "", diff.gameDiffers ? t("ui.versionDiffGame") : ""].filter(Boolean).join(" ")}</p>
+    {/if}
+  {/if}
+  <ListPanel title={t("ui.undoHistoryTitle")} empty={undoLabels.length + redoLabels.length === 0} emptyText={t("ui.undoHistoryEmpty")}>
+    <ListRow size="dense" selected={undoLabels.length === 0} focusable={undoLabels.length === 0} onselect={() => undoLabels.length > 0 && onstep(-undoLabels.length)}>
+      <span class="muted">{t("ui.undoHistoryStart")}</span>
+    </ListRow>
+    {#each undoLabels as label, k (k)}
+      <ListRow size="dense" selected={k === undoLabels.length - 1} focusable={k === undoLabels.length - 1} onselect={() => k < undoLabels.length - 1 && onstep(k + 1 - undoLabels.length)}>
+        {label}
+      </ListRow>
+    {/each}
+    {#each redoLabels as label, k (`r${k}`)}
+      <ListRow size="dense" onselect={() => onstep(k + 1)}>
+        <span class="muted redo">{label}</span>
+      </ListRow>
+    {/each}
+  </ListPanel>
+  <p class="muted small">{t("ui.undoHistoryHelp")}</p>
+  <div class="actions">
     <span class="grow"></span>
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
   </div>
@@ -129,6 +235,7 @@
   dialog {
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
+    overflow-y: auto;
     flex-direction: column;
     gap: 10px;
   }
@@ -151,6 +258,18 @@
   }
   .rename {
     width: 100%;
+  }
+  .redo {
+    font-style: italic;
+  }
+  button.small {
+    min-width: 0;
+    padding: 2px 8px;
+  }
+  .tools {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .actions {
     display: flex;

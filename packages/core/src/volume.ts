@@ -18,7 +18,30 @@ export type VolumeChange =
    * 실험실 긴 음 맞추기: 소리마다 울리는 동안 평균 크기가 짧은 음보다 lossDb(사슬)만큼 작으면 그만큼 v를 올린다
    * (올리기만, maxUp단계까지). lossDb는 템포·악기를 아는 쪽이 준다. 없으면 바꾸지 않는다
    */
-  | { readonly kind: "held"; readonly maxUp: number; readonly lossDb?: (chain: readonly Note[]) => number };
+  | { readonly kind: "held"; readonly maxUp: number; readonly lossDb?: (chain: readonly Note[]) => number }
+  /**
+   * 세기 흩뜨리기 (beta.6): 소리마다 지금 v에서 -range…+range 단계 안의 정수만큼 옮긴다 (프로필 범위에서 멈춤).
+   * 옮기는 양은 seed와 사슬 첫 음 id로 정해지므로 미리 보기와 적용이 같고, 같은 seed로 다시 하면 같은 결과
+   */
+  | { readonly kind: "scatter"; readonly range: number; readonly seed: number };
+
+/** 세기 흩뜨리기 한도 (±단계) */
+export const SCATTER_MAX = 3;
+
+/** seed와 음 id로 정한 -range…+range 정수 (FNV-1a 해시) */
+export function scatterStep(seed: number, id: string, range: number): number {
+  const r = Math.max(0, Math.min(SCATTER_MAX, Math.round(range)));
+  if (r === 0) return 0;
+  let h = (0x811c9dc5 ^ (seed >>> 0)) >>> 0;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  h = (h ^ (h >>> 13)) >>> 0;
+  h = Math.imul(h, 0x5bd1e995) >>> 0;
+  h = (h ^ (h >>> 15)) >>> 0;
+  return (h % (2 * r + 1)) - r;
+}
 
 /** v의 음량(dB). 범위 밖이면 가까운 끝 값 */
 export function dbOfVolume(profile: Pick<GameProfile, "volume" | "volumeCurve">, vol: number): number {
@@ -94,6 +117,9 @@ export function changeVolumes(
       vol = Math.min(wanted, head.vol + change.maxUp);
       if (wanted > vol) limited++;
       else if (atMax) clamped++;
+    } else if (change.kind === "scatter") {
+      vol = head.vol + scatterStep(change.seed, head.id, change.range);
+      if (vol < min || vol > max) clamped++;
     } else {
       vol = head.vol + change.by;
       if (vol < min || vol > max) clamped++;

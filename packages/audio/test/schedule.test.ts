@@ -188,3 +188,15 @@ describe("buildSchedule: 템포가 많은 긴 곡 (점검 S35)", () => {
     expect(lateOns.slice(0, 2)).toEqual([0, positionToSeconds(tempo, rat(10, 4)) - positionToSeconds(tempo, from)]);
   });
 });
+
+describe("듣기 음량 (trackDb, 1.1.0-beta.6)", () => {
+  it("트랙마다 더한 dB만큼 세기가 바뀌고, 다른 트랙과 127 위로는 그대로", () => {
+    const s = song([{ notes: [n("a", [0, 1], [1, 4], 60)] }, { notes: [n("b", [0, 1], [1, 4], 64, { vol: 15 })] }]);
+    const plain = buildSchedule(s, MOBILE_PROFILE);
+    const mixed = buildSchedule(s, MOBILE_PROFILE, { trackDb: new Map([["t1", -12], ["t2", 6]]) });
+    const vel = (x: typeof plain, id: string) => x.events.find((e) => e.type === "on" && e.trackId === id)!.velocity;
+    expect(vel(mixed, "t1")).toBe(Math.round(vel(plain, "t1") * 10 ** (-12 / 40)));
+    expect(vel(mixed, "t2")).toBe(127);
+    expect(velocityForVolume(MOBILE_PROFILE, 8, 0)).toBe(velocityForVolume(MOBILE_PROFILE, 8));
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, type Song } from "@mmlce/core";
-import { chainVolumes, hexColor, keepShownColors, melodyTrackIds, peakPolyphony, scoreGroups, soundingAt, trackColors, visibleTrackIds } from "../src/lib/scores";
+import { chainVolumes, hexColor, keepShownColors, melodyTrackIds, peakPolyphony, scoreGroups, soundingAt, toneColor, trackColors, visibleTrackIds } from "../src/lib/scores";
 
 function song(counts: number[]): Song {
   const base = emptySong({ title: "", author: "", profileId: "mobile" });
@@ -56,7 +56,10 @@ describe("trackColors", () => {
     expect(pos.get("p0t0")).not.toBe(pos.get("p0t1"));
     const byScore = trackColors(s, g, "score");
     expect(byScore.get("p0t0")).not.toBe(byScore.get("p0t6"));
-    expect(byScore.get("p0t0")!.startsWith("hsl(218")).toBe(true);
+    // 악보마다 톤: 악보 1은 위치 방식 6색 그대로, 악보 2는 연한 톤에 색 차례를 한 칸 밀어서
+    expect(byScore.get("p0t0")).toBe(pos.get("p0t0"));
+    expect(byScore.get("p0t6")).toBe(toneColor(1, 1, "light"));
+    expect(byScore.get("p1t0")).toBe(toneColor(2, 2, "light"));
     expect(trackColors(s, g, "stored").get("p0t0")).toBe("");
   });
 
@@ -101,7 +104,7 @@ describe("trackColors", () => {
       expect(calm.get("p0t0")).not.toBe(normal.get("p0t0"));
       expect(new Set(calm.values()).size).toBe(6);
     }
-    expect(trackColors(s, g, "score", "light", true).get("p0t0")).toMatch(/^hsl\(218 34% /);
+    expect(trackColors(s, g, "score", "light", true).get("p0t0")).toBe("#4a6fa8");
     const pinned: Song = { ...s, tracks: s.tracks.map((t) => (t.id === "p0t1" ? { ...t, color: "#e04a8a", colorPinned: true } : t)) };
     expect(trackColors(pinned, scoreGroups(pinned, 6), "position", "light", true).get("p0t1")).toBe("#e04a8a");
   });
@@ -180,5 +183,41 @@ describe("keepShownColors (트랙마다 고정이 기본일 때 예전 곡 색 �
     const raw = song([2]);
     const s: Song = { ...raw, tracks: raw.tracks.map((t, i) => (i === 1 ? { ...t, color: "#e04a8a", colorPinned: true } : t)) };
     expect(keepShownColors(s, scoreGroups(s, 6)).tracks[1]!.color).toBe("#e04a8a");
+  });
+});
+
+describe("악보마다 톤 (24색)", () => {
+  /** 상대 휘도 대비 (WCAG) */
+  const lum = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const contrast = (a: string, b: string) => {
+    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+    return (x! + 0.05) / (y! + 0.05);
+  };
+
+  it("모든 톤·테마·차분하게 보기의 화면 색은 바탕과 3:1 이상, 한 톤 안 6색은 서로 다르다", () => {
+    for (const calm of [false, true]) {
+      for (const [theme, bg] of [["light", "#ffffff"], ["dark", "#262c3a"]] as const) {
+        for (let tone = 0; tone < 4; tone++) {
+          const row = Array.from({ length: 6 }, (_, hue) => toneColor(tone, hue, theme, calm));
+          expect(new Set(row).size).toBe(6);
+          // 기본 톤의 밝은 테마 노랑(#c48a00)은 예전부터 쓰던 값이라 3:1 바로 아래(2.99)도 받는다
+          for (const c of row) expect(contrast(c, bg), `${theme} ${calm} ${tone} ${c}`).toBeGreaterThanOrEqual(tone === 0 ? 2.95 : 3);
+        }
+      }
+    }
+  });
+
+  it("저장된 24색은 테마에 맞는 짝 색으로 보이고, 표에 없는 색은 그대로", () => {
+    const s = song([2]);
+    const made: Song = { ...s, colorsKept: true, tracks: s.tracks.map((t, i) => ({ ...t, color: ["#2b5fc1", "#123456"][i]! })) };
+    const c = trackColors(made, scoreGroups(made, 6), "stored", "dark");
+    expect(c.get("p0t0")).toBe(toneColor(2, 0, "dark"));
+    expect(c.get("p0t1")).toBe("#123456");
   });
 });

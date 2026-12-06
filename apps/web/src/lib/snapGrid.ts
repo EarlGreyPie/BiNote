@@ -25,11 +25,12 @@ export interface SnapOptions {
   readonly swing?: { readonly unit: 8 | 16; readonly ratio: SwingRatio };
 }
 
-export const SNAP_GRIDS: readonly Rat[] = [rat(1, 4), rat(1, 8), rat(1, 16), rat(1, 32), rat(1, 64), rat(1, 12), rat(1, 24), rat(1, 48)];
+/** 1/128·1/96은 가장 짧은 길이가 l128인 게임(PC)에서만 보인다 (창이 곡 프로필로 거른다) */
+export const SNAP_GRIDS: readonly Rat[] = [rat(1, 4), rat(1, 8), rat(1, 16), rat(1, 32), rat(1, 64), rat(1, 128), rat(1, 12), rat(1, 24), rat(1, 48), rat(1, 96)];
 
 const RATIOS: Record<SwingRatio, readonly [number, number]> = { "2:1": [2, 1], "3:1": [3, 1], "3:2": [3, 2] };
 
-/** 세기가 100이 아닐 때 다시 반올림할 가장 촘촘한 격자: 셋잇단 계열 48분, 5잇단 스윙 40분, 그 밖 64분 */
+/** 세기가 100이 아닐 때 다시 반올림할 가장 촘촘한 격자: 셋잇단 계열 48분, 5잇단 스윙 40분, 그 밖 64분 (고른 격자가 더 촘촘하면(PC 1/96·1/128) 그 격자) */
 export function fineGrid(options: Pick<SnapOptions, "grid" | "swing">): Rat {
   if (options.swing) {
     const [a, b] = RATIOS[options.swing.ratio];
@@ -37,7 +38,8 @@ export function fineGrid(options: Pick<SnapOptions, "grid" | "swing">): Rat {
     if (a + b === 5) return rat(1, 40);
     return rat(1, 64);
   }
-  return options.grid.d % 3 === 0 ? rat(1, 48) : rat(1, 64);
+  const base = options.grid.d % 3 === 0 ? rat(1, 48) : rat(1, 64);
+  return cmp(options.grid, base) < 0 ? options.grid : base;
 }
 
 /** 자리 → 그 자리가 든 마디의 [처음, 끝) (박자표가 바뀌는 자리도 마디 끝) */

@@ -257,7 +257,7 @@ describe("조각 목록 칸", () => {
   it("깨진 칸·모르는 판은 무시한다", () => {
     const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
     expect(decodeCutList(new TextEncoder().encode("{not json"))).toBeUndefined();
-    expect(decodeCutList(enc({ v: 2, sources: [], pieces: [] }))).toBeUndefined();
+    expect(decodeCutList(enc({ v: 3, sources: [], pieces: [] }))).toBeUndefined();
     expect(decodeCutList(enc({ v: 1, sources: [{ name: "x", duration: 1 }], pieces: [{ s: 3, a: 0, b: 1 }] }))).toBeUndefined();
     expect(decodeCutList(enc({ v: 1, sources: [{ name: "x", duration: 1 }], pieces: [{ s: 0, a: 0.5, b: 2 }] }))).toBeUndefined();
     expect(decodeCutList(enc({ v: 1, sources: [{ name: "x", duration: -1 }], pieces: [] }))).toBeUndefined();

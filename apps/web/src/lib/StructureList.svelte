@@ -66,7 +66,16 @@
   const scoreChars = (g: ScoreGroup) => g.trackIds.reduce((n, id) => n + (chars.get(id) ?? 0), 0);
 
   /** scoreLast: 메뉴를 연 줄이 든 악보의 마지막 트랙 ("이 악보에 트랙 더하기" 자리) */
-  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; scoreLast: string | undefined } | undefined>(undefined);
+  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; scoreLast: string | undefined; start?: "tone" | undefined } | undefined>(undefined);
+  /** 악보마다 톤(실험실): 악보 줄의 색 점과 왼쪽 띠. 띠 색은 그 악보 첫 트랙의 화면 색 */
+  const banded = $derived(!!actions.scoreTonesShown?.());
+  const bandOf = (g: ScoreGroup) => (g.trackIds[0] ? colors.get(g.trackIds[0]) : undefined);
+  /** 색 점: 그 악보의 톤 고르기 판을 바로 연다 */
+  function toneButton(e: MouseEvent, g: ScoreGroup) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: r.left, y: r.bottom, track: undefined, playerId: g.playerId, scoreLast: lastTrackOf(groups, g.number), start: "tone" };
+  }
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** 길게 눌러 메뉴를 연 직후 손을 떼며 들어오는 click은 먹는다 (안 그러면 고르기·접기가 같이 일어나 메뉴·팝오버가 닫힌다) */
@@ -207,6 +216,8 @@
     <div
       class="score-row"
       class:dim={!open}
+      class:banded
+      style:--score-color={banded ? bandOf(g) : undefined}
       data-drop="score"
       data-player={g.playerId}
       data-score={g.number}
@@ -224,9 +235,28 @@
       onpointermove={pressMove}
     >
       <span class="twist"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
+      {#if banded}
+        <button class="score-dot" title={t("ui.scoreToneMenu")} aria-label={t("ui.scoreToneMenu")} onclick={(e) => toneButton(e, g)}></button>
+      {/if}
       <strong>{t("ui.scoreN", { n: g.number })}</strong>
       {#if player && side}
-        <span class="muted name">{instrumentName(player.instrument.canonical)}</span>
+        <!-- 악보 악기는 우클릭 메뉴 없이도 바로 고른다 (글처럼 보이되 누르면 목록) -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <select
+          class="side-inst"
+          title={t("ui.instrument")}
+          aria-label={t("ui.instrument")}
+          value={player.instrument.canonical}
+          onclick={(e) => e.stopPropagation()}
+          onkeydown={(e) => e.stopPropagation()}
+          onpointerdown={(e) => e.stopPropagation()}
+          onchange={(e) => actions.playerInstrument(player.id, e.currentTarget.value)}
+        >
+          {#if !INSTRUMENTS.some((i) => i.id === player.instrument.canonical)}
+            <option value={player.instrument.canonical}>{instrumentName(player.instrument.canonical)}</option>
+          {/if}
+          {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+        </select>
         <span class="spacer"></span>
         <span class="muted">{t("ui.scoreTrackCount", { count: g.trackIds.length })}</span>
         <!-- 그 악보 끝에 트랙 더하기 (다 찬 악보면 새 악보를 더할지 묻는다). 마우스는 줄에 올리면 보이고 터치는 늘 보인다 -->
@@ -276,6 +306,8 @@
             data-player={g.playerId}
             data-track={id}
             style:--track-color={colors.get(id) ?? track.color}
+            class:banded
+            style:--score-color={banded ? bandOf(g) : undefined}
             role="button"
             tabindex="0"
             aria-pressed={id === activeTrackId}
@@ -303,7 +335,24 @@
             {#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if}
             <span class="tname"><InlineName value={track.name} title={t("ui.renameHelp")} onrename={(name) => actions.renameTrack(id, name)} /></span>
             <!-- 트랙 악기는 늘 보인다. 악보 악기와 다른 트랙만 강조색 테두리로 (악보 악기를 바꿔도 줄마다 무엇이 나는지 바로 보이게) -->
-            {#if !side}<span class="pill small-pill" class:own={!!player && own !== player.instrument.canonical} title={t("ui.trackInstrumentHelp")}>{instrumentName(own)}</span>{/if}
+            {#if !side}
+              <!-- 트랙 악기도 우클릭 메뉴 없이 바로 고른다. 악보 악기와 같게 고르면 악보 악기를 따른다 -->
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <select
+                class="pill small-pill"
+                class:own={!!player && own !== player.instrument.canonical}
+                title={t("ui.trackInstrumentHelp")}
+                aria-label={t("ui.trackInstrument")}
+                value={own}
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}
+                onpointerdown={(e) => e.stopPropagation()}
+                onchange={(e) => actions.trackInstrument(id, e.currentTarget.value)}
+              >
+                {#if !INSTRUMENTS.some((i) => i.id === own)}<option value={own}>{instrumentName(own)}</option>{/if}
+                {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+              </select>
+            {/if}
             {#if checks?.get(id)}
               <span class="checks" title={t("ui.editorChecks", { count: checks.get(id) ?? 0 })}><span class="alert-dot"></span>{checks.get(id)}</span>
             {/if}
@@ -372,6 +421,7 @@
     playerId={menu.playerId}
     playerName={playerOf(menu.playerId)?.name ?? ""}
     scoreLast={menu.scoreLast}
+    start={menu.start}
     {actions}
     onclose={() => (menu = undefined)}
   />
@@ -399,6 +449,27 @@
   }
   .score-row {
     border-top: 1px solid var(--line);
+  }
+  /* 악보마다 톤(실험실): 악보 줄과 그 트랙 줄 왼쪽에 악보 색 띠 (색만으로 악보를 가르지 않게 악보 줄은 그대로 둔다) */
+  .score-row.banded,
+  .track-row.banded {
+    border-left: 3px solid var(--score-color, transparent);
+  }
+  .score-dot {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+    background: var(--score-color);
+    cursor: pointer;
+  }
+  .score-dot:hover,
+  .score-dot:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .score-row:first-child {
     border-top: none;
@@ -506,6 +577,24 @@
     padding: 0 8px;
     border: 1px solid var(--line);
     color: var(--muted);
+  }
+  /* 옆 칸 악보 머리의 악기: 글처럼 보이는 고르기 칸 */
+  .side-inst {
+    min-width: 0;
+    max-width: 9em;
+    min-height: 0;
+    height: 22px;
+    padding: 0 2px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-inner);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--size-label);
+    text-overflow: ellipsis;
+  }
+  .side-inst:hover {
+    border-color: var(--line);
+    color: var(--text);
   }
   .small-pill.own {
     border-color: var(--accent);

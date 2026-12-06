@@ -200,6 +200,16 @@ export class History {
     return this.undoStack[this.undoStack.length - 1]?.forward;
   }
 
+  /** 실행 취소할 수 있는 단계의 이름 (오래된 것부터). 되돌리기 기록 목록에 쓴다 */
+  get undoLabels(): readonly string[] {
+    return this.undoStack.map((e) => e.forward.label);
+  }
+
+  /** 다시 실행할 수 있는 단계의 이름 (바로 다음 것부터) */
+  get redoLabels(): readonly string[] {
+    return this.redoStack.map((e) => e.forward.label).reverse();
+  }
+
   /** 다시 실행하면 다시 할 단계의 명령 (run에 넣었던 그대로). 없으면 undefined */
   get redoCommand(): Command | undefined {
     return this.redoStack[this.redoStack.length - 1]?.forward;

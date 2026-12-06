@@ -32,6 +32,16 @@ export const MIN_CUT_PIECE = 0.1;
 /** 쉬는 구간 길이(초) */
 export const MIN_CUT_GAP = 0.1;
 export const MAX_CUT_GAP = 60;
+/**
+ * 겹쳐 놓는 줄 수 (1.1.0-beta.6, 설계_DAW기능_보강.md 9-4). 구울 때 원본은 지금처럼 하나씩 풀어 결과에 더하므로
+ * 줄이 늘어도 한 번에 든 푼 소리는 하나다 (결과 16비트 칸 + 원본 하나)
+ */
+export const MAX_CUT_LANES = 3;
+/** 줄·조각 음량(dB): 낮추기만 한다. 겹친 소리는 줄 수만큼 여유를 두고 더한 뒤 크기를 맞춰 넘치지 않는다 */
+export const MIN_CUT_GAIN = -30;
+export const MAX_CUT_GAIN = 0;
+/** 크기 맞추기: 결과의 가장 큰 소리를 이 크기(-1 dBFS)로 */
+export const CUT_NORMALIZE_PEAK = 0.891;
 /** 이음매 페이드(초). 조각마다 앞뒤에 넣는다 */
 export const CUT_FADE = 0.01;
 

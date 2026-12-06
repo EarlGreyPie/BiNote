@@ -892,6 +892,12 @@ export interface StaffGrand {
   readonly upper: StaffGrandStaff;
   readonly lower: StaffGrandStaff;
   readonly split: StaffGrandSplit;
+  /**
+   * 단마다 든 트랙 (tracks 안 자리, 높은 트랙이 앞). split이 track일 때만 나뉜다:
+   * pitch면 모든 트랙이 두 단에 걸치므로 upper에 트랙 순서대로 모두, lower는 비운다.
+   * 음이 없는 트랙은 어느 단에도 없어서 upper 끝에 붙인다 (맨 앞 칸 이름이 빠지지 않게)
+   */
+  readonly trackSides: { readonly upper: readonly number[]; readonly lower: readonly number[] };
 }
 
 /** 트랙 나눔을 그만두는 덧줄 수: 이보다 많은 덧줄이 붙는 음이 한 트랙의 4분의 1을 넘으면 가온 도 나눔으로 되돌린다 */
@@ -918,17 +924,17 @@ const medianPitch = (notes: readonly Note[]): number => {
  * 큰보표 단을 트랙마다 정한다: 트랙 음높이 가운데값이 가온 도 이상이면 위 단, 아니면 아래 단.
  * 음이 있는 트랙이 둘 미만이거나, 한쪽 단으로 몰리거나, 덧줄이 아주 많은 트랙이 있으면 undefined (가온 도 나눔)
  */
-function grandTrackSides(groups: readonly (readonly Note[])[]): { upper: Note[][]; lower: Note[][] } | undefined {
-  const tracks = groups.map((g) => g.filter((n) => n.dur.n > 0)).filter((g) => g.length > 0);
+function grandTrackSides(groups: readonly (readonly Note[])[]): { upper: Note[][]; lower: Note[][]; upperTracks: number[]; lowerTracks: number[] } | undefined {
+  const tracks = groups.map((g, i) => ({ notes: g.filter((n) => n.dur.n > 0), i })).filter((g) => g.notes.length > 0);
   if (tracks.length < 2) return undefined;
-  // 높은 트랙이 앞 (같으면 트랙 순서)
-  const ranked = tracks.map((notes, i) => ({ notes, i, mid: medianPitch(notes) })).sort((a, b) => b.mid - a.mid || a.i - b.i);
+  // 높은 트랙이 앞 (같으면 트랙 순서). i = groups 안 자리
+  const ranked = tracks.map(({ notes, i }) => ({ notes, i, mid: medianPitch(notes) })).sort((a, b) => b.mid - a.mid || a.i - b.i);
   const upper = ranked.filter((t) => t.mid >= GRAND_SPLIT);
   const lower = ranked.filter((t) => t.mid < GRAND_SPLIT);
   if (upper.length === 0 || lower.length === 0) return undefined;
   const crowded = (notes: readonly Note[], clef: "treble" | "bass") => notes.filter((n) => staffLedgerLines(n.pitch, clef) > GRAND_LEDGER_MAX).length > notes.length * GRAND_LEDGER_SHARE;
   if (upper.some((t) => crowded(t.notes, "treble")) || lower.some((t) => crowded(t.notes, "bass"))) return undefined;
-  return { upper: upper.map((t) => [...t.notes]), lower: lower.map((t) => [...t.notes]) };
+  return { upper: upper.map((t) => [...t.notes]), lower: lower.map((t) => [...t.notes]), upperTracks: upper.map((t) => t.i), lowerTracks: lower.map((t) => t.i) };
 }
 
 /** 같은 자리·같은 길이·같은 붙임(&)인가 */
@@ -1053,7 +1059,14 @@ export function staffGrand(
   const sides = grandTrackSides(tracks);
   if (sides) {
     // 트랙대로: 단마다 그 단 트랙의 셈여림을 적는다
-    return { upper: build(staffTrackVoices(sides.upper, bars), "treble", true), lower: build(staffTrackVoices(sides.lower, bars), "bass", true), split: "track" };
+    const placed = new Set([...sides.upperTracks, ...sides.lowerTracks]);
+    const silent = tracks.map((_, i) => i).filter((i) => !placed.has(i));
+    return {
+      upper: build(staffTrackVoices(sides.upper, bars), "treble", true),
+      lower: build(staffTrackVoices(sides.lower, bars), "bass", true),
+      split: "track",
+      trackSides: { upper: [...sides.upperTracks, ...silent], lower: sides.lowerTracks },
+    };
   }
   const highVoices = staffVoices(notes.filter((n) => n.pitch >= GRAND_SPLIT));
   // 셈여림은 한 번만: 위 단이 한 성부면 위 단 밑에, 두 성부면(밑에 둘째 성부 음이 있어 겹친다) 아래 단 밑에. 위 단이 비면 아래 단
@@ -1062,6 +1075,7 @@ export function staffGrand(
     upper: build(highVoices, "treble", dynamicsUp),
     lower: build(staffVoices(notes.filter((n) => n.pitch < GRAND_SPLIT)), "bass", !dynamicsUp),
     split: "pitch",
+    trackSides: { upper: tracks.map((_, i) => i), lower: [] },
   };
 }
 

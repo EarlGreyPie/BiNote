@@ -4,14 +4,18 @@ import { appNames, BETA_ICON_FILES, isBetaVersion } from "../src/lib/appName";
 import { BETA_ISSUE_URL } from "../src/lib/links";
 
 describe("베타 안내", () => {
-  it("판 번호에 -beta.N이 든 판만 베타로 본다", () => {
+  it("판 번호에 -beta.N이나 -rc.N이 든 판을 베타 페이지 판으로 본다 (1.1.0부터 rc도 베타 페이지)", () => {
     expect(isBetaVersion("1.1.0-beta.2")).toBe(true);
     expect(isBetaVersion("1.1.0-beta.12")).toBe(true);
+    expect(isBetaVersion("1.1.0-rc.1")).toBe(true);
+    expect(isBetaVersion("1.1.0-rc.12")).toBe(true);
     expect(isBetaVersion("1.0.0")).toBe(false);
-    expect(isBetaVersion("1.0.0-rc.4")).toBe(false);
     expect(isBetaVersion("1.1.0")).toBe(false);
     expect(isBetaVersion("dev")).toBe(false);
+    expect(isBetaVersion("1.1.0-rc")).toBe(false);
+    expect(isBetaVersion("1.1.0-rc.1x")).toBe(false);
   });
+
 
   it("문제 신고 링크는 베타 문제 신고 양식을 연다", () => {
     expect(BETA_ISSUE_URL).toBe("https://github.com/EarlGreyPie/BiNote/issues/new?template=beta.yml");
