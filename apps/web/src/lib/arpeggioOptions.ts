@@ -31,13 +31,15 @@ export const ARP_KEY = "mmlce.arpeggio";
 export interface ArpMade {
   readonly choice: ArpChoice;
   readonly excluded: readonly string[];
+  /** 타브 보기에서 만들어 줄 순서를 따랐는지 (다시 고칠 때 보기와 상관없이 같은 순서 기준을 쓴다). 없으면 음높이 순서 */
+  readonly tab?: boolean;
 }
 
 /** 만든 기록의 설정을 읽는다 (모르는 값은 기본으로. 판이 붙은 지금 모양으로 남긴다) */
 export function parseArpMade(raw: unknown): ArpMade {
   const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const excluded = Array.isArray(v.excluded) ? v.excluded.filter((x): x is string => typeof x === "string") : [];
-  return { choice: parseArpChoice(v.choice && typeof v.choice === "object" ? { ...v.choice, v: ARP_STORE_VERSION } : undefined), excluded };
+  return { choice: parseArpChoice(v.choice && typeof v.choice === "object" ? { ...v.choice, v: ARP_STORE_VERSION } : undefined), excluded, ...(v.tab === true ? { tab: true } : {}) };
 }
 /**
  * 아르페지오로 알아보기의 짐작을 만든 기록 설정으로. 한 음 길이가 길이 이름(16, 16., 잇단음 12 등)으로 안 되면 격자

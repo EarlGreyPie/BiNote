@@ -69,6 +69,12 @@ export interface ArpOptions {
    * 없거나 악보 트랙 수 이상이면 접지 않는다
    */
   readonly fold?: number;
+  /**
+   * 타브 보기에서 연 경우: 음 id → 타브에 보이는 줄 (1이 맨 윗줄). 있으면 위로·아래로·위아래의 순서를 높이가 아니라 줄로 정한다
+   * (위로는 아랫줄부터 윗줄로, 기타를 치는 손 순서). 개방현이 윗줄에서 울리는 보이싱처럼 윗줄 음이 더 낮아도 줄 순서를 따른다.
+   * 칸의 높이마다 줄을 알 때만 쓴다 (코드 이름으로 만든 음처럼 줄이 없는 높이가 있으면 높이 순서)
+   */
+  readonly tabStrings?: ReadonlyMap<string, number>;
 }
 
 /** 화음 칸 하나: 자리, 볼륨, 화음 음 높이(낮은 순), 화음 음으로 가져온 다른 트랙 음 */
@@ -216,11 +222,30 @@ function shuffled<T>(items: readonly T[], seed: number): T[] {
   return out;
 }
 
+/**
+ * 위로 순서의 화음 높이. 타브 줄(tabStrings)을 칸의 모든 높이에서 알면 아랫줄(줄 번호가 큰 것)부터 윗줄로,
+ * 같은 줄이면 낮은 음부터. 한 높이가 여러 줄에 있으면 가장 아랫줄로 본다. 모르면 낮은 음부터 (cell.pitches 그대로)
+ */
+function tabOrder(cell: Pick<ArpCell, "pitches"> & Partial<Pick<ArpCell, "sources">>, tabStrings: ReadonlyMap<string, number> | undefined): readonly number[] {
+  if (!tabStrings || !cell.sources) return cell.pitches;
+  const line = new Map<number, number>();
+  for (const { note } of cell.sources) {
+    const s = tabStrings.get(note.id);
+    if (s !== undefined) line.set(note.pitch, Math.max(line.get(note.pitch) ?? 0, s));
+  }
+  if (!cell.pitches.every((p) => line.has(p))) return cell.pitches;
+  return [...cell.pitches].sort((a, b) => line.get(b)! - line.get(a)! || a - b);
+}
+
 /** 칸 하나에서 한 번 도는 높이 순서와 음역 밖이라 뺀 수 */
-export function arpSequence(cell: Pick<ArpCell, "pitches" | "start">, options: Pick<ArpOptions, "order" | "octaves" | "range">): { pitches: number[]; outOfRange: number } {
+export function arpSequence(
+  cell: Pick<ArpCell, "pitches" | "start"> & Partial<Pick<ArpCell, "sources">>,
+  options: Pick<ArpOptions, "order" | "octaves" | "range" | "tabStrings">,
+): { pitches: number[]; outOfRange: number } {
   const octaves = Math.max(1, Math.min(3, Math.round(options.octaves)));
-  const up = Array.from({ length: octaves }, (_, k) => cell.pitches.map((p) => p + 12 * k)).flat();
-  const down = Array.from({ length: octaves }, (_, k) => [...cell.pitches].reverse().map((p) => p - 12 * k)).flat();
+  const base = tabOrder(cell, options.tabStrings);
+  const up = Array.from({ length: octaves }, (_, k) => base.map((p) => p + 12 * k)).flat();
+  const down = Array.from({ length: octaves }, (_, k) => [...base].reverse().map((p) => p - 12 * k)).flat();
   const raw = options.order === "down" ? down : up;
   const inRange = raw.filter((p) => p >= options.range.low && p <= options.range.high);
   const outOfRange = raw.length - inRange.length;

@@ -2,6 +2,32 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.0.4 (2026-12-07)
+
+Fixed every track showing in the same single color (blue) after importing a MIDI or MusicXML file. Fixed arpeggios made in the tab view coming out in reverse string order on chords where a higher string holds a lower note than a lower string. When an edit is refused because it would leave too short a piece, the message now says which track, bar and beat, with a button to go there. Fixed pasting in the tab view not going to the place set by clicking the playhead row. In the tab view, insert bar, tempo and the other place-based commands now follow the playhead you clicked, and in the piano roll octave, volume, duplicate and tie now apply to every track you selected together, not only the current one. Shortcuts such as Delete and Shift+↑ now also work right after clicking a tool button or a grid dropdown.
+
+### Fixes
+- **Importing a song from a MIDI or MusicXML file, or from transcribing the reference, showed every track in the first color.** Import makes a separate score (player) for each part, and opening the song then recolored tracks by their place in the score, so all the first tracks of each score got the same color. This is fixed.
+  - Imported tracks now get different colors in order across the whole song, and opening the song no longer changes them. Past 6 tracks the colors start over.
+  - Songs you already imported and saved stay as they are. To change a color, use Track color in the track menu.
+  - The song itself and the exported MML do not change.
+- **Making an arpeggio (up, down or up-down) in the tab view reversed the order on chords where a higher string held a lower note than a lower string.** For example, with string 1 open (E4) and string 2 at fret 8 (G4) played together, Up played string 1 before string 2, because the order was always set by pitch. This is fixed.
+  - An arpeggio opened from the tab view now follows **string order**: Up goes from the bottom string (the 6th string side) to the top, Down the other way. Spread, roll and cycle all work this way.
+  - A note under the order field in the window says it follows string order.
+  - An arpeggio opened from the piano roll still uses pitch order. Random and arpeggios already made are not changed.
+  - When you open a made arpeggio with **Edit again**, it keeps the order it was made with (string order or pitch order), whatever view you are in now. Changing only the length keeps the playing order.
+- **When cutting or moving notes showed "This edit was not made: the game cannot play notes or rests shorter than a 1/64 note", there was no way to tell which note caused it,** because the message only named the track. This is fixed.
+  - The message now gives **the track, bar, beat, the length of the leftover piece (as a fraction of a whole note) and whether it is a note or a rest (a gap between notes)**. If the edit would leave several such pieces, it says how many and points to the first.
+  - The message is split into lines: why the edit was blocked (red), then the **Show me where** button and the spot (bold), then a hint (dimmed).
+  - The **Show me where** button at the start of the second line selects that track, moves there and selects the notes at that spot (for a rest, the notes on either side). The edit was not made, so the selected notes are as they were before it.
+  - The rule that blocks the edit is unchanged. The song and the exported MML do not change.
+- **In the tab view, Ctrl+V did not paste where you had moved the playhead by clicking the bar-number row.** The tab pasted only at the tab cursor or where the notes were copied from.
+- **In the tab view, insert/delete bar, add tempo/marker, change time signature and previous/next bar ignored the place you set by clicking the playhead row.** Only paste used it; the rest used the tab cursor you had placed earlier, so a bar could go into the wrong place. Clicking the playhead row now also moves the tab cursor to that time (same string), so every command uses the same place.
+- **In the piano roll, after selecting several tracks together (Alt+A etc.), octave up/down, note volume (Alt+↑↓, digits), transpose, duplicate (Ctrl+D) and tie (Alt+L) changed only the current track.** Length, dot, delete, paste and arrow moves already applied to every track, so these commands broke the chords. They now apply to every selected note on screen and undo in one step.
+- **After clicking a tool button (Draw, Select, etc.) or changing the grid/length dropdown, shortcuts such as Delete, Shift+↑↓, the grid number keys and the dot (.) did nothing.** While focus stayed on that button or dropdown, only Ctrl/Alt combinations worked. Now a button keeps only Space, Enter and the arrows, a dropdown keeps only the keys it uses to pick a value, and every other key works as a shortcut.
+  - Now, as in the piano roll, it pastes at the place you set last: the playhead if you clicked the bar-number row, or the tab cursor if you clicked a tab cell after that.
+  - After pasting, the cursor moves to the end of the pasted notes so you can keep pasting.
+
 ## 1.0.3 (2026-12-05)
 
 Fixed trills going on only one track when notes on two tracks of the same player were picked together. Fixed folk guitar, harmonica, cat harmonica, gramophone, bass drum and cymbal missing from the instrument list in the MML@ paste window.

@@ -1682,7 +1682,20 @@
 
   /** 고른 음 모두 바꾸기 (단축키·메뉴 명령이 부른다). change가 null을 돌려주면 지운다. 고른 음이 없으면 false */
   export function editSelected(change: (n: Note) => Note | null, label: string): boolean {
-    if (!active || selectedNotes.length === 0) return false;
+    if (!active || (selectedNotes.length === 0 && !wideOn)) return false;
+    // 여러 트랙을 함께 골랐으면 함께 고른 모든 트랙 음에 (옥타브·볼륨·이조·지우기가 화면에 고른 음 그대로. 실행 취소 한 칸)
+    if (wideOn && onnotesmany) {
+      return editWide((notes, picked) => {
+        const changes = new Map<string, Note | null>();
+        for (const n of picked) {
+          const next = change(n);
+          if (next !== n) changes.set(n.id, next);
+        }
+        if (changes.size === 0) return "same";
+        const removed = [...changes].filter(([, n]) => n === null).map(([id]) => id);
+        return { notes: replaceNotes(notes, changes), loss: placeLoss(notes, changes), removed };
+      }, label);
+    }
     const changes = new Map<string, Note | null>();
     for (const n of selectedNotes) {
       const next = change(n);
@@ -1695,6 +1708,51 @@
     const removed = [...changes].filter(([, n]) => n === null).map(([id]) => id);
     if (removed.length > 0) selected = new Set([...selected].filter((id) => !removed.includes(id)));
     return true;
+  }
+
+  /**
+   * 여러 트랙 고르기의 트랙마다 edit을 적용해 한 번에 넣는다 (실행 취소 한 칸). 하나도 못 바꾸면 false, 바뀐 것이 없으면 true.
+   * 지운 음은 고르기에서 뺀다. 잠근 트랙이 끼면 앱(onnotesmany)이 알리고 바꾸지 않는다
+   */
+  function editWide(
+    edit: (notes: readonly Note[], picked: readonly Note[]) => { notes: Note[]; loss: PlaceLoss; removed: readonly string[] } | "same" | undefined,
+    label: string,
+  ): boolean {
+    if (!onnotesmany) return false;
+    const ids = wideIds();
+    const changes: { trackId: string; notes: Note[] }[] = [];
+    const cut = new Map<string, Rat>();
+    const removed = new Set<string>();
+    const gone = new Set<string>();
+    let any = false;
+    for (const t of song.tracks) {
+      const picked = t.notes.filter((n) => ids.has(n.id));
+      if (picked.length === 0) continue;
+      const done = edit(t.notes, picked);
+      if (done === undefined) continue;
+      any = true;
+      if (done === "same") continue;
+      changes.push({ trackId: t.id, notes: done.notes });
+      for (const [id, d] of done.loss.cut) cut.set(id, d);
+      for (const id of done.loss.removed) removed.add(id);
+      for (const id of done.removed) gone.add(id);
+    }
+    if (!any) return false;
+    if (changes.length === 0) return true;
+    if (!onnotesmany(changes, label)) return true;
+    noteTrim(true, { cut, removed });
+    if (gone.size > 0) {
+      selected = new Set([...selected].filter((id) => !gone.has(id)));
+      wide = new Set([...wide].filter((id) => !gone.has(id)));
+      wideFor = selected;
+    }
+    return true;
+  }
+
+  /** 함께 고른 다른 트랙의 음 (곡 트랙의 음 그대로). 여러 트랙 고르기가 아니면 빈 목록 */
+  export function wideSelection(): readonly Note[] {
+    if (!wideOn) return [];
+    return song.tracks.flatMap((t) => t.notes.filter((n) => wide.has(n.id)));
   }
 
   /** 여러 트랙 고르기에 든 모든 음 id (고른 트랙 음 + 다른 트랙 음) */
@@ -1807,6 +1865,13 @@
    * 한 번 더 누르면 그 뒤에 또 이어 놓인다. 앱 클립보드는 건드리지 않는다. 고른 음이 없으면 false
    */
   export function duplicateSelection(label: string): boolean {
+    // 여러 트랙을 함께 골랐으면 트랙 나눔 그대로 모든 트랙에 한 벌 더 (붙여넣기와 같은 셈)
+    if (wideOn) {
+      const many = clipTracks(song.tracks, wideIds());
+      if (!many) return false;
+      placeTracks(many, add(many.origin, many.length), label);
+      return true;
+    }
     const clip = clipNotes(selectedNotes);
     if (!clip) return false;
     placeClip(clip, add(clip.origin, clip.length), "d", label);
@@ -1841,7 +1906,23 @@
 
   /** 고른 음을 다음 음과 &로 잇거나 푼다 (단축키 명령·Alt+클릭). 하나도 못 바꾸면 false */
   export function tieSelected(): boolean {
-    if (!active || selectedNotes.length === 0) return false;
+    if (!active || (selectedNotes.length === 0 && !wideOn)) return false;
+    if (wideOn && onnotesmany) {
+      // 이름은 한 트랙과 같게: 가장 앞 고른 음이 이미 이어져 있으면 풀기
+      const head = [...selectedNotes, ...wideNotes()].sort((a, b) => cmp(a.start, b.start))[0];
+      return editWide((notes, picked) => {
+        let out: Note[] = [...notes];
+        let changed = false;
+        for (const n of picked) {
+          const next = toggleTie(out, n.id);
+          if (next) {
+            out = next;
+            changed = true;
+          }
+        }
+        return changed ? { notes: out, loss: { cut: new Map(), removed: new Set() }, removed: [] } : undefined;
+      }, head?.tie === "next" ? "이음줄 풀기" : "이음줄");
+    }
     const first = selectedNotes[0]!;
     let notes: Note[] | undefined = [...active.notes];
     let changed = false;

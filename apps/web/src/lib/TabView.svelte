@@ -30,7 +30,7 @@
   import { carryViewStart, type ViewMemory } from "./viewCarry";
   import { volumeLabels } from "./volumeLabels.svelte";
   import { labelFits, volumeLabelNotes } from "./volumeLabels";
-  import { layoutTabMarks, struckNotes, tieLinks } from "./tabMarks";
+  import { layoutTabMarks, tabEventsOf, tieLinks } from "./tabMarks";
   import { labs } from "./labs.svelte";
   import { fretBoxLeft, fretCenter, layoutTabEvents, rulerRelease, TAB_RULER, TAB_RULER_BASELINE, TAB_RULER_FONT, tabEventAction, tabEventBottom, tabEventAt, tabEventRow, tabEventText, tabMarkerText, tabTop, tabWaveTop, tabZone, type TabEventRow, type TabEventSpot } from "./tabEvents";
   import { drawWaveStrip, noteStarts, WAVE_SIZE } from "./waveDraw";
@@ -208,11 +208,9 @@
   const timeMax = $derived(Math.max(span, songEnd + span * 0.5));
   /** &로 이은 음 (이음줄·슬라이드). 규칙은 tabMarks.tieLinks */
   const links = $derived(tieLinks(tracks.map((t) => t.notes)));
-  /** 슬라이드로 닿는 음 → 출발 음 (줄 배정이 같은 줄을 먼저 고른다) */
-  const slides = $derived(new Map(links.flatMap((l) => (l.kind === "slide" ? [[l.to, l.from] as const] : []))));
   /** 음 id → 트랙 id (여러 트랙을 모아 보일 때 숫자에 트랙 색을 칠한다) */
   const trackOf = $derived(new Map(tracks.flatMap((t) => t.notes.map((n) => [n.id, t.id] as const))));
-  const events = $derived(assignTab(tracks.flatMap((t) => struckNotes(t.notes)), tuning, new Map(), slides));
+  const events = $derived(tabEventsOf(tracks, tuning, links));
   /** 녹음 중 친 음의 줄·프렛 (곡 음과 따로 배정한다) */
   // 넣을 음만 숫자로 (빠질 음·비울 음은 피아노롤에서만 보인다)
   const ghostEvents = $derived(ghost.length === 0 ? [] : assignTab(ghost.filter((n) => (n.kind ?? "placed") === "placed").map((n, i) => ({ id: `ghost${i}`, start: n.start, dur: n.dur, pitch: n.pitch, vol: 0, tie: "none" as const })), tuning));
@@ -845,9 +843,11 @@
    * 겹치면 빈 트랙, 모자라면 한도 안에서 트랙을 더한다. 하나라도 못 넣으면 아무것도 붙이지 않는다.
    * 붙인 음을 고르고 커서를 붙인 끝으로 옮긴다. 붙인 끝 위치를 돌려준다 (못 붙이면 undefined)
    */
-  export function pasteAt(_at: Rat | number | undefined, label: string): Rat | undefined {
+  export function pasteAt(at: Rat | number | undefined, label: string): Rat | undefined {
     const clip = noteClipboard.clip;
     if (!clip || !player || tracks.length === 0) return undefined;
+    // 앱이 자리(재생바 자리)를 주면 그 자리, 아니면 타브 커서, 둘 다 없으면 복사한 원래 자리
+    if (at !== undefined) return placeClip(clip, typeof at === "number" ? snapNearest(at, division) : at, label);
     ensureCursorVisible();
     return placeClip(clip, cursor?.at ?? clip.origin, label);
   }

@@ -485,6 +485,7 @@ function assemble(
           id: `t${tracks.length + 1}`,
           playerId: player.id,
           name: mine.length > 1 ? `${name} ${v + 1}` : name,
+          // 곡 전체 트랙 차례 색: 악보가 달라도 이웃 트랙끼리 색이 다르다
           color: trackColor(tracks.length),
           role: "free",
           mute: false,
@@ -514,6 +515,9 @@ function assemble(
     markers,
     players,
     tracks,
+    // 트랙 색은 위에서 곡 전체 차례로 따로따로 줬다. 표시를 붙여 두어야 곡을 열 때 악보 안 위치 색으로 다시 맞추지 않는다
+    // (MIDI는 파트마다 악보가 따로라, 위치 색이면 모든 트랙이 첫 색 하나가 된다)
+    colorsKept: true,
   };
   return {
     song,

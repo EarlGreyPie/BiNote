@@ -257,7 +257,7 @@
   import Icon from "./lib/Icon.svelte";
   import MeterDialog from "./lib/MeterDialog.svelte";
   import TupletDialog from "./lib/TupletDialog.svelte";
-  import { newlyReprintedOutOfRange, newOutOfRangeTrack, newUnwritableTrack } from "./lib/writable";
+  import { newlyReprintedOutOfRange, newOutOfRangeTrack, newUnwritable } from "./lib/writable";
   import { gridDivisions, isGridDivision, stepGrid, tupletFits, tupletGrid, tupletName, withLengths, type Tuplet } from "./lib/tuplet";
   import { setTuplet, tupletPrefs } from "./lib/tupletPrefs.svelte";
   import EventDialog from "./lib/EventDialog.svelte";
@@ -285,6 +285,7 @@
   import ChordAttenuationDialog, { type ChordAttCheck } from "./lib/ChordAttenuationDialog.svelte";
   import { attenuationOptions, loadChordAttPrefs, saveChordAttPrefs, type ChordAttPrefs } from "./lib/chordAttPrefs";
   import ArpeggioDialog from "./lib/ArpeggioDialog.svelte";
+  import { tabStringsOf } from "./lib/tabMarks";
   import SlideDialog from "./lib/SlideDialog.svelte";
   import GraceDialog from "./lib/GraceDialog.svelte";
   import TrillDialog from "./lib/TrillDialog.svelte";
@@ -1146,14 +1147,58 @@
       error = t("ui.pitchOutOfRangeEdit", { track: after.tracks.find((tr) => tr.id === outside)?.name ?? "" });
       return false;
     }
-    const bad = newUnwritableTrack(before, after, profile.length);
+    const bad = newUnwritable(before, after, profile.length);
     if (bad === undefined) {
       noteReprintedOutOfRange(before, after);
       return true;
     }
-    const name = after.tracks.find((tr) => tr.id === bad)?.name ?? "";
-    error = t("ui.unwritableEdit", { track: name, max: profile.length.max });
+    // 어느 트랙 몇 마디 몇 박에 어떤 조각이 생기는지 알리고, [그 자리 보기]로 그 자리를 보인다
+    const badTrack = after.tracks.find((tr) => tr.id === bad.trackId);
+    const name = badTrack?.name ?? "";
+    const { spot } = bad;
+    const { bar, beat } = barBeatAt(after.timeSig, spot.at);
+    const params = { track: name, bar, beat: Number.isInteger(beat) ? beat : beat.toFixed(2), length: `${spot.len.n}/${spot.len.d}` };
+    const head = t("ui.unwritableEditHead", { max: profile.length.max });
+    const where = t(spot.kind === "r" ? "ui.unwritableEditRest" : "ui.unwritableEditNote", params) + (bad.count > 1 ? ` ${t("ui.unwritableEditMore", { n: bad.count })}` : "");
+    const hint = t("ui.unwritableEditHint");
+    const message = `${head} ${where} ${hint}`;
+    error = message;
+    unwritablePlace = { message, head, where, hint, trackId: bad.trackId, playerId: badTrack?.playerId, at: spot.at, len: spot.len, kind: spot.kind };
     return false;
+  }
+
+  /**
+   * 마지막으로 막은 짧은 조각 편집의 자리. 알림 글(message)이 지금 오류 글과 같을 때만 알림을 세 줄(막은 까닭 · [그 자리 보기] 자리 · 도움말)로
+   * 나눠 보인다 (한 덩이 글은 어디인지 찾기 어렵다)
+   */
+  let unwritablePlace = $state.raw<{ message: string; head: string; where: string; hint: string; trackId: string; playerId: string | undefined; at: Rat; len: Rat; kind: "n" | "r" } | undefined>(undefined);
+  /**
+   * 막은 편집이 짧은 조각을 만들 자리로: 그 트랙을 고르고 커서·화면을 옮긴 뒤, 지금 곡(편집 전)에서 그 자리 음을 고른다.
+   * 음 조각이면 그 구간에 걸친 음, 쉼표 조각이면 빈틈 앞뒤 음(빈틈에 걸친 음 포함). 편집은 하지 않았으므로 고친 뒤 모양이 아니라 지금 모양이다.
+   * 편집이 새로 더하려던 트랙이라 지금 곡에 없으면, 같은 악보의 마지막 트랙(악보도 없으면 지금 트랙)에서 그 자리로만 옮긴다 (고를 음이 없다)
+   */
+  async function goToUnwritable() {
+    const place = unwritablePlace;
+    if (!place || !song) return;
+    const own = song.tracks.find((tr) => tr.id === place.trackId);
+    const track = own ?? song.tracks.filter((tr) => tr.playerId === place.playerId).at(-1) ?? song.tracks.find((tr) => tr.id === activeTrackId);
+    if (!track) return;
+    const end = add(place.at, place.len);
+    const touches = (n: Note) => {
+      const noteEnd = add(n.start, n.dur);
+      if (cmp(n.start, end) < 0 && cmp(noteEnd, place.at) > 0) return true;
+      return place.kind === "r" && (cmp(noteEnd, place.at) === 0 || cmp(n.start, end) === 0);
+    };
+    const notes = own ? track.notes.filter(touches) : [];
+    activeTrackId = track.id;
+    jumpTo(place.at);
+    await tick();
+    const ids = notes.map((n) => n.id);
+    if (viewMode === "tab") tab?.selectIds(ids);
+    else {
+      roll?.reveal(toFloat(place.at), notes[0]?.pitch);
+      roll?.selectIds(ids);
+    }
   }
 
   /**
@@ -2872,6 +2917,21 @@
   /** 타브 커서 자리 (타브 보기에서 Alt+B·Alt+M과 박자 바꾸기가 쓴다). 커서가 없거나 타브가 아니면 undefined */
   let tabCursor = $state.raw<Rat | undefined>(undefined);
   /**
+   * 타브 붙여넣기 자리: 마지막으로 놓은 것이 재생바(마디 번호 줄을 눌러 옮긴 재생 커서)면 재생 커서, 타브 칸을 눌러 놓은 타브 커서면 타브 커서.
+   * 피아노롤처럼 재생바를 눌러 놓은 자리에 붙인다
+   */
+  let tabPasteAtPlay = false;
+  /**
+   * 앱이 재생 커서에 맞춰 타브 커서를 옮긴 자리 (재생바 누르기·재생바에 붙여넣기). 타브가 이 자리를 oncursor로 알려 오면
+   * 사용자가 타브 칸을 누른 것이 아니므로 붙여넣기 기준(tabPasteAtPlay)을 그대로 둔다
+   */
+  let tabSyncedAt: Rat | undefined;
+  /** 재생 커서 자리로 타브 커서를 옮긴다 (붙여넣기 기준은 재생바로 둔다) */
+  function syncTabCursor(at: Rat) {
+    tabSyncedAt = at;
+    tab?.moveCursorTo(at);
+  }
+  /**
    * 앱 명령(템포·마커·박자·아르페지오·편집 커서에서 재생)이 타브 커서 자리를 쓸 때는 이것만 부른다:
    * 타브 보기면 커서 칸을 먼저 화면에 보이게 하고(타브의 편집 전 규칙과 같다) 타브 커서를 돌려준다. 타브가 아니면 undefined
    */
@@ -3692,7 +3752,12 @@
 
   /** 일시정지: 지금 재생 자리를 커서로 두고 멈춘다. 다시 재생하면 그 자리부터 */
   function pause() {
-    if (playhead !== undefined && !loop) cursor = playhead;
+    if (playhead !== undefined && !loop) {
+      cursor = playhead;
+      // 타브에서 재생바 기준이면 타브 커서도 멈춘 자리로: 붙여넣기(재생 커서)와 마디 넣기·템포 등(타브 커서)이 같은 자리를 쓰게
+      const at = editCursor();
+      if (viewMode === "tab" && tabPasteAtPlay && at !== undefined) syncTabCursor(at);
+    }
     stop();
   }
 
@@ -3994,8 +4059,11 @@
   function setSelectedLength(dur: Rat): boolean {
     if (!song || !editor) return false;
     // 잠근 트랙의 음이면 묻지 않는다 (편집기가 잠김을 알리고 바꾸지 않는다)
-    const locked = song.tracks.some((tr) => lockedIds.has(tr.id) && tr.notes.some((n) => selectedIds.has(n.id)));
-    const question = locked ? undefined : lengthLossQuestion(lengthLoss(song.tracks, selectedIds, dur), t);
+    // 피아노롤에서 여러 트랙을 함께 골랐으면 길이는 고른 모든 트랙 음에 쓰이므로, 묻기도 모든 트랙 음으로 센다
+    const wide = viewMode === "roll" ? (roll?.wideSelection() ?? []) : [];
+    const ids = wide.length === 0 ? selectedIds : new Set([...selectedIds, ...wide.map((n) => n.id)]);
+    const locked = song.tracks.some((tr) => lockedIds.has(tr.id) && tr.notes.some((n) => ids.has(n.id)));
+    const question = locked ? undefined : lengthLossQuestion(lengthLoss(song.tracks, ids, dur), t);
     if (question && !confirm(question)) return false;
     const before = history?.song;
     editor.editSelected((n) => ({ ...n, dur }), t("ui.noteInfoLength"));
@@ -4042,7 +4110,8 @@
 
   // 아르페지오: 피아노롤에서 고른 음(한 트랙)의 화음을 펼치거나 깔면서 올라간다 (실행 취소 한 칸).
   // 타브에서는 고른 음, 없으면 타브 커서 자리에서 시작하는 화음 (같은 악보 여러 트랙 음을 함께 넘긴다)
-  let arpeggio = $state.raw<{ trackId: string; picked: readonly Note[]; cursor?: boolean; redo?: MadeRedo; initial?: ArpMade } | undefined>(undefined);
+  // tab: 줄 순서를 따른다 (타브 보기에서 열었거나, 다시 고칠 때 타브에서 만든 기록). 보기를 바꿔도 기록의 기준을 지킨다
+  let arpeggio = $state.raw<{ trackId: string; picked: readonly Note[]; cursor?: boolean; redo?: MadeRedo; initial?: ArpMade; tab?: boolean } | undefined>(undefined);
   const tabArp = $derived(song && viewMode === "tab" ? tabArpPick(song, activeTrackId, tabCursor, selectedNotes) : undefined);
   function openArpeggio() {
     if (!song || !canArpeggio) return;
@@ -4053,7 +4122,7 @@
     }
     if (viewMode === "tab") {
       const pick = song ? tabArpPick(song, activeTrackId, tabCursorForCommand(), selectedNotes) : undefined;
-      if (pick) arpeggio = { ...pick, ...(selectedNotes.length === 0 ? { cursor: true } : {}) };
+      if (pick) arpeggio = { ...pick, tab: true, ...(selectedNotes.length === 0 ? { cursor: true } : {}) };
       return;
     }
     if (activeTrackId) arpeggio = { trackId: activeTrackId, picked: selectedNotes };
@@ -4067,7 +4136,7 @@
     // 잠근 트랙을 바꾸는 결과는 넣지 않는다 (계산에서 이미 빼지만, 다른 편집 명령과 같게 적용 직전에도 막는다)
     if (!result.changes.every((c) => editable(c.trackId))) return;
     const command = setNotesAndAddTracks(track.playerId, result.changes, result.newTracks, (n) => t("ui.newTrackName", { n }), t("ui.arpeggio"));
-    const next = commit(madeCommand(command, { tool: "arpeggio", options: made, trackId: target.trackId, picked: target.picked.map((n) => n.id) }, redoBase(target.redo)));
+    const next = commit(madeCommand(command, { tool: "arpeggio", options: target.tab ? { ...made, tab: true } : made, trackId: target.trackId, picked: target.picked.map((n) => n.id) }, redoBase(target.redo)));
     // 만든 음을 골라 두어 바로 되돌리거나 다시 고칠 수 있게
     const id = next?.made?.at(-1)?.id;
     if (next && id) selectNoteIds(next.tracks.flatMap((tr) => tr.notes.filter((n) => n.made === id).map((n) => n.id)));
@@ -4309,7 +4378,8 @@
     if (record.tool === "arpeggio") {
       const trackId = record.trackId;
       if (!trackId || !base.tracks.some((tr) => tr.id === trackId)) return;
-      arpeggio = { trackId, picked, redo, initial: parseArpMade(record.options) };
+      const made = parseArpMade(record.options);
+      arpeggio = { trackId, picked, redo, initial: made, ...(made.tab ? { tab: true } : {}) };
     } else if (record.tool === "grace") {
       const made = parseGraceMade(record.options);
       grace = { picked, redo, initial: made.choice, strings: stringsOf(made.strings), excluded: made.excluded, ...(made.tab ? { tab: made.tab } : {}) };
@@ -4652,9 +4722,14 @@
   // 음정 변환: 고른 음·트랙·악보·곡 전체를 반음 단위로 옮긴다
   let transposing = $state<{ scope: TransposeScope } | undefined>(undefined);
 
+  /** 고른 음: 지금 편집기의 고른 음 + 피아노롤 여러 트랙 고르기면 함께 고른 다른 트랙 음 (이조·조표 맞추기 범위) */
+  function pickedNotes(): readonly Note[] {
+    const own = editor?.selection() ?? [];
+    return viewMode === "roll" ? [...own, ...(roll?.wideSelection() ?? [])] : own;
+  }
   function openTranspose() {
     if (!song) return;
-    const picked = editor?.selection().length ?? 0;
+    const picked = pickedNotes().length;
     transposing = { scope: picked > 0 ? "selection" : activeTrackId ? "track" : "song" };
   }
 
@@ -4677,7 +4752,8 @@
     const active = song.tracks.find((tr) => tr.id === activeTrackId);
     // 고른 음: 피아노롤·타브 모두 (타브는 화음 여러 줄을 함께 고를 수 있어 트랙마다 나눈다)
     if (scope === "selection") {
-      const ids = new Set((editor?.selection() ?? []).map((n) => n.id));
+      // 피아노롤 여러 트랙 고르기면 함께 고른 다른 트랙 음도 (이조·조표 맞추기는 그 음들에도 쓰인다: 음 수·음역 경고·잠김 확인을 같게)
+      const ids = new Set(pickedNotes().map((n) => n.id));
       return song.tracks.map((track) => ({ track, notes: track.notes.filter((n) => ids.has(n.id)) })).filter((x) => x.notes.length > 0);
     }
     if (scope === "track") return active ? [{ track: active, notes: active.notes }] : [];
@@ -4734,7 +4810,7 @@
   let keyFitOpen = $state<{ scope: TransposeScope } | undefined>(undefined);
   function openKeyFit() {
     if (!song) return;
-    const picked = editor?.selection().length ?? 0;
+    const picked = pickedNotes().length;
     keyFitOpen = { scope: picked > 0 ? "selection" : activeTrackId ? "track" : "song" };
   }
   /** 범위에 드는 트랙과 그 안에서 맞출 음 id. 마디 범위는 그 마디 안에서 시작하는 음 (맞출 음이 없는 트랙은 뺀다) */
@@ -5382,10 +5458,21 @@
         const inPlace = command === "edit.pasteInPlace";
         const label = t(inPlace ? "ui.pasteInPlace" : "ui.pasteNotes");
         if (viewMode === "tab") {
-          // 타브: 타브 커서 자리(없으면 복사한 원래 자리)에 트랙 나눔 그대로. 커서는 타브가 붙인 끝으로 옮긴다
+          // 타브: 마지막으로 놓은 자리(재생바를 눌러 옮긴 재생 커서, 아니면 타브 커서, 둘 다 없으면 복사한 원래 자리)에 트랙 나눔 그대로.
+          // 타브 커서는 타브가 붙인 끝으로 옮기고, 재생 커서에 붙였으면 재생 커서도 끝으로 옮겨 이어 붙이기 쉽게 한다
           if (!noteClipboard.clip) return false;
           if (inPlace) tab?.pasteInPlace(label);
-          else tab?.pasteAt(undefined, label);
+          else {
+            const atPlay = tabPasteAtPlay ? editCursor() : undefined;
+            const before = history?.song;
+            const end = tab?.pasteAt(atPlay, label);
+            if (atPlay !== undefined && end !== undefined && history?.song !== before) {
+              setCursor(end);
+              tabPasteAtPlay = true;
+              // 타브가 커서를 붙인 끝으로 옮겨 알려 와도 재생바 기준을 지킨다
+              tabSyncedAt = end;
+            }
+          }
           return true;
         }
         // 여러 트랙에서 복사한 화음은 피아노롤의 트랙 하나에 겹쳐 붙일 수 없다 (음을 버리지 않게 붙이지 않는다)
@@ -5477,6 +5564,18 @@
 
   const TEXT_INPUT = ".cm-editor, input, select, textarea, [contenteditable]";
   const TYPING = `${TEXT_INPUT}, button`;
+  /** 글자를 치는 칸 (드롭다운은 빼고). 여기서는 Ctrl·Alt·F 키만 단축키로 본다 */
+  const TEXT_ONLY = ".cm-editor, input, textarea, [contenteditable]";
+  /**
+   * 단추·드롭다운에 초점이 남았을 때 그 컨트롤이 스스로 쓰는 키인지. 단추는 Space·Enter·화살표(탭 줄 이동),
+   * 드롭다운은 거기에 Shift+화살표·Alt+↑↓·F4(목록 열기)·Home·End·PageUp·PageDown과 글자·숫자(앞글자로 고르기)까지. 나머지 키(Delete, Shift+↑, 숫자 격자, 점 등)는
+   * 단축키로 받는다: 도구 단추나 격자 드롭다운을 누른 뒤 Delete·Shift+↑가 아무 일도 안 하던 것을 막는다
+   */
+  function controlOwnsKey(select: boolean, key: string): boolean {
+    if (/^(Space|Enter|Up|Down|Left|Right)$/.test(key)) return true;
+    // 드롭다운은 Alt+↑↓·F4(목록 열고 닫기)도 제 키다: 단축키로 받으면 고른 음 볼륨이 바뀐다
+    return select && (/^Shift\+(Up|Down|Left|Right)$/.test(key) || /^Alt\+(Up|Down)$/.test(key) || /^(Home|End|PageUp|PageDown|F4)$/.test(key) || /^(Shift\+)?([A-Z0-9]|Num\d)$/.test(key));
+  }
   // 글 입력 칸에서는 롤 음을 바꾸지 않는다 (Ctrl+A·C·X·V는 글 편집으로, Ctrl+[ ]는 그대로 둔다). 단추에 초점이 있을 때는 음 편집으로 받는다
   const TEXT_COMMANDS: ReadonlySet<CommandId> = new Set(["edit.selectAll", "edit.copy", "edit.cut", "edit.paste", "edit.pasteInPlace", "edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle"]);
   // 글 입력 칸에서는 편집기 자기 동작(Ctrl+D 다음 같은 글 고르기, Ctrl+←→ 낱말 건너뛰기)으로 둔다. 버튼에 초점이 있을 때는 단축키로 받는다
@@ -5542,15 +5641,21 @@
       event.preventDefault();
       return;
     }
-    if (target?.closest?.(TYPING) && !allowedWhileTyping(key)) return;
+    const inText = !!target?.closest?.(TEXT_ONLY);
+    if (inText && !allowedWhileTyping(key)) return;
+    // 단추·드롭다운: 그 컨트롤이 쓰는 키만 넘기고 나머지는 단축키로 (도구 단추·격자 드롭다운을 누른 뒤에도 Delete가 먹게)
+    const control = inText ? null : target?.closest?.("select, button");
+    if (control && controlOwnsKey(control.tagName === "SELECT", key)) return;
+    // 메뉴(위 띠 메뉴·⋯ 메뉴) 안 단추는 전처럼 Ctrl·Alt·F 키만 (메뉴를 연 채 친 글자가 곡을 바꾸지 않게)
+    if (control?.closest(".menu, [role=menu]") && !allowedWhileTyping(key)) return;
     const command = commandFor(bindings, key);
     if (!command) return;
     // 글 입력 칸에서만 글 편집으로 넘긴다. 단추(트랙 이름·보기 단추 등)를 누른 뒤에는 초점이 단추에 남으므로
     // 여기서 넘기면 Ctrl+A가 화면 글 전체를 고르고 Ctrl+C가 음 대신 화면 글을 복사한다
-    if (TEXT_COMMANDS.has(command) && target?.closest?.(TEXT_INPUT)) return;
-    if (EDITOR_KEY_COMMANDS.has(command) && target?.closest?.(TEXT_INPUT)) return;
+    if (TEXT_COMMANDS.has(command) && inText) return;
+    if (EDITOR_KEY_COMMANDS.has(command) && inText) return;
     // 글 입력 칸에 초점이 있으면 음·이벤트·트랙을 바꾸는 단축키(Alt+S·G·B·M·L·P, Alt+↑↓ 등)는 넘기지 않는다. 저장·재생·실행 취소는 그대로
-    if (target?.closest?.(TEXT_INPUT) && /^(note|event|track)\.|^edit\.(transpose|volume|keyFit|keyLock)$/.test(command)) return;
+    if (inText && /^(note|event|track)\.|^edit\.(transpose|volume|keyFit|keyLock)$/.test(command)) return;
     // 입력 직후 Ctrl+S 같은 단축키가 아직 반영 안 된 글을 놓치지 않게 먼저 반영한다
     flushAllEditors();
     if (run(command)) event.preventDefault();
@@ -5928,6 +6033,7 @@
       maxTracks={maxChordsOf(profile, song.players.find((p) => p.id === arpTrack.playerId)?.instrument.canonical)}
       locked={lockedIds}
       colorsFor={(s) => trackColors(s, scoreGroups(s, chordsOf), colorScheme, paletteTheme, appearance.calm)}
+      tabStrings={arpeggio.tab ? tabStringsOf(arpSong.tracks.filter((tr) => tr.playerId === arpTrack.playerId && !tr.mute), tuning) : undefined}
       onapply={applyArpeggio}
       onclose={() => (arpeggio = undefined)}
     />
@@ -5946,7 +6052,7 @@
 {#if keyFitOpen && song}
   <KeyFitDialog
     scopes={[
-      ...((editor?.selection().length ?? 0) > 0 ? [{ id: "selection" as const, label: t("ui.scopeSelection", { count: editor?.selection().length ?? 0 }) }] : []),
+      ...(pickedNotes().length > 0 ? [{ id: "selection" as const, label: t("ui.scopeSelection", { count: pickedNotes().length }) }] : []),
       ...(activeTrackId ? [{ id: "track" as const, label: t("ui.scopeTrack") }, { id: "score" as const, label: t("ui.scopeScore") }] : []),
       { id: "song", label: t("ui.scopeSong") },
     ]}
@@ -6011,7 +6117,7 @@
 {#if transposing}
   <TransposeDialog
     scopes={[
-      ...((editor?.selection().length ?? 0) > 0 ? [{ id: "selection" as const, label: t("ui.scopeSelection", { count: editor?.selection().length ?? 0 }) }] : []),
+      ...(pickedNotes().length > 0 ? [{ id: "selection" as const, label: t("ui.scopeSelection", { count: pickedNotes().length }) }] : []),
       ...(activeTrackId ? [{ id: "track" as const, label: t("ui.scopeTrack") }, { id: "score" as const, label: t("ui.scopeScore") }] : []),
       { id: "song", label: t("ui.scopeSong") },
     ]}
@@ -6538,12 +6644,29 @@
           {followCursor}
           playCursor={cursor}
           {loop}
-          onseek={seek}
-          onplaycursor={(at) => (cursor = at)}
+          onseek={(time) => {
+            tabPasteAtPlay = true;
+            seek(time);
+            // 재생바를 눌러 놓은 자리가 타브의 "그 자리": 타브 커서도 같은 시간으로 옮겨(줄은 그대로)
+            // 마디 넣기·빼기, 템포·마커, 박자, 자르기, 앞·뒤 마디가 붙여넣기와 같은 자리를 쓰게 한다 (키로 옮기는 jumpTo와 같다)
+            syncTabCursor(asRat(time));
+          }}
+          onplaycursor={(at) => {
+            tabPasteAtPlay = at !== undefined;
+            cursor = at;
+            if (at !== undefined) syncTabCursor(asRat(at));
+          }}
           onloop={setLoop}
           {loopDraw}
           onevent={openEvent}
-          oncursor={(at) => (tabCursor = at)}
+          oncursor={(at) => {
+            // 앱이 재생 커서에 맞춰 옮긴 자리면 재생바 기준을 두고, 사용자가 다른 자리에 놓았으면 타브 커서 기준으로
+            if (!(at !== undefined && tabSyncedAt !== undefined && cmp(at, tabSyncedAt) === 0)) {
+              tabPasteAtPlay = false;
+              tabSyncedAt = undefined;
+            }
+            tabCursor = at;
+          }}
           onalign={(a) => (tabAlign = a)}
           memory={viewMemory}
           work={viewGen}
@@ -6763,7 +6886,16 @@
     <span class="spacer"></span>
     <button class="icon" title={t("ui.dismiss")} aria-label={t("ui.dismiss")} onclick={() => (dismissedSig = messagesSig)}><Icon name="x" /></button>
   </div>
-  {#if error}<p class="error">{error}</p>{/if}
+  {#if error && unwritablePlace?.message === error}
+    <div class="error edit-refusal">
+      <p class="refusal-head">{unwritablePlace.head}</p>
+      <p class="refusal-where">
+        <button class="small" title={t("ui.unwritableGoHelp")} onclick={() => void goToUnwritable()}>{t("ui.unwritableGo")}</button>
+        {unwritablePlace.where}
+      </p>
+      <p class="muted">{unwritablePlace.hint}</p>
+    </div>
+  {:else if error}<p class="error">{error}</p>{/if}
   {#if playback.unresolved.length > 0}
     <p class="error">{t("ui.unresolved", { list: [...new Set(playback.unresolved.map((u) => instrumentLabel({ canonical: u.instrument, program: u.program })))].join(", ") })}</p>
   {/if}

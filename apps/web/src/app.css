@@ -224,6 +224,17 @@ button.small {
   margin: 8px 16px;
   padding-left: 20px;
 }
+/* 편집을 막은 알림: 막은 까닭(빨강) · 자리([그 자리 보기] + 본문 색) · 도움말(흐리게)을 줄마다 */
+.edit-refusal p {
+  margin: 0 0 4px;
+}
+.edit-refusal .refusal-where {
+  color: var(--text);
+  font-weight: 600;
+}
+.edit-refusal .refusal-where button {
+  margin-right: 6px;
+}
 .notices .error {
   margin: 0;
 }

@@ -782,3 +782,37 @@ describe("따로 길이 (맨 아래음·맨 위음)", () => {
     expect(b.changes).toEqual(a.changes);
   });
 });
+
+describe("타브 줄 순서 (타브 보기에서 열었을 때)", () => {
+  // 1줄 개방 E4(64), 2줄 8프렛 G4(67), 3줄 개방 G3(55): 윗줄 음(64)이 아랫줄 음(67)보다 낮다
+  const tabSong = () => songOf({ s1: [n("e", 0, 4, 64)], s2: [n("g", 0, 4, 67)], s3: [n("g3", 0, 4, 55)] });
+  const strings = new Map([["e", 1], ["g", 2], ["g3", 3]]);
+  const pick = (s: Song) => s.tracks.flatMap((t) => t.notes);
+  const order = (r: ReturnType<typeof planArpeggio>) =>
+    [...r.changes.flatMap((c) => c.notes), ...r.newTracks.flat()].sort((a, b) => cmp(a.start, b.start)).map((x) => x.pitch);
+
+  it("위로는 아랫줄부터 윗줄로, 아래로는 반대 (높이가 아니라 줄 순서)", () => {
+    const s = tabSong();
+    expect(order(planArpeggio(s, "s1", pick(s), { ...base, repeat: false, tabStrings: strings }, newId))).toEqual([55, 67, 64]);
+    expect(order(planArpeggio(s, "s1", pick(s), { ...base, order: "down", repeat: false, tabStrings: strings }, newId))).toEqual([64, 67, 55]);
+    expect(order(planArpeggio(s, "s1", pick(s), { ...base, order: "updown", repeat: false, tabStrings: strings }, newId))).toEqual([55, 67, 64, 67]);
+  });
+
+  it("굴려 치기도 줄 순서로 늦춘다 (아랫줄이 먼저)", () => {
+    const s = tabSong();
+    const r = planArpeggio(s, "s1", pick(s), { ...base, style: "roll", repeat: false, tabStrings: strings }, newId);
+    const at = (id: string) => r.changes.flatMap((c) => c.notes).find((x) => x.id === id)!.start;
+    expect([at("g"), at("e")]).toEqual([rat(1, 16), rat(1, 8)]);
+  });
+
+  it("줄을 모르는 높이가 있거나 타브가 아니면 높이 순서", () => {
+    const s = tabSong();
+    expect(order(planArpeggio(s, "s1", pick(s), { ...base, repeat: false }, newId))).toEqual([55, 64, 67]);
+    expect(order(planArpeggio(s, "s1", pick(s), { ...base, repeat: false, tabStrings: new Map([["e", 1], ["g", 2]]) }, newId))).toEqual([55, 64, 67]);
+  });
+
+  it("옥타브를 넓히면 줄 순서를 옥타브마다 되풀이한다", () => {
+    const cell = { pitches: [55, 64, 67], start: rat(0), sources: pick(tabSong()).map((note) => ({ trackId: "", note })) };
+    expect(arpSequence(cell, { order: "up", octaves: 2, range: { low: 0, high: 127 }, tabStrings: strings }).pitches).toEqual([55, 67, 64, 67, 79, 76]);
+  });
+});

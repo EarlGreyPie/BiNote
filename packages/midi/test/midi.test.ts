@@ -401,6 +401,19 @@ describe("midiToSong", () => {
   const count = (r: ReturnType<typeof midiToSong>) => r.song.tracks.reduce((s, t) => s + t.notes.length, 0);
   const dropped = (r: ReturnType<typeof midiToSong>) => r.compressed.reduce((s, c) => s + c.dropped, 0);
 
+  it("파트마다 악보가 따로여도 트랙 색이 모두 다르고, 곡을 열 때 위치 색으로 다시 맞추지 않게 표시한다", () => {
+    const parts = [0, 1, 2, 3].map((c): [number, number, number][] => [[60 + c * 4, 0, 480]]);
+    const r = song(120, parts, [0, 1, 2, 3].map((c) => ({ parts: [c], chords: 1 })));
+    expect(r.song.players).toHaveLength(4);
+    const colors = r.song.tracks.map((t) => t.color);
+    expect(new Set(colors).size).toBe(4);
+    expect(r.song.colorsKept).toBe(true);
+    // .mme로 저장했다 열어도 표시와 색이 남는다
+    const back = readProject(writeProject(r.song)).song;
+    expect(back.colorsKept).toBe(true);
+    expect(back.tracks.map((t) => t.color)).toEqual(colors);
+  });
+
   it("4분 셋잇단·4분 5잇단을 가져오면 음을 잃지 않고 c6·c20 같은 길이로 적는다", () => {
     const tri = [0, 320, 640, 960, 1280, 1600].map((t): [number, number, number] => [60 + t / 320, t, 320]);
     const quint = [0, 96, 192, 288, 384].map((t, i): [number, number, number] => [72 + i, 1920 + t, 96]);
