@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dbOfVolume, emptySong, MOBILE_PROFILE, rat, type Note, type Song } from "@mmlce/core";
-import { clampListenDb, listenDbMap, moveToV, withListenDb } from "../src/lib/listenMix";
+import { clampListenDb, listenDbMap, listenDbText, moveToV, withListenDb } from "../src/lib/listenMix";
 import { editorStateKey, parseEditorState } from "../src/lib/projectEditor";
 
 const n = (id: string, at: number, vol: number, extra: Partial<Note> = {}): Note => ({ id, start: rat(at, 4), dur: rat(1, 4), pitch: 60, vol, tie: "none", ...extra });
@@ -45,5 +45,13 @@ describe("듣기 음량", () => {
     expect(st.listenGame).toBe(true);
     expect(parseEditorState({ listenDb: { t1: 0 }, listenGame: "yes" }, song)).toEqual({});
     expect(editorStateKey({ listenDb: { t1: -3 } })).not.toBe(editorStateKey({}));
+  });
+});
+
+describe("손잡이 값 글 (패널·믹서 탭)", () => {
+  it("0, 올림, 내림", () => {
+    expect(listenDbText(0)).toBe("0 dB");
+    expect(listenDbText(2.5)).toBe("+2.5 dB");
+    expect(listenDbText(-12)).toBe("−12.0 dB");
   });
 });

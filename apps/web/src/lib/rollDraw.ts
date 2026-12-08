@@ -102,6 +102,8 @@ export interface RollDrawOptions {
   /** 마디 번호 줄 두께 */
   readonly ruler: number;
   readonly showEvents: boolean;
+  /** 이벤트·메모가 바뀌는 자리를 롤 전체에 점선으로 긋는다 (처음 값 켬). 끄면 위 줄 안에만 짧은 표시 (롤 녹화 "위 줄에만") */
+  readonly eventLines?: boolean | undefined;
   /** 파형 띠에서 끄는 마디선: 원래 자리와 놓을 자리(온음표 단위) */
   /** 끄는 마디선: 원래 자리, 놓을 자리, 옆에 보여 줄 글 (바뀔 템포) */
   readonly barDrag?: { readonly bar: number; readonly to: number; readonly text?: string | undefined } | undefined;
@@ -705,6 +707,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   if (o.showEvents) {
     const colorOf = { tempo: o.css("--ev-tempo"), meter: o.css("--ev-meter"), marker: o.css("--ev-marker"), key: o.css("--ev-key") };
     const memoColor = o.css("--ev-memo");
+    const lines = o.eventLines !== false;
     const dragged = o.eventDrag?.label;
     const labels = eventLabels(v, s).filter((l) => {
       const at = toFloat(l.at);
@@ -727,20 +730,22 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
         else g.fillRect(ruler - 3, Math.min(p, q), 3, Math.max(1, Math.abs(q - p)));
         g.globalAlpha = alpha;
       }
-      // 바뀌는 자리를 롤 전체에 점선으로
+      // 바뀌는 자리를 롤 전체에 점선으로 (선을 끄면 라벨 칸 안에만 짧게)
       g.strokeStyle = color;
       g.lineWidth = dashed ? 2 : 1;
       // 롤 전체를 가로지르는 선은 옅게 (글자만 또렷이)
       const alpha = g.globalAlpha;
-      if (!dashed) g.globalAlpha = alpha * 0.5;
-      g.setLineDash([3, 3]);
+      if (lines) {
+        if (!dashed) g.globalAlpha = alpha * 0.5;
+        g.setLineDash([3, 3]);
+      }
       g.beginPath();
       if (horizontal) {
         g.moveTo(p + 0.5, l.y);
-        g.lineTo(p + 0.5, v.height);
+        g.lineTo(p + 0.5, lines ? v.height : l.y + row);
       } else {
-        g.moveTo(ruler, p + 0.5);
-        g.lineTo(v.width, p + 0.5);
+        g.moveTo(lines ? ruler : l.x - 2, p + 0.5);
+        g.lineTo(lines ? v.width : ruler, p + 0.5);
       }
       g.stroke();
       g.globalAlpha = alpha;
@@ -930,20 +935,22 @@ function drawMemoRow(g: CanvasRenderingContext2D, v: RollView, s: Song, o: RollD
     g.globalAlpha = alpha;
     if (horizontal) g.fillRect(p, 0, dashed ? 2 : 1, size);
     else g.fillRect(0, p, size, dashed ? 2 : 1);
-    g.globalAlpha = alpha * (dashed ? 1 : 0.5);
-    g.lineWidth = dashed ? 2 : 1;
-    g.setLineDash([3, 3]);
-    g.beginPath();
-    if (horizontal) {
-      g.moveTo(p + 0.5, size);
-      g.lineTo(p + 0.5, v.height);
-    } else {
-      g.moveTo(size, p + 0.5);
-      g.lineTo(v.width, p + 0.5);
+    if (o.eventLines !== false) {
+      g.globalAlpha = alpha * (dashed ? 1 : 0.5);
+      g.lineWidth = dashed ? 2 : 1;
+      g.setLineDash([3, 3]);
+      g.beginPath();
+      if (horizontal) {
+        g.moveTo(p + 0.5, size);
+        g.lineTo(p + 0.5, v.height);
+      } else {
+        g.moveTo(size, p + 0.5);
+        g.lineTo(v.width, p + 0.5);
+      }
+      g.stroke();
+      g.setLineDash([]);
+      g.globalAlpha = alpha;
     }
-    g.stroke();
-    g.setLineDash([]);
-    g.globalAlpha = alpha;
     const x = horizontal ? l.x + shift : l.x;
     const y = horizontal ? l.y : l.y + shift;
     if (!dashed && o.pickedEvent?.kind === "marker" && o.pickedEvent.id === l.id) {

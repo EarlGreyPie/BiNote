@@ -278,8 +278,6 @@
           ...(compact
             ? [
                 { separator: true } as const,
-                { label: t("ui.insertBar"), title: t("ui.barHelp"), hint: barKeys.insert, run: () => onbar("insert") },
-                { label: t("ui.deleteBar"), title: t("ui.barHelp"), hint: barKeys.delete, run: () => onbar("delete") },
                 { label: t("ui.zoomPitchIn"), run: () => onzoom("pitch", 1.25) },
                 { label: t("ui.zoomPitchOut"), run: () => onzoom("pitch", 1 / 1.25) },
               ]
@@ -342,6 +340,27 @@
   </span>
 {/snippet}
 
+<!-- 마디 넣기·빼기. 좁으면 아이콘만(이름 보기 설정이면 이름도) -->
+{#snippet barButtons(iconOnly: boolean)}
+  <span class="group">
+    {#if iconOnly}
+      <button class="icon" title={names ? undefined : t("ui.insertBar") + ": " + t("ui.barHelp") + keyNote(barKeys.insert)} aria-label={t("ui.insertBar")} use:buttonName={{ on: names, name: t("ui.insertBar") }} onclick={() => onbar("insert")}>
+        <Icon name="bar-plus" />
+      </button>
+      <button class="icon" title={names ? undefined : t("ui.deleteBar") + ": " + t("ui.barHelp") + keyNote(barKeys.delete)} aria-label={t("ui.deleteBar")} use:buttonName={{ on: names, name: t("ui.deleteBar") }} onclick={() => onbar("delete")}>
+        <Icon name="bar-minus" />
+      </button>
+    {:else}
+      <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.insert)} aria-label={t("ui.insertBar")} onclick={() => onbar("insert")}>
+        <Icon name="bar-plus" size={14} />{t("ui.insertBar")}
+      </button>
+      <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.delete)} aria-label={t("ui.deleteBar")} onclick={() => onbar("delete")}>
+        <Icon name="bar-minus" size={14} />{t("ui.deleteBar")}
+      </button>
+    {/if}
+  </span>
+{/snippet}
+
 <div class="toolbar" class:compact role="toolbar" bind:this={bar}>
   {@render lead?.()}
   {#if viewSwitch}
@@ -387,6 +406,11 @@
       </button>
     {/if}
     <span class="sep"></span>
+    {#if compact}
+      <!-- 좁은 화면: 마디 넣기·빼기는 ⋯ 메뉴로 숨기지 않고 아이콘만 남겨 도구 바로 옆에 둔다 -->
+      {@render barButtons(true)}
+      <span class="sep"></span>
+    {/if}
     {#if !newLayout}{@render meterField()}{/if}
     <label class="field">
       <span class="muted">{t("ui.grid")}</span>
@@ -425,14 +449,7 @@
     {/if}
     {#if !compact}
       <span class="sep"></span>
-      <span class="group">
-        <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.insert)} aria-label={t("ui.insertBar")} onclick={() => onbar("insert")}>
-          <Icon name="plus" size={14} />{t("ui.insertBar")}
-        </button>
-        <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.delete)} aria-label={t("ui.deleteBar")} onclick={() => onbar("delete")}>
-          <Icon name="minus" size={14} />{t("ui.deleteBar")}
-        </button>
-      </span>
+      {@render barButtons(false)}
     {/if}
     <span class="spacer"></span>
     {@render dockSwitch()}
@@ -460,6 +477,11 @@
       </span>
     </span>
   {:else}
+    {#if compact}
+      <!-- 좁은 화면: 마디 넣기·빼기 아이콘을 맨 앞에 두어 넘쳐도 가려지지 않게 -->
+      {@render barButtons(true)}
+      <span class="sep"></span>
+    {/if}
     <label class="field" title={t("ui.tuningHelp")}>
       <span class="muted">{t("ui.tuning")}</span>
       <select
@@ -526,6 +548,10 @@
           <button class="icon" title={names ? undefined : alignText} aria-label={alignText} use:buttonName={{ on: names, name: alignText }} onclick={ontabalign}>{TAB_ALIGN_ICON[tabAlign]}</button>
         {/if}
       </span>
+    {/if}
+    {#if !compact}
+      <span class="sep"></span>
+      {@render barButtons(false)}
     {/if}
     <span class="spacer"></span>
     {@render dockSwitch()}

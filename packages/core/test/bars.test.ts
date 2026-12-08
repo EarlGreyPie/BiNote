@@ -42,7 +42,11 @@ describe("마디 적기 읽기", () => {
     expect(parseBarList("16-12")).toEqual([[12, 16]]);
   });
   it("읽을 수 없으면 undefined", () => {
-    for (const bad of ["", "  ", "0", "a", "3-x", "-5", "1.5", "1--3", "5,,a"]) expect(parseBarList(bad)).toBeUndefined();
+    for (const bad of ["", "  ", "a", "3-x", "-5", "1.5", "1--3", "5,,a"]) expect(parseBarList(bad)).toBeUndefined();
+  });
+  it("0은 읽는다 (못갖춘마디의 0번 마디. 없는 곡에서는 자리로 바꿀 때 뺀다)", () => {
+    expect(parseBarList("0")).toEqual([[0, 0]]);
+    expect(parseBarList("0-3")).toEqual([[0, 3]]);
   });
   it("범위 안", () => {
     const r = parseBarList("2-3, 6-")!;

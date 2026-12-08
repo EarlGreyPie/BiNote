@@ -199,7 +199,7 @@
 
   <h3>{t(musicXml ? "ui.musicXmlParts" : "ui.midiParts")}</h3>
   {#if analysis.losses}<div class="muted"><LossList title={t("ui.lossMidiImport")} items={analysis.losses} timeSig={analysis.timeSig} /></div>{/if}
-  <table>
+  <table data-guide="midiImport.parts">
     <thead>
       <tr>
         <th>{t("ui.midiPart")}</th>
@@ -326,7 +326,7 @@
       {#if musicXml.tabStrings > 0}<span class="muted">{t("ui.musicXmlTabs", { count: musicXml.tabStrings })}</span>{/if}
     {/if}
     <span class="spacer"></span>
-    <button onclick={finish} disabled={!preview}>{t("ui.midiDoImport")}</button>
+    <button data-guide="midiImport.import" onclick={finish} disabled={!preview}>{t("ui.midiDoImport")}</button>
   </footer>
 </dialog>
 

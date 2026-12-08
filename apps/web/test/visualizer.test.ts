@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  CENTER_REACH,
   createVizState,
+  drawCenterWave,
   drawViz,
   followLevel,
   makePalette,
@@ -199,5 +201,55 @@ describe("그리기", () => {
   it("띠 높이: 물결 12 + 막대 5, 막대 18", () => {
     expect(stripHeight("ribbon")).toBe(17);
     expect(stripHeight("bars")).toBe(18);
+  });
+});
+
+describe("가운데 물결 (BiNote)", () => {
+  const palette = makePalette({ accent: "#9ca3ad", canvas: "#090D13", track: "#3A4654" });
+  const sounding = () => {
+    const s = createVizState();
+    for (let n = 0; n <= 10; n++) vizStep(s, { clock: n * 0.1, peak: 0.5, position: 1, strength: "subtle", style: "ribbon", width: 640 });
+    return s;
+  };
+  const draw = (s: VizState, clock: number) => {
+    const { g, log } = recorder();
+    drawCenterWave(g, s, { palette, width: 1280, height: 720, clock, unit: 2 });
+    return log;
+  };
+  const points = (log: string[]) =>
+    log
+      .filter((l) => l.startsWith("line "))
+      .map((l) =>
+        l
+          .slice(5)
+          .split(",")
+          .map(Number),
+      );
+
+  it("소리가 없으면 가운데 선만", () => {
+    const log = draw(createVizState(), 1);
+    expect(log.filter((l) => l.startsWith("rect"))).toEqual(["rect 0.000,359.000,1280.000,2.000"]);
+    expect(log.some((l) => l.startsWith("line"))).toBe(false);
+  });
+
+  it("세 겹이 가운데 선 위아래로 거울처럼 대칭이고, 높이의 반 × 0.62를 넘지 않는다", () => {
+    const pts = points(draw(sounding(), 1.05));
+    expect(pts.length).toBe(3 * 2 * 97);
+    for (let layer = 0; layer < 3; layer++) {
+      const up = pts.slice(layer * 194, layer * 194 + 97);
+      const down = pts.slice(layer * 194 + 97, layer * 194 + 194).reverse();
+      up.forEach(([x, y], i) => {
+        expect(down[i]![0]).toBeCloseTo(x!, 3);
+        expect(360 - y!).toBeCloseTo(down[i]![1]! - 360, 2);
+        expect(360 - y!).toBeLessThanOrEqual(360 * CENTER_REACH + 1e-6);
+      });
+    }
+    // 양 끝은 가운데로 모인다
+    expect(pts[0]![1]).toBeCloseTo(360, 3);
+  });
+
+  it("같은 시각·같은 소리 값이면 같은 그림, 시각이 흐르면 출렁인다", () => {
+    expect(draw(sounding(), 1.05)).toEqual(draw(sounding(), 1.05));
+    expect(draw(sounding(), 1.05)).not.toEqual(draw(sounding(), 1.5));
   });
 });

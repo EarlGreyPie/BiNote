@@ -1,53 +1,11 @@
 {
-  "_note": "원본 주소는 커밋 고정. Salamander Grand Piano v3 (Alexander Holm, CC BY 3.0, 저장소 README) / Martin HD28 (Jeff Learman, CC0, '026-Acoustic Guitar (steel).sfz' 머리 주석)",
+  "_note": "원본 주소는 커밋 고정. Salamander Grand Piano v3 (Alexander Holm, CC BY 3.0, 저장소 README) / Martin HD28 (Jeff Learman, CC0, '026-Acoustic Guitar (steel).sfz' 머리 주석). 2판: 프로필 구간마다 한 음만 받는다(build.mjs가 구간 첫 음에 가장 가까운 음을 고름). 프로필 구간이 바뀌어 다른 음이 필요하면 같은 저장소 커밋에서 주소·SHA-256을 더한다",
   "piano": [
-    {
-      "key": 27,
-      "file": "salamander/Ds1v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/D%231v10.flac",
-      "sha256": "30fe7f9277dcd7da565400dbc4e1fc60556d282d41b58f16f9b6fa400d58112e"
-    },
-    {
-      "key": 30,
-      "file": "salamander/Fs1v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/F%231v10.flac",
-      "sha256": "0a841936d69a25eb65104163f0b8a9056d8892db32c5a2aca39acb18ae6899d0"
-    },
-    {
-      "key": 33,
-      "file": "salamander/A1v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/A1v10.flac",
-      "sha256": "e545108a593d3c8a54b83383e27b12033f6c036e9f9c15de92a1df3cf2a73eb2"
-    },
-    {
-      "key": 36,
-      "file": "salamander/C2v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/C2v10.flac",
-      "sha256": "0e55ec6b4046552b7f00b19fb38fbe8aaf02d50f7f4badf9e7eb008ad0843e18"
-    },
     {
       "key": 39,
       "file": "salamander/Ds2v10.flac",
       "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/D%232v10.flac",
       "sha256": "7847ef2ab4bab2ae111e34390b843dc9f5875e1fb26a0d0df30ff916aa550152"
-    },
-    {
-      "key": 42,
-      "file": "salamander/Fs2v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/F%232v10.flac",
-      "sha256": "db7c995bf388612d88de97c98183e71860a8c13fb46b02b8b3770fa1f0349ca9"
-    },
-    {
-      "key": 45,
-      "file": "salamander/A2v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/A2v10.flac",
-      "sha256": "206bccac2ad09b26a46198876692a892dad8d56021dcf2f6e348aa038db7028c"
-    },
-    {
-      "key": 48,
-      "file": "salamander/C3v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/C3v10.flac",
-      "sha256": "eb3ddb8e7df54f63d1f91c7fcc04c921623941d325df3ebeed291e1a6d82318c"
     },
     {
       "key": 51,
@@ -56,52 +14,10 @@
       "sha256": "6d932b081ecf89a9dd4bf84a74aab0945992c70b1ecff1880806b28829fbfd74"
     },
     {
-      "key": 54,
-      "file": "salamander/Fs3v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/F%233v10.flac",
-      "sha256": "fb05b33c7e8bf85f2cac42f8c75ab1530754dc771f00f15f57a9d86c05cbd13f"
-    },
-    {
-      "key": 57,
-      "file": "salamander/A3v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/A3v10.flac",
-      "sha256": "78669b41c7fabb11aa073cc8f834197cb36689653d6671f441bb82b41fdb51ff"
-    },
-    {
-      "key": 60,
-      "file": "salamander/C4v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/C4v10.flac",
-      "sha256": "0e9d6e945df79113cd8bd9e841aed5d4537989704e993bfbed7fa8839724244a"
-    },
-    {
       "key": 63,
       "file": "salamander/Ds4v10.flac",
       "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/D%234v10.flac",
       "sha256": "a00e4a1e6e2658e686e2eab60dff701fd539e75072ab3811cb3038d01192dc72"
-    },
-    {
-      "key": 66,
-      "file": "salamander/Fs4v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/F%234v10.flac",
-      "sha256": "a9912cc7b9cc3c6f4fae20eeb0d9570f21c164f9a69475dfdcd6f7290b159317"
-    },
-    {
-      "key": 69,
-      "file": "salamander/A4v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/A4v10.flac",
-      "sha256": "9e2aa68c1495c007ee16e8ce5c97cb07ac7249fd4cc77ba759551971d9c01be0"
-    },
-    {
-      "key": 72,
-      "file": "salamander/C5v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/C5v10.flac",
-      "sha256": "89924ca36674fc1b3f7b99bf503be9f1644f093efa28cbbcedbc885866ec050e"
-    },
-    {
-      "key": 75,
-      "file": "salamander/Ds5v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/D%235v10.flac",
-      "sha256": "f9b7d545e732b6601b0a0181440cb70bd14eadf37518d9063432b5ef2a9a10fe"
     },
     {
       "key": 78,
@@ -110,52 +26,10 @@
       "sha256": "fc02895d148b1c591ac927248e0363c085a46a1ca79524ca67cbbcaab29462e3"
     },
     {
-      "key": 81,
-      "file": "salamander/A5v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/A5v10.flac",
-      "sha256": "b0a77c5be8aeff9d0e9f02d544833a78612527a8662dea839a3c4514840a0160"
-    },
-    {
-      "key": 84,
-      "file": "salamander/C6v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/C6v10.flac",
-      "sha256": "d675a759d036e83eb6727b0630ef99767a008d192952449772874d0756e61a96"
-    },
-    {
-      "key": 87,
-      "file": "salamander/Ds6v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/D%236v10.flac",
-      "sha256": "7a85145668f950ae6fe256d91de5beb0761af49beae874a09de1b4af3ef1b97c"
-    },
-    {
       "key": 90,
       "file": "salamander/Fs6v10.flac",
       "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/F%236v10.flac",
       "sha256": "074eafc5b071e9cb32779d2ab710deac0b63851dc3455f7c4eb8452e0f2f6afd"
-    },
-    {
-      "key": 93,
-      "file": "salamander/A6v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/A6v10.flac",
-      "sha256": "1cb95f5eed403218ed93e44f3167d681d58c7d31e879dc82c157c7ded42eb020"
-    },
-    {
-      "key": 96,
-      "file": "salamander/C7v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/C7v10.flac",
-      "sha256": "1e2d3cc638f35982e895fb4c4f679c03d73533d1cba3cf33439cbf0b38250f11"
-    },
-    {
-      "key": 99,
-      "file": "salamander/Ds7v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/D%237v10.flac",
-      "sha256": "0f4d971f44a6008a6de39e2d13ebe64a948df05869a67acf17df3276e855bee1"
-    },
-    {
-      "key": 102,
-      "file": "salamander/Fs7v10.flac",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/SalamanderGrandPiano/3382bf9496bba2486f5ab0de55a264d1dfc38404/Samples/F%237v10.flac",
-      "sha256": "ecd0bf9110491bfdd2ae7a1a101890b51d626f05898ea9780468c145d7f8be45"
     }
   ],
   "guitar": [
@@ -166,46 +40,10 @@
       "sha256": "3d80eb25aa8cbe8d1d2b5971d42a63df279c5429437df6267422ceef1c75b50f"
     },
     {
-      "key": 43,
-      "file": "hd28/MartinGM2_043__G2_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_043__G2_1.wav",
-      "sha256": "574f9b934a6965cfbb9eee1db6918a7bc47ea8577c321ac98ff20872e8da42ed"
-    },
-    {
-      "key": 46,
-      "file": "hd28/MartinGM2_046_Bb2_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_046_Bb2_1.wav",
-      "sha256": "aadf19ca38c73473373a22947f49317dbee0c2b58e040e0115801fe57b76d3e6"
-    },
-    {
-      "key": 49,
-      "file": "hd28/MartinGM2_049_Db3_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_049_Db3_1.wav",
-      "sha256": "bf57a94a18e63c6c7f90c84c6bf08e998a1ea7e0b8bf1a6a09d31bed77e4a2c7"
-    },
-    {
       "key": 52,
       "file": "hd28/MartinGM2_052__E3_1.wav",
       "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_052__E3_1.wav",
       "sha256": "e2ee2b611260e25bd6dacf00dbe5b3b8c7e5f69cc2cc252461af98025dd284fe"
-    },
-    {
-      "key": 55,
-      "file": "hd28/MartinGM2_055__G3_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_055__G3_1.wav",
-      "sha256": "694679709136628e7b807a8059a10e4264af8123bf5fc819e9761c4e0e563f29"
-    },
-    {
-      "key": 58,
-      "file": "hd28/MartinGM2_058_Bb3_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_058_Bb3_1.wav",
-      "sha256": "cdacb0918cbe4c2e8da3324f559d94b2be11c3614be6c5da0b7654373e842080"
-    },
-    {
-      "key": 61,
-      "file": "hd28/MartinGM2_061_Db4_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_061_Db4_1.wav",
-      "sha256": "81c1ea3bdd795d7e91b369f47001757ab3e6f82da0aeb4486da9032451cae958"
     },
     {
       "key": 64,
@@ -214,34 +52,10 @@
       "sha256": "1ce5ce765892d3f557cd3c47c7fbba9ac866765d10fe342cb03e00b8be0ee412"
     },
     {
-      "key": 68,
-      "file": "hd28/MartinGM2_068_Ab4_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_068_Ab4_1.wav",
-      "sha256": "85595b30c7d2fcca30186a3539ca401c4e551e4ca6506c72c26c291a8d333701"
-    },
-    {
-      "key": 71,
-      "file": "hd28/MartinGM2_071__B4_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_071__B4_1.wav",
-      "sha256": "5278514d5a99ba1871c2a5035335219740d759cc6553a06eb54d82742ae052f3"
-    },
-    {
-      "key": 74,
-      "file": "hd28/MartinGM2_074__D5_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_074__D5_1.wav",
-      "sha256": "272f34deb22bc1ddc17f01c65b34016a6bc519bacf912aa57aecad827ff2f0da"
-    },
-    {
       "key": 77,
       "file": "hd28/MartinGM2_077__F5_1.wav",
       "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_077__F5_1.wav",
       "sha256": "981d8956ffde9ec5b045a3ddf563d3802957e6845079540cf4958797060c415a"
-    },
-    {
-      "key": 80,
-      "file": "hd28/MartinGM2_080_Ab5_1.wav",
-      "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_080_Ab5_1.wav",
-      "sha256": "1dfca9cf6adb0f6e4a37ac7ab3818c62c5bab560e6db13373255db7cef23de2e"
     },
     {
       "key": 83,

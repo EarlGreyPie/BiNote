@@ -42,6 +42,8 @@ export interface StaffRow {
   readonly octave?: "8va" | "8vb";
   /** 큰보표: 이 단에 그린 트랙들 (트랙 색을 켜면 맨 앞 칸에 이름을 각자 색으로 적는다. 가온 도로 나눴으면 모두 위 단에) */
   readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly color: string }[];
+  /** 큰보표 위 단: 단을 트랙마다 정했는지(track), 가온 도로 나눴는지(pitch). 음 넣기가 커서를 그릴 단을 고를 때 쓴다 */
+  readonly split?: "track" | "pitch";
 }
 
 export interface StaffInk {

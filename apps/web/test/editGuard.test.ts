@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { attenuateChordVolumes, defaultLengthLimit, History, MOBILE_PROFILE, planGhost, planHarmonic, planLabClear, planReverbBatch, planReverbStamp, rat, type Command, type Note, type Rat, type Song } from "@mmlce/core";
-import { addPlayer, addTrack, applyPlan, barSpans, breath, changeTemposAt, fermata, removeSameTempos, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, distributeSong, duplicateTrack, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, pasteSongAt, planMergeTracks, planMoveNotes, rampTempos, rampTemposInSpans, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setNotesAndKeys, setTempoAt, setTempos, setTracksNotes, setTrackText, spreadSong } from "@mmlce/mml";
+import { addPlayer, addTrack, applyPlan, barSpans, breath, changeTemposAt, fermata, removeSameTempos, canWriteExactly, changeTemposInSpans, changeTemposKeepTimeInSpans, deleteBars, deleteTime, distributeSong, duplicateTrack, findOffgrid, findSpreadSpans, fixOffgrid, insertTime, mergeTracksSong, newSong, parseTrackText, pasteSongAt, planMergeTracks, planMoveNotes, rampTempos, rampTemposInSpans, referenceShiftForDelete, referenceShiftForInsert, removeTrack, setMeter, setPickup, setNotesAndKeys, setTempoAt, setTempos, setTracksNotes, setTrackText, spreadSong } from "@mmlce/mml";
 import { pairBarTempo, tapTempos } from "../src/lib/tempoSync";
 import { newOutOfRangeTrack, newUnwritableTrack } from "../src/lib/writable";
 import { attenuationOptions, CHORD_ATT_DEFAULTS } from "../src/lib/chordAttPrefs";
@@ -124,7 +124,7 @@ describe("모든 편집은 실행 취소 기록 한 곳에서 쓸 수 없는 길
   it("음 시간을 바꾸지 않는 템포·박자 편집, 화음 분산은 그대로 된다", () => {
     const s = song([note("a", [0, 1], [1, 20]), note("b", [1, 20], [1, 20], 64), note("c", [1, 20], [1, 20], 67)]);
     const h = guarded(s);
-    for (const command of [setTempoAt(rat(1, 20), 90), setMeter(rat(1), 3, 4), distributeSong(MOBILE_PROFILE)]) {
+    for (const command of [setTempoAt(rat(1, 20), 90), setMeter(rat(1), 3, 4), setPickup({ beats: 1, unit: 4 }), setPickup(undefined), distributeSong(MOBILE_PROFILE)]) {
       h.run(command);
       expect(h.refused, command.label).toBe(false);
     }

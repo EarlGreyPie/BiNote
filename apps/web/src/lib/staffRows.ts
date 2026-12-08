@@ -45,7 +45,7 @@ export function staffRows(
       // 묶인 트랙 이름 (트랙 색을 켜면 맨 앞 칸에 각자 색으로 적어 범례로 쓴다). 트랙대로 나눴으면 트랙이 그려진 단에 적는다
       const legendOf = (sides: readonly number[]) =>
         sides.map((i) => group[i]!).map((t) => ({ trackId: t.id, name: t.name, color: colors.get(t.id) ?? "currentColor" }));
-      rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices, braceDown: true, legend: legendOf(g.trackSides.upper), ...mark });
+      rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices, braceDown: true, legend: legendOf(g.trackSides.upper), split: g.split, ...mark });
       rows.push({ trackId: id, name: "", color, clef: "bass", voices: g.lower.voices, legend: legendOf(g.trackSides.lower), ...mark });
       continue;
     }

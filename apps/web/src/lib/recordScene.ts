@@ -11,8 +11,10 @@ export type SceneBlur = "off" | "soft" | "strong";
 export type SceneFocus = "top" | "center" | "bottom";
 /** 시각화 모양 (없음 + 모비캣 여섯) */
 export type SceneViz = "off" | VizStyle;
-/** 시각화 자리: 진행 띠(프레임 가장자리, 여섯 모양) · 넓게 깔기(롤 뒤 아래 16%, 물결만) */
-export type ScenePlace = "band" | "wide";
+/** 시각화 자리: 진행 띠(프레임 가장자리, 여섯 모양) · 넓게 깔기(롤 뒤 아래 16%, 물결만) · 가운데 물결(롤 뒤 가운데 선 위아래 대칭, 물결만) */
+export type ScenePlace = "band" | "wide" | "center";
+/** 시각화 색 */
+export type SceneVizColor = "accent" | "gray" | "white";
 
 /** 배경 이미지를 어떻게 깔지 (손잡이 값) */
 export interface SceneLook {
@@ -27,6 +29,12 @@ export interface SceneLook {
   readonly viz: SceneViz;
   readonly vizPlace: ScenePlace;
   readonly vizStrength: VizStrength;
+  /** 시각화 색: 테마 강조색 · 회색 · 흰색 */
+  readonly vizColor: SceneVizColor;
+  /** 시각화 불투명도 VIZ_OPACITY_MIN-1 (1 = 모양 그대로) */
+  readonly vizOpacity: number;
+  /** 편집 화면 롤에도 배경 이미지·시각화를 깐다 (처음 꺼짐) */
+  readonly onRoll: boolean;
 }
 
 /** .mme 화면 상태 `editor.recordScene`: 손잡이 값 + 고른 이미지의 파일 이름 (이미지 자체는 없다) */
@@ -35,9 +43,22 @@ export interface RecordSceneFit extends SceneLook {
 }
 
 export const DIM_MAX = 0.8;
-export const DEFAULT_LOOK: SceneLook = { dim: 0.45, blur: "soft", zoom: true, focus: "center", viz: "off", vizPlace: "band", vizStrength: "subtle" };
+export const DEFAULT_LOOK: SceneLook = { dim: 0.45, blur: "soft", zoom: true, focus: "center", viz: "off", vizPlace: "band", vizStrength: "subtle", vizColor: "accent", vizOpacity: 1, onRoll: false };
+export const VIZ_OPACITY_MIN = 0.1;
+export const SCENE_VIZ_COLORS: readonly SceneVizColor[] = ["accent", "gray", "white"];
+const VIZ_TINTS: Readonly<Record<Exclude<SceneVizColor, "accent">, string>> = { gray: "#9ca3ad", white: "#eef0f3" };
+
+/** 시각화 채움색: 강조색이면 테마 값 그대로, 아니면 정해 둔 회색·흰색 */
+export function vizTint(color: SceneVizColor, accent: string): string {
+  return color === "accent" ? accent : VIZ_TINTS[color];
+}
 export const SCENE_VIZ: readonly SceneViz[] = ["off", ...VIZ_STYLES];
-export const SCENE_PLACES: readonly ScenePlace[] = ["band", "wide"];
+export const SCENE_PLACES: readonly ScenePlace[] = ["band", "wide", "center"];
+
+/** 롤 뒤에 까는 자리인지 (넓게 깔기 · 가운데 물결). 물결 모양일 때만 뜻이 있다 */
+export function behindRoll(place: ScenePlace): boolean {
+  return place !== "band";
+}
 export const SCENE_BLURS: readonly SceneBlur[] = ["off", "soft", "strong"];
 export const SCENE_FOCUSES: readonly SceneFocus[] = ["top", "center", "bottom"];
 
@@ -53,7 +74,11 @@ export function parseSceneLook(raw: unknown, fallback: SceneLook = DEFAULT_LOOK)
   const viz = SCENE_VIZ.includes(r.viz as SceneViz) ? (r.viz as SceneViz) : fallback.viz;
   const vizPlace = SCENE_PLACES.includes(r.vizPlace as ScenePlace) ? (r.vizPlace as ScenePlace) : fallback.vizPlace;
   const vizStrength = VIZ_STRENGTHS.includes(r.vizStrength as VizStrength) ? (r.vizStrength as VizStrength) : fallback.vizStrength;
-  return { dim, blur, zoom, focus, viz, vizPlace, vizStrength };
+  const vizColor = SCENE_VIZ_COLORS.includes(r.vizColor as SceneVizColor) ? (r.vizColor as SceneVizColor) : fallback.vizColor;
+  const vizOpacity =
+    typeof r.vizOpacity === "number" && Number.isFinite(r.vizOpacity) ? Math.min(1, Math.max(VIZ_OPACITY_MIN, r.vizOpacity)) : fallback.vizOpacity;
+  const onRoll = typeof r.onRoll === "boolean" ? r.onRoll : fallback.onRoll;
+  return { dim, blur, zoom, focus, viz, vizPlace, vizStrength, vizColor, vizOpacity, onRoll };
 }
 
 /** .mme 화면 상태의 recordScene 칸을 읽는다. 객체가 아니면 없는 것으로 */
@@ -66,7 +91,7 @@ export function parseRecordScene(raw: unknown): RecordSceneFit | undefined {
 
 /** 손잡이 값 + 이름을 화면 상태 칸으로 (같은 값이면 같은 글이 되게 칸 순서를 고정한다) */
 export function sceneFit(look: SceneLook, name: string | undefined): RecordSceneFit {
-  return { dim: look.dim, blur: look.blur, zoom: look.zoom, focus: look.focus, viz: look.viz, vizPlace: look.vizPlace, vizStrength: look.vizStrength, ...(name ? { name } : {}) };
+  return { dim: look.dim, blur: look.blur, zoom: look.zoom, focus: look.focus, viz: look.viz, vizPlace: look.vizPlace, vizStrength: look.vizStrength, vizColor: look.vizColor, vizOpacity: look.vizOpacity, onRoll: look.onRoll, ...(name ? { name } : {}) };
 }
 
 const FOCUS_AT: Readonly<Record<SceneFocus, number>> = { top: 0, center: 0.5, bottom: 1 };
@@ -310,6 +335,10 @@ export interface SceneVizInput {
   readonly style: VizStyle;
   readonly strength: VizStrength;
   readonly place: ScenePlace;
+  /** 색 (없으면 강조색) */
+  readonly color?: SceneVizColor | undefined;
+  /** 불투명도 (없으면 1) */
+  readonly opacity?: number | undefined;
   /** 지금 소리 크기 (선형 0-1, 못 읽으면 null) */
   readonly peak: () => number | null;
   readonly demo?: { readonly level: number; readonly position: number } | undefined;

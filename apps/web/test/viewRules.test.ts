@@ -12,10 +12,16 @@ describe("보기별 명령 규칙", () => {
       expect(viewAllows("tab", c)).toBe(true);
     }
   });
-  it("오선보는 자리·길이를 바꾸는 명령·붙여넣기·여러 트랙 고르기·녹음·다음 음까지 늘이기를 막는다 (13개)", () => {
+  it("오선보는 여러 트랙 고르기·녹음·다음 음까지 늘이기·길이 맞추기·셋잇단 키를 막는다 (5개)", () => {
     for (const c of STAFF_BLOCKED) expect(viewAllows("staff", c as (typeof COMMANDS)[number])).toBe(false);
-    expect(STAFF_BLOCKED.size).toBe(13);
-    for (const c of ["edit.paste", "edit.pasteInPlace", "edit.duplicate", "edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle", "note.split", "note.glue", "edit.legato", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "record.toggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+    expect(STAFF_BLOCKED.size).toBe(5);
+    for (const c of ["edit.selectTracks", "record.toggle", "edit.legato", "edit.lengthSet", "edit.tripletToggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+  });
+  it("오선보 길이·자리 편집(3-가)에서 여는 명령 10개", () => {
+    for (const c of ["edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle", "note.split", "note.glue", "edit.paste", "edit.pasteInPlace", "edit.duplicate", "edit.selectBefore", "edit.selectAfter"] as const) {
+      expect(viewAllows("staff", c)).toBe(true);
+      expect(STAFF_BLOCKED.has(c)).toBe(false);
+    }
   });
   it("오선보 고르기(1단계)에서 여는 명령 9개", () => {
     for (const c of ["edit.selectAll", "edit.copy", "edit.cut", "note.delete", "note.octaveUp", "note.octaveDown", "note.volumeUp", "note.volumeDown", "note.tie"] as const) {
@@ -36,10 +42,12 @@ describe("보기별 명령 규칙", () => {
     // 녹음은 계속 막는다
     expect(viewAllows("staff", "record.toggle")).toBe(false);
   });
-  it("오선보는 MIDI 건반 음 입력을 받지 않는다", () => {
-    expect(viewTakesNoteInput("staff")).toBe(false);
-    expect(viewTakesNoteInput("roll")).toBe(true);
-    expect(viewTakesNoteInput("tab")).toBe(true);
+  it("오선보는 음 넣기(3-나)가 켜져 있을 때만 MIDI 건반 음 입력을 받는다", () => {
+    expect(viewTakesNoteInput("staff", false)).toBe(false);
+    expect(viewTakesNoteInput("staff", true)).toBe(true);
+    expect(viewTakesNoteInput("roll", false)).toBe(true);
+    expect(viewTakesNoteInput("tab", false)).toBe(true);
+    expect(viewAllows("staff", "staff.input")).toBe(true);
   });
   it("Alt+T: 타브 ↔ 피아노롤, 오선보에서는 타브로", () => {
     expect(toggledTabView("roll")).toBe("tab");

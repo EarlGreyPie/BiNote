@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { RecordSize } from "./rollRecord";
+  import type { RecordMarks, RecordSize } from "./rollRecord";
   import type { SceneLook } from "./recordScene";
 
   /** 실험실 녹화 꾸미기 칸에 보일 것 (App이 넣어 준다). 실험실이 꺼져 있으면 undefined라 칸이 없다 */
@@ -26,6 +26,8 @@
     readonly size: RecordSize["id"];
     /** 원곡 소리 넣기 */
     readonly reference: boolean;
+    /** 작업 메모·템포 등 표시 (피아노롤만) */
+    readonly marks: RecordMarks;
   }
 
   /** 녹화 진행 (App이 넣어 준다) */
@@ -39,8 +41,8 @@
 <script lang="ts">
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
-  import { RECORD_LEAD, RECORD_SIZES, recordBytes, recordSize } from "./rollRecord";
-  import { BACKDROP_TYPES, DIM_MAX, SCENE_BLURS, SCENE_FOCUSES, SCENE_PLACES, SCENE_VIZ, type SceneBlur, type SceneFocus, type ScenePlace, type SceneViz } from "./recordScene";
+  import { parseRecordMarks, RECORD_EVENTS, RECORD_LEAD, RECORD_SIZES, recordBytes, recordSize, type RecordEvents } from "./rollRecord";
+  import { BACKDROP_TYPES, DIM_MAX, SCENE_BLURS, SCENE_FOCUSES, SCENE_PLACES, SCENE_VIZ, SCENE_VIZ_COLORS, VIZ_OPACITY_MIN, type SceneBlur, type SceneFocus, type ScenePlace, type SceneViz, type SceneVizColor } from "./recordScene";
   import { VIZ_STRENGTHS, type VizStrength } from "./visualizer/visualizer";
   import SettingGroup from "./SettingGroup.svelte";
   import SettingRow from "./SettingRow.svelte";
@@ -85,13 +87,14 @@
     onscenepick?: (file: File) => void;
     onsceneclear?: () => void;
     /** 미리 보기 한 장을 그린다 (고른 크기의 비율로) */
-    preview?: (canvas: HTMLCanvasElement, size: RecordSize["id"]) => void;
+    preview?: (canvas: HTMLCanvasElement, size: RecordSize["id"], marks: RecordMarks) => void;
   }
 
   let { view, loopText, loopSeconds, songSeconds, bars, barsStart, barsSeconds, barsText, hasReference, referenceOn, hasVideo, phase, onstart, onstop, onsave, onclose, error, scene, onscenelook, onscenepick, onsceneclear, preview }: Props = $props();
 
   const SIZE_KEY = "mmlce.rollRecord.size";
   const LEAD_KEY = "mmlce.rollRecord.lead";
+  const MARKS_KEY = "mmlce.rollRecord.marks";
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
   let range = $state<"loop" | "bars" | "song">(loopText ? "loop" : "song");
@@ -105,6 +108,11 @@
   let size = $state<RecordSize["id"]>(loadStored(SIZE_KEY, (raw) => (RECORD_SIZES.some((s) => s.id === raw) ? (raw as RecordSize["id"]) : "720p")));
   // svelte-ignore state_referenced_locally
   let reference = $state(hasReference && referenceOn);
+  /** 작업 메모 넣기 · 템포 등 표시 (이 브라우저에 기억) */
+  const storedMarks = loadStored(MARKS_KEY, parseRecordMarks);
+  let memos = $state(storedMarks.memos);
+  let events = $state<RecordEvents>(storedMarks.events);
+  const EVENTS_TEXT = { lines: "ui.rollRecordEventsLines", row: "ui.rollRecordEventsRow", off: "ui.rollRecordEventsOff" } as const;
   $effect(() => {
     dialog.showModal();
   });
@@ -141,7 +149,7 @@
     void scene.look;
     void scene.image;
     void hasVideo;
-    preview(c, size);
+    preview(c, size, { memos, events });
   });
 
   const BLUR_TEXT = { off: "ui.sceneBlurOff", soft: "ui.sceneBlurSoft", strong: "ui.sceneBlurStrong" } as const;
@@ -155,7 +163,8 @@
     waveform: "ui.vizWaveform",
     lightBand: "ui.vizLightBand",
   } as const;
-  const PLACE_TEXT = { band: "ui.scenePlaceBand", wide: "ui.scenePlaceWide" } as const;
+  const PLACE_TEXT = { band: "ui.scenePlaceBand", wide: "ui.scenePlaceWide", center: "ui.scenePlaceCenter" } as const;
+  const COLOR_TEXT = { accent: "ui.sceneColorAccent", gray: "ui.sceneColorGray", white: "ui.sceneColorWhite" } as const;
   const STRENGTH_TEXT = { subtle: "ui.vizSubtle", strong: "ui.vizStrong" } as const;
   /** 미리 보기를 보일지: 피아노롤에서 이미지나 시각화를 쓸 때 */
   const previewOn = $derived(view === "roll" && !!scene && (sceneImageOn || scene.look.viz !== "off"));
@@ -183,7 +192,9 @@
     if (barsProblem) return;
     saveStored(SIZE_KEY, size);
     saveStored(LEAD_KEY, lead ? "1" : "0");
-    onstart({ range, bars: typedBars ?? barsStart, lead, size, reference: hasReference && reference });
+    const marks = { memos, events };
+    saveStored(MARKS_KEY, JSON.stringify(marks));
+    onstart({ range, bars: typedBars ?? barsStart, lead, size, reference: hasReference && reference, marks });
   }
 
   function cancel(e: Event) {
@@ -238,6 +249,18 @@
       <input type="checkbox" bind:checked={reference} disabled={!hasReference} />
       {t("ui.rollRecordReference")}
     </label>
+    {#if view === "roll"}
+      <label class="row">
+        <input type="checkbox" bind:checked={memos} />
+        {t("ui.rollRecordMemos")}
+      </label>
+      <label class="row">
+        {t("ui.rollRecordEvents")}
+        <select bind:value={events}>
+          {#each RECORD_EVENTS as e (e)}<option value={e}>{t(EVENTS_TEXT[e])}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if view === "roll" && hasVideo}<p class="muted small">{t("ui.rollRecordVideoNote")}</p>{/if}
     {#if scene}
       <SettingGroup title={t("ui.sceneTitle")}>
@@ -282,12 +305,32 @@
                 {#each SCENE_PLACES as v (v)}<option value={v}>{t(PLACE_TEXT[v])}</option>{/each}
               </select>
             </SettingRow>
+            <SettingRow label={t("ui.sceneColor")} for="scene-color">
+              <select id="scene-color" value={scene.look.vizColor} onchange={(e) => setLook({ vizColor: e.currentTarget.value as SceneVizColor })}>
+                {#each SCENE_VIZ_COLORS as c (c)}<option value={c}>{t(COLOR_TEXT[c])}</option>{/each}
+              </select>
+            </SettingRow>
+            <SettingRow label={t("ui.sceneOpacity")} for="scene-opacity">
+              <input
+                id="scene-opacity"
+                type="range"
+                min={VIZ_OPACITY_MIN * 100}
+                max="100"
+                step="5"
+                value={Math.round(scene.look.vizOpacity * 100)}
+                oninput={(e) => setLook({ vizOpacity: Number(e.currentTarget.value) / 100 })}
+              />
+              <span class="pct">{Math.round(scene.look.vizOpacity * 100)}%</span>
+            </SettingRow>
             <SettingRow label={t("ui.sceneStrength")} for="scene-strength">
               <select id="scene-strength" value={scene.look.vizStrength} onchange={(e) => setLook({ vizStrength: e.currentTarget.value as VizStrength })}>
                 {#each VIZ_STRENGTHS as v (v)}<option value={v}>{t(STRENGTH_TEXT[v])}</option>{/each}
               </select>
             </SettingRow>
           {/if}
+          <SettingRow label={t("ui.sceneOnRoll")} for="scene-on-roll" help={t("ui.sceneOnRollHelp")}>
+            <Switch id="scene-on-roll" checked={scene.look.onRoll} onchange={(on) => setLook({ onRoll: on })} />
+          </SettingRow>
           {#if preview && previewOn}
             <canvas class="preview" bind:this={previewCanvas} aria-label={t("ui.scenePreview")}></canvas>
           {/if}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { defaultLengthLimit, History, placeLoss, rat, replaceNotes, toggleTie, type Note, type Song } from "@mmlce/core";
+import { add, clipNotes, cmp, defaultLengthLimit, glueNotes, History, pasteClip, placeLoss, rat, replaceNotes, scaleNotesIn, splitNote, toggleTie, type Note, type Song } from "@mmlce/core";
 import { newSong, setTrackNotes } from "@mmlce/mml";
-import { editPickedNotes, keepsRhythm, tiePickedNotes } from "../src/lib/selectionEdit";
+import { editPickedNotes, gluePickedNotes, hiddenLoss, keepsRhythm, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes } from "../src/lib/selectionEdit";
 import { newUnwritableTrack } from "../src/lib/writable";
 
 const n = (id: string, start: [number, number], dur: [number, number], pitch = 60, tie: Note["tie"] = "none"): Note => ({ id, start: rat(...start), dur: rat(...dur), pitch, vol: 8, tie });
@@ -90,5 +90,103 @@ describe("고른 음 고치는 셈 (피아노 롤·오선보가 함께 쓴다)",
     expect(h.song.tracks[0]!.notes.map((x) => x.pitch)).toEqual([60, 62, 76, 77]);
     h.undo();
     expect(h.song.tracks[0]!.notes).toEqual(notes);
+  });
+});
+
+describe("길이·자리를 바꾸는 셈 (오선보 입력 3-가, 피아노 롤에서 빼냄)", () => {
+  const ids = () => {
+    let i = 0;
+    return () => `new${++i}`;
+  };
+  it("길이 ×2·½·점: 빼기 전 롤의 셈(scaleNotesIn → 고른 음 바꾸기)과 같은 결과", () => {
+    for (const factor of [rat(2), rat(1, 2), rat(3, 2)]) {
+      for (const picked of [[notes[0]!], [notes[2]!, notes[3]!], [notes[1]!]]) {
+        const done = scalePickedNotes(notes, picked, factor);
+        const scaled = scaleNotesIn(notes, picked, factor);
+        if (!scaled) {
+          expect(done).toBeUndefined();
+          continue;
+        }
+        const byId = new Map(scaled.map((x) => [x.id, x]));
+        const old = oldEdit(notes, picked, (x) => byId.get(x.id) ?? x);
+        if (old === "same") expect(done).toBeUndefined();
+        else {
+          expect(done?.notes).toEqual(old.notes);
+          expect(done?.loss).toEqual(old.loss);
+        }
+      }
+    }
+  });
+  it("늘릴 자리가 없으면(뒤 음에 맞닿음) 바꾸지 않고, 셋잇단·1/7 길이도 분수 그대로", () => {
+    // a(1/4) 바로 뒤에 b가 있어 ×2는 늘릴 자리가 없다
+    expect(scalePickedNotes(notes, [notes[0]!], rat(2))).toBeUndefined();
+    const half = scalePickedNotes(notes, [notes[2]!, notes[3]!], rat(1, 2))!;
+    const c = half.notes.find((x) => x.id === "c")!;
+    const d = half.notes.find((x) => x.id === "d")!;
+    expect(c.dur).toEqual(rat(1, 14));
+    expect(d.start).toEqual(rat(4, 7));
+    expect(d.dur).toEqual(rat(1, 14));
+    expect(scalePickedNotes(notes, [], rat(2))).toBeUndefined();
+  });
+  it("점(exact): 다음 음 앞에서 잘리면 바꾸지 않는다", () => {
+    expect(scalePickedNotes(notes, [notes[0]!], rat(3, 2), true)).toBeUndefined();
+    const alone = [n("a", [0, 1], [1, 4]), n("b", [1, 2], [1, 4], 62)];
+    expect(scalePickedNotes(alone, [alone[0]!], rat(3, 2), true)?.notes[0]!.dur).toEqual(rat(3, 8));
+  });
+  it("붙이기: glueNotes와 같고, 고른 음이 둘보다 적거나 붙일 것이 없으면 undefined", () => {
+    const same = [n("a", [0, 1], [1, 4]), n("b", [1, 4], [1, 8]), n("c", [3, 8], [1, 8], 64)];
+    const done = gluePickedNotes(same, new Set(["a", "b"]))!;
+    const old = glueNotes(same, new Set(["a", "b"]))!;
+    expect(done.notes).toEqual(old[0]);
+    expect(done.kept).toEqual(old[1]);
+    expect(done.kept[0]!.dur).toEqual(rat(3, 8));
+    expect(gluePickedNotes(same, new Set(["a"]))).toBeUndefined();
+    expect(gluePickedNotes(same, new Set(["b", "c"]))).toBeUndefined();
+  });
+  it("자르기: 커서에 걸린 음(시작·끝 제외)을 splitNote로, 걸린 음이 없으면 undefined", () => {
+    const at = add(rat(1, 2), rat(1, 14));
+    const done = splitTrackAt(notes, at, "s1")!;
+    const old = splitNote(notes, "c", at, "s1")!;
+    expect(done.notes).toEqual(old[0]);
+    expect(done.head.dur).toEqual(rat(1, 14));
+    expect(done.tail.start).toEqual(at);
+    expect(splitTrackAt(notes, rat(1, 4), "s1")).toBeUndefined();
+    expect(splitTrackAt(notes, rat(5), "s1")).toBeUndefined();
+  });
+  it("묶음 놓기(붙여넣기·복제): 빼기 전 롤의 셈과 같고, 끝 자리는 분수 그대로", () => {
+    const clip = clipNotes([notes[2]!, notes[3]!])!;
+    const from = rat(1, 4);
+    const done = placeClipNotes(notes, clip, from, ids());
+    const pasted = pasteClip(clip, from, ids());
+    const changes = new Map(pasted.map((x) => [x.id, x]));
+    expect(done.pasted).toEqual(pasted);
+    expect(done.notes).toEqual(replaceNotes(notes, changes));
+    expect(done.loss).toEqual(placeLoss(notes, changes));
+    expect(done.end).toEqual(add(from, clip.length));
+    expect(cmp(done.end, add(rat(1, 4), rat(2, 7)))).toBe(0);
+    // b(1/4부터)를 덮어써 지운다
+    expect(done.loss.removed.has("b")).toBe(true);
+  });
+  it("보이지 않는 음 수: 잘리거나 지워지는 음 가운데 그리지 않은 음만 센다", () => {
+    const loss = { cut: new Map([["a", rat(1, 8)]]), removed: new Set(["b", "c"]) };
+    expect(hiddenLoss(loss, new Set(["a", "b", "c"]))).toBe(0);
+    expect(hiddenLoss(loss, new Set(["a"]))).toBe(2);
+    expect(hiddenLoss(loss, new Set())).toBe(3);
+  });
+  it("길이 명령도 실행 취소 기록 검사를 지난다: 반으로 줄여 쓸 수 없는 길이가 되면 거절, 되는 것은 한 번에 되돌아간다", () => {
+    const base = newSong({ playerName: "피아노", trackName: "트랙 1" });
+    const short = [n("a", [0, 1], [1, 64]), n("b", [1, 4], [1, 4], 62)];
+    const s: Song = { ...base, tracks: base.tracks.map((tr) => ({ ...tr, notes: short })) };
+    const h = new History(s, (before, after) => newUnwritableTrack(before, after, defaultLengthLimit()) === undefined);
+    const tooShort = scalePickedNotes(short, [short[0]!], rat(1, 2))!;
+    h.run(setTrackNotes("t1", tooShort.notes, "길이 ½"));
+    expect(h.refused).toBe(true);
+    expect(h.song).toBe(s);
+    const ok = scalePickedNotes(short, [short[1]!], rat(1, 2))!;
+    h.run(setTrackNotes("t1", ok.notes, "길이 ½"));
+    expect(h.refused).toBe(false);
+    expect(h.song.tracks[0]!.notes[1]!.dur).toEqual(rat(1, 8));
+    h.undo();
+    expect(h.song.tracks[0]!.notes).toEqual(short);
   });
 });

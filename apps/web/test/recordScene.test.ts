@@ -16,6 +16,8 @@ import {
   fitLongSide,
   parseRecordScene,
   parseSceneLook,
+  behindRoll,
+  vizTint,
   sceneCover,
   sceneFit,
   zoomAt,
@@ -134,6 +136,20 @@ describe("parseSceneLook·parseRecordScene", () => {
     expect(parseRecordScene("x")).toBeUndefined();
     expect(sceneFit(DEFAULT_LOOK, undefined)).toEqual(DEFAULT_LOOK);
   });
+  it("가운데 물결 자리와 색을 읽는다 (옛 값·모르는 값은 강조색)", () => {
+    expect(parseSceneLook({ viz: "ribbon", vizPlace: "center", vizColor: "gray" })).toEqual({ ...DEFAULT_LOOK, viz: "ribbon", vizPlace: "center", vizColor: "gray" });
+    expect(parseSceneLook({ vizColor: "pink" }).vizColor).toBe("accent");
+    expect(parseSceneLook({ vizOpacity: 0.35 }).vizOpacity).toBe(0.35);
+    expect(parseSceneLook({ vizOpacity: 0 }).vizOpacity).toBe(0.1);
+    expect(parseSceneLook({ vizOpacity: "x" }).vizOpacity).toBe(1);
+    expect(parseSceneLook({}).onRoll).toBe(false);
+    expect(parseSceneLook({ onRoll: true }).onRoll).toBe(true);
+    expect(behindRoll("center")).toBe(true);
+    expect(behindRoll("wide")).toBe(true);
+    expect(behindRoll("band")).toBe(false);
+    expect(vizTint("accent", "#123456")).toBe("#123456");
+    expect(vizTint("gray", "#123456")).toBe("#9ca3ad");
+  });
 });
 
 describe(".mme 화면 상태의 recordScene", () => {
@@ -142,7 +158,7 @@ describe(".mme 화면 상태의 recordScene", () => {
     expect(parseEditorState({ division: 16 }, song).recordScene).toBeUndefined();
   });
   it("적힌 값을 읽고, 아는 칸이라 모르는 칸으로 다시 적지 않는다", () => {
-    const raw = { recordScene: { dim: 0.6, blur: "strong", zoom: true, focus: "bottom", viz: "bars", vizPlace: "band", vizStrength: "subtle", name: "a.png" } };
+    const raw = { recordScene: { dim: 0.6, blur: "strong", zoom: true, focus: "bottom", viz: "bars", vizPlace: "band", vizStrength: "subtle", vizColor: "gray", vizOpacity: 0.5, onRoll: true, name: "a.png" } };
     expect(parseEditorState(raw, song).recordScene).toEqual(raw.recordScene);
     expect(keptFields({ editor: raw })).toEqual({});
   });

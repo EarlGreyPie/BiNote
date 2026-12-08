@@ -513,7 +513,7 @@
       {:else if section === "labs"}
         <SettingGroup>
           <SettingRow label={t("ui.labsOn")} for="set-labs" help={t("ui.labsHelp")}>
-            <Switch id="set-labs" checked={labs.on} onchange={setLabs} />
+            <span data-guide="settings.labs" class="guide-wrap"><Switch id="set-labs" checked={labs.on} onchange={setLabs} /></span>
           </SettingRow>
         </SettingGroup>
         <SettingGroup title={t("ui.labsMenuFeatures")} dim={!labs.on}>

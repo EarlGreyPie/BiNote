@@ -1,6 +1,6 @@
-import { expect, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
+import { expect, openApp, pasteAsNewSong, SAMPLE_MML, test, trackTabs } from "./fixtures";
 
-// 실험실 오선보 보기: 피아노롤·타브와 나란한 세 번째 보기. 음을 고르고, 자리·길이를 바꾸지 않는 명령만 받는다
+// 실험실 오선보 보기: 피아노롤·타브와 나란한 세 번째 보기. 음을 고르고, 한 트랙 안에서 높이·길이·자리를 고친다
 
 test("실험실이 꺼져 있으면 오선보 보기 단추가 없다", async ({ page }) => {
   await openApp(page);
@@ -10,7 +10,7 @@ test("실험실이 꺼져 있으면 오선보 보기 단추가 없다", async ({
 
 const ONE_TRACK = "MML@t120l8cdefgab>c;";
 
-test("오선보 보기로 바꾸면 편집 칸 전체에 오선보가 그려지고, 음을 눌러 고르고 자리·길이를 바꾸지 않는 명령만 받는다", async ({ page }) => {
+test("오선보 보기로 바꾸면 편집 칸 전체에 오선보가 그려지고, 음을 눌러 고르고 여러 트랙 고르기는 받지 않는다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, ONE_TRACK);
@@ -31,8 +31,8 @@ test("오선보 보기로 바꾸면 편집 칸 전체에 오선보가 그려지�
   await expect(staff).toBeVisible();
   await expect(staff.locator(".pick")).toHaveCount(1);
   await expect(staff.getByRole("button", { name: "피아노 롤에서 열기" })).toBeVisible();
-  // 상태줄 길이 칸은 읽기 전용
-  await expect(page.locator(".note-info input")).toHaveAttribute("readonly", "");
+  // 상태줄 길이 칸은 입력 3-가부터 고칠 수 있다
+  await expect(page.locator(".note-info input")).not.toHaveAttribute("readonly", "");
 
   // ↑: 반음 올리기 (곡이 바뀐다), 실행 취소로 돌아온다
   await page.keyboard.press("ArrowUp");
@@ -46,8 +46,8 @@ test("오선보 보기로 바꾸면 편집 칸 전체에 오선보가 그려지�
   await expect(staff.locator(".pick")).toHaveCount(1);
   await expect(page.locator(".note-info strong")).toHaveText("o4d");
 
-  // 막힌 명령(붙여넣기·복제)은 곡을 바꾸지 않고 안내
-  await page.keyboard.press("Control+d");
+  // 막힌 명령(여러 트랙 고르기)은 곡을 바꾸지 않고 안내
+  await page.keyboard.press("Alt+a");
   await expect(undo).toBeDisabled();
   await expect(page.getByText("이 명령은 피아노 롤이나 타브에서 씁니다", { exact: false }).first()).toBeVisible();
 
@@ -414,4 +414,287 @@ test("큰보표 트랙대로 나누기: 오른손 트랙은 가온 도 아래로
   // 셈여림: 트랙마다 하나씩 (v12 = f, v8 = mf)
   await expect(svg.locator("text", { hasText: /^(f|mp|mf)$/ })).toHaveCount(2);
   await page.screenshot({ path: process.env.STAFF_SHOT_GRAND ?? test.info().outputPath("staff-grand.png") });
+});
+
+test("길이·자리 편집(3-가): 길이 ×2·½, 점, 자르기, 복제, 붙여넣기, 커서 앞·뒤 고르기가 피아노 롤과 같이 되고 실행 취소 한 번에 돌아온다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4cdr2efgab;");
+  const views = page.locator(".toolbar .seg").first();
+  await views.getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  const undo = page.getByRole("button", { name: "실행 취소" });
+  const info = page.locator(".note-info strong");
+  const notes = staff.locator(".chunk svg .vf-stavenote");
+
+  // 두 번째 음(d, 뒤가 쉼표)을 골라 ×2: 쉼표 자리로 늘어난다. 실행 취소 한 번에 돌아온다
+  await notes.nth(1).click();
+  await expect(info).toHaveText("o4d");
+  await page.keyboard.press("Control+]");
+  await expect(undo).toBeEnabled();
+  await expect(page.locator(".note-info input")).toHaveValue("2");
+  await page.keyboard.press("Control+z");
+  await expect(undo).toBeDisabled();
+  // ½, 점
+  await page.keyboard.press("Control+[");
+  await expect(page.locator(".note-info input")).toHaveValue("8");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press(".");
+  await expect(page.locator(".note-info input")).toHaveValue("4.");
+  await page.keyboard.press("Control+z");
+  await expect(undo).toBeDisabled();
+
+  // 첫 음(c)이 뒤 음(d)에 맞닿아 ×2는 늘릴 자리가 없다: 곡 그대로, 알림
+  await notes.first().click();
+  await page.keyboard.press("Control+]");
+  await expect(undo).toBeDisabled();
+
+  // 복제: 고른 음(c) 바로 뒤에 한 벌, 뒤 음(d)을 덮어써 알린다
+  await page.keyboard.press("Control+d");
+  await expect(undo).toBeEnabled();
+  await expect(page.getByText("지워졌어요", { exact: false }).first()).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(undo).toBeDisabled();
+
+  // 복사 → 두 번째 음(d)을 눌러 커서를 그 시작으로 옮기고 붙여넣기: 커서 자리에 c를 놓고(d를 덮어씀) 놓은 음을 고른다
+  await notes.first().click();
+  await page.keyboard.press("Control+c");
+  await notes.nth(1).click();
+  await expect(info).toHaveText("o4d");
+  await page.keyboard.press("Control+v");
+  await expect(undo).toBeEnabled();
+  await expect(info).toHaveText("o4c");
+  await page.keyboard.press("Control+z");
+  await expect(undo).toBeDisabled();
+
+  // 자르기: 커서가 음 시작에 있으면 자를 것이 없다 (피아노 롤과 같이 커서에 걸린 음만 자른다)
+  await notes.nth(1).click();
+  await page.keyboard.press("Alt+s");
+  await expect(undo).toBeDisabled();
+
+  // 커서(d 시작) 앞·뒤 고르기 (Shift+Home · Shift+End)
+  await page.keyboard.press("Shift+Home");
+  await expect(info).toHaveText("o4c");
+  await notes.nth(1).click();
+  await page.keyboard.press("Shift+End");
+  await expect(info).toHaveText("음 6개");
+});
+
+test("오선보 붙여넣기: 여러 트랙에서 복사한 묶음은 붙이지 않고 알린다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4cdef,l4efga;");
+  // 피아노 롤에서 여러 트랙을 골라 복사
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Alt+a");
+  await page.keyboard.press("Control+c");
+  const views = page.locator(".toolbar .seg").first();
+  await views.getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Control+v");
+  await expect(page.getByText("피아노 롤이나 타브에서 붙여 넣으세요", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "실행 취소" })).toBeDisabled();
+});
+
+test("음 넣기(3-나): 숫자로 길이, A-G로 넣고 커서가 넘어가며, 0 쉼표, + 늘리기, ↑ 반음, ←→ 커서만, Backspace 한 걸음 되돌리기, Esc로 끝", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  // 빈 트랙에 가깝게: 첫 음 하나
+  await pasteAsNewSong(page, "MML@t120l4c;");
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  const text = page.locator(".cm-content").first();
+
+  await staff.getByRole("button", { name: "음 넣기" }).click();
+  await expect(staff.locator(".repitch-on")).toContainText("음 넣기");
+  // 커서가 없으면 고른 트랙 끝(c 뒤)에서. 3 = 4분음표
+  await page.keyboard.press("3");
+  await page.keyboard.press("d");
+  await page.keyboard.press("e");
+  await expect(text).toContainText("cde");
+  // 방금 넣은 음 표시
+  await expect(staff.locator(".entered")).toHaveCount(1);
+  // ↑: 방금 넣은 e를 반음 올림 (임시표), 4 = 8분음표로 바꾸고 f
+  await page.keyboard.press("ArrowUp");
+  await expect(text).toContainText("cdf");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("4");
+  await page.keyboard.press("f");
+  await expect(text).toContainText("cdef8");
+  // +: 방금 넣은 f를 8분만큼 늘림 → 4분
+  await page.keyboard.press("=");
+  await expect(text).toContainText("cdef");
+  // 0: 쉼표 (커서만 넘긴다), 그 뒤 g
+  await page.keyboard.press("0");
+  await page.keyboard.press("g");
+  await expect(text).toContainText("cdefr8g8");
+  // Backspace: g 되돌리고 커서도 g 자리로. 다시 a
+  await page.keyboard.press("Backspace");
+  await expect(text).not.toContainText("g");
+  await page.keyboard.press("a");
+  await expect(text).toContainText("cdefr8a8");
+  // ←: 커서만 앞 경계(16분 격자 칸, a 시작)로, 넣으면 덮어쓴다 (뒤를 밀지 않는다)
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  // b의 옥타브 기준은 커서 앞 음 f4: 위·아래 6반음씩이면 아래 b3
+  await page.keyboard.press("b");
+  await expect(text).toContainText("cdefr8<b8");
+  // Esc로 끝: 그 뒤 A-G는 넣지 않는다
+  await page.keyboard.press("Escape");
+  await expect(staff.locator(".repitch-on")).toHaveCount(0);
+  await page.keyboard.press("c");
+  await expect(text).toContainText("cdefr8<b8");
+});
+
+test("음 넣기: MIDI 건반으로 넣은 끝이 화면 아래 줄이면 그 줄이 보이게 넘긴다 (A-G와 같다)", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("mmlce.labs", "1");
+    localStorage.setItem("mmlce.midiVelocity", "0");
+    const input = { name: "가짜 건반", onmidimessage: null as null | ((e: { data: Uint8Array }) => void) };
+    (navigator as unknown as { requestMIDIAccess: () => Promise<unknown> }).requestMIDIAccess = async () => ({ inputs: new Map([["1", input]]), onstatechange: null });
+    (window as unknown as { midiSend: (bytes: number[]) => void }).midiSend = (bytes) => input.onmidimessage?.({ data: new Uint8Array(bytes) });
+  });
+  await openApp(page);
+  // 줄이 여러 개가 되게 긴 곡. 커서가 없으면 곡 끝(맨 아래 줄)에 넣는다
+  await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(30)};`);
+  await page.getByRole("button", { name: "파일", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  const scroller = staff.locator(".scroller");
+  await staff.getByRole("button", { name: "음 넣기" }).click();
+  await scroller.evaluate((el) => (el.scrollTop = 0));
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+  await page.evaluate(() => {
+    const send = (window as unknown as { midiSend: (b: number[]) => void }).midiSend;
+    send([0x90, 62, 90]);
+    send([0x80, 62, 0]);
+  });
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+  // 넘긴 줄에 방금 넣은 음 상자가 보인다
+  await expect(staff.locator(".entered")).toHaveCount(1);
+});
+
+test("음 넣기: Alt+W로 켜고, 높이만 다시 넣기와 서로 끄며, 글 칸에서는 가로채지 않는다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4cdef;");
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  const text = page.locator(".cm-content").first();
+  await staff.locator("header strong").click();
+  await page.keyboard.press("Alt+w");
+  await expect(staff.getByRole("button", { name: "음 넣기" })).toHaveAttribute("aria-pressed", "true");
+  // 높이만 다시 넣기를 켜면 음 넣기는 꺼진다
+  await page.keyboard.press("Alt+e");
+  await expect(staff.getByRole("button", { name: "음 넣기" })).toHaveAttribute("aria-pressed", "false");
+  await expect(staff.getByRole("button", { name: "높이만 다시 넣기" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Alt+w");
+  // 글 칸에 초점이 있으면 가로채지 않는다
+  await text.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("g");
+  await expect(text).toContainText("cdefg");
+  // 단추를 다시 누르면 꺼진다
+  await staff.getByRole("button", { name: "음 넣기" }).click();
+  await expect(staff.getByRole("button", { name: "음 넣기" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("음 넣기: MIDI 건반(가짜 Web MIDI)은 음 넣기가 켜져 있을 때만 커서 자리에 넣고, 화음은 롤처럼 다음 트랙에 나눈다", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("mmlce.labs", "1");
+    localStorage.setItem("mmlce.midiVelocity", "0");
+    const input = { name: "가짜 건반", onmidimessage: null as null | ((e: { data: Uint8Array }) => void) };
+    (navigator as unknown as { requestMIDIAccess: () => Promise<unknown> }).requestMIDIAccess = async () => ({ inputs: new Map([["1", input]]), onstatechange: null });
+    (window as unknown as { midiSend: (bytes: number[]) => void }).midiSend = (bytes) => input.onmidimessage?.({ data: new Uint8Array(bytes) });
+  });
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4c;");
+  await page.getByRole("button", { name: "파일", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  const text = page.locator(".cm-content").first();
+  const press = async (pitches: number[]) => {
+    await page.evaluate((ps) => {
+      const send = (window as unknown as { midiSend: (b: number[]) => void }).midiSend;
+      for (const p of ps) send([0x90, p, 90]);
+      for (const p of ps) send([0x80, p, 0]);
+    }, pitches);
+  };
+  // 꺼져 있으면 들어가지 않는다
+  await press([62]);
+  await page.waitForTimeout(200);
+  await expect(text).not.toContainText("cd");
+  await staff.getByRole("button", { name: "음 넣기" }).click();
+  await press([62]);
+  await expect(text).toContainText(/c(l16)?d/);
+  await expect(staff.locator(".entered")).toHaveCount(1);
+  // 화음: 가장 높은 음은 고른 트랙, 나머지는 다음 트랙 (트랙을 더한다)
+  await press([64, 67]);
+  await expect(text).toContainText(/c(l16)?d(16)?g/);
+  await expect(trackTabs(page)).toHaveCount(2);
+  // Backspace(실행 취소)는 건반 걸음도 커서를 그 걸음 앞으로 되돌린다: 다음 음 앞에 쉼표가 생기지 않는다
+  await page.keyboard.press("Backspace");
+  await expect(text).not.toContainText(/d(16)?g/);
+  await press([65]);
+  await expect(text).toContainText(/c(l16)?d(16)?f/);
+  await expect(text).not.toContainText(/d(16)?r/);
+});
+
+test("화면 입력판(4단계): 음 넣기·높이만 다시 넣기 동안 길이 단추와 화면 건반이 글쇠와 같은 결과를 내고, 글 칸이 없다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4c;");
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  const text = page.locator(".cm-content").first();
+  const pad = staff.locator(".staff-pad");
+  await staff.getByRole("button", { name: "음 넣기" }).click();
+  // 마우스 기기는 처음 값 끔: 머리줄 "입력판"으로 켠다 (기기에 기억)
+  await expect(pad).toHaveCount(0);
+  await staff.getByRole("button", { name: "입력판" }).click();
+  await expect(pad).toBeVisible();
+  await expect(pad.locator("input, textarea, [contenteditable]")).toHaveCount(0);
+  // 길이 4 단추 → 화면 건반 o4d (MIDI 건반 한 음과 같은 길)
+  await pad.getByRole("button", { name: "4", exact: true }).click();
+  await pad.locator('[data-pitch="62"]').click();
+  await expect(text).toContainText("cd");
+  // ♯ = ↑ (방금 넣은 음 반음), 쉼표, + 늘리기, ⌫ 되돌리기
+  await pad.getByRole("button", { name: "반음 올리기" }).click();
+  await expect(text).toContainText("cd+");
+  await pad.getByRole("button", { name: "반음 내리기" }).click();
+  await pad.getByRole("button", { name: "8", exact: true }).click();
+  await pad.locator('[data-pitch="64"]').click();
+  await expect(text).toContainText(/cd(l8)?e8?/);
+  await pad.getByRole("button", { name: "방금 넣은 음을 지금 길이만큼 늘리기" }).click();
+  await expect(text).toContainText(/t120cde$/);
+  await pad.getByRole("button", { name: "한 걸음 되돌리기" }).click();
+  await expect(text).toContainText(/cd(l8)?e8?$/);
+  await pad.getByRole("button", { name: "쉼표" }).click();
+  await pad.locator('[data-pitch="65"]').click();
+  await expect(text).toContainText(/cd(l8)?e8?r8?f8?$/);
+  // 높이만 다시 넣기로 바꾸면 길이 줄과 쉼표·+는 감추고, 건반은 높이만 바꾼다
+  await staff.getByRole("button", { name: "높이만 다시 넣기" }).click();
+  await expect(pad.getByRole("button", { name: "쉼표" })).toHaveCount(0);
+  await expect(pad.getByRole("button", { name: "4", exact: true })).toHaveCount(0);
+  // 바꿀 음 = 커서 자리(끝)에서 가장 가까운 음 f → g
+  await pad.locator('[data-pitch="67"]').click();
+  await expect(text).toContainText(/e8?r8?g8?$/);
+  // ◀로 옮긴 건반 옥타브는 그대로 남는다 (방금 바꾼 음 둘레로 되돌아가지 않는다)
+  const down = pad.locator("button.oct").first();
+  await down.click();
+  await down.click();
+  await expect(pad.locator('[data-pitch="36"]')).toHaveCount(1);
+  await page.waitForTimeout(200);
+  await expect(pad.locator('[data-pitch="36"]')).toHaveCount(1);
+  await expect(pad.locator('[data-pitch="67"]')).toHaveCount(0);
 });

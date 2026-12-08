@@ -198,3 +198,17 @@ describe("MML 편집기 찾기·바꾸기 키", () => {
     expect(keyName(press("KeyH", { meta: true }))).toBe("Ctrl+H");
   });
 });
+
+describe("길이 맞추기·셋잇단 키 (실험실, beta.7)", () => {
+  it("두 키 설정 모두 Ctrl+\\ = 길이 맞추기, / = 셋잇단으로·풀기이고 다른 키와 겹치지 않는다", () => {
+    for (const p of PRESETS) {
+      const b = resolve({ preset: p, overrides: {} });
+      expect(commandFor(b, "Ctrl+\\")).toBe("edit.lengthSet");
+      expect(commandFor(b, "/")).toBe("edit.tripletToggle");
+      expect(commandFor(b, "Num/")).toBe("edit.tripletToggle");
+      expect(conflicts(b)).toEqual([]);
+    }
+    expect(keyName(press("Backslash", { ctrl: true }))).toBe("Ctrl+\\");
+    expect(keyName(press("Slash"))).toBe("/");
+  });
+});

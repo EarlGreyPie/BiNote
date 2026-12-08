@@ -1054,9 +1054,11 @@
    * 겹치면 빈 트랙, 모자라면 한도 안에서 트랙을 더한다. 하나라도 못 넣으면 아무것도 붙이지 않는다.
    * 붙인 음을 고르고 커서를 붙인 끝으로 옮긴다. 붙인 끝 위치를 돌려준다 (못 붙이면 undefined)
    */
-  export function pasteAt(_at: Rat | number | undefined, label: string): Rat | undefined {
+  export function pasteAt(at: Rat | number | undefined, label: string): Rat | undefined {
     const clip = noteClipboard.clip;
     if (!clip || !player || tracks.length === 0) return undefined;
+    // 앱이 자리(재생바 자리)를 주면 그 자리, 아니면 타브 커서, 둘 다 없으면 복사한 원래 자리
+    if (at !== undefined) return placeClip(clip, typeof at === "number" ? snapNearest(at, division) : at, label);
     ensureCursorVisible();
     return placeClip(clip, cursor?.at ?? clip.origin, label);
   }

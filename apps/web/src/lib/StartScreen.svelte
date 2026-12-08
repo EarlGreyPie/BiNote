@@ -176,7 +176,7 @@
         <p>{t("ui.startSoundLead")}</p>
         <div class="sound-btns" class:single={basicState === "off"}>
           {#if basicState !== "off"}
-            <button class="start-btn" onclick={ongetbasic} disabled={basicState === "getting"}>
+            <button class="start-btn" data-guide="start.basicSound" onclick={ongetbasic} disabled={basicState === "getting"}>
               <span class="name">{basicState === "getting" ? t("ui.basicSoundGetting") : t("ui.startBasicSound")}</span>
               <span class="sub">{t("ui.startBasicSoundSub", { mb: basicMB })}</span>
             </button>

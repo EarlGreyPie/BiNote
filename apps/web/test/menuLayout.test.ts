@@ -42,7 +42,8 @@ const BEFORE_BETA5: Record<string, readonly MenuSlot[]> = {
     "view.events", "view.splitPreview", "view.noteList", "view.pauseMark", "edit.pickBackground", "view.mmlPad", "view.tabPad", "view.followCursor", "view.language",
   ],
   실험실: [
-    "lab.ghost", "lab.harmonic", "lab.gate", "lab.bend", "lab.reverb", "lab.reverbStamp", "lab.midiRecord", "lab.videoBars", "lab.rollRecord",
+    // lab.midiRecord는 1.1.0-beta.7에 정식 기능(file.midiRecord)이 되어 빠졌다
+    "lab.ghost", "lab.harmonic", "lab.gate", "lab.bend", "lab.reverb", "lab.reverbStamp", "lab.videoBars", "lab.rollRecord",
     "lab.tempoList", "lab.fermata", "lab.tempoSnap", "lab.tempoTidy", "lab.tempoLength", "lab.fastRun", "lab.pickNotes", "lab.snapNotes", "lab.keyMode",
     "lab.loudness", "lab.memoPanel", "lab.memoAdd", "lab.musicXmlImport", "lab.musicXmlExport", "lab.transcribe", "lab.staff", "lab.game", "lab.importGame",
   ],

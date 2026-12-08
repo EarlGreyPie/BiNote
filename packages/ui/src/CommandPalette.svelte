@@ -23,9 +23,13 @@
     /** 명령을 고르면. 쓰는 쪽이 판을 닫고 entry.run()을 부른다 */
     onrun: (entry: CommandEntry) => void;
     onclose: () => void;
+    /** 찾는 글이 바뀔 때 (쓰는 쪽이 따라 하기 안내에 쓴다) */
+    onquery?: (query: string) => void;
+    /** 짚어 주기 이름표 머리 (주면 찾기 칸에 data-guide="머리.query", 목록에 "머리.list") */
+    guide?: string;
   }
 
-  let { entries, placeholder, label, empty, separator = " › ", onrun, onclose }: Props = $props();
+  let { entries, placeholder, label, empty, separator = " › ", onrun, onclose, onquery, guide }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
@@ -37,6 +41,7 @@
   const uid = `ui-cmd-${Math.random().toString(36).slice(2, 8)}`;
 
   const shown = $derived(searchCommands(entries, query));
+  $effect(() => onquery?.(query));
 
   /** 쓸 수 있는 첫 줄 (없으면 0) */
   function firstEnabled(rows: readonly CommandEntry[]): number {
@@ -154,8 +159,9 @@
       enterkeyhint="go"
       {placeholder}
       onkeydown={keydown}
+      data-guide={guide ? `${guide}.query` : undefined}
     />
-    <div class="list" id="{uid}-list" role="listbox" aria-label={label} bind:this={list}>
+    <div class="list" id="{uid}-list" role="listbox" aria-label={label} bind:this={list} data-guide={guide ? `${guide}.list` : undefined}>
       {#each shown as entry, i (entry.id)}
         <div
           id="{uid}-{i}"

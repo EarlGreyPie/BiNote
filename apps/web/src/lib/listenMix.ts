@@ -16,6 +16,11 @@ export function clampListenDb(raw: unknown): number | undefined {
   return Math.max(LISTEN_DB_MIN, Math.min(LISTEN_DB_MAX, v));
 }
 
+/** 손잡이 값 글: 0 dB, +2.5 dB, −12.0 dB (패널과 믹서 탭이 같이 쓴다) */
+export function listenDbText(db: number): string {
+  return db === 0 ? "0 dB" : `${db > 0 ? "+" : "−"}${Math.abs(db).toFixed(1)} dB`;
+}
+
 /** 0이 아닌 트랙만 남긴 새 표 */
 export function withListenDb(map: Readonly<Record<string, number>>, trackId: string, db: number): Readonly<Record<string, number>> {
   const v = clampListenDb(db) ?? 0;

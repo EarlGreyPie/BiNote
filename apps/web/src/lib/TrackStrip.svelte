@@ -56,8 +56,8 @@
 
   /** 띠 끝 `+` 단추의 작은 메뉴: 트랙 더하기(고른 트랙의 악보 끝) · 악보 더하기… */
   const addItems: MenuItem[] = $derived([
-    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), run: () => actions.addTrack() },
-    { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), run: () => actions.addScore() },
+    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), run: () => actions.addTrack(), guide: "track.add" },
+    { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), run: () => actions.addScore(), guide: "score.add" },
   ]);
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -233,7 +233,7 @@
       {/if}
     {/each}
     <!-- 마지막 트랙 단추 바로 뒤: 트랙·악보 더하기 (PC 기본 화면에서 더하기가 늘 보이게) -->
-    <span class="add"><Menu icon="plus" title={t("ui.addTrackOrScore")} items={addItems} /></span>
+    <span class="add"><Menu icon="plus" guide="track.addMenu" title={t("ui.addTrackOrScore")} items={addItems} /></span>
     <span class="spacer"></span>
   </div>
   <button class="more" class:on={popover} title={t("ui.stripMore")} aria-label={t("ui.stripMore")} onclick={togglePopover}>

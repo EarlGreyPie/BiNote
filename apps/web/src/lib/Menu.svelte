@@ -26,12 +26,14 @@
      * 접힌 위 메뉴(좁은 위 띠, A13): 맨 위 메뉴 여럿을 한 단추에 담는다. 판은 먼저 메뉴 이름 목록을 보이고,
      * 하나를 누르면 같은 판이 그 메뉴로 바뀐다(그 안의 하위 메뉴는 그대로 열린다). items는 이름 목록 아래에 붙는다
      */
-    tops?: readonly { label: string; items: readonly MenuItem[]; extra?: Snippet | undefined }[];
+    tops?: readonly { label: string; items: readonly MenuItem[]; extra?: Snippet | undefined; guide?: string }[];
     /** 판 맨 아래에 붙이는 내용 (재생 선택 판의 템포 표시·전체 음량 등) */
     extra?: Snippet | undefined;
+    /** 짚어 주기 이름표 (메뉴 단추) */
+    guide?: string;
   }
 
-  let { label = "", icon, title, align = "left", items, tops, extra }: Props = $props();
+  let { label = "", icon, title, align = "left", items, tops, extra, guide }: Props = $props();
   /** 접힌 위 메뉴에서 연 맨 위 메뉴 (tops 안 자리) */
   let topIndex = $state<number | undefined>(undefined);
   /** 지금 판에 보이는 항목 (접힌 위 메뉴면 고른 맨 위 메뉴의 항목) */
@@ -262,6 +264,7 @@
     disabled={item.disabled}
     title={item.title}
     data-row={row}
+    data-guide={item.guide}
     onclick={() => choose(item)}
     onpointerenter={row === undefined ? undefined : (e) => onrowenter(row, e)}
   >
@@ -286,6 +289,7 @@
         title={item.title}
         data-row={i}
         data-sub=""
+        data-guide={item.guide}
         onclick={(e) => onsubclick(i, e)}
         onpointerenter={(e) => onrowenter(i, e)}
       >
@@ -310,6 +314,7 @@
     aria-label={title ?? label}
     title={title}
     bind:this={button}
+    data-guide={guide}
     onclick={toggle}
     onkeydown={onbuttonkeydown}
   >
@@ -356,7 +361,7 @@
       {:else}
         {#if tops}
           {#each tops as top, i (i)}
-            <button role="menuitem" class="menu-item" aria-haspopup="menu" data-top={i} onclick={(e) => void showTop(i, e.detail === 0)}>
+            <button role="menuitem" class="menu-item" aria-haspopup="menu" data-top={i} data-guide={top.guide} onclick={(e) => void showTop(i, e.detail === 0)}>
               <span class="check"></span>
               <span class="label">{top.label}</span>
               <span class="arrow" aria-hidden="true">▸</span>

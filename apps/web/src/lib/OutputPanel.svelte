@@ -523,7 +523,7 @@
       <span class="muted">{chosen.length === 0 && allCopied ? t("ui.exportAllCopied") : t("ui.exportPicked", { count: chosen.length, max: pickLimit })}</span>
       {#if justCopied > 0}<span class="badge ok">{t("ui.exportDone", { count: justCopied })}</span>{/if}
       <span class="spacer"></span>
-      <button class="primary" disabled={!paste} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
+      <button class="primary" data-guide="output.copy" disabled={!paste} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
         {pasteOver ? t("ui.exportCopyOver") : t("ui.exportCopy")}
       </button>
     </div>

@@ -217,9 +217,9 @@
     font-weight: 600;
   }
   .ms.lit {
-    background: #f2c94c;
-    border-color: #d4a72c;
-    color: #1f2430;
+    background: var(--ms-lit-bg);
+    border-color: var(--ms-lit-line);
+    color: var(--ms-lit-text);
   }
   .checks {
     min-height: 0;

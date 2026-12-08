@@ -402,14 +402,14 @@
       <!-- 펼친 악보마다 그 악보 마지막 트랙 아래에 더한다 (다 찬 악보면 새 악보를 더할지 묻는다). 옆 칸은 악보 머리 줄의 + -->
       {#if !side}
       <div class="add">
-        <button class="add-btn" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack(g.playerId, lastTrackOf(groups, g.number))}>{t("ui.addTrack")}</button>
+        <button class="add-btn" data-guide="track.add" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack(g.playerId, lastTrackOf(groups, g.number))}>{t("ui.addTrack")}</button>
       </div>
       {/if}
     {/if}
   {/each}
   <div class="add end">
-    {#if side}<button class="add-btn" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack()}>{t("ui.addTrack")}</button>{/if}
-    <button class="add-btn" title={t("ui.addPlayerHelp")} onclick={() => actions.addScore()}>{t("ui.addPlayer")}</button>
+    {#if side}<button class="add-btn" data-guide="track.add" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack()}>{t("ui.addTrack")}</button>{/if}
+    <button class="add-btn" data-guide="score.add" title={t("ui.addPlayerHelp")} onclick={() => actions.addScore()}>{t("ui.addPlayer")}</button>
   </div>
 </div>
 
@@ -625,9 +625,9 @@
     opacity: 0.55;
   }
   .ms.lit {
-    background: #f2c94c;
-    border-color: #d4a72c;
-    color: #1f2430;
+    background: var(--ms-lit-bg);
+    border-color: var(--ms-lit-line);
+    color: var(--ms-lit-text);
   }
   .bar {
     width: 56px;

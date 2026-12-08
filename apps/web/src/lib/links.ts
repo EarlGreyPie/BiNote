@@ -44,6 +44,9 @@ export function guideQuickStartUrl(locale: Locale): string {
  */
 export const BASIC_SCRIPTOR_URL: string = "";
 
+/** 처음이라면 카드(FirstSteps)가 쓰는 이름. 시작 화면 퀵 가이드 링크와 같은 자리로 간다 */
+export const quickGuideUrl = guideQuickStartUrl;
+
 /** 베타 문제 신고 양식(.github/ISSUE_TEMPLATE/beta.yml)을 바로 여는 주소 */
 export const BETA_ISSUE_URL = `${REPO_URL}/issues/new?template=beta.yml`;
 /** 정식 페이지 (새 기능 없이 안정된 판) */

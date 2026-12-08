@@ -2332,19 +2332,22 @@ Salamander Grand Piano v3 (CC BY 3.0)
           (SFZ remap by kinwie: https://github.com/sfzinstruments/SalamanderGrandPiano)
   License: Creative Commons Attribution 3.0 Unported
            https://creativecommons.org/licenses/by/3.0/
-  Changes: one velocity layer (v10) only, every minor third from D#1 to F#7,
-           mixed to mono, resampled to 32 kHz, cut at 4 seconds with a fade-out,
-           compressed to Ogg Vorbis. Also used, with a low-pass filter, for the gramophone.
-  바꾼 것: 세기 한 층(v10)만, D#1-F#7 단3도마다 한 음, 모노·32 kHz, 4초에서 잘라 끝을 줄임,
-           Ogg Vorbis로 압축. 축음기는 같은 샘플에 높은 소리를 깎는 필터를 걸어 씁니다.
+  Changes: one velocity layer (v10) only, one note per sample zone (D#2, D#3, D#4,
+           F#5, F#6), each stretched in pitch across its whole zone, mixed to mono,
+           resampled to 32 kHz, cut at the zone's sample length with a fade-out,
+           compressed to Ogg Vorbis.
+  바꾼 것: 세기 한 층(v10)만, 샘플 구간마다 한 음(D#2·D#3·D#4·F#5·F#6)만 골라 구간 전체에
+           높이를 바꿔 씀, 모노·32 kHz, 구간의 샘플 길이에서 잘라 끝을 줄임, Ogg Vorbis로 압축.
 
 Martin HD28 acoustic guitar (CC0)
   Author: Jeff Learman, for the Discord SFZ GM Bank
   Source: https://github.com/sfzinstruments/Discord-SFZ-GM-Bank
           ("Discord GM/Melodic/026-Acoustic Guitar (steel)")
   License: Creative Commons CC0 (public domain dedication)
-  Changes: mono, resampled to 32 kHz, cut at 3.5 seconds, compressed to Ogg Vorbis.
-           Also used for the lute, mandolin and harp with different envelopes.
+  Changes: one note per sample zone (E2, E3, E4, F5, B5), each stretched in pitch across
+           its whole zone, mono, resampled to 32 kHz, cut at the zone's sample length,
+           compressed to Ogg Vorbis. Also used for the lute, mandolin and harp with
+           different envelopes and filters.
 
-Flute, chalumeau, violin, harmonica, cat harmonica, music box, xylophone, bass drum, cymbal:
+Flute, chalumeau, violin, harmonica, cat harmonica, gramophone, music box, xylophone, bass drum, cymbal:
   synthesized by BiNote's build script (packages/audio/scripts/basic-sound), GPL-3.0-only.

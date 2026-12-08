@@ -4,11 +4,19 @@
 // 필요한 것: ffmpeg(libvorbis 포함). 원본은 sources.json의 주소(커밋 고정)에서 받아 SHA-256을 맞춰 본 뒤
 // .cache/에 둔다. 원본은 저장소에 넣지 않는다. 같은 원본이면 늘 같은 파일이 나온다(합성음의 잡음도 고정 씨앗).
 //
+// 2판(게임식) 구조: 게임처럼 "샘플 구간마다 샘플 하나를 높이만큼 빨리 돌린다".
+//   - 구간 경계·샘플 길이·줄어드는 모양은 @mmlce/core 프로필(DEFAULT_PROFILE)의 sampleSeconds·sampleBoundaries·sampleDecay·
+//     instrumentRanges에서 읽는다. 이 파일에 경계 숫자를 적지 않는다. 프로필이 바뀌면 다시 만들기만 하면 따라온다
+//   - 반복 없이 한 번만 울린다(샘플이 끝나면 소리도 끝). 릴리스는 모든 악기 0.12초
+//   - 실로폰·오르골은 적은 높이보다 한 옥타브 위로 소리 난다(프로필 soundingOctave)
+//   - 옥타브 접힘 영역은 넣지 않는다(앱이 foldPitch로 먼저 접는다). 맨 아래 영역은 0까지, 맨 위 영역은 127까지
+// 게임·DLS·제3자 팩의 소리는 쓰지 않는다. 숫자(경계 자리, 길이, 줄어드는 빠르기)만 본뜬다.
+//
 // 소리 출처
-//   피아노·축음기: Salamander Grand Piano v3 (Alexander Holm, CC BY 3.0). 세기 한 층(v10), 단3도마다 한 음,
-//     모노·32 kHz로 줄이고 4초에서 자름. 축음기는 같은 샘플에 높은 소리를 깎는 필터
-//   포크 기타·류트·만돌린·하프: Martin HD28 (Jeff Learman, Discord SFZ GM Bank, CC0). 모노·32 kHz, 엔벨로프만 다르게
-//   나머지(플루트·샬루모·바이올린·하모니카·고양이 하모니카·오르골·실로폰·큰북·심벌즈): 이 스크립트가 만드는 합성음
+//   피아노: Salamander Grand Piano v3 (Alexander Holm, CC BY 3.0). 세기 한 층(v10), 구간마다 한 음(구간 첫 음에 가장 가까운 음),
+//     모노·32 kHz, 프로필 샘플 길이에서 자르고 끝 0.3초를 줄임
+//   포크 기타·류트·만돌린·하프: Martin HD28 (Jeff Learman, Discord SFZ GM Bank, CC0). 구간마다 한 음을 네 악기가 같이 쓴다
+//   나머지(플루트·샬루모·바이올린·하모니카·고양이 하모니카·축음기·오르골·실로폰·큰북·심벌즈): 이 스크립트가 만드는 합성음
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,14 +24,19 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SoundBankLoader } from "spessasynth_core";
 import { G, fc, tc, writeSf2 } from "./sf2.mjs";
+// 프로필은 TypeScript 원본을 바로 읽는다 (Node 22의 타입 지우기. profile.ts는 다른 파일을 가져오지 않는다)
+import { DEFAULT_PROFILE, decayDbAt, decayZoneAt, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "../../../core/src/profile.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
 const RATE = 32000;
+/** 모든 악기의 릴리스(초). 게임 팩과 같다 */
+const RELEASE = 0.12;
+const P = DEFAULT_PROFILE;
 /** 바꾸면 apps/web/src/lib/basicSound.ts의 판 번호도 올린다 */
-const VERSION = 1;
+const VERSION = 2;
 /** 파일에 적는 만든 날짜 (판 번호와 함께 바꾼다) */
-const BUILT = "2026-11-28T00:00:00Z";
+const BUILT = "2026-12-05T00:00:00Z";
 
 const args = process.argv.slice(2);
 const sf2Out = args.includes("--sf2") ? resolve(args[args.indexOf("--sf2") + 1]) : undefined;
@@ -81,6 +94,40 @@ function scale(data, k) {
   return data;
 }
 
+// ---------- 구간 (프로필에서) ----------
+
+/**
+ * 이 악기(canonical)의 영역 목록. 음역 안의 음색 경계(timbreBoundaries)로 나누고 맨 아래 영역은 0, 맨 위 영역은 127까지 늘린다.
+ * first·last = 그 영역에서 음역 안에서 실제로 나는 첫·끝 음, anchor = 그 영역 소리의 기준 음(덮는 프로필 구간의 첫 음, 영역 안으로 맞춤)
+ */
+function regionsOf(canonical) {
+  const range = soundingRangeOf(P, canonical);
+  const zones = P.sampleSeconds[canonical];
+  if (!zones?.length) throw new Error(`프로필에 샘플 구간이 없음: ${canonical}`);
+  const cuts = timbreBoundaries(P, canonical).filter((x) => x > range.low && x <= range.high);
+  const starts = [range.low, ...cuts];
+  return starts.map((first, i) => {
+    const last = i + 1 < starts.length ? starts[i + 1] - 1 : range.high;
+    let from = zones[0].from;
+    for (const z of zones) if (z.from <= first) from = z.from;
+    const anchor = Math.min(last, Math.max(from, first));
+    return { lo: i === 0 ? 0 : first, hi: i + 1 < starts.length ? last : 127, first, last, anchor };
+  });
+}
+
+/**
+ * 영역 r의 소리를 원본 음 root로 낼 때 샘플이 가져야 하는 길이(초, root 높이로 재서). 영역(= 프로필 구간)의 길이를 root로 옮긴다.
+ * root가 구간 경계 아래에 있어도(피아노 o3e 구간의 D#3 등) 앞 구간 길이가 아니라 이 구간 길이를 쓴다
+ */
+function regionSeconds(canonical, r, root) {
+  return sampleSecondsAt(P, canonical, r.anchor) * 2 ** ((r.anchor - root) / 12);
+}
+
+/** 가진 원본 음 가운데 기준 음에 가장 가까운 음 (같으면 낮은 쪽) */
+function nearest(keys, anchor) {
+  return [...keys].sort((a, b) => Math.abs(a - anchor) - Math.abs(b - anchor) || a - b)[0];
+}
+
 // ---------- 합성음 ----------
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -94,49 +141,72 @@ function noise(seed) {
   };
 }
 
+/** 배음 번호(1부터)별 세기 함수 → [배수, 세기] 목록 */
+const harmonics = (amp, count = 80) =>
+  Array.from({ length: count }, (_, i) => [i + 1, amp(i + 1)]).filter(([, a]) => a);
+
 /**
- * 반복 구간이 있는 지속음 하나. 한 주기가 정수 샘플이 되게 높이를 맞추고 남는 차이는 cents로 고친다.
- * amp(h, f)는 배음 h의 세기. 위로 5반음 올려도 나이퀴스트를 넘지 않는 배음만 넣는다
+ * 이 높이(root, 적은 높이)에서 샘플이 가장 클 때 기준 dB. 프로필 sampleDecay(구간 첫 음 기준, 위로 반음마다 빨라짐)를 따른다.
+ * sustain: 이어지는 악기. 가장 클 때부터 6dB 줄어드는 때 0.25초 전까지는 세기를 그대로 두고, 거기서 감쇠 곡선으로 이어 끝에서 줄인다(게임 샘플처럼)
  */
-function loopTone(rootKey, amp) {
-  const want = mtof(rootKey);
-  const period = Math.round(RATE / want);
-  const f = RATE / period;
-  const cents = -Math.round(1200 * Math.log2(f / want));
-  const periods = Math.max(8, Math.round((0.25 * RATE) / period));
-  const length = period * (periods + 2);
-  const data = new Float32Array(length);
-  const top = 15000 / Math.pow(2, 5 / 12);
-  for (let h = 1; h * f < top; h++) {
-    const a = amp(h, h * f);
-    if (!a) continue;
-    for (let i = 0; i < length; i++) data[i] += a * Math.sin((2 * Math.PI * h * i) / period);
+function envelopeDb(canonical, root, t, sustain) {
+  const zone = decayZoneAt(P, canonical, root);
+  if (!zone) return t < 0.015 ? 20 * Math.log10(Math.max(1e-4, t / 0.015)) : 0;
+  const k = 2 ** (-(root - zone.from) / 12);
+  if (sustain && t > zone.peakAt * k) {
+    if (zone.db6 === null) return 0;
+    // 유지 구간 끝(6dB 줄어드는 때 0.25초 전)부터 그때까지 0dB → -6dB를 곧게 이어 끊김 없이 감쇠 곡선에 붙인다
+    const end = zone.db6 * k;
+    const holdEnd = Math.max(zone.peakAt * k, end - 0.25);
+    if (t < holdEnd) return 0;
+    if (t < end) return (-6 * (t - holdEnd)) / (end - holdEnd);
   }
-  return { data, cents, loop: [period, period * (periods + 1)] };
+  return Math.max(-90, decayDbAt(P, canonical, root, t));
 }
 
-/** 사라지는 소리: partials = [배수, 세기, 줄어드는 시간(초)] */
-function decayTone(rootKey, partials, seconds, click = 0, seed = 1) {
-  const f = mtof(rootKey);
+/**
+ * 한 번 울리는 합성음. 길이는 프로필 샘플 길이(root 기준), 세기 모양은 envelopeDb.
+ * partials = [배수, 세기, 줄어드는 시간(초, 없으면 그대로)]. 바탕음의 줄어듦은 envelopeDb가 맡고, 윗배음만 더 빨리 줄인다. 배음 세기는 "몇 번째 배음인가"로만 정해, 높이를 올려 쓸수록 밝아진다.
+ * maxUp: 이 샘플을 가장 많이 올려 쓰는 반음 수. 그만큼 올려도 15 kHz를 넘지 않는 배음만 넣는다
+ */
+function oneShot(canonical, spec, root, maxUp) {
+  const seconds = sampleSecondsAt(P, canonical, root);
   const length = Math.round(seconds * RATE);
+  const octave = P.soundingOctave[canonical] ?? 0;
+  const f0 = mtof(root + 12 * octave);
+  const top = 15000 / 2 ** (Math.max(0, maxUp) / 12);
+  // 높이 흔들림(비브라토·옛 음반의 느린 흔들림)을 샘플 안에 넣는다. 위로 올려 쓰면 게임처럼 같이 빨라진다
+  const phase = new Float64Array(length);
+  let acc = 0;
+  for (let i = 0; i < length; i++) {
+    const t = i / RATE;
+    let c = 0;
+    if (spec.vibrato && t > spec.vibrato.delay) {
+      const u = t - spec.vibrato.delay;
+      c += spec.vibrato.cents * Math.min(1, u / 0.3) * Math.sin(2 * Math.PI * spec.vibrato.rate * u);
+    }
+    if (spec.wow) c += spec.wow.cents * Math.sin(2 * Math.PI * spec.wow.rate * t);
+    phase[i] = acc;
+    acc += (2 * Math.PI * f0 * 2 ** (c / 1200)) / RATE;
+  }
   const data = new Float32Array(length);
-  const top = 15000 / Math.pow(2, 5 / 12);
-  for (const [ratio, a, tau] of partials) {
-    if (ratio * f >= top) continue;
-    const w = (2 * Math.PI * ratio * f) / RATE;
-    for (let i = 0; i < length; i++) data[i] += a * Math.exp(-i / (tau * RATE)) * Math.sin(w * i);
+  for (const [ratio, a, tau] of spec.partials) {
+    if (ratio * f0 >= top) continue;
+    for (let i = 0; i < length; i++) data[i] += a * (tau ? Math.exp(-i / (tau * RATE)) : 1) * Math.sin(ratio * phase[i]);
   }
-  if (click) {
-    const rnd = noise(seed);
+  if (spec.click) {
+    const rnd = noise(spec.seed + root);
     const n = Math.round(0.004 * RATE);
-    for (let i = 0; i < n; i++) data[i] += click * rnd() * (1 - i / n);
+    for (let i = 0; i < n; i++) data[i] += spec.click * rnd() * (1 - i / n);
   }
-  // 첫 1 ms를 부드럽게 (딸깍 방지), 끝 30 ms 줄이기
+  if (spec.tremolo) for (let i = 0; i < length; i++) data[i] *= 1 + spec.tremolo.depth * Math.sin(2 * Math.PI * spec.tremolo.rate * (i / RATE));
+  for (let i = 0; i < length; i++) data[i] *= 10 ** (envelopeDb(canonical, root, i / RATE, spec.sustain) / 20);
+  // 첫 1 ms를 부드럽게 (딸깍 방지), 끝 30 ms를 0까지 줄인다
   const a = Math.round(0.001 * RATE);
   for (let i = 0; i < a; i++) data[i] *= i / a;
-  const r = Math.round(0.03 * RATE);
+  const r = Math.min(length, Math.round(0.03 * RATE));
   for (let i = 0; i < r; i++) data[length - r + i] *= 1 - i / r;
-  return { data, cents: 0 };
+  return data;
 }
 
 function bassDrum() {
@@ -161,7 +231,6 @@ function cymbal() {
   const rnd = noise(11);
   let x1 = 0;
   let y1 = 0;
-  let y2 = 0;
   for (let i = 0; i < length; i++) {
     const t = i / RATE;
     const x = rnd();
@@ -169,108 +238,152 @@ function cymbal() {
     const hp = x - x1;
     x1 = x;
     y1 = 0.6 * y1 + 0.4 * hp;
-    y2 = y1;
-    data[i] = y2 * Math.exp(-t / 0.55) * Math.min(1, t / 0.002);
+    data[i] = y1 * Math.exp(-t / 0.55) * Math.min(1, t / 0.002);
   }
   const r = Math.round(0.05 * RATE);
   for (let i = 0; i < r; i++) data[length - r + i] *= 1 - i / r;
   return data;
 }
 
+// ---------- 악기 표 ----------
+
+const pulse = (w, roll) => (h) => (Math.sin(Math.PI * h * w) / h) / (1 + (h / roll) ** 2);
+
+/**
+ * 합성 악기. level = 샘플 최댓값(dB). 게임 샘플끼리의 크기 차이(하프 -1~-5, 피아노·기타 -4~-9, 바이올린 -11~-13, 축음기 -10~-18 dB)를
+ * 3 dB 안으로 따르되 1판과 전체 크기가 비슷하게 모두 3.5 dB 올렸다. 게임 크기를 모르는 악기는 1판에서 들리던 크기 근처
+ * sustain = 이어지는 악기(세기를 유지하다 샘플 끝에서 끝남)
+ */
+const SYNTH = {
+  flute: { level: -9, sustain: true, partials: harmonics((h) => [1, 0.22, 0.08, 0.03, 0.012][h - 1]), vibrato: { delay: 0.35, rate: 5, cents: 8 } },
+  chalumeau: { level: -9, sustain: true, partials: harmonics((h) => (h % 2 ? 1 / h ** 1.2 : 0.04 / h) / (1 + (h / 12) ** 2)) },
+  violin: { level: -8.5, sustain: true, partials: harmonics((h) => 1 / h / (1 + (h / 14) ** 2)), vibrato: { delay: 0.25, rate: 5.5, cents: 12 } },
+  harmonica: { level: -4, sustain: true, partials: harmonics(pulse(0.32, 16)) },
+  "cat-harmonica": { level: -8, sustain: true, partials: harmonics(pulse(0.14, 20)), vibrato: { delay: 0, rate: 6, cents: 15 } },
+  // 축음기: 이어지는 소리. 바탕음을 줄이고 2~5번째 배음 쪽만 남겨(좁은 대역) 옛 음반처럼 느리게 흔들리게
+  gramophone: {
+    level: -10.5,
+    sustain: true,
+    partials: harmonics((h) => [0.45, 1, 0.8, 0.6, 0.42, 0.26, 0.15, 0.08, 0.04, 0.02][h - 1]),
+    wow: { rate: 0.55, cents: 7 },
+    tremolo: { rate: 3.1, depth: 0.04 },
+  },
+  "music-box": { level: -3, sustain: false, partials: [[1, 1], [2, 0.18, 0.5], [5.4, 0.12, 0.08]], click: 0.08, seed: 1 },
+  xylophone: { level: -5, sustain: false, partials: [[1, 1], [3.93, 0.3, 0.07], [9.9, 0.1, 0.02]], click: 0.25, seed: 101 },
+};
+
+/** 앱 악기 이름(canonical) → 프리셋 이름·번호. 번호: 공통 표(core/instruments.ts)에 있는 악기는 그 번호, 모바일 전용 악기는 40-43 */
+const PRESETS = {
+  lute: ["Lute", 0],
+  mandolin: ["Mandolin", 2],
+  flute: ["Flute", 5],
+  chalumeau: ["Chalumeau", 6],
+  piano: ["Piano", 21],
+  violin: ["Violin", 22],
+  harp: ["Harp", 24],
+  "music-box": ["Music Box", 29],
+  "folk-guitar": ["Folk Guitar", 40],
+  harmonica: ["Harmonica", 41],
+  "cat-harmonica": ["Cat Harmonica", 42],
+  gramophone: ["Gramophone", 43],
+  "bass-drum": ["Bass Drum", 66],
+  cymbal: ["Cymbal", 68],
+  xylophone: ["Xylophone", 77],
+};
+
+/** 기타 샘플을 같이 쓰는 악기와 그 악기만의 생성기 (엔벨로프·필터) */
+const GUITAR_FAMILY = {
+  "folk-guitar": [],
+  lute: [[G.initialFilterFc, fc(5000)]],
+  // 게임 만돌린은 맨 아래 구간이 기타보다 빨리 줄어든다 (20dB까지 1.5초)
+  mandolin: [[G.decayVolEnv, tc(5)], [G.sustainVolEnv, 960]],
+  harp: [[G.initialFilterFc, fc(3500)]],
+};
+
 // ---------- 모으기 ----------
 
 const samples = [];
-const addSample = (name, data, root, extra = {}) => {
-  samples.push({ name, data, rate: RATE, root, ...extra });
+const addSample = (name, data, root) => {
+  samples.push({ name, data, rate: RATE, root });
   return samples.length - 1;
 };
+const dbToGain = (db) => 10 ** (db / 20);
 
-/** 뿌리 음 목록 → 영역 (이웃 뿌리 사이 가운데에서 나눈다. 맨 아래는 0, 맨 위는 127까지) */
-function spans(roots) {
-  return roots.map((r, i) => {
-    const lo = i === 0 ? 0 : Math.floor((roots[i - 1] + r) / 2) + 1;
-    const hi = i === roots.length - 1 ? 127 : Math.floor((r + roots[i + 1]) / 2);
-    return [lo, hi];
-  });
+/** 원본 녹음(피아노·기타)을 구간마다 한 음씩. roots = 쓸 원본 음 → 자를 길이(초) */
+async function recorded(label, items, roots, fade, levelDb) {
+  const ids = new Map();
+  const datas = [];
+  for (const [key, seconds] of [...roots].sort((a, b) => a[0] - b[0])) {
+    const item = items.find((i) => i.key === key);
+    const raw = decode(await fetchSource(item));
+    const d = trim(raw, seconds, fade);
+    if (d.length < Math.round(seconds * RATE)) console.warn(`${label} ${key}: 원본이 ${(d.length / RATE).toFixed(2)}초뿐 (프로필 ${seconds.toFixed(2)}초)`);
+    datas.push([key, d]);
+  }
+  const gain = dbToGain(levelDb) / peakOf(datas.map(([, d]) => d));
+  for (const [key, d] of datas) ids.set(key, addSample(`${label} ${key}`, scale(d, gain), key));
+  return ids;
 }
 
 async function main() {
-  // 피아노: D#1(27)부터 F#7(102)까지 단3도마다 (게임 음역 E1-E7을 덮는다)
-  const pianoItems = sources.piano;
-  const pianoData = [];
-  for (const item of pianoItems) pianoData.push(trim(decode(await fetchSource(item)), 4.0, 0.8));
-  const pianoGain = 0.9 / peakOf(pianoData);
-  const piano = pianoItems.map((item, i) => addSample(`Piano ${item.key}`, scale(pianoData[i], pianoGain), item.key));
-  const pianoSpans = spans(pianoItems.map((i) => i.key));
+  const release = [G.releaseVolEnv, tc(RELEASE)];
+  const instruments = [];
+  const addInstrument = (canonical, zones) => instruments.push({ canonical, name: PRESETS[canonical][0], zones });
+  const regionZones = (canonical, sampleOf, gens = []) =>
+    regionsOf(canonical).map((r) => ({ sample: sampleOf(r), gens: [[G.keyRange, [r.lo, r.hi]], release, ...gens] }));
+  const used = { piano: [], guitar: [] };
 
-  // 기타: HD28 15음
-  const guitarItems = sources.guitar;
-  const guitarData = [];
-  for (const item of guitarItems) guitarData.push(trim(decode(await fetchSource(item)), 3.5, 0.5));
-  const guitarGain = 0.9 / peakOf(guitarData);
-  const guitar = guitarItems.map((item, i) => addSample(`Guitar ${item.key}`, scale(guitarData[i], guitarGain), item.key));
-  const guitarSpans = spans(guitarItems.map((i) => i.key));
+  // 피아노: 구간마다 Salamander 한 음
+  const pianoKeys = sources.piano.map((i) => i.key);
+  const pianoRoots = new Map();
+  for (const r of regionsOf("piano")) {
+    const key = nearest(pianoKeys, r.anchor);
+    pianoRoots.set(key, regionSeconds("piano", r, key));
+  }
+  const piano = await recorded("Piano", sources.piano, pianoRoots, 0.3, -2.5);
+  used.piano = [...pianoRoots.keys()];
+  addInstrument("piano", regionZones("piano", (r) => piano.get(nearest(pianoKeys, r.anchor))));
 
-  // 합성 지속음: 옥타브마다 F#에 뿌리
-  const loopRoots = [30, 42, 54, 66, 78, 90, 102];
-  const loopSpans = spans(loopRoots);
-  const loopSet = (label, amp, level) =>
-    loopRoots.map((r) => {
-      const tone = loopTone(r, amp);
-      return addSample(`${label} ${r}`, scale(tone.data, level / peakOf([tone.data])), r, { cents: tone.cents, loop: tone.loop });
+  // 기타 넷: 구간마다 HD28 한 음을 같이 쓴다. 자르는 길이는 같이 쓰는 악기 가운데 가장 긴 것 (앱이 악기마다 샘플 끝에서 끊는다)
+  const guitarKeys = sources.guitar.map((i) => i.key);
+  const guitarRoots = new Map();
+  for (const canonical of Object.keys(GUITAR_FAMILY))
+    for (const r of regionsOf(canonical)) {
+      const key = nearest(guitarKeys, r.anchor);
+      guitarRoots.set(key, Math.max(guitarRoots.get(key) ?? 0, regionSeconds(canonical, r, key)));
+    }
+  const guitar = await recorded("Guitar", sources.guitar, guitarRoots, 0.3, -1);
+  used.guitar = [...guitarRoots.keys()];
+  for (const [canonical, gens] of Object.entries(GUITAR_FAMILY))
+    addInstrument(canonical, regionZones(canonical, (r) => guitar.get(nearest(guitarKeys, r.anchor)), gens));
+
+  // 합성음: 영역마다 기준 음에서 한 번 울리는 소리
+  for (const [canonical, spec] of Object.entries(SYNTH)) {
+    const ids = regionsOf(canonical).map((r) => {
+      const data = oneShot(canonical, spec, r.anchor, r.last - r.anchor);
+      return addSample(`${PRESETS[canonical][0]} ${r.anchor}`, scale(data, dbToGain(spec.level) / peakOf([data])), r.anchor);
     });
-  const flute = loopSet("Flute", (h) => [1, 0.22, 0.08, 0.03, 0.012][h - 1], 0.6);
-  const chalumeau = loopSet("Chalumeau", (h, f) => (h % 2 ? 1 / Math.pow(h, 1.2) : 0.04 / h) / (1 + Math.pow(f / 4000, 2)), 0.55);
-  const violin = loopSet("Violin", (h, f) => 1 / h / (1 + Math.pow(f / 3200, 2)), 0.55);
-  const pulse = (w) => (h, f) => (Math.sin(Math.PI * h * w) / h) / (1 + Math.pow(f / 5000, 2));
-  const harmonica = loopSet("Harmonica", pulse(0.32), 0.5);
-  const catHarmonica = loopSet("CatHarmonica", pulse(0.14), 0.5);
+    let i = 0;
+    addInstrument(canonical, regionZones(canonical, () => ids[i++]));
+  }
 
-  // 사라지는 합성음
-  const decayRoots = [30, 42, 54, 66, 78, 90, 102];
-  const decaySpans = spans(decayRoots);
-  const musicBox = decayRoots.map((r) => {
-    const t = decayTone(r, [[1, 1, 0.9], [2, 0.18, 0.5], [5.4, 0.12, 0.08]], 2.2, 0.08, r);
-    return addSample(`MusicBox ${r}`, scale(t.data, 0.6 / peakOf([t.data])), r);
-  });
-  const xylophone = decayRoots.map((r) => {
-    const t = decayTone(r, [[1, 1, 0.35], [3.93, 0.3, 0.07], [9.9, 0.1, 0.02]], 1.2, 0.25, r + 100);
-    return addSample(`Xylophone ${r}`, scale(t.data, 0.6 / peakOf([t.data])), r);
-  });
+  // 큰북·심벌즈는 게임처럼 높이와 상관없이 같은 소리 (scaleTuning 0, 영역 하나)
   const bassData = bassDrum();
   const bass = addSample("BassDrum", scale(bassData, 0.9 / peakOf([bassData])), 60);
   const cymData = cymbal();
   const cym = addSample("Cymbal", scale(cymData, 0.6 / peakOf([cymData])), 60);
+  addInstrument("bass-drum", [{ sample: bass, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], release] }]);
+  addInstrument("cymbal", [{ sample: cym, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], release] }]);
 
-  // ---------- 악기 ----------
-  const zones = (ids, ranges, gens) => ids.map((sample, i) => ({ sample, gens: [[G.keyRange, ranges[i]], ...gens] }));
-  const loopGen = [G.sampleModes, 1];
-  const instruments = [
-    { name: "Lute", zones: zones(guitar, guitarSpans, [[G.decayVolEnv, tc(2.6)], [G.sustainVolEnv, 960], [G.releaseVolEnv, tc(0.25)], [G.initialFilterFc, fc(5000)]]) },
-    { name: "Mandolin", zones: zones(guitar, guitarSpans, [[G.decayVolEnv, tc(1.6)], [G.sustainVolEnv, 960], [G.releaseVolEnv, tc(0.15)]]) },
-    { name: "Flute", zones: zones(flute, loopSpans, [loopGen, [G.attackVolEnv, tc(0.06)], [G.releaseVolEnv, tc(0.12)], [G.delayVibLFO, tc(0.35)], [G.freqVibLFO, Math.round(1200 * Math.log2(5 / 8.176))], [G.vibLfoToPitch, 8], [G.initialAttenuation, 150]]) },
-    { name: "Chalumeau", zones: zones(chalumeau, loopSpans, [loopGen, [G.attackVolEnv, tc(0.04)], [G.releaseVolEnv, tc(0.1)], [G.initialAttenuation, 150]]) },
-    { name: "Piano", zones: zones(piano, pianoSpans, [[G.releaseVolEnv, tc(0.35)]]) },
-    { name: "Violin", zones: zones(violin, loopSpans, [loopGen, [G.attackVolEnv, tc(0.09)], [G.releaseVolEnv, tc(0.18)], [G.delayVibLFO, tc(0.25)], [G.freqVibLFO, Math.round(1200 * Math.log2(5.5 / 8.176))], [G.vibLfoToPitch, 12], [G.initialAttenuation, 120]]) },
-    { name: "Harp", zones: zones(guitar, guitarSpans, [[G.releaseVolEnv, tc(1.2)], [G.initialFilterFc, fc(3500)]]) },
-    { name: "Music Box", zones: zones(musicBox, decaySpans, [[G.releaseVolEnv, tc(0.6)], [G.initialAttenuation, 80]]) },
-    { name: "Folk Guitar", zones: zones(guitar, guitarSpans, [[G.releaseVolEnv, tc(0.3)]]) },
-    { name: "Harmonica", zones: zones(harmonica, loopSpans, [loopGen, [G.attackVolEnv, tc(0.03)], [G.releaseVolEnv, tc(0.08)], [G.initialAttenuation, 20]]) },
-    { name: "Cat Harmonica", zones: zones(catHarmonica, loopSpans, [loopGen, [G.attackVolEnv, tc(0.02)], [G.releaseVolEnv, tc(0.08)], [G.freqVibLFO, Math.round(1200 * Math.log2(6 / 8.176))], [G.vibLfoToPitch, 15], [G.initialAttenuation, 80]]) },
-    { name: "Gramophone", zones: zones(piano, pianoSpans, [[G.releaseVolEnv, tc(0.35)], [G.initialFilterFc, fc(2200)], [G.initialFilterQ, 40], [G.initialAttenuation, 20]]) },
-    // 큰북·심벌즈는 게임처럼 높이와 상관없이 같은 소리 (scaleTuning 0)
-    { name: "Bass Drum", zones: [{ sample: bass, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], [G.releaseVolEnv, tc(0.3)]] }] },
-    { name: "Cymbal", zones: [{ sample: cym, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], [G.releaseVolEnv, tc(0.8)]] }] },
-    { name: "Xylophone", zones: zones(xylophone, decaySpans, [[G.releaseVolEnv, tc(0.3)]]) },
-  ];
-  // 프리셋 번호: 공통 표(core/instruments.ts)에 번호가 있는 악기는 그 번호, 모바일 전용 악기는 40-43
-  const programs = { Lute: 0, Mandolin: 2, Flute: 5, Chalumeau: 6, Piano: 21, Violin: 22, Harp: 24, "Music Box": 29, "Folk Guitar": 40, Harmonica: 41, "Cat Harmonica": 42, Gramophone: 43, "Bass Drum": 66, Cymbal: 68, Xylophone: 77 };
-  const presets = instruments.map((inst, i) => ({ name: inst.name, program: programs[inst.name], instrument: i })).sort((a, b) => a.program - b.program);
+  const presets = instruments.map((inst, i) => ({ name: inst.name, program: PRESETS[inst.canonical][1], instrument: i })).sort((a, b) => a.program - b.program);
+  const seconds = samples.reduce((s, x) => s + x.data.length / RATE, 0);
+  console.log(`샘플 ${samples.length}개, ${seconds.toFixed(1)}초 · 피아노 원본 ${used.piano.join(" ")} · 기타 원본 ${used.guitar.join(" ")}`);
 
   const sf2 = writeSf2({
     name: `BiNote Basic Sound v${VERSION}`,
     copyright: "Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Guitar: Martin HD28 by Jeff Learman (CC0). Other sounds: BiNote (GPL-3.0-only).",
-    comment: "Not game sounds. Piano reduced to one velocity layer, mono 32 kHz, cut at 4 s. See licenses/third-party.txt.",
+    comment:
+      "Not game sounds. One one-shot sample per game sample zone (zones from the BiNote GameProfile), stretched across the zone. Piano: one velocity layer, one note per zone, mono 32 kHz. See licenses/third-party.txt.",
     samples,
     instruments,
     presets,

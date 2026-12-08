@@ -205,7 +205,8 @@ test("악기 바꾸기: 새 배치 왼쪽 칸 악보 머리에서 우클릭 없�
 });
 
 test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에서 이 트랙만 바꾼다", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // 1440 폭에서는 beta.7 도구줄(마디 넣기·빼기 단추가 남음)이 넘쳐 가로·세로 단추가 ⋯ 메뉴로 접힌다. 이 시험은 트랙 줄을 보므로 넓은 폭에서 연다
+  await page.setViewportSize({ width: 1920, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   await page.getByRole("button", { name: "가로", exact: true }).click();

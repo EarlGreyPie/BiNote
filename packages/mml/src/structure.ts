@@ -1,4 +1,4 @@
-import { add, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
+import { add, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
 import { keepTextEnd, restoreSong, setTracksNotes } from "./edit.js";
 import { newTrackColor, paintByScore, paintSixColors, withScoreTone } from "./track-color.js";
 
@@ -457,16 +457,21 @@ export function duplicateTrackToNewPlayer(trackId: string, name: string, playerN
 /**
  * 박자표를 at 자리부터 바꾼다 (at은 마디 시작이어야 한다). 앞 박자와 같아지면 그 바뀜을 지운다.
  * 박자표가 없던 곡은 0 자리에 넣는다.
+ * 못갖춘마디로 시작하는 곡에서 0 자리(0번 마디)를 바꾸면 못갖춘마디는 두고 본 박자표(1마디)를 바꾼다.
+ * 못갖춘마디 길이를 바꾸거나 없애는 것은 setPickup이다
  */
 export function setMeter(at: Rat, beats: number, unit: number, label = "박자 바꾸기"): Command {
   return replaceWith(label, (song) => {
+    const pickup = pickupOf(song.timeSig);
+    if (pickup && cmp(at, ZERO) === 0) at = pickup.main.at;
     // 박자표가 없던 곡은 처음을 4/4로 둔다 (중간 바뀜만 있으면 저장할 때 첫 박자로 읽힌다)
     const base = song.timeSig.some((s) => cmp(s.at, ZERO) === 0) ? song.timeSig : [{ at: ZERO, beats: 4, unit: 4 }, ...song.timeSig];
     const timeSig = [...base.filter((s) => cmp(s.at, at) !== 0), { at, beats, unit }].sort((a, b) => cmp(a.at, b.at));
-    // 앞 박자와 같아진 바뀜은 지운다. 다만 그 자리가 앞 박자의 마디 경계일 때만 (아니면 마디 시작이 달라진다)
+    // 앞 박자와 같아진 바뀜은 지운다. 다만 그 자리가 앞 박자의 마디 경계일 때만 (아니면 마디 시작이 달라진다).
+    // 못갖춘마디 바로 뒤 본 박자표는 지우지 않는다 (지우면 못갖춘마디 박자가 곡 박자가 된다)
     const merged = timeSig.filter((s, i) => {
       const prev = timeSig[i - 1];
-      if (!prev || s.beats !== prev.beats || s.unit !== prev.unit) return true;
+      if (!prev || prev.pickup || s.beats !== prev.beats || s.unit !== prev.unit) return true;
       const bars = div(sub(s.at, prev.at), meterGrid(prev).measure);
       return bars.d !== 1;
     });
@@ -474,11 +479,51 @@ export function setMeter(at: Rat, beats: number, unit: number, label = "박자 �
   });
 }
 
-/** 박자 바뀜을 지운다. 곡 처음 박자는 지우지 않는다 (지울 것이 없으면 그대로) */
+/**
+ * 박자 바뀜을 지운다. 곡 처음 박자는 지우지 않는다 (지울 것이 없으면 그대로).
+ * 못갖춘마디 뒤 본 박자표도 지우지 않는다 (못갖춘마디를 없애는 것은 setPickup)
+ */
 export function removeMeter(at: Rat, label = "박자 지우기"): Command {
-  return replaceWith(label, (song) =>
-    cmp(at, ZERO) === 0 || !song.timeSig.some((s) => cmp(s.at, at) === 0) ? song : { ...song, timeSig: song.timeSig.filter((s) => cmp(s.at, at) !== 0) },
-  );
+  return replaceWith(label, (song) => {
+    if (cmp(at, ZERO) === 0 || !song.timeSig.some((s) => cmp(s.at, at) === 0)) return song;
+    const pickup = pickupOf(song.timeSig);
+    if (pickup && cmp(pickup.main.at, at) === 0) return song;
+    return { ...song, timeSig: song.timeSig.filter((s) => cmp(s.at, at) !== 0) };
+  });
+}
+
+/** 못갖춘마디 길이: unit분음표 beats개 (3/8이면 8분음표 세 개) */
+export interface PickupLength {
+  readonly beats: number;
+  readonly unit: number;
+}
+
+/**
+ * 못갖춘마디를 켜거나(길이) 끈다(undefined). 음·템포·마커는 옮기지 않고 마디 줄만 바뀐다:
+ * 켜면 곡 처음에 그 길이의 0번 마디가 생기고 본 박자표가 그 뒤(1마디)부터 시작한다. 끄면 본 박자표가 곡 처음으로 돌아온다.
+ * 길이는 0보다 길고 본 박자 한 마디보다 짧아야 한다. 그 길이 안(0 뒤)에 다른 박자 바뀜이 있으면 바꾸지 않는다
+ */
+export function setPickup(length: PickupLength | undefined, label = "못갖춘마디"): Command {
+  return replaceWith(label, (song) => {
+    const current = pickupOf(song.timeSig);
+    const main = current?.main ?? meterAt(song.timeSig, ZERO);
+    const { at: _at, pickup: _pickup, ...mainRest } = main;
+    const later = song.timeSig.filter((s) => cmp(s.at, ZERO) > 0 && s !== current?.main);
+    if (!length) {
+      if (!current) return song;
+      return { ...song, timeSig: [{ ...mainRest, at: ZERO }, ...later] };
+    }
+    if (!Number.isInteger(length.beats) || length.beats < 1 || !Number.isInteger(length.unit) || length.unit < 1) return song;
+    const size = rat(length.beats, length.unit);
+    if (cmp(size, meterGrid(main).measure) >= 0) return song;
+    if (later.some((s) => cmp(s.at, size) <= 0)) return song;
+    const first = song.timeSig.find((s) => s.pickup && cmp(s.at, ZERO) === 0);
+    if (current && first?.beats === length.beats && first.unit === length.unit) return song;
+    return {
+      ...song,
+      timeSig: [{ at: ZERO, beats: length.beats, unit: length.unit, pickup: true }, { ...mainRest, at: size }, ...later],
+    };
+  });
 }
 
 /** 마커를 넣거나(id 없음) 이름·위치를 고친다. 빈 이름은 무시. 고칠 때 메모 표시(kind·done)는 그대로 둔다 */

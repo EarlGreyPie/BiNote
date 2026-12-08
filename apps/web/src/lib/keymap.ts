@@ -33,6 +33,8 @@ export const COMMANDS = [
   "edit.lengthDouble",
   "edit.lengthHalf",
   "edit.dotToggle",
+  "edit.tripletToggle",
+  "edit.lengthSet",
   "edit.legato",
   "edit.find",
   "edit.replace",
@@ -51,6 +53,7 @@ export const COMMANDS = [
   "note.split",
   "note.glue",
   "staff.repitch",
+  "staff.input",
   "event.tempo",
   "event.marker",
   "event.memo",
@@ -129,6 +132,9 @@ const COMMON: Bindings = {
   "edit.lengthHalf": ["Ctrl+["],
   // 점음표 붙이기·떼기 (고른 음, 타브는 커서 음, 없으면 새 음 길이)
   "edit.dotToggle": [".", "Num."],
+  // 실험실 셋잇단으로·풀기 (점 키 옆자리) · 길이 맞추기 창 (길이 ½·×2 Ctrl+[ ] 옆자리). 실험실을 끄면 키를 그대로 넘긴다
+  "edit.tripletToggle": ["/", "Num/"],
+  "edit.lengthSet": ["Ctrl+\\"],
   // MML 편집기 찾기·바꾸기 (편집기 밖에서 눌러도 고른 트랙 편집기로 간다)
   "edit.find": ["Ctrl+F"],
   "edit.replace": ["Ctrl+H"],
@@ -146,6 +152,8 @@ const COMMON: Bindings = {
   "note.glue": ["Alt+G"],
   // 오선보 탭(실험실): 높이만 다시 넣기 켜기·끄기
   "staff.repitch": ["Alt+E"],
+  // 오선보 탭(실험실): 음 넣기 켜기·끄기 (Alt+N은 작업 메모 넣기가 쓴다)
+  "staff.input": ["Alt+W"],
   "event.tempo": ["Alt+B"],
   "event.marker": ["Alt+M"],
   // 작업 메모 넣기 (실험실): 반복 구간이 있으면 그 범위, 없으면 편집 커서 자리

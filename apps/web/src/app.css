@@ -5,6 +5,10 @@
  * 바이노트 색 블록은 :root:not(...)처럼 선택자를 두 겹으로 적어, tokens.css의 [data-theme='light'·'dark'] 값보다 늘 앞선다.
  */
 :root {
+  /* 끄기(M)·솔로(S) 켠 단추: 트랙 띠·편집기 머리·믹서 탭이 같이 쓴다 (테마와 상관없이 같은 노랑) */
+  --ms-lit-bg: #f2c94c;
+  --ms-lit-line: #d4a72c;
+  --ms-lit-text: #1f2430;
   /* 옛 이름 → 역할 이름 (화면 코드는 그대로 돈다) */
   --bg: var(--bg-canvas);
   --panel: var(--bg-panel);
@@ -373,6 +377,17 @@ button.small {
 .notices {
   margin: 8px 16px;
   padding-left: 20px;
+}
+/* 편집을 막은 알림: 막은 까닭(빨강) · 자리([그 자리 보기] + 본문 색) · 도움말(흐리게)을 줄마다 */
+.edit-refusal p {
+  margin: 0 0 4px;
+}
+.edit-refusal .refusal-where {
+  color: var(--text);
+  font-weight: 600;
+}
+.edit-refusal .refusal-where button {
+  margin-right: 6px;
 }
 .notices .error {
   margin: 0;
@@ -1172,4 +1187,9 @@ input[type="range"] {
   .btn-name-float {
     transition: none;
   }
+}
+/* 짚어 주기 이름표(data-guide)를 달려고 감싼 칸: 배치에는 끼어들지 않는다 */
+.guide-wrap {
+  display: inline-flex;
+  align-items: center;
 }

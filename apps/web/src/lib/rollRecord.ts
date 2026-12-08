@@ -401,3 +401,32 @@ export class StallWatch {
     return wall - this.last.wall >= RECORD_STALL_MS;
   }
 }
+
+/** 롤 녹화의 템포·박자·마커 표시: 롤 전체에 선 · 위 줄에만 · 숨기기 */
+export type RecordEvents = "lines" | "row" | "off";
+export const RECORD_EVENTS: readonly RecordEvents[] = ["lines", "row", "off"];
+
+/** 롤 녹화에 넣을 편집 표시 (피아노롤만. 화면 보기는 바꾸지 않는다) */
+export interface RecordMarks {
+  /** 작업 메모(메모 줄·이벤트 줄 메모와 그 선)를 넣을지 */
+  readonly memos: boolean;
+  readonly events: RecordEvents;
+}
+
+/** 처음 값: 영상에는 작업 메모를 빼고, 템포 등은 위 줄에만 */
+export const DEFAULT_MARKS: RecordMarks = { memos: false, events: "row" };
+
+/** 기억해 둔 표시 값을 읽는다. 깨졌거나 없으면 처음 값 */
+export function parseRecordMarks(raw: string | null): RecordMarks {
+  try {
+    const r: unknown = raw ? JSON.parse(raw) : undefined;
+    if (typeof r !== "object" || r === null) return DEFAULT_MARKS;
+    const o = r as Record<string, unknown>;
+    return {
+      memos: typeof o.memos === "boolean" ? o.memos : DEFAULT_MARKS.memos,
+      events: RECORD_EVENTS.includes(o.events as RecordEvents) ? (o.events as RecordEvents) : DEFAULT_MARKS.events,
+    };
+  } catch {
+    return DEFAULT_MARKS;
+  }
+}

@@ -20,6 +20,7 @@ import {
   barAt,
   barBeatStart,
   barBounds,
+  firstBarNumber,
   type BarBeatRange,
   barsOfRange,
   pruneMade,
@@ -829,7 +830,9 @@ export function barSpans(song: Song, ranges: readonly BarRange[]): (readonly [Ra
   const lastBar = lastSongBar(song);
   if (lastBar === undefined) return [];
   const bars = new Set<number>();
-  for (const [a, b] of ranges) for (let k = Math.max(1, a); k <= Math.min(b, lastBar); k++) bars.add(k);
+  // 못갖춘마디가 없는 곡의 0번 마디처럼 첫 마디 앞 번호는 뺀다
+  const first = firstBarNumber(song.timeSig);
+  for (const [a, b] of ranges) for (let k = Math.max(first, a); k <= Math.min(b, lastBar); k++) bars.add(k);
   const out: [Rat, Rat][] = [];
   for (const k of [...bars].sort((x, y) => x - y)) {
     const [start, stop] = barBounds(song.timeSig, k);
@@ -850,8 +853,9 @@ export function barBeatSpans(song: Song, ranges: readonly BarBeatRange[]): (read
   for (const r of ranges) {
     const from = r.beat === undefined ? undefined : barBeatStart(song.timeSig, r.bar, r.beat);
     if (r.beat !== undefined && from === undefined) return undefined;
-    if (lastBar === undefined || r.bar > lastBar) continue;
-    const start = from ?? barBounds(song.timeSig, Math.max(1, r.bar))[0];
+    const first = firstBarNumber(song.timeSig);
+    if (lastBar === undefined || r.bar > lastBar || r.end < first) continue;
+    const start = from ?? barBounds(song.timeSig, Math.max(first, r.bar))[0];
     raw.push([start, barBounds(song.timeSig, Math.min(r.end, lastBar))[1]]);
   }
   raw.sort((x, y) => cmp(x[0], y[0]));

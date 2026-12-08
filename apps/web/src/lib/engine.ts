@@ -1369,6 +1369,62 @@ export class Engine {
     for (const t of c.dest.stream.getTracks()) t.stop();
   }
 
+  /** 실험실 "꾸미기를 롤에도 보이기"의 소리 크기 읽기 (켠 동안만 있다). 스피커로 가는 합성음(리미터 뒤) + 원곡 길 끝 */
+  private monitor: { context: AudioContext; analyser: AnalyserNode; samples: Float32Array<ArrayBuffer>; tap: AudioNode | undefined } | undefined;
+
+  /**
+   * 편집 화면 롤의 시각화용 소리 크기 (선형 0-1, peak). 처음 부를 때 분석 노드를 물리고 stopMonitor까지 둔다.
+   * 오디오가 아직 없으면(재생 전) null. 소리를 바꾸지 않는다 (분석 노드는 끝이 없는 갈래)
+   */
+  monitorPeak(): number | null {
+    const context = this.context;
+    if (!context || !this.limiter) return null;
+    let m = this.monitor;
+    if (!m || m.context !== context) {
+      this.stopMonitor();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0;
+      this.limiter.connect(analyser);
+      m = this.monitor = { context, analyser, samples: new Float32Array(analyser.fftSize), tap: undefined };
+    }
+    // 원곡 길은 원곡을 처음 틀 때 생기므로 생긴 뒤에 잇는다
+    if (this.referenceTap && m.tap !== this.referenceTap) {
+      try {
+        m.tap?.disconnect(m.analyser);
+      } catch {
+        // 이미 끊긴 노드
+      }
+      this.referenceTap.connect(m.analyser);
+      m.tap = this.referenceTap;
+    }
+    m.analyser.getFloatTimeDomainData(m.samples);
+    let peak = 0;
+    for (const v of m.samples) {
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+    return Math.min(1, peak);
+  }
+
+  /** 편집 화면 롤의 소리 크기 읽기를 끊는다 (꾸미기를 롤에서 끄면) */
+  stopMonitor(): void {
+    const m = this.monitor;
+    if (!m) return;
+    this.monitor = undefined;
+    try {
+      this.limiter?.disconnect(m.analyser);
+    } catch {
+      // 이미 끊긴 노드
+    }
+    try {
+      m.tap?.disconnect(m.analyser);
+    } catch {
+      // 이미 끊긴 노드
+    }
+    m.analyser.disconnect();
+  }
+
   private masterVolume = 1;
 
   /** 전체 음량 (0~1.5). 오디오를 켜기 전에 정해도 켤 때 쓴다 */

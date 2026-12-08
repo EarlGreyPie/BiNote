@@ -172,7 +172,8 @@ export type BarRange = readonly [number, number];
 
 /**
  * 사람이 적은 마디 목록을 읽는다. "12-16, 20", "3 5 7", "20-"(20마디부터 끝까지).
- * ~·–·〜도 -로 읽는다. 거꾸로 적은 범위(16-12)는 바로잡는다. 읽을 수 없으면 undefined
+ * ~·–·〜도 -로 읽는다. 거꾸로 적은 범위(16-12)는 바로잡는다. 읽을 수 없으면 undefined.
+ * 0도 읽는다(못갖춘마디로 시작하는 곡의 0번 마디). 못갖춘마디가 없는 곡에서는 0번 마디가 없으므로 마디를 자리로 바꾸는 쪽이 첫 마디 앞을 뺀다
  */
 export function parseBarList(text: string): BarRange[] | undefined {
   const tokens = text
@@ -187,7 +188,7 @@ export function parseBarList(text: string): BarRange[] | undefined {
     if (!m) return undefined;
     const a = Number(m[1]);
     const b = m[2] === undefined ? a : m[2] === "" ? Infinity : Number(m[2]);
-    if (!Number.isSafeInteger(a) || a < 1 || (b !== Infinity && (!Number.isSafeInteger(b) || b < 1))) return undefined;
+    if (!Number.isSafeInteger(a) || a < 0 || (b !== Infinity && (!Number.isSafeInteger(b) || b < 0))) return undefined;
     out.push(a <= b ? [a, b] : [b, a]);
   }
   return out;
@@ -231,7 +232,7 @@ export function parseBarBeatList(text: string): BarBeatRange[] | undefined {
     if (!m) return undefined;
     const a = Number(m[1]);
     const b = m[3] === undefined ? a : m[3] === "" ? Infinity : Number(m[3]);
-    if (!Number.isSafeInteger(a) || a < 1 || (b !== Infinity && (!Number.isSafeInteger(b) || b < 1))) return undefined;
+    if (!Number.isSafeInteger(a) || a < 0 || (b !== Infinity && (!Number.isSafeInteger(b) || b < 0))) return undefined;
     if (m[2] === undefined) {
       out.push(a <= b ? { bar: a, end: b } : { bar: b, end: a });
       continue;

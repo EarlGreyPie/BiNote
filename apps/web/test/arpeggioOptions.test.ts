@@ -60,3 +60,12 @@ describe("따로 길이 저장값", () => {
     expect(parseArpChoice({ accent: "middle", accentLength: "96" })).toMatchObject({ accent: "none", accentLength: "8" });
   });
 });
+
+describe("만든 기록의 줄 순서 기준", () => {
+  it("타브에서 만든 기록은 tab을 지켜 읽고, 예전 기록·피아노롤 기록은 음높이 순서", () => {
+    const made = { choice: { ...DEFAULT_ARP }, excluded: [] };
+    expect(parseArpMade(JSON.parse(JSON.stringify({ ...made, tab: true }))).tab).toBe(true);
+    expect(parseArpMade(made).tab).toBeUndefined();
+    expect(parseArpMade({ ...made, tab: "yes" }).tab).toBeUndefined();
+  });
+});

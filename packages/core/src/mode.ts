@@ -1,5 +1,5 @@
 import { add, cmp, eq, toFloat, ZERO, type Rat } from "./rat.js";
-import { barBounds, type BarRange } from "./meter.js";
+import { barBounds, firstBarNumber, type BarRange } from "./meter.js";
 import { clampFifths, keyAt, keyTonic } from "./key.js";
 import type { KeyEvent, Note, TimeSigEvent } from "./model.js";
 
@@ -270,8 +270,11 @@ export function changeKeysForMode(keys: readonly KeyEvent[] | undefined, options
   }
   // 이어진 마디 묶음을 [from, to) 자리로 (to가 없으면 곡 끝까지)
   const spans: { from: Rat; to: Rat | undefined }[] = [];
+  const first = firstBarNumber(options.timeSig);
   for (const [a, b] of [...options.ranges].sort((x, y) => x[0] - y[0])) {
-    const from = barBounds(options.timeSig, a)[0];
+    // 못갖춘마디가 없는 곡의 0번 마디처럼 첫 마디 앞 번호는 뺀다
+    if (b < first) continue;
+    const from = barBounds(options.timeSig, Math.max(first, a))[0];
     if (cmp(from, options.end) >= 0) continue;
     const endRat = b === Infinity ? undefined : barBounds(options.timeSig, b)[1];
     const to = endRat && cmp(endRat, options.end) < 0 ? endRat : undefined;

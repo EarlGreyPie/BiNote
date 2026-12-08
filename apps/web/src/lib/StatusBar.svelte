@@ -74,7 +74,7 @@
   <span class="item track"><span class="muted">{t("ui.statusTrack")}</span> {track || "-"}</span>
   <span class="item poly" title={t("ui.polyphonyHelp")}>{polyphony}</span>
   {#if chars}
-    <span class="item chars" title={t("ui.statusCharsHelp")}>
+    <span class="item chars" data-guide="status.chars" title={t("ui.statusCharsHelp")}>
       <span class:pill={over}>{t("ui.statusChars", { count: chars.count, limit: chars.limit })}</span>
     </span>
   {/if}
@@ -95,14 +95,14 @@
     <button class="status-btn on" title={t("ui.penModeOffHelp")} onclick={offPenMode}>{t("ui.penMode")}</button>
   {/if}
   {#if checkCount > 0}
-    <button class="status-btn checks {checkLevel ?? 'info'}" class:on={panel === "checks"} title={t("ui.statusChecksHelp")} onclick={() => toggle("checks")}>
+    <button class="status-btn checks {checkLevel ?? 'info'}" data-guide="status.checks" class:on={panel === "checks"} title={t("ui.statusChecksHelp")} onclick={() => toggle("checks")}>
       <Icon name="alert-triangle" size={14} />{t("ui.statusChecks", { count: checkCount })}
     </button>
   {/if}
   {#if listen}
     <button class="status-btn" title={t("ui.listenMixBadgeHelp")} onclick={() => onlisten?.()}>{listen}</button>
   {/if}
-  <button class="status-btn" class:over={packCount === 0 && !basicOn} title={basicOn ? t("ui.statusBasicHelp") : packCount === 0 ? t("ui.statusNoPackHelp") : ""} onclick={onpacks}>
+  <button class="status-btn" data-guide="status.sound" class:over={packCount === 0 && !basicOn} title={basicOn ? t("ui.statusBasicHelp") : packCount === 0 ? t("ui.statusNoPackHelp") : ""} onclick={onpacks}>
     {packCount === 0 ? (basicOn ? t("ui.statusBasic") : t("ui.statusNoPack")) : t("ui.statusPacks", { count: packCount, instruments: instrumentCount })}{packCount > 0 && basicOn ? ` ${t("ui.statusBasicPlus")}` : ""}
   </button>
   <button class="status-btn" class:on={panel === "help"} onclick={() => toggle("help")}>

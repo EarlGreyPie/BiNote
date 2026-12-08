@@ -2,6 +2,107 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.7 (2026-12-07)
+
+The seventh beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### Out of Labs
+- **MIDI keyboard recording** is now a regular feature. It works with Labs off, and its menu item moved from Labs → Record ▸ to **File → MIDI keyboard recording**. The sustain pedal was checked on a real keyboard.
+
+### Basic sound v2: shaped like the game's sound
+- The **basic sound** (used when you have no soundpack) is rebuilt the way the game works. The game splits each instrument's range into a few zones and plays one sample per zone, sped up to reach each pitch. The basic sound now stretches one sample across the same zones (the boundaries BiNote measured in the game). Notes get brighter and shorter toward the top of a zone, and **the timbre jumps when you cross a boundary**, which you can now hear without a soundpack. Notes joined with & that cross a boundary also switch samples audibly.
+- Every sound plays once with no loop. Sustained instruments (flute, chalumeau, violin, harmonica, gramophone) stop after about 5 seconds like in the game (the cat harmonica within 1 second), and so does key preview. The release after you let go is 0.12 seconds for every instrument.
+- The gramophone is no longer a filtered piano. It is now a sustained, slightly wavering old-record tone.
+- Xylophone and music box now sound one octave above the written note, as in the game (v1 was an octave low).
+- Thin, short notes at the top of a zone follow the game's sound. The material is the same as v1 (Salamander piano, Martin HD28 guitar, BiNote's own synthesized tones) and is not the game's sound. The file is smaller, about 0.9 MB.
+- If you already downloaded the basic sound, the new version is downloaded quietly the next time you open the app.
+
+### Insert bar / Delete bar buttons stay on narrow screens
+- When the window got narrow (iPad, laptops, 1700px wide or less), the Insert bar / Delete bar buttons were the first to hide in the ⋯ menu. Now they stay as **icons only** (+ / − between two bar lines), right next to the tools such as the pen and eraser. On wide screens they show with their names as before.
+- The **tab view** toolbar now has Insert bar / Delete bar buttons too (at the tab cursor).
+- The Alt+I (insert) / Alt+Shift+I (delete) shortcuts and Song → Bars & time signature ▸ are unchanged. With button names turned on, the name shows under the icon.
+
+### Fixes
+- **When cutting or moving notes showed "This edit was not made: the game cannot play notes or rests shorter than a 1/64 note", there was no way to tell which note caused it** (same as 1.0.4), because the message only named the track. This is fixed.
+  - The message now gives **the track, bar, beat, the length of the leftover piece (as a fraction of a whole note) and whether it is a note or a rest (a gap between notes)**. If the edit would leave several such pieces, it says how many and points to the first.
+  - The message is split into lines: why the edit was blocked (red), then the **Show me where** button and the spot (bold), then a hint (dimmed).
+  - The **Show me where** button at the start of the second line selects that track, moves there and selects the notes at that spot (for a rest, the notes on either side). The edit was not made, so the selected notes are as they were before it.
+  - The rule that blocks the edit is unchanged. PC game songs (tick timing) still get no such message; the song check reports them as before.
+- Bar fields (Batch volume, Transpose, Delete bars, Change tempos together and so on) accept 0. You can pick bar 0 of a song that starts with a pickup bar; in a song without one, 0 is skipped (0-4 means bars 1-4).
+- In a song with a pickup bar, changing the time signature of bar 0 or deleting the main time signature no longer breaks the pickup bar.
+- When you open an arpeggio made in the tab view with **Edit again**, it keeps the order it was made with (string order or pitch order), whatever view you are in now. Before, editing it again from the piano roll switched it to pitch order. Changing only the length keeps the playing order.
+- **In the tab view, Ctrl+V did not paste where you had moved the playhead by clicking the bar-number row.** The tab pasted only at the tab cursor or where the notes were copied from. Now, as in the piano roll, it pastes at the place you set last: the playhead if you clicked the bar-number row, or the tab cursor if you clicked a tab cell after that. After pasting, the cursor moves to the end of the pasted notes so you can keep pasting.
+- **In the tab view, insert/delete bar, add tempo/marker, change time signature and previous/next bar ignored the place you set by clicking the playhead row.** Only paste used it; the rest used the tab cursor you had placed earlier, so a bar could go into the wrong place. Clicking the playhead row now also moves the tab cursor to that time (same string), so every command uses the same place.
+- **In the piano roll, after selecting several tracks together (Alt+A etc.), octave up/down, note volume (Alt+↑↓, digits), transpose, duplicate (Ctrl+D) and tie (Alt+L) changed only the current track.** Length, dot, delete, paste and arrow moves already applied to every track, so these commands broke the chords. They now apply to every selected note on screen and undo in one step.
+- **After clicking a tool button (Draw, Select, etc.) or changing the grid/length dropdown, shortcuts such as Delete, Shift+↑↓, the grid number keys and the dot (.) did nothing.** While focus stayed on that button or dropdown, only Ctrl/Alt combinations worked. Now a button keeps only Space, Enter and the arrows, a dropdown keeps only the keys it uses to pick a value, and every other key works as a shortcut.
+
+### Added to Labs
+- **Start with a pickup bar**: Song → Bars & time signature ▸ **Change time signature…** gets a **Start with a pickup bar** option. Turn it on and pick a length (for example three 1/8 notes): the song starts with a short bar 0, and the main time signature counts from bar 1 after it.
+  - Notes, tempo and markers do not move; only bar lines and bar numbers change. The MML for the game stays the same. Turning it off brings the main time signature back to the start of the song (one undo).
+  - A pickup bar must be shorter than one bar of the main time signature. Changing the time signature with the cursor in bar 0 keeps the pickup bar and changes the main time signature.
+  - Songs that already have a pickup bar (including ones made from Basic Scriptor MIDI) show this option even with Labs off, so you can turn it off.
+- **Example songs and First steps**: The start screen gets a **First steps** card with three steps (enter notes → listen → put it in the game), the example songs and a link to the Quick guide. Once closed it stays hidden in this browser; open it again from **?** → **First steps…**.
+  - The first example is **Ode to Joy** (Beethoven, piano). Open it from **?** → **Example songs ▸** or from the card. An example always opens as a new untitled song, so the example itself never changes.
+  - The song opens in its "before practice" state: bars 5-8 are empty, and the memo row above the bar numbers holds the step notes (step 1 entering notes and adding a track, step 2 ties). Compare with the finished state in Labs → Versions & templates ▸ → **Versions…** → **Finished**.
+  - The song name, track names, step notes and the name of the finished version appear in the language you chose.
+- **Feature walkthroughs**: The **First steps** card gets a list of topics that walk you through a feature step by step. The first topics are **Find command (Ctrl+K)** (about 2 minutes) and **Getting sound** (about 3 minutes).
+  - Pick a topic and a one-line step bar appears under the top bar. When you do the step it gets a ✓ and moves on. Steps that are already done pass as "Already done".
+  - Nothing starts by itself and nothing blocks you. **Skip**, ◀ and **Do it for me** move on or back at any time, and ✕ closes the bar. Your place is kept in this browser and the list shows "in progress n/m".
+  - An accent-coloured frame marks where to click. Turn it off in the ⋯ menu.
+  - Topic **Connect a MIDI keyboard and record** (about 5 minutes, in browsers that support MIDI keyboards): connect → press a key (step input) → undo → open the recording bar → first take → listen. It opens a practice song (Ode to Joy with the melody left empty) as a new song. Optional parts cover **Chords and too many notes**, **Overdub and replace** and **Pedal**, and recording bar settings the topic changed go back when you close or finish it.
+  - Adds the topics **Put it in the game** (add tracks and scores → character count → song check → Export MML → copy → paste, plus a **When it's over the limit** part when a track is too long) and **Import and tidy a MIDI file** (the practice MIDI is the finished Ode to Joy, converted by the app). For steps inside a window, the step bar floats on top of that window so you can still use it.
+- **Two more example songs and follow-along examples**: adds **Turkish March** (Mozart, piano, about 30 s) and **Danny Boy** (Irish traditional air, guitar tab, about 45 s). Each lets you try every technique tool of its input method in one song.
+  - Turkish March: cut short (staccato), grace notes, trill, rolled chords, tremolo. Danny Boy: bend, grace note, ghost notes, slide, mute (cut short), rolled chord, harmonics.
+  - Example rows in the **First steps** card get **Follow along**. It opens the example, and the step bar tells you in one line which notes to select and which settings to use at each station (one technique). When something made with that tool appears in the song you get ✓, and at the end you compare with **Finished**. Ode to Joy can be followed the same way (enter notes → add a track → ties).
+  - Finished is made by really applying the app's tools with the settings in the step text, so **Edit again** on its notes shows those settings.
+  - The guidebook chapter 0 gets **Follow along with example songs**. Sources and editions are recorded in docs/samples/README.md.
+
+### Roll recording: hide memo and tempo lines, centre wave, visualizer colour and opacity (Labs)
+- The roll recording window has **Include work memos** (off by default) and **Tempo and meter marks** (lines across the roll · top row only · hide; top row only by default). They apply only to the video; the screen view stays as it is.
+- The wave **Placement** in recording decoration has a new **Centre wave**: a semi-transparent wave behind the roll, mirrored above and below a centre line, swelling with the loudness.
+- You can pick the visualizer **Colour** (accent · grey · white) and **Opacity** (10-100%). They are remembered with the other decoration settings.
+- Recording decoration has **Show on the editing roll too** (off by default). Turn it on to lay the background image and visualizer on the piano roll you edit in, so you can see them before recording; the visualizer moves during playback. When it is off nothing extra is drawn.
+- Fixed the video zooming in or out midway when the on-screen roll changed size during recording (window size, a panel opening). The recording view is now fixed to the screen view at the start.
+
+### Set picked note length, triplet on/off (Labs)
+- Labs → Select & fix ▸ → **Set picked note length…** (Ctrl+\): sets every picked note to one length. Pick from plain, dotted and triplet (1/2-1/32) buttons, the tuplet set in the Tuplet window, or type one (`8.`, `12`, `3/16`). Inside the window, number keys 1-8 and . pick a length and Enter applies.
+- Two placements: **Keep starts** moves only the ends, and a note that would run into the next note stops just before it (no note is cut or pushed). **Back to back from the first note** places the picked notes again without gaps from the first note (a line of 16ths becomes a line of 8ths; chords stay together). If an unpicked note sits between them or there isn't enough room, nothing changes and the reason is shown. The window counts the changes for each placement beforehand.
+- Same-pitch notes joined with & count as one sound and become one note. With several tracks picked together in the piano roll, all tracks change at once. One undo reverts it.
+- Labs → Select & fix ▸ → **Triplet on/off** (`/`): the partner of the dot key. Three 8th notes become one connected 8th triplet group, and pressing it again undoes it. Dotted or mixed lengths are left alone with a notice. With nothing picked it switches the new-note length, such as 8 ↔ 12.
+- With several tracks picked together in the piano roll, length ×2/½ and the dot key now change all tracks from the same reference (before, only the selected track changed). If one track has no room, nothing changes.
+- Not available in the staff tab yet.
+- In the piano roll, with two or more notes picked, **dragging the end of one of them moves the ends of all picked notes by the same amount** (other tracks' notes too in a multi-track pick). Each note stops on its own: at one grid cell when shortening, and just before the next note in the same track when lengthening. Grabbing an unpicked note still changes only that note. Notes in locked tracks are left out with a notice. One undo reverts it.
+
+### Extend to next note: scope (Labs)
+- Labs → Techniques & ornaments ▸ → **Extend to next note…** now opens a window where you pick the scope: **Picked notes**, **Whole current track**, **All tracks** or **All tracks in the loop (selected bars)**. It shows how many notes each scope extends. The rule is the same (only up to the next note in the same track). A key set in Key settings still applies to the picked notes at once.
+
+### Mixer tab in the new layout (Labs)
+- The bottom pane of the new layout has a **Mixer** tab next to **MML · List**. Each track gets one row with mute (M), solo (S), a listening fader (-30 dB to +6 dB), reset to 0 and **Move to v**. Clicking a track name selects that track.
+- The faders share their values with the Listening volume panel. They never reach the song, MML, song check or WAV export; only Move to v changes the song (one undo step). **Game-like listening** and **All to 0 dB** on the top row switch off or reset every fader at once.
+- In the new layout, Labs → Record ▸ → Listening volume and the **Listening volume on** badge in the status bar open the Mixer tab instead of the floating panel. Labs → Layout ▸ → Mixer tab also opens and closes it. The classic layout keeps the floating panel.
+
+### Length and position editing in the staff (Labs staff view)
+- The Staff tab now takes the same commands as the piano roll for the selected notes: **length ×2/½** (Ctrl+] · Ctrl+[), **dot** (.), **split** (Alt+S, at the edit cursor), **join** (Alt+G), **paste** (Ctrl+V, at the edit cursor), **paste in place** (Ctrl+Shift+V), **duplicate** (Ctrl+D) and **select before/after cursor** (Shift+Home · Shift+End).
+- The length field in the status bar can be edited in the staff too.
+- When a lengthened or pasted note cuts or removes a later note you get the same notice as in the piano roll, with "including N hidden notes" when some of them are too short to be drawn on the staff.
+- A tie (&) across a rest now lengthens the first note, as in the piano roll.
+- A group copied from several tracks is not pasted in the staff; you are told to paste it in the piano roll or tab. Select tracks and recording are still not available in the staff.
+- The staff uses the same calculation functions as the piano roll, so the piano roll behaves as before.
+
+### Note entry in the staff (Labs staff view)
+- Turn on **Note entry** (Alt+W) in the staff header to enter notes one at a time at the edit cursor. Digits 1-8 pick the length (same table as MIDI step input); a note-name key **A-G** enters a note and moves the cursor on. The octave is the one nearest the note just entered, and the key signature is followed.
+- 0 rest, + lengthen the note just entered, ↑↓ semitone · Shift+↑↓ octave (on the note just entered), ←→ move the cursor only, Backspace·Ctrl+Z undo one step (the cursor goes back too), Esc to finish.
+- Dot (.) and Ctrl+] · Ctrl+[ change only the next note's length. The note just entered gets a dashed box.
+- With note entry on, MIDI keys enter at the cursor like piano-roll step input, and chords are spread over the next tracks.
+- Entering over an existing note overwrites it without pushing later notes; cut or removed notes are reported. Lengths stay exact fractions.
+- It cannot be on together with Re-enter pitches, and turns off when playback starts.
+
+### Staff input pad (Labs staff view)
+- During note entry and pitch re-entry an **input pad** appears under the staff: length buttons and dot, rest · + · ⌫ · ←→ · ♯♭ · 8va 8vb, and a two-octave on-screen keyboard.
+- It is on from the start on touch and pen devices; with a mouse turn it on with **Input pad** in the staff header (remembered on this device).
+- Each button does the same as its key, and the on-screen keyboard enters the pressed pitch as is, like one MIDI key. The keyboard follows the note just entered.
+- There is no text field, so Apple Pencil handwriting does not pop up. Height and scrolling still need checking on real iPad and Galaxy devices.
+
 ## 1.1.0-beta.6 (2026-12-06)
 
 The sixth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

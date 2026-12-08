@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, focusRoll, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
@@ -593,4 +593,153 @@ test("마디 고르기: 구간이 곡 가운데서 끝나면 영상 속 원곡�
   // 줄이기 전에는 원곡 크기(0.5 가까이) 그대로, 구간 끝 바로 앞은 그 절반보다 작다
   expect(Math.min(...steady)).toBeGreaterThan(0.3);
   expect(Math.max(...ending)).toBeLessThan(Math.min(...steady) * 0.5);
+});
+
+test("녹화 표시와 가운데 물결: 템포 선은 위 줄에만 남기고, 회색 가운데 물결이 롤 뒤 가운데 선 위아래로 깔린다", async ({ page }, info) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() => {
+    localStorage.setItem("mmlce.labs", "1");
+    // 본 구간 프레임마다: 롤 몸통(위 30% 아래)에 템포 색 화소 수, 가운데 줄 둘레(±12%)와 맨 아래 띠에서 롤 바탕과 다른 화소 수
+    const frames: { phase: string; tempoInk: number; center: number; picture?: string }[] = [];
+    (window as unknown as { __markFrames: typeof frames }).__markFrames = frames;
+    const rgbOf = (css: string) => {
+      const probe = document.createElement("canvas").getContext("2d")!;
+      probe.fillStyle = css || "#fff";
+      probe.fillRect(0, 0, 1, 1);
+      return probe.getImageData(0, 0, 1, 1).data;
+    };
+    (window as unknown as { __rollRecordTrace: unknown }).__rollRecordTrace = {
+      push(e: { phase: string; canvas: HTMLCanvasElement }) {
+        if (e.phase !== "body") return;
+        const w = e.canvas.width;
+        const h = e.canvas.height;
+        const g = e.canvas.getContext("2d")!;
+        const root = getComputedStyle(document.documentElement);
+        const full = rgbOf(root.getPropertyValue("--ev-tempo").trim());
+        const panel = rgbOf(root.getPropertyValue("--panel").trim());
+        // 롤을 가로지르는 선은 반투명(0.5)이라 바탕과 반씩 섞인 색으로 찍힌다
+        const tempo = [0, 1, 2].map((k) => (full[k]! + panel[k]!) / 2);
+        const body = g.getImageData(0, Math.round(h * 0.3), w, Math.round(h * 0.7)).data;
+        let tempoInk = 0;
+        for (let i = 0; i < body.length; i += 4) if (Math.abs(body[i]! - tempo[0]!) + Math.abs(body[i + 1]! - tempo[1]!) + Math.abs(body[i + 2]! - tempo[2]!) < 24) tempoInk++;
+        const mid = g.getImageData(0, Math.round(h * 0.38), w, Math.round(h * 0.24)).data;
+        let center = 0;
+        for (let i = 0; i < mid.length; i += 4) if (Math.abs(mid[i]! - panel[0]!) + Math.abs(mid[i + 1]! - panel[1]!) + Math.abs(mid[i + 2]! - panel[2]!) > 30) center++;
+        frames.push({ phase: e.phase, tempoInk, center, ...(frames.length === 40 ? { picture: e.canvas.toDataURL("image/png") } : {}) });
+      },
+    };
+  });
+  await openApp(page);
+  // 템포가 바뀌는 곡 (t120 → 둘째 마디 t150). 음은 위쪽에만 두어 가운데 줄 둘레를 비운다
+  await pasteAsNewSong(page, "MML@t120l4v15>>cdef t150 gab>c<;");
+  await page.locator('input[type=file][accept*="audio"]').setInputFiles(TONE);
+  await expect(page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true })).toBeVisible();
+  const dialog = page.locator("dialog[open]");
+  const record = async (events: string, viz: string) => {
+    await page.evaluate(() => ((window as unknown as { __markFrames: unknown[] }).__markFrames.length = 0));
+    await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+    await dialog.getByRole("combobox", { name: /템포·박자 표시/ }).selectOption(events);
+    await dialog.locator("#scene-viz").selectOption(viz);
+    if (viz === "ribbon") {
+      await dialog.locator("#scene-place").selectOption("center");
+      await dialog.locator("#scene-color").selectOption("gray");
+      await dialog.locator("#scene-opacity").fill("70");
+    }
+    await dialog.getByRole("button", { name: "녹화 시작" }).click();
+    await expect(dialog.getByText(/다 찍었습니다/)).toBeVisible({ timeout: 30_000 });
+    const frames = await page.evaluate(() => (window as unknown as { __markFrames: { tempoInk: number; center: number; picture?: string }[] }).__markFrames);
+    await dialog.getByRole("button", { name: "닫기", exact: true }).click();
+    const picture = frames.find((f) => f.picture)?.picture;
+    if (picture) writeFileSync(info.outputPath(`${events}-${viz}.png`), Buffer.from(picture.split(",")[1]!, "base64"));
+    return { tempo: Math.max(...frames.map((f) => f.tempoInk)), center: Math.max(...frames.map((f) => f.center)) };
+  };
+  const lines = await record("lines", "off");
+  const row = await record("row", "off");
+  const wave = await record("row", "ribbon");
+  // 롤 전체 선이면 몸통에 템포 색 점선이 있고, 위 줄에만이면 없다
+  expect(lines.tempo).toBeGreaterThan(20);
+  expect(row.tempo).toBe(0);
+  // 가운데 물결이 롤 바탕에 가리지 않고 가운데 줄 둘레에 깔린다
+  expect(wave.center, `plain ${row.center}`).toBeGreaterThan(row.center + 3000);
+});
+
+test("녹화 중에 화면 롤 크기가 바뀌어도 녹화 영상은 시작할 때 보기 그대로다 (중간에 확대되지 않는다)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    localStorage.setItem("mmlce.labs", "1");
+    // 프레임마다 가운데 줄에서 건반 띠(#f4f5f7)가 끝나는 x = 녹화 배율에 비례한다
+    const widths: number[] = [];
+    (window as unknown as { __keyWidths: number[] }).__keyWidths = widths;
+    (window as unknown as { __rollRecordTrace: unknown }).__rollRecordTrace = {
+      push(e: { phase: string; canvas: HTMLCanvasElement }) {
+        if (e.phase !== "body") return;
+        const g = e.canvas.getContext("2d")!;
+        const row = g.getImageData(0, Math.round(e.canvas.height * 0.9), e.canvas.width, 1).data;
+        let x = 0;
+        while (x < e.canvas.width && Math.abs(row[x * 4]! - 0xf4) + Math.abs(row[x * 4 + 1]! - 0xf5) + Math.abs(row[x * 4 + 2]! - 0xf7) < 12) x++;
+        widths.push(x);
+      },
+    };
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(2)};`);
+  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("button", { name: "녹화 시작" }).click();
+  await expect(dialog.getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1200);
+  // 녹화 중 창 높이를 줄인다 (화면 롤이 작아진다)
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await expect(dialog.getByText(/다 찍었습니다/)).toBeVisible({ timeout: 30_000 });
+  const widths = await page.evaluate(() => (window as unknown as { __keyWidths: number[] }).__keyWidths);
+  expect(widths.length).toBeGreaterThan(20);
+  expect(widths[0]).toBeGreaterThan(10);
+  expect(new Set(widths).size, widths.join(",")).toBe(1);
+});
+
+test("꾸미기를 롤에도 보이기: 처음엔 꺼져 롤 뒤 층이 없고, 켜면 편집 화면 롤 뒤에 가운데 물결이 깔린다", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4v15cdefgab>c<;");
+  await page.locator('input[type=file][accept*="audio"]').setInputFiles(TONE);
+  await expect(page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true })).toBeVisible();
+  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  const dialog = page.locator("dialog[open]");
+  await dialog.locator("#scene-viz").selectOption("ribbon");
+  await dialog.locator("#scene-place").selectOption("center");
+  // 처음 값 꺼짐: 롤 뒤 층을 만들지 않는다
+  await expect(dialog.locator("#scene-on-roll")).not.toBeChecked();
+  await expect(page.getByTestId("roll-stage")).toHaveCount(0);
+  await dialog.locator("#scene-on-roll").click();
+  await dialog.getByRole("button", { name: "취소" }).click();
+  const stage = page.getByTestId("roll-stage");
+  await expect(stage).toHaveCount(1);
+  // 롤 바탕(--panel)과 다른 화소 수: 가운데 줄(선)과 40% 높이 줄(물결이 부풀 때만)
+  const inked = async (at: number) =>
+    stage.evaluate((c: HTMLCanvasElement, at: number) => {
+      const g = c.getContext("2d")!;
+      const probe = document.createElement("canvas").getContext("2d")!;
+      probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--panel").trim() || "#fff";
+      probe.fillRect(0, 0, 1, 1);
+      const [r, gg, b] = probe.getImageData(0, 0, 1, 1).data;
+      // 가운데 선은 1px이라 반 칸에 걸칠 수 있어 위아래 두 줄을 함께 본다
+      const row = g.getImageData(0, Math.floor(c.height * at) - 2, c.width, 5).data;
+      let n = 0;
+      for (let i = 0; i < row.length; i += 4) if (Math.abs(row[i]! - r!) + Math.abs(row[i + 1]! - gg!) + Math.abs(row[i + 2]! - b!) > 6) n++;
+      return n;
+    }, at);
+  // 가운데 선은 멈춰 있어도 그려지고, 물결은 아직 없다
+  await expect.poll(() => inked(0.5)).toBeGreaterThan(100);
+  expect(await inked(0.4)).toBe(0);
+  // 재생 중에는 (시험 브라우저는 사운드팩이 없어 보통 재생이 막히므로 녹화 재생으로) 소리 크기만큼 물결이 부푼다
+  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await dialog.getByRole("button", { name: "녹화 시작" }).click();
+  await expect(dialog.getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1200);
+  const swell = await inked(0.42);
+  await page.screenshot({ path: test.info().outputPath("roll-stage.png") });
+  await dialog.getByRole("button", { name: "그만두기" }).click();
+  expect(swell).toBeGreaterThan(100);
 });

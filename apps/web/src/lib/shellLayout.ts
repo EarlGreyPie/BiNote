@@ -12,6 +12,9 @@ export type ShellLayout = "classic" | "new";
 /** 옆 칸이 놓이는 모양: 붙어서 열림 · 롤 위에 겹쳐 뜸 · 닫힘 · 이 폭에서는 없음 */
 export type PaneMode = "dock" | "drawer" | "closed" | "none";
 
+/** 아래 칸 탭: MML 편집기 · 음 목록 · 믹서(트랙별 듣기 음량과 끄기·솔로) */
+export type BottomTab = "mml" | "list" | "mixer";
+
 /** 기기에 남기는 새 배치 값 (localStorage mmlce.shell) */
 export interface ShellPrefs {
   readonly layout: ShellLayout;
@@ -24,8 +27,8 @@ export interface ShellPrefs {
   readonly rightWidth: number;
   /** 아래 칸(MML · 목록)을 머리 줄만 남기고 접었는지 */
   readonly bottomFolded: boolean;
-  /** 아래 칸에서 보는 탭 */
-  readonly bottomTab: "mml" | "list";
+  /** 아래 칸에서 보는 탭 (믹서는 1.1.0-beta.7) */
+  readonly bottomTab: BottomTab;
 }
 
 export const LEFT_WIDTH = { min: 200, start: 240, max: 360 } as const;
@@ -58,7 +61,7 @@ export function parseShellPrefs(raw: string | null): ShellPrefs {
     leftWidth: clampWidth(r.leftWidth, LEFT_WIDTH),
     rightWidth: clampWidth(r.rightWidth, RIGHT_WIDTH),
     bottomFolded: r.bottomFolded === true,
-    bottomTab: r.bottomTab === "list" ? "list" : "mml",
+    bottomTab: r.bottomTab === "list" || r.bottomTab === "mixer" ? r.bottomTab : "mml",
   };
 }
 

@@ -654,3 +654,66 @@ export function vizDemoState(level: number, position: number, width: number): Vi
   s.headCell = head;
   return s;
 }
+
+// ---- 가운데 물결 (BiNote에서 더함. 모비캣 넘김 묶음에는 없는 모양) ----
+
+export interface CenterWaveDraw {
+  readonly palette: VizPalette;
+  /** 그리는 넓이 (출력 px) */
+  readonly width: number;
+  readonly height: number;
+  readonly clock: number;
+  /** 선 굵기 배율 (출력 px / 배율 1 px) */
+  readonly unit: number;
+}
+
+/** 가운데 물결이 위아래로 가장 멀리 가는 몫 (높이의 반에 대한 몫, 소리 크기 1일 때) */
+export const CENTER_REACH = 0.62;
+
+/**
+ * 가운데 물결: 화면 가운데 가로선을 두고, 위아래로 거울처럼 대칭인 반투명 물결 세 겹이 소리 크기만큼 부풀며 출렁인다.
+ * 롤 뒤에 배경처럼 깐다. 가운데가 가장 진하고 바깥으로 갈수록 투명해진다. 양 끝은 가늘게 모인다.
+ * 움직임은 clock(위상 칸)과 vizLevel만의 함수다 (같은 시각·같은 소리 값 열이면 같은 그림)
+ */
+export function drawCenterWave(g: VizContext, state: VizState, d: CenterWaveDraw): void {
+  const W = d.width;
+  const H = d.height;
+  if (W <= 0 || H <= 0) return;
+  const mid = H / 2;
+  const p = d.palette;
+  const level = Math.min(1, vizLevel(state, d.clock));
+  g.save();
+  // 가운데 선 (소리가 없어도 늘)
+  g.fillStyle = rgba(p.light, 0.35);
+  const line = Math.max(1, d.unit);
+  g.fillRect(0, mid - line / 2, W, line);
+  if (level > 0) {
+    const ph0 = (vizFrame(d.clock) * TAU) / FRAMES;
+    const seg = 96;
+    for (let layer = 0; layer < 3; layer++) {
+      const amp = mid * CENTER_REACH * level * (1 - layer * 0.18);
+      const ph = ph0 + layer * 2.1;
+      const reach = (x: number) => {
+        const e = clamp(Math.min(x, 1 - x) / 0.12, 0, 1);
+        const taper = e * e * (3 - 2 * e);
+        const swell = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(x * TAU * (1.5 + layer * 0.25) - ph));
+        const ripple = 0.7 + 0.3 * Math.sin(x * TAU * 4.3 + ph * 1.7);
+        return taper * amp * swell * ripple;
+      };
+      const gr = g.createLinearGradient(0, mid - amp, 0, mid + amp);
+      const edge = layer === 0 ? p.dark : p.light;
+      const core = mix(p.light, WHITE, 0.15 * layer);
+      gr.addColorStop(0, rgba(edge, 0));
+      gr.addColorStop(0.5, rgba(core, 0.45));
+      gr.addColorStop(1, rgba(edge, 0));
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(0, mid);
+      for (let i = 0; i <= seg; i++) g.lineTo((i / seg) * W, mid - reach(i / seg));
+      for (let i = seg; i >= 0; i--) g.lineTo((i / seg) * W, mid + reach(i / seg));
+      g.closePath();
+      g.fill();
+    }
+  }
+  g.restore();
+}

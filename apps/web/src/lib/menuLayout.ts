@@ -23,6 +23,8 @@ export interface MenuAction {
   /** 켜고 끄는 항목이면 지금 상태 (✓ 표시) */
   readonly checked?: boolean;
   readonly run: () => void;
+  /** 짚어 주기 이름표 (기능 따라 하기). 자리표에서 채운 항목은 "cmd:자리 이름"이 저절로 붙는다 */
+  readonly guide?: string;
 }
 
 /** 줄만 긋는 칸 */
@@ -35,6 +37,8 @@ export interface MenuSub {
   readonly label: string;
   readonly title?: string;
   readonly disabled?: boolean;
+  /** 짚어 주기 이름표. 자리표의 묶음은 "group:묶음 이름" */
+  readonly guide?: string;
   readonly items: readonly (MenuAction | MenuSeparator)[];
 }
 
@@ -71,6 +75,7 @@ export const MENU_SLOTS = [
   "file.output",
   "file.addPack",
   "file.midiKeys",
+  "file.midiRecord",
   // 편집
   "edit.undo",
   "edit.redo",
@@ -150,6 +155,8 @@ export const MENU_SLOTS = [
   "lab.gate",
   "lab.legato",
   "lab.playPicked",
+  "lab.lengthSet",
+  "lab.tripletToggle",
   "lab.bend",
   "lab.reverb",
   "lab.reverbStamp",
@@ -168,7 +175,6 @@ export const MENU_SLOTS = [
   "lab.paintScoreColors",
   "lab.paintSixColors",
   "lab.fastRun",
-  "lab.midiRecord",
   "lab.rollRecord",
   "lab.loudness",
   "lab.listenMix",
@@ -194,6 +200,7 @@ export const MENU_SLOTS = [
   "lab.trackPane",
   "lab.inspector",
   "lab.bottomFold",
+  "lab.mixerTab",
 ] as const;
 export type MenuSlot = (typeof MENU_SLOTS)[number];
 
@@ -281,6 +288,8 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     // 도구 메뉴는 녹음·녹화가 정식이 될 때 만든다. 그때까지 기기·소리 항목은 파일 끝에 둔다
     "file.addPack",
     "file.midiKeys",
+    // MIDI 건반 녹음 (1.1.0-beta.7에 실험실에서 정식으로)
+    "file.midiRecord",
   ],
   edit: [
     "edit.undo",
@@ -348,9 +357,9 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     { group: "lab.technique", items: ["lab.ghost", "lab.harmonic", "lab.gate", "lab.legato", "lab.bend", "-", "lab.reverb", "lab.reverbStamp"] },
     { group: "lab.tempo", items: ["lab.tempoList", "lab.fermata", "-", "lab.tempoSnap", "lab.videoBars", "lab.tempoTidy", "lab.tempoLength"] },
     // 구간 복제·마커 목록·마디로 가기(beta.6)는 맨 위 12줄 한도 때문에 여기 둔다. 정식으로 올리면 곡 → 마디·박자 ▸ 로 옮긴다
-    { group: "lab.pickFix", items: ["lab.pickNotes", "lab.snapNotes", "lab.playPicked", "-", "lab.keyMode", "lab.fastRun", "-", "lab.sectionCopy", "lab.markerList", "lab.goToBar", "-", "lab.paintScoreColors", "lab.paintSixColors"] },
+    { group: "lab.pickFix", items: ["lab.pickNotes", "lab.snapNotes", "lab.playPicked", "-", "lab.lengthSet", "lab.tripletToggle", "-", "lab.keyMode", "lab.fastRun", "-", "lab.sectionCopy", "lab.markerList", "lab.goToBar", "-", "lab.paintScoreColors", "lab.paintSixColors"] },
     // 원곡이 필요한 실험 기능(원곡 대조 셈여림, 음 시작을 원곡에 맞추기)의 원곡은 파일 → 가져오기 ▸ 에서 불러온다
-    { group: "lab.record", items: ["lab.midiRecord", "lab.rollRecord", "-", "lab.loudness", "lab.listenMix"] },
+    { group: "lab.record", items: ["lab.rollRecord", "-", "lab.loudness", "lab.listenMix"] },
     { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.musicXmlImport", "lab.musicXmlExport", "lab.transcribe"] },
     // 곡 스냅샷과 서식. 정식으로 올리면 파일 메뉴(새 악보·저장 곁)로 옮긴다
     { group: "lab.versions", items: ["lab.versionSave", "lab.versionList", "lab.versionOverlayOff", "-", "lab.templateNew", "lab.templateTrack"] },
@@ -361,7 +370,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     // 작업 메모(목록·넣기·메모 줄). 맨 위 12줄 한도 때문에 묶음으로 (1.1.0-beta.5 통합)
     { group: "lab.memo", items: ["lab.memoPanel", "lab.memoAdd", "-", "lab.memoRow"] },
     // 새 배치(1.1.0-beta.5): 배치 고르기와 새 배치의 칸 여닫기. 정식으로 올리면 보기 → 화면 배치 ▸ 로 옮긴다
-    { group: "lab.layout", items: ["lab.layoutClassic", "lab.layoutNew", "-", "lab.trackPane", "lab.inspector", "lab.bottomFold"] },
+    { group: "lab.layout", items: ["lab.layoutClassic", "lab.layoutNew", "-", "lab.trackPane", "lab.inspector", "lab.bottomFold", "lab.mixerTab"] },
     "-",
     { group: "lab.game", items: ["lab.game"] },
     { group: "lab.importGame", items: ["lab.importGame"] },
@@ -387,7 +396,10 @@ function fillRows(rows: readonly GroupRow[], fill: (slot: MenuSlot) => SlotFill)
     const got = fill(row);
     if (got === undefined) continue;
     if (Array.isArray(got)) out.push(...(got as readonly MenuAction[]));
-    else out.push(got as MenuAction);
+    else {
+      const one = got as MenuAction;
+      out.push(one.guide === undefined ? { ...one, guide: `cmd:${row}` } : one);
+    }
   }
   return tidySeparators(out);
 }
@@ -422,7 +434,7 @@ export function buildMenu(rows: readonly TopRow[], fill: (slot: MenuSlot) => Slo
     const items = fillRows(row.items, fill);
     if (!items.some((it) => !("separator" in it))) continue;
     const h = head(row.group);
-    out.push({ label: h.label, ...(h.title !== undefined ? { title: h.title } : {}), items });
+    out.push({ label: h.label, ...(h.title !== undefined ? { title: h.title } : {}), items, guide: `group:${row.group}` });
   }
   return tidySeparators(out);
 }

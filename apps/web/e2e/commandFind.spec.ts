@@ -90,7 +90,7 @@ test("Ctrl+K를 다시 누르면 닫고, 바깥을 누르면 닫는다", async (
   await expect(palette(page)).toHaveCount(1);
   await page.keyboard.press("Control+k");
   await expect(palette(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "명령 찾기" }).click();
+  await page.getByRole("button", { name: "명령 찾기", exact: true }).click();
   await expect(palette(page)).toHaveCount(1);
   await page.mouse.click(10, 880);
   await expect(palette(page)).toHaveCount(0);
@@ -103,7 +103,7 @@ test("폰 폭: 위 띠 돋보기 단추로 열고 눌러서 실행한다 (위 �
   const bar = page.locator(".topbar");
   await expect(bar).toHaveAttribute("data-fold", "4");
   expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  await bar.getByRole("button", { name: "명령 찾기" }).click();
+  await bar.getByRole("button", { name: "명령 찾기", exact: true }).click();
   await field(page).fill("단축키");
   await palette(page).getByRole("option", { name: /단축키/ }).first().click();
   await expect(palette(page)).toHaveCount(0);
@@ -114,7 +114,7 @@ test("실험실을 끄면 단추가 없고 Ctrl+K도 열리지 않는다", async
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "0"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
-  await expect(page.getByRole("button", { name: "명령 찾기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "명령 찾기", exact: true })).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await expect(palette(page)).toHaveCount(0);
 });

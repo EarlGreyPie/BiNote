@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
-  import { LISTEN_DB_MAX, LISTEN_DB_MIN, LISTEN_DB_STEP } from "./listenMix";
+  import { LISTEN_DB_MAX, LISTEN_DB_MIN, LISTEN_DB_STEP, listenDbText as dbText } from "./listenMix";
 
   /**
    * 듣기 음량 패널 (실험실 → 녹음·녹화 ▸, 1.1.0-beta.6). 띄운 채로 들으며 트랙 균형을 귀로 맞춘다 (모달 아님).
@@ -30,8 +30,6 @@
   $effect(() => {
     panel.show();
   });
-
-  const dbText = (db: number) => (db === 0 ? "0 dB" : `${db > 0 ? "+" : "−"}${Math.abs(db).toFixed(1)} dB`);
 </script>
 
 <dialog class="panel" bind:this={panel} {onclose} aria-label={t("ui.listenMix")}>

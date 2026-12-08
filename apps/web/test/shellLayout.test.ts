@@ -15,6 +15,10 @@ describe("새 배치 저장 값", () => {
     expect(p.rightWidth).toBe(240);
     expect(p.bottomTab).toBe("list");
   });
+  it("아래 칸 탭: 믹서도 남고, 모르는 탭은 MML", () => {
+    expect(parseShellPrefs(JSON.stringify({ bottomTab: "mixer" })).bottomTab).toBe("mixer");
+    expect(parseShellPrefs(JSON.stringify({ bottomTab: "eq" })).bottomTab).toBe("mml");
+  });
 });
 
 describe("앱 폭에 따른 옆 칸", () => {

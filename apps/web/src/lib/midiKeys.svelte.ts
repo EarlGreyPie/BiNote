@@ -59,6 +59,12 @@ export class MidiKeys {
   private sustained = new Set<number>();
   /** 마지막으로 받은 장치 수 (줄면 끊긴 장치가 있다) */
   private deviceCount = 0;
+  /** 이 페이지에서 누른 건반 수 (기능 따라 하기가 "건반을 눌러 보세요"를 본다) */
+  presses = $state(0);
+  /** 이 페이지에서 페달 신호(CC64)를 한 번이라도 받았는지. 페달이 있는 건반인지 가리는 데 쓴다 */
+  pedalSeen = $state(false);
+  /** 페달을 밟았다 뗀 횟수 */
+  pedalCycles = $state(0);
 
   constructor(private readonly on: MidiKeysHandlers) {}
 
@@ -159,6 +165,7 @@ export class MidiKeys {
         onPedal: (value) => {
           if (session !== this.session) return;
           this.pedalRaw = value;
+          this.pedalSeen = true;
           this.setPedal(pedalAfter(this.pedalDown, this.pedalValue(value)));
         },
         onDevices: (names) => {
@@ -186,6 +193,7 @@ export class MidiKeys {
     if (down === this.pedalDown) return;
     this.pedalDown = down;
     if (!down) {
+      this.pedalCycles++;
       for (const pitch of this.sustained) if (!this.held.has(pitch)) this.on.previewOff(pitch);
       this.sustained.clear();
     }
@@ -197,6 +205,7 @@ export class MidiKeys {
     // 페달로 울리던 같은 건반을 다시 치면 그 소리는 새로 친 소리로 바뀐다
     this.sustained.delete(pitch);
     this.held.add(pitch);
+    this.presses++;
     this.on.previewOn(pitch, velocity);
     if (this.capture) return this.capture.on(pitch, velocity);
     this.chords.down(pitch, velocity);
