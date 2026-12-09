@@ -22,9 +22,10 @@ function needExample(id: ExampleId): GuideNeed {
 }
 
 /** 정거장 걸음: 글 열쇠 guide.{예제}.{정거장}(+More), 짚을 메뉴, 셀 주법 */
-function station(example: ExampleId, id: string, target: readonly string[], technique: string): GuideStep {
+function station(example: ExampleId, id: string, target: readonly string[], technique: string, bars: readonly [number, number]): GuideStep {
   return {
     id,
+    bars,
     text: `guide.${example}.${id}` as MessageKey,
     more: `guide.${example}.${id}More` as MessageKey,
     target,
@@ -53,7 +54,7 @@ export const ODE_TOPIC: GuideTopic = {
       title: "guide.partBasic",
       core: true,
       steps: [
-        { id: "fill", text: "guide.odeToJoy.fill", more: "guide.odeToJoy.fillMore", done: (now, base) => now.song.notes >= base.song.notes + 8, needs: [needExample("odeToJoy")] },
+        { id: "fill", bars: [5, 8], text: "guide.odeToJoy.fill", more: "guide.odeToJoy.fillMore", done: (now, base) => now.song.notes >= base.song.notes + 8, needs: [needExample("odeToJoy")] },
         {
           id: "track",
           text: "guide.odeToJoy.track",
@@ -63,7 +64,7 @@ export const ODE_TOPIC: GuideTopic = {
           done: (now, base) => now.song.tracks > base.song.tracks,
           needs: [needExample("odeToJoy")],
         },
-        { id: "tie", text: "guide.odeToJoy.tie", more: "guide.odeToJoy.tieMore", target: ["cmd:edit.tie", "group:edit.noteEdit", "menu.edit", "menu.folded"], done: added("tie"), needs: [needExample("odeToJoy")] },
+        { id: "tie", bars: [12, 13], text: "guide.odeToJoy.tie", more: "guide.odeToJoy.tieMore", target: ["cmd:edit.tie", "group:edit.noteEdit", "menu.edit", "menu.folded"], done: added("tie"), needs: [needExample("odeToJoy")] },
         compare("odeToJoy"),
       ],
     },
@@ -85,12 +86,12 @@ export const TURKISH_MARCH_TOPIC: GuideTopic = {
       title: "guide.partBasic",
       core: true,
       steps: [
-        station("turkishMarch", "gate", LAB_TOOL("gate"), "gate"),
-        station("turkishMarch", "grace", EDIT_TOOL("grace"), "grace"),
-        station("turkishMarch", "trill", EDIT_TOOL("trill"), "trill"),
-        station("turkishMarch", "roll", EDIT_TOOL("arpeggio"), "arpeggio"),
-        station("turkishMarch", "strum", EDIT_TOOL("arpeggio"), "arpeggio"),
-        station("turkishMarch", "tremolo", EDIT_TOOL("trill"), "tremolo"),
+        station("turkishMarch", "gate", LAB_TOOL("gate"), "gate", [1, 15]),
+        station("turkishMarch", "grace", EDIT_TOOL("grace"), "grace", [5, 7]),
+        station("turkishMarch", "trill", EDIT_TOOL("trill"), "trill", [15, 15]),
+        station("turkishMarch", "roll", EDIT_TOOL("arpeggio"), "arpeggio", [17, 24]),
+        station("turkishMarch", "strum", EDIT_TOOL("arpeggio"), "arpeggio", [25, 26]),
+        station("turkishMarch", "tremolo", EDIT_TOOL("trill"), "tremolo", [28, 28]),
         compare("turkishMarch"),
       ],
     },
@@ -112,13 +113,13 @@ export const DANNY_BOY_TOPIC: GuideTopic = {
       title: "guide.partBasic",
       core: true,
       steps: [
-        station("dannyBoy", "bend", LAB_TOOL("bend"), "bend"),
-        station("dannyBoy", "grace", EDIT_TOOL("grace"), "grace"),
-        station("dannyBoy", "ghost", LAB_TOOL("ghost"), "ghost"),
-        station("dannyBoy", "slide", EDIT_TOOL("slide"), "slide"),
-        station("dannyBoy", "mute", LAB_TOOL("gate"), "gate"),
-        station("dannyBoy", "roll", EDIT_TOOL("arpeggio"), "arpeggio"),
-        station("dannyBoy", "harmonics", LAB_TOOL("harmonic"), "harmonic"),
+        station("dannyBoy", "bend", LAB_TOOL("bend"), "bend", [1, 2]),
+        station("dannyBoy", "grace", EDIT_TOOL("grace"), "grace", [5, 6]),
+        station("dannyBoy", "ghost", LAB_TOOL("ghost"), "ghost", [7, 8]),
+        station("dannyBoy", "slide", EDIT_TOOL("slide"), "slide", [9, 10]),
+        station("dannyBoy", "mute", LAB_TOOL("gate"), "gate", [11, 12]),
+        station("dannyBoy", "roll", EDIT_TOOL("arpeggio"), "arpeggio", [15, 16]),
+        station("dannyBoy", "harmonics", LAB_TOOL("harmonic"), "harmonic", [17, 20]),
         compare("dannyBoy"),
       ],
     },

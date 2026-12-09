@@ -9,6 +9,8 @@ import { add, cmp, mul, pitchForLetter, placeLoss, placeNote, rat, sub, type Not
 export const INPUT_LABEL = "음 넣기";
 /** 넣은 음을 지금 길이만큼 늘리기 (+ 글쇠) */
 export const EXTEND_LABEL = "음 늘리기";
+/** 실행 취소 기록 이름: Shift+A-G로 방금 넣은 음에 화음 한 음 더하기 (5단계) */
+export const STACK_LABEL = "화음 쌓기";
 
 /** 음이 하나도 없는 트랙의 처음 기준 높이: 그 단의 가운데 줄 (높은음자리 o4b = 71, 낮은음자리 o3d = 50). shift = 오선보에 적을 때 더한 반음 (기타 8vb는 12) */
 export function staffCenterPitch(clef: "treble" | "bass", shift = 0): number {

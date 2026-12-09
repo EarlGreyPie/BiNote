@@ -1,4 +1,3 @@
-import type { Rat } from "@mmlce/core";
 import type { Orientation } from "./roll";
 
 /**
@@ -10,7 +9,7 @@ export interface ViewMemory {
   place: ViewPlace | undefined;
   /** 피아노롤 확대·음 높이 자리 */
   roll: RollZoom | undefined;
-  /** 타브 확대와 타브 커서 */
+  /** 타브 확대와 타브 커서 줄 */
   tab: TabMemory | undefined;
 }
 
@@ -30,8 +29,8 @@ export interface RollZoom {
 
 export interface TabMemory {
   readonly pxPerWhole: number;
-  /** 타브 커서 (시간·줄). 없으면 커서 없이 연다 */
-  readonly cursor: { readonly at: Rat; readonly string: number } | undefined;
+  /** 타브 커서의 줄 (시간은 앱의 자리 하나를 쓴다) */
+  readonly string: number;
 }
 
 export function emptyViewMemory(): ViewMemory {

@@ -95,6 +95,8 @@ describe("층 붙이기", () => {
     const layers = clip.layers!.map((l) => pasteClip({ ...clip, notes: l }, rat(1), ids()));
     const placed = placeLayers(empty(), layers, 0)!;
     expect(placed.added).toEqual([]);
+    // 순서대로 놓았으면 알릴 것이 없다
+    expect([placed.moved, placed.avoidedLocked]).toEqual([0, false]);
     expect(placed.changes.map((c) => [c.trackId, c.notes.map((n) => n.pitch)])).toEqual([
       ["a", [64, 67]],
       ["b", [60, 62, 60]],
@@ -107,6 +109,15 @@ describe("층 붙이기", () => {
     const placed = placeLayers(one, layers, 1)!;
     expect(placed.changes.map((c) => shape(c.notes))).toEqual([["x:0/1+1/4"]]);
     expect(placed.added.map((l) => shape(l))).toEqual([["y:0/1+1/4"]]);
+    // 둘째 층은 갈 트랙(2번째)이 없어 새 트랙에: 더한 트랙 1, 있던 다른 트랙으로 옮긴 층은 없음
+    expect(placed.moved).toBe(0);
+  });
+
+  it("음이 있는 자리면 층을 다른 트랙에 놓고 몇 개인지 알린다 (설계 약속 5)", () => {
+    const busy = [{ id: "a", notes: [note("old", 0, 4)] }, { id: "b", notes: [] as Note[] }];
+    const placed = placeLayers(busy, [[note("x", 0, 2)]], 0)!;
+    expect(placed.changes.map((c) => c.trackId)).toEqual(["b"]);
+    expect([placed.moved, placed.avoidedLocked]).toEqual([1, false]);
   });
 
   it("한도 때문에 하나라도 못 넣으면 아무것도 붙이지 않는다", () => {
@@ -119,6 +130,8 @@ describe("층 붙이기", () => {
   it("잠근 트랙에는 넣지 않는다", () => {
     const placed = placeLayers(empty(), [[note("x", 0, 2)]], 0, new Set(["a"]))!;
     expect(placed.changes.map((c) => c.trackId)).toEqual(["b"]);
+    // 잠근 트랙을 피해 옮긴 것도 알린다
+    expect([placed.moved, placed.avoidedLocked]).toEqual([1, true]);
   });
 
   it("롤 클립(층 없음)을 타브에: 한 층으로 넣는다", () => {

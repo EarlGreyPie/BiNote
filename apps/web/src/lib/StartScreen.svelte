@@ -33,9 +33,11 @@
     onabout: () => void;
     onrestore: (id: string) => void;
     onforget: (id: string) => void;
+    /** 튜토리얼 창을 연다 (실험실 examples). 없으면 칸을 두지 않는다 */
+    ontutorial?: (() => void) | undefined;
   }
 
-  let { works, elsewhere, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget }: Props = $props();
+  let { works, elsewhere, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
 
   let width = $state(800);
   const layout = $derived(startLayout(width));
@@ -122,7 +124,7 @@
     {/if}
   </div>
 
-  <div class="starts">
+  <div class="starts" class:four={!!ontutorial}>
     <button class="start-btn primary" onclick={onnew} title={t("ui.newSongHelp")} aria-label={t("ui.newSong")} aria-describedby="start-new-sub">
       <span class="name">{t("ui.newSong")}</span>
       <span class="sub" id="start-new-sub">{t("ui.startNewSongSub")}</span>
@@ -133,8 +135,15 @@
     </button>
     <button class="start-btn" onclick={goRecover} disabled={works.length === 0} aria-label={t("ui.recoverTitle")} aria-describedby="start-recover-sub">
       <span class="name">{t("ui.recoverTitle")}{#if works.length > 0}<span class="count">{works.length}</span>{/if}</span>
-      <span class="sub" id="start-recover-sub">{works.length > 0 ? t("ui.startRecoverSub") : t("ui.recoverEmpty")}</span>
+      <span class="sub" class:one-line={works.length === 0} id="start-recover-sub">{works.length > 0 ? t("ui.startRecoverSub") : t("ui.startRecoverNone")}</span>
     </button>
+    {#if ontutorial}
+      <!-- 튜토리얼: 시작 단추 줄 끝 칸. 누르면 예제 곡·기능 따라 하기 목록을 창으로 띄운다 (EarlGreyPie 2026-12-08) -->
+      <button class="start-btn" data-guide="start.tutorial" onclick={ontutorial} aria-label={t("ui.firstStepsTitle")} aria-describedby="start-tutorial-sub">
+        <span class="name">{t("ui.firstStepsTitle")}</span>
+        <span class="sub" id="start-tutorial-sub">{t("ui.startTutorialSub")}</span>
+      </button>
+    {/if}
   </div>
 
   <section>
@@ -266,6 +275,11 @@
   .start-btn .sub {
     color: var(--muted);
     font-size: var(--size-caption);
+    text-wrap: balance;
+  }
+  /* 지난 작업이 없을 때 회색 줄은 한 줄로 (EarlGreyPie 2026-12-08) */
+  .start-btn .sub.one-line {
+    white-space: nowrap;
   }
   .start-btn.primary .sub {
     color: inherit;
@@ -279,6 +293,9 @@
     font-size: var(--size-caption);
   }
   /* 폰: 세 단추를 세로로 쌓고 이름 왼쪽·풀이 오른쪽 */
+  .starts.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .phone .starts {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;

@@ -1,4 +1,5 @@
 import type { Note, Rat } from "@mmlce/core";
+import type { ScopeLevel } from "./selectScope";
 
 /**
  * 편집 칸 부품(피아노 롤, 타브, 오선보)이 앱에 내놓는 고른 음 약속. 앱의 편집 메뉴·단축키는 이것만 부른다.
@@ -10,8 +11,13 @@ export interface NoteEditor {
   selection(): readonly Note[];
   /** 이 id의 음들을 고른다 (없는 음은 버린다) */
   selectIds(ids: readonly string[]): void;
-  /** 모두 고르기. 고를 것이 없으면 false */
-  selectAll(): boolean;
+  /**
+   * 모두 고르기. level은 고르기 범위 단계 (lib/selectScope.ts, 없으면 그 보기의 첫 단계). 그 보기가 받지 않는 단계는 첫 단계로.
+   * 고를 것이 없으면 false
+   */
+  selectAll(level?: ScopeLevel): boolean;
+  /** 고른 음 id 모두 (여러 트랙을 함께 골랐으면 그 음도). 상태줄 범위 글과 Ctrl+A 넓히기가 쓴다 */
+  pickedIds(): ReadonlySet<string>;
   /** 고른 음 모두 바꾸기. change가 null이면 지운다. 고른 음이 없으면 false */
   editSelected(change: (n: Note) => Note | null, label: string): boolean;
   /** 고른 음을 다음 음과 &로 잇거나 푼다. 하나도 못 바꾸면 false */

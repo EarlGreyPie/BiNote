@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rat, type Note, type StaffTrack } from "@mmlce/core";
-import { boxHits, drawnNoteIds, hitBoxes, neighborNote, parseStaffTap, type PlacedHit } from "../src/lib/staffSelect";
+import { boxHits, boxHitsAll, drawnNoteIds, hitBoxes, neighborNote, parseStaffTap, type PlacedHit } from "../src/lib/staffSelect";
 
 const n = (id: string, start: [number, number], pitch = 60): Note => ({ id, start: rat(...start), dur: rat(1, 4), pitch, vol: 8, tie: "none" });
 const hit = (noteId: string, trackId: string, x0: number, y0: number, w = 10, h = 40, part = 0): PlacedHit => ({ noteId, trackId, part, x0, x1: x0 + w, y0, y1: y0 + h });
@@ -56,5 +56,13 @@ describe("오선보 고르기 셈", () => {
     // 고른 음이 안 그린 음이면 그 자리 기준
     expect(neighborNote(notes, [notes[2]!], 1, drawn, undefined)?.id).toBe("d");
     expect(neighborNote(notes, [notes[0]!, notes[1]!], 1, drawn, undefined)?.id).toBe("d");
+  });
+  it("여러 트랙 끌기: 네모에 걸린 음을 트랙마다 모은다 (붙임줄 조각은 한 번)", () => {
+    const hits = [hit("a", "t1", 0, 0), hit("a", "t1", 30, 0), hit("b", "t2", 10, 100), hit("c", "t2", 300, 100)];
+    const got = boxHitsAll(hits, { x0: -5, y0: -5, x1: 50, y1: 200 });
+    expect([...got.entries()]).toEqual([
+      ["t1", ["a"]],
+      ["t2", ["b"]],
+    ]);
   });
 });

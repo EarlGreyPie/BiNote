@@ -4,6 +4,7 @@
   import {
     bind,
     COMMANDS,
+    HIDDEN_COMMANDS,
     commandFor,
     keyName,
     keysOf,
@@ -83,7 +84,7 @@
   {#if notice}<p class="notice">{notice}</p>{/if}
   <table>
     <tbody>
-      {#each COMMANDS as c (c)}
+      {#each COMMANDS.filter((c) => !HIDDEN_COMMANDS.has(c)) as c (c)}
         <tr>
           <th>{label(c)}</th>
           <td>

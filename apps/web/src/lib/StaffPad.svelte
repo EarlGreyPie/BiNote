@@ -26,8 +26,11 @@
     onkey: (pitch: number) => void;
     /** 건반을 맞출 높이 (방금 넣은·바꾼 음 둘레). 바뀌면 건반 옥타브를 저절로 옮긴다 */
     around: number;
+    /** 화음 토글 (음 넣기만): 켜면 건반이 Shift+A-G처럼 방금 넣은 음에 쌓는다. undefined면 단추를 그리지 않는다 */
+    chord?: boolean | undefined;
+    onchord?: (() => void) | undefined;
   }
-  let { mode, noteLengths, noteLength, triplets, onnotelength, ondot, onrest, onextend, onback, onmove, onshift, onkey, around }: Props = $props();
+  let { mode, noteLengths, noteLength, triplets, onnotelength, ondot, onrest, onextend, onback, onmove, onshift, onkey, around, chord, onchord }: Props = $props();
 
   /** 건반 아래 옥타브의 도 (MIDI 높이) */
   let base = $state(48);
@@ -63,6 +66,12 @@
       <button title={t("ui.staffPadRest")} onpointerdown={(e) => press(e, onrest)}>{t("ui.staffPadRest")}</button>
       <button title={t("ui.staffPadExtendHelp")} aria-label={t("ui.staffPadExtendHelp")} onpointerdown={(e) => press(e, onextend)}>+</button>
       <button title={t("ui.staffPadBack")} aria-label={t("ui.staffPadBack")} onpointerdown={(e) => press(e, onback)}>⌫</button>
+      {#if chord !== undefined && onchord}
+        <span class="seg flow" role="group" aria-label={t("ui.inputFlow")}>
+          <button class:on={!chord} aria-pressed={!chord} title={t("ui.inputNextHelp")} onpointerdown={(e) => press(e, () => chord && onchord?.())}>{t("ui.inputNext")}</button>
+          <button class:on={chord} aria-pressed={chord} title={t("ui.staffPadChordHelp")} onpointerdown={(e) => press(e, () => !chord && onchord?.())}>{t("ui.fretPadChord")}</button>
+        </span>
+      {/if}
     {/if}
     <button title={t("ui.staffPadLeft")} aria-label={t("ui.staffPadLeft")} onpointerdown={(e) => press(e, () => onmove(-1))}>←</button>
     <button title={t("ui.staffPadRight")} aria-label={t("ui.staffPadRight")} onpointerdown={(e) => press(e, () => onmove(1))}>→</button>

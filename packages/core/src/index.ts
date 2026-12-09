@@ -29,3 +29,4 @@ export * from "./loss.js";
 export * from "./mode.js";
 export * from "./game-view.js";
 export * from "./repitch.js";
+export * from "./model-compare.js";

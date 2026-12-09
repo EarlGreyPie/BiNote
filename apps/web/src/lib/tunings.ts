@@ -80,3 +80,10 @@ export const stringName = (p: number) => `${STRING_NAMES[((p % 12) + 12) % 12]}$
 
 /** 직접 입력 튜닝 줄임 표기: 프리셋 이름처럼 가장 낮은 줄부터 ("A♭1 D♭2 G♭3 B3 E♭3 A♭3") */
 export const stringsLabel = (strings: readonly number[]) => [...strings].reverse().map(stringName).join(" ");
+
+/** 튜닝 칩 줄임 표기: 옥타브 없이 낮은 줄부터 음 이름만 붙여 쓴다 ("EADGBE", "DADGAD") */
+export const stringsLetters = (strings: readonly number[]) =>
+  [...strings]
+    .reverse()
+    .map((p) => STRING_NAMES[((p % 12) + 12) % 12])
+    .join("");

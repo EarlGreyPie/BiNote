@@ -102,6 +102,8 @@ export interface GuideStep {
   readonly done?: (now: GuideFacts, base: GuideFacts) => boolean;
   /** 앞 조건. 깨지면 걸음 줄에 알리기만 한다 */
   readonly needs?: readonly GuideNeed[];
+  /** 예제 걸음이 다루는 마디 [첫, 끝] (본보기 띠가 이 마디를 보여 주고 견준다) */
+  readonly bars?: readonly [number, number];
 }
 
 export type GuideGroup = "start" | "input" | "import" | "game" | "tools";

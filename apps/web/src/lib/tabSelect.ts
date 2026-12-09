@@ -124,29 +124,41 @@ export function gluePicked(tracks: readonly TabTrack[], ids: ReadonlySet<string>
 const overlaps = (a: readonly Note[], b: readonly Note[]) =>
   a.some((x) => b.some((y) => cmp(x.start, add(y.start, y.dur)) < 0 && cmp(y.start, add(x.start, x.dur)) < 0));
 
+/** 타브 붙여넣기에서 층을 순서대로 놓지 못하고 달리 놓은 것 (알림용. 설계 약속 5: 조용히 트랙을 늘리거나 옮기지 않는다) */
+export interface LayerPlacing {
+  /** 순서대로 갈 트랙(k번째)이 아닌 다른 있던 트랙에 놓은 층 수 (그 트랙에 음이 있거나, 잠겼거나, 트랙이 모자라서) */
+  readonly moved: number;
+  /** 순서대로 갈 트랙이 잠겨 있어 피한 층이 있는지 */
+  readonly avoidedLocked: boolean;
+}
+
 /**
  * 붙일 층(layers, 이미 붙일 자리로 옮긴 음)을 악보의 트랙(tracks, 보이는 트랙 순서)에 놓는다.
  * 층 k는 k번째 트랙에 먼저 넣고, 그 트랙에 겹치는 음이 있으면 placeTabNote처럼 다른 빈 트랙을 찾는다(잠근 트랙은 빼고).
  * 없으면 새 트랙을 room개까지 더한다 (added: 새 트랙마다 음). 하나라도 못 넣으면 아무것도 붙이지 않는다(undefined).
- * 있던 음은 지우거나 자르지 않는다
+ * 있던 음은 지우거나 자르지 않는다. 순서대로 놓지 못한 층은 moved·avoidedLocked로 알린다 (트랙을 더한 것은 added 길이)
  */
 export function placeLayers(
   tracks: readonly TabTrack[],
   layers: readonly (readonly Note[])[],
   room: number,
   locked?: ReadonlySet<string>,
-): { changes: TrackChanges; added: Note[][] } | undefined {
+): ({ changes: TrackChanges; added: Note[][] } & LayerPlacing) | undefined {
   const current = new Map(tracks.map((t) => [t.id, [...t.notes]]));
   const touched = new Set<string>();
   const added: Note[][] = [];
+  let moved = 0;
+  let avoidedLocked = false;
   for (const [k, layer] of layers.entries()) {
     if (layer.length === 0) continue;
     const first = tracks[k];
+    if (first && locked?.has(first.id)) avoidedLocked = true;
     const order = [...(first ? [first] : []), ...tracks.filter((t) => t !== first)].filter((t) => !locked?.has(t.id));
     const target = order.find((t) => !overlaps(current.get(t.id)!, layer));
     if (target) {
       current.set(target.id, [...current.get(target.id)!, ...layer]);
       touched.add(target.id);
+      if (target !== first) moved++;
       continue;
     }
     const fresh = added.find((notes) => !overlaps(notes, layer));
@@ -160,7 +172,7 @@ export function placeLayers(
       const fresh = current.get(t.id)!.filter((n) => !t.notes.includes(n));
       return { trackId: t.id, notes: replaceNotes(t.notes, new Map(fresh.map((n) => [n.id, n]))) };
     });
-  return { changes, added: added.map((notes) => [...notes].sort((a, b) => cmp(a.start, b.start))) };
+  return { changes, added: added.map((notes) => [...notes].sort((a, b) => cmp(a.start, b.start))), moved, avoidedLocked };
 }
 
 /**

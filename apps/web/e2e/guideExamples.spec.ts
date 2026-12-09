@@ -13,6 +13,7 @@ test("터키 행진곡: 따라 하기로 열고 짧게 끊기를 걸면 다음 �
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   const bar = page.locator(".guide-bar");
+  await page.locator('[data-guide="start.tutorial"]').click();
   await page.locator('[data-guide="guide.topic.turkishMarch"]').click();
   await expect(page.getByRole("tab").first()).toBeVisible();
   await expect(bar.locator(".where")).toContainText("1/7");
@@ -35,6 +36,7 @@ test("대니 보이: 예제 줄의 따라 하기가 기타 예제를 연다", as
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   const bar = page.locator(".guide-bar");
+  await page.locator('[data-guide="start.tutorial"]').click();
   await page.locator('[data-guide="guide.topic.dannyBoy"]').click();
   await expect(bar.locator(".where")).toContainText("1/8");
   // 기타 예제는 타브로 연다
@@ -48,6 +50,7 @@ test("환희의 송가: 빈 화면에서 따라 하기를 열어도 첫 걸음�
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   const bar = page.locator(".guide-bar");
+  await page.locator('[data-guide="start.tutorial"]').click();
   await page.locator('[data-guide="guide.topic.odeToJoy"]').click();
   await expect(page.getByRole("tab").first()).toBeVisible();
   await expect(bar.locator(".where")).toContainText("1/");
@@ -60,6 +63,7 @@ test("대니 보이: 피아노롤로 따라 하기를 고르면 같은 걸음을
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   const bar = page.locator(".guide-bar");
+  await page.locator('[data-guide="start.tutorial"]').click();
   await page.locator('[data-guide="guide.topic.dannyBoy.roll"]').click();
   await expect(bar.locator(".where")).toContainText("1/8");
   await expect(bar).toContainText("벤딩");

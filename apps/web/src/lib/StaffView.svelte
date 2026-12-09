@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { add, clipNotes, cmp, rat, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, pitchForLetter, repitch as repitchNotes, repitchGroups, repitchGroupsFrom, repitchStart, repitchStep, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
-  import { editPickedNotes, gluePickedNotes, hiddenLoss, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes } from "./selectionEdit";
+  import { add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, pitchForLetter, repitch as repitchNotes, repitchGroups, repitchGroupsFrom, repitchStart, repitchStep, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
+  import { editPickedNotes, gluePickedNotes, hiddenLoss, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
+  import { scalePicked } from "./tabSelect";
   import { notesBeside } from "./editNav";
+  import { clipTracks, idsInRange, moveInTracks, pasteTracks, removeFromTracks } from "./multiTrack";
   import { EXTEND_LABEL, extendNote, INPUT_LABEL, inputNote, inputPitch, inputReference, inputStepCursor, staffCenterPitch, stepBoundary } from "./staffInput";
   import { lengthText } from "./noteInfo";
   import StaffPad from "./StaffPad.svelte";
@@ -9,7 +11,7 @@
   import type { NoteLength } from "./roll";
   import { snapNearest } from "./roll";
   import { noteClipboard } from "./noteClipboard.svelte";
-  import { boxHits, drawnNoteIds, REPITCH_LABEL, hitBoxes, neighborNote, parseStaffTap, type PlacedHit, type StaffTap } from "./staffSelect";
+  import { boxHits, boxHitsAll, drawnNoteIds, REPITCH_LABEL, hitBoxes, neighborNote, parseStaffTap, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
   import { staffRows, staffTrackOf } from "./staffRows";
   import { readableColor } from "./staffColor";
   import { untrack } from "svelte";
@@ -78,6 +80,12 @@
     onundo?: () => void;
     /** 오선보 음자리표 옥타브 표시 (기타 8vb는 12): 빈 트랙의 처음 기준 높이를 적힌 높이에서 MML 높이로 바꾼다 */
     writtenShift?: (trackId: string) => number;
+    /** 여러 트랙을 한 번에 바꾼다 (피아노 롤과 같은 앱의 길: 잠긴 트랙이 끼면 통째로 거절). 거절되면 false */
+    onnotesmany?: (changes: readonly { trackId: string; notes: readonly Note[] }[], label: string) => boolean;
+    /** 여러 트랙 묶음을 붙일 트랙이 지금 없을 때 */
+    onmissingtracks?: () => void;
+    /** 음 넣기 화음 쌓기(Shift+A-G, 5단계): base와 같은 자리·길이로 pitch를 같은 악보의 빈 트랙에 더한다. 넣은 음 자리, 못 넣었으면 undefined */
+    onstack?: (baseTrackId: string, base: Note, pitch: number) => { trackId: string; id: string } | undefined;
     /** 화면 입력판(4단계): 길이 목록·지금 새 음 길이 (앱의 값) */
     noteLengths?: readonly NoteLength[];
     noteLength?: NoteLength;
@@ -86,9 +94,11 @@
     ondot?: () => void;
     /** 화면 건반 한 음: MIDI 건반 한 음과 같은 길 (앱의 placeMidiChord) */
     onpadkey?: (pitch: number) => void;
+    /** 편집 도구 상태가 바뀔 때마다 알린다 (도구 줄 ① 자리가 같은 상태를 그린다. 설계_타브_상단_배치 6-3) */
+    ontools?: (tools: StaffTools) => void;
   }
 
-  let { song, trackIds, colors, volume, soundingOctave = {}, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey }: Props = $props();
+  let { song, trackIds, colors, volume, soundingOctave = {}, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools }: Props = $props();
 
   /** 오선보 탭에서만 고른다 (위 칸은 보기만) */
   const editing = $derived(full && !!onnotes);
@@ -101,12 +111,38 @@
   }
   /** 손가락으로 여럿을 고를 때: 누르는 음을 더하거나 뺀다 */
   let addMode = $state(false);
+  /** 더해 고르기 켜기·끄기 (도구 줄) */
+  export function toggleAdd(): void {
+    addMode = !addMode;
+  }
+  /** "음을 누르면" 설정 (도구 줄 ⋯ 메뉴) */
+  export function setTap(mode: StaffTap): void {
+    setTapMode(mode);
+  }
 
   // ── 고르기 (한 트랙 안에서만. 고른 음 id) ──
   let selected = $state.raw<ReadonlySet<string>>(new Set());
   const active = $derived(song.tracks.find((tr) => tr.id === activeTrackId));
   /** 고른 트랙에서 고른 음들 (시작 순). 실행 취소 등으로 없어진 음은 저절로 빠진다 */
   const selectedNotes = $derived(active ? active.notes.filter((n) => selected.has(n.id)).sort((a, b) => cmp(a.start, b.start)) : []);
+  /**
+   * 여러 트랙 고르기 (5단계, 피아노 롤의 wide와 같은 꼴): 다른 트랙에서 함께 고른 음 id. wideFor가 지금 selected와 같은 Set일 때만 살아 있어,
+   * 한 트랙 고르기로 selected를 새로 만들면 저절로 풀린다
+   */
+  let wide = $state.raw<ReadonlySet<string>>(new Set());
+  let wideFor = $state.raw<ReadonlySet<string> | undefined>(undefined);
+  const wideOn = $derived(editing && wide.size > 0 && wideFor === selected);
+  /** 오선보에 그리는 트랙들 (여러 트랙 고르기는 이 안에서) */
+  const shownTracks = $derived(song.tracks.filter((tr) => trackIds.includes(tr.id)));
+  /** ids를 고른 트랙 음(selected)과 다른 트랙 음(wide)으로 나눠 고른다 */
+  function pickAcross(ids: Iterable<string>) {
+    const own = new Set(active?.notes.map((n) => n.id) ?? []);
+    const all = [...ids];
+    const mine = new Set(all.filter((id) => own.has(id)));
+    wide = new Set(all.filter((id) => !own.has(id)));
+    selected = mine;
+    wideFor = mine;
+  }
   // 트랙을 바꾸면 그 트랙에 없는 고르기를 버린다 (다른 트랙 음을 눌러 트랙이 바뀐 때는 누른 음이 남는다)
   let selectionTrack: string | undefined;
   $effect(() => {
@@ -125,6 +161,10 @@
     // 음 넣기 동안은 고른 음이 없다 (길이 글쇠·점이 새 음 길이에 가게. 방금 넣은 음은 따로 표시한다)
     return editing && !entry ? selectedNotes : [];
   }
+  export function pickedIds(): ReadonlySet<string> {
+    // 여러 트랙 고르기(5단계)면 다른 트랙에서 함께 고른 음도 (상태줄 고른 범위 글)
+    return new Set([...selection().map((n) => n.id), ...(wideOn ? wide : [])]);
+  }
   export function selectIds(ids: readonly string[]): void {
     if (!editing) return;
     const own = new Set(active?.notes.map((n) => n.id) ?? []);
@@ -137,6 +177,8 @@
   }
   export function editSelected(change: (n: Note) => Note | null, label: string): boolean {
     if (!editing || !active || !onnotes) return false;
+    // 여러 트랙을 함께 골랐으면 함께 고른 모든 트랙 음에 (피아노 롤과 같다. 실행 취소 한 칸)
+    if (wideOn && onnotesmany) return editWide((notes, picked) => editPickedNotes(notes, picked, change), label);
     const done = editPickedNotes(active.notes, selectedNotes, change);
     if (done === undefined) return false;
     if (done === "same") return true;
@@ -146,6 +188,15 @@
   }
   export function tieSelected(): boolean {
     if (!editing || !active || !onnotes) return false;
+    if (wideOn && onnotesmany) {
+      // 이름은 한 트랙과 같게: 가장 앞 고른 음이 이미 이어져 있으면 풀기 (피아노 롤과 같다)
+      const first = [...selectedNotes, ...wideSelection()].sort((a, b) => cmp(a.start, b.start))[0];
+      const label = first?.tie === "next" ? "이음줄 풀기" : "이음줄";
+      return editWide((notes, picked) => {
+        const done = tiePickedNotes(notes, picked);
+        return done && { notes: done.notes, loss: { cut: new Map(), removed: new Set() }, removed: [] };
+      }, label);
+    }
     const done = tiePickedNotes(active.notes, selectedNotes);
     if (!done) return false;
     // 쉼표를 건너 잇는 이음줄은 앞 음을 다음 음 앞까지 늘린다 (3-가부터 피아노 롤과 같이 받는다. 다른 음을 자르지 않는다)
@@ -154,12 +205,51 @@
   }
   export function copySelection(): boolean {
     if (!editing) return false;
+    if (wideOn) {
+      // 여러 트랙: 트랙 나눔과 트랙 id를 함께 담아, 붙일 때 제 트랙에 들어가게 (피아노 롤과 같다)
+      const many = clipTracks(song.tracks, new Set([...selected, ...wide]));
+      if (!many) return false;
+      noteClipboard.clip = many;
+      return true;
+    }
     const clip = clipNotes(selectedNotes);
     if (!clip) return false;
     noteClipboard.clip = clip;
     return true;
   }
+  /**
+   * 여러 트랙 고르기의 트랙마다 edit을 적용해 한 번에 넣는다 (실행 취소 한 칸, 피아노 롤 editWide와 같다).
+   * 하나도 못 바꾸면 false, 바뀐 것이 없으면 true. 지운 음은 고르기에서 뺀다. 잠근 트랙이 끼면 앱(onnotesmany)이 알리고 바꾸지 않는다
+   */
+  function editWide(edit: (notes: readonly Note[], picked: readonly Note[]) => PickedEdit | "same" | undefined, label: string): boolean {
+    if (!onnotesmany) return false;
+    const ids = new Set([...selected, ...wide]);
+    const changes: { trackId: string; notes: Note[] }[] = [];
+    const cut = new Map<string, Rat>();
+    const removed = new Set<string>();
+    const gone = new Set<string>();
+    let any = false;
+    for (const tr of song.tracks) {
+      const picked = tr.notes.filter((n) => ids.has(n.id));
+      if (picked.length === 0) continue;
+      const done = edit(tr.notes, picked);
+      if (done === undefined) continue;
+      any = true;
+      if (done === "same") continue;
+      changes.push({ trackId: tr.id, notes: done.notes });
+      for (const [id, d] of done.loss.cut) cut.set(id, d);
+      for (const id of done.loss.removed) removed.add(id);
+      for (const id of done.removed) gone.add(id);
+    }
+    if (!any) return false;
+    if (changes.length === 0) return true;
+    if (!onnotesmany(changes, label)) return true;
+    noteTrim(true, { cut, removed });
+    if (gone.size > 0) pickAcross([...selected, ...wide].filter((id) => !gone.has(id)));
+    return true;
+  }
   export function cutSelection(label: string): boolean {
+    if (wideOn) return copySelection() && deleteTracks(label);
     return copySelection() && editSelected(() => null, label);
   }
 
@@ -181,7 +271,13 @@
     if (done !== false && loss.cut.size + loss.removed.size > 0) ontrim?.(loss, hiddenLoss(loss, drawn));
   }
   export function scaleSelected(factor: Rat, label: string, exact = false): boolean {
-    if (!editing || !active || !onnotes || selectedNotes.length === 0) return false;
+    if (!editing || !active || !onnotes) return false;
+    // 여러 트랙: 모든 트랙이 같은 기준(가장 앞 음)으로, 하나라도 못 하면 전부 그대로 (피아노 롤과 같은 셈, 실행 취소 한 칸)
+    if (wideOn && onnotesmany) {
+      const changes = scalePicked(song.tracks, new Set([...selected, ...wide]), factor, exact);
+      return !!changes && onnotesmany(changes, label);
+    }
+    if (selectedNotes.length === 0) return false;
     const done = scalePickedNotes(active.notes, selectedNotes, factor, exact);
     if (!done) return false;
     noteTrim(onnotes(active.id, done.notes, label), done.loss);
@@ -190,6 +286,15 @@
   }
   export function glueSelected(): boolean {
     if (!editing || !active || !onnotes) return false;
+    // 여러 트랙: 트랙마다 따로 붙인다 (피아노 롤과 같다)
+    if (wideOn && onnotesmany) {
+      return editWide((notes, picked) => {
+        const done = gluePickedNotes(notes, new Set(picked.map((n) => n.id)));
+        if (!done) return undefined;
+        const kept = new Set(done.kept.map((n) => n.id));
+        return { notes: done.notes, loss: { cut: new Map(), removed: new Set() }, removed: picked.filter((n) => !kept.has(n.id)).map((n) => n.id) };
+      }, "음 붙이기");
+    }
     const done = gluePickedNotes(active.notes, new Set(selectedNotes.map((n) => n.id)));
     if (!done) return false;
     if (onnotes(active.id, done.notes, "음 붙이기") === false) return true;
@@ -198,6 +303,24 @@
   }
   export function splitAt(at: Rat): boolean {
     if (!editing || !active || !onnotes) return false;
+    // 여러 트랙: 고른 모든 트랙에서 at에 걸린 고른 음을 자른다 (피아노 롤과 같다. 실행 취소 한 칸)
+    if (wideOn && onnotesmany) {
+      const fresh = freshIds("s");
+      const ids = new Set([...selected, ...wide]);
+      const changes: { trackId: string; notes: Note[] }[] = [];
+      const pieces = new Set<string>();
+      for (const tr of song.tracks) {
+        const target = tr.notes.find((n) => ids.has(n.id) && cmp(n.start, at) < 0 && cmp(at, add(n.start, n.dur)) < 0);
+        if (!target) continue;
+        const done = splitNote(tr.notes, target.id, at, fresh());
+        if (!done) continue;
+        changes.push({ trackId: tr.id, notes: done[0] });
+        pieces.add(done[1].id).add(done[2].id);
+      }
+      if (changes.length === 0 || !onnotesmany(changes, "음 자르기")) return false;
+      pickAcross(pieces);
+      return true;
+    }
     const done = splitTrackAt(active.notes, at, freshIds("s")());
     if (!done) return false;
     if (onnotes(active.id, done.notes, "음 자르기") === false) return true;
@@ -221,12 +344,20 @@
    */
   export function pasteAt(at: Rat | number | undefined, label: string): Rat | undefined {
     const clip = noteClipboard.clip;
-    if (!clip || clip.trackIds) return undefined;
+    if (!clip) return undefined;
     const from = at === undefined ? clip.origin : typeof at === "number" ? snapNearest(at, 3840) : at;
+    if (clip.trackIds) return placeTracks(clip, from, label);
     return placeClip(clip, from, "p", label);
   }
   export function duplicateSelection(label: string): boolean {
     if (!editing) return false;
+    // 여러 트랙: 트랙 나눔 그대로 모든 트랙에 한 벌 더 (붙여넣기와 같은 셈, 피아노 롤과 같다)
+    if (wideOn) {
+      const many = clipTracks(song.tracks, new Set([...selected, ...wide]));
+      if (!many) return false;
+      placeTracks(many, add(many.origin, many.length), label);
+      return true;
+    }
     const clip = clipNotes(selectedNotes);
     if (!clip) return false;
     placeClip(clip, add(clip.origin, clip.length), "d", label);
@@ -236,6 +367,52 @@
     if (!editing || !active) return false;
     selected = new Set(notesBeside(active.notes, at, side));
     return true;
+  }
+
+  // ── 여러 트랙 고르기 (5단계). 롤이 여러 트랙 고르기에서 받는 명령만 같은 함수(multiTrack.ts)로 ──
+  /** 오선보에 그린 모든 트랙에서 [from, to) 안에 시작하는 음 (Alt+A: 반복 구간, 없으면 고른 음이 걸친 시간). 고를 음이 없으면 false */
+  export function selectRange(from: number, to: number): boolean {
+    if (!editing) return false;
+    const ids = idsInRange(shownTracks, from, to);
+    pickAcross(ids);
+    return ids.size > 0;
+  }
+  /** 여러 트랙의 음을 함께 고른다 (조건으로 음 고르기). 그리지 않는 트랙의 음은 버린다 */
+  export function selectIdsAcross(ids: readonly string[]): void {
+    if (!editing) return;
+    const known = new Set(shownTracks.flatMap((tr) => tr.notes.map((n) => n.id)));
+    pickAcross(ids.filter((id) => known.has(id)));
+  }
+  export function wideSelection(): readonly Note[] {
+    if (!wideOn) return [];
+    return song.tracks.flatMap((tr) => tr.notes.filter((n) => wide.has(n.id)));
+  }
+  export function selectingTracks(): boolean {
+    return wideOn;
+  }
+  /** 함께 고른 여러 트랙의 음을 모두 지운다 (실행 취소 한 칸). 여러 트랙 고르기가 아니면 false */
+  export function deleteTracks(label: string): boolean {
+    if (!wideOn || !onnotesmany) return false;
+    const changes = removeFromTracks(song.tracks, new Set([...selected, ...wide]));
+    if (changes.length > 0 && onnotesmany(changes, label)) {
+      wide = new Set();
+      selected = new Set();
+    }
+    return true;
+  }
+  /** 여러 트랙에서 복사한 묶음을 복사해 온 제 트랙들의 from에 놓고 놓은 음을 여러 트랙 고르기로 고른다 */
+  function placeTracks(clip: NoteClip, from: Rat, label: string): Rat | undefined {
+    if (!onnotesmany || !active) return undefined;
+    const done = pasteTracks(song.tracks, clip, from, freshIds("p"));
+    if (!done) {
+      onmissingtracks?.();
+      return undefined;
+    }
+    if (!onnotesmany(done.changes, label)) return undefined;
+    noteTrim(true, done.loss);
+    pickAcross(done.pasted);
+    revealAt(toFloat(from));
+    return done.end;
   }
 
   // ── 높이만 다시 넣기 (2단계). 리듬·v·&는 그대로 두고 높이만 차례로 바꾼다. 셈은 core/repitch.ts ──
@@ -417,7 +594,7 @@
 
   // ── 음 넣기 (3-나). 편집 커서가 넣을 자리, 음 이름·건반마다 지금 길이의 음을 덮어써 넣고 커서를 넘긴다. 셈은 staffInput.ts ──
   /** 켜져 있으면 방금 넣은 음(고른 음과 따로 표시)과 알림 */
-  let entry = $state.raw<{ last: string | undefined; note: string } | undefined>(undefined);
+  let entry = $state.raw<{ last: string | undefined; note: string; stacked?: { trackId: string; id: string } } | undefined>(undefined);
   export function entering(): boolean {
     return !!entry;
   }
@@ -515,6 +692,18 @@
   }
   /** 방금 넣은 음 높이 옮기기 (↑↓ 반음, Shift+↑↓ 옥타브). 임시표는 이것으로 넣는다 */
   function shiftLast(semitones: number) {
+    if (entry?.stacked && onnotes) {
+      // 화음을 쌓은 뒤: 마지막에 더한 한 음만 (그 음의 트랙에서)
+      const { trackId, id } = entry.stacked;
+      const track = song.tracks.find((tr) => tr.id === trackId);
+      const n = track?.notes.find((x) => x.id === id);
+      if (!track || !n || n.pitch + semitones < 0 || n.pitch + semitones > 127) return;
+      const done = editPickedNotes(track.notes, [n], (x) => ({ ...x, pitch: x.pitch + semitones }));
+      if (done === undefined || done === "same") return;
+      if (onnotes(trackId, done.notes, "음 옮기기") === false) return;
+      previewPitch(n.pitch + semitones);
+      return;
+    }
     if (!entry || !active || !onnotes || !lastNote) return;
     const pitch = lastNote.pitch + semitones;
     if (pitch < 0 || pitch > 127) return;
@@ -553,6 +742,11 @@
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
     const letter = /^Key([A-G])$/.exec(event.code)?.[1];
+    if (letter && event.shiftKey) {
+      // 화음 쌓기: 방금 넣은 음과 같은 자리·길이로 한 음 더 (커서는 그대로). 옥타브는 마지막에 더한 음에 가장 가까운 쪽
+      stackLetter(letter);
+      return done();
+    }
     if (letter && !event.shiftKey) {
       const at = inputAt();
       // 타악기 단: 높이가 소리를 바꾸지 않으므로 앞 음 높이 그대로
@@ -590,6 +784,34 @@
     }
     return false;
   }
+  /** 마지막에 쌓은 음 (곡에 없으면 undefined) */
+  const stackedNote = $derived.by(() => {
+    const st = entry?.stacked;
+    return st ? song.tracks.find((tr) => tr.id === st.trackId)?.notes.find((n) => n.id === st.id) : undefined;
+  });
+  /** Shift+A-G: 방금 넣은 음에 화음 한 음을 더한다. 방금 넣은 음이 없으면 알린다 */
+  function stackLetter(letter: string) {
+    if (!entry || !active || !onstack) return;
+    if (!lastNote) return onnotice?.(t("ui.staffStackNoBase"));
+    const near = stackedNote?.pitch ?? lastNote.pitch;
+    const fifths = bars[barIndexAt(bars, toFloat(lastNote.start))]?.fifths ?? 0;
+    const pitch = activePercussion ? near : inputPitch(letter, near, fifths);
+    if (pitch === undefined) return;
+    stackPitch(pitch);
+  }
+  /** 방금 넣은 음에 높이 pitch인 화음 한 음을 더한다 (Shift+A-G, 입력판 화음) */
+  function stackPitch(pitch: number) {
+    if (!entry || !active || !onstack || !lastNote) return;
+    const placed = onstack(active.id, lastNote, pitch);
+    if (!placed) return;
+    previewPitch(pitch);
+    entry = { ...entry, stacked: placed };
+    // 더한 음이 오선보에 안 그리는 트랙(보기에서 끔)에 들어갔으면 트랙 이름을 알린다
+    if (!trackIds.includes(placed.trackId)) {
+      const name = song.tracks.find((tr) => tr.id === placed.trackId)?.name ?? "";
+      onnotice?.(t("ui.staffStackHidden", { track: name }));
+    }
+  }
   /** 음 넣기: 넣지 않고 커서만 앞·뒤 경계로 (←→, 입력판) */
   function entryMove(dir: 1 | -1) {
     if (!entry || !active) return;
@@ -604,11 +826,14 @@
   const PAD_KEY = "mmlce.staffPad";
   /** 입력판을 띄울지: 터치·펜 기기는 처음 값 켬, 마우스는 끔 (기기에 저장) */
   let padPref = $state(loadStored(PAD_KEY, (raw) => (raw === "1" ? true : raw === "0" ? false : coarsePointer)));
-  function togglePad() {
+  export function togglePad(): void {
     padPref = !padPref;
     saveStored(PAD_KEY, padPref ? "1" : "0");
   }
   const padShown = $derived(editing && padPref && (!!entry || !!repitch) && !!noteLengths && !!noteLength);
+  $effect(() => {
+    ontools?.({ editing, entry: !!entry, repitch: !!repitch, add: addMode, pad: padPref, padUsable: !!entry || !!repitch, tap: tapMode });
+  });
   /** 입력판 건반을 맞출 높이 */
   const padAround = $derived.by(() => {
     if (!active) return 60;
@@ -622,9 +847,13 @@
     if (selectedNotes.some((n) => n.pitch + semitones < 0 || n.pitch + semitones > 127)) return;
     editSelected((n) => ({ ...n, pitch: n.pitch + semitones }), semitones > 0 ? "옥타브 올리기" : "옥타브 내리기");
   }
+  /** 입력판 화음 토글: 켜 두면 건반이 Shift+A-G처럼 방금 넣은 음에 쌓는다 (방금 넣은 음이 없으면 그 음을 넣는다) */
+  let padChord = $state(false);
   function padKey(pitch: number) {
     if (repitch) return putPitch(pitch);
-    if (entry) onpadkey?.(pitch);
+    if (!entry) return;
+    if (padChord && lastNote) return stackPitch(pitch);
+    onpadkey?.(pitch);
   }
   function padRest() {
     if (!entry) return;
@@ -633,7 +862,7 @@
   }
 
   /** 방금 넣은 음 상자 */
-  const lastIds = $derived(lastNote ? new Set([lastNote.id]) : new Set<string>());
+  const lastIds = $derived(new Set([...(lastNote ? [lastNote.id] : []), ...(stackedNote ? [stackedNote.id] : [])]));
 
   const ZOOM_KEY = "mmlce.staffZoom";
   /** 트랙 색 (기기에 저장, 처음 값 켬) */
@@ -1017,6 +1246,19 @@
       oncursor?.(note.start);
       return;
     }
+    // Alt+누르기: 그 자리에서 함께 치는 모든 트랙의 음 (5단계)
+    if (editing && event.altKey) {
+      const note = song.tracks.find((tr) => tr.id === hit.trackId)?.notes.find((n) => n.id === hit.noteId);
+      if (!note) return;
+      if (hit.trackId !== activeTrackId) onselecttrack?.(hit.trackId);
+      const ids = shownTracks.flatMap((tr) => tr.notes.filter((n) => cmp(n.start, note.start) === 0 && drawn.has(n.id)).map((n) => n.id));
+      const own = new Set(ids.filter((id) => song.tracks.find((tr) => tr.id === hit.trackId)?.notes.some((n) => n.id === id)));
+      selected = own;
+      wide = new Set(ids.filter((id) => !own.has(id)));
+      wideFor = own;
+      oncursor?.(note.start);
+      return;
+    }
     const adding = event.shiftKey || event.ctrlKey || event.metaKey || addMode;
     if (!editing || (tapMode === "roll" && !adding)) {
       onpick(hit.trackId, hit.noteId);
@@ -1079,6 +1321,18 @@
     boxRect = undefined;
     if (!from || !rect || event.pointerId !== from.pointer) return;
     swallowClick = true;
+    const many = boxHitsAll(placedHits, rect);
+    if (many.size > 1 && !from.add) {
+      // 네모에 여러 트랙 음이 걸리면 모두 고른다 (고른 트랙이 걸렸으면 그 트랙, 아니면 처음 걸린 트랙이 고른 트랙)
+      const got = boxHits(placedHits, rect, activeTrackId)!;
+      if (got.trackId !== activeTrackId) onselecttrack?.(got.trackId);
+      const own = new Set(got.ids);
+      const others = new Set([...many.values()].flat().filter((id) => !own.has(id)));
+      selected = own;
+      wide = others;
+      wideFor = own;
+      return;
+    }
     const got = boxHits(placedHits, rect, activeTrackId);
     if (!got) {
       if (!from.add) selected = new Set();
@@ -1114,6 +1368,18 @@
       revealAt(toFloat(next.start));
       return;
     }
+    if ((key === "ArrowUp" || key === "ArrowDown") && wideOn) {
+      // 여러 트랙: 트랙마다 제 트랙에서 반음 (실행 취소 한 칸, 피아노 롤과 같다). 잠긴 트랙이 끼면 앱이 통째로 거절
+      event.preventDefault();
+      const dir = key === "ArrowUp" ? 1 : -1;
+      const notes = [...selectedNotes, ...wideSelection()];
+      // 조표 맞춤 입력이면 한 트랙과 같이 음마다 그 자리 조표의 음계 한 칸 (Codex 지적)
+      const to = new Map(notes.map((n) => [n.id, keyLock ? stepInKey(n.pitch, keyFifthsAt(song.keys, n.start), dir) : n.pitch + dir]));
+      if ([...to.values()].some((p) => p === undefined || p < 0 || p > 127)) return;
+      const done = moveInTracks(song.tracks, new Map(notes.map((n) => [n.id, { ...n, pitch: to.get(n.id)! }])));
+      if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
+      return;
+    }
     if ((key === "ArrowUp" || key === "ArrowDown") && selectedNotes.length > 0) {
       event.preventDefault();
       nudgeSelected(key === "ArrowUp" ? 1 : -1);
@@ -1137,8 +1403,8 @@
   }
 
   /** 고른 음 상자 (오선보 탭은 고른 음, 위 칸은 아래 편집기에서 고른 음) */
-  const pickedIds = $derived(editing ? new Set(selectedNotes.map((n) => n.id)) : (highlight ?? new Set<string>()));
-  const pickBoxes = $derived(pickedIds.size === 0 ? [] : hitBoxes(placedHits, pickedIds));
+  const boxIds = $derived(editing ? new Set([...selectedNotes.map((n) => n.id), ...(wideOn ? wide : [])]) : (highlight ?? new Set<string>()));
+  const pickBoxes = $derived(boxIds.size === 0 ? [] : hitBoxes(placedHits, boxIds));
   /** 높이만 다시 넣기의 바꿀 음 상자 */
   const targetBoxes = $derived(targetIds.size === 0 ? [] : hitBoxes(placedHits, targetIds));
   /** 음 넣기의 방금 넣은 음 상자 */
@@ -1246,19 +1512,7 @@
     {#if entry}<span class="repitch-on" role="status">{t("ui.staffInputOn", { len: inputDur ? lengthText(inputDur) : "" })}{entry.note ? ` · ${entry.note}` : ""}</span>{/if}
     {#if editing && hiddenPicked > 0}<span class="muted" title={t("ui.staffHiddenHelp")}>{t("ui.staffPickedHidden", { n: hiddenPicked })}</span>{/if}
     <span class="spacer"></span>
-    {#if editing}
-      <label class="tap" title={t("ui.staffTapHelp")}>
-        <span class="muted">{t("ui.staffTap")}</span>
-        <select value={tapMode} onchange={(e) => setTapMode(parseStaffTap((e.currentTarget as HTMLSelectElement).value))}>
-          <option value="select">{t("ui.staffTapSelect")}</option>
-          <option value="roll">{t("ui.staffTapRoll")}</option>
-        </select>
-      </label>
-      <button class="small" class:on={!!entry} aria-pressed={!!entry} title={t("ui.staffInputHelp")} onclick={toggleEntry}>{t("ui.staffInput")}</button>
-      <button class="small" class:on={!!repitch} aria-pressed={!!repitch} title={t("ui.staffRepitchHelp")} onclick={toggleRepitch}>{t("ui.staffRepitch")}</button>
-      {#if entry || repitch}<button class="small" class:on={padPref} aria-pressed={padPref} title={t("ui.staffPadHelp")} onclick={togglePad}>{t("ui.staffPad")}</button>{/if}
-      <button class="small" class:on={addMode} aria-pressed={addMode} title={t("ui.staffAddPickHelp")} onclick={() => (addMode = !addMode)}>{t("ui.staffAddPick")}</button>
-    {/if}
+    <!-- 편집 도구(고르기·음 넣기·높이만 다시 넣기·더해 고르기·입력판)와 "음을 누르면"은 도구 줄로 옮겼다. 머리줄은 보기 조절만 -->
     <label class="tap-like" title={t("ui.staffTempoHelp")}>
       <span class="muted">{t("ui.staffTempo")}</span>
       <select value={tempoMode} onchange={(e) => setTempoMode(parseStaffTempoMode((e.currentTarget as HTMLSelectElement).value))}>
@@ -1318,6 +1572,8 @@
       onmove={(dir) => (entry ? entryMove(dir) : repitchMove(dir))}
       onshift={padShift}
       onkey={padKey}
+      chord={entry ? padChord : undefined}
+      onchord={() => (padChord = !padChord)}
       around={padAround}
     />
   {/if}
@@ -1444,13 +1700,11 @@
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .tap,
   .tap-like {
     display: inline-flex;
     align-items: center;
     gap: 4px;
   }
-  .tap select,
   .tap-like select {
     width: auto;
     min-width: 0;

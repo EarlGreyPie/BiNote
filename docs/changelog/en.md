@@ -2,6 +2,72 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.8 (2026-12-08)
+
+The eighth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### Changed: one edit place
+- The piano roll, tab and staff views now share **one place** for inserting and pasting. Paste, insert/delete bar, tempo/marker/memo/time signature, split, step input, previous/next bar and marker, go to bar, and play all work at the same place. Only how each view draws it differs (a vertical line in the roll, a cursor cell on a string in tab).
+- **In tab view, Space plays from the tab cursor.** Before, it played from the place set on the bar-number ruler. Clicking a tab cell or moving with the arrows sets the play place. When you keep entering notes the place moves past the note you entered, so Space plays from there (same as staff input and roll step input). Use a loop to hear the same bar again.
+- Pausing in tab view moves the tab cursor to the paused place (nearest cell), on the same string. Esc (stop) still leaves the place as it is.
+- If the place is off the grid (for example the end of a paste with l7), the first ← or → in tab view snaps to the neighbouring cell.
+- ⏮ (to start) now clears the place in tab view too, so the cursor cell disappears. Commands then work at the start of the song as before.
+- "Move play position to the edit cursor" in key settings no longer has anything to do, so it is hidden. A key you set for it now does the same as Play.
+- In the piano roll, **arrow keys move the picked notes even when focus is outside the roll** (for example after clicking a toolbar button). In tab view the arrows move the cursor. Text boxes, menus and lists still get the arrows when they have focus.
+
+### Changed: Select all widens when pressed again
+- **Ctrl+A** still selects all notes in the current track. Press it again with those all picked to widen to **every track of this score**, and again for **all tracks shown in the piano roll**. You can pick several tracks without a loop. The first press is unchanged, so Ctrl+A then Delete works as before.
+- In tab view the first press already covers this score (as before). In the staff view it stops at the current track; pressing again says to pick several tracks in the piano roll.
+- Edit → Select ▸ now has **Select all in this score** and **Select all shown tracks** (no default keys).
+- The status bar shows what is picked: "124 notes picked · current track", "480 notes picked · this score (4 tracks)".
+- With several tracks picked, **glue** now glues in each track and **split** splits the picked notes at the place in every track. Before, only the current track changed.
+- With several tracks picked, the arpeggio, slide, grace note, trill, staccato and bend dialogs and the status-bar length box no longer change only the current track quietly. They do not open and say to pick one track.
+- Tab view now has **Shift+Home / Shift+End** (select all notes before / after the place) across every track of this score.
+- In tab view, opening transpose, volume or fit-to-key with nothing picked starts with **this score** (tab shows the whole score). The piano roll and staff still start with this track.
+
+### Changed: paste tells you what happened
+- **Chords copied across several tracks in tab view can now be pasted in the piano roll.** Each layer goes back to the track it came from (same as a multi-track copy in the roll). Before, it was refused with "overlapping chords cannot go on one track". If that track is not shown in the roll or no longer exists, nothing is pasted and you are told why, as before.
+- When a tab paste puts a layer on another track because notes are in the way, adds tracks, or avoids a locked track, the status bar says so: "Put 1 layer(s) on other tracks", "Added 2 track(s)", "Avoided a locked track and used another track". Existing notes are still never deleted. The piano roll and staff still overwrite and say "Removed N overlapping note(s)".
+
+### Tidier tutorial card
+- The **First steps** card on the start screen is now the **Tutorial** card, with a cleaner layout. It no longer sits open under the start screen: a **Tutorial** tile next to New score, Open and Recent work opens it as a window (? → **Tutorial…** opens the same window).
+  - **Practice with example songs** is grouped by view: **Piano roll** has Ode to Joy, Turkish March and Danny Boy, and **Tab** has Danny Boy. The song name and its Follow along button are now one row: click a song to open the example in that view and start the walkthrough. Its description sits under the name in grey.
+  - **Try BiNote features** uses the same rows, in the order sound setup → into the game → MIDI keyboard → MIDI file → command finder.
+  - To open an example without the walkthrough, use ? → **Example songs**.
+
+### Added to Labs
+- **Model score band**: when an example song is open, its finished version (the model) appears under the roll (or tab) as staff, tab or MML. During a walkthrough it shows that step's bars; otherwise it follows the bar with the cursor, and you can page with ◀ ▶.
+  - Each bar number shows how the current song compares: matches ✓, still empty, or different. Differing notes are colored on the model side (missing, other pitch, other length, no ghost/harmonics mark). The comparison is by what you hear: start and length must be exactly the same, notes of the same pitch joined with & count as one note, volume is ignored, and within one score it does not matter which track a note is in.
+  - **Hear model** and **Hear mine** play those bars so you can compare by ear. Clicking a model note plays its pitch.
+  - It shows 4, 3, 2 or 1 bars depending on the app width. On phones it starts collapsed to its header line. The band never takes keyboard focus, so shortcuts keep working.
+  - After closing, reopen it from **Labs → Versions & templates ▸ Model score band**. It does not change the song.
+
+### Staff chord stacking and multi-track selection (Labs staff view)
+- During Note entry, **Shift+A-G** adds a chord note at the same spot and length as the note just entered. It goes into the first track of the same score that is empty there; if there is none, a track is added up to the score's track limit. When the limit is reached you are told and nothing is entered.
+- After stacking, ↑↓ and Shift+↑↓ fix the last stacked note. The cursor stays, so the next note is entered with A-G.
+- The staff view now selects several tracks together: a dragged box that touches several tracks selects them all, **Alt+click** selects the whole chord at that spot, and **Alt+A** selects every drawn note in the loop range.
+- Notes selected together are used by copy, cut, delete, ↑↓ and the batch tools as in the piano roll, and groups copied from several tracks are pasted into their own tracks in the staff view too.
+
+### One toolbar layout for all three views
+- The **insert/delete bar** buttons now sit in the same place in the piano roll, tab and staff views, right after the tool group. They no longer jump between the start and end of the bar with the window width; they only drop their labels when the toolbar overflows. The staff toolbar has them too.
+- The piano roll and tab fields are now in the same order: grid, new note, input v, key lock.
+- **Tab tuning chip**: the tuning and capo selectors and the Retune button are now one chip on the right ("Standard (EADGBE) · Capo 0"). Clicking it opens the tuning and capo window. A non-standard tuning gets an accent border. With capo 1 or more, "Capo N" appears above the string names.
+- The tab zoom buttons moved to the strip below the tab on PC too, with a whole-song view button first.
+- **Tab tool group**: the start of the toolbar now has Enter/Select · Next|Stack · &. They share their state with the number pad buttons, so pressing one presses the other. The number pad's **Chord** button is now a **Next | Stack** switch so it is not mistaken for chord-name input. The current choice is always visible, and hovering shows the help.
+- **Staff editing tools on the toolbar**: Select / Note entry / Re-pitch only · Add to selection · Input pad are on the toolbar. The input pad button keeps its place and is dimmed when it cannot be used. The "Clicking a note" setting moved to the ⋯ menu.
+- **Input pad Stack** (Labs staff view): turned on during note entry, the input pad keys stack a chord note on the note just entered, like Shift+A-G. You can now enter chords by touch.
+
+### Fixes
+- **Insert bar / Delete bar** now work at the bar line of the bar that holds the cursor: insert adds an empty bar before that bar, delete removes that whole bar. Before, with the cursor inside a note (common after a tab cell click), insert left a gap after that note while delete cut the note, so inserting and then deleting did not restore the song (also in 1.1.0-beta.7 and in the piano roll).
+- In tab view, **Go there** in the MML export, memo list, Dynamics vs. original and similar panels did not move the tab cursor, so a following bar insert and similar used another place.
+- In tab view, previous/next marker (Ctrl+Shift+←/→) and go to bar (Ctrl+G) counted from the ruler place instead of the tab cursor.
+- **Replacing the song now asks by one rule.** New score, Open score, Open as new song in the MML@ paste window, and dropping a file (and new songs from examples and templates) all ask the same way. Nothing is asked when there are no changes since saving as a project; when asked, the message says the changes can only be reopened from "Restore recent work". Before, Open score and Open as new song did not ask, and New score said "Unsaved changes will be lost" even though the previous song stays in recent work. If you cancel in the MML@ window, the window stays open so the pasted text is not lost.
+- The change meter window shows **from which bar** it changes ("Changes from bar 3").
+- **Add track below** in the track menu (and + Track) follows the neighbor's naming: below "연주자 1-2" comes "연주자 1-3" instead of "Track 3". If the neighbor's name does not end in a number, it is "Track N" as before.
+- **Unknown characters** in MML text that the game skips (such as q!x) now get a red wavy underline and a light background. Before, the faint dotted mark was easy to miss.
+- In the staff view, several track names stacked at the top left of a grand staff no longer overlap.
+- On iPad in landscape, track names in the track list are no longer squeezed to "연…" by the eye, lock, M and S buttons (new layout side pane and the right pane of the basic layout). When the toolbar is wider than the screen, field labels are dropped and the zoom group (and Retune in tab view) moves to the ⋯ menu, so the rightmost control is no longer half hidden behind the ⋯ button.
+
 ## 1.1.0-beta.7 (2026-12-07)
 
 The seventh beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

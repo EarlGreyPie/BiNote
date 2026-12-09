@@ -11,6 +11,9 @@
   import VolumeBox from "./VolumeBox.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { NOTE_LENGTHS, noteLengthOf, stepNoteLength, type NoteLength } from "./roll";
+  import { tabArrowPlace } from "./place";
+  import { notesBeside } from "./editNav";
+  import { clipTracks } from "./multiTrack";
   import Icon from "./Icon.svelte";
   import { drawVolumeLane } from "./laneDraw";
   import { LaneGesture } from "./laneGesture.svelte";
@@ -26,7 +29,6 @@
   import { tupletPrefs } from "./tupletPrefs.svelte";
   import { TUPLET_PICK } from "./tuplet";
   import { nextTabAlign, parseTabAlign, TAB_ALIGN_ICON, TAB_ALIGN_LABEL, type TabAlign } from "./tabAlign";
-  import { coarsePointer } from "./mmlPad.svelte";
   import { buttonName } from "./buttonName";
   import { buttonNamesOn } from "./labs.svelte";
   import { carryViewStart, type ViewMemory } from "./viewCarry";
@@ -115,11 +117,18 @@
     oneventmove?: ((label: EventLabel, to: Rat) => void) | undefined;
     /** 메모 줄 빈 곳을 두 번 누르거나(터치는 길게) 오른쪽 클릭했을 때: 그 자리에 메모 넣기 */
     onmemoadd?: ((at: Rat) => void) | undefined;
-    /** 타브 커서 자리가 바뀔 때 (Alt+B·Alt+M이 그 자리에 넣게). 커서가 없으면 undefined */
+    /**
+     * 앱의 자리 (자리 하나, lib/place.ts). 타브 커서의 시간은 늘 이 자리다: 앱이 자리를 옮기면(마디 번호 줄, 일시정지, MML 캐럿,
+     * [그 자리로], 이동 명령) 타브 커서가 같은 줄에서 그 시간으로 간다. 없으면 커서 칸도 없다
+     */
+    place?: Rat | undefined;
+    /** 타브에서 커서 자리를 옮겼을 때 (칸 누르기·화살표·숫자 넣고 넘어가기·숫자판 닫기): 앱이 자리로 삼는다. 커서를 지웠으면 undefined */
     oncursor?: ((at: Rat | undefined) => void) | undefined;
     /** 여러 트랙에 붙이기: 있는 트랙의 바뀐 음과 이 악보에 더할 새 트랙의 음 (실행 취소 한 칸) */
     /** 붙였으면 true (검사가 거절하거나 잠근 트랙이면 false: 고르기·커서를 옮기지 않는다) */
     onlayers?: ((changes: TrackChanges, added: Note[][], playerId: string, label: string) => boolean) | undefined;
+    /** 붙여넣기·복제에서 층을 순서대로 놓지 못했을 때: 다른 트랙에 놓은 층 수, 더한 트랙 수, 잠근 트랙을 피했는지 */
+    onpastenotice?: ((info: { moved: number; added: number; avoidedLocked: boolean }) => void) | undefined;
     /** 재생 위치 (온음표 단위, 피아노롤과 같은 값). 없으면 곡 처음부터 */
     playCursor?: number | undefined;
     /** 반복 구간 (피아노롤과 같은 값) */
@@ -152,9 +161,13 @@
     loudnessGuide?: ((range: readonly [number, number]) => ReadonlyMap<string, number>) | undefined;
     /** 실험실 롤 녹화 중: 커서·고르기·마우스 칸·반복 구간 띠·파형 띠를 그리지 않는다 (영상에 편집 표시가 들어가지 않게) */
     recording?: boolean;
+    /** 고르기 켬 (숫자판·도구 줄 고르기 단추가 같은 값을 본다): 켜 두면 커서를 옮기는(지판을 누르는) 동안 범위가 넓어진다 */
+    selecting?: boolean;
+    /** 화음 입력 (숫자판·도구 줄 화음 단추): 켜 두면 프렛을 눌러도 다음 칸으로 넘어가지 않고 줄만 바꿔 같은 칸에 쌓는다 (→로 넘어간다) */
+    padChord?: boolean;
   }
 
-  let { song, ghost = [], themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, memoRow = false, oneventmove, onmemoadd, oncursor, onlayers, onpastefull, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false }: Props = $props();
+  let { song, ghost = [], themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, memoRow = false, oneventmove, onmemoadd, place, oncursor, onlayers, onpastenotice, onpastefull, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false, selecting = $bindable(false), padChord = $bindable(false) }: Props = $props();
 
   // 위쪽에 마디 번호 줄과 변속 줄 두 칸(위 칸 템포, 아래 칸 박자·마커), 원곡이 있으면 그 아래 파형 띠를 두고 그 아래에 첫 줄
   // 숫자판을 띄운 동안은 지판 자리를 위해 띠를 숨긴다 (도구 띠를 숨기는 것과 같은 규칙)
@@ -215,7 +228,7 @@
   let canvas: HTMLCanvasElement;
   let width = $state(600);
   // 보기를 바꾸기 전 자리에서 시작한다 (만들 때 한 번만 읽는다). 시작 시간은 화면 폭을 안 뒤 재생 위치가 보이게 다시 맞춘다
-  const carry = untrack(() => ({ place: memory?.place, tab: memory?.tab, cursor: playCursor, work }));
+  const carry = untrack(() => ({ place: memory?.place, tab: memory?.tab, cursor: playCursor, at: place, work }));
   let carryPending = !!carry.place;
   let start = $state(carry.place?.start ?? 0);
   let pxPerWhole = $state(carry.tab?.pxPerWhole ?? 220);
@@ -247,18 +260,30 @@
   // 넣을 음만 숫자로 (빠질 음·비울 음은 피아노롤에서만 보인다)
   const ghostEvents = $derived(ghost.length === 0 ? [] : assignTab(ghost.filter((n) => (n.kind ?? "placed") === "placed").map((n, i) => ({ id: `ghost${i}`, start: n.start, dur: n.dur, pitch: n.pitch, vol: 0, tie: "none" as const })), tuning));
 
-  /** 타브 커서: 시간(격자에 맞춤)과 줄(1 = 가장 높은 줄) */
-  // 피아노롤에 갔다 와도 전에 있던 커서 그대로 (그 사이 곡이 짧아져도 지우지 않는다)
-  // 롤↔타브 전환에서 기억한 커서만 되살린다. 없으면 커서 없이 시작하고, 키를 누르면 그때 화면에 보이는 첫 칸에 만든다 (onkeydown)
-  let cursor = $state.raw<{ at: Rat; string: number } | undefined>(carry.tab?.cursor);
-  // 커서 자리를 앱에 알린다 (Alt+B·Alt+M이 그 자리에 템포·마커를 넣게). 타브를 닫으면 커서도 없다
+  /**
+   * 타브 커서: 시간과 줄(1 = 가장 높은 줄). 시간은 앱의 자리(place) 그대로이고, 타브가 따로 기억하는 것은 줄뿐이다.
+   * 자리가 없으면 커서 없이 시작하고, 키를 누르면 그때 화면에 보이는 첫 칸에 만든다 (onkeydown. 그것이 곧 앱의 자리가 된다)
+   */
+  let cursor = $state.raw<{ at: Rat; string: number } | undefined>(carry.at ? { at: carry.at, string: carry.tab?.string ?? 1 } : undefined);
+  /** 마지막으로 쓴 커서 줄 (자리가 잠깐 없어졌다 다시 생겨도 같은 줄에) */
+  let lastString = untrack(() => cursor?.string ?? carry.tab?.string ?? 1);
+  // 타브에서 옮긴 커서 자리를 앱에 알린다 (앱의 자리가 된다). 앱이 옮긴 자리를 따라온 것이면 앱은 그대로 둔다
   $effect(() => {
     const at = cursor?.at;
+    if (cursor) lastString = cursor.string;
     untrack(() => oncursor?.(at));
   });
-  // 사라질 때(곡을 다시 열거나 피아노롤로 바꿀 때) 커서를 알리고, 길게 누르기 타이머를 지운다 (옛 곡 자리로 창이 열리지 않게)
+  // 앱이 자리를 옮기면 커서가 같은 줄에서 그 시간으로 간다. 자리가 없어지면 커서 칸도 없다
+  $effect(() => {
+    const at = place;
+    untrack(() => {
+      if (at === undefined) {
+        if (cursor) cursor = undefined;
+      } else if (!cursor || cmp(cursor.at, at) !== 0) cursor = { at, string: cursor?.string ?? lastString };
+    });
+  });
+  // 사라질 때(곡을 다시 열거나 피아노롤로 바꿀 때) 길게 누르기 타이머를 지운다 (옛 곡 자리로 창이 열리지 않게). 자리는 앱의 것이라 그대로 둔다
   onMount(() => () => {
-    oncursor?.(undefined);
     cancelBandPress();
     dropPress();
     endPadGuard();
@@ -267,7 +292,7 @@
   // 보던 자리·확대·커서를 앱에 알린다 (휠·스크롤바·확대·따라가기 등 어느 길로 바뀌어도)
   $effect(() => {
     const place = { start, span: (width - LEFT) / pxPerWhole };
-    const tab = { pxPerWhole, cursor };
+    const tab = { pxPerWhole, string: cursor?.string ?? lastString };
     untrack(() => onmemory?.(place, tab, carry.work));
   });
 
@@ -275,7 +300,7 @@
   // 숫자판·프렛 입력 뒤 넘어가기·붙여넣기)이 이 한 곳을 지난다. 마우스로 누르거나 끌어 놓은 커서는 이미 보이는 자리이고,
   // 누르는 동안 화면이 움직이면 끌기·고르기가 어긋나므로 따라가지 않는다. 재생 중에는 재생선 따라가기가 먼저다
   // 되살린 커서로는 따라가지 않는다 (앞 보기에서 넘긴 자리를 지킨다)
-  let followedAt: Rat | undefined = carry.tab?.cursor?.at;
+  let followedAt: Rat | undefined = carry.at;
   /**
    * 규칙: 커서 자리에 쓰는 편집(숫자·지우기·잇기·길이·점·자르기·붙이기)이 적용되기 전에 커서 칸은 화면에 보여야 한다.
    * 안 보이면 화면을 바로 옮긴다. 커서를 만든 길과 커서 따라가기 설정·재생 중인지와 상관없이 지킨다
@@ -303,9 +328,13 @@
   export function revealCursor() {
     ensureCursorVisible();
   }
-  /** 타브 커서를 그 시각으로 옮긴다 (줄은 그대로, 커서가 없었으면 맨 위 줄). MIDI 건반 스텝 입력이 음·쉼표 뒤로 커서를 민다 */
+  /** 타브 커서를 그 시각으로 옮긴다 (줄은 그대로, 커서가 없었으면 마지막에 쓴 줄). 앱이 자리를 옮긴 뒤 바로 보이게 할 때 */
   export function moveCursorTo(at: Rat) {
-    cursor = { at, string: cursor?.string ?? 1 };
+    cursor = { at, string: cursor?.string ?? lastString };
+  }
+  /** 화면을 곡 처음으로 (⏮: 자리가 없어 커서 칸은 없다) */
+  export function showSongStart() {
+    start = 0;
   }
   /** 이 시각(performance.now, ms)까지 재생선 따라가기를 쉰다 */
   let playheadHoldUntil = 0;
@@ -331,8 +360,6 @@
   let selected = $state.raw<ReadonlySet<string>>(new Set());
   /** 고르기 범위의 시작 자리 (Shift+←/→, Shift+누르기·끌기, 숫자판 고르기). 없으면 범위를 넓히는 중이 아니다 */
   let anchor: Rat | undefined;
-  /** 숫자판 고르기 단추: 켜 두면 커서를 옮기는(지판을 누르는) 동안 범위가 넓어진다 (터치용) */
-  let selecting = $state(false);
   /** Shift+끌기로 고르는 중 */
   let dragSelect = false;
   /** 시작 자리에서 head 칸까지 시간 범위 안에 시작하는 음을 모두 고른다 */
@@ -352,16 +379,16 @@
     const pruned = pruneSelection(now, tracks);
     if (pruned !== now) selected = pruned;
   });
-  /** 숫자판 고르기 단추 */
-  function toggleSelecting() {
+  /** 숫자판·도구 줄 고르기 단추. 커서가 없으면 켜만 두고, 처음 누른 칸부터 고른다 */
+  export function toggleSelecting() {
     if (selecting) {
       // 끄면 범위 넓히기만 멈춘다 (고른 음은 남겨 지우기 등에 쓴다)
       selecting = false;
       anchor = undefined;
       return;
     }
-    if (!cursor) return;
     selecting = true;
+    if (!cursor) return;
     anchor = cursor.at;
     selectTo(cursor.at);
   }
@@ -999,6 +1026,15 @@
   export function selection(): readonly Note[] {
     return selectedNotes;
   }
+  export function pickedIds(): ReadonlySet<string> {
+    return new Set(selectedNotes.map((n) => n.id));
+  }
+  /** 자리 앞(시작이 at보다 앞) 또는 뒤(at이거나 그 뒤)의 음을 이 악보의 보이는 모든 트랙에서 고른다 (Shift+Home·End) */
+  export function selectBeside(at: Rat, side: "before" | "after"): boolean {
+    anchor = undefined;
+    selected = new Set(tracks.flatMap((t) => notesBeside(t.notes, at, side)));
+    return true;
+  }
 
   /** 이 id의 음들을 고른다 (꾸밈음을 넣은 뒤 만든 음과 본음을 바로 다시 고칠 수 있게). 곡이 바뀐 직후에도 부르므로 보이는 트랙으로 거르지 않는다 */
   export function selectIds(ids: readonly string[]): void {
@@ -1013,6 +1049,7 @@
   }
 
   /** 타브에 보이는 트랙의 음을 모두 고른다 */
+  /** 모두 고르기: 타브는 늘 이 악보의 보이는 트랙 전부 (화음을 트랙에 나눠 담아, 트랙 하나만 고르면 화음이 쪼개진다) */
   export function selectAll(): boolean {
     if (tracks.length === 0) return false;
     anchor = undefined;
@@ -1037,10 +1074,14 @@
   }
 
   /** 고른 음을 앱 클립보드에 복사한다. 트랙 나눔(화음)을 원래 트랙 순서대로 층으로 담는다 */
+  /**
+   * 고른 음을 복사한다. 여러 트랙에 걸친 화음이면 층마다 트랙 이름표(trackIds)를 달아, 피아노롤에 붙일 때 제 트랙에 들어가게 한다
+   * (설계 5절. 롤 여러 트랙 복사와 같은 꼴). 한 트랙이면 지금처럼 이름표 없이 (롤·오선보는 지금 트랙에 붙인다)
+   */
   export function copySelection(): boolean {
-    const clip = clipLayers(tracks.map((t) => t.notes.filter((n) => selected.has(n.id))));
+    const clip = clipTracks(tracks, selected);
     if (!clip) return false;
-    noteClipboard.clip = clip;
+    noteClipboard.clip = (clip.layers?.length ?? 1) > 1 ? clip : { notes: clip.notes, origin: clip.origin, length: clip.length };
     return true;
   }
 
@@ -1096,6 +1137,8 @@
       return undefined;
     }
     if (!onlayers?.(placed.changes, placed.added, player, label)) return undefined;
+    // 층을 순서대로 놓지 못했으면(음이 있는 자리·잠근 트랙·트랙 더하기) 알린다 (설계 약속 5)
+    if (placed.moved > 0 || placed.added.length > 0 || placed.avoidedLocked) onpastenotice?.({ moved: placed.moved, added: placed.added.length, avoidedLocked: placed.avoidedLocked });
     selected = new Set(layers.flat().map((n) => n.id));
     anchor = undefined;
     const end = add(from, clip.length);
@@ -1171,6 +1214,11 @@
     if (selected.size > 0) editSelected(() => null, "음 지우기");
     else deleteAtCursor();
   }
+  /** 도구 줄 잇기(&): 숫자판 잇기와 같다 */
+  export function tie(): void {
+    ensureCursorVisible();
+    tieKey();
+  }
   /** L·& 키·숫자판 잇기 */
   function tieKey() {
     if (selected.size > 0) tieSelected();
@@ -1193,8 +1241,8 @@
 
   function moveCursorBy(dir: "left" | "right" | "up" | "down", step: Rat) {
     if (!cursor) return;
-    if (dir === "right") cursor = { ...cursor, at: add(cursor.at, step) };
-    else if (dir === "left") cursor = cmp(cursor.at, step) >= 0 ? { ...cursor, at: sub(cursor.at, step) } : cursor;
+    // 칸 밖 자리(붙여넣기 끝이 l7 자리 등)면 첫 누름은 옆 칸으로 맞춘다 (lib/place.ts)
+    if (dir === "right" || dir === "left") cursor = { ...cursor, at: tabArrowPlace(cursor.at, dir, step, division) };
     else if (dir === "up") cursor = { ...cursor, string: Math.max(1, cursor.string - 1) };
     else cursor = { ...cursor, string: Math.min(tuning.strings.length, cursor.string + 1) };
   }
@@ -1203,8 +1251,6 @@
   let touchPad = $state(false);
   /** 숫자판에서 프렛을 누른 뒤 다음 칸으로 넘어갈지 */
   let padAdvance = $state(true);
-  /** 화음 입력: 켜 두면 프렛을 눌러도 다음 칸으로 넘어가지 않고 줄만 바꿔 같은 칸에 쌓는다 (→로 넘어간다) */
-  let padChord = $state(false);
 
   const padOpen = $derived(touchPad && cursor !== undefined);
 
@@ -1262,9 +1308,23 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     // 숫자판의 볼륨 칸·버튼에서 친 키는 그 칸이 받는다
     if ((e.target as HTMLElement | null)?.closest?.("input, select, textarea, button")) return;
+    takeKey(e);
+  }
+
+  /**
+   * 초점이 타브 밖(도구줄 단추 등, 글 칸은 아님)일 때 앱이 넘긴 방향키를 타브 커서로 받는다 (보고 있는 보기가 받는다).
+   * 받았으면 true
+   */
+  export function arrowKey(e: KeyboardEvent): boolean {
+    if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return false;
+    takeKey(e);
+    return e.defaultPrevented;
+  }
+
+  function takeKey(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const key = e.key;
     if (!cursor) {
       // 커서가 없을 때 숫자·방향키가 오면 지금 화면에 보이는 첫 칸·첫 줄에 커서를 만들고 그 키를 처리한다.
@@ -1713,6 +1773,14 @@
       g.fillStyle = css("--muted");
       g.fillText(names[(open + tuning.capo) % 12]!, 6, y(i + 1) + fontPx * 0.36);
     });
+    // 카포 꼬리표: 카포가 1 이상이면 줄 이름 칸 위(첫 줄 바로 위)에 "카포 2". 줄 이름은 카포를 더한 소리라 카포를 같이 보인다.
+    // 도구 줄 튜닝 칩이 오른쪽 끝으로 갔으므로 눈이 자주 가는 이 자리에도 둔다 (설계_타브_상단_배치 6-4)
+    if (tuning.capo > 0) {
+      g.font = '10px "D2Coding", ui-monospace, Consolas, monospace';
+      g.fillStyle = css("--accent");
+      g.fillText(t("ui.capoN", { n: tuning.capo }), 4, y(1) - Math.max(fontPx * 0.75, 9));
+      g.font = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
+    }
     // 볼륨 줄 이름: 줄 이름 칸에 작은 v (무슨 줄인지 알게)
     /** 볼륨 줄 글자 기준선: 맨 아래 줄 숫자와 그 아래 빠진 음 × 밑 */
     const volumeY = y(tuning.strings.length) + fontPx + 4 + VOLUME_ROW;
@@ -1937,7 +2005,8 @@
           <button title={t("ui.fretPadDown")} onclick={() => moveCursor("down")}><Icon name="chevron-down" fixed /></button>
           <button title={t("ui.fretPadTieHelp")} onclick={() => (ensureCursorVisible(), tieKey())}>{t("ui.fretPadTie")}</button>
           <button onclick={() => (ensureCursorVisible(), deleteKey())}>{t("ui.fretPadDelete")}</button>
-          <button class:on={padChord} aria-pressed={padChord} title={t("ui.fretPadChordHelp")} onclick={() => (padChord = !padChord)}>{t("ui.fretPadChord")}</button>
+          <!-- 넣은 뒤: 옆으로(멜로디) | 쌓기(같은 시간 위아래). 두 칸 전환이라 지금 어느 쪽인지 늘 보인다 -->
+          <span class="seg flow" role="group" aria-label={t("ui.inputFlow")}><button class:on={!(padChord)} aria-pressed={!(padChord)} title={t("ui.inputNextHelp")} onclick={() => (padChord = false)}>{t("ui.inputNext")}</button><button class:on={padChord} aria-pressed={padChord} title={t("ui.fretPadChordHelp")} onclick={() => (padChord = true)}>{t("ui.fretPadChord")}</button></span>
           <VolumeBox
             bind:value={volume}
             min={volumeRange.min}
@@ -2029,9 +2098,9 @@
     </span>
     <!-- 닫은 숫자판을 다시 연다 (숫자판이 떠 있는 동안은 이 줄이 숨는다) -->
     <button class="small open-pad" title={t("ui.fretPadOpenHelp")} aria-label={t("ui.fretPadOpen")} onclick={openPad}>{t("ui.fretPadOpen")}</button>
-    <!-- 확대·타브 크기·지판 위치: 터치는 엄지가 닿는 여기, PC(마우스)는 피아노롤처럼 위 도구줄에 있다 -->
-    {#if coarsePointer}
+    <!-- 확대·타브 크기·지판 위치: PC·터치 모두 여기 (보기 조절은 보기 안에. 위 도구 줄은 입력에 쓰는 것만, 설계_타브_상단_배치 3장 5) -->
       <span class="zoom">
+        <button class="small" title={names ? undefined : t("ui.tabFitAllHelp")} aria-label={t("ui.fitAll")} use:buttonName={{ on: names, name: t("ui.fitAll") }} onclick={fitAll}><Icon name="maximize" size={14} fixed /></button>
         <button class="small" title={names ? undefined : t("ui.zoomOutTime")} aria-label={t("ui.zoomOutTime")} use:buttonName={{ on: names, name: t("ui.zoomOutTime") }} onclick={() => zoomTime(1 / 1.25)}><Icon name="arrows-h" size={14} fixed /><Icon name="minus" size={12} fixed /></button>
         <button class="small" title={names ? undefined : t("ui.zoomInTime")} aria-label={t("ui.zoomInTime")} use:buttonName={{ on: names, name: t("ui.zoomInTime") }} onclick={() => zoomTime(1.25)}><Icon name="arrows-h" size={14} fixed /><Icon name="plus" size={12} fixed /></button>
         <button class="small" title={names ? undefined : t("ui.tabSmaller")} aria-label={t("ui.tabSmaller")} use:buttonName={{ on: names, name: t("ui.tabSmaller") }} onclick={() => resizeTab(-1)}>A−</button>
@@ -2043,7 +2112,6 @@
           onclick={cycleAlign}>{TAB_ALIGN_ICON[align]}</button
         >
       </span>
-    {/if}
   </div>
 </div>
 

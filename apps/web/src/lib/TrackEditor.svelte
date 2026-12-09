@@ -141,7 +141,7 @@
     <div class="editor-body">
       <MmlEditor
         {text}
-        diagnostics={diagnostics.map((d) => ({ from: d.span[0], to: d.span[1], severity: d.level, message: diag(d) }))}
+        diagnostics={diagnostics.map((d) => ({ from: d.span[0], to: d.span[1], severity: d.level, message: diag(d), ...(d.code === "unknown-char" ? { markClass: "mml-unknown" } : {}) }))}
         owner={track.id}
         onedit={(value, owner) => onedit(owner ?? track.id, value)}
         {onundo}

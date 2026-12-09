@@ -1,0 +1,149 @@
+import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test } from "./fixtures";
+import { PICKED_COMMANDS } from "../src/lib/selectScope";
+
+// 고르기 범위 (1.1.0-beta.8): Ctrl+A를 거듭 누르면 넓어지고, 고른 음 명령은 고른 음 전부(여러 트랙)에 쓰인다.
+// 피아노 롤에서 같은 악보 두 트랙을 Ctrl+A 두 번으로 함께 고른 뒤, 명령마다 두 트랙이 모두 바뀌는지 내보내기 글로 견준다
+
+const TWO = "MML@l4cdef,l4gab>c;";
+
+/** 단축키로 하는 "all" 명령과 기대하는 내보내기 글 */
+const KEYS: Partial<Record<keyof typeof PICKED_COMMANDS, { keys: string[]; out: RegExp; labs?: boolean }>> = {
+  "note.octaveUp": { keys: ["Shift+ArrowUp"], out: /^MML@>cdef,>gab>c;$/ },
+  "note.octaveDown": { keys: ["Shift+ArrowDown"], out: /^MML@<cdef,<gab>c;$/ },
+  "note.volumeUp": { keys: ["Alt+ArrowUp"], out: /^MML@v9cdef,v9gab>c;$/ },
+  "note.volumeDown": { keys: ["Alt+ArrowDown"], out: /^MML@v7cdef,v7gab>c;$/ },
+  "note.delete": { keys: ["Delete"], out: /^MML@,;$|^MML@;$/ },
+  "edit.lengthDouble": { keys: ["Control+]"], out: /^MML@l2cdef,l2gab>c;$/ },
+  "edit.lengthHalf": { keys: ["Control+["], out: /^MML@l8cdef,l8gab>c;$/ },
+  "edit.dotToggle": { keys: ["."], out: /^MML@l4\.cdef,l4\.gabb\+;$/ },
+  "edit.duplicate": { keys: ["Control+D"], out: /^MML@cdefcdef,gabb\+gabb\+;$/ },
+  "note.tie": { keys: ["Alt+L"], out: /&.*,.*&/ },
+  "edit.cut": { keys: ["Control+X"], out: /^MML@,;$|^MML@;$/ },
+  "edit.tripletToggle": { keys: ["/"], out: /^MML@l6cdef,l6gab>c;$/, labs: true },
+};
+
+test("여러 트랙 고르기에서 음 붙이기는 트랙마다 따로 붙인다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@l8cc,l8gg;");
+  await focusRoll(page);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Alt+G");
+  expect(await exportMml(page)).toBe("MML@c,g;");
+});
+
+test("여러 트랙 고르기에서 음 자르기는 자리에 걸린 모든 트랙의 고른 음을 자른다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@c1.,g1.;");
+  await focusRoll(page);
+  // 자리를 둘째 마디 첫머리로 (두 음 모두 그 자리에 걸쳐 있다)
+  await page.keyboard.press("Control+ArrowRight");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Alt+S");
+  const out = await exportMml(page);
+  // 자른 두 조각이 두 트랙 모두에 생긴다
+  expect(out).toBe("MML@c1c2,g1g2;");
+});
+
+test("Ctrl+A를 거듭 누르면 지금 트랙 → 이 악보로 넓히고, 상태줄에 범위가 보인다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, TWO);
+  await focusRoll(page);
+  await page.keyboard.press("Control+A");
+  await expect(page.locator("[data-scope]")).toHaveText("고른 음 4개 · 지금 트랙");
+  await page.keyboard.press("Control+A");
+  await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+  // 맨 위 단계에서 또 누르면 그대로
+  await page.keyboard.press("Control+A");
+  await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+});
+
+for (const [command, step] of Object.entries(KEYS)) {
+  test(`여러 트랙 고르기에서 ${command}는 모든 트랙의 고른 음에 쓰인다`, async ({ page }) => {
+    // 셋잇단 키는 실험실 기능
+    if (step!.labs) await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+    await openApp(page);
+    await pasteAsNewSong(page, TWO);
+    await focusRoll(page);
+    await page.keyboard.press("Control+A");
+    await page.keyboard.press("Control+A");
+    for (const k of step!.keys) await page.keyboard.press(k);
+    expect(await exportMml(page)).toMatch(step!.out);
+  });
+}
+
+test("여러 트랙 고르기에서 복사·붙여넣기는 두 트랙에 그대로 들어간다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, TWO);
+  await focusRoll(page);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Control+C");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Control+V");
+  expect(await exportMml(page)).toMatch(/^MML@cdefcdef,gabb\+gabb\+;$/);
+});
+
+test("여러 트랙 고르기에서 아르페지오 창은 열지 않고 까닭을 알린다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, TWO);
+  await focusRoll(page);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Control+A");
+  await menu(page, "편집", "주법·꾸밈", "아르페지오…");
+  await expect(page.getByText(/이 도구는 한 트랙의 음에만 써요/)).toBeVisible();
+});
+
+test("이 표의 단축키 시험은 단축키로 하는 all 명령을 모두 다룬다 (창으로 하는 것은 고른 음 전부를 넘긴다)", () => {
+  // 창으로 하는 all 명령: 창이 pickedNotes()(여러 트랙 고르기 포함)를 받는다. 나머지는 위 표에 있어야 한다
+  // 복사·자르기·붙이기는 위에 따로 시험이 있다
+  const viaDialog = new Set(["edit.transpose", "edit.volume", "edit.keyFit", "edit.lengthSet", "edit.legato", "edit.copy", "note.split", "note.glue"]);
+  const all = Object.entries(PICKED_COMMANDS).filter(([, v]) => v === "all").map(([k]) => k);
+  for (const c of all) expect(c in KEYS || viaDialog.has(c), c).toBe(true);
+});
+
+test("타브: Shift+End는 자리 뒤의 음을 이 악보의 모든 트랙에서 고른다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, TWO);
+  await page.getByRole("button", { name: "타브", exact: true }).click();
+  const tab = page.locator(".tab canvas").first();
+  await expect(tab).toBeVisible();
+  // 자리를 둘째 마디 처음으로 두고, 그 앞(첫 마디)의 두 트랙 음을 고른다
+  await focusRoll(page);
+  await page.keyboard.press("Control+ArrowRight");
+  await page.keyboard.press("Shift+Home");
+  await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+});
+
+test("타브: 고른 음이 없을 때 음정 변환 창의 처음 범위는 이 악보", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, TWO);
+  await page.getByRole("button", { name: "타브", exact: true }).click();
+  await expect(page.locator(".tab canvas").first()).toBeVisible();
+  await focusRoll(page);
+  await page.keyboard.press("Alt+P");
+  await expect(page.locator("dialog[open]").getByRole("radio", { name: "이 악보", exact: true })).toBeChecked();
+});
+
+// 오선보 여러 트랙 고르기(5단계, 실험실)도 같은 약속: 고른 음 명령은 함께 고른 모든 트랙 음에 (beta.8 통합에서 맞춤)
+for (const [command, step] of Object.entries(KEYS)) {
+  // 셋잇단 키는 오선보에서 막혀 있다 (viewRules STAFF_BLOCKED)
+  if (command === "edit.tripletToggle") continue;
+  test(`오선보 여러 트랙 고르기에서 ${command}는 모든 트랙의 고른 음에 쓰인다`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+    await openApp(page);
+    await pasteAsNewSong(page, TWO);
+    await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+    const staff = page.locator("section.staff.full");
+    await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+    await staff.locator(".chunk svg .vf-stavenote").first().click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Alt+a");
+    await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 트랙 2개");
+    for (const k of step!.keys) await page.keyboard.press(k);
+    expect(await exportMml(page)).toMatch(step!.out);
+  });
+}

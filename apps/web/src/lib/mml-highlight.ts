@@ -73,6 +73,15 @@ export const mmlTheme = EditorView.theme({
   ".mml-tempo": { color: "var(--ev-tempo)", fontWeight: "600" },
   ".mml-tie": { color: "#8fa9d6" },
   ".mml-comment": { color: "var(--muted)", fontStyle: "italic" },
+  // 게임이 건너뛰는 알 수 없는 글자 (q!x 등): 흐린 물결 밑줄만으로는 놓치기 쉬워 빨간 밑줄 + 옅은 바탕으로 또렷이
+  ".cm-lintRange.mml-unknown": {
+    backgroundImage: "none",
+    background: "color-mix(in srgb, var(--danger) 14%, transparent)",
+    color: "var(--danger)",
+    textDecoration: "underline wavy var(--danger)",
+    textDecorationThickness: "1.5px",
+    textUnderlineOffset: "3px",
+  },
   // 찾기·바꾸기 칸: CodeMirror 기본은 밝은 회색이라 앱 테마 색을 쓴다
   ".cm-panels": { background: "var(--panel)", color: "var(--text)" },
   ".cm-panels-top": { borderBottom: "1px solid var(--line)" },

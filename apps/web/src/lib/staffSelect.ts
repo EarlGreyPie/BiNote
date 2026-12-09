@@ -97,3 +97,30 @@ export function neighborNote(notes: readonly Note[], picked: readonly Note[], di
   }
   return dir > 0 ? order[idx[idx.length - 1]! + 1] : order[idx[0]! - 1];
 }
+
+/** 끌어 그린 네모에 걸린 음을 트랙마다 (화음은 머리 상자로 본다). 여러 트랙 고르기(5단계)에 쓴다 */
+export function boxHitsAll(hits: readonly PlacedHit[], rect: Rect): Map<string, string[]> {
+  const x0 = Math.min(rect.x0, rect.x1);
+  const x1 = Math.max(rect.x0, rect.x1);
+  const y0 = Math.min(rect.y0, rect.y1);
+  const y1 = Math.max(rect.y0, rect.y1);
+  const out = new Map<string, string[]>();
+  for (const h of smallestPerPiece(hits)) {
+    if (h.x1 < x0 || h.x0 > x1 || h.y1 < y0 || h.y0 > y1) continue;
+    const list = out.get(h.trackId) ?? [];
+    if (!list.includes(h.noteId)) list.push(h.noteId);
+    out.set(h.trackId, list);
+  }
+  return out;
+}
+
+/** 오선보 편집 도구 상태 (도구 줄 ① 자리가 그린다). padUsable이 false면 입력판 단추는 자리를 지킨 채 흐리게 */
+export interface StaffTools {
+  readonly editing: boolean;
+  readonly entry: boolean;
+  readonly repitch: boolean;
+  readonly add: boolean;
+  readonly pad: boolean;
+  readonly padUsable: boolean;
+  readonly tap: StaffTap;
+}

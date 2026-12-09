@@ -14,9 +14,9 @@ export const STAFF_ZOOM = { min: 0.6, max: 2.5, step: 1.2 } as const;
 
 /** VexFlow 단(Stave) y에서 첫 줄(맨 위 줄)까지 (기본 여백 4칸 × 10px) */
 export const STAVE_LINE0 = 40;
-/** 맨 앞 칸 이름: 맨 위 줄에서 가장 아래 이름 바닥선까지, 이름 한 줄 높이 (글자 11px) */
+/** 맨 앞 칸 이름: 맨 위 줄에서 가장 아래 이름 바닥선까지, 이름 한 줄 높이 (글자 11px. 한글은 글자 높이가 11px 가까이라 줄 사이를 4px 넘게 띄워야 겹치지 않는다) */
 export const LABEL_GAP = 14;
-export const LABEL_LINE = 13;
+export const LABEL_LINE = 16;
 
 /** 맨 앞 칸에 이름을 적는 단 (StaffRow의 이름 부분) */
 export interface StaffLabelRow {

@@ -86,6 +86,8 @@ export const MENU_SLOTS = [
   "edit.pasteInPlace",
   "edit.duplicate",
   "edit.selectAll",
+  "edit.selectScore",
+  "edit.selectShown",
   "edit.selectTracks",
   "edit.selectBefore",
   "edit.selectAfter",
@@ -185,6 +187,7 @@ export const MENU_SLOTS = [
   "lab.versionOverlayOff",
   "lab.templateNew",
   "lab.templateTrack",
+  "lab.modelBand",
   "lab.musicXmlImport",
   "lab.musicXmlExport",
   "lab.transcribe",
@@ -302,7 +305,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "edit.pasteInPlace",
     "edit.duplicate",
     "-",
-    { group: "edit.select", items: ["edit.selectAll", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "-", "edit.pickBackground"] },
+    { group: "edit.select", items: ["edit.selectAll", "edit.selectScore", "edit.selectShown", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "-", "edit.pickBackground"] },
     // 한 음 고치기는 모두 단축키가 있어 하위 메뉴로 묶는다
     {
       group: "edit.noteEdit",
@@ -362,7 +365,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     { group: "lab.record", items: ["lab.rollRecord", "-", "lab.loudness", "lab.listenMix"] },
     { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.musicXmlImport", "lab.musicXmlExport", "lab.transcribe"] },
     // 곡 스냅샷과 서식. 정식으로 올리면 파일 메뉴(새 악보·저장 곁)로 옮긴다
-    { group: "lab.versions", items: ["lab.versionSave", "lab.versionList", "lab.versionOverlayOff", "-", "lab.templateNew", "lab.templateTrack"] },
+    { group: "lab.versions", items: ["lab.versionSave", "lab.versionList", "lab.versionOverlayOff", "-", "lab.templateNew", "lab.templateTrack", "-", "lab.modelBand"] },
     "-",
     "lab.staffView",
     "lab.staff",

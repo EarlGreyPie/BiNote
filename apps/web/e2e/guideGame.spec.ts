@@ -13,6 +13,7 @@ test("MIDI 파일 주제: 연습 MIDI를 가져와 내보내고 복사한다", a
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   const bar = page.locator(".guide-bar");
+  await page.locator('[data-guide="start.tutorial"]').click();
   await page.locator('[data-guide="guide.topic.midiFile"]').click();
   await expect(bar.locator(".where")).toContainText("1/5");
 
@@ -41,6 +42,7 @@ test("게임에 넣기: 예제를 열고 트랙을 더한다", async ({ page }) 
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   const bar = page.locator(".guide-bar");
+  await page.locator('[data-guide="start.tutorial"]').click();
   await page.locator('[data-guide="guide.topic.game"]').click();
   await expect(bar.locator(".where")).toContainText("1/7");
   await bar.getByRole("button", { name: "대신 열기" }).click();

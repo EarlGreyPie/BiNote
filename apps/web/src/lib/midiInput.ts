@@ -85,6 +85,46 @@ export function placeChord(
   return { changes, newTracks, dropped };
 }
 
+/** 화음 한 음 더하기(오선보 Shift+A-G)를 어디에 넣을지. 넣을 곳이 없으면(트랙 한도) dropped */
+export type StackPlan =
+  | { readonly kind: "track"; readonly trackId: string; readonly notes: Note[]; readonly note: Note }
+  | { readonly kind: "new"; readonly note: Note }
+  | { readonly kind: "dropped" };
+
+/**
+ * 화음 한 음 더하기 (오선보 음 넣기의 Shift+A-G, 입력 5단계). base와 같은 자리·길이로 pitch 음을 더한다.
+ * 같은 악보의 트랙 가운데(악보 순서, 잠긴 트랙 건너뜀) 그 자리가 비어 있는 첫 트랙에 넣고, 없으면 악보 트랙이 maxTracks보다 적은 동안
+ * 새 트랙에 넣는다 (그 연주자의 마지막 악보일 때만, placeChord와 같은 규칙). 있던 음을 다른 트랙으로 옮기지 않는다
+ */
+export function stackNote(
+  song: Song,
+  groups: readonly ScoreGroup[],
+  baseTrackId: string,
+  base: Note,
+  pitch: number,
+  volumeOf: (track: readonly Note[], at: Rat) => number,
+  maxTracks = Infinity,
+  locked: ReadonlySet<string> = new Set(),
+): StackPlan {
+  const group = groups.find((g) => g.trackIds.includes(baseTrackId));
+  const order = (group?.trackIds ?? [baseTrackId]).filter((id) => !locked.has(id));
+  const end = add(base.start, base.dur);
+  const stamp = Date.now().toString(36);
+  for (const id of order) {
+    const track = song.tracks.find((t) => t.id === id);
+    if (!track) continue;
+    const busy = track.notes.some((n) => cmp(n.start, end) < 0 && cmp(base.start, add(n.start, n.dur)) < 0);
+    if (busy) continue;
+    const note: Note = { id: `${id}.h${stamp}`, start: base.start, dur: base.dur, pitch, vol: volumeOf(track.notes, base.start), tie: "none" };
+    return { kind: "track", trackId: id, notes: placeNote(track.notes, note), note };
+  }
+  const lastOfPlayer = !group || groups.filter((g) => g.playerId === group.playerId).at(-1) === group;
+  const room = lastOfPlayer ? maxTracks - (group?.trackIds.length ?? 1) : 0;
+  if (room <= 0) return { kind: "dropped" };
+  const active = song.tracks.find((t) => t.id === baseTrackId);
+  return { kind: "new", note: { id: `${active?.playerId ?? "p"}.h${stamp}`, start: base.start, dur: base.dur, pitch, vol: base.vol, tie: "none" } };
+}
+
 /**
  * 동시에 누른 건반을 화음 하나로 모은다. 첫 건반부터 화음을 열고, 화음의 건반 하나를 떼는 순간 닫는다.
  * 그래서 건반을 조금씩 어긋나게 눌러도 다 누른 채로 떼면 화음 하나가 되고, 떼고 누르는 단음은 하나씩 들어간다.
@@ -120,14 +160,6 @@ export function midiStepLength(key: string): (typeof STEP_LENGTHS)[string] | "re
   const m = /^(?:Num)?(\d)$/.exec(key);
   if (!m) return undefined;
   return m[1] === "0" ? "rest" : STEP_LENGTHS[m[1]!];
-}
-
-/**
- * MIDI 건반 스텝 입력 자리: 타브 보기면 타브 커서, 아니면 편집(롤) 커서. 타브에서 롤 커서를 쓰면 보이지 않는 자리에 들어간다.
- * 타브 커서가 없으면 undefined (고른 트랙 끝에 넣는다)
- */
-export function stepCursorFor(view: "roll" | "tab", tabCursor: Rat | undefined, editCursor: Rat | undefined): Rat | undefined {
-  return view === "tab" ? tabCursor : editCursor;
 }
 
 /** 이 트랙에서 넣을 자리의 기본 v (세기를 쓰지 않을 때): 앞 음 v, 없으면 8 */

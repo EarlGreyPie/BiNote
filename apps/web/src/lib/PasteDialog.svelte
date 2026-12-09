@@ -17,7 +17,8 @@
     gapMs: number | null;
     /** 덮어쓸 수 있는 지금 트랙 이름. 없으면(곡이 없거나 잠긴 트랙) "지금 트랙 덮어쓰기"를 보이지 않는다 */
     replaceTarget?: string | undefined;
-    onopen: (song: Song) => void;
+    /** false를 돌려주면 창을 닫지 않는다 (곡 바꾸기를 묻는 창에서 그만둘 때) */
+    onopen: (song: Song) => boolean | void;
     onappend: (song: Song) => void;
     /** 실험실 다른 곡 이어 붙이기 창으로 넘긴다 (실험실을 켜고 곡이 열려 있을 때만 준다) */
     onpasteat?: ((song: Song) => void) | undefined;
@@ -62,8 +63,8 @@
   const errors = $derived(result.diagnostics.filter((d) => d.level === "error" && d.code !== "mmlat-not-found"));
   const sources = $derived(replaceSources(read.blocks));
 
-  function finish(action: (song: Song) => void) {
-    action(result.song);
+  function finish(action: (song: Song) => boolean | void) {
+    if (action(result.song) === false) return;
     dialog.close();
   }
 

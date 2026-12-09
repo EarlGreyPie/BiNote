@@ -1,6 +1,7 @@
 <script lang="ts">
   import { editPickedNotes, gluePickedNotes, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
   import { isDoubleTap } from "./memoRow";
+  import { scopeIds, type ScopeLevel } from "./selectScope";
   import { scalePicked } from "./tabSelect";
   import {
     add,
@@ -2407,11 +2408,23 @@
     return true;
   }
 
-  /** 고른 트랙의 음을 모두 고른다 */
-  export function selectAll(): boolean {
+  /**
+   * 모두 고르기 (lib/selectScope.ts). track = 고른 트랙, score = 이 악보의 롤에 보이는 트랙, shown = 롤에 보이는 모든 트랙.
+   * 여러 트랙이면 고른 트랙 음은 보통 고르기로, 다른 트랙 음은 함께 고른 음으로 둔다
+   */
+  export function selectAll(level: ScopeLevel = "track"): boolean {
     if (!active) return false;
-    selected = new Set(active.notes.map((n) => n.id));
+    if (level === "track") {
+      selected = new Set(active.notes.map((n) => n.id));
+      return true;
+    }
+    selectIdsAcross([...scopeIds(song.tracks, active.id, level)]);
     return true;
+  }
+
+  /** 고른 음 id 모두 (여러 트랙 고르기면 다른 트랙 음도) */
+  export function pickedIds(): ReadonlySet<string> {
+    return wideOn ? wideIds() : selected;
   }
 
   /** 고른 트랙에서 이 id의 음들을 고른다 (슬라이드 적용 뒤 만든 사슬을 바로 다시 고칠 수 있게) */
@@ -2455,9 +2468,29 @@
     return true;
   }
 
-  /** 고른 트랙에서 at 위치에 걸린 음을 자른다 (단축키·편집 메뉴, at = 재생 커서). 자를 음이 없으면 false. 셈은 오선보와 같은 함수 */
+  /**
+   * 고른 트랙에서 at 위치에 걸린 음을 자른다 (단축키·편집 메뉴, at = 자리). 자를 음이 없으면 false. 셈은 오선보와 같은 함수.
+   * 여러 트랙을 함께 골랐으면 고른 모든 트랙에서 at에 걸린 고른 음을 자른다 (실행 취소 한 칸)
+   */
   export function splitAt(at: Rat): boolean {
     if (!active || activeLocked) return false;
+    if (wideOn && onnotesmany) {
+      const fresh = freshIds("s");
+      const ids = wideIds();
+      const changes: { trackId: string; notes: Note[] }[] = [];
+      const pieces = new Set<string>();
+      for (const t of song.tracks) {
+        const target = t.notes.find((n) => ids.has(n.id) && cmp(n.start, at) < 0 && cmp(at, add(n.start, n.dur)) < 0);
+        if (!target) continue;
+        const done = splitNote(t.notes, target.id, at, fresh());
+        if (!done) continue;
+        changes.push({ trackId: t.id, notes: done[0] });
+        pieces.add(done[1].id).add(done[2].id);
+      }
+      if (changes.length === 0 || !onnotesmany(changes, "음 자르기")) return false;
+      selectIdsAcross([...pieces]);
+      return true;
+    }
     const done = splitTrackAt(active.notes, at, freshIds("s")());
     if (!done) return false;
     onnotes(active.id, done.notes, "음 자르기");
@@ -2487,6 +2520,15 @@
 
   /** 고른 음 가운데 높이가 같고 맞닿은 음을 한 음으로 붙인다. 붙일 것이 없으면 false */
   export function glueSelected(): boolean {
+    // 여러 트랙을 함께 골랐으면 트랙마다 따로 붙인다 (타브와 같다. 실행 취소 한 칸)
+    if (active && !activeLocked && wideOn && onnotesmany) {
+      return editWide((notes, picked) => {
+        const done = gluePickedNotes(notes, new Set(picked.map((n) => n.id)));
+        if (!done) return undefined;
+        const kept = new Set(done.kept.map((n) => n.id));
+        return { notes: done.notes, loss: { cut: new Map(), removed: new Set() }, removed: picked.filter((n) => !kept.has(n.id)).map((n) => n.id) };
+      }, "음 붙이기");
+    }
     if (!active || activeLocked || selectedNotes.length < 2) return false;
     const done = gluePickedNotes(active.notes, selected);
     if (!done) return false;
@@ -2521,6 +2563,15 @@
     if (at.time === undefined) return;
     const own = hit(active.notes, at.time, at.pitch);
     if (own) onpicknote?.(active.id, own, true);
+  }
+
+  /**
+   * 초점이 롤 밖(도구줄 단추 등, 글 칸은 아님)일 때 앱이 넘긴 방향키를 받는다 (보고 있는 보기가 받는다). 옮겼으면 true
+   */
+  export function arrowKey(e: KeyboardEvent): boolean {
+    if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return false;
+    onkeydown(e);
+    return e.defaultPrevented;
   }
 
   function onkeydown(e: KeyboardEvent) {

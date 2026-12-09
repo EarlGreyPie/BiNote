@@ -737,9 +737,11 @@ test("꾸미기를 롤에도 보이기: 처음엔 꺼져 롤 뒤 층이 없고, 
   await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
-  await page.waitForTimeout(1200);
-  const swell = await inked(0.42);
+  // 바쁜 CI에서는 한 번 잰 순간이 조용한 틈일 수 있어, 부풀 때까지 여러 번 본다
+  let swell = 0;
+  await expect
+    .poll(async () => (swell = Math.max(swell, await inked(0.42))), { timeout: 10_000, intervals: [100] })
+    .toBeGreaterThan(100);
   await page.screenshot({ path: test.info().outputPath("roll-stage.png") });
   await dialog.getByRole("button", { name: "그만두기" }).click();
-  expect(swell).toBeGreaterThan(100);
 });

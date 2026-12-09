@@ -95,15 +95,18 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "edit.duplicate",
   "edit.selectBefore",
   "edit.selectAfter",
+  // 5단계: 여러 트랙 고르기 (오선보에 그린 트랙만)
+  "edit.selectTracks",
 ]);
 
 /**
- * 오선보에서 막는 명령: 여러 트랙 고르기, 녹음 (오선보에는 녹음 줄이 없다), 다음 음까지 늘이기·길이 맞추기·셋잇단 키
+ * 오선보에서 막는 명령: 악보·보이는 트랙 모두 고르기(오선보 Ctrl+A는 트랙에서 끝난다), 녹음 (오선보에는 녹음 줄이 없다), 다음 음까지 늘이기·길이 맞추기·셋잇단 키
  * (오선보 쪽 연결은 아직 없다).
  * 새 명령을 더하면 위나 여기 둘 중 한 곳에 넣어야 테스트(viewRules.test.ts)를 지난다
  */
 export const STAFF_BLOCKED: ReadonlySet<string> = new Set([
-  "edit.selectTracks",
+  "edit.selectScore",
+  "edit.selectShown",
   "record.toggle",
   "edit.legato",
   "edit.lengthSet",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scoreTuningOf, shiftStrings, stringsLabel, tuningStrings, TUNINGS } from "../src/lib/tunings";
+import { scoreTuningOf, shiftStrings, stringsLabel, stringsLetters, tuningStrings, TUNINGS } from "../src/lib/tunings";
 
 describe("튜닝 직접 입력", () => {
   it("부분 내슈빌 바리톤을 전체 반음 내리면 A♭ D♭ G♭ B E♭ A♭ (3·4번 줄은 한 옥타브 위 그대로)", () => {
@@ -27,5 +27,14 @@ describe("튜닝 직접 입력", () => {
   it("줄 높이: 이름 있는 튜닝은 프리셋, 직접 입력은 적힌 줄", () => {
     expect(tuningStrings({ tuning: "dropD", capo: 0 })).toEqual(TUNINGS.dropD.strings);
     expect(tuningStrings({ tuning: "custom", capo: 0, strings: [50, 45] })).toEqual([50, 45]);
+  });
+});
+
+describe("튜닝 칩 줄임 표기", () => {
+  it("낮은 줄부터 옥타브 없이 음 이름만", () => {
+    expect(stringsLetters(TUNINGS.standard.strings)).toBe("EADGBE");
+    expect(stringsLetters(TUNINGS.dadgad.strings)).toBe("DADGAD");
+    expect(stringsLetters(TUNINGS.mandolin.strings)).toBe("GDAE");
+    expect(stringsLetters([68, 63, 59, 54, 49, 44])).toBe("A♭D♭G♭BE♭A♭");
   });
 });

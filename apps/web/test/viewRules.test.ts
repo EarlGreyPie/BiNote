@@ -12,10 +12,14 @@ describe("보기별 명령 규칙", () => {
       expect(viewAllows("tab", c)).toBe(true);
     }
   });
-  it("오선보는 여러 트랙 고르기·녹음·다음 음까지 늘이기·길이 맞추기·셋잇단 키를 막는다 (5개)", () => {
+  it("오선보는 악보·보이는 트랙 모두 고르기·녹음·다음 음까지 늘이기·길이 맞추기·셋잇단 키를 막는다 (6개)", () => {
     for (const c of STAFF_BLOCKED) expect(viewAllows("staff", c as (typeof COMMANDS)[number])).toBe(false);
-    expect(STAFF_BLOCKED.size).toBe(5);
-    for (const c of ["edit.selectTracks", "record.toggle", "edit.legato", "edit.lengthSet", "edit.tripletToggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+    expect(STAFF_BLOCKED.size).toBe(6);
+    for (const c of ["edit.selectScore", "edit.selectShown", "record.toggle", "edit.legato", "edit.lengthSet", "edit.tripletToggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+  });
+  it("오선보 여러 트랙 고르기(5단계)를 연다", () => {
+    expect(viewAllows("staff", "edit.selectTracks")).toBe(true);
+    expect(STAFF_BLOCKED.has("edit.selectTracks")).toBe(false);
   });
   it("오선보 길이·자리 편집(3-가)에서 여는 명령 10개", () => {
     for (const c of ["edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle", "note.split", "note.glue", "edit.paste", "edit.pasteInPlace", "edit.duplicate", "edit.selectBefore", "edit.selectAfter"] as const) {

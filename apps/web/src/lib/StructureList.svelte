@@ -661,6 +661,24 @@
     .bar {
       display: none;
     }
+    /* 아이패드 가로 오른쪽 칸 등: 눈·자물쇠·M·S 단추에 밀려 트랙 이름이 사라지지 않게 사이를 좁히고 악기 칸을 줄인다 */
+    .track-row {
+      gap: 4px;
+    }
+    .small-pill {
+      flex: 0 1 auto;
+      min-width: 5em;
+      max-width: 6em;
+      text-overflow: ellipsis;
+    }
+    .count {
+      min-width: 2.2em;
+    }
+  }
+  /* 트랙 이름은 단추보다 먼저 줄지 않는다 ("연주자 1-2"쯤은 보이게) */
+  .track-row .tname {
+    flex: 0 1 auto;
+    min-width: min(4.5em, 35%);
   }
   /* 옆 칸 (새 배치): 줄 높이를 밀도 단계로, 막대는 48, 머리 줄의 +는 올리면 보인다 (터치는 늘) */
   .side .track-row,
@@ -670,6 +688,18 @@
   .side .bar {
     display: block;
     width: 48px;
+  }
+  /* 옆 칸 터치 (아이패드 가로): 손잡이·M·S·막대를 조금 줄여 트랙 이름 자리를 낸다 */
+  @media (pointer: coarse) {
+    .side .grip {
+      width: 20px;
+    }
+    .side .ms {
+      min-width: 28px;
+    }
+    .side .bar {
+      width: 28px;
+    }
   }
   .side .track-row {
     gap: var(--space-2);

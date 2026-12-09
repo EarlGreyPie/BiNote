@@ -40,6 +40,7 @@ for (const width of [1440, 390]) {
     const where = bar.locator(".where");
 
     // 처음이라면 카드 → 주제. 곡이 없으니 연습 곡(환희의 송가 반주만)을 묻지 않고 연다
+    await page.locator('[data-guide="start.tutorial"]').click();
     await page.locator('[data-guide="guide.topic.midi"]').click();
     await expect(bar).toBeVisible();
     await expect(where).toContainText("1/7");

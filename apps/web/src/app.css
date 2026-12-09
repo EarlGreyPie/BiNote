@@ -737,18 +737,23 @@ input[type="range"] {
   flex: none;
   background: var(--panel);
 }
-.toolbar.compact .field > .muted {
+/* 타브 튜닝 칩 (도구 줄 오른쪽): 표준 튜닝이 아니면 강조색 테두리 */
+.toolbar .tuning-chip.custom {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* 그래도 넘치는 도구줄(Toolbar fitBar): 칸 이름을 빼고 사이를 좁히고, 긴 고르기 칸은 …로 줄인다 */
+.toolbar.tight {
+  gap: 4px;
+  padding: 0 8px;
+}
+.toolbar.tight .field > .muted,
+.toolbar.tight .vol > .muted {
   display: none;
 }
-/* 좁은 창: 긴 튜닝 이름("표준 (EADGBE)")이 도구줄을 밀어 격자·새 음 칸이 안 보이지 않게 줄이고 넘치는 글자는 …로 */
-.toolbar.compact select.tuning {
-  max-width: 9em;
+.toolbar.tight .field select {
+  max-width: 6.5em;
   text-overflow: ellipsis;
-}
-@media (max-width: 900px) {
-  .toolbar.compact select.tuning {
-    max-width: 6.5em;
-  }
 }
 .toolbar .group {
   display: inline-flex;
@@ -917,8 +922,9 @@ input[type="range"] {
   user-select: none;
   -webkit-touch-callout: none;
 }
-/* 오선보 칸(실험실)이 위에 있을 때 타브는 남은 높이만 쓴다 (타브는 보통 칸 높이 100%) */
-.roll-pane.with-staff > .tab {
+/* 오선보 칸(실험실)이 위에 있거나 본보기 띠가 아래에 있을 때 타브는 남은 높이만 쓴다 (타브는 보통 칸 높이 100%) */
+.roll-pane.with-staff > .tab,
+.roll-pane.with-band > .tab {
   height: auto;
   flex: 1 1 0;
   min-height: 0;

@@ -25,11 +25,13 @@
     showPickup?: boolean;
     /** 이 창이 바꾸는 박자가 곡 처음 본 박자인지 (그러면 못갖춘마디 길이를 창에 적은 박자로 견준다) */
     atStart?: boolean;
+    /** 바뀌기 시작하는 마디 번호 (창 머리에 "N마디부터"로 보인다) */
+    fromBar?: number | undefined;
     onapply: (beats: number, unit: number, pickup: PickupChoice | undefined) => void;
     onclose: () => void;
   }
 
-  let { beats: initialBeats, unit: initialUnit, mainBeats = initialBeats, mainUnit = initialUnit, pickup: initialPickup, showPickup = false, atStart = false, onapply, onclose }: Props = $props();
+  let { beats: initialBeats, unit: initialUnit, mainBeats = initialBeats, mainUnit = initialUnit, pickup: initialPickup, showPickup = false, atStart = false, fromBar, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -76,6 +78,7 @@
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{t("ui.meterChange")}</h2>
+  {#if fromBar !== undefined}<p class="from" data-testid="meter-from">{t("ui.meterFromBar", { bar: fromBar })}</p>{/if}
   <p class="muted">{t("ui.meterHelp")}</p>
   <div class="row">
     <input class="num" type="number" min="1" max="32" bind:value={beats} />
@@ -113,6 +116,10 @@
   }
   h2 {
     margin: 0 0 4px;
+  }
+  .from {
+    margin: 0 0 4px;
+    font-weight: 600;
   }
   .row {
     display: flex;

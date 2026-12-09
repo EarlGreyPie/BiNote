@@ -12,8 +12,6 @@ export interface SongViewReset {
   readonly cursorExact: undefined;
   readonly loop: undefined;
   readonly loopStash: undefined;
-  /** 타브 편집 커서 */
-  readonly tabCursor: undefined;
   /** 이벤트 줄에서 고른 템포·마커, 열린 템포·마커 창 (마커 id는 곡마다 m1부터라 다른 곡의 같은 id를 가리킬 수 있다) */
   readonly pickedEvent: undefined;
   readonly eventEdit: undefined;
@@ -69,7 +67,6 @@ export function freshSongView(viewGen: number): SongViewReset {
     cursorExact: undefined,
     loop: undefined,
     loopStash: undefined,
-    tabCursor: undefined,
     pickedEvent: undefined,
     eventEdit: undefined,
     memoEdit: undefined,

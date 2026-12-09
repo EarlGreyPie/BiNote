@@ -42,12 +42,14 @@
     onpacks: () => void;
     messages?: Snippet | undefined;
     /** 피아노롤에서 고른 음 정보 (고른 음이 있을 때만) */
+    /** 고른 범위 글 ("고른 음 124개 · 지금 트랙" 등, lib/selectScope.ts). 고른 음이 없으면 없음 */
+    scope?: string | undefined;
     selection?: Snippet | undefined;
     checks?: Snippet | undefined;
     help?: Snippet | undefined;
   }
 
-  let { track, polyphony, chars, textCursor, unplayable, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, messages, selection, checks, help }: Props = $props();
+  let { track, polyphony, chars, textCursor, unplayable, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, messages, scope, selection, checks, help }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
 
@@ -79,6 +81,7 @@
     </span>
   {/if}
   {#if textCursor}<span class="item" title={t("ui.statusTextCursorHelp")}>{t("ui.statusTextCursor", { at: textCursor })}</span>{/if}
+  {#if scope}<span class="item scope" data-scope>{scope}</span>{/if}
   {#if selection}{@render selection()}{/if}
   {#if unplayable > 0}<span class="item over">{t("ui.statusUnplayable", { count: unplayable })}</span>{/if}
   {#if flash}<span class="item muted">{flash}</span>{/if}

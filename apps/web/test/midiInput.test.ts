@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cmp, emptySong, MOBILE_PROFILE, rat, type Note, type Song } from "@mmlce/core";
 import { setTracksNotesAddingTracks } from "@mmlce/mml";
-import { ChordCollector, notesEnd, placeChord, previousVolume, volumeForVelocity } from "../src/lib/midiInput";
+import { ChordCollector, notesEnd, placeChord, previousVolume, stackNote, volumeForVelocity } from "../src/lib/midiInput";
 import { scoreGroups } from "../src/lib/scores";
 
 function song(n: number): Song {
@@ -146,5 +146,41 @@ describe("MIDI 스텝 입력 숫자 키", () => {
     expect(midiStepLength("9")).toBeUndefined();
     expect(midiStepLength("Ctrl+1")).toBeUndefined();
     expect(midiStepLength("A")).toBeUndefined();
+  });
+});
+
+describe("오선보 화음 쌓기 (Shift+A-G)", () => {
+  const note = (id: string, start: number, pitch: number): Note => ({ id, start: rat(start, 4), dur: rat(1, 4), pitch, vol: 10, tie: "none" });
+  const vol = (n: readonly Note[], at: ReturnType<typeof rat>) => previousVolume(n, at);
+  const filled = (n: number) => {
+    const s = song(n);
+    return { ...s, tracks: s.tracks.map((tr, k) => (k === 0 ? { ...tr, notes: [note("a", 0, 60)] } : tr)) };
+  };
+
+  it("같은 악보에서 그 자리가 빈 첫 트랙에 같은 시작·길이로 넣는다", () => {
+    const s = filled(3);
+    const base = s.tracks[0]!.notes[0]!;
+    const out = stackNote(s, scoreGroups(s, 3), "t0", base, 64, vol, 3);
+    expect(out.kind).toBe("track");
+    if (out.kind !== "track") return;
+    expect(out.trackId).toBe("t1");
+    expect([out.note.pitch, cmp(out.note.start, base.start), cmp(out.note.dur, base.dur)]).toEqual([64, 0, 0]);
+    expect(out.notes).toHaveLength(1);
+  });
+  it("그 자리에 음이 있는 트랙·잠근 트랙은 건너뛴다", () => {
+    const s0 = filled(3);
+    const s = { ...s0, tracks: s0.tracks.map((tr) => (tr.id === "t1" ? { ...tr, notes: [note("b", 0, 64)] } : tr)) };
+    const out = stackNote(s, scoreGroups(s, 3), "t0", s.tracks[0]!.notes[0]!, 67, vol, 3);
+    expect(out.kind === "track" && out.trackId).toBe("t2");
+    const locked = stackNote(s0, scoreGroups(s0, 3), "t0", s0.tracks[0]!.notes[0]!, 67, vol, 3, new Set(["t1"]));
+    expect(locked.kind === "track" && locked.trackId).toBe("t2");
+  });
+  it("빈 트랙이 없으면 한도까지 새 트랙, 한도에 차면 넣지 않는다", () => {
+    const s = filled(1);
+    const out = stackNote(s, scoreGroups(s, 3), "t0", s.tracks[0]!.notes[0]!, 64, vol, 3);
+    expect(out.kind).toBe("new");
+    const next = setTracksNotesAddingTracks("p1", [], [[out.kind === "new" ? out.note : s.tracks[0]!.notes[0]!]], (n) => `트랙 ${n}`, "화음 쌓기").apply(s);
+    expect(next.tracks.map((t) => t.notes.map((n) => n.pitch))).toEqual([[60], [64]]);
+    expect(stackNote(s, scoreGroups(s, 1), "t0", s.tracks[0]!.notes[0]!, 64, vol, 1).kind).toBe("dropped");
   });
 });

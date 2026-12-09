@@ -22,6 +22,9 @@ export const COMMANDS = [
   "edit.undo",
   "edit.redo",
   "edit.selectAll",
+  // 이 악보·보이는 트랙 모두 고르기 (1.1.0-beta.8): 기본 키 없이 명령만. Ctrl+A를 거듭 눌러도 넓어진다
+  "edit.selectScore",
+  "edit.selectShown",
   "edit.selectBefore",
   "edit.selectAfter",
   "edit.selectTracks",
@@ -96,6 +99,12 @@ export const COMMANDS = [
   ...GRID_DIVISIONS.map((d) => `grid.${d}` as const),
 ] as const;
 export type CommandId = (typeof COMMANDS)[number];
+
+/**
+ * 단축키 창에 보이지 않는 명령. 저장해 둔 단축키 설정이 깨지지 않게 이름은 남긴다.
+ * play.fromEditCursor: 자리가 하나라(1.1.0-beta.8) 편집 커서가 곧 재생 자리다. 이 명령은 "재생"과 같은 일을 한다
+ */
+export const HIDDEN_COMMANDS: ReadonlySet<CommandId> = new Set<CommandId>(["play.fromEditCursor"]);
 
 export type Bindings = Readonly<Partial<Record<CommandId, readonly string[]>>>;
 

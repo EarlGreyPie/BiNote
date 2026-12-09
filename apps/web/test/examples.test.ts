@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cmp, MADE_TOOLS, maxChordsOf, songProfile, toggleTie, type Note, type Song } from "@mmlce/core";
+import { barAt, cmp, compareToModel, MADE_TOOLS, maxChordsOf, songProfile, toggleTie, type Note, type Song } from "@mmlce/core";
 import { readProject, writeProject } from "@mmlce/fileio";
 import { LOCALES, rawMessage, type MessageKey } from "@mmlce/i18n";
 import { gamePaste } from "@mmlce/mml";
@@ -11,6 +11,7 @@ import { buildDannyBoy, DANNY_BOY_STATIONS } from "./examples/dannyBoy.build";
 import { buildOdeToJoy, ODE_BLANK_BARS, ODE_TIES } from "./examples/odeToJoy.build";
 import { buildTurkishMarch, TURKISH_MARCH_STATIONS } from "./examples/turkishMarch.build";
 import { techniquesOf as countTechniques } from "../src/lib/guide/techniques";
+import { guideTopic } from "../src/lib/guide/topics/index";
 
 /**
  * 예제 곡 검사 (설계_튜토리얼_예제곡 5장):
@@ -206,5 +207,41 @@ describe("주법 도구마다 정거장이 하나 이상 있다", () => {
   it("피아노 예제는 피아노, 기타 예제는 기타 한 대", () => {
     expect(read("turkishMarch").song.players.map((p) => p.instrument.canonical)).toEqual(["piano"]);
     expect(read("dannyBoy").song.players.map((p) => p.instrument.canonical)).toEqual(["folk-guitar"]);
+  });
+});
+
+describe("본보기 띠의 견주기 (설계_튜토리얼_예제곡 4.4)", () => {
+  const STATIONS = { turkishMarch: TURKISH_MARCH_STATIONS, dannyBoy: DANNY_BOY_STATIONS } as const;
+  const lastBar = (song: Song) => Math.max(...song.tracks.flatMap((t) => t.notes.map((n) => barAt(song.timeSig, n.start))));
+
+  it("따라 하기 정거장 걸음의 마디는 예제를 만든 정거장 마디와 같다", () => {
+    for (const id of ["turkishMarch", "dannyBoy"] as const) {
+      const steps = guideTopic(id)!.parts[0]!.steps.filter((s) => s.bars);
+      expect(steps.map((s) => [s.id, s.bars]), id).toEqual(STATIONS[id].map((s) => [s.id, s.bars]));
+    }
+  });
+
+  it("완성본끼리는 모든 마디가 맞음", () => {
+    for (const ex of EXAMPLES) {
+      const final = finalOf(ex.id);
+      const r = compareToModel(final, final, [0, lastBar(final)]);
+      expect([...r.bars.values()].every((s) => s === "ok"), ex.id).toBe(true);
+      expect(r.extra, ex.id).toEqual([]);
+    }
+  });
+
+  it("연습 전은 정거장 마디마다 다르고, 정거장 밖 마디는 맞음", () => {
+    for (const id of ["turkishMarch", "dannyBoy"] as const) {
+      const final = finalOf(id);
+      const r = compareToModel(final, read(id).song, [0, lastBar(final)]);
+      // 대니 보이 고스트 정거장(7-8마디)은 13-14마디 베이스 넷째 박에도 건다 (dannyBoy.build.ts)
+      const also: Record<string, readonly (readonly [number, number])[]> = { dannyBoy: [[13, 14]] };
+      const inStation = (bar: number) => [...STATIONS[id].map((s) => s.bars), ...(also[id] ?? [])].some(([a, b]) => bar >= a && bar <= b);
+      for (const [bar, state] of r.bars) if (!inStation(bar)) expect(state, `${id} ${bar}마디`).toBe("ok");
+      for (const s of STATIONS[id]) {
+        const states = Array.from({ length: s.bars[1] - s.bars[0] + 1 }, (_, i) => r.bars.get(s.bars[0] + i));
+        expect(states.some((x) => x !== "ok"), `${id} ${s.id}`).toBe(true);
+      }
+    }
   });
 });

@@ -38,7 +38,11 @@
 
   let { dialog = false, onexample, topics = [], examples = [], onguide, onclose }: Props = $props();
   /** 못 하는 주제는 숨기지 않고 흐리게 목록 끝에 */
-  const rows = $derived([...topics.filter((r) => r.status.kind !== "unavailable"), ...topics.filter((r) => r.status.kind === "unavailable")]);
+  /** 기능 주제 차례 (소리 준비 → 게임에 넣기 → MIDI 건반 → MIDI 파일 → 명령 찾기). 목록에 없는 주제는 뒤에 */
+  const ORDER = ["sound", "game", "midi", "midiFile", "finder"];
+  const rank = (id: string) => (ORDER.indexOf(id) + ORDER.length + 1) % (ORDER.length + 1);
+  const sorted = $derived([...topics].sort((a, b) => rank(a.id) - rank(b.id)));
+  const rows = $derived([...sorted.filter((r) => r.status.kind !== "unavailable"), ...sorted.filter((r) => r.status.kind === "unavailable")]);
   let unfolded = $state<string | undefined>();
 
   let box = $state<HTMLDialogElement>();
@@ -54,6 +58,13 @@
     if (dialog) box?.close();
     onguide?.(topic, part, view);
   }
+  /** 예제를 묶는 보기: 피아노롤은 모든 예제, 타브는 기타 예제만 */
+  const VIEWS = [
+    { view: "roll", label: "ui.pianoRoll" },
+    { view: "tab", label: "ui.tabView" },
+  ] as const;
+  /** 줄 오른쪽 회색 글: 걸리는 시간 · 진행 */
+  const metaText = (row: GuideTopicRow) => t("guide.minutes", { n: row.minutes }) + (statusText(row.status) ? ` · ${statusText(row.status)}` : "");
   const statusText = (s: TopicStatus) =>
     s.kind === "new" ? "" : s.kind === "doing" ? t("guide.statusDoing", { at: s.at, of: s.of }) : s.kind === "done" ? t("guide.statusDone") : t(s.why);
 </script>
@@ -72,41 +83,48 @@
     <li>{t("ui.firstStepsStep3")}</li>
   </ol>
   <h3>{t("ui.firstStepsExamples")}</h3>
-  <ul class="examples">
-    {#each EXAMPLES as ex (ex.id)}
-      {@const lesson = examples.find((r) => r.id === ex.id)}
-      <li>
-        <button data-guide="firstSteps.example.{ex.id}" onclick={() => pick(ex.id)}>{t(ex.title)}</button>
-        <span class="muted">{t(ex.about)}</span>
-        {#if lesson && onguide}
-          <button class="link" data-guide="guide.topic.{ex.id}" onclick={() => guideOpen(ex.id)}>
-            {t("guide.exampleFollow")}{lesson.status.kind === "done" ? " ✓" : ""}
-          </button>
-          {#if ex.view === "tab"}
-            <!-- 기타 곡도 피아노 롤로 찍는 사람이 있으니 같은 걸음을 피아노 롤에서도 할 수 있다 -->
-            <button class="link" data-guide="guide.topic.{ex.id}.roll" onclick={() => guideOpen(ex.id, undefined, "roll")}>{t("guide.exampleFollowRoll")}</button>
+  <!-- 보기(피아노롤·타브)마다 묶는다. 한 줄 = 곡 하나: 누르면 그 보기로 예제를 열고 따라 하기를 시작한다 (따라 하기가 없으면 예제만 연다) -->
+  {#each VIEWS as v (v.view)}
+    {@const list = EXAMPLES.filter((ex) => v.view === "roll" || ex.view === "tab")}
+    <h4>{t(v.label)}</h4>
+    <ul class="rows">
+      {#each list as ex (ex.id)}
+        {@const lesson = onguide ? examples.find((r) => r.id === ex.id) : undefined}
+        <li>
+          {#if lesson}
+            <button class="row" data-guide={v.view === ex.view ? `guide.topic.${ex.id}` : `guide.topic.${ex.id}.${v.view}`} onclick={() => guideOpen(ex.id, undefined, v.view)}>
+              <span class="line"><span class="name">{t(ex.title)}{lesson.status.kind === "done" ? " ✓" : ""}</span><span class="meta">{metaText(lesson)}</span></span>
+              <span class="about">{t(ex.about)}</span>
+            </button>
+          {:else}
+            <button class="row" data-guide="firstSteps.example.{ex.id}" onclick={() => pick(ex.id)}>
+              <span class="line"><span class="name">{t(ex.title)}</span></span>
+              <span class="about">{t(ex.about)}</span>
+            </button>
           {/if}
-          <span class="muted">{t("guide.minutes", { n: lesson.minutes })}{statusText(lesson.status) ? ` · ${statusText(lesson.status)}` : ""}</span>
-        {/if}
-      </li>
-    {/each}
-  </ul>
+        </li>
+      {/each}
+    </ul>
+  {/each}
   {#if rows.length > 0 && onguide}
     <h3>{t("guide.listTitle")}</h3>
-    <ul class="examples topics">
+    <ul class="rows">
       {#each rows as row (row.id)}
         {@const off = row.status.kind === "unavailable"}
         <li class:off>
-          <button data-guide="guide.topic.{row.id}" disabled={off} onclick={() => guideOpen(row.id)}>
-            {row.title}{row.status.kind === "done" ? " ✓" : ""}
+          <button class="row" data-guide="guide.topic.{row.id}" disabled={off} onclick={() => guideOpen(row.id)}>
+            <span class="line"><span class="name">{row.title}{row.status.kind === "done" ? " ✓" : ""}</span><span class="meta">{metaText(row)}</span></span>
+            <span class="about">{row.about}</span>
           </button>
-          <span class="muted">{row.about} · {t("guide.minutes", { n: row.minutes })}{statusText(row.status) ? ` · ${statusText(row.status)}` : ""}</span>
           {#if row.parts.length > 0 && !off}
-            <button class="link" onclick={() => (unfolded = unfolded === row.id ? undefined : row.id)} aria-expanded={unfolded === row.id}>{t("guide.moreParts")}</button>
+            <button class="link more" onclick={() => (unfolded = unfolded === row.id ? undefined : row.id)} aria-expanded={unfolded === row.id}>{t("guide.moreParts").replace(/[:：]\s*$/, "")} {unfolded === row.id ? "▾" : "▸"}</button>
             {#if unfolded === row.id}
-              <span class="parts">
-                {#each row.parts as p (p.id)}<button class="small" onclick={() => guideOpen(row.id, p.id)}>{p.title}</button>{/each}
-              </span>
+              <!-- 더 해 보기 조각도 같은 줄 모양으로 (안으로 들여 한 단계 아래임을 보인다) -->
+              <ul class="rows parts">
+                {#each row.parts as p (p.id)}
+                  <li><button class="row" data-guide="guide.part.{row.id}.{p.id}" onclick={() => guideOpen(row.id, p.id)}><span class="line"><span class="name">{p.title}</span></span></button></li>
+                {/each}
+              </ul>
             {/if}
           {/if}
         </li>
@@ -167,28 +185,70 @@
     flex-direction: column;
     gap: 4px;
   }
-  .examples {
+  h4 {
+    margin: 8px 0 4px;
+    font-size: var(--size-label);
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .rows {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
   }
-  .examples li {
+  .rows li {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  /* 한 줄 = 단추 하나: 곡·주제 이름과 시간, 그 아래 회색 설명 */
+  .row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    text-align: start;
+    padding: 6px 10px;
+    min-height: 0;
+    height: auto;
+  }
+  .line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
     gap: 8px;
   }
-  .topics .off {
+  .name {
+    font-weight: 600;
+  }
+  .meta,
+  .about {
+    color: var(--muted);
+    font-size: var(--size-caption);
+    font-weight: 400;
+  }
+  .meta {
+    flex: none;
+  }
+  /* 더 해 보기: 줄 아래 작은 글자 단추 (상자 없이) */
+  .more {
+    align-self: flex-start;
+    border: none;
+    background: none;
+    min-height: 0;
+    padding: 0 10px;
+    color: var(--accent);
+    font-size: var(--size-caption);
+  }
+  .rows .off {
     opacity: 0.6;
   }
   .parts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    width: 100%;
+    margin-left: 16px;
   }
   .foot {
     margin: 12px 0 0;

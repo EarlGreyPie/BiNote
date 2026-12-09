@@ -36,7 +36,7 @@ describe("보기를 바꿀 때 시작 시간", () => {
 
 describe("보기 자리 기억 쓰기", () => {
   const place = { start: 12, span: 4 };
-  const tab = { pxPerWhole: 300, cursor: { at: { n: 13, d: 1 }, string: 2 } };
+  const tab = { pxPerWhole: 300, string: 2 };
 
   it("그 보기를 만든 보기 세대가 지금 세대면 적는다", () => {
     const memory = emptyViewMemory();

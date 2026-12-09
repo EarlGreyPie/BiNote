@@ -42,7 +42,7 @@ describe("곡마다의 보기 상태 비우기", () => {
     const { state, open } = app();
     open("w1");
     const oldGen = state.viewGen;
-    const tab = { pxPerWhole: 220, cursor: { at: { n: 7, d: 1 }, string: 1 } };
+    const tab = { pxPerWhole: 220, string: 3 };
     expect(rememberView(state.memory, oldGen, state.viewGen, { tab })).toBe(true);
     // 같은 작업을 다시 되살린다: 기억을 비우고 세대를 올린다. 옛 보기가 늦게 알린 커서는 버린다
     open("w1");
