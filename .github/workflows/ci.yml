@@ -1,7 +1,10 @@
 name: CI
 
-# GitHub Actions 무료 시간(월 2000분)을 아끼려고 아래 세 가지를 둔다. 형 검사·시험·화면 시험은 그대로 돈다
+# GitHub Actions 무료 시간(월 2000분)을 아끼려고 아래 다섯 가지를 둔다 (관리자 PC가 켜져 있으면 PC에서 도는 것 포함).
+# 초안 PR에서는 돌지 않는다(작업 스레드가 올리기 전에 pnpm check를 돌린다). 준비 완료 PR·통합 PR·main은 형 검사·시험·화면 시험을 다 돈다
 on:
+  # 초안 PR이나 다른 가지도 필요하면 Actions 탭의 "Run workflow"로 손으로 한 번 돌릴 수 있다 (화면 시험까지 다 돈다)
+  workflow_dispatch:
   push:
     branches: [main]
     paths-ignore:
@@ -26,8 +29,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  # 어디서 돌지 고른다: 관리자 PC(WSL)의 자체 실행기 binote-pc가 켜져(online) 있으면 PC에서, 꺼져 있으면 GitHub 러너에서 돈다.
+  # PC에서 돌면 GitHub 분을 쓰지 않는다. 이 고르기 job만 GitHub에서 1분쯤 쓴다.
+  # 실행기 상태를 읽으려면 저장소 비밀 RUNNER_STATUS_TOKEN(이 저장소 Administration 읽기 권한 토큰)이 있어야 한다. 없으면 늘 GitHub 러너
+  pick:
+    # 초안 PR은 아예 돌지 않는다 (2026-12 실측: 초안 PR 실행이 쓴 시간의 3/4). 준비 완료로 바꾸면 그때 한 번 다 돈다
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+        run: |
+          runner=ubuntu-latest
+          if [ -n "$GH_TOKEN" ]; then
+            online=$(gh api "repos/${{ github.repository }}/actions/runners" \
+              --jq '[.runners[] | select(.status == "online" and ([.labels[].name] | index("binote-pc")))] | length' 2>/dev/null || echo 0)
+            if [ "${online:-0}" -gt 0 ]; then runner=binote-pc; fi
+          fi
+          echo "실행 위치: $runner"
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: pick
+    runs-on: ${{ needs.pick.outputs.runner }}
     # 보통 6-10분이다. 무언가 걸려 멈추면 기본 6시간을 다 쓰지 않게 끊는다
     timeout-minutes: 25
     steps:
@@ -41,9 +69,7 @@ jobs:
       - run: pnpm check
       - run: pnpm build
       # 화면 연기 시험 (점검 S40): 위에서 만든 dist를 vite preview로 띄워 Chromium으로 돈다
-      # 화면 시험은 실행 시간의 절반이 넘는다. 초안 PR에서는 건너뛰고, 준비 완료 PR과 main에서만 돈다
       - name: Playwright Chromium 설치
-        if: ${{ !github.event.pull_request.draft }}
         working-directory: apps/web
         # 러너가 우분투 패키지(글꼴 등)를 받지 못하는 날이 있다. 그때는 시험을 돌리지도 못하고 멈추므로 브라우저만 받아 이어 간다
         run: |
@@ -52,7 +78,6 @@ jobs:
             pnpm exec playwright install chromium
           }
       - name: 화면 연기 시험 (e2e)
-        if: ${{ !github.event.pull_request.draft }}
         run: pnpm --filter @mmlce/web e2e
       - name: 실패한 시험 기록 올리기
         if: failure()

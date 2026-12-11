@@ -1063,7 +1063,9 @@
     }
     // 편집 키는 적용하기 전에 커서 칸을 화면에 보이게 한다 (규칙은 ensureCursorVisible 한 곳)
     const digitKey = /^[0-9]$/.test(key) || /^Numpad[0-9]$/.test(e.code);
-    if (digitKey || ["Delete", "Backspace", "l", "L", "&", "+", "=", "-"].includes(key) || e.code === "NumpadAdd" || e.code === "NumpadSubtract") ensureCursorVisible();
+    // L(잇기)은 글자가 아니라 자판 자리(code)로 읽는다: 한글 자판에서는 key가 "ㅣ"라 먹지 않았다
+    const tieKeyDown = e.code === "KeyL" || key === "&";
+    if (digitKey || tieKeyDown || ["Delete", "Backspace", "+", "=", "-"].includes(key) || e.code === "NumpadAdd" || e.code === "NumpadSubtract") ensureCursorVisible();
     // 고른 음이 있으면 옥타브 키(기본 Shift+↑/↓)는 앱 명령으로 넘긴다 (막지 않고 그대로 올려 보낸다). 고르기는 남는다
     if (arrowGoesToApp(key, selected.size > 0, octaveKey?.(e) ?? false)) return;
     if (/^[0-9]$/.test(key) || /^Numpad[0-9]$/.test(e.code)) {
@@ -1074,7 +1076,7 @@
       if (buffer) digitsTimer = setTimeout(() => (digits = ""), 700);
       enterFret(fret, replaceId);
     } else if (key === "Delete" || key === "Backspace") deleteKey();
-    else if (key === "l" || key === "L" || key === "&") tieKey();
+    else if (tieKeyDown) tieKey();
     else if (key === "+" || key === "=" || e.code === "NumpadAdd") lengthKey(2);
     else if (key === "-" || e.code === "NumpadSubtract") lengthKey(0.5);
     // Shift+←/→: 커서 자리에서 시작해 시간 범위를 넓히고 좁힌다
@@ -1083,7 +1085,9 @@
     else if (key === "ArrowUp") moveCursor("up", undefined, selecting);
     else if (key === "ArrowDown") moveCursor("down", undefined, selecting);
     // Esc: 고르기를 먼저 풀고, 고른 것이 없으면 숫자판을 닫는다
+    // 재생 중이면 Esc를 앱으로 넘겨 재생을 멈춘다 (전에는 타브가 늘 먹어 키보드로 멈출 수 없었다)
     else if (key === "Escape") {
+      if (playhead !== undefined) return;
       if (selected.size > 0 || selecting) clearSelection();
       else closePad();
     }

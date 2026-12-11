@@ -2,6 +2,14 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.0.5 (2026-12-11)
+
+Two key fixes in the tab view.
+
+### Fixes
+- **Esc did not stop playback in the tab view.** The tab view always used Esc to clear the selection or close the number pad and never passed it on to Stop. Now Esc stops playback while playing; when stopped it clears the selection or closes the number pad as before.
+- **Tab L (tie) did not work with a Korean keyboard layout on Mac and iPad.** L was read as the typed letter, which is "ㅣ" in Korean mode. It is now read by key position like the other shortcuts.
+
 ## 1.0.4 (2026-12-07)
 
 Fixed every track showing in the same single color (blue) after importing a MIDI or MusicXML file. Fixed arpeggios made in the tab view coming out in reverse string order on chords where a higher string holds a lower note than a lower string. When an edit is refused because it would leave too short a piece, the message now says which track, bar and beat, with a button to go there. Fixed pasting in the tab view not going to the place set by clicking the playhead row. In the tab view, insert bar, tempo and the other place-based commands now follow the playhead you clicked, and in the piano roll octave, volume, duplicate and tie now apply to every track you selected together, not only the current one. Shortcuts such as Delete and Shift+↑ now also work right after clicking a tool button or a grid dropdown.

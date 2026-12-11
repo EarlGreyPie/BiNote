@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { cpus } from "node:os";
 import { chromium, defineConfig, devices } from "@playwright/test";
 
 /**
@@ -31,7 +32,9 @@ export default defineConfig({
   testMatch: "*.spec.ts",
   // 시험마다 새 브라우저 문맥(저장소가 비어 있음)이라 서로 기대지 않는다. 그래도 한 서버를 함께 쓰므로 너무 많이 띄우지 않는다
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 3,
+  // CI는 코어 수의 절반(2-8개)을 쓴다. GitHub 러너(2코어)는 2개(4개로 올려도 빨라지지 않았다, 2026-12-09 실측),
+  // 관리자 PC 자체 실행기(32코어)는 8개. PW_WORKERS로 바꿀 수 있다
+  workers: Number(process.env.PW_WORKERS) || (process.env.CI ? Math.max(2, Math.min(8, Math.floor(cpus().length / 2))) : 3),
   retries: process.env.CI ? 1 : 0,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
