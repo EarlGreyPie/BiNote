@@ -11,9 +11,9 @@
  */
 
 /** 앱이 쓰는 기본 소리 판. scripts/basic-sound/build.mjs의 VERSION과 같아야 한다 */
-export const BASIC_SOUND_VERSION = 2;
+export const BASIC_SOUND_VERSION = 3;
 /** 받는 파일 크기(바이트). 받은 것이 다르면 버린다. 시험(basicSound.test.ts)이 실제 파일과 맞춰 본다 */
-export const BASIC_SOUND_BYTES = 911354;
+export const BASIC_SOUND_BYTES = 913296;
 /**
  * 등록부·악기별 음량에 쓰는 팩 이름. 판이 바뀌어도 그대로 둔다(악기별 음량을 팩 이름으로 기억하므로).
  * 사용자가 같은 이름의 파일을 올려도 사용자 팩으로 다룬다(기본 소리는 등록부의 basic 표시로만 알아본다)

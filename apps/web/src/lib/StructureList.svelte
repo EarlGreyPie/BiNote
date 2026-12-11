@@ -333,7 +333,7 @@
             <span class="dot"></span>
             <span class="idx">{k + 1}</span>
             {#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if}
-            <span class="tname"><InlineName value={track.name} title={t("ui.renameHelp")} onrename={(name) => actions.renameTrack(id, name)} /></span>
+            <span class="tname"><InlineName value={track.name} title={t("ui.renameHelp")} onrename={(name) => actions.renameTrack(id, name)} trackId={id} /></span>
             <!-- 트랙 악기는 늘 보인다. 악보 악기와 다른 트랙만 강조색 테두리로 (악보 악기를 바꿔도 줄마다 무엇이 나는지 바로 보이게) -->
             {#if !side}
               <!-- 트랙 악기도 우클릭 메뉴 없이 바로 고른다. 악보 악기와 같게 고르면 악보 악기를 따른다 -->

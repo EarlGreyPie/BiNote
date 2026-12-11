@@ -17,6 +17,7 @@ export const G = {
   instrument: 41,
   keyRange: 43,
   initialAttenuation: 48,
+  coarseTune: 51,
   fineTune: 52,
   sampleID: 53,
   sampleModes: 54,

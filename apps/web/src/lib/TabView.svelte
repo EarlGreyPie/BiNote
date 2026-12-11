@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { add, assignTab, bendMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
+  import { scopeCommandOf } from "./activeKeys.svelte";
+  import { add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { Pinch, pinchRatio } from "./pinch";
   import { touchLike } from "./pointerKind";
@@ -1260,6 +1261,24 @@
     if (cursor && cursor.string > n) cursor = { ...cursor, string: n };
   });
 
+  /** 앱 명령(바이노트 단축키 v2): 커서 한 칸 앞·뒤 (extend면 고르기 넓히기). 커서가 없으면 보이는 첫 칸에 만든다 */
+  export function stepCursor(dir: "left" | "right", extend: boolean): void {
+    cursor ??= { at: firstVisibleCell(start, division, (width - LEFT) / pxPerWhole), string: 1 };
+    moveCursor(dir, undefined, extend || selecting);
+  }
+  /** Esc 한 겹(v2): 고른 것이 있으면 풀고 true */
+  export function escapeSelection(): boolean {
+    if (selected.size === 0 && !selecting) return false;
+    clearSelection();
+    return true;
+  }
+  /** Esc 한 겹(v2): 숫자판(또는 커서)이 있으면 닫고 true */
+  export function escapePad(): boolean {
+    if (!touchPad && !cursor) return false;
+    closePad();
+    return true;
+  }
+
   /** 숫자판을 닫는다. 커서도 같이 지워 지판만 남긴다 (다시 누르면 다시 뜬다) */
   function closePad() {
     touchPad = false;
@@ -1308,6 +1327,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
     // 숫자판의 볼륨 칸·버튼에서 친 키는 그 칸이 받는다
     if ((e.target as HTMLElement | null)?.closest?.("input, select, textarea, button")) return;
     takeKey(e);
@@ -1324,45 +1344,52 @@
   }
 
   function takeKey(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (e.defaultPrevented) return;
     const key = e.key;
+    // Ctrl·Cmd·Alt 조합도 타브 범위 키로 지정할 수 있다 (Codex 지적). 프렛 숫자만 수식 키 없이
+    // 프렛 숫자(고정 키, 0-9·숫자판)는 Ctrl·Alt 없이만. 다른 키는 타브 범위 키 표(keymap.ts VIEW_KEYS)로 읽는다
+    const digitKey = !e.ctrlKey && !e.metaKey && !e.altKey && (/^[0-9]$/.test(key) || /^Numpad[0-9]$/.test(e.code));
+    const command = digitKey ? undefined : scopeCommandOf(e, "tab");
+    if (!digitKey && !command) return;
     if (!cursor) {
       // 커서가 없을 때 숫자·방향키가 오면 지금 화면에 보이는 첫 칸·첫 줄에 커서를 만들고 그 키를 처리한다.
       // 키보드로 옮긴 커서와 똑같이 다룬다 (커서 따라가기도 평소대로)
-      if (!(/^[0-9]$/.test(key) || /^Numpad[0-9]$/.test(e.code) || /^Arrow(Left|Right|Up|Down)$/.test(key))) return;
+      if (!digitKey && !(command && /^tab\.(cursor|extend)/.test(command))) return;
       cursor = { at: firstVisibleCell(start, division, (width - LEFT) / pxPerWhole), string: 1 };
     }
     // 편집 키는 적용하기 전에 커서 칸을 화면에 보이게 한다 (규칙은 ensureCursorVisible 한 곳)
-    const digitKey = /^[0-9]$/.test(key) || /^Numpad[0-9]$/.test(e.code);
-    if (digitKey || ["Delete", "Backspace", "l", "L", "&", "+", "=", "-"].includes(key) || e.code === "NumpadAdd" || e.code === "NumpadSubtract") ensureCursorVisible();
+    if (digitKey || command === "note.delete" || command === "note.tie" || command === "edit.lengthDouble" || command === "edit.lengthHalf") ensureCursorVisible();
     // 고른 음이 있으면 옥타브 키(기본 Shift+↑/↓)는 앱 명령으로 넘긴다 (막지 않고 그대로 올려 보낸다). 고르기는 남는다
     if (arrowGoesToApp(key, selected.size > 0, octaveKey?.(e) ?? false)) return;
-    if (/^[0-9]$/.test(key) || /^Numpad[0-9]$/.test(e.code)) {
+    if (digitKey) {
       const digit = /^[0-9]$/.test(key) ? key : e.code.slice(6);
       const { fret, buffer, replaceId } = typeFretDigit(digits, lastFretNote, digit, cursor, tuning.maxFret);
       digits = buffer;
       clearTimeout(digitsTimer);
       if (buffer) digitsTimer = setTimeout(() => (digits = ""), 700);
       enterFret(fret, replaceId);
-    } else if (key === "Delete" || key === "Backspace") deleteKey();
-    else if (key === "l" || key === "L" || key === "&") tieKey();
-    else if (key === "+" || key === "=" || e.code === "NumpadAdd") lengthKey(2);
-    else if (key === "-" || e.code === "NumpadSubtract") lengthKey(0.5);
+    } else if (command === "note.delete") deleteKey();
+    else if (command === "note.tie") tieKey();
+    else if (command === "edit.lengthDouble") lengthKey(2);
+    else if (command === "edit.lengthHalf") lengthKey(0.5);
     // Shift+←/→: 커서 자리에서 시작해 시간 범위를 넓히고 좁힌다
-    else if (key === "ArrowRight") moveCursor("right", undefined, e.shiftKey || selecting);
-    else if (key === "ArrowLeft") moveCursor("left", undefined, e.shiftKey || selecting);
-    else if (key === "ArrowUp") moveCursor("up", undefined, selecting);
-    else if (key === "ArrowDown") moveCursor("down", undefined, selecting);
-    // Esc: 고르기를 먼저 풀고, 고른 것이 없으면 숫자판을 닫는다
-    else if (key === "Escape") {
+    else if (command === "tab.cursorRight") moveCursor("right", undefined, selecting);
+    else if (command === "tab.cursorLeft") moveCursor("left", undefined, selecting);
+    else if (command === "tab.extendRight") moveCursor("right", undefined, true);
+    else if (command === "tab.extendLeft") moveCursor("left", undefined, true);
+    else if (command === "tab.cursorUp") moveCursor("up", undefined, selecting);
+    else if (command === "tab.cursorDown") moveCursor("down", undefined, selecting);
+    // Esc: 재생 중이면 앱으로 넘겨 재생을 멈춘다(설계 P1, 전에는 타브가 늘 먹어 멈출 수 없었다).
+    // 멈춰 있으면 고르기를 먼저 풀고, 고른 것이 없으면 숫자판을 닫는다
+    else if (command === "tab.escape") {
+      if (playhead !== undefined) return;
       if (selected.size > 0 || selecting) clearSelection();
       else closePad();
-    }
-    else return;
+    } else return;
     // 타브가 처리한 키는 앱 단축키(숫자 = 격자 등)로 넘기지 않는다
     e.preventDefault();
     e.stopPropagation();
-    digits = /^[0-9]$/.test(key) || /^Numpad/.test(e.code) ? digits : "";
+    digits = digitKey ? digits : "";
   }
 
   /** 같은 음을 &로 이은 뒷부분은 다시 치는 음이 아니라 타브에 숫자를 또 쓰지 않는다 */
@@ -1370,7 +1397,15 @@
   /** 음표 볼륨 숫자를 켜면 지판 맨 아래(빠진 음 × 밑)에 더하는 볼륨 줄 높이. 끄면 0이라 지금과 같다 */
   const VOLUME_ROW = 14;
   const volumeRow = $derived(volumeLabels.mode === "off" ? 0 : VOLUME_ROW);
-  const height = $derived(TOP + fontPx + 8 + gap * (tuning.strings.length - 1) + 16 + volumeRow);
+  /** 울리게 두기 표시 (페달 넣기 기록, 실험실을 켰을 때만): 보이는 트랙에 걸린 것. 있으면 지판 맨 아래에 줄 하나 */
+  const letRing = $derived.by(() => {
+    if (!labs.on) return [];
+    const ids = new Set(tracks.map((t) => t.id));
+    return pedalMarks(song).filter((m) => m.trackIds.some((id) => ids.has(id)));
+  });
+  const LET_RING_ROW = 14;
+  const letRingRow = $derived(letRing.length > 0 ? LET_RING_ROW : 0);
+  const height = $derived(TOP + fontPx + 8 + gap * (tuning.strings.length - 1) + 16 + volumeRow + letRingRow);
 
   $effect(() => onunplayable?.(unplayable));
 
@@ -1904,6 +1939,47 @@
         prevEnd = left + g.measureText(text).width;
         g.fillStyle = css(shownSelected.has(n.id) ? "--text" : "--muted");
         g.fillText(text, left + 2, volumeY);
+      }
+      g.font = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
+    }
+    // 울리게 두기 (페달 넣기 G-2, 실험실): 지판 맨 아래(볼륨 줄 밑)에 "let ring"과 점선 꺾쇠. 곡 전체에 걸었으면 "let ring throughout" 한 번
+    if (letRingRow > 0) {
+      const ringY = y(tuning.strings.length) + fontPx + 4 + volumeRow + LET_RING_ROW - 2;
+      g.font = 'italic 11px "D2Coding", ui-monospace, Consolas, monospace';
+      g.lineWidth = 1;
+      for (const m of letRing) {
+        g.fillStyle = css(m.edited ? "--muted" : "--text");
+        g.strokeStyle = g.fillStyle;
+        if (m.throughout) {
+          const from = toFloat(m.spans[0]!.down);
+          const to = toFloat(m.spans.at(-1)!.up);
+          if (to < start || from > end) continue;
+          g.fillText("let ring throughout", Math.max(labelEdge + 2, x(from)), ringY);
+          continue;
+        }
+        for (const sp of m.spans) {
+          const from = toFloat(sp.down);
+          const to = toFloat(sp.up);
+          if (to < start || from > end) continue;
+          const a = Math.max(labelEdge + 2, x(from));
+          const b = x(to);
+          const label = from < start ? "(let ring)" : "let ring";
+          g.fillText(label, a, ringY);
+          const lineFrom = a + g.measureText(label).width + 4;
+          const lineY = ringY - 4;
+          g.setLineDash([3, 3]);
+          g.beginPath();
+          g.moveTo(lineFrom, lineY);
+          g.lineTo(Math.max(lineFrom, b - 2), lineY);
+          g.stroke();
+          g.setLineDash([]);
+          if (b - 2 > lineFrom) {
+            g.beginPath();
+            g.moveTo(b - 2, lineY);
+            g.lineTo(b - 2, lineY - 6);
+            g.stroke();
+          }
+        }
       }
       g.font = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
     }

@@ -179,9 +179,10 @@ describe("주법 도구마다 정거장이 하나 이상 있다", () => {
   const techniquesOf = (song: Song) => new Set(Object.keys(countTechniques(song)).filter((k) => k !== "tie"));
   /**
    * 정거장을 두지 않는 만든 기록 도구: legato("다음 음까지 늘이기", 1.1.0-beta.6)는 창·설정이 없는 한 번 누르기 편집
-   * (음 길이를 다음 음 시작까지 늘이고 되돌리기만 됨)이라 이음줄처럼 주법 정거장으로 세지 않는다
+   * (음 길이를 다음 음 시작까지 늘이고 되돌리기만 됨)이라 이음줄처럼 주법 정거장으로 세지 않는다.
+   * pedal("페달 넣기", 1.1.0-beta.9 실험실)은 아직 예제 정거장이 없다 (실험실을 나올 때 정거장을 더한다)
    */
-  const NOT_STATIONS: ReadonlySet<string> = new Set(["legato"]);
+  const NOT_STATIONS: ReadonlySet<string> = new Set(["legato", "pedal"]);
   const ALL = [...MADE_TOOLS.filter((x) => x !== "trill" && !NOT_STATIONS.has(x)), "trill", "tremolo", "ghost", "harmonic"];
 
   it("예제 완성본을 모두 모으면 모든 주법이 쓰였고, 연습 전에는 하나도 없다", () => {

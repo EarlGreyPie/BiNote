@@ -5,6 +5,9 @@
       "path": "packages/i18n"
     },
     {
+      "path": "packages/mme"
+    },
+    {
       "path": "packages/core"
     },
     {

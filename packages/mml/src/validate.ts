@@ -1,4 +1,4 @@
-import { INSTRUMENTS, add, barAt, chainFadeEnd, chainSampleEnd, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
+import { INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { type Diagnostic, type ParseResult } from "./parser.js";
 import { canWriteExactly, mmlPitchRange } from "./printer.js";
@@ -334,27 +334,23 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
     const chainsByTrack = new Map(tracks.map((track) => [track.id, chainsOf(song, track, rangeOf(track), profile.tieBendLimit)]));
     for (const track of tracks) {
       for (const { first, steps, startAt, length } of chainsByTrack.get(track.id)!) {
-        const soundEnd = chainSampleEnd(profile, instrumentOf(track), steps);
-        const heard = soundEnd - startAt;
-        if (Number.isFinite(heard) && length > heard + 0.05) {
+        const tail = chainTail(profile, instrumentOf(track), steps, startAt, length, options.fadeDb !== undefined ? { db: options.fadeDb } : undefined);
+        if (tail?.kind === "cut") {
           out.push({
             level: "info",
             code: "sample-cut",
-            params: { seconds: Math.round(heard * 10) / 10, length: Math.round(length * 10) / 10 },
+            params: { seconds: Math.round(tail.heard * 10) / 10, length: Math.round(length * 10) / 10 },
             trackId: track.id,
             noteId: first.id,
           });
-        } else if (options.fadeDb !== undefined) {
-          const faded = chainFadeEnd(profile, instrumentOf(track), steps, options.fadeDb) - startAt;
-          if (faded < heard && length > faded + 0.05) {
-            out.push({
-              level: "info",
-              code: "sample-faded",
-              params: { seconds: Math.round(faded * 10) / 10, length: Math.round(length * 10) / 10, db: options.fadeDb },
-              trackId: track.id,
-              noteId: first.id,
-            });
-          }
+        } else if (tail?.kind === "faded") {
+          out.push({
+            level: "info",
+            code: "sample-faded",
+            params: { seconds: Math.round(tail.heard * 10) / 10, length: Math.round(length * 10) / 10, db: options.fadeDb! },
+            trackId: track.id,
+            noteId: first.id,
+          });
         }
       }
     }

@@ -2,6 +2,123 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.9 (2026-12-11)
+
+The ninth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### Song file (.mme) reader under MIT
+- The code that reads song files (.mme) is now a separate **MIT** package, `packages/mme`. Other apps can read BiNote songs without GPL terms. Writing (saving) and the rest of the app stay GPL-3.0-only.
+- Nothing changes in the app. Opening a song gives the same result as before, including fixes and notices.
+
+### Basic sound BINOTE BASIC: CC BY 4.0, and a separate DLS download
+- The free **basic sound** file (binote-basic.sf3) as a whole is now licensed under **CC BY 4.0**, separately from the program (GPL-3.0). Other programs may load, change or ship it as long as they give credit, and the GPL does not extend to them.
+- The material is unchanged: Salamander Grand Piano (Alexander Holm, CC BY 3.0), Martin HD28 guitar (Jeff Learman, CC0), and BiNote's own synthesized tones (CC BY 4.0). An attribution example is in sounds/LICENSE.txt.
+- The same sound is now also built as a **DLS file** (binote-basic.dls, about 13 MB) and put on the site, for 3MLE and other programs that read DLS. Download: https://beta.binote.pages.dev/sounds/binote-basic.dls (binote.pages.dev from 1.1.0). It is not the game's sound, and it is a different file from DLS packs based on game sounds.
+- In both files, **notes outside an instrument's range fold by octaves into the range like in the game** (using the sample of the zone they fold into), so they sound game-like in 3MLE and other programs too. The BiNote app already folds notes before playing, so what you hear in the app is unchanged.
+- If you add a downloaded BINOTE BASIC file (sf3 or dls) as a soundpack, it is not added separately; the app's own basic sound is turned on instead. So the basic sound always stays behind your other soundpacks and only plays instruments they lack. It is recognized by the name inside the file, even if you rename it.
+- Tap the basic sound credit line at the bottom of About BiNote to open the license notice.
+- The name and copyright fields inside the file now carry the new license, so the basic sound is version 3. The sound is the same; if you downloaded it, it is downloaded again quietly once the next time you open the app.
+
+### MusicXML import: pedal, staccato, accents and hairpins baked into the sound (Lab)
+- The **sustain pedal** (`Ped.` marks and `<sound damper-pedal>`) is now read. Notes that end while it is down are lengthened until the pedal is released (or until the same pitch is played again), the same rule as MIDI import, on both staves of a grand staff. Notes ending exactly at a pedal change are not lengthened.
+- **Staccato** shortens a note to 1/2, **staccatissimo** to 1/4 and **portato** (staccato + tenuto) to 3/4, leaving a rest for the remainder. **Accent** adds +16 velocity and **marcato** +32; notes with their own written velocity get no accent added. Turn this off with the **Apply staccato and accents** switch (on by default) in the import window.
+- **Crescendo/diminuendo hairpins** move the velocity in proportion to position from the starting dynamic to the next dynamic mark. With no mark after it, a hairpin goes one step (16 velocity) up or down.
+- **Grace notes, trills, arpeggios, glissandos, fermatas and sostenuto pedal**, which are not baked in, are listed in the import window **with their places**. Click a place to go there and add them with the grace note, trill or arpeggio window.
+- MusicXML exported by BiNote has none of these marks, so reading it back gives the same song as before.
+
+### MIDI and MusicXML import: three pedal settings
+- The import window has a **Pedal** setting (only for files with notes lengthened by the sustain pedal). It has the same names and meaning as the pedal setting of keyboard recording.
+  - **Keep full length** (default): as before, notes keep the length lengthened until the pedal is released.
+  - **Trim tails first**: where the chord count overflows, the tails that sound only by the pedal after the key was released are cut before any newly played note is dropped. The earliest tail goes first and the lowest note's tail last; a tail never gets shorter than the length actually held. This gives the same result as keyboard recording.
+  - **Ignore**: notes end where the key was released.
+  - The player row shows "Shortened N pedal tails to make room".
+- The default will be decided after listening to both. With a pedal-heavy piano piece imported into 3 or 6 tracks, Keep full length lets tails take tracks so newly played notes (melody included) are dropped, while Trim tails first drops no played notes.
+- Pedal values in MIDI files now use the same thresholds as keyboard recording: 64 or more is down, below 48 is up, and values in between keep the previous state. Files whose half-pedal values wobble around 60 no longer chop notes into small pieces.
+
+### MIDI import: channel volume and expression applied to velocity
+- Velocity is now multiplied by the **channel volume (CC7) and expression (CC11)** at the moment each note is played, then turned into v (on by default). Strings and winds MIDI files with even velocities and dynamics in CC11 no longer come in flat.
+- Channel volume is measured against the largest value in the file. A file with every channel at the same value (for example 100) is unchanged.
+- The game cannot change v in the middle of a note, so only the value at the start is used. Turn off **Apply channel volume and expression to velocity** in the import window (shown only for files that have them) to use velocity alone as before. While it is on, the CC7 and CC11 lines leave the list of things not imported.
+
+### Key signatures in MusicXML and MIDI
+- Importing MusicXML or MIDI now reads the **key signature** into the song's key (used by key fit input in the piano roll and the key display in the event row). Parts written at concert pitch are preferred over transposing instrument parts.
+- Exporting writes the song's key too. Before, MusicXML was always C major and MIDI had no key. MusicXML writes keys at the start of a bar, so a key changed in the middle of a bar shows from the next bar. MIDI keys are written as major (the song's key does not tell major from minor).
+- The sound and the MML you put in the game do not change.
+
+### Add pedal (Labs)
+- Labs → Techniques & ornaments ▸ **Add pedal…** (**Let ring…** in the tab view) adds a sustain pedal to notes you already have. Pick the range like other tools (**picked notes, picked bars, this track or the whole song**); with two or more tracks you pick the tracks as in the grace note dialog.
+- **Lift**: every bar (default) / every half bar / once at the end of the range / until the same string is played again (tab default). A note stops before the same pitch is struck again.
+- **Lengthen**: lowest note only (default) / lowest and highest notes / all notes (tab default). Notes tied with & count as one sound.
+- Lengthened notes stop where the instrument has nearly died away (30 dB below its peak). A note that would overlap the next one moves to a free track of the same score, or, with no free track, is lengthened only up to the next note. No note is dropped.
+- The dialog previews how many sounds are lengthened and each track's character count before and after. It is kept as a made record, so **Restore** and **Edit again** in the Edit menu work (one undo step).
+
+### Pedal marks (Labs)
+- Spans added with Add pedal are drawn in the **staff** view as `Ped.` with a release bracket under that track's staff (once, under the lower staff of a grand staff). Back to back spans join with a notch. Spans added in the tab view are written `let ring`.
+- The **tab** view draws `let ring` with a dashed bracket under the fretboard, and `let ring throughout` once for a whole song span.
+- The **piano roll** shows no mark; the lengthened notes show as they are.
+- Marks are only read from the made record. If all lengthened notes move together (a bar inserted before them, for example) the marks follow; if you edit a lengthened note by hand they are drawn faded. Undo or Restore removes them. With Labs off they are not drawn.
+- **MusicXML export** writes pedal marks (pedal start/stop). Note lengths stay as lengthened. When BiNote reads back a MusicXML file it wrote, it does not lengthen notes again, so the song comes back the same.
+
+### New in Labs: Song fix-up
+- Open it from **Labs → Select & fix ▸ Song fix-up…** or the **Song fix-up…** button at the bottom of the song check panel. It gathers the fixable song-check findings in one window: pick a range (bars, tracks) and items, see the number of places and the character change, and apply them **at once**. One undo brings it all back.
+- Items come in three groups.
+  - Sound stays the same (on at first): **Trim tails after the sample ends** (new) and **Break & at timbre boundaries** (same as "Break all" in the song check).
+  - Sound may change slightly (off at first): **Find off-beat lengths** (suggested fixes only), **Trim nearly inaudible tails** (new, not yet measured) and **Fix missing notes** (within the limit only, not yet measured).
+  - Editor text only (off at first): **Tidy MML text**. Its row warns that comments and line breaks are removed.
+  - Folded notes and same-pitch overlaps only show counts and places. Folded notes are chosen phrase by phrase in the Fold review window.
+- No notes are dropped. Locked tracks and notes made by tools (arpeggio, grace, slide, bend and so on) are left alone, and skipped places are counted by reason.
+- **Tails after the sample ends**: game samples end without looping, so the part of a note tied longer than its sample is silent in the game. That part becomes a rest. The cut is always after the sound ends, and chains tied to another pitch (slide, bend) and the last note of a track are left as they are. A rest often adds characters (`c1` → `c2r2`), so **Leave places where characters would grow** is on at first.
+- **Nearly inaudible tails** (guarding against abrupt cut-offs): the part after the sound has faded 30 dB (or 40 dB) below its loudest point becomes a rest. It only trims in ranges where that depth was **actually measured**, never from a decay estimated between measured points (for example piano below o5e is not touched). Tails that sound alone, with nothing else around, are kept because they are audible in quiet endings. Off at first and marked as not yet measured.
+- The bottom of the window shows the number of sounding notes, the longest track's characters (with its limit) and the total of all tracks, before and after. Characters are counted the same way as Export MML. Each item has show places, listen to original and listen after fixing.
+
+### My keymaps (shortcut presets)
+- Switching between built-in keymaps (BiNote default, MabiIcco compatible) **no longer erases the keys you changed.** Before, just changing the keymap picker silently threw your changes away. Your current changed keys move into "My keys".
+- Built-in keymaps are read-only. Changing a key on one saves a separate copy such as "BiNote default (edited)", and the picker shows two groups, "Built-in" and "My keymaps". Reset to key set asks before erasing.
+- Lab **Shortcut presets**: the ⋯ menu in the Shortcuts window has Save as, Rename, Delete and **Export to / Import from file** (.json). A keymap file carries your keys between PC and iPad, the installed app and the beta site. There is also a search box by command name or key, and clashing keys from an imported file are marked.
+- New shortcut **Previous / Next instrument** (Ctrl+↑/↓, Cmd+↑/↓ on Mac): changes the current track's instrument in track instrument menu order (one undo step each). Music box and gramophone are skipped because they would split the track into a new score; on those scores you're asked to use the menu. Both built-in keymaps use the same keys, and you can change them.
+- Alt+digit (set v) can't be assigned and the reason is shown; keys the browser may take first and shared standard keys get a note. The "moved from another command" notice now has an **Undo** button.
+
+### View keys in the shortcut window
+- About 40 keys that were built into the views and missing from the shortcut window (piano roll and staff arrows, tab cursor/length/tie/delete/Esc, staff re-pitch and note input keys, step input digits) **are now listed and can be changed.** The keys and what they do are the same as before.
+- The shortcut window is grouped into **Everywhere · Piano roll · Tab · Staff · Re-pitch · Note input · Step input**. A key goes to the active input mode, then the current view, then Everywhere; the same key in different groups is not a conflict. When an Everywhere key is hidden in some view (for example digits are frets in Tab), its row says why.
+- Keys taken as a set (tab frets 0-9, staff A-G, Alt+digit v) are shown as grey rows only.
+- Fixed: tab **L (tie) might not work with a Korean keyboard layout**. It is now read by key position, not by the typed letter.
+- If you changed the keys of tie, delete or length before, tab L, Delete and + - still work.
+
+### New keymap: BiNote shortcuts v2
+- The built-in keymaps in the Shortcuts window gain **BiNote shortcuts v2**, with keys aligned across the piano roll, tab and staff. The existing "BiNote default" and "MabiIcco compatible" keep their keys and behaviour, and nobody is switched to v2 automatically. Pick it in the Shortcuts window to use it.
+- With nothing selected, **←→ moves the edit position one grid step** (new in the piano roll; tab and staff work as before).
+- **Shift+←→** extends or shrinks the selection from the position in every view (piano roll: notes of the current track starting in that range; staff: adds the previous / next note).
+- With notes selected, plain ←→ still differ per view (piano roll moves notes, staff selects the neighbour, tab moves the cursor), and there are second keys that work the same in every view: **Alt+Shift+←→** moves selected notes one grid step, **Alt+, / Alt+.** select the previous / next note.
+- **Esc steps back one layer at a time**: input mode (note input, re-pitch) off → stop playback → clear the selection → close the tab number pad. Esc now clears the selection in the piano roll and staff too.
+- The new commands (position step, extend selection, move one step, previous / next note, Esc layers) are also in the two existing keymaps without keys, so you can assign just the ones you want.
+- A keymap file based on v2, imported into an older version, is read with BiNote default as its base.
+
+### Shortcut fixes (all three keymaps)
+- **Esc did not stop playback in the tab view** (same as 1.0.5). Esc now stops playback while playing; when stopped it clears the selection or closes the number pad as before.
+- **MabiIcco compatible** fills its empty slots: play/pause **Space**, previous/next track PageUp/PageDown, roll/tab Alt+T, horizontal/vertical Alt+O, shortcut window Ctrl+/, previous/next marker Ctrl+Shift+←→, and previous/next bar Ctrl+←→ for keyboards without F keys (F4/F6 still work). No MabiIcco key changed its meaning.
+- **F2** renames the current track in place (a key shared by the three apps). If no name field is visible, a prompt opens.
+- **Alt+digit (set v of selected notes) now works in the tab and staff views too**, not only in the piano roll.
+- Bound keys no longer **leak to the browser** when there is nothing to do. On Mac and iPad, Cmd+[ ] or Cmd+←→ with nothing selected could go back or forward and leave the app, and on Windows keys such as Alt+E in the piano roll opened the Chrome menu.
+- On Mac and iPad the shortcut window, menus and command search show **⌘** instead of Ctrl and **⌥** instead of Alt. Assigning a Mac system key (⌘H, ⌘M, ⌘Q, ⌘Space, ⌘Tab) or a Windows browser key (Alt+←→, Alt+Home) now shows a note.
+
+### Labs fix: model score band
+- On small or short screens such as phones, the model score band starts collapsed and was easy to miss. Now, when a guided step covers certain bars and the band is collapsed, a **highlight frame marks the band's expand button (▴)**. It goes away once you expand the band; if you collapse it again afterwards, it is treated as intentional and not highlighted again. If you turn off Highlight frame in the guide's ⋯ menu, it does not appear.
+- The band appears under the piano roll and the tab view. As before, it is not shown in the staff view (the score there is already staff notation).
+- **Follows playback.** When you play, or press Hear model or Hear mine, the band turns pages with the playback position (even past the step's bars), draws a playback line on the staff and tab, and outlines the current bar number. When playback stops it returns to the step's bars.
+- **Lower band, so the piano roll shrinks less.** The staff is drawn a little smaller, and staff height is measured from the visible bars only, not the whole song. Staves with no notes in the visible bars are hidden, and the colour legend moved into the header row. The band takes at most 40% of the roll area (scroll inside it if it overflows).
+- **Even tab spacing.** Tab columns used to grow with the number of notes in each bar. They are now placed in proportion to the beat, so bars of the same length have the same width and bar lines line up across players. Only very dense spots widen so digits never overlap.
+- Fixed clicking a staff note in later bars of the band not playing it.
+
+### Tutorial: strings and frets in the Danny Boy steps
+- The Danny Boy (tab) step texts and step memos named notes only piano-roll style (A3 and so on). They now **also give the tab string and fret** (for example A3 (string 4, fret 7)), as shown in the tab when the example is first opened.
+
+### Fixes
+- Fixed **the save dialog not opening after a roll recording on Android phones**. The app copied the whole video once more before opening the dialog, and that took long enough that the browser treated the tap as too old and blocked the dialog. The video is now passed as is, so the dialog opens right after the tap.
+- Videos are saved with a video file type (MP4 or WebM), so the phone's save dialog, gallery and sharing recognise them as videos.
+- When the dialog can't open and the video is saved as a download, the app now says it went to the Downloads folder. Large video downloads no longer get cut off before they start.
+- The roll recording menu now shows on iPad and iPhone **as a trial**. It was hidden because canvas recording on these devices had frozen or come out black before. To check it on devices, it records up to 720p and up to 10 minutes, and saves through the share sheet (Save Video to Photos or Save to Files).
+
 ## 1.1.0-beta.8 (2026-12-08)
 
 The eighth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

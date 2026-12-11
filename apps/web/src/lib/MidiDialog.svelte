@@ -1,16 +1,18 @@
 <script lang="ts">
-  import { INSTRUMENTS, type GameProfile, type Song } from "@mmlce/core";
+  import { INSTRUMENTS, shortestLength, type GameProfile, type Song } from "@mmlce/core";
   import {
     allocateChords,
     GRID_CHOICES,
     instrumentRef,
     midiToSong,
+    readMusicXml,
     suggestPlan,
     type CompressPreset,
     type ImportPlan,
     type ImportResult,
     type MidiAnalysis,
     type MusicXmlReport,
+    type PedalMode,
   } from "@mmlce/midi";
   import type { MessageKey } from "@mmlce/i18n";
   import { optimizeMml, limitOf, trackLimits, widestLimit } from "@mmlce/mml";
@@ -23,12 +25,21 @@
     name: string;
     /** MusicXML에서 읽은 파트면 그 보고 (칸 맞추기 대신 적힌 길이 그대로, 화음 감쇠를 고를 수 있다) */
     musicXml?: MusicXmlReport | undefined;
+    /** MusicXML 글. 스타카토·악센트 스위치를 끄고 켤 때 다시 읽는다 */
+    musicXmlSource?: string | undefined;
     profile: GameProfile;
     onimport: (song: Song) => void;
     onclose: () => void;
   }
 
-  let { analysis, name, musicXml, profile, onimport, onclose }: Props = $props();
+  let { analysis: given, name, musicXml, musicXmlSource, profile, onimport, onclose }: Props = $props();
+
+  /** MusicXML 스타카토·악센트를 길이·세기로 굽기 (결정 6.5, 기본 켬) */
+  let articulations = $state(true);
+  // 스위치를 끄면 적힌 길이·세기로 다시 읽는다 (파트 id는 같아서 배정은 그대로 쓴다)
+  const analysis = $derived(
+    !articulations && musicXmlSource !== undefined ? readMusicXml(musicXmlSource, { articulations: false, shortest: shortestLength(profile.length) }).analysis : given,
+  );
 
   interface PlayerRow {
     key: string;
@@ -78,6 +89,15 @@
   let triplets = $state(true);
   let straighten = $state(false);
   let fill = $state(true);
+  /** 서스테인 페달: 기본은 1.1.0-beta.8까지와 같은 끝까지 살리기 (결정 6.2: 꼬리부터 줄이기와 들어 보고 정한다) */
+  let pedal = $state<PedalMode>("keep");
+  /** 페달로 늘어난 음이 있는 파일에서만 페달 칸을 보인다 */
+  const hasPedal = $derived(analysis.parts.some((p) => p.notes.some((n) => n.hand)));
+  /** MIDI 채널 볼륨·익스프레션을 세기에 곱하기 (결정 6.3, 기본 켬). 그런 값이 있는 파일에서만 보인다 */
+  let controllers = $state(true);
+  const hasControllers = $derived(analysis.parts.some((p) => p.notes.some((n) => n.gain !== undefined)));
+  /** 반영하면 CC7·CC11은 손실 목록에서 뺀다 */
+  const losses = $derived(controllers ? analysis.losses?.filter((l) => l.kind !== "midi-volume" && l.kind !== "midi-expression") : analysis.losses);
   // BiNote가 내보낸 MusicXML은 v가 이미 감쇠된 값이라 처음부터 끈다
   // svelte-ignore state_referenced_locally
   let attenuate = $state(!musicXml?.fromBiNote);
@@ -111,6 +131,8 @@
       quantize: musicXml ? { exact: true } : { grid, triplets, straighten: triplets && straighten },
       fill,
       merge: chordPrefs.merge,
+      pedal,
+      controllers,
       ...(musicXml ? { attenuate } : {}),
     };
   }
@@ -182,6 +204,9 @@
     <span class={total > budget ? "warn" : "muted"}>{t("ui.midiTotal", { count: total })}</span>
     {#if musicXml}
       <label title={t("ui.musicXmlAttenuateHelp")}><input type="checkbox" bind:checked={attenuate} /> {t("ui.musicXmlAttenuate")}</label>
+      {#if musicXmlSource !== undefined && (musicXml?.articulated ?? 0) > 0}
+        <label title={t("ui.musicXmlArticulationsHelp")}><input type="checkbox" bind:checked={articulations} /> {t("ui.musicXmlArticulations")}</label>
+      {/if}
     {:else}
       <label>
         {t("ui.midiGrid")}
@@ -193,12 +218,25 @@
       <label><input type="checkbox" bind:checked={triplets} /> {t("ui.midiTriplets")}</label>
       <label title={t("ui.midiStraightenHelp")}><input type="checkbox" bind:checked={straighten} disabled={!triplets} /> {t("ui.midiStraighten")}</label>
     {/if}
+    {#if hasControllers}
+      <label title={t("ui.midiControllersHelp")}><input type="checkbox" bind:checked={controllers} /> {t("ui.midiControllers")}</label>
+    {/if}
+    {#if hasPedal}
+      <label title={t("ui.midiImportPedalHelp")}>
+        {t("ui.midiRecordPedal")}
+        <select bind:value={pedal} data-testid="midi-import-pedal">
+          <option value="keep">{t("ui.midiRecordPedalKeep")}</option>
+          <option value="trim">{t("ui.midiRecordPedalTrim")}</option>
+          <option value="ignore">{t("ui.midiRecordPedalIgnore")}</option>
+        </select>
+      </label>
+    {/if}
     <label title={t("ui.midiFillHelp")}><input type="checkbox" bind:checked={fill} /> {t("ui.midiFill")}</label>
     <label title={t("ui.mergeHelp")}><input type="checkbox" checked={chordPrefs.merge} onchange={(e) => setMidiMerge(e.currentTarget.checked)} /> {t("ui.merge")}</label>
   </section>
 
   <h3>{t(musicXml ? "ui.musicXmlParts" : "ui.midiParts")}</h3>
-  {#if analysis.losses}<div class="muted"><LossList title={t("ui.lossMidiImport")} items={analysis.losses} timeSig={analysis.timeSig} /></div>{/if}
+  {#if losses && losses.length > 0}<div class="muted"><LossList title={t(musicXml ? "ui.lossMusicXmlImport" : "ui.lossMidiImport")} items={losses} timeSig={analysis.timeSig} /></div>{/if}
   <table data-guide="midiImport.parts">
     <thead>
       <tr>
@@ -285,6 +323,9 @@
             {#if result && (result.dropped > 0 || result.filled > 0)}
               <span class="muted">{t("ui.midiDropped", { dropped: result.dropped, filled: result.filled })}</span>
             {/if}
+            {#if result && result.tailsTrimmed > 0}
+              <span class="muted">{t("ui.midiTailsTrimmed", { count: result.tailsTrimmed })}</span>
+            {/if}
             {#if result && result.merged > 0}
               <span class="muted">{t("ui.midiMerged", { count: result.merged })}</span>
             {/if}
@@ -314,7 +355,9 @@
       {#if preview.result.merged > 0}<span class="warn">{t("ui.midiCollapsed", { count: preview.result.merged })}</span>{/if}
     {/if}
     {#if musicXml}
-      {#if musicXml.grace > 0}<span class="warn">{t("ui.musicXmlGrace", { count: musicXml.grace })}</span>{/if}
+      {#if musicXml.pedalNotes > 0}<span class="muted">{t("ui.musicXmlPedal", { count: musicXml.pedalNotes })}</span>{/if}
+      {#if musicXml.wedges > 0}<span class="muted">{t("ui.musicXmlWedges", { count: musicXml.wedges })}</span>{/if}
+      {#if articulations && musicXml.articulated > 0}<span class="muted">{t("ui.musicXmlArticulated", { count: musicXml.articulated })}</span>{/if}
       {#if musicXml.cue > 0}<span class="muted">{t("ui.musicXmlCue", { count: musicXml.cue })}</span>{/if}
       {#if musicXml.repeats > 0}<span class="warn">{t("ui.musicXmlRepeats", { count: musicXml.repeats })}</span>{/if}
       {#if musicXml.silent > 0}<span class="muted">{t("ui.musicXmlSilent", { count: musicXml.silent })}</span>{/if}

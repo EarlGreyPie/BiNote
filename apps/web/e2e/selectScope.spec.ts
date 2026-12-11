@@ -20,6 +20,10 @@ const KEYS: Partial<Record<keyof typeof PICKED_COMMANDS, { keys: string[]; out: 
   "note.tie": { keys: ["Alt+L"], out: /&.*,.*&/ },
   "edit.cut": { keys: ["Control+X"], out: /^MML@,;$|^MML@;$/ },
   "edit.tripletToggle": { keys: ["/"], out: /^MML@l6cdef,l6gab>c;$/, labs: true },
+  "note.pitchUp": { keys: ["ArrowUp"], out: /^MML@c\+d\+ff\+,g\+a\+>cc\+;$/ },
+  "note.pitchDown": { keys: ["ArrowDown"], out: /^MML@c-c\+d\+e,f\+g\+a\+b;$/ },
+  "note.nudgeLeft": { keys: ["ArrowRight", "ArrowLeft"], out: /^MML@cdef,gab>c;$/ },
+  "note.nudgeRight": { keys: ["ArrowRight"], out: /^MML@r\d*\.?c.*,r\d*\.?g/ },
 };
 
 test("여러 트랙 고르기에서 음 붙이기는 트랙마다 따로 붙인다", async ({ page }) => {
@@ -132,6 +136,8 @@ test("타브: 고른 음이 없을 때 음정 변환 창의 처음 범위는 이
 for (const [command, step] of Object.entries(KEYS)) {
   // 셋잇단 키는 오선보에서 막혀 있다 (viewRules STAFF_BLOCKED)
   if (command === "edit.tripletToggle") continue;
+  // 오선보의 ←→는 앞·뒤 음 고르기(오선보 범위 키)라 격자 옮기기 키가 아니다
+  if (command === "note.nudgeLeft" || command === "note.nudgeRight") continue;
   test(`오선보 여러 트랙 고르기에서 ${command}는 모든 트랙의 고른 음에 쓰인다`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
     await openApp(page);

@@ -216,12 +216,26 @@ export function canRecordRoll(win: { MediaRecorder?: unknown; HTMLCanvasElement?
 }
 
 /**
- * 롤 녹화 메뉴를 보일지: 녹화할 수 있는 브라우저이고 아이패드·아이폰(WebKit)이 아닐 때.
- * WebKit은 2D 캔버스 캡처가 멈추거나 검게 나온 전례가 있어 기기에서 확인하기 전까지 숨긴다
+ * 롤 녹화 메뉴를 보일지: 녹화할 수 있는 브라우저일 때.
+ * 아이패드·아이폰(WebKit)은 2D 캔버스 캡처가 멈추거나 검게 나온 전례가 있어 beta.8까지 숨겼다.
+ * beta.9부터 기기 확인을 위해 시험으로 보이되 720p까지, 10분까지만 찍는다 (touchRecordTrial)
  */
 export function rollRecordShown(): boolean {
   if (typeof navigator === "undefined") return false;
-  return canRecordRoll() && !isTouchWebKit(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+  return canRecordRoll();
+}
+
+/** 아이패드·아이폰(WebKit)에서 시험으로 찍는지 (크기·길이 한도를 건다) */
+export function touchRecordTrial(): boolean {
+  return typeof navigator !== "undefined" && isTouchWebKit(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+}
+
+/** 아이패드·아이폰 시험 녹화의 가장 긴 길이(초). 실측 전 값: 기기 메모리에 영상 조각을 모으므로 짧게 둔다 */
+export const TOUCH_RECORD_MAX_SECONDS = 600;
+
+/** 고를 수 있는 출력 크기. 아이패드·아이폰 시험은 720p(가로·세로)만 */
+export function recordSizesFor(trial: boolean): readonly RecordSize[] {
+  return trial ? RECORD_SIZES.filter((s) => Math.max(s.width, s.height) <= 1280) : RECORD_SIZES;
 }
 
 /** 녹화용 캔버스에 한 장 그리는 것 (피아노롤·타브). head = 녹화 시계로 센 재생선 자리(온음표) */

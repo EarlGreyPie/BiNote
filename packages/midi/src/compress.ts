@@ -33,6 +33,8 @@ export interface CompressResult {
   readonly dropped: GridNote[];
   /** 끝을 자른 음 수 */
   readonly shortened: number;
+  /** 페달 꼬리를 먼저 잘라 자리를 낸 음 수 (꼬리부터 줄이기, 음의 hand가 있을 때만) */
+  readonly tailsTrimmed: number;
   /** 빠진 소리: 뺀 음 전체와 자른 음의 남은 부분. 빈 채널 채우기의 후보 */
   readonly spare: GridNote[];
 }
@@ -58,6 +60,7 @@ export function compressChords(input: readonly GridNote[], options: CompressOpti
   const dropped: GridNote[] = [];
   let sounding: Live[] = [];
   let shortened = 0;
+  let tailsTrimmed = 0;
   const tails: { note: GridNote; from: Rat }[] = [];
 
   for (let i = 0; i < sorted.length; ) {
@@ -68,6 +71,23 @@ export function compressChords(input: readonly GridNote[], options: CompressOpti
       fresh.push({ note, end: add(note.start, note.dur), kept: true });
     }
     sounding = sounding.filter((l) => cmp(l.end, at) > 0);
+    // 꼬리부터 줄이기: 넘치면 새 음을 빼기 전에, 손을 뗀 뒤 페달로만 울리던 꼬리를 여기서 끊는다 (건반 녹음과 같은 순서:
+    // 먼저 시작한 꼬리부터, 같으면 높은 음부터, 그때 울리는 가장 낮은 음의 꼬리는 맨 나중). 꼬리는 손으로 친 길이보다 짧아지지 않는다
+    if (sounding.length + fresh.length > max) {
+      const inTail = sounding.filter((l) => l.note.hand && cmp(add(l.note.start, l.note.hand), at) <= 0);
+      if (inTail.length > 0) {
+        const lowest = Math.min(...sounding.map((l) => l.note.pitch));
+        const bass = (l: Live) => (l.note.pitch === lowest ? 1 : 0);
+        inTail.sort((a, b) => bass(a) - bass(b) || cmp(a.note.start, b.note.start) || b.note.pitch - a.note.pitch);
+        for (const l of inTail) {
+          if (sounding.length + fresh.length <= max) break;
+          tails.push({ note: l.note, from: at });
+          l.end = at;
+          tailsTrimmed++;
+          sounding = sounding.filter((x) => x !== l);
+        }
+      }
+    }
     const all = [...sounding, ...fresh];
     if (all.length > max) {
       chordSplit = gapSplit(all.map((l) => l.note.pitch), split);
@@ -93,6 +113,7 @@ export function compressChords(input: readonly GridNote[], options: CompressOpti
     notes: kept.map((l) => (cmp(l.end, add(l.note.start, l.note.dur)) === 0 ? l.note : { ...l.note, dur: sub(l.end, l.note.start) })),
     dropped,
     shortened,
+    tailsTrimmed,
     spare: [
       ...dropped,
       ...tails.map(({ note, from }) => ({ ...note, start: from, dur: sub(add(note.start, note.dur), from) })),

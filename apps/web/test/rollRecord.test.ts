@@ -318,3 +318,11 @@ describe("녹화 편집 표시 (작업 메모 · 템포 등)", () => {
     expect(parseRecordMarks(JSON.stringify({ events: "everywhere" }))).toEqual(DEFAULT_MARKS);
   });
 });
+
+describe("아이패드·아이폰 시험 녹화 크기", () => {
+  it("시험이면 720p 가로·세로만, 아니면 모든 크기", async () => {
+    const { recordSizesFor, RECORD_SIZES } = await import("../src/lib/rollRecord");
+    expect(recordSizesFor(true).map((s) => s.id)).toEqual(["720p", "720v"]);
+    expect(recordSizesFor(false)).toBe(RECORD_SIZES);
+  });
+});

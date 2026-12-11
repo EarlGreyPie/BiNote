@@ -136,6 +136,9 @@ importers:
       '@mmlce/core':
         specifier: workspace:*
         version: link:../core
+      '@mmlce/mme':
+        specifier: workspace:*
+        version: link:../mme
       '@mmlce/mml':
         specifier: workspace:*
         version: link:../mml
@@ -153,6 +156,8 @@ importers:
       '@mmlce/mml':
         specifier: workspace:*
         version: link:../mml
+
+  packages/mme: {}
 
   packages/mml:
     dependencies:

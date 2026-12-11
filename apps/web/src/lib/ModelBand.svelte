@@ -4,11 +4,12 @@
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { drawGutter, drawStaff, loadVexFlow, type StaffDrawn, type VexFlowModule } from "./staffDraw";
-  import { barIndexAt, barWidths, linePlace, STAFF_GUTTER, staffGeom } from "./staffLayout";
+  import { barIndexAt, barWidths, linePlace, STAFF_GUTTER, staffGeom, timeToX } from "./staffLayout";
   import { staffRows } from "./staffRows";
   import { tabEventsOf } from "./tabMarks";
   import { scoreTuningOf, tuningStrings } from "./tunings";
-  import { bandBarCount, bandWindow, type BandForm } from "./modelBand";
+  import { BAND_STAFF_SCALE, bandBarCount, bandRows, bandWindow, playWindow, tabColumnAt, tabColumns, type BandForm, type TabSlotIn } from "./modelBand";
+  import GuideFrame from "./guide/GuideFrame.svelte";
 
   /**
    * 본보기 악보 띠 (설계_튜토리얼_예제곡 4.4): 예제의 완성본(본보기)을 롤 아래 한 줄에 오선보·타브·MML로 보이고,
@@ -21,8 +22,10 @@
     mine: Song;
     /** 따라 하기 걸음이 다루는 마디 [첫, 끝]. 없으면 커서가 있는 마디를 따라간다 */
     stepBars?: readonly [number, number] | undefined;
-    /** 편집 커서(없으면 재생 커서) 자리, 온음표 단위 */
+    /** 편집 커서 자리, 온음표 단위 */
     cursorAt: number | undefined;
+    /** 재생 자리 (재생 중일 때만), 온음표 단위: 띠가 따라 넘기고 재생선을 긋는다 */
+    playAt?: number | undefined;
     /** 앱 폭 (보일 마디 수) */
     width: number;
     /** 롤 칸이 낮은 화면 (폰): 머리 한 줄로 접힌 채 시작 (펼치면 롤 칸 안에서 넘겨 본다) */
@@ -36,15 +39,26 @@
     themeKey: string;
     /** 따라 하기 걸음은 끝났다 (설정을 다르게 골라 본보기와 다를 수 있다) */
     stepDone?: boolean;
+    /**
+     * 접힌 채면 펼치기 단추(▴)를 짚어 준다: 따라 하기 걸음이 마디를 다루고 짚어 주기가 켜져 있을 때.
+     * 폰은 접힌 채 시작해 띠가 눈에 잘 안 띄므로, 한 번 펼쳐 보면 그 뒤로는 짚지 않는다 (일부러 접은 것으로 본다)
+     */
+    pointUnfold?: boolean;
     onlisten: (which: "model" | "mine", from: Rat, to: Rat) => void;
     /** 본보기 음을 누르면 그 높이를 짧게 들려 준다 */
     onpreview?: (pitch: number) => void;
     onclose: () => void;
   }
-  let { model, mine, stepBars, cursorAt, width, short = false, tabOk, colors, volume, soundingOctave = {}, themeKey, stepDone = false, onlisten, onpreview, onclose }: Props = $props();
+  let { model, mine, stepBars, cursorAt, playAt, width, short = false, tabOk, colors, volume, soundingOctave = {}, themeKey, stepDone = false, pointUnfold = false, onlisten, onpreview, onclose }: Props = $props();
 
   let form = $state<BandForm>(untrack(() => (tabOk ? "tab" : "staff")));
   let folded = $state(untrack(() => short));
+  /** 띠를 펼쳐 본 적이 있다 (펼친 채 시작했거나 손으로 펼침): 그러면 펼치기 단추를 다시 짚지 않는다 */
+  let opened = $state(untrack(() => !short));
+  $effect(() => {
+    if (!folded) opened = true;
+  });
+  const pointing = $derived(pointUnfold && folded && !opened);
   /** 손으로 ◀ ▶를 누르면 따라가기를 멈추고 그 마디부터 보인다 */
   let manual = $state<number | undefined>(undefined);
   // 걸음이 바뀌면 다시 따라간다
@@ -57,7 +71,12 @@
   const bars = $derived(staffBars(model));
   const count = $derived(bandBarCount(width));
   const cursorIndex = $derived(cursorAt === undefined ? undefined : barIndexAt(bars, cursorAt));
-  const win = $derived(bandWindow(bars.map((b) => b.number), count, stepBars, cursorIndex, manual));
+  /** 멈춰 있을 때 보일 마디 (걸음 마디·커서·손으로 넘긴 마디) */
+  const still = $derived(bandWindow(bars.map((b) => b.number), count, stepBars, cursorIndex, manual));
+  const playIndex = $derived(playAt === undefined ? undefined : barIndexAt(bars, playAt));
+  /** 재생 중이면 재생 자리를 따라 넘긴다 (걸음 마디 밖으로 나가도). 멈추면 still로 돌아간다 */
+  const win = $derived(playIndex === undefined ? still : playWindow(bars.length, count, still[0], playIndex));
+  const playBar = $derived(playIndex === undefined ? undefined : bars[playIndex]?.number);
   const first = $derived(bars[win[0]]!);
   const last = $derived(bars[win[1]]!);
   const shown = $derived(compareToModel(model, mine, [first.number, last.number]));
@@ -98,12 +117,28 @@
     if (form === "staff" && !vf) void loadVexFlow().then((m) => (vf = m));
   });
   const trackIds = $derived(model.tracks.map((tr) => tr.id));
-  const rows = $derived(staffRows(model, trackIds, bars, colors, volume, soundingOctave));
-  const geom = $derived(staffGeom(rows, false));
+  const S = BAND_STAFF_SCALE;
+  const allRows = $derived(staffRows(model, trackIds, bars, colors, volume, soundingOctave));
+  /** 보이는 마디에 음이 있는 단만 (빈 단 숨기기) */
+  const rows = $derived(bandRows(allRows, win[0], win[1]));
+  /** 단 높이는 보이는 마디의 음역으로만 센다 (곡 전체의 가장 높은·낮은 음 때문에 띠가 높아지지 않게) */
+  const geom = $derived(staffGeom(rows.map((r) => ({ ...r, voices: r.voices.map((v) => ({ ...v, measures: v.measures.slice(win[0], win[1] + 1) })) })), false));
   const place = $derived(linePlace(barWidths(bars, rows.map((r) => r.voices), 0.85)));
   let gutterEl = $state<HTMLDivElement>();
   let bodyEl = $state<HTMLDivElement>();
-  let drawn: StaffDrawn | undefined;
+  let scrollEl = $state<HTMLDivElement>();
+  let drawn = $state.raw<StaffDrawn>();
+  /** VexFlow 그림을 S배로 줄인다 (viewBox로 줄여서 그림 칸 좌표는 그대로, 화면 좌표만 S배) */
+  function shrink(el: HTMLElement) {
+    const svg = el.querySelector("svg");
+    if (!svg) return;
+    const w = Number(svg.getAttribute("width"));
+    const h = Number(svg.getAttribute("height"));
+    if (!(w > 0 && h > 0)) return;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("width", String(w * S));
+    svg.setAttribute("height", String(h * S));
+  }
   const pitchOf = $derived(new Map(model.tracks.flatMap((tr) => tr.notes.map((n) => [n.id, n.pitch] as const))));
   $effect(() => {
     void themeKey;
@@ -118,20 +153,26 @@
       const ink = { text: css("--staff-ink", css("--text", "#1f2430")), muted: css("--muted", "#6b7280"), approx: css("--ev-marker", "#a47c12"), line: css("--staff-line", css("--muted", "#6b7280")), bg: css("--panel", "#ffffff") };
       g.replaceChildren();
       drawGutter(m, g, rows, STAFF_GUTTER, ink, undefined, geom);
+      shrink(g);
       drawn = drawStaff(m, b, bars, place, rows, range, ink, { geom, noteColor: (id) => stateColor(states.get(id)) });
+      shrink(b);
     });
   });
   function staffClick(e: MouseEvent) {
     if (!drawn || !bodyEl || !onpreview) return;
     const r = bodyEl.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
+    // 맞음 상자는 그림 칸 좌표 (보이는 첫 마디가 0이 아니라 그 마디의 place.left)
+    const x = (e.clientX - r.left) / S + (place.left[win[0]] ?? 0);
+    const y = (e.clientY - r.top) / S;
     const hit = drawn.hits.find((h) => x >= h.x0 - 2 && x <= h.x1 + 2 && y >= h.y0 - 2 && y <= h.y1 + 2);
     const pitch = hit ? pitchOf.get(hit.noteId) : undefined;
     if (pitch !== undefined) onpreview(pitch);
   }
 
-  // ---- 타브 (글자 타브: 마디마다 친 차례대로 칸을 놓는다) ----
+  /** 오선보 재생선 x (화면 px, 그림 칸 기준) */
+  const staffPlayX = $derived(playAt === undefined || !drawn || form !== "staff" ? undefined : (timeToX(bars, place, drawn.anchors, playAt) - (place.left[win[0]] ?? 0)) * S);
+
+  // ---- 타브 (글자 타브: 박에 비례한 칸, 연주자마다 같은 칸이라 마디 줄이 위아래로 맞는다) ----
   interface TabCell {
     readonly text: string;
     readonly state?: ModelNoteState | undefined;
@@ -146,30 +187,72 @@
     const kind = note.lab?.kind;
     return kind === "ghost" ? `(${fret})` : kind === "harmonic" ? `<${fret}>` : String(fret);
   }
-  const tabs = $derived.by(() => {
-    if (form !== "tab") return [];
-    return model.players.flatMap((p) => {
+  /** 보이는 마디 (곡 시간, 온음표) */
+  const winBars = $derived(bars.slice(win[0], win[1] + 1).map((b) => ({ start: toFloat(b.start), end: toFloat(b.end) })));
+  const tabLayout = $derived.by(() => {
+    if (form !== "tab") return undefined;
+    const from = winBars[0]?.start ?? 0;
+    const to = winBars[winBars.length - 1]?.end ?? 0;
+    const players = model.players.flatMap((p) => {
       const tracks = model.tracks.filter((tr) => tr.playerId === p.id && !tr.mute);
       if (tracks.length === 0) return [];
       const tuning = tuningOf(p.id);
-      const events = tabEventsOf(tracks, tuning).filter((e) => toFloat(e.start) >= toFloat(first.start) - 1e-9 && toFloat(e.start) < toFloat(last.end) - 1e-9);
-      const lines: TabCell[][] = tuning.strings.map(() => []);
-      for (let i = win[0]; i <= win[1]; i++) {
-        const bar = bars[i]!;
-        for (const line of lines) line.push({ text: "|" });
-        for (const e of events.filter((x) => toFloat(x.start) >= toFloat(bar.start) - 1e-9 && toFloat(x.start) < toFloat(bar.end) - 1e-9)) {
-          const cells = new Map<number, TabCell>();
-          for (const x of e.notes) if (x.at) cells.set(x.at.string, { text: fretText(x.note, x.at.fret), state: shown.notes.get(x.note.id), pitch: x.note.pitch });
-          const w = Math.max(1, ...[...cells.values()].map((c) => c.text.length)) + 1;
-          lines.forEach((line, k) => {
-            const c = cells.get(k + 1);
-            line.push(c ? { ...c, text: c.text.padEnd(w, "-") } : { text: "-".repeat(w) });
-          });
+      const events = tabEventsOf(tracks, tuning).filter((e) => toFloat(e.start) >= from - 1e-9 && toFloat(e.start) < to - 1e-9);
+      const slots = events.map((e) => {
+        const cells = new Map<number, TabCell>();
+        for (const x of e.notes) if (x.at) cells.set(x.at.string, { text: fretText(x.note, x.at.fret), state: shown.notes.get(x.note.id), pitch: x.note.pitch });
+        return { at: toFloat(e.start), cells };
+      });
+      return [{ id: p.id, name: p.name, strings: tuning.strings.length, slots }];
+    });
+    const all: TabSlotIn[] = players.flatMap((p) => p.slots.map((x) => ({ at: x.at, cells: new Map([...x.cells].map(([k, c]) => [k, c.text])) })));
+    const cols = tabColumns(winBars, all);
+    const lines = players.map((p) => {
+      const out: TabCell[][] = [];
+      for (let k = 1; k <= p.strings; k++) {
+        const chars = Array.from({ length: cols.total }, () => "-");
+        for (const b of cols.bars) chars[b.left - 1] = "|";
+        chars[cols.total - 1] = "|";
+        const at = new Map<number, TabCell>();
+        for (const x of p.slots) {
+          const c = x.cells.get(k);
+          const col = [...cols.slot].find(([t]) => Math.abs(t - x.at) < 1e-9)?.[1];
+          if (c && col !== undefined) at.set(col, c);
         }
-        for (const line of lines) line.push({ text: "-" });
+        const line: TabCell[] = [];
+        let run = "";
+        for (let i = 0; i < cols.total; i++) {
+          const c = at.get(i);
+          if (c) {
+            if (run) line.push({ text: run });
+            run = "";
+            line.push(c);
+            i += c.text.length - 1;
+          } else run += chars[i];
+        }
+        if (run) line.push({ text: run });
+        out.push(line);
       }
-      for (const line of lines) line.push({ text: "|" });
-      return [{ id: p.id, name: p.name, lines }];
+      return { id: p.id, name: p.name, lines: out };
+    });
+    return { cols, players: lines };
+  });
+  const tabs = $derived(tabLayout?.players ?? []);
+  /** 타브 재생선 글자 자리 */
+  const tabPlayCol = $derived(playAt === undefined || !tabLayout ? undefined : tabColumnAt(winBars, tabLayout.cols, playAt));
+
+  // 재생선이 띠 밖으로 나가면 띠 안에서 가로로 넘긴다
+  $effect(() => {
+    void staffPlayX;
+    void tabPlayCol;
+    const box = scrollEl;
+    if (!box || playAt === undefined) return;
+    untrack(() => {
+      const line = box.querySelector<HTMLElement>(".play-line");
+      if (!line) return;
+      const x = line.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft;
+      const lead = form === "staff" ? STAFF_GUTTER * S : 0;
+      if (x < box.scrollLeft + lead || x > box.scrollLeft + box.clientWidth - 24) box.scrollLeft = Math.max(0, x - lead - 40);
     });
   });
 
@@ -198,13 +281,22 @@
     <span class="range">{barLabel(first.number, last.number)}</span>
     <span class="chips">
       {#each [...shown.bars] as [n, s] (n)}
-        <span class="chip {s}" title={t(STATE_TEXT[s])}>{n}{s === "ok" ? " ✓" : s === "empty" ? " ·" : " !"}</span>
+        <span class="chip {s}" class:now={n === playBar} title={t(STATE_TEXT[s])}>{n}{s === "ok" ? " ✓" : s === "empty" ? " ·" : " !"}</span>
       {/each}
     </span>
     {#if whole && wholeOk}
       <span class="note ok">{t("band.allOk")}</span>
     {:else if stepDone}
       <span class="note">{t("band.notWrong")}</span>
+    {/if}
+    {#if !folded}
+      <span class="legend">
+        <span class="key missing">{t("band.missing")}</span>
+        <span class="key pitch">{t("band.pitch")}</span>
+        <span class="key length">{t("band.length")}</span>
+        <span class="key mark">{t("band.mark")}</span>
+        {#if extraCount > 0}<span class="muted">{t("band.extra", { n: extraCount })}</span>{/if}
+      </span>
     {/if}
     <span class="grow"></span>
     {#if !folded}
@@ -219,19 +311,24 @@
       <button tabindex="-1" data-guide="band.listenModel" onclick={() => listen("model")}>{t("band.listenModel")}</button>
       <button tabindex="-1" onclick={() => listen("mine")}>{t("band.listenMine")}</button>
     {/if}
-    <button tabindex="-1" class="icon" title={folded ? t("band.unfold") : t("band.fold")} aria-label={folded ? t("band.unfold") : t("band.fold")} aria-expanded={!folded} onclick={() => (folded = !folded)}>{folded ? "▴" : "▾"}</button>
+    <button tabindex="-1" class="icon" data-guide="band.unfold" title={folded ? t("band.unfold") : t("band.fold")} aria-label={folded ? t("band.unfold") : t("band.fold")} aria-expanded={!folded} onclick={() => (folded = !folded)}>{folded ? "▴" : "▾"}</button>
     <button tabindex="-1" class="icon" title={t("band.close")} aria-label={t("band.close")} onclick={onclose}>×</button>
   </div>
+  {#if pointing}<GuideFrame target="band.unfold" />{/if}
   {#if !folded}
-    <div class="body" style:height={form === "staff" ? `${geom.height + 6}px` : undefined}>
+    <div class="body" bind:this={scrollEl} style:height={form === "staff" ? `${Math.ceil(geom.height * S) + 6}px` : undefined}>
       {#if form === "staff"}
         <div class="staff">
-          <div class="gutter" bind:this={gutterEl} style:width="{STAFF_GUTTER}px"></div>
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div class="paint" bind:this={bodyEl} onclick={staffClick}></div>
+          <div class="gutter" bind:this={gutterEl} style:width="{STAFF_GUTTER * S}px"></div>
+          <div class="paint-wrap">
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="paint" bind:this={bodyEl} onclick={staffClick}></div>
+            {#if staffPlayX !== undefined}<div class="play-line" style:left="{staffPlayX}px"></div>{/if}
+          </div>
         </div>
       {:else if form === "tab"}
         <div class="tab-text">
+          {#if tabPlayCol !== undefined}<div class="play-line" style:left="calc(8px + {tabPlayCol + 0.5}ch)"></div>{/if}
           {#each tabs as p (p.id)}
             <div class="player">
               {#if tabs.length > 1}<div class="name">{p.name}</div>{/if}
@@ -249,13 +346,6 @@
         </div>
       {/if}
     </div>
-    <div class="legend">
-      <span class="key missing">{t("band.missing")}</span>
-      <span class="key pitch">{t("band.pitch")}</span>
-      <span class="key length">{t("band.length")}</span>
-      <span class="key mark">{t("band.mark")}</span>
-      {#if extraCount > 0}<span class="muted">{t("band.extra", { n: extraCount })}</span>{/if}
-    </div>
   {/if}
 </section>
 
@@ -266,7 +356,8 @@
     flex-direction: column;
     border-top: 1px solid var(--line-base, var(--line));
     background: var(--bg-panel, var(--panel));
-    max-height: 55%;
+    /* 롤 칸을 너무 줄이지 않게 (넘치면 띠 안에서 넘겨 본다) */
+    max-height: 40%;
     min-height: 0;
     overflow: hidden;
   }
@@ -345,6 +436,8 @@
     cursor: pointer;
   }
   .tab-text {
+    position: relative;
+    width: max-content;
     font-family: ui-monospace, monospace;
     padding: 4px 8px;
     line-height: 1.25;
@@ -393,10 +486,26 @@
     -webkit-user-select: text;
   }
   .legend {
-    display: flex;
-    gap: 10px;
-    padding: 1px 8px 3px;
+    display: inline-flex;
+    gap: 8px;
     font-size: var(--size-caption);
+  }
+  .chip.now {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .paint-wrap {
+    position: relative;
+    flex: none;
+  }
+  .play-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 2px solid var(--accent);
+    pointer-events: none;
+    z-index: 1;
   }
   .key::before {
     content: "■ ";

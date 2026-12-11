@@ -2320,11 +2320,15 @@ THE SOFTWARE.
 
 
 ========================================================================
-기본 소리 (sounds/binote-basic.sf3) / BiNote basic sound
+기본 소리 BINOTE BASIC (sounds/binote-basic.sf3, binote-basic.dls) / BiNote basic sound
 ========================================================================
 기본 소리는 게임 소리가 아닙니다. 아래 두 샘플과 BiNote가 직접 만든 합성음으로 만들었습니다.
 The basic sound is not the game's sound. It is built from the two sample sets below
 and synthesized tones made by BiNote.
+
+기본 소리 파일 전체는 CC BY 4.0입니다(프로그램의 GPL-3.0과 따로). 자세한 것: sounds/LICENSE.txt
+The basic sound file as a whole is licensed under CC BY 4.0, separately from the
+program's GPL-3.0. Details: sounds/LICENSE.txt
 
 Salamander Grand Piano v3 (CC BY 3.0)
   Author: Alexander Holm
@@ -2350,4 +2354,6 @@ Martin HD28 acoustic guitar (CC0)
            different envelopes and filters.
 
 Flute, chalumeau, violin, harmonica, cat harmonica, gramophone, music box, xylophone, bass drum, cymbal:
-  synthesized by BiNote's build script (packages/audio/scripts/basic-sound), GPL-3.0-only.
+  synthesized by BiNote's build script (packages/audio/scripts/basic-sound).
+  The sounds: EarlGreyPie, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  The build script itself is GPL-3.0-only.

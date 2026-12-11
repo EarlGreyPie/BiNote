@@ -8,6 +8,22 @@ import type { WorkFile } from "./workFile";
 export type { SavedFile, SaveOutcome };
 
 /**
+ * 저장할 내용: 바이트 또는 Blob. 큰 녹화 영상은 Blob 그대로 넘긴다
+ * (바이트로 옮기는 동안 누른 지 오래되어 폰에서 저장 창·공유 창이 뜨지 않으므로)
+ */
+export type SaveData = Uint8Array | Blob;
+
+/** 저장할 때 더 알려 주는 것. mime: 파일 종류 (없으면 application/octet-stream) */
+export interface SaveOptions {
+  readonly fresh?: boolean;
+  readonly mime?: string;
+}
+
+const OCTET = "application/octet-stream";
+/** 다운로드 주소를 거두기까지 기다리는 시간. 안드로이드 크롬은 큰 파일을 읽기 시작하기 전에 거두면 다운로드가 실패한다 */
+export const DOWNLOAD_REVOKE_MS = 60_000;
+
+/**
  * 저장 위치. 기본은 브라우저 다운로드(다운로드 폴더)이고,
  * - PC 크롬·엣지처럼 저장 창을 띄울 수 있는 브라우저는 저장할 때마다 저장 창에서 폴더와 파일 이름을 고른다(기본).
  *   설정에서 "정해 둔 폴더"를 고르면 그 폴더를 이 브라우저(IndexedDB)에 기억해 두고 묻지 않고 바로 쓴다.
@@ -218,17 +234,17 @@ export function setSaveShare(on: boolean): void {
 }
 
 /** 브라우저 다운로드로 저장한다 */
-export function download(bytes: Uint8Array, name: string): void {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/octet-stream" }));
+export function download(data: SaveData, name: string, mime = OCTET): void {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type: mime }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_REVOKE_MS);
 }
 
 /** 기억한 파일에 쓴다. 쓰기 허락이 없으면 먼저 묻는다 (연 파일은 처음 저장할 때 한 번 묻는다) */
-async function writeFileAsked(file: FileHandle, bytes: Uint8Array): Promise<boolean> {
+async function writeFileAsked(file: FileHandle, bytes: SaveData): Promise<boolean> {
   try {
     const mode = { mode: "readwrite" } as const;
     if (file.queryPermission && (await file.queryPermission(mode)) !== "granted" && (await file.requestPermission?.(mode)) !== "granted") return false;
@@ -238,7 +254,7 @@ async function writeFileAsked(file: FileHandle, bytes: Uint8Array): Promise<bool
   return writeFile(file, bytes);
 }
 
-async function writeFile(file: FileSystemFileHandle, bytes: Uint8Array): Promise<boolean> {
+async function writeFile(file: FileSystemFileHandle, bytes: SaveData): Promise<boolean> {
   try {
     const out = await file.createWritable();
     await out.write(bytes as BlobPart);
@@ -263,7 +279,7 @@ async function inFolder(dir: DirHandle, name: string): Promise<boolean> {
  * 폴더에 쓴다. fresh(이름 없는 새 악보)이면 같은 이름을 피해 `이름 2.확장자`처럼 새 이름을 고른다.
  * 쓴 이름, 비어 있는 이름이 없으면 "full", 못 썼으면 undefined
  */
-async function writeToFolder(dir: DirHandle, bytes: Uint8Array, name: string, fresh: boolean): Promise<string | "full" | undefined> {
+async function writeToFolder(dir: DirHandle, bytes: SaveData, name: string, fresh: boolean): Promise<string | "full" | undefined> {
   try {
     const mode = { mode: "readwrite" } as const;
     if ((await dir.queryPermission?.(mode)) !== "granted" && (await dir.requestPermission?.(mode)) !== "granted") return undefined;
@@ -287,7 +303,7 @@ export function asksSaveDialog(): boolean {
  * 저장 창에서 있는 파일을 고르면 브라우저가 그 파일을 먼저 비운다. 그래서 저장할 내용을 다 만든 뒤에 불러 곧바로 쓴다
  * (오래 걸리는 WAV는 다 만든 뒤 저장 단추로 부른다. 저장 창은 누른 직후에만 뜬다).
  */
-async function askSaveFile(name: string, always = false): Promise<{ file: FileSystemFileHandle | undefined } | "cancelled" | undefined> {
+async function askSaveFile(name: string, always = false, mime = OCTET): Promise<{ file: FileSystemFileHandle | undefined } | "cancelled" | undefined> {
   const pick = filePicker();
   if (!pick || !(always ? canAskSave : asksSaveDialog())) return undefined;
   const ext = /\.[A-Za-z0-9]+$/.exec(name)?.[0];
@@ -295,7 +311,7 @@ async function askSaveFile(name: string, always = false): Promise<{ file: FileSy
     const file = await pick({
       id: "binote-save-as",
       suggestedName: name,
-      ...(ext ? { types: [{ description: ext.slice(1).toUpperCase(), accept: { "application/octet-stream": [ext] } }] } : {}),
+      ...(ext ? { types: [{ description: ext.slice(1).toUpperCase(), accept: { [mime]: [ext] } }] } : {}),
     });
     return { file };
   } catch (e) {
@@ -306,9 +322,9 @@ async function askSaveFile(name: string, always = false): Promise<{ file: FileSy
 }
 
 /** 공유 창으로 넘긴다. 보냈으면 shared, 사용자가 닫았으면 cancelled(다시 내려받지 않는다), 띄우지 못했으면 undefined */
-async function shareFile(bytes: Uint8Array, name: string): Promise<"shared" | "cancelled" | undefined> {
+async function shareFile(bytes: SaveData, name: string, mime = OCTET): Promise<"shared" | "cancelled" | undefined> {
   try {
-    const file = new File([bytes as BlobPart], name, { type: "application/octet-stream" });
+    const file = new File([bytes as BlobPart], name, { type: mime });
     if (!navigator.canShare({ files: [file] })) return undefined;
     await navigator.share({ files: [file] });
     return "shared";
@@ -322,15 +338,16 @@ async function shareFile(bytes: Uint8Array, name: string): Promise<"shared" | "c
  * 저장 창을 띄울 수 있으므로 단추나 단축키를 누른 직후에 부른다.
  * fresh: 이름 없는 새 악보. 폴더에 저장할 때 같은 이름 파일을 덮어쓰지 않고 새 이름을 고른다.
  */
-export async function saveFile(bytes: Uint8Array, name: string, options: { fresh?: boolean } = {}): Promise<SavedFile> {
+export async function saveFile(bytes: SaveData, name: string, options: SaveOptions = {}): Promise<SavedFile> {
+  const mime = options.mime ?? OCTET;
   // 시작 직후면 예전 폴더 읽기가 끝나기를 기다린 뒤 방식을 고른다 (읽기 전 기본값 ask로 저장 창이 뜨지 않게)
   if (!(await startup.ready(LOAD_WAIT_MS))) return { outcome: "retry" };
-  const chosen = await askSaveFile(name);
+  const chosen = await askSaveFile(name, false, mime);
   if (chosen === "cancelled") return { outcome: "cancelled" };
   if (chosen) {
     if (chosen.file) {
       if (await writeFile(chosen.file, bytes)) return { outcome: "written", name: chosen.file.name, file: chosen.file };
-      download(bytes, name);
+      download(bytes, name, mime);
       return { outcome: "rescued" };
     }
   } else if (saveTarget.mode === "folder" && canPickFolder && handle) {
@@ -339,10 +356,10 @@ export async function saveFile(bytes: Uint8Array, name: string, options: { fresh
     if (written === "full") return { outcome: "full" };
     if (written) return { outcome: "written", name: written };
   } else if (canShareFiles && saveTarget.share) {
-    const shared = await shareFile(bytes, name);
+    const shared = await shareFile(bytes, name, mime);
     if (shared) return { outcome: shared };
   }
-  download(bytes, name);
+  download(bytes, name, mime);
   return { outcome: "downloaded" };
 }
 

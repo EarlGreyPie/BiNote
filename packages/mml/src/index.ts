@@ -37,3 +37,4 @@ export * from "./fermata.js";
 export * from "./tempo-list.js";
 export * from "./comments.js";
 export * from "./comment-memos.js";
+export * from "./song-fix.js";

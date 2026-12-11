@@ -14,6 +14,7 @@ import {
   type GameProfile,
   type InstrumentRef,
   type LengthLimit,
+  type KeyEvent,
   type Marker,
   type Note,
   type Player,
@@ -58,6 +59,44 @@ export interface ImportPlan {
   readonly merge?: boolean;
   /** 화음감쇠: 손마다 함께 치는 음 수만큼 v를 낮춘다 (기본 켬). 이미 감쇠한 v가 적힌 파일(BiNote가 쓴 MusicXML)은 끈다 */
   readonly attenuate?: boolean;
+  /**
+   * 서스테인 페달 (MIDI CC64, MusicXML 페달). 건반 녹음 줄의 "페달"과 같은 이름·뜻이다.
+   * - keep (끝까지 살리기, 기본): 페달로 늘인 길이를 그대로 쓴다 (1.1.0-beta.8까지의 가져오기)
+   * - trim (꼬리부터 줄이기): 화음 수가 넘치는 자리에서 새로 친 음을 빼기 전에 페달 꼬리(손을 뗀 뒤 부분)를 먼저 끊는다
+   * - ignore (무시): 손을 뗀 자리에서 끝낸다
+   */
+  readonly pedal?: PedalMode;
+  /** MIDI 채널 볼륨(CC7)·익스프레션(CC11)을 치는 순간 값으로 세기에 곱한다 (결정 6.3, 기본 켬). 끄면 세기만 */
+  readonly controllers?: boolean;
+}
+
+/** 채널 볼륨·익스프레션 배율(gain)을 세기에 곱한다. 끄면 그대로 */
+export function applyControllers(parts: readonly MidiPart[], on: boolean): MidiPart[] {
+  if (!on) return [...parts];
+  return parts.map((p) =>
+    p.notes.some((n) => n.gain !== undefined)
+      ? { ...p, notes: p.notes.map((n) => (n.gain === undefined ? n : { ...n, velocity: Math.max(1, Math.round(n.velocity * n.gain)) })) }
+      : p,
+  );
+}
+
+export type PedalMode = "trim" | "keep" | "ignore";
+
+/** 페달 설정대로 파트 음의 길이를 정한다. trim만 손 길이(hand)를 넘겨 화음 압축이 꼬리를 먼저 자르게 한다 */
+export function applyPedal(parts: readonly MidiPart[], mode: PedalMode): MidiPart[] {
+  if (mode === "trim") return [...parts];
+  return parts.map((p) =>
+    p.notes.some((n) => n.hand)
+      ? {
+          ...p,
+          notes: p.notes.map((n) => {
+            if (!n.hand) return n;
+            const { hand, ...rest } = n;
+            return mode === "ignore" ? { ...rest, dur: hand } : rest;
+          }),
+        }
+      : p,
+  );
 }
 
 export interface ImportResult {
@@ -70,7 +109,7 @@ export interface ImportResult {
    */
   readonly merged: number;
   /** 계획의 연주자(plan 순번)별로 압축에서 뺀 음 수와 끝을 자른 음 수 */
-  readonly compressed: readonly { readonly plan: number; readonly player: string; readonly dropped: number; readonly shortened: number; readonly filled: number; readonly merged: number }[];
+  readonly compressed: readonly { readonly plan: number; readonly player: string; readonly dropped: number; readonly shortened: number; readonly filled: number; readonly merged: number; readonly tailsTrimmed: number }[];
   /** 마비노기 타악기로 바꿀 수 없어 뺀 드럼 음 수 */
   readonly unmappedDrums: number;
   /** 칸 맞춤 없이(exact) 가져올 때 게임 길이로 적을 수 없어 자리·길이를 가장 가까운 적을 수 있는 값으로 맞춘 음 수 */
@@ -169,6 +208,7 @@ function withPickup(
     tempo: analysis.tempo.map((t) => (cmp(t.at, ZERO) === 0 ? t : { ...t, at: later(t.at) })),
     timeSig: [{ at: ZERO, beats: main.beats, unit: main.unit }, ...analysis.timeSig.filter((s) => cmp(s.at, ZERO) > 0).map((s) => ({ ...s, at: later(s.at) }))],
     ...(analysis.markers ? { markers: analysis.markers.map((m) => ({ ...m, at: later(m.at) })) } : {}),
+    ...(analysis.keys ? { keys: analysis.keys.map((k) => (cmp(k.at, ZERO) === 0 ? k : { ...k, at: later(k.at) })) } : {}),
   };
   const result = midiToSongPlain(pad.n === 0 ? { ...analysis, pickup: false } : shifted, plan, profile, title);
   const song = result.song;
@@ -193,12 +233,19 @@ function withPickup(
     ...song.timeSig.map((s) => ({ ...s, at: back(s.at) })).filter((s) => cmp(s.at, length) > 0),
   ];
   const markers = song.markers.map((m) => ({ ...m, at: back(m.at) }));
-  return { ...result, song: { ...song, tempo: normalizeTempo(tempo), timeSig, markers, tracks } };
+  const keys = song.keys?.map((k) => ({ ...k, at: back(k.at) }));
+  return { ...result, song: { ...song, tempo: normalizeTempo(tempo), timeSig, markers, ...(keys ? { keys } : {}), tracks } };
 }
 
 function midiToSongPlain(analysis: MidiAnalysis, plan: ImportPlan, profile: GameProfile, title: string): ImportResult {
   const used = new Set(plan.players.flatMap((p) => p.parts));
-  const parts = analysis.parts.filter((p) => used.has(p.id));
+  const parts = applyControllers(
+    applyPedal(
+      analysis.parts.filter((p) => used.has(p.id)),
+      plan.pedal ?? "keep",
+    ),
+    plan.controllers ?? true,
+  );
   const partOf = new Map(parts.map((p) => [p.id, p]));
   if (plan.quantize?.exact) {
     // 프로필 옥타브(o0~o9 등)로 적을 수 없는 높이는 옥타브째 접는다 (o-1로 잘못 쓰이거나 버려지지 않게). 드럼은 타악기 높이로 바뀌니 그대로
@@ -244,6 +291,7 @@ function exactPlace(parts: readonly MidiPart[]): QuantizeResult {
         part: p.id,
         ...(n.string !== undefined ? { string: n.string } : {}),
         ...(n.voice !== undefined ? { voice: n.voice } : {}),
+        ...(n.hand !== undefined ? { hand: n.hand } : {}),
       }),
     ),
   );
@@ -457,7 +505,7 @@ function assemble(
   const songTempo = normalizeTempo(tempo);
   const players: Player[] = [];
   const tracks: Track[] = [];
-  const compressed: { plan: number; player: string; dropped: number; shortened: number; filled: number; merged: number }[] = [];
+  const compressed: { plan: number; player: string; dropped: number; shortened: number; filled: number; merged: number; tailsTrimmed: number }[] = [];
   let noteId = 0;
   let unmappedDrums = 0;
   const countedDrums = new Set<string>();
@@ -558,7 +606,7 @@ function assemble(
           spelling: {},
         });
       });
-      if (g === 0) compressed.push({ plan: planIndex, player: player.id, dropped: result.dropped.length, shortened: result.shortened, filled, merged });
+      if (g === 0) compressed.push({ plan: planIndex, player: player.id, dropped: result.dropped.length, shortened: result.shortened, filled, merged, tailsTrimmed: result.tailsTrimmed });
     }
   });
 
@@ -572,11 +620,19 @@ function assemble(
   }
   // 마커는 템포·박자처럼 격자에 맞춰 둔다 (keepTiming·exact면 자리 그대로)
   const markers: Marker[] = (analysis.markers ?? []).map((m, i) => ({ id: `m${i + 1}`, at: snap(m.at), label: m.label }));
+  // 조표도 같은 자리 맞춤. 같은 자리로 모이면 나중 것
+  const keys: KeyEvent[] = [];
+  for (const k of analysis.keys ?? []) {
+    const at = keys.length === 0 && cmp(k.at, ZERO) === 0 ? ZERO : snap(k.at);
+    if (keys.length > 0 && cmp(keys.at(-1)!.at, at) === 0) keys[keys.length - 1] = { at, fifths: k.fifths };
+    else keys.push({ at, fifths: k.fifths });
+  }
   const song: Song = {
     ...emptySong({ title, author: "", profileId: profile.id }),
     tempo: songTempo,
     timeSig,
     markers,
+    ...(keys.length > 0 ? { keys } : {}),
     players,
     tracks,
   };

@@ -19,6 +19,7 @@ export * from "./lab.js";
 export * from "./reverb.js";
 export * from "./gate.js";
 export * from "./legato.js";
+export * from "./pedal.js";
 export * from "./length-set.js";
 export * from "./made.js";
 export * from "./arpeggio-guess.js";

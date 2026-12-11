@@ -1,0 +1,98 @@
+BINOTE BASIC: BiNote 기본 소리 (binote-basic.sf3, binote-basic.dls) 라이선스
+BINOTE BASIC: BiNote basic sound (binote-basic.sf3, binote-basic.dls) license
+========================================================================
+
+[한국어]
+
+binote-basic.sf3와 binote-basic.dls 파일 전체를 크리에이티브 커먼즈 저작자표시 4.0 국제
+(CC BY 4.0)로 내놓습니다. https://creativecommons.org/licenses/by/4.0/deed.ko
+
+- binote-basic.sf3: BiNote 앱이 쓰는 SoundFont(압축, 약 0.9 MB)
+- binote-basic.dls: 같은 소리의 DLS판(3MLE 등 DLS를 읽는 프로그램용, 압축 안 함, 약 13 MB).
+  DLS Level 1로 만들어 류트·하프의 필터는 샘플에 미리 구워 넣었습니다. 프로그램 번호는 sf3와 같습니다.
+- 두 파일 모두 음역 밖 음은 게임처럼 옥타브로 접혀 음역 안에서 납니다.
+- 받는 곳: BiNote 사이트의 sounds/ 폴더
+           https://binote.pages.dev/sounds/binote-basic.dls (1.1.0부터)
+           https://beta.binote.pages.dev/sounds/binote-basic.dls (1.1 베타, 지금)
+           (sf3·LICENSE.txt도 같은 폴더)
+
+- 이 소리 파일은 BiNote 프로그램(GPL-3.0-only)과 따로 라이선스를 줍니다.
+  다른 프로그램이 이 파일을 읽거나 함께 배포해도, 그 프로그램에 GPL이 따라붙지 않습니다.
+- 게임 소리를 바탕으로 만든 다른 DLS 팩과는 다른 파일입니다. 이름에 BASIC이 붙은 이 두 파일만 이 라이선스입니다.
+- 고치거나 잘라 쓰거나 상업적으로 써도 됩니다. 조건은 출처 표시뿐입니다.
+  아래 "출처 표시 예"처럼 만든 사람과 라이선스, 바꿨다면 바꿨다는 사실을 적어 주세요.
+- 파일을 만드는 스크립트(packages/audio/scripts/basic-sound)는 프로그램 코드이므로
+  BiNote의 나머지와 같이 GPL-3.0-only입니다.
+
+파일에 든 재료
+  1. 피아노: Salamander Grand Piano v3, Alexander Holm 만듦, CC BY 3.0
+     https://archive.org/details/SalamanderGrandPianoV3
+     (SFZ 정리판: https://github.com/sfzinstruments/SalamanderGrandPiano)
+     https://creativecommons.org/licenses/by/3.0/
+     바꾼 것: 세기 한 층만, 샘플 구간마다 한 음만 골라 구간 전체에 높이를 바꿔 씀,
+     모노·32 kHz, 구간 길이에서 잘라 끝을 줄임, Ogg Vorbis로 압축.
+     이 재료를 쓸 때는 Alexander Holm의 이름과 CC BY 3.0도 함께 적어야 합니다.
+  2. 포크 기타(류트·만돌린·하프에도 씀): Martin HD28, Jeff Learman 만듦,
+     Discord SFZ GM Bank, CC0(퍼블릭 도메인 기증). 조건 없음.
+     https://github.com/sfzinstruments/Discord-SFZ-GM-Bank
+  3. 나머지 소리(플루트·샬루모·바이올린·하모니카·고양이 하모니카·축음기·오르골·
+     실로폰·큰북·심벌즈의 합성음)와 이 파일의 짜임(악기·구간·외피):
+     EarlGreyPie(BiNote)가 만듦, CC BY 4.0.
+
+게임 소리가 아닙니다. 마비노기 모바일의 소리·사운드팩은 들어 있지 않습니다.
+
+출처 표시 예
+  BiNote basic sound by EarlGreyPie (CC BY 4.0),
+  includes Salamander Grand Piano by Alexander Holm (CC BY 3.0)
+  and Martin HD28 by Jeff Learman (CC0)
+
+파일 안의 저작권 칸(ICOP)에도 같은 내용을 적었습니다(3판부터).
+
+[English]
+
+The whole of binote-basic.sf3 and binote-basic.dls is licensed under Creative Commons
+Attribution 4.0 International (CC BY 4.0). https://creativecommons.org/licenses/by/4.0/
+
+- binote-basic.sf3: the SoundFont the BiNote app uses (compressed, about 0.9 MB)
+- binote-basic.dls: the same sound as DLS, for 3MLE and other DLS players (uncompressed,
+  about 13 MB). DLS Level 1; the lute and harp filters are baked into their samples.
+  Program numbers are the same as in the sf3.
+- In both files, notes outside an instrument's range fold by octaves into the range, as in the game.
+- Download: the sounds/ folder of the BiNote site
+            https://binote.pages.dev/sounds/binote-basic.dls (from 1.1.0)
+            https://beta.binote.pages.dev/sounds/binote-basic.dls (1.1 beta, now)
+            (the sf3 and LICENSE.txt are in the same folder)
+
+- This sound file is licensed separately from the BiNote program (GPL-3.0-only).
+  Other programs may load or redistribute it without becoming subject to the GPL.
+- These are not the same as any DLS pack based on game sounds. Only these two files with
+  BASIC in the name are under this license.
+- You may change, cut and use it, also commercially. The only condition is
+  attribution: name the authors and licenses (see "Attribution example") and say
+  if you changed it.
+- The script that builds the file (packages/audio/scripts/basic-sound) is program
+  code and stays GPL-3.0-only like the rest of BiNote.
+
+Material in the file
+  1. Piano: Salamander Grand Piano v3 by Alexander Holm, CC BY 3.0
+     https://archive.org/details/SalamanderGrandPianoV3
+     (SFZ remap: https://github.com/sfzinstruments/SalamanderGrandPiano)
+     https://creativecommons.org/licenses/by/3.0/
+     Changes: one velocity layer, one note per sample zone stretched across the zone,
+     mono, 32 kHz, cut at the zone's sample length with a fade-out, Ogg Vorbis.
+     When you use this material, also credit Alexander Holm and CC BY 3.0.
+  2. Acoustic guitar (also used for lute, mandolin, harp): Martin HD28 by Jeff Learman,
+     Discord SFZ GM Bank, CC0 (public domain dedication). No conditions.
+     https://github.com/sfzinstruments/Discord-SFZ-GM-Bank
+  3. All other sounds (synthesized flute, chalumeau, violin, harmonica, cat harmonica,
+     gramophone, music box, xylophone, bass drum, cymbal) and the file's arrangement
+     (instruments, zones, envelopes): made by EarlGreyPie (BiNote), CC BY 4.0.
+
+These are not game sounds. No Mabinogi Mobile sounds or soundpacks are included.
+
+Attribution example
+  BiNote basic sound by EarlGreyPie (CC BY 4.0),
+  includes Salamander Grand Piano by Alexander Holm (CC BY 3.0)
+  and Martin HD28 by Jeff Learman (CC0)
+
+The copyright field (ICOP) inside the files says the same (from version 3 on).

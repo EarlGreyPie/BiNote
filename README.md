@@ -103,5 +103,6 @@ MMLCE_SAMPLES=/경로/samples pnpm test
 BiNote는 [GNU GPL v3](LICENSE)(GPL-3.0-only)로 공개합니다. 고쳐서 배포할 때는 그 소스도 같은 라이선스로 공개해야 합니다.
 
 - 함께 들어 있는 라이브러리(SpessaSynth Apache-2.0, CodeMirror·Svelte·VexFlow MIT 등)의 고지는 [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt), 글꼴(OFL)은 [`fonts.txt`](apps/web/public/licenses/fonts.txt)에 있습니다.
-- 화면 부품 묶음 [`packages/ui`](packages/ui)만 MIT입니다([`packages/ui/LICENSE`](packages/ui/LICENSE)). 함께 쓰는 다른 프로그램도 가져다 쓸 수 있게 따로 두었고, 바이노트의 나머지는 GPL-3.0-only 그대로입니다.
+- 두 묶음만 MIT입니다. 화면 부품 묶음 [`packages/ui`](packages/ui)([`LICENSE`](packages/ui/LICENSE))와 곡 파일(.mme) 읽기 묶음 [`packages/mme`](packages/mme)([`LICENSE`](packages/mme/LICENSE))입니다. 함께 쓰는 다른 프로그램도 가져다 쓰고 BiNote 곡을 읽을 수 있게 따로 두었고, 바이노트의 나머지(곡 파일 쓰기 포함)는 GPL-3.0-only 그대로입니다. .mme 형식 자체는 어느 조건에도 묶이지 않아, 직접 짠 코드로 읽고 써도 됩니다.
+- 무료 기본 소리 **BINOTE BASIC**(`binote-basic.sf3`, 3MLE 등에서 쓰는 DLS판 `binote-basic.dls`. 바이노트 사이트의 `sounds/` 폴더에서 받음, 1.1.0 전에는 [베타 사이트](https://beta.binote.pages.dev/sounds/binote-basic.dls))는 소리 파일이라 프로그램과 따로 [CC BY 4.0](apps/web/public/sounds/LICENSE.txt)입니다. 출처만 적으면 다른 프로그램에서도 쓸 수 있습니다(피아노 Salamander Grand Piano CC BY 3.0, 기타 Martin HD28 CC0, 나머지는 직접 만든 합성음).
 - 마비노기 모바일 사운드팩·악기 이름 등 게임 자산의 권리는 넥슨에 있으며, 이 저장소에는 들어 있지 않습니다.

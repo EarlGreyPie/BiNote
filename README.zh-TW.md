@@ -73,5 +73,5 @@ BiNote 另外設有測試新功能的測試版頁面。
 BiNote 以 [GNU GPL v3](LICENSE)（GPL-3.0-only）發布。散布修改版時，必須以相同授權公開其原始碼。
 
 - 內含函式庫（SpessaSynth Apache-2.0，CodeMirror、Svelte、VexFlow MIT 等）的聲明在 [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt)，字型聲明（OFL）在 [`fonts.txt`](apps/web/public/licenses/fonts.txt)。
-- 只有畫面元件套件 [`packages/ui`](packages/ui) 採用 MIT（[`packages/ui/LICENSE`](packages/ui/LICENSE)），以便其他程式共用；BiNote 其餘部分仍為 GPL-3.0-only。
+- 只有兩個套件採用 MIT：畫面元件套件 [`packages/ui`](packages/ui)（[`LICENSE`](packages/ui/LICENSE)）與曲檔（.mme）讀取套件 [`packages/mme`](packages/mme)（[`LICENSE`](packages/mme/LICENSE)），以便其他程式共用並讀取 BiNote 樂曲；BiNote 其餘部分（包括寫入曲檔）仍為 GPL-3.0-only。.mme 格式本身不受任何授權約束，可用自己寫的程式碼讀寫。
 - 《瑪奇 Mobile》音色包、樂器名稱等遊戲資產的權利屬於 Nexon，不包含在本儲存庫中。

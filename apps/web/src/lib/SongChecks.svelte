@@ -18,9 +18,11 @@
     onfoldreview?: () => void;
     /** 연주 누락음 고치기 창 열기 (실험실) */
     onfastrun?: () => void;
+    /** 곡 교정 창 열기 (실험실). 주면 목록 맨 아래에 단추 */
+    onsongfix?: (() => void) | undefined;
   }
 
-  let { song, diagnostics, ongo, onbreaktimbre, onfoldreview, onfastrun }: Props = $props();
+  let { song, diagnostics, ongo, onbreaktimbre, onfoldreview, onfastrun, onsongfix }: Props = $props();
 
   /** 한 트랙이 아니라 악보(연주자)의 여러 트랙에 걸친 진단: 악보 이름으로 묶어 보인다 (짚는 음은 가장 이른 착지 음) */
   const scoreWide = (d: SongDiagnostic) => d.code === "fast-run-drop";
@@ -95,5 +97,6 @@
         </li>
       {/each}
     </ul>
+    {#if onsongfix}<p class="fix"><button class="small" title={t("ui.songFixHelp")} onclick={onsongfix}>{t("ui.songFix")}…</button></p>{/if}
   </div>
 {/if}

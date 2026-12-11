@@ -1,5 +1,6 @@
-// BiNote 기본 소리 만들기.
+// BiNote 기본 소리(BINOTE BASIC) 만들기.
 //   node packages/audio/scripts/basic-sound/build.mjs            → apps/web/public/sounds/binote-basic.sf3 (앱용, 작게)
+//                                                                  + binote-basic.dls (따로 내려받는 DLS판, 같은 소리)
 //   node packages/audio/scripts/basic-sound/build.mjs --sf2 경로  → 같은 소리를 압축하지 않은 .sf2로도 (영상 녹음용)
 // 필요한 것: ffmpeg(libvorbis 포함). 원본은 sources.json의 주소(커밋 고정)에서 받아 SHA-256을 맞춰 본 뒤
 // .cache/에 둔다. 원본은 저장소에 넣지 않는다. 같은 원본이면 늘 같은 파일이 나온다(합성음의 잡음도 고정 씨앗).
@@ -9,7 +10,8 @@
 //     instrumentRanges에서 읽는다. 이 파일에 경계 숫자를 적지 않는다. 프로필이 바뀌면 다시 만들기만 하면 따라온다
 //   - 반복 없이 한 번만 울린다(샘플이 끝나면 소리도 끝). 릴리스는 모든 악기 0.12초
 //   - 실로폰·오르골은 적은 높이보다 한 옥타브 위로 소리 난다(프로필 soundingOctave)
-//   - 옥타브 접힘 영역은 넣지 않는다(앱이 foldPitch로 먼저 접는다). 맨 아래 영역은 0까지, 맨 위 영역은 127까지
+//   - 음역 밖 음은 게임처럼 옥타브로 접혀 음역 안에서 난다(foldPitch). 앱은 먼저 접어 보내므로 음역 안 영역만 쓰고,
+//     3MLE 등 다른 프로그램을 위해 음역 밖 건반마다 "접힌 높이의 영역과 같은 샘플 + 옥타브 단위 조율(coarseTune ±12·m)" 영역을 둔다(3판부터)
 // 게임·DLS·제3자 팩의 소리는 쓰지 않는다. 숫자(경계 자리, 길이, 줄어드는 빠르기)만 본뜬다.
 //
 // 소리 출처
@@ -17,6 +19,8 @@
 //     모노·32 kHz, 프로필 샘플 길이에서 자르고 끝 0.3초를 줄임
 //   포크 기타·류트·만돌린·하프: Martin HD28 (Jeff Learman, Discord SFZ GM Bank, CC0). 구간마다 한 음을 네 악기가 같이 쓴다
 //   나머지(플루트·샬루모·바이올린·하모니카·고양이 하모니카·축음기·오르골·실로폰·큰북·심벌즈): 이 스크립트가 만드는 합성음
+//
+// 라이선스: 이 스크립트는 GPL-3.0-only, 이 스크립트가 만드는 소리 파일은 전체가 CC BY 4.0 (LICENSE.txt 참고)
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,8 +28,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SoundBankLoader } from "spessasynth_core";
 import { G, fc, tc, writeSf2 } from "./sf2.mjs";
+import { writeDls } from "./dls.mjs";
 // 프로필은 TypeScript 원본을 바로 읽는다 (Node 22의 타입 지우기. profile.ts는 다른 파일을 가져오지 않는다)
-import { DEFAULT_PROFILE, decayDbAt, decayZoneAt, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "../../../core/src/profile.ts";
+import { DEFAULT_PROFILE, decayDbAt, decayZoneAt, foldPitch, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "../../../core/src/profile.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
@@ -34,13 +39,15 @@ const RATE = 32000;
 const RELEASE = 0.12;
 const P = DEFAULT_PROFILE;
 /** 바꾸면 apps/web/src/lib/basicSound.ts의 판 번호도 올린다 */
-const VERSION = 2;
+const VERSION = 3;
 /** 파일에 적는 만든 날짜 (판 번호와 함께 바꾼다) */
-const BUILT = "2026-12-05T00:00:00Z";
+const BUILT = "2026-12-09T00:00:00Z";
 
 const args = process.argv.slice(2);
 const sf2Out = args.includes("--sf2") ? resolve(args[args.indexOf("--sf2") + 1]) : undefined;
 const out = resolve(root, "apps/web/public/sounds/binote-basic.sf3");
+/** 따로 내려받는 DLS판 (3MLE 등 DLS를 읽는 프로그램용). 앱은 쓰지 않는다 */
+const dlsOut = resolve(root, "apps/web/public/sounds/binote-basic.dls");
 const cache = resolve(here, ".cache");
 
 const sources = JSON.parse(readFileSync(join(here, "sources.json"), "utf8"));
@@ -329,8 +336,28 @@ async function main() {
   const release = [G.releaseVolEnv, tc(RELEASE)];
   const instruments = [];
   const addInstrument = (canonical, zones) => instruments.push({ canonical, name: PRESETS[canonical][0], zones });
-  const regionZones = (canonical, sampleOf, gens = []) =>
-    regionsOf(canonical).map((r) => ({ sample: sampleOf(r), gens: [[G.keyRange, [r.lo, r.hi]], release, ...gens] }));
+  /**
+   * 영역마다 한 칸(음역 안 first-last) + 음역 밖 접힘 칸. 접힘 칸: 음역 밖 건반 n은 foldPitch(n)으로 소리 나므로
+   * 그 높이를 가진 영역의 샘플을 (foldPitch(n) - n) 반음만큼 조율해 쓴다. 같은 영역·같은 조율이 이어지는 건반은 한 칸으로 묶는다
+   */
+  const regionZones = (canonical, sampleOf, gens = []) => {
+    const regions = regionsOf(canonical);
+    const sampleIds = regions.map((r) => sampleOf(r));
+    const range = soundingRangeOf(P, canonical);
+    const zones = regions.map((r, i) => ({ lo: r.first, hi: r.last, sample: sampleIds[i], coarse: 0 }));
+    for (let n = 0; n <= 127; n++) {
+      if (n >= range.low && n <= range.high) continue;
+      const f = foldPitch(n, range);
+      const i = regions.findIndex((r) => f >= r.first && f <= r.last);
+      const coarse = f - n;
+      const last = zones.find((z) => z.coarse === coarse && z.sample === sampleIds[i] && z.hi === n - 1);
+      if (last) last.hi = n;
+      else zones.push({ lo: n, hi: n, sample: sampleIds[i], coarse });
+    }
+    return zones
+      .sort((a, b) => a.lo - b.lo)
+      .map((z) => ({ sample: z.sample, gens: [[G.keyRange, [z.lo, z.hi]], ...(z.coarse ? [[G.coarseTune, z.coarse]] : []), release, ...gens] }));
+  };
   const used = { piano: [], guitar: [] };
 
   // 피아노: 구간마다 Salamander 한 음
@@ -379,15 +406,19 @@ async function main() {
   const seconds = samples.reduce((s, x) => s + x.data.length / RATE, 0);
   console.log(`샘플 ${samples.length}개, ${seconds.toFixed(1)}초 · 피아노 원본 ${used.piano.join(" ")} · 기타 원본 ${used.guitar.join(" ")}`);
 
-  const sf2 = writeSf2({
-    name: `BiNote Basic Sound v${VERSION}`,
-    copyright: "Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Guitar: Martin HD28 by Jeff Learman (CC0). Other sounds: BiNote (GPL-3.0-only).",
+  const meta = {
+    name: `BINOTE BASIC v${VERSION}`,
+    // 소리 파일 전체는 CC BY 4.0 (프로그램 GPL과 따로). 3판부터 이 문구. 자세한 것은 apps/web/public/sounds/LICENSE.txt
+    copyright:
+      "BiNote basic sound by EarlGreyPie, CC BY 4.0 (see sounds/LICENSE.txt). Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Guitar: Martin HD28 by Jeff Learman (CC0). Other sounds: EarlGreyPie (CC BY 4.0).",
     comment:
       "Not game sounds. One one-shot sample per game sample zone (zones from the BiNote GameProfile), stretched across the zone. Piano: one velocity layer, one note per zone, mono 32 kHz. See licenses/third-party.txt.",
-    samples,
-    instruments,
-    presets,
-  });
+  };
+  const sf2 = writeSf2({ ...meta, samples, instruments, presets });
+  // DLS판: 같은 샘플·영역 (필터는 구워 넣음, dls.mjs). 압축하지 않아 sf3보다 크다
+  const dls = writeDls({ ...meta, samples, instruments, presets });
+  writeFileSync(dlsOut, dls);
+  console.log(`dls ${dlsOut} ${dls.length} bytes (${(dls.length / 1e6).toFixed(2)} MB) sha256 ${createHash("sha256").update(dls).digest("hex")}`);
   if (sf2Out) {
     writeFileSync(sf2Out, sf2);
     console.log(`sf2 ${sf2Out} ${(sf2.length / 1e6).toFixed(2)} MB`);

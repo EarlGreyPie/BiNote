@@ -1,3 +1,4 @@
+import { PRESET_BINDINGS, scopedCommand, STEP_LENGTHS, type Bindings, type CommandId, type StepLength } from "./keymap";
 import { add, cmp, noteBefore, placeNote, rat, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
 import type { ScoreGroup } from "./scores";
 
@@ -154,12 +155,19 @@ export class ChordCollector {
   }
 }
 
-/** MIDI 건반 스텝 입력에서 숫자 키가 고르는 새 음 길이 (키 표기 "1"·"Num1" 등). 0은 쉼표, 다른 키는 undefined */
-const STEP_LENGTHS: Readonly<Record<string, "1" | "2" | "4" | "8" | "16" | "32" | "12" | "24">> = { 1: "1", 2: "2", 3: "4", 4: "8", 5: "16", 6: "32", 7: "12", 8: "24" };
-export function midiStepLength(key: string): (typeof STEP_LENGTHS)[string] | "rest" | undefined {
-  const m = /^(?:Num)?(\d)$/.exec(key);
-  if (!m) return undefined;
-  return m[1] === "0" ? "rest" : STEP_LENGTHS[m[1]!];
+/**
+ * 스텝 입력(MIDI 건반을 켰을 때, 오선보 음 넣기)에서 키가 고르는 새 음 길이. "rest"는 쉼표, 다른 키는 undefined.
+ * 키는 단축키 표의 스텝 입력 범위를 따른다 (기본 1 온, 2 2분, 3 4분, 4 8분, 5 16분, 6 32분, 7 12분, 8 24분, 0 쉼표)
+ */
+export function midiStepLength(key: string, bindings: Bindings = PRESET_BINDINGS.mmlce): StepLength | "rest" | undefined {
+  return stepLengthOf(scopedCommand(bindings, "step", key));
+}
+
+/** 스텝 입력 명령 → 새 음 길이 ("rest"는 쉼표) */
+export function stepLengthOf(command: CommandId | undefined): StepLength | "rest" | undefined {
+  if (command === "step.rest") return "rest";
+  const m = /^step\.(\d+)$/.exec(command ?? "");
+  return m && (STEP_LENGTHS as readonly string[]).includes(m[1]!) ? (m[1] as StepLength) : undefined;
 }
 
 /** 이 트랙에서 넣을 자리의 기본 v (세기를 쓰지 않을 때): 앞 음 v, 없으면 8 */

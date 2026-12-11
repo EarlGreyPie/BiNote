@@ -45,6 +45,51 @@ test("배경 영상과 원곡을 깐 곡을 녹화하면 영상 파일이 생기
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
+test("저장 단추는 누른 손길이 살아 있을 때 영상 종류로 저장 창을 연다 (폰에서 저장 창이 안 뜨던 것)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    localStorage.setItem("mmlce.labs", "1");
+    // 폰처럼 큰 영상을 바이트로 옮기는 데 오래 걸리는 것을 흉내: 옮기기를 기다리면 누른 손길이 사라진다
+    const slow = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = function (this: Blob) {
+      return new Promise((r) => setTimeout(r, 6000)).then(() => slow.call(this));
+    };
+    const seen: { active: boolean; accept: string[] }[] = [];
+    (window as unknown as { __savePicks: typeof seen }).__savePicks = seen;
+    (window as unknown as { showSaveFilePicker: unknown }).showSaveFilePicker = async (o: { types?: { accept: Record<string, string[]> }[] }) => {
+      seen.push({ active: navigator.userActivation?.isActive ?? false, accept: Object.keys(o.types?.[0]?.accept ?? {}) });
+      throw new DOMException("closed", "AbortError");
+    };
+  });
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t240l4cdef;");
+  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("button", { name: "녹화 시작" }).click();
+  await expect(dialog.getByText(/다 찍었습니다/)).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "저장", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __savePicks: unknown[] }).__savePicks.length), { timeout: 3000 }).toBe(1);
+  const [pick] = await page.evaluate(() => (window as unknown as { __savePicks: { active: boolean; accept: string[] }[] }).__savePicks);
+  expect(pick!.active).toBe(true);
+  expect(pick!.accept[0]).toMatch(/^video\/(mp4|webm)$/);
+  // 저장 창을 닫았으면 창은 남아 다시 누를 수 있다
+  await expect(dialog.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
+});
+
+test("아이패드(터치 WebKit)에서도 롤 녹화 메뉴가 보이고, 720p만 고를 수 있으며 시험 안내가 나온다", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("mmlce.labs", "1");
+    Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" });
+    Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 });
+  });
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t240l4cdef;");
+  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog.getByText(/아이패드·아이폰 녹화는 시험 중/)).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "크기" }).locator("option")).toHaveText([/1280x720/, /720x1280/]);
+});
+
 test("녹화 중 그만두면 파일 없이 창이 닫히고 곡은 그대로다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);

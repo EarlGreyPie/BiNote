@@ -44,6 +44,17 @@ export interface StaffRow {
   readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly color: string }[];
   /** 큰보표 위 단: 단을 트랙마다 정했는지(track), 가온 도로 나눴는지(pitch). 음 넣기가 커서를 그릴 단을 고를 때 쓴다 */
   readonly split?: "track" | "pitch";
+  /** 페달 넣기로 밟은 구간 (곡 시간, 온음표 단위). 이 단 아래에 Ped.와 뗌 꺾쇠를 그린다. dim이면 손댄 기록이라 흐리게 */
+  readonly pedal?: readonly StaffPedal[];
+}
+
+/** 오선보 페달 구간 하나 [from, to) */
+export interface StaffPedal {
+  readonly from: number;
+  readonly to: number;
+  readonly dim: boolean;
+  /** 타브에서 넣은 울리게 두기: Ped. 대신 "let ring" */
+  readonly ring?: boolean;
 }
 
 export interface StaffInk {
@@ -527,6 +538,75 @@ export function drawStaff(
     list.forEach((d, k) => {
       ctx.fillText(d.text, xs[k]!, y);
       texts.push({ x0: xs[k]! + left, x1: xs[k]! + ws[k]! + left, y0: y - 11, y1: y + 3, line: r, text: d.text });
+    });
+    ctx.restore();
+  });
+
+  // 페달 (페달 넣기 G-2): 단 아래 페달 줄에 "Ped."와 뗌 꺾쇠. 바로 이어 밟으면 ∧ 모양으로 바꿈을 그린다.
+  // 그린 범위 앞에서 밟았으면 줄 처음에 "(Ped.)", 범위 뒤에서 떼면 끝 꺾쇠 없이 마디 끝까지
+  /** 곡 시간 → 그림 칸 x. 마디 경계의 끝 자리(뗌)는 앞 마디 끝에 그린다 */
+  const barOfTime = (at: number, isEnd: boolean) => {
+    for (let i = first; i <= last; i++) {
+      const s0 = toFloat(bars[i]!.start);
+      const e0 = toFloat(bars[i]!.end);
+      if (at >= s0 - 1e-9 && (at < e0 - 1e-9 || (isEnd && at <= e0 + 1e-9))) return i;
+    }
+    return undefined;
+  };
+  const timeX = (at: number, isEnd: boolean): number | undefined => {
+    const i = barOfTime(at, isEnd);
+    if (i === undefined) return undefined;
+    const s0 = toFloat(bars[i]!.start);
+    const e0 = toFloat(bars[i]!.end);
+    if (isEnd && Math.abs(at - e0) < 1e-9) return barRight(i) - 3;
+    const hit = (anchors.get(i) ?? []).find((p) => Math.abs(p.at - at) < 1e-9);
+    if (hit) return hit.x - left;
+    return barLeft(i) + ((at - s0) / (e0 - s0)) * place.width[i]!;
+  };
+  const drawnFrom = toFloat(bars[first]!.start);
+  const drawnTo = toFloat(bars[last]!.end);
+  rows.forEach((row, r) => {
+    const y = geom.pedalY[r];
+    if (y === undefined || !row.pedal) return;
+    const spans = [...row.pedal].filter((p) => p.to > drawnFrom + 1e-9 && p.from < drawnTo - 1e-9).sort((a, b) => a.from - b.from);
+    ctx.save();
+    ctx.setFont("Academico", 12, "normal", "italic");
+    spans.forEach((p, k) => {
+      const color = p.dim ? ink.muted : ink.text;
+      ctx.setFillStyle(color);
+      ctx.setStrokeStyle(color);
+      const prev = spans[k - 1];
+      const next = spans[k + 1];
+      const joinedIn = !!prev && Math.abs(prev.to - p.from) < 1e-9;
+      const joinedOut = !!next && Math.abs(p.to - next.from) < 1e-9;
+      const startsHere = p.from >= drawnFrom - 1e-9;
+      const endsHere = p.to <= drawnTo + 1e-9;
+      let x0 = startsHere ? (timeX(p.from, false) ?? barLeft(first)) : barLeft(first) + 2;
+      const x1 = endsHere ? (timeX(p.to, true) ?? barRight(last)) : barRight(last);
+      if (!joinedIn) {
+        const name = p.ring ? "let ring" : "Ped.";
+        const label = startsHere ? name : `(${name})`;
+        const tw = textWidth(label, 12, "normal", "italic", "Academico");
+        ctx.fillText(label, x0, y);
+        texts.push({ x0: x0 + left, x1: x0 + tw + left, y0: y - 10, y1: y + 3, line: r, text: label });
+        x0 += tw + 3;
+      }
+      const lineY = y - 2;
+      ctx.beginPath();
+      // 이어 밟은 자리: 앞 구간 끝 꺾쇠가 ∧로 이어지게 아래에서 올라온 선부터
+      if (joinedIn) {
+        ctx.moveTo(x0, lineY - 8);
+        ctx.lineTo(x0 + 4, lineY);
+        x0 += 4;
+      } else ctx.moveTo(x0, lineY);
+      if (endsHere && joinedOut) {
+        ctx.lineTo(x1 - 4, lineY);
+        ctx.lineTo(x1, lineY - 8);
+      } else {
+        ctx.lineTo(x1, lineY);
+        if (endsHere) ctx.lineTo(x1, lineY - 8);
+      }
+      ctx.stroke();
     });
     ctx.restore();
   });

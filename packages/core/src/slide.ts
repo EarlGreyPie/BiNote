@@ -506,15 +506,17 @@ export function timbreTies(song: Song, profile: GameProfile, instrumentOf: (trac
 
 /**
  * 음색 경계를 넘는 &를 모두 뺀다 (검사 목록의 "모두 끊기"). 뒤 음은 게임에서 새로 쳐서 음색이 튀지 않는다.
- * 잠근 트랙은 건드리지 않는다. 바뀐 트랙과 그 음 전체, 뺀 & 수
+ * 잠근 트랙은 건드리지 않는다. only를 주면 그 음(& 앞 음)만 본다. 바뀐 트랙과 그 음 전체, 뺀 & 수
  */
 export function breakTimbreTies(
   song: Song,
   profile: GameProfile,
   instrumentOf: (trackId: string) => string | undefined,
   locked?: ReadonlySet<string>,
+  only?: (trackId: string, noteId: string) => boolean,
 ): { changes: { trackId: string; notes: Note[] }[]; count: number } {
-  const hits = timbreTies(song, profile, instrumentOf).filter((h) => !locked?.has(h.trackId));
+  // only: 곡 교정 창의 범위(트랙·마디, 만든 기록의 음 빼기). 없으면 모두
+  const hits = timbreTies(song, profile, instrumentOf).filter((h) => !locked?.has(h.trackId) && (!only || only(h.trackId, h.id)));
   const byTrack = new Map<string, Set<string>>();
   for (const h of hits) {
     let set = byTrack.get(h.trackId);

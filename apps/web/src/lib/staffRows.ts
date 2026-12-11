@@ -1,5 +1,5 @@
-import { staffGrand, staffJoins, staffKindOf, staffOctaveOf, staffTrack, trackInstrument, type Note, type Song, type StaffBar } from "@mmlce/core";
-import type { StaffRow } from "./staffDraw";
+import { staffGrand, staffJoins, staffKindOf, staffOctaveOf, staffTrack, toFloat, trackInstrument, type Note, type PedalMark, type Song, type StaffBar } from "@mmlce/core";
+import type { StaffPedal, StaffRow } from "./staffDraw";
 
 /**
  * 오선보에 그릴 단 목록. 악기마다 모양이 다르다 (staffKindOf):
@@ -9,7 +9,8 @@ import type { StaffRow } from "./staffDraw";
  * - 나머지: 트랙마다 한 단 (음역에 따라 높은/낮은음자리표)
  * 단 순서는 트랙 순서를 따르고, 큰보표는 그 악보의 첫 트랙 자리에 놓는다.
  * 옥타브 표시(staffOctaveOf): 기타는 한 옥타브 높여 적고 8vb, 한 옥타브 높게 소리 나는 악기(soundingOctave)는 8va.
- * &로 이은 음(붙임줄·이음줄)은 트랙마다 따로 찾는다 (큰보표에서 다른 트랙 음과 잇지 않게)
+ * &로 이은 음(붙임줄·이음줄)은 트랙마다 따로 찾는다 (큰보표에서 다른 트랙 음과 잇지 않게).
+ * 페달 표시(pedals, 만든 기록 pedal에서 읽은 것): 그 트랙이 든 단 아래에 그린다. 큰보표는 아래 단에 한 번
  */
 export function staffRows(
   song: Song,
@@ -18,8 +19,26 @@ export function staffRows(
   colors: ReadonlyMap<string, string>,
   volume: { readonly min: number; readonly max: number },
   soundingOctave: Readonly<Record<string, number>> = {},
+  pedals: readonly PedalMark[] = [],
 ): StaffRow[] {
   const rows: StaffRow[] = [];
+  /** 트랙들에 걸린 페달 구간 (같은 구간은 하나로) */
+  const pedalOf = (ids: readonly string[]): { pedal?: readonly StaffPedal[] } => {
+    const want = new Set(ids);
+    const seen = new Set<string>();
+    const out: StaffPedal[] = [];
+    for (const m of pedals) {
+      if (!m.trackIds.some((id) => want.has(id))) continue;
+      for (const sp of m.spans) {
+        const p = { from: toFloat(sp.down), to: toFloat(sp.up), dim: m.edited, ...(m.tab ? { ring: true } : {}) };
+        const key = `${p.from}-${p.to}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(p);
+      }
+    }
+    return out.length > 0 ? { pedal: out.sort((a, b) => a.from - b.from) } : {};
+  };
   /** 큰보표로 이미 그린 (악보, 악기) */
   const merged = new Set<string>();
   const picked = new Set(trackIds);
@@ -46,7 +65,7 @@ export function staffRows(
       const legendOf = (sides: readonly number[]) =>
         sides.map((i) => group[i]!).map((t) => ({ trackId: t.id, name: t.name, color: colors.get(t.id) ?? "currentColor" }));
       rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices, braceDown: true, legend: legendOf(g.trackSides.upper), split: g.split, ...mark });
-      rows.push({ trackId: id, name: "", color, clef: "bass", voices: g.lower.voices, legend: legendOf(g.trackSides.lower), ...mark });
+      rows.push({ trackId: id, name: "", color, clef: "bass", voices: g.lower.voices, legend: legendOf(g.trackSides.lower), ...mark, ...pedalOf(group.map((t) => t.id)) });
       continue;
     }
     if (kind === "percussion") {
@@ -55,7 +74,7 @@ export function staffRows(
       continue;
     }
     const view = staffTrack(written(tr.notes), bars, volume, octave.clef ? { clef: octave.clef } : {});
-    rows.push({ trackId: id, name: tr.name, color, clef: view.clef, voices: [view], ...mark });
+    rows.push({ trackId: id, name: tr.name, color, clef: view.clef, voices: [view], ...mark, ...pedalOf([id]) });
   }
   return rows;
 }

@@ -11,6 +11,8 @@ export type SmfEvent =
   /** 4분음표 하나의 마이크로초 */
   | { readonly tick: number; readonly type: "tempo"; readonly usPerQuarter: number }
   | { readonly tick: number; readonly type: "timeSig"; readonly beats: number; readonly unit: number }
+  /** 조표 (FF 59). fifths = 올림표 개수(내림표면 음수), minor = 단조 */
+  | { readonly tick: number; readonly type: "keySig"; readonly fifths: number; readonly minor: boolean }
   | { readonly tick: number; readonly type: "name"; readonly text: string }
   /** 마커 (FF 06). 곡 마커로 가져온다 */
   | { readonly tick: number; readonly type: "marker"; readonly text: string }
@@ -131,6 +133,9 @@ function readTrack(bytes: Uint8Array, start: number, end: number, index: number)
         events.push({ tick, type: "tempo", usPerQuarter: (bytes[data]! << 16) | (bytes[data + 1]! << 8) | bytes[data + 2]! });
       } else if (type === 0x58 && length >= 2) {
         events.push({ tick, type: "timeSig", beats: bytes[data]!, unit: 2 ** bytes[data + 1]! });
+      } else if (type === 0x59 && length >= 2) {
+        const sf = bytes[data]!;
+        events.push({ tick, type: "keySig", fifths: sf > 127 ? sf - 256 : sf, minor: bytes[data + 1] === 1 });
       } else if (type === 0x03) {
         events.push({ tick, type: "name", text: text(data, length) });
       } else if (type === 0x06) {
@@ -183,7 +188,7 @@ export function writeSmf(smf: Smf): Uint8Array {
   return Uint8Array.from(out);
 }
 
-const ORDER: Record<SmfEvent["type"], number> = { name: 0, tempo: 1, timeSig: 2, marker: 3, program: 4, control: 5, bend: 6, noteOff: 7, noteOn: 8 };
+const ORDER: Record<SmfEvent["type"], number> = { name: 0, tempo: 1, timeSig: 2, keySig: 3, marker: 4, program: 5, control: 6, bend: 7, noteOff: 8, noteOn: 9 };
 
 /** 트랙 하나를 바이트로. End-of-Track은 endTick에 둔다 (마지막 이벤트보다 앞이면 마지막 이벤트 자리) */
 function encodeTrack(events: readonly SmfEvent[], endTick = 0): number[] {
@@ -221,6 +226,9 @@ function encodeTrack(events: readonly SmfEvent[], endTick = 0): number[] {
         break;
       case "timeSig":
         out.push(0xff, 0x58, 4, e.beats, Math.round(Math.log2(e.unit)), 24, 8);
+        break;
+      case "keySig":
+        out.push(0xff, 0x59, 2, (Math.max(-7, Math.min(7, Math.round(e.fifths))) + 256) & 255, e.minor ? 1 : 0);
         break;
       case "name":
       case "marker": {

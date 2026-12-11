@@ -80,7 +80,7 @@
 <section class="editor" style:--track-color={color}>
   <div class="editor-head">
     <span class="dot"></span>
-    <span class="title">{index} <InlineName value={track.name} title={t("ui.renameHelp")} {onrename} /></span>
+    <span class="title">{index} <InlineName value={track.name} title={t("ui.renameHelp")} {onrename} trackId={track.id} /></span>
     <select class="track-instrument" class:own={!!track.instrument} title={t("ui.trackInstrumentHelp")} value={current !== undefined ? CURRENT : instrument} onchange={(e) => {
       if (e.currentTarget.value !== CURRENT) oninstrument(e.currentTarget.value);
     }}>

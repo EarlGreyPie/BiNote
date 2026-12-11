@@ -1,0 +1,8 @@
+이 폴더의 스크립트(build.mjs, sf2.mjs, sources.json)는 프로그램 코드라 BiNote의 나머지와 같이 GPL-3.0-only입니다.
+이 스크립트가 만드는 소리 파일(apps/web/public/sounds/binote-basic.sf3, binote-basic.dls, --sf2로 만든 .sf2)은
+따로 CC BY 4.0입니다. 재료의 출처와 출처 표시 예는 apps/web/public/sounds/LICENSE.txt에 있습니다.
+
+The scripts in this folder (build.mjs, sf2.mjs, sources.json) are program code and are GPL-3.0-only
+like the rest of BiNote. The sound files they build (apps/web/public/sounds/binote-basic.sf3, binote-basic.dls,
+and the .sf2 made with --sf2) are licensed separately under CC BY 4.0. Sources and an attribution example are in
+apps/web/public/sounds/LICENSE.txt.

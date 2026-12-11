@@ -1,0 +1,13 @@
+{
+  "name": "@mmlce/mme",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BiNote 곡 파일(.mme)을 읽는 코드. 의존 없음, MIT",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

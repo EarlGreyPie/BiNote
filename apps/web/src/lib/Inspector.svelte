@@ -71,7 +71,7 @@
         <span class="value track-name" style:--track-color={color}>
           <span class="dot"></span>
           <span class="muted">{place}</span>
-          {#if locked}<span class="ellipsis">{track.name}</span>{:else}<InlineName value={track.name} title={t("ui.renameHelp")} {onrename} />{/if}
+          {#if locked}<span class="ellipsis">{track.name}</span>{:else}<InlineName value={track.name} title={t("ui.renameHelp")} {onrename} trackId={track.id} />{/if}
         </span>
       </div>
       <label class="row">

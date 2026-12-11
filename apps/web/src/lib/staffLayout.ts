@@ -48,6 +48,9 @@ const MIN_BELOW = 28;
 /** 셈여림 줄: 가장 낮은 음(기둥) 밑으로 띄울 거리와 그 아래 여백 */
 const DYNAMIC_DROP = 14;
 const DYNAMIC_PAD = 8;
+/** 페달 줄: 위 칸(셈여림 줄·음) 아래로 내리는 만큼과 그 아래 여백 */
+const PEDAL_DROP = 10;
+const PEDAL_PAD = 8;
 
 /** 음자리표마다 맨 위 줄·맨 아래 줄의 온음 자리 (옥타브 × 7 + 글자 순서. 높은음자리표 F5·E4, 낮은음자리표 A3·G2) */
 const LINES: Readonly<Record<StaffClef, { readonly top: number; readonly bottom: number }>> = {
@@ -63,6 +66,8 @@ export interface StaffGeom {
   readonly staveY: readonly number[];
   /** 단마다 셈여림 줄의 글자 바닥선 (셈여림이 없는 단은 undefined) */
   readonly dynamicY: readonly (number | undefined)[];
+  /** 단마다 페달 줄(Ped. 글자 바닥선). 페달 표시가 없는 단은 undefined (페달 넣기 G-2) */
+  readonly pedalY: readonly (number | undefined)[];
   /** 줄 하나의 높이 (템포 줄 + 모든 단, 줄 사이 여백 빼고) */
   readonly height: number;
 }
@@ -73,12 +78,13 @@ export interface StaffGeom {
  * 템포 줄은 맨 위 단 위 STAFF_TOP 안에 있고, 맨 위 단의 높은 음은 그 아래 여백 안에 든다
  */
 export function staffGeom(
-  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[] } & Partial<StaffLabelRow>)[],
+  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[] } & Partial<StaffLabelRow>)[],
   /** 트랙 색을 켰나 (켜면 큰보표 단 위에 트랙 이름을 쌓으므로 그만큼 비운다) */
   trackColors = false,
 ): StaffGeom {
   const staveY: number[] = [];
   const dynamicY: (number | undefined)[] = [];
+  const pedalY: (number | undefined)[] = [];
   let y = STAFF_TOP;
   for (const row of rows) {
     const { top, bottom } = LINES[row.clef];
@@ -118,9 +124,15 @@ export function staffGeom(
       dynamicY.push(base);
       under = Math.max(under, base - line0 - STAFF_LINES + DYNAMIC_PAD);
     } else dynamicY.push(undefined);
+    // 페달 줄: 셈여림 줄 아래 (없으면 단 아래 음 밑). 페달 표시가 있는 단만 자리를 낸다
+    if (row.pedal && row.pedal.length > 0) {
+      const base = line0 + STAFF_LINES + under + PEDAL_DROP;
+      pedalY.push(base);
+      under = base - line0 - STAFF_LINES + PEDAL_PAD;
+    } else pedalY.push(undefined);
     y = line0 + STAFF_LINES + under;
   }
-  return { staveY, dynamicY, height: y + 8 };
+  return { staveY, dynamicY, pedalY, height: y + 8 };
 }
 
 /** 칸 하나(같은 자리에서 시작하는 음들)의 음표 모양 폭 (px, 배율 1) */

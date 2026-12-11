@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, pitchForLetter, repitch as repitchNotes, repitchGroups, repitchGroupsFrom, repitchStart, repitchStep, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
+  import { scopeCommandOf } from "./activeKeys.svelte";
+  import type { CommandId } from "./keymap";
+  import { add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, pitchForLetter, repitch as repitchNotes, repitchGroups, repitchGroupsFrom, repitchStart, repitchStep, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, pedalMarks, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
   import { editPickedNotes, gluePickedNotes, hiddenLoss, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
   import { scalePicked } from "./tabSelect";
   import { notesBeside } from "./editNav";
@@ -20,6 +22,7 @@
   import { drawGutter, drawStaff, loadVexFlow, type StaffDrawn, type StaffHit, type StaffRow, type StaffRunHit, type VexFlowModule } from "./staffDraw";
   import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, linePlace, STAFF_GUTTER, STAFF_ZOOM, staffGeom, timeToX, visibleBars, wrapBars, xToTime, type BarPlace, type TimeAnchors } from "./staffLayout";
   import { parseStaffTempoMode, runLabel, tempoLead, tempoReserve, tempoTexts, type StaffTempoMode } from "./staffTempo";
+  import { labs } from "./labs.svelte";
 
   /**
    * 실험실 오선보 보기 (보기만). 편집기 위 칸(또는 full이면 편집 칸 전체)에 트랙마다 한 단씩 그린다. 곡은 읽기만 하고 바꾸지 않는다.
@@ -75,7 +78,8 @@
     /** 음 넣기: 격자 칸 (온음표의 1/division). ←→가 커서를 옮길 칸 */
     division?: number;
     /** 음 넣기: 숫자 글쇠(1-8 길이, 0 쉼표)를 MIDI 스텝 입력과 같은 길로. 받았으면 true */
-    onstepkey?: (key: string) => boolean;
+    /** 스텝 입력 명령 (step.4 = 4분음표, step.rest = 쉼표). 받았으면 true */
+    onstepkey?: (command: CommandId) => boolean;
     /** 음 넣기: 한 걸음 되돌리기 (Backspace = 앱의 실행 취소) */
     onundo?: () => void;
     /** 오선보 음자리표 옥타브 표시 (기타 8vb는 12): 빈 트랙의 처음 기준 높이를 적힌 높이에서 MML 높이로 바꾼다 */
@@ -560,7 +564,9 @@
     const el = event.target as HTMLElement | null;
     if (el?.closest?.(TEXT_TARGET) || document.querySelector("dialog[open]")) return;
     if (event.defaultPrevented) return;
-    if (event.key === "Escape") {
+    // 높이만 다시 넣기 범위 키 (keymap.ts VIEW_KEYS). A-G는 고정 키
+    const command = scopeCommandOf(event, "staffRe");
+    if (command === "staffRe.exit") {
       repitch = undefined;
       return;
     }
@@ -580,15 +586,15 @@
       if (pitch !== undefined) putPitch(pitch);
       return;
     }
-    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !event.shiftKey) {
+    if (command === "staffRe.prev" || command === "staffRe.next") {
       event.preventDefault();
-      repitchMove(event.key === "ArrowRight" ? 1 : -1);
+      repitchMove(command === "staffRe.next" ? 1 : -1);
       return;
     }
     // ↑↓(반음)는 고른 음(방금 바꾼 음)에. Shift+↑↓(옥타브)는 앱 명령이 고른 음에 한다
-    if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey) {
+    if (command === "staffRe.sharpen" || command === "staffRe.flatten") {
       event.preventDefault();
-      nudgeSelected(event.key === "ArrowUp" ? 1 : -1, true);
+      nudgeSelected(command === "staffRe.sharpen" ? 1 : -1, true);
     }
   }
 
@@ -736,7 +742,9 @@
       event.preventDefault();
       return true;
     };
-    if (event.key === "Escape") {
+    // 음 넣기 범위 키 (keymap.ts VIEW_KEYS). A-G·숫자는 고정 키와 스텝 입력 범위
+    const command = scopeCommandOf(event, "staffIn");
+    if (command === "staffIn.exit") {
       entry = undefined;
       return done();
     }
@@ -756,29 +764,28 @@
       if (pitch !== undefined) putNote(pitch);
       return done();
     }
-    const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
-    if (digit !== undefined && !event.shiftKey) {
-      // 1-8 새 음 길이, 0 쉼표 (MIDI 스텝 입력과 같은 표. 쉼표는 커서만 넘긴다)
-      if (onstepkey?.(digit)) {
-        if (digit === "0") entry = { last: undefined, note: "" };
+    // 스텝 입력 범위(1-8 새 음 길이, 0 쉼표: MIDI 스텝 입력과 같은 표. 쉼표는 커서만 넘긴다)
+    const step = scopeCommandOf(event, "step");
+    if (step) {
+      if (onstepkey?.(step)) {
+        if (step === "step.rest") entry = { last: undefined, note: "" };
         return done();
       }
       return false;
     }
-    if (event.code === "NumpadAdd" || event.key === "+" || event.key === "=") {
+    if (command === "staffIn.extend") {
       extendLast();
       return done();
     }
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      if (event.shiftKey) return false;
-      entryMove(event.key === "ArrowRight" ? 1 : -1);
+    if (command === "staffIn.cursorPrev" || command === "staffIn.cursorNext") {
+      entryMove(command === "staffIn.cursorNext" ? 1 : -1);
       return done();
     }
-    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      shiftLast((event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 12 : 1));
+    if (command === "staffIn.lastUp" || command === "staffIn.lastDown" || command === "staffIn.lastOctaveUp" || command === "staffIn.lastOctaveDown") {
+      shiftLast((command === "staffIn.lastUp" || command === "staffIn.lastOctaveUp" ? 1 : -1) * (command.includes("Octave") ? 12 : 1));
       return done();
     }
-    if (event.key === "Backspace") {
+    if (command === "staffIn.undo") {
       onundo?.();
       return done();
     }
@@ -857,7 +864,7 @@
   }
   function padRest() {
     if (!entry) return;
-    onstepkey?.("0");
+    onstepkey?.("step.rest");
     entry = { last: undefined, note: "" };
   }
 
@@ -903,7 +910,9 @@
   });
 
   const bars = $derived(staffBars(song));
-  const rows: StaffRow[] = $derived(staffRows(song, trackIds, bars, colors, volume, soundingOctave));
+  // 페달 넣기(실험실) 표시: 실험실을 끄면 그리지 않는다 (곡의 기록은 그대로)
+  const pedals = $derived(labs.on ? pedalMarks(song) : []);
+  const rows: StaffRow[] = $derived(staffRows(song, trackIds, bars, colors, volume, soundingOctave, pedals));
   const views = $derived(rows.flatMap((r) => r.voices));
   /** 그린 음 id (너무 짧아 안 그린 음은 누를 수도 화살표로 갈 수도 없다) */
   const drawn = $derived(drawnNoteIds(views));
@@ -1357,21 +1366,18 @@
   function onkeydown(event: KeyboardEvent) {
     // 높이만 다시 넣기·음 넣기 동안은 창 전체 글쇠(onrepitchkey, inputKey)가 받는다
     if (repitch || entry) return;
-    if (!editing || !active || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
-    const key = event.key;
-    if (key === "ArrowLeft" || key === "ArrowRight") {
-      const next = neighborNote(active.notes, selectedNotes, key === "ArrowRight" ? 1 : -1, drawn, selectedNotes.length === 0 ? cursor : undefined);
+    if (!editing || !active || event.isComposing) return;
+    // 오선보 범위 키 (keymap.ts VIEW_KEYS: ←→ 앞·뒤 음 고르기, ↑↓ 반음). 할 일이 없으면 앱의 공통 키로 넘긴다
+    const command = scopeCommandOf(event, "staff");
+    if (command === "note.selectPrev" || command === "note.selectNext") {
       event.preventDefault();
-      if (!next) return;
-      selected = new Set([next.id]);
-      oncursor?.(next.start);
-      revealAt(toFloat(next.start));
+      selectBesideNote(command === "note.selectNext" ? 1 : -1);
       return;
     }
-    if ((key === "ArrowUp" || key === "ArrowDown") && wideOn) {
+    if ((command === "note.pitchUp" || command === "note.pitchDown") && wideOn) {
       // 여러 트랙: 트랙마다 제 트랙에서 반음 (실행 취소 한 칸, 피아노 롤과 같다). 잠긴 트랙이 끼면 앱이 통째로 거절
       event.preventDefault();
-      const dir = key === "ArrowUp" ? 1 : -1;
+      const dir = command === "note.pitchUp" ? 1 : -1;
       const notes = [...selectedNotes, ...wideSelection()];
       // 조표 맞춤 입력이면 한 트랙과 같이 음마다 그 자리 조표의 음계 한 칸 (Codex 지적)
       const to = new Map(notes.map((n) => [n.id, keyLock ? stepInKey(n.pitch, keyFifthsAt(song.keys, n.start), dir) : n.pitch + dir]));
@@ -1380,10 +1386,39 @@
       if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
       return;
     }
-    if ((key === "ArrowUp" || key === "ArrowDown") && selectedNotes.length > 0) {
+    if ((command === "note.pitchUp" || command === "note.pitchDown") && selectedNotes.length > 0) {
       event.preventDefault();
-      nudgeSelected(key === "ArrowUp" ? 1 : -1);
+      nudgeSelected(command === "note.pitchUp" ? 1 : -1);
     }
+  }
+
+  /** 고르기를 앞·뒤 음까지 넓힌다 (바이노트 단축키 v2의 Shift+←→). 고른 음이 없으면 앞·뒤 음 고르기와 같다 */
+  export function extendSelection(dir: 1 | -1): boolean {
+    if (!editing || !active) return false;
+    if (selectedNotes.length === 0) return selectBesideNote(dir);
+    const edge = selectedNotes[dir > 0 ? selectedNotes.length - 1 : 0]!;
+    const next = neighborNote(active.notes, [edge], dir, drawn, undefined);
+    if (!next) return false;
+    selected = new Set([...selected, next.id]);
+    revealAt(toFloat(next.start));
+    return true;
+  }
+  /** Esc 한 겹(v2): 고른 음이 있으면 풀고 true */
+  export function escapeSelection(): boolean {
+    if (selected.size === 0) return false;
+    selected = new Set();
+    return true;
+  }
+
+  /** 같은 트랙의 앞·뒤 음을 고른다 (고른 음이 없으면 편집 커서에서). 고를 음이 없으면 false */
+  export function selectBesideNote(dir: 1 | -1): boolean {
+    if (!editing || !active) return false;
+    const next = neighborNote(active.notes, selectedNotes, dir, drawn, selectedNotes.length === 0 ? cursor : undefined);
+    if (!next) return false;
+    selected = new Set([next.id]);
+    oncursor?.(next.start);
+    revealAt(toFloat(next.start));
+    return true;
   }
 
   /**

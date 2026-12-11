@@ -13,6 +13,8 @@ export interface GridNote {
   readonly string?: number;
   /** 악보 성부 (MusicXML). 있으면 tidy가 성부마다 따로 정리한다 */
   readonly voice?: string;
+  /** 손으로 친 길이 (dur보다 짧다). 페달로 늘었고 가져오기 페달 설정이 "꼬리부터 줄이기"일 때만. 화음 압축이 꼬리를 먼저 자른다 */
+  readonly hand?: Rat;
 }
 
 export interface QuantizeOptions {
@@ -149,7 +151,13 @@ export function prepareQuantize(
       const start = snap(at);
       let end = snap(rawEnd);
       if (cmp(end, start) <= 0) end = add(start, unit);
-      return { raw: n, note: { start, end, pitch: n.pitch, velocity: n.velocity, part } };
+      // 손 끝도 같은 만큼 옮겨 칸에 맞춘다 (한 칸 이상, 끝보다 앞일 때만 꼬리가 있다)
+      let hand: Rat | undefined;
+      if (n.hand) {
+        const h = snap(toFloat(add(n.start, n.hand)) + (at - toFloat(n.start)));
+        if (cmp(h, start) > 0 && cmp(h, end) < 0) hand = h;
+      }
+      return { raw: n, note: { start, end, pitch: n.pitch, velocity: n.velocity, part, hand } };
     });
 
     // 레가토로 살짝 겹친 음(겹침이 격자 반 칸보다 짧음)은 다음 음 시작에서 끊는다.
@@ -188,7 +196,16 @@ export function prepareQuantize(
     const merged = [...spots.values()].reduce((s, starts) => s + starts.size - 1, 0);
 
     return {
-      notes: tidy(out.map(({ note }) => ({ start: note.start, dur: sub(note.end, note.start), pitch: note.pitch, velocity: note.velocity, part: note.part }))),
+      notes: tidy(
+        out.map(({ note }) => ({
+          start: note.start,
+          dur: sub(note.end, note.start),
+          pitch: note.pitch,
+          velocity: note.velocity,
+          part: note.part,
+          ...(note.hand && cmp(note.hand, note.end) < 0 ? { hand: sub(note.hand, note.start) } : {}),
+        })),
+      ),
       grid,
       tripletBeats: [...beatChoice.values()].filter((step) => step === (grid * 3) / 2).length,
       quintupletBeats: [...beatChoice.values()].filter((step) => step === TUPLETS[0].step).length,
@@ -451,6 +468,13 @@ function bpmAt(tempo: readonly TempoEvent[], at: number): number {
 }
 
 /** 같은 파트(성부가 있으면 같은 성부)의 같은 음이 겹치면 앞 음을 뒤 음 시작에서 끊고, 같은 자리의 같은 음은 하나만 둔다 */
+/** 길이를 바꾼다. 손 길이가 새 길이 이상이 되면 꼬리가 없으니 뺀다 */
+function withDur(n: GridNote, dur: Rat): GridNote {
+  if (!n.hand || cmp(n.hand, dur) < 0) return { ...n, dur };
+  const { hand: _, ...rest } = n;
+  return { ...rest, dur };
+}
+
 export function tidy(notes: readonly GridNote[]): GridNote[] {
   const sorted = [...notes].sort((a, b) => cmp(a.start, b.start) || b.pitch - a.pitch);
   const out: GridNote[] = [];
@@ -463,10 +487,10 @@ export function tidy(notes: readonly GridNote[]): GridNote[] {
       const c = cmp(prev.start, n.start);
       if (c === 0) {
         // 같은 자리에 두 번: 긴 쪽을 남긴다
-        if (cmp(n.dur, prev.dur) > 0) out[i] = { ...prev, dur: n.dur, velocity: Math.max(prev.velocity, n.velocity) };
+        if (cmp(n.dur, prev.dur) > 0) out[i] = { ...withDur(prev, n.dur), velocity: Math.max(prev.velocity, n.velocity), ...(n.hand ? { hand: n.hand } : {}) };
         continue;
       }
-      if (cmp(add(prev.start, prev.dur), n.start) > 0) out[i] = { ...prev, dur: sub(n.start, prev.start) };
+      if (cmp(add(prev.start, prev.dur), n.start) > 0) out[i] = withDur(prev, sub(n.start, prev.start));
     }
     last.set(key, out.length);
     out.push(n);

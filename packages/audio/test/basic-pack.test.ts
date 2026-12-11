@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PROFILE, INSTRUMENTS, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
+import { DEFAULT_PROFILE, foldPitch, INSTRUMENTS, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
 import { BasicSoundBank } from "spessasynth_core";
 import { loadSoundBank, SoundPackRegistry, type PresetSource } from "../src/index.js";
 
@@ -105,12 +105,15 @@ describe("기본 소리 2판: 게임처럼 구간마다 샘플 하나", () => {
   const bank = loadSoundBank(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   const registry = new SoundPackRegistry();
   registry.add("basic", "binote-basic.sf3", { presets: bank.presets }, { basic: true });
-  const zonesOf = (canonical: string) => {
+  const COARSE_TUNE = 51;
+  const allZonesOf = (canonical: string) => {
     const program = registry.resolve(canonical)?.program;
     const preset = bank.presets.find((p) => p.program === program && p.bankMSB === 0)!;
     expect(preset.zones, canonical).toHaveLength(1);
     return preset.zones[0]!.instrument.zones;
   };
+  /** 음역 안 영역 (접힘 칸 = 옥타브 조율이 있는 칸은 뺀다) */
+  const zonesOf = (canonical: string) => allZonesOf(canonical).filter((z) => z.getGenerator(COARSE_TUNE, 0) === 0);
   const P = DEFAULT_PROFILE;
 
   it("음이 있는 악기마다 영역 시작이 프로필 음색 경계(음역 안)와 같다. 프로필을 바꾸면 소리 파일을 다시 만들어야 한다", () => {
@@ -120,11 +123,29 @@ describe("기본 소리 2판: 게임처럼 구간마다 샘플 하나", () => {
       const range = soundingRangeOf(P, canonical);
       const zones = zonesOf(canonical);
       const cuts = timbreBoundaries(P, canonical).filter((x) => x > range.low && x <= range.high);
-      expect(zones.map((z) => z.keyRange.min), canonical).toEqual([0, ...cuts]);
-      // 빈틈 없이 이어지고 맨 위는 127까지 (접힘은 앱이 한다)
-      expect(zones.map((z) => z.keyRange.max), canonical).toEqual([...cuts.map((c) => c - 1), 127]);
+      // 음역 안 영역은 음역 첫 음부터 끝 음까지 빈틈 없이
+      expect(zones.map((z) => z.keyRange.min), canonical).toEqual([range.low, ...cuts]);
+      expect(zones.map((z) => z.keyRange.max), canonical).toEqual([...cuts.map((c) => c - 1), range.high]);
       // 영역마다 다른 샘플 하나
       expect(new Set(zones.map((z) => z.sample.name)).size, canonical).toBe(zones.length);
+    }
+  });
+
+  it("음역 밖 건반은 게임처럼 옥타브로 접힌 높이의 영역 샘플로 난다 (3MLE 등 다른 프로그램용, 앱은 먼저 접어 보낸다)", () => {
+    for (const canonical of Object.keys(P.sampleSeconds)) {
+      const range = soundingRangeOf(P, canonical);
+      const all = allZonesOf(canonical);
+      const inRange = zonesOf(canonical);
+      for (let n = 0; n <= 127; n++) {
+        const covering = all.filter((z) => z.keyRange.min <= n && n <= z.keyRange.max);
+        expect(covering, `${canonical} ${n}`).toHaveLength(1);
+        const z = covering[0]!;
+        const f = foldPitch(n, range);
+        // 조율 = 접힌 높이 - 건반, 샘플 = 접힌 높이가 든 음역 안 영역의 샘플
+        expect(z.getGenerator(COARSE_TUNE, 0), `${canonical} ${n}`).toBe(f - n);
+        const home = inRange.find((h) => h.keyRange.min <= f && f <= h.keyRange.max)!;
+        expect(z.sample, `${canonical} ${n}`).toBe(home.sample);
+      }
     }
   });
 
@@ -167,5 +188,66 @@ describe("기본 소리 2판: 게임처럼 구간마다 샘플 하나", () => {
         expect(seconds, `${canonical} ${s.name}`).toBeLessThanOrEqual(want + 0.05);
         if (!SHORT_SOURCE.has(canonical)) expect(seconds, `${canonical} ${s.name}`).toBeGreaterThanOrEqual(want - 0.05);
       }
+  });
+});
+
+// 따로 내려받는 DLS판 (build.mjs가 sf3와 같은 샘플·영역으로 만든다, scripts/basic-sound/dls.mjs)
+const DLS = new URL("../../../apps/web/public/sounds/binote-basic.dls", import.meta.url);
+
+describe("기본 소리 DLS판: sf3와 같은 악기·영역", () => {
+  const load = (url: URL) => {
+    const bytes = readFileSync(url);
+    return loadSoundBank(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  };
+  const sf3 = load(SF3);
+  const dls = load(DLS);
+  // SoundFont 2.04 생성기 번호
+  const RELEASE_VOL_ENV = 38;
+  const OVERRIDING_ROOT_KEY = 58;
+  const SCALE_TUNING = 56;
+  const zones = (bank: ReturnType<typeof load>, program: number) => bank.presets.find((p) => p.program === program && p.bankMSB === 0)!.zones[0]!.instrument.zones;
+  const rootOf = (z: ReturnType<typeof zones>[number]) => {
+    const o = z.getGenerator(OVERRIDING_ROOT_KEY, -1);
+    return o >= 0 ? o : z.sample.originalKey;
+  };
+  /** 실제로 원래 높이가 나는 건반 (기준 음 - 옥타브 조율 - 미세 조율). 접힘 칸은 DLS가 기준 음을 옮기거나 sFineTune으로 적는다 */
+  const effectiveRoot = (z: ReturnType<typeof zones>[number]) => rootOf(z) - z.getGenerator(51, 0) - z.getGenerator(52, 0) / 100;
+
+  it("Cloudflare Pages 한 파일 한도(25 MiB) 안이고, 파일 안 이름·저작권 칸이 BINOTE BASIC·CC BY 4.0이다", () => {
+    expect(statSync(DLS).size).toBeLessThan(25 * 1024 * 1024);
+    for (const bank of [sf3, dls]) {
+      expect(bank.soundBankInfo.name).toMatch(/^BINOTE BASIC v\d+$/);
+      expect(bank.soundBankInfo.copyright).toContain("CC BY 4.0");
+    }
+  });
+
+  it("프로그램 번호가 sf3와 같고, 음이 있는 악기는 영역과 기준 음이 sf3와 같다", () => {
+    expect(dls.presets.map((p) => p.program).sort((a, b) => a - b)).toEqual(sf3.presets.map((p) => p.program).sort((a, b) => a - b));
+    for (const p of sf3.presets) {
+      const a = zones(sf3, p.program);
+      const b = zones(dls, p.program);
+      if (a.every((z) => z.getGenerator(SCALE_TUNING, 100) === 0)) {
+        // 높이를 따르지 않는 소리(큰북·심벌즈): DLS는 건반마다 영역 하나, 기준 음 = 그 건반 → 어느 건반이든 같은 높이
+        expect(b.map((z) => z.keyRange.min), p.name).toEqual(Array.from({ length: 128 }, (_, k) => k));
+        for (const z of b) expect(rootOf(z), p.name).toBe(z.keyRange.min);
+        continue;
+      }
+      expect(b.map((z) => [z.keyRange.min, z.keyRange.max]), p.name).toEqual(a.map((z) => [z.keyRange.min, z.keyRange.max]));
+      expect(b.map(effectiveRoot), p.name).toEqual(a.map(effectiveRoot));
+      // 샘플 길이도 같다 (DLS는 압축하지 않은 같은 샘플)
+      for (let i = 0; i < a.length; i++) expect(b[i]!.sample.getAudioData().length, p.name).toBe(a[i]!.sample.getAudioData().length);
+    }
+  });
+
+  it("모든 악기의 릴리스가 0.12초, 만돌린만 5초에 걸쳐 줄어든다 (DLS 엔벨로프는 악기 하나에 하나라 전체 영역으로 읽힌다)", () => {
+    const DECAY_VOL_ENV = 36;
+    const SUSTAIN_VOL_ENV = 37;
+    for (const inst of dls.instruments) {
+      const g = inst.globalZone;
+      expect(Math.abs(g.getGenerator(RELEASE_VOL_ENV, 0) - Math.round(1200 * Math.log2(0.12))), inst.name).toBeLessThanOrEqual(1);
+      expect(g.getGenerator(SUSTAIN_VOL_ENV, 0) > 0, inst.name).toBe(inst.name === "Mandolin");
+    }
+    const mandolin = dls.instruments.find((i) => i.name === "Mandolin")!.globalZone;
+    expect(Math.abs(mandolin.getGenerator(DECAY_VOL_ENV, 0) - Math.round(1200 * Math.log2(5)))).toBeLessThanOrEqual(1);
   });
 });

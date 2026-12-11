@@ -156,6 +156,7 @@ export const MENU_SLOTS = [
   "lab.harmonic",
   "lab.gate",
   "lab.legato",
+  "lab.pedal",
   "lab.playPicked",
   "lab.lengthSet",
   "lab.tripletToggle",
@@ -177,6 +178,7 @@ export const MENU_SLOTS = [
   "lab.paintScoreColors",
   "lab.paintSixColors",
   "lab.fastRun",
+  "lab.songFix",
   "lab.rollRecord",
   "lab.loudness",
   "lab.listenMix",
@@ -357,10 +359,10 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     { group: "view.language", items: ["view.language"] },
   ],
   labs: [
-    { group: "lab.technique", items: ["lab.ghost", "lab.harmonic", "lab.gate", "lab.legato", "lab.bend", "-", "lab.reverb", "lab.reverbStamp"] },
+    { group: "lab.technique", items: ["lab.ghost", "lab.harmonic", "lab.gate", "lab.legato", "lab.pedal", "lab.bend", "-", "lab.reverb", "lab.reverbStamp"] },
     { group: "lab.tempo", items: ["lab.tempoList", "lab.fermata", "-", "lab.tempoSnap", "lab.videoBars", "lab.tempoTidy", "lab.tempoLength"] },
     // 구간 복제·마커 목록·마디로 가기(beta.6)는 맨 위 12줄 한도 때문에 여기 둔다. 정식으로 올리면 곡 → 마디·박자 ▸ 로 옮긴다
-    { group: "lab.pickFix", items: ["lab.pickNotes", "lab.snapNotes", "lab.playPicked", "-", "lab.lengthSet", "lab.tripletToggle", "-", "lab.keyMode", "lab.fastRun", "-", "lab.sectionCopy", "lab.markerList", "lab.goToBar", "-", "lab.paintScoreColors", "lab.paintSixColors"] },
+    { group: "lab.pickFix", items: ["lab.pickNotes", "lab.snapNotes", "lab.playPicked", "-", "lab.lengthSet", "lab.tripletToggle", "-", "lab.keyMode", "lab.fastRun", "lab.songFix", "-", "lab.sectionCopy", "lab.markerList", "lab.goToBar", "-", "lab.paintScoreColors", "lab.paintSixColors"] },
     // 원곡이 필요한 실험 기능(원곡 대조 셈여림, 음 시작을 원곡에 맞추기)의 원곡은 파일 → 가져오기 ▸ 에서 불러온다
     { group: "lab.record", items: ["lab.rollRecord", "-", "lab.loudness", "lab.listenMix"] },
     { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.musicXmlImport", "lab.musicXmlExport", "lab.transcribe"] },

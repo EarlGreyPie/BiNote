@@ -9,8 +9,8 @@ import type { Extras, Note, Song } from "./model.js";
  */
 
 /** gate: 실험실 짧게 끊기, bend: 실험실 벤딩 (1.1). 이 도구를 모르는 옛 판은 기록을 버리고 음은 보통 음으로 연다 */
-export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato";
-export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato"];
+export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato" | "pedal";
+export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato", "pedal"];
 
 /** 트랙 하나의 음 묶음 */
 export interface MadeNotes {

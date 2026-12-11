@@ -67,6 +67,8 @@ export function songToSmfReport(
   const conductor: SmfEvent[] = song.tempo.map((t) => ({ tick: tick(t.at), type: "tempo", usPerQuarter: Math.round(60_000_000 / t.bpm) }));
   // 곡 중간 박자 변화도 함께 쓴다
   for (const sig of song.timeSig) conductor.push({ tick: tick(sig.at), type: "timeSig", beats: sig.beats, unit: sig.unit });
+  // 조표도 쓴다 (곡 조표가 있을 때만, 장조로. 곡 조표는 단조를 모른다)
+  for (const k of song.keys ?? []) conductor.push({ tick: tick(k.at), type: "keySig", fifths: k.fifths, minor: false });
   // 마커도 쓴다 (다시 가져오면 곡 마커로 돌아온다). 작업 메모는 프로젝트 파일에만 둔다
   // 이름이 못갖춘마디 약속 글자와 같은 마커는 쓰지 않는다 (다시 가져올 때 못갖춘마디로 잘못 읽히지 않게)
   for (const m of structureMarkers(song.markers)) if (m.label.trim() !== PICKUP_MARKER) conductor.push({ tick: tick(m.at), type: "marker", text: m.label });

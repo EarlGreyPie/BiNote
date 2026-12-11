@@ -41,7 +41,7 @@
 <script lang="ts">
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
-  import { parseRecordMarks, RECORD_EVENTS, RECORD_LEAD, RECORD_SIZES, recordBytes, recordSize, type RecordEvents } from "./rollRecord";
+  import { parseRecordMarks, RECORD_EVENTS, RECORD_LEAD, recordBytes, recordSize, recordSizesFor, touchRecordTrial, TOUCH_RECORD_MAX_SECONDS, type RecordEvents } from "./rollRecord";
   import { BACKDROP_TYPES, DIM_MAX, SCENE_BLURS, SCENE_FOCUSES, SCENE_PLACES, SCENE_VIZ, SCENE_VIZ_COLORS, VIZ_OPACITY_MIN, type SceneBlur, type SceneFocus, type ScenePlace, type SceneViz, type SceneVizColor } from "./recordScene";
   import { VIZ_STRENGTHS, type VizStrength } from "./visualizer/visualizer";
   import SettingGroup from "./SettingGroup.svelte";
@@ -105,7 +105,10 @@
   let lastBar = $state<number | null>(barsStart[1]);
   /** 앞에 1초 여유 두기 (처음 값 끔, 이 브라우저에 기억) */
   let lead = $state(loadStored(LEAD_KEY, (raw) => raw === "1"));
-  let size = $state<RecordSize["id"]>(loadStored(SIZE_KEY, (raw) => (RECORD_SIZES.some((s) => s.id === raw) ? (raw as RecordSize["id"]) : "720p")));
+  /** 아이패드·아이폰 시험 녹화 (720p까지, 10분까지) */
+  const trial = touchRecordTrial();
+  const sizes = recordSizesFor(trial);
+  let size = $state<RecordSize["id"]>(loadStored(SIZE_KEY, (raw) => (sizes.some((s) => s.id === raw) ? (raw as RecordSize["id"]) : "720p")));
   // svelte-ignore state_referenced_locally
   let reference = $state(hasReference && referenceOn);
   /** 작업 메모 넣기 · 템포 등 표시 (이 브라우저에 기억) */
@@ -240,11 +243,12 @@
     <label class="row">
       {t("ui.rollRecordSize")}
       <select bind:value={size}>
-        {#each RECORD_SIZES as s (s.id)}
+        {#each sizes as s (s.id)}
           <option value={s.id}>{s.width}x{s.height} {t(s.width > s.height ? "ui.rollRecordWide" : "ui.rollRecordTall")}</option>
         {/each}
       </select>
     </label>
+    {#if trial}<p class="muted small">{t("ui.rollRecordTouchTrial", { minutes: TOUCH_RECORD_MAX_SECONDS / 60 })}</p>{/if}
     <label class="row" title={hasReference ? "" : t("ui.rollRecordNoReference")}>
       <input type="checkbox" bind:checked={reference} disabled={!hasReference} />
       {t("ui.rollRecordReference")}

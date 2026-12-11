@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scopeCommandOf } from "./activeKeys.svelte";
   import { editPickedNotes, gluePickedNotes, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
   import { isDoubleTap } from "./memoRow";
   import { scopeIds, type ScopeLevel } from "./selectScope";
@@ -2292,6 +2293,14 @@
     wideFor = mine;
   }
 
+  /** Esc 한 겹(바이노트 단축키 v2): 고른 음(여러 트랙 고르기 포함)이 있으면 풀고 true */
+  export function escapeSelection(): boolean {
+    if (selected.size === 0 && !wideOn) return false;
+    wide = new Set();
+    selected = new Set();
+    return true;
+  }
+
   /** 함께 고른 다른 트랙의 음 (곡 트랙의 음 그대로). 여러 트랙 고르기가 아니면 빈 목록 */
   export function wideSelection(): readonly Note[] {
     if (!wideOn) return [];
@@ -2582,34 +2591,56 @@
     }
     // 재는 중에는 화살표로 음을 옮기지 않는다 (Esc는 앱이 받아 재기를 그만둔다)
     if (speedStep !== 0) return;
-    if (!active || activeLocked || (selectedNotes.length === 0 && !wideOn) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    // 화살표: 고른 음을 모두 반음·격자 한 칸씩 옮긴다. 여러 트랙을 함께 골랐으면 다른 트랙의 고른 음도 함께
+    // 롤 범위 키 (keymap.ts VIEW_KEYS: ↑↓ 반음, ←→ 격자 한 칸). 세로 롤은 화면 방향대로 돌려 읽는다 (→가 높이).
+    // 할 일이 없으면(고른 음 없음 등) 막지 않고 앱의 공통 키로 넘긴다
+    const command = scopeCommandOf(orientation === "horizontal" ? e : { ...pick(e), code: rotateArrow(e.code) }, "roll");
+    if (!command) return;
+    if (command === "note.pitchUp" || command === "note.pitchDown") {
+      if (nudgeSelected("pitch", command === "note.pitchUp" ? 1 : -1)) e.preventDefault();
+    } else if (command === "note.nudgeLeft" || command === "note.nudgeRight") {
+      if (nudgeSelected("time", command === "note.nudgeRight" ? 1 : -1)) e.preventDefault();
+    }
+  }
+
+  /** 키 입력에서 keyName이 읽는 값만 */
+  const pick = (e: KeyboardEvent) => ({ code: e.code, key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey });
+  /** 세로 롤: 화면 ↑ = 시간 앞(→), ↓ = 뒤(←), → = 높이 위(↑), ← = 아래(↓) */
+  function rotateArrow(code: string): string {
+    return ({ ArrowUp: "ArrowRight", ArrowDown: "ArrowLeft", ArrowRight: "ArrowUp", ArrowLeft: "ArrowDown" } as Record<string, string>)[code] ?? code;
+  }
+
+  /**
+   * 고른 음을 반음(조표 맞춤이면 음계 한 칸)·격자 한 칸씩 옮긴다. 여러 트랙을 함께 골랐으면 다른 트랙의 고른 음도 함께.
+   * 고른 음이 없거나 옮길 수 없으면 false
+   */
+  export function nudgeSelected(axis: "pitch" | "time", dir: 1 | -1): boolean {
+    if (!active || activeLocked || (selectedNotes.length === 0 && !wideOn)) return false;
     const notes = wideOn ? [...selectedNotes, ...wideNotes()] : selectedNotes;
-    const along = orientation === "horizontal" ? { fwd: "ArrowRight", back: "ArrowLeft", up: "ArrowUp", down: "ArrowDown" }
-      : { fwd: "ArrowUp", back: "ArrowDown", up: "ArrowRight", down: "ArrowLeft" };
+    if (notes.length === 0) return false;
     const step = rat(1, division);
     let shift: ((n: Note) => Note) | undefined;
     // 조표 맞춤: ↑↓는 조 안 음계 한 칸씩 (조 밖 음은 먼저 조표대로 맞춘 뒤 옮긴다)
-    const keyStep = (dir: 1 | -1) => {
-      const to = new Map(notes.map((n) => [n.id, stepInKey(n.pitch, keyFifthsAt(song.keys, n.start), dir)]));
+    const keyStep = (d: 1 | -1) => {
+      const to = new Map(notes.map((n) => [n.id, stepInKey(n.pitch, keyFifthsAt(song.keys, n.start), d)]));
       return [...to.values()].every((p) => p !== undefined) ? (n: Note) => ({ ...n, pitch: to.get(n.id) ?? n.pitch }) : undefined;
     };
-    if (keyLock && (e.key === along.up || e.key === along.down)) shift = keyStep(e.key === along.up ? 1 : -1);
-    else if (e.key === along.up && notes.every((n) => n.pitch < 127)) shift = (n) => ({ ...n, pitch: n.pitch + 1 });
-    else if (e.key === along.down && notes.every((n) => n.pitch > 0)) shift = (n) => ({ ...n, pitch: n.pitch - 1 });
-    else if (e.key === along.fwd) shift = (n) => ({ ...n, start: add(n.start, step) });
-    else if (e.key === along.back && notes.every((n) => cmp(n.start, step) >= 0)) shift = (n) => ({ ...n, start: sub(n.start, step) });
-    if (!shift) return;
-    e.preventDefault();
+    if (axis === "pitch" && keyLock) shift = keyStep(dir);
+    else if (axis === "pitch" && dir === 1 && notes.every((n) => n.pitch < 127)) shift = (n) => ({ ...n, pitch: n.pitch + 1 });
+    else if (axis === "pitch" && dir === -1 && notes.every((n) => n.pitch > 0)) shift = (n) => ({ ...n, pitch: n.pitch - 1 });
+    else if (axis === "time" && dir === 1) shift = (n) => ({ ...n, start: add(n.start, step) });
+    else if (axis === "time" && dir === -1 && notes.every((n) => cmp(n.start, step) >= 0)) shift = (n) => ({ ...n, start: sub(n.start, step) });
+    // 옮길 수 없는 자리(맨 위·맨 앞)면 아무 일도 하지 않는다
+    if (!shift) return false;
     if (wideOn) {
       // 여러 트랙: 트랙마다 제 트랙에서 옮긴다 (실행 취소 한 칸). 잠근 트랙이 끼면 통째로 하지 않는다
       const done = moveInTracks(song.tracks, new Map(notes.map((n) => [n.id, shift(n)])));
       if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
-      return;
+      return true;
     }
     const changes = new Map(notes.map((n) => [n.id, shift(n)]));
     const loss = placeLoss(active.notes, changes);
     noteTrim(onnotes(active.id, replaceNotes(active.notes, changes), "음 옮기기"), loss);
+    return true;
   }
 
   /**

@@ -1,4 +1,4 @@
-import { add, cmp, div, INSTRUMENTS, mul, normalizeTempo, positionToSeconds, rat, sub, ZERO, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { add, clampFifths, cmp, div, INSTRUMENTS, LossCollector, sustainEnd, mul, normalizeTempo, positionToSeconds, rat, sub, toFloat, ZERO, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import { polyphony, type MidiAnalysis, type MidiPart, type RawNote } from "./analyze.js";
 import { suggestInstrument } from "./gm.js";
 import { child, childrenOf, numberAt, parseXml, textAt, type XmlElement } from "./xml.js";
@@ -7,7 +7,10 @@ import { child, childrenOf, numberAt, parseXml, textAt, type XmlElement } from "
  * MusicXML 가져오기 (실험실). 악보를 MIDI 가져오기와 같은 파트 목록(MidiAnalysis)으로 바꿔, 같은 악기 지정·화음 압축 창을 쓴다.
  * 위치·길이는 divisions를 그대로 옮긴 정확한 분수라 칸에 맞추지 않는다 (midiToSong의 quantize.exact).
  * 옮기는 것: 음·쉼표(빈자리)·붙임줄(한 음으로 합침)·잇단음표(길이 그대로)·템포·셈여림(세기 → v)·박자표·타브 줄 번호.
- * 옮기지 않는 것: 꾸밈음(grace)·큐 음·아티큘레이션·꾸밈 기호·페달·슬러·반복 기호(한 번만 친다)·cresc. 등. 건너뛴 것은 report로 알린다
+ * 굽는 것 (악상기호 설계 2026-12-09, 묶음 A): 서스테인 페달(길이를 늘임, 손으로 친 길이는 hand로 함께), cresc./dim. 쐐기(세기를 자리에 비례해 이음),
+ * 스타카토·악센트(길이 줄임·세기 올림, 가져오기 창 스위치로 끌 수 있음).
+ * 옮기지 않는 것: 꾸밈음(grace)·큐 음·꾸밈 기호·슬러·반복 기호(한 번만 친다) 등. 꾸밈음·트릴·아르페지오·글리산도·늘임표·소스테누토 페달은
+ * 자리와 함께 analysis.losses로 알린다 (기존 도구로 손으로 넣게)
  */
 export interface MusicXmlReport {
   readonly title: string;
@@ -29,7 +32,31 @@ export interface MusicXmlReport {
   readonly microtones: number;
   /** identification/creator type="composer" */
   readonly composer: string;
+  /** 서스테인 페달로 끝을 늘인 음 수 */
+  readonly pedalNotes: number;
+  /** 스타카토로 줄이거나 악센트로 세기를 올린 음 수 (articulations를 끄면 0) */
+  readonly articulated: number;
+  /** 세기를 이어 준 cresc./dim. 쐐기 수 */
+  readonly wedges: number;
 }
+
+/** 읽기 설정 */
+export interface MusicXmlReadOptions {
+  /** 스타카토·악센트를 길이·세기로 굽는다 (기본 켬). 끄면 적힌 길이·세기 그대로 */
+  readonly articulations?: boolean;
+  /** 스타카토로 줄여도 이보다 짧게 하지 않는다 (프로필의 가장 짧은 길이). 없으면 줄인 길이 그대로 */
+  readonly shortest?: Rat;
+}
+
+/** 스타카토류가 남기는 길이 비율 (결정 6.5) */
+const STACCATO = rat(1, 2);
+const STACCATISSIMO = rat(1, 4);
+const PORTATO = rat(3, 4);
+/** 악센트·마르카토가 더하는 세기 (결정 6.5). 셈여림 한 단계쯤 */
+const ACCENT = 16;
+const MARCATO = 32;
+/** 뒤에 목표 셈여림이 없는 쐐기가 올리거나 내리는 세기 (셈여림 한 단계) */
+const WEDGE_STEP = 16;
 
 export interface MusicXmlImport {
   readonly analysis: MidiAnalysis;
@@ -186,7 +213,28 @@ interface LocalNote {
   readonly tieStop: boolean;
   readonly string?: number;
   readonly drum: boolean;
+  /** 스타카토류: 이 음(붙임줄이면 마지막 토막)에 남길 길이 비율 */
+  readonly cut?: Rat;
+  /** 악센트류: 더할 세기 */
+  readonly accent?: number;
 }
+
+/** 쐐기 표시 (cresc. = crescendo, dim. = diminuendo, stop). staff가 없으면 모든 보표 */
+interface WedgeEvent {
+  readonly at: Rat;
+  readonly staff?: number;
+  readonly type: "crescendo" | "diminuendo" | "stop";
+  readonly number: string;
+}
+
+/** 페달 바뀜. change는 그 자리에서 뗐다가 다시 밟음 */
+interface PedalEvent {
+  readonly at: Rat;
+  readonly type: "down" | "up" | "change";
+}
+
+/** 굽지 않고 자리와 함께 알릴 기호 (손실 목록 kind) */
+type MarkKind = "xml-grace" | "xml-ornament" | "xml-arpeggio" | "xml-glissando" | "xml-fermata" | "xml-sostenuto";
 
 /** 셈여림 바뀜. staff가 없으면 모든 보표 */
 interface DynamicEvent {
@@ -211,6 +259,12 @@ interface LocalMeasure {
   readonly times: { at: Rat; beats: number; unit: number }[];
   /** 이 마디에서 가장 멀리 간 위치 (마디 길이) */
   readonly length: Rat;
+  readonly wedges: WedgeEvent[];
+  readonly pedals: PedalEvent[];
+  /** 조표 (마디 안 자리, 올림표 개수) */
+  readonly keys: { at: Rat; fifths: number }[];
+  /** 알릴 기호 (마디 안 자리) */
+  readonly marks: { at: Rat; kind: MarkKind }[];
 }
 
 interface PartRead {
@@ -297,6 +351,10 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
     const dynamics: DynamicEvent[] = [];
     const transposes: TransposeEvent[] = [];
     const times: { at: Rat; beats: number; unit: number }[] = [];
+    const wedges: WedgeEvent[] = [];
+    const pedals: PedalEvent[] = [];
+    const keys: { at: Rat; fifths: number }[] = [];
+    const marks: { at: Rat; kind: MarkKind }[] = [];
     let pos: Rat = ZERO;
     let far: Rat = ZERO;
     let lastStart: Rat = ZERO;
@@ -314,6 +372,14 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
       const dyn = decimalRat(sound.attrs["dynamics"]);
       if (dyn && dyn.n >= 0) setVelocity(at, Math.round((dyn.n / dyn.d) * 0.9), staff);
       for (const key of ["dacapo", "dalsegno", "tocoda", "coda", "segno", "fine"]) if (sound.attrs[key] !== undefined) counts.repeats++;
+      // 페달 재생값: yes/no 또는 0-100 (반쯤 밟기). 절반 이상을 밟음으로 본다
+      const damper = sound.attrs["damper-pedal"]?.trim();
+      if (damper !== undefined) {
+        const value = damper === "yes" ? 100 : damper === "no" ? 0 : Number(damper);
+        if (Number.isFinite(value)) pedals.push({ at, type: value >= 50 ? "down" : "up" });
+      }
+      const sostenuto = sound.attrs["sostenuto-pedal"]?.trim();
+      if (sostenuto !== undefined && sostenuto !== "no" && sostenuto !== "0") marks.push({ at, kind: "xml-sostenuto" });
     };
     for (const el of measure.children) {
       switch (el.name) {
@@ -322,6 +388,9 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
           if (divText && divText.n > 0) divisions = divText;
           const time = timeOf(child(el, "time"));
           if (time) times.push({ at: pos, ...time });
+          // 조표는 첫 것만 (보표마다 적은 것은 보통 같다). 전통 조표(fifths)가 아닌 것은 건너뛴다
+          const fifths = numberAt(child(el, "key"), "fifths");
+          if (fifths !== undefined && Number.isInteger(fifths)) keys.push({ at: pos, fifths: clampFifths(fifths) });
           for (const tr of childrenOf(el, "transpose")) {
             const semis = (numberAt(tr, "chromatic") ?? 0) + 12 * (numberAt(tr, "octave-change") ?? 0);
             const number = tr.attrs["number"];
@@ -357,6 +426,18 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
             const bpm = metronome && !child(el, "sound")?.attrs["tempo"] ? metronomeBpm(metronome) : undefined;
             if (bpm) tempo.push({ at, bpm });
             if (child(dt, "segno") || child(dt, "coda")) counts.repeats++;
+            const wedge = child(dt, "wedge");
+            const wedgeType = wedge?.attrs["type"];
+            if (wedgeType === "crescendo" || wedgeType === "diminuendo" || wedgeType === "stop") {
+              wedges.push({ at, type: wedgeType, number: wedge!.attrs["number"] ?? "1", ...(staffNum !== undefined ? { staff: staffNum } : {}) });
+            }
+            const pedal = child(dt, "pedal");
+            const pedalType = pedal?.attrs["type"];
+            // 소스테누토 페달 표시는 굽지 않고 알린다. continue는 줄 바꿈 이음 표시라 뜻이 없다
+            if (pedalType === "sostenuto") marks.push({ at, kind: "xml-sostenuto" });
+            else if (pedalType === "start" || pedalType === "resume") pedals.push({ at, type: "down" });
+            else if (pedalType === "stop" || pedalType === "discontinue") pedals.push({ at, type: "up" });
+            else if (pedalType === "change") pedals.push({ at, type: "change" });
           }
           soundOf(child(el, "sound"), at, staffNum);
           break;
@@ -365,6 +446,7 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
           soundOf(el, pos, undefined);
           break;
         case "barline":
+          if (child(el, "fermata")) marks.push({ at: pos, kind: "xml-fermata" });
           if (child(el, "repeat")) counts.repeats++;
           if (child(el, "ending")?.attrs["type"] === "start") counts.repeats++;
           break;
@@ -372,6 +454,8 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
           const isChord = !!child(el, "chord");
           if (child(el, "grace")) {
             counts.grace++;
+            // 화음 꾸밈음은 한 번만 (자리가 같으면 한 줄로 모인다)
+            if (!isChord) marks.push({ at: pos, kind: "xml-grace" });
             break;
           }
           const d = nominal(el, durationOf(el) ?? ZERO, divisions);
@@ -415,6 +499,29 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
           const kinds = ties.length > 0 ? ties : tied;
           const dynAttr = decimalRat(el.attrs["dynamics"]);
           const string = numberAt(child(el, "notations"), "technical", "string");
+          const notations = childrenOf(el, "notations");
+          const arts = new Set(notations.flatMap((n) => childrenOf(n, "articulations")).flatMap((a) => a.children.map((c) => c.name)));
+          const cut = arts.has("staccatissimo") || arts.has("spiccato")
+            ? STACCATISSIMO
+            : arts.has("detached-legato") || (arts.has("staccato") && arts.has("tenuto"))
+              ? PORTATO
+              : arts.has("staccato")
+                ? STACCATO
+                : undefined;
+          const accent = arts.has("strong-accent") ? MARCATO : arts.has("accent") ? ACCENT : undefined;
+          for (const n of notations) {
+            for (const o of n.children) {
+              if (o.name === "ornaments") {
+                // 물결 줄 끝·이음과 덧붙은 임시표만 있는 것은 새 꾸밈이 아니다
+                const fresh = (c: XmlElement) =>
+                  c.name !== "accidental-mark" && !((c.name === "wavy-line" || c.name === "tremolo") && (c.attrs["type"] === "stop" || c.attrs["type"] === "continue"));
+                if (o.children.some(fresh)) marks.push({ at: start, kind: "xml-ornament" });
+              } else if (o.name === "arpeggiate" || o.name === "non-arpeggiate") {
+                if (o.name === "arpeggiate") marks.push({ at: start, kind: "xml-arpeggio" });
+              } else if ((o.name === "glissando" || o.name === "slide") && o.attrs["type"] === "start") marks.push({ at: start, kind: "xml-glissando" });
+              else if (o.name === "fermata") marks.push({ at: start, kind: "xml-fermata" });
+            }
+          }
           notes.push({
             at: start,
             dur: d,
@@ -426,12 +533,14 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
             tieStop: kinds.includes("stop") || kinds.includes("continue"),
             ...(string !== undefined && string >= 1 ? { string: Math.round(string) } : {}),
             drum,
+            ...(cut ? { cut } : {}),
+            ...(accent ? { accent } : {}),
           });
           break;
         }
       }
     }
-    out.push({ notes, transposes, tempo, dynamics, times, length: far });
+    out.push({ notes, transposes, tempo, dynamics, times, length: far, wedges, pedals, marks, keys });
   }
   return { id, measures: out, tabStaves };
 }
@@ -445,6 +554,11 @@ interface GlobalNote extends LocalNote {
   explicit: boolean;
   string?: number;
   staff: number;
+  cut?: Rat;
+  /** 붙임줄로 이었을 때 마지막 토막 길이 (스타카토는 이 토막만 줄인다). 없으면 음 전체 */
+  seg?: Rat;
+  /** 페달로 늘였을 때 손으로 친 길이 */
+  hand?: Rat;
 }
 
 /** BiNote가 쓴 파일은 악기 이름이 공통 ID라 그 악기를 그대로 고른다 (GM 번호로는 고양이 하모니카가 하모니카가 되는 등) */
@@ -483,6 +597,10 @@ function joinTies(notes: readonly GlobalNote[]): GlobalNote[] {
     }
     if (n.tieStop && prev && prevKey) {
       prev.dur = add(prev.dur, n.dur);
+      // 스타카토는 붙임줄 마지막 음에 적힌 것을 그 토막에만 건다
+      prev.seg = n.dur;
+      if (n.cut) prev.cut = n.cut;
+      else delete prev.cut;
       // 다른 성부·보표로 이어졌으면 합친 음은 어느 성부에도 속하지 않게 한다 (같은 성부의 다음 같은 높이 음에 잘리지 않게)
       if (prev.voice !== n.voice || prev.staff !== n.staff) prev.voice = `${prev.voice}~${n.staff}:${n.voice}`;
       if (prev.string === undefined && n.string !== undefined) prev.string = n.string;
@@ -498,8 +616,102 @@ function joinTies(notes: readonly GlobalNote[]): GlobalNote[] {
   return out;
 }
 
+/**
+ * 셈여림 바뀜과 cresc./dim. 쐐기 → 자리마다 세기 (한 보표 몫).
+ * 쐐기 안에서 시작하는 음은 쐐기 시작의 세기에서 목표 세기까지 자리에 비례해 잇는다. 목표는 쐐기 시작 뒤 처음 나오는 셈여림 기호
+ * (쐐기 방향과 맞을 때. 쐐기보다 앞에 나오면 거기서 잇기가 끝난다). 목표가 없거나 방향이 반대면 한 단계(WEDGE_STEP) 올리거나 내린다.
+ * 쐐기 끝부터 다음 셈여림까지는 이어 준 세기를 그대로 둔다
+ */
+function wedgeRamps(
+  dyns: readonly { at: Rat; velocity: number }[],
+  wedges: readonly { at: Rat; type: "crescendo" | "diminuendo" | "stop"; number: string }[],
+): { velocityAt: (start: Rat) => number } {
+  // 시각 순 셈여림 (쐐기 끝에 만든 것 포함)
+  const events: { at: Rat; velocity: number }[] = [...dyns];
+  const plain = (start: Rat) => {
+    let v = DEFAULT_VELOCITY;
+    for (const d of events) {
+      if (cmp(d.at, start) > 0) break;
+      v = d.velocity;
+    }
+    return v;
+  };
+  const ramps: { from: Rat; to: Rat; v0: number; v1: number }[] = [];
+  const open = new Map<string, { at: Rat; up: boolean }>();
+  for (const w of wedges) {
+    if (w.type !== "stop") {
+      open.set(w.number, { at: w.at, up: w.type === "crescendo" });
+      continue;
+    }
+    const start = open.get(w.number);
+    open.delete(w.number);
+    if (!start || cmp(w.at, start.at) <= 0) continue;
+    const v0 = plain(start.at);
+    const target = dyns.find((d) => cmp(d.at, start.at) > 0);
+    const fits = target && (start.up ? target.velocity > v0 : target.velocity < v0);
+    const v1 = fits ? target.velocity : Math.max(1, Math.min(127, v0 + (start.up ? WEDGE_STEP : -WEDGE_STEP)));
+    const to = fits && cmp(target.at, w.at) < 0 ? target.at : w.at;
+    ramps.push({ from: start.at, to, v0, v1 });
+    // 쐐기 끝에 이른 세기를 남긴다 (그 자리에 셈여림 기호가 있으면 그것이 이긴다)
+    if (!dyns.some((d) => cmp(d.at, to) === 0)) {
+      const i = events.findIndex((d) => cmp(d.at, to) > 0);
+      events.splice(i < 0 ? events.length : i, 0, { at: to, velocity: v1 });
+    }
+  }
+  return {
+    velocityAt: (start) => {
+      const ramp = ramps.find((x) => cmp(x.from, start) <= 0 && cmp(start, x.to) < 0);
+      if (!ramp) return plain(start);
+      const f = toFloat(sub(start, ramp.from)) / toFloat(sub(ramp.to, ramp.from));
+      return Math.round(ramp.v0 + (ramp.v1 - ramp.v0) * f);
+    },
+  };
+}
+
+/** 페달 바뀜(시각 순) → 밟은 구간 [밟음, 뗌). 끝까지 떼지 않으면 곡 끝(end)까지 */
+function pedalSpans(events: readonly PedalEvent[], end: Rat): { down: Rat; up: Rat }[] {
+  const spans: { down: Rat; up: Rat }[] = [];
+  let down: Rat | undefined;
+  for (const e of events) {
+    if ((e.type === "up" || e.type === "change") && down) {
+      if (cmp(e.at, down) > 0) spans.push({ down, up: e.at });
+      down = undefined;
+    }
+    if (e.type === "down" || e.type === "change") down ??= e.at;
+  }
+  if (down && cmp(end, down) > 0) spans.push({ down, up: end });
+  return spans;
+}
+
+/**
+ * 서스테인 페달을 길이로 굽는다 (MIDI 가져오기와 같은 규칙): 밟은 동안(밟은 자리 뒤, 떼는 자리 앞) 끝나는 음은
+ * 뗄 때까지, 또는 같은 높이를 다시 칠 때까지 늘린다. 밟는 바로 그 자리에서 끝나는 음은 늘이지 않는다 (페달 바꿈 앞 화음이 깨끗이 끝나게).
+ * 늘인 음은 hand에 손으로 친 길이를 남긴다. 늘인 음 수를 돌려준다
+ */
+function sustainNotes(notes: GlobalNote[], spans: readonly { down: Rat; up: Rat }[]): number {
+  if (spans.length === 0) return 0;
+  const byPitch = new Map<number, Rat[]>();
+  for (const n of notes) {
+    const list = byPitch.get(n.pitch) ?? [];
+    list.push(n.start);
+    byPitch.set(n.pitch, list);
+  }
+  for (const list of byPitch.values()) list.sort(cmp);
+  let count = 0;
+  for (const n of notes) {
+    // 편집 도구 "페달 넣기"와 같은 규칙 (core sustainEnd)
+    const stop = sustainEnd(n.start, add(n.start, n.dur), byPitch.get(n.pitch)!, spans);
+    if (!stop) continue;
+    n.hand = n.dur;
+    n.dur = sub(stop, n.start);
+    count++;
+  }
+  return count;
+}
+
 /** MusicXML 글 → 파트 목록. 읽을 수 없으면 MusicXmlError */
-export function readMusicXml(source: string): MusicXmlImport {
+export function readMusicXml(source: string, options: MusicXmlReadOptions = {}): MusicXmlImport {
+  const articulations = options.articulations ?? true;
   let root: XmlElement;
   try {
     root = parseXml(source);
@@ -509,6 +721,10 @@ export function readMusicXml(source: string): MusicXmlImport {
   if (root.name !== "score-partwise" && root.name !== "score-timewise") throw new MusicXmlError(`MusicXML 악보가 아닙니다: ${root.name}`);
   const infos = partList(root);
   const counts: Counts = { grace: 0, cue: 0, repeats: 0, silent: 0, microtones: 0 };
+  let pedalNotes = 0;
+  let articulated = 0;
+  let wedgeCount = 0;
+  const losses = new LossCollector();
   let reads: PartRead[];
   try {
     reads = measuresByPart(root).map(({ id, measures }) => readPart(id, measures, infos.get(id), counts));
@@ -567,13 +783,19 @@ export function readMusicXml(source: string): MusicXmlImport {
     // 셈여림은 적힌 순서가 아니라 시각 순으로: 음 시작 시각까지 나온 마지막 셈여림 (같은 시각이면 나중에 적힌 것)
     const dyns = r.measures.flatMap((m, k) => m.dynamics.map((d, order) => ({ ...d, at: add(starts[k]!, d.at), k, order })));
     dyns.sort((a, b) => cmp(a.at, b.at) || a.k - b.k || a.order - b.order);
+    const wedgeList = r.measures.flatMap((m, k) => m.wedges.map((w, order) => ({ ...w, at: add(starts[k]!, w.at), k, order })));
+    wedgeList.sort((a, b) => cmp(a.at, b.at) || a.k - b.k || a.order - b.order);
+    wedgeCount += wedgeList.filter((w) => w.type !== "stop").length;
+    // 보표마다 셈여림을 따로 (쐐기가 만든 셈여림이 보표마다 다르다)
+    const velocityAtOf = new Map<number, (start: Rat) => number>();
     const velocityAt = (start: Rat, staff: number) => {
-      let v = DEFAULT_VELOCITY;
-      for (const d of dyns) {
-        if (cmp(d.at, start) > 0) break;
-        if (d.staff === undefined || d.staff === staff) v = d.velocity;
+      let f = velocityAtOf.get(staff);
+      if (!f) {
+        const own = wedgeRamps(dyns.filter((d) => d.staff === undefined || d.staff === staff), wedgeList.filter((w) => w.staff === undefined || w.staff === staff));
+        f = own.velocityAt;
+        velocityAtOf.set(staff, f);
       }
-      return v;
+      return f(start);
     };
     // 이조도 적힌 순서가 아니라 시각 순으로 (마디 중간 이조 바뀜 뒤 backup으로 앞 성부를 적는 파일)
     const trs = r.measures.flatMap((m, k) => m.transposes.map((t, order) => ({ ...t, at: add(starts[k]!, t.at), k, order })));
@@ -595,11 +817,14 @@ export function readMusicXml(source: string): MusicXmlImport {
           start,
           dur: n.dur,
           pitch: n.drum ? n.pitch : n.pitch + transposeAt(start, n.staff),
-          velocity: n.velocity ?? velocityAt(start, n.staff),
+          // 악센트는 음에 세기가 따로 적혀 있지 않을 때만 (적힌 재생값에는 이미 들어 있다)
+          velocity: n.velocity ?? Math.min(127, velocityAt(start, n.staff) + (articulations && n.accent ? n.accent : 0)),
           explicit: n.velocity !== undefined,
         });
+        if (articulations && n.accent && n.velocity === undefined && !n.cut) articulated++;
       }
     });
+    for (const m of r.measures.flatMap((m, k) => m.marks.map((x) => ({ ...x, at: add(starts[k]!, x.at) })))) losses.add(m.kind, m.at);
     // 세기 0(무음)으로 시작한 음은 소리가 나지 않으니 뺀다 (붙임줄로 이은 뒤 음도 함께)
     const joined = joinTies(all);
     let notes = joined.filter((n) => n.velocity > 0);
@@ -623,10 +848,35 @@ export function readMusicXml(source: string): MusicXmlImport {
         );
         if (target) {
           if (tn.string !== undefined) target.string = tn.string;
+          // 스타카토가 TAB 쪽에만 적혀 있어도 합친 음에 건다
+          if (tn.cut && !target.cut) {
+            target.cut = tn.cut;
+            if (tn.seg) target.seg = tn.seg;
+          }
         } else notes.push({ ...tn, staff: firstStaff, voice: `tab${tn.staff}:${tn.voice}` });
       }
     }
+    // 스타카토류 (오선·TAB 중복음을 원래 기보 길이로 합친 뒤에, Codex 지적): 마지막 토막을 비율만큼 줄이고 남은 자리는 쉼표로 (가장 짧은 길이보다 짧게 하지 않는다)
+    if (articulations) {
+      for (const n of notes) {
+        if (!n.cut) continue;
+        const seg = n.seg ?? n.dur;
+        let kept = mul(seg, n.cut);
+        if (options.shortest && cmp(kept, options.shortest) < 0) kept = cmp(seg, options.shortest) < 0 ? seg : options.shortest;
+        if (cmp(kept, seg) < 0) {
+          n.dur = sub(n.dur, sub(seg, kept));
+          articulated++;
+        }
+      }
+    }
     tabStrings += notes.filter((n) => n.string !== undefined).length;
+    // 서스테인 페달: 파트 전체(큰보표 두 보표)에 건다. 손으로 친 길이는 hand로 남겨 가져오기 창의 페달 설정이 쓴다.
+    // BiNote가 쓴 파일의 페달 표시는 이미 구운 길이를 알리는 표시라 다시 굽지 않는다 (페달 넣기 G-2, 왕복이 같은 곡)
+    const pedalEvents = fromBiNote ? [] : r.measures.flatMap((m, k) => m.pedals.map((p, order) => ({ ...p, at: add(starts[k]!, p.at), k, order })));
+    if (pedalEvents.length > 0 && !(info?.channel === 9 || notes.some((n) => n.drum))) {
+      pedalEvents.sort((a, b) => cmp(a.at, b.at) || a.k - b.k || a.order - b.order);
+      pedalNotes += sustainNotes(notes, pedalSpans(pedalEvents, at));
+    }
     const staves = [...new Set(notes.map((n) => n.staff))].sort((a, b) => a - b);
     const name = info?.name ?? r.id;
     let program = info?.program;
@@ -646,6 +896,7 @@ export function readMusicXml(source: string): MusicXmlImport {
           velocity: n.velocity,
           voice: n.voice,
           ...(n.string !== undefined && !drum ? { string: n.string } : {}),
+          ...(n.hand !== undefined ? { hand: n.hand } : {}),
         }))
         .sort((a, b) => a.seconds - b.seconds || b.pitch - a.pitch);
       const pitches = raw.map((n) => n.pitch);
@@ -669,14 +920,58 @@ export function readMusicXml(source: string): MusicXmlImport {
     }
   }
 
+  const lossItems = losses.items();
+  // 조표: 이조하지 않는 파트(실음으로 적은 파트)에서 먼저 찾는다. 같은 자리는 나중 것, 앞과 같은 조는 뺀다
+  const keyPart = reads.find((r) => r.measures.some((m) => m.keys.length > 0) && r.measures.every((m) => m.transposes.length === 0)) ?? reads.find((r) => r.measures.some((m) => m.keys.length > 0));
+  const keys: KeyEvent[] = [];
+  // 이조 파트밖에 없으면 기보 조표를 그 자리 이조만큼 실음 조표로 바꾼다 (음 높이와 같은 기준, Codex 지적).
+  // 반음 s는 5도권 7s칸, 12칸이 한 바퀴라 -6..6(같으면 원래 쪽 부호)으로 맞춘다
+  const keyTrs = (keyPart?.measures ?? []).flatMap((m, k) => m.transposes.filter((x) => x.staff === undefined || x.staff === 1).map((x, order) => ({ at: add(starts[k]!, x.at), semis: x.semitones, k, order })));
+  keyTrs.sort((a, b) => cmp(a.at, b.at) || a.k - b.k || a.order - b.order);
+  const concertFifths = (fifths: number, where: Rat) => {
+    let semis = 0;
+    for (const x of keyTrs) {
+      if (cmp(x.at, where) > 0) break;
+      semis = x.semis;
+    }
+    if (semis === 0) return fifths;
+    let f = (((fifths + 7 * semis) % 12) + 12) % 12;
+    if (f > 6) f -= 12;
+    return f;
+  };
+  keyPart?.measures.forEach((m, k) => {
+    for (const key of m.keys) {
+      const where = add(starts[k]!, key.at);
+      const fifths = concertFifths(key.fifths, where);
+      const prev = keys.at(-1);
+      if (prev && cmp(prev.at, where) === 0) keys[keys.length - 1] = { at: where, fifths };
+      else if (!prev || prev.fifths !== fifths) keys.push({ at: where, fifths });
+    }
+  });
+  // 다장조 하나뿐이면 조표가 없는 것과 같다
+  const hasKeys = keys.length > 0 && !(keys.length === 1 && keys[0]!.fifths === 0);
   const title = textAt(root, "work", "work-title") || textAt(root, "movement-title") || "";
   const composer =
     childrenOf(child(root, "identification"), "creator")
       .find((c) => c.attrs["type"] === "composer")
       ?.text.trim() ?? "";
   return {
-    analysis: { ppq: 480, parts, tempo, timeSig },
-    report: { title, software, fromBiNote, grace: counts.grace, cue: counts.cue, repeats: counts.repeats, tabStrings, silent: counts.silent, microtones: counts.microtones, composer },
+    analysis: { ppq: 480, parts, tempo, timeSig, ...(hasKeys ? { keys } : {}), ...(lossItems.length > 0 ? { losses: lossItems } : {}) },
+    report: {
+      title,
+      software,
+      fromBiNote,
+      grace: counts.grace,
+      cue: counts.cue,
+      repeats: counts.repeats,
+      tabStrings,
+      silent: counts.silent,
+      microtones: counts.microtones,
+      composer,
+      pedalNotes,
+      articulated,
+      wedges: wedgeCount,
+    },
   };
 }
 

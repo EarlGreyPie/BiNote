@@ -58,9 +58,14 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "track.next",
   "track.moveUp",
   "track.moveDown",
+  // 악기 바꾸기는 트랙 단위 (음의 자리·길이와 상관없음)
+  "track.instrumentPrev",
+  "track.instrumentNext",
   // 트랙·악보 더하기는 곡 구성만 바꾼다 (음의 자리·길이와 상관없음)
   "track.add",
   "score.add",
+  // 이름 바꾸기(F2)는 트랙 이름만
+  "track.rename",
   "view.tab",
   "view.orientation",
   "view.keymap",
@@ -97,6 +102,12 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "edit.selectAfter",
   // 5단계: 여러 트랙 고르기 (오선보에 그린 트랙만)
   "edit.selectTracks",
+  // 바이노트 단축키 v2: 자리 한 칸, 고르기 넓히기(오선보는 앞·뒤 음 더하기), Esc 한 겹씩
+  "place.left",
+  "place.right",
+  "edit.extendLeft",
+  "edit.extendRight",
+  "edit.escape",
 ]);
 
 /**
@@ -113,17 +124,23 @@ export const STAFF_BLOCKED: ReadonlySet<string> = new Set([
   "edit.tripletToggle",
 ]);
 
+/**
+ * 보기 키 명령 (beta.9 키 층): 그 보기·입력 방식이 스스로 받는 키라, 받는 보기가 할 일을 정한다
+ * (오선보 범위 키는 오선보 것이고, 타브·높이만 다시 넣기·음 넣기·스텝 입력 범위 키는 그 자리에서만 쓰인다)
+ */
+const VIEW_KEY_COMMAND = /^(tab|staffRe|staffIn|step)\.|^note\.(pitchUp|pitchDown|nudgeLeft|nudgeRight|selectPrev|selectNext)$/;
+
 /** 이 보기에서 명령을 받는지. 피아노롤·타브는 지금까지처럼 모두 받는다 (각 명령이 알아서 할 일을 정한다) */
 export function viewAllows(view: ViewMode, command: CommandId): boolean {
   if (view !== "staff") return true;
   // 격자는 화면 설정일 뿐 곡을 바꾸지 않는다
-  if (command.startsWith("grid.")) return true;
+  if (command.startsWith("grid.") || VIEW_KEY_COMMAND.test(command)) return true;
   return STAFF_ALLOWED.has(command);
 }
 
 /** 명령이 오선보 규칙 표에 있는지 (테스트용: 새 명령을 표에 넣지 않으면 실패하게) */
 export function staffRuleKnown(command: CommandId): boolean {
-  return command.startsWith("grid.") || STAFF_ALLOWED.has(command) || STAFF_BLOCKED.has(command);
+  return command.startsWith("grid.") || VIEW_KEY_COMMAND.test(command) || STAFF_ALLOWED.has(command) || STAFF_BLOCKED.has(command);
 }
 
 /**

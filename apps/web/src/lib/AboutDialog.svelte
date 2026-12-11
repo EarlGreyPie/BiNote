@@ -108,8 +108,8 @@
     <DiagCopy />
   </div>
   <p class="muted small center">{t("ui.aboutCredit")}</p>
-  <!-- 기본 소리에 든 샘플의 출처 (CC BY 3.0은 만든 사람을 적어야 한다. 자세한 것은 third-party.txt) -->
-  <p class="muted small center">{t("ui.basicSoundCredit")}</p>
+  <!-- 기본 소리의 라이선스(파일 전체 CC BY 4.0, 프로그램 GPL과 따로)와 재료 출처 (CC BY 3.0 피아노는 만든 사람을 적어야 한다). 누르면 sounds/LICENSE.txt -->
+  <p class="muted small center"><a href="./sounds/LICENSE.txt" target="_blank" rel="noopener">{t("ui.basicSoundCredit")}</a></p>
   <p class="muted small center">{t("ui.aboutUnofficial")}</p>
 </dialog>
 

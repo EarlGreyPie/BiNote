@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { add, cmp, emptySong, rat, type Note, type Rat, type Song } from "@mmlce/core";
-import { analyzeMidi, type SmfEvent } from "@mmlce/midi";
+import { add, cmp, emptySong, MOBILE_PROFILE, rat, type Note, type Rat, type Song } from "@mmlce/core";
+import { analyzeMidi, instrumentRef, midiToSong, readSmf, writeSmf, type SmfEvent } from "@mmlce/midi";
 import { MidiRecorder, quantizeTake, sameTake, withoutPedal, type TakeKey, type TakeNote } from "../src/lib/midiRecord";
 import { assignTake, planChanges, recordTarget, replaceRange, takeGhosts, type RecordMode, type RecordPedal } from "../src/lib/recordPlan";
 import { pedalAfter, previousVolume } from "../src/lib/midiInput";
@@ -451,5 +451,39 @@ describe("MIDI 파일 가져오기와 같은 길이 (트랙이 넉넉할 때)", 
     const recorded = quantizeTake(rec.end()!.keys, G, r(0));
     const key = (n: { pitch: number; start: Rat; dur: Rat }) => `${n.pitch}@${n.start.n}/${n.start.d}+${n.dur.n}/${n.dur.d}`;
     expect(recorded.map(key).sort()).toEqual(imported.map(key).sort());
+  });
+});
+
+describe("파일 가져오기 꼬리부터 줄이기와 같은 결과 (악상기호 설계 묶음 B 교차 확인)", () => {
+  // 같은 연주를 MIDI 파일로 만들어 가져오기(페달 = 꼬리부터 줄이기, 화음 3)로 넣으면 녹음과 같은 음이 남는다
+  const PPQ = 480;
+  const fileOf = (notes: { pitch: number; start: number; hand: number }[], up: number) => {
+    const ev: SmfEvent[] = [{ tick: 0, type: "control", channel: 0, control: 64, value: 127 }];
+    for (const n of notes) {
+      ev.push({ tick: n.start, type: "noteOn", channel: 0, pitch: n.pitch, velocity: 100 });
+      ev.push({ tick: n.start + n.hand, type: "noteOff", channel: 0, pitch: n.pitch });
+    }
+    ev.push({ tick: up, type: "control", channel: 0, control: 64, value: 0 });
+    return analyzeMidi(readSmf(writeSmf({ format: 1, ppq: PPQ, tracks: [{ events: ev }] })));
+  };
+  const imported = (a: ReturnType<typeof analyzeMidi>) =>
+    midiToSong(a, { players: [{ name: "", instrument: instrumentRef("piano"), parts: a.parts.map((p) => p.id), chords: 3 }], quantize: { grid: 16, triplets: false }, fill: false, merge: false, pedal: "trim" }, MOBILE_PROFILE)
+      .song.tracks.flatMap((t) => t.notes.map((n) => `${n.pitch} ${n.start.n}/${n.start.d} ${n.dur.n}/${n.dur.d}`))
+      .sort();
+  const recorded = (out: ReturnType<typeof place>) => lanesOf(out).flat().map(([p, s, d]) => `${p} ${s} ${d}`).sort();
+
+  it("도 미 솔 시를 한 박씩 (설계 문서 예)", () => {
+    const take = [60, 64, 67, 71].map((p, k) => pn(p, r(k, 4), Q, r(4 - k, 4)));
+    const a = fileOf([60, 64, 67, 71].map((pitch, k) => ({ pitch, start: k * PPQ, hand: PPQ })), PPQ * 4);
+    expect(imported(a)).toEqual(recorded(place(song(1), take)));
+  });
+
+  it("8분 아르페지오 한 마디: 친 음은 빠지지 않고 가장 낮은 음은 끝까지", () => {
+    const take = Array.from({ length: 8 }, (_, k) => pn(48 + k * 2, r(k, 8), r(1, 8), r(8 - k, 8)));
+    const a = fileOf(Array.from({ length: 8 }, (_, k) => ({ pitch: 48 + k * 2, start: (k * PPQ) / 2, hand: PPQ / 2 })), PPQ * 4);
+    const got = imported(a);
+    expect(got).toHaveLength(8);
+    expect(got).toContain("48 0/1 1/1");
+    expect(got).toEqual(recorded(place(song(1), take)));
   });
 });

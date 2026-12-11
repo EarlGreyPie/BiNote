@@ -718,10 +718,12 @@ export function chainFadeEnd(
   instrument: string | undefined,
   steps: readonly { readonly at: number; readonly pitch: number }[],
   drop: number,
+  options: { readonly measured?: boolean } = {},
 ): number {
   const fade = chainPositionEnd(steps, (pitch) => {
     const zone = decayZoneAt(profile, instrument, pitch);
-    const seconds = zone && decaySeconds(zone, drop);
+    // measured: 잰 점보다 깊은 감쇠를 기울기로 짐작하지 않는다 (곡 교정의 거의 안 들리는 꼬리, 뚝 끊김 막기)
+    const seconds = zone && (options.measured && !measuredDepth(zone, drop) ? undefined : decaySeconds(zone, drop));
     return zone && seconds !== undefined ? { from: zone.from, seconds } : undefined;
   });
   return Math.min(fade, chainSampleEnd(profile, instrument, steps));
@@ -783,6 +785,41 @@ export function decayZoneAt(profile: GameProfile, instrument: string | undefined
   for (const z of zones) if (z.from <= pitch) zone = z;
   return zone;
 }
+
+/** 이 구간에서 drop dB 이상 깊이의 감쇠 시각을 실제로 쟀는지 (그 깊이까지 점이 끊기지 않고 이어진다) */
+function measuredDepth(zone: DecayZone, drop: number): boolean {
+  for (const [db, at] of [[6, zone.db6], [12, zone.db12], [20, zone.db20], [40, zone.db40]] as const) {
+    if (at === null) return false;
+    if (db >= drop) return true;
+  }
+  return false;
+}
+
+/** 소리 줄어듦 알림·곡 교정의 처음 문턱: 가장 클 때보다 이만큼(dB) 작아지면 "거의 안 들린다"고 본다 */
+export const FADE_DB = 30;
+
+/**
+ * 붙임 사슬 꼬리 판정 (곡 검사의 sample-cut·sample-faded와 곡 교정이 같이 쓴다). startAt·length는 사슬 첫 음 시각과 길이(초).
+ * cut: 샘플이 먼저 끝나 heard초 뒤로는 소리가 없다. faded: heard초 뒤로는 가장 클 때보다 fadeDb 작다.
+ * 0.05초 넘게 길어야 알린다. 둘 다 아니면 undefined
+ */
+export function chainTail(
+  profile: GameProfile,
+  instrument: string | undefined,
+  steps: readonly { readonly at: number; readonly pitch: number }[],
+  startAt: number,
+  length: number,
+  fade?: { readonly db: number; readonly measured?: boolean },
+): { readonly kind: "cut" | "faded"; readonly heard: number } | undefined {
+  const heard = chainSampleEnd(profile, instrument, steps) - startAt;
+  if (Number.isFinite(heard) && length > heard + TAIL_MARGIN) return { kind: "cut", heard };
+  if (!fade) return undefined;
+  const faded = chainFadeEnd(profile, instrument, steps, fade.db, fade.measured ? { measured: true } : {}) - startAt;
+  return faded < heard && length > faded + TAIL_MARGIN ? { kind: "faded", heard: faded } : undefined;
+}
+
+/** 꼬리로 보는 최소 넘침(초) */
+const TAIL_MARGIN = 0.05;
 
 /** 구간 첫 음 기준 감쇠 점 (시각, dB). 가장 클 때가 0dB이고, 모르는 깊이부터는 점이 없다 */
 function decayPoints(zone: DecayZone): [number, number][] {
