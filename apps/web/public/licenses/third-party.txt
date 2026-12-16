@@ -2322,8 +2322,8 @@ THE SOFTWARE.
 ========================================================================
 기본 소리 BINOTE BASIC (sounds/binote-basic.sf3, binote-basic.dls) / BiNote basic sound
 ========================================================================
-기본 소리는 게임 소리가 아닙니다. 아래 두 샘플과 BiNote가 직접 만든 합성음으로 만들었습니다.
-The basic sound is not the game's sound. It is built from the two sample sets below
+기본 소리는 게임 소리가 아닙니다. 아래 샘플과 BiNote가 직접 만든 합성음으로 만들었습니다.
+The basic sound is not the game's sound. It is built from the sample sets below
 and synthesized tones made by BiNote.
 
 기본 소리 파일 전체는 CC BY 4.0입니다(프로그램의 GPL-3.0과 따로). 자세한 것: sounds/LICENSE.txt
@@ -2352,6 +2352,25 @@ Martin HD28 acoustic guitar (CC0)
            its whole zone, mono, resampled to 32 kHz, cut at the zone's sample length,
            compressed to Ogg Vorbis. Also used for the lute, mandolin and harp with
            different envelopes and filters.
+
+국립국악원 국악기 디지털 음원: 정악대금·정악거문고 단음 (공공누리 제1유형)
+National Gugak Center digital sound source: jeongak daegeum, jeongak geomungo (KOGL Type 1)
+  Author: 국립국악원 (National Gugak Center, Republic of Korea)
+  Source: https://www.gugak.go.kr/digitaleum/ (단음 / single notes)
+          정악대금 기본음계 기본음 (jungak_deageum_scale_sus_25.wav),
+          정악거문고 기본음계 대현·유현 중 (gumungo_D_scale_mid_80.wav, gumungo_U_scale_mid_02.wav)
+  License: 공공누리 제1유형(출처표시) / Korea Open Government License Type 1 (attribution)
+           https://www.kogl.or.kr/open/info/license_info/by.do
+           이 소리는 국립국악원 「국악기 디지털 음원」을 이용했습니다.
+  Changes: each scale recording cut into single notes, mixed to mono, resampled to 32 kHz,
+           retuned to equal temperament by the measured pitch, cut at 3.5 s (daegeum) or
+           3 s (geomungo) with a fade-out, level matched per note, compressed to Ogg Vorbis.
+           Pre-added before these instruments reach the game; game sample zones are not
+           matched yet. The geomungo uses the daehyeon (low) string up to F3 and the
+           yuhyeon string above.
+  바꾼 것: 음계 녹음을 음마다 잘라 모노·32 kHz로, 잰 높이로 평균율에 맞춤, 대금 3.5초·
+           거문고 3초에서 잘라 끝을 줄임, 음마다 세기를 맞춤, Ogg Vorbis로 압축. 게임에 들어오기
+           전에 미리 넣은 소리라 게임 구간은 아직 맞추지 않음. 거문고는 F3까지 대현, 그 위는 유현.
 
 Flute, chalumeau, violin, harmonica, cat harmonica, gramophone, music box, xylophone, bass drum, cymbal:
   synthesized by BiNote's build script (packages/audio/scripts/basic-sound).

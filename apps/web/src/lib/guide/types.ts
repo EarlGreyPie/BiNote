@@ -1,6 +1,8 @@
 import type { MessageKey } from "@mmlce/i18n";
 import type { ExampleId } from "../examples";
 import type { GuideActionId } from "./actions";
+import type { CommandId } from "../keymap";
+import type { ViewMode } from "../viewRules";
 
 /**
  * 기능 따라 하기 (흐름 튜토리얼, 실험실 examples): 설계_흐름_튜토리얼.md 3장.
@@ -29,6 +31,12 @@ export interface GuideFacts {
     readonly tracks: number;
     readonly scores: number;
     readonly notes: number;
+    /** 모든 음 높이의 합: 음 수가 그대로인 높이 바꾸기(타브의 프렛 다시 치기)를 알아보는 표시 */
+    readonly pitchSum: number;
+    /** 모든 음 길이의 합 (정확한 분수 "n/d"): 끌어 늘이기·길이 단추로 길이가 바뀐 것을 알아보는 표시 (터치용) */
+    readonly lengthSum: string;
+    /** 모든 음 볼륨(v)의 합: 볼륨 상자로 바꾼 것을 알아보는 표시 (터치용) */
+    readonly volSum: number;
     /** 곡 검사 알림 수 */
     readonly checks: number;
     /** 고른 트랙 악보의 화음 한도 (GameProfile) */
@@ -57,6 +65,20 @@ export interface GuideFacts {
     readonly commands: Readonly<Record<string, number>>;
     /** 명령 찾기 창: 열림, 찾는 글 길이, 그 창으로 실행한 횟수 */
     readonly finder: { readonly open: boolean; readonly query: number; readonly runs: number };
+    /** 보고 있는 보기 (보기마다 다른 걸음 글·갈래) */
+    readonly view: ViewMode;
+    /** 명령마다 **키로** 실행한 횟수 (이 세션, 주제가 떠 있을 때만 센다). 기본 기능 써 보기의 키 걸음이 본다 */
+    readonly keys: Readonly<Record<string, number>>;
+    /** 고른 음 수 */
+    readonly picked: number;
+    /** 지금 키 설정의 바탕 (기본 제공 키 설정 id. 내 키 설정이면 그 바탕) */
+    readonly preset: string;
+    /** 기본 기능 써 보기가 쓰는 명령 가운데 지금 보기에서 키가 있는 것 (키가 없는 명령의 걸음은 숨긴다) */
+    readonly bound: readonly string[];
+    /** 새 음 길이 (도구 줄 "새 음"·타브 숫자 입력기·오선보 입력판의 길이 단추) */
+    readonly newLength: string;
+    /** 펜 모드 (손가락은 편집하지 않음) */
+    readonly pen: boolean;
   };
 }
 
@@ -104,6 +126,18 @@ export interface GuideStep {
   readonly needs?: readonly GuideNeed[];
   /** 예제 걸음이 다루는 마디 [첫, 끝] (본보기 띠가 이 마디를 보여 주고 견준다) */
   readonly bars?: readonly [number, number];
+  /** 음을 고르는 걸음: 걸음 줄에 그 보기에서 여러 음을 한 번에 고르는 법을 붙인다 (keys.ts) */
+  readonly select?: boolean;
+  /** 걸음이 쓰는 명령: 걸음 줄에 지금 키 설정의 단축키를 붙인다 (키가 없으면 안 보인다) */
+  readonly keys?: readonly CommandId[];
+  /** 보기마다 다른 걸음 글 (없는 보기는 text). 걸음 id는 같아서 보기를 바꿔도 진행이 이어진다 */
+  readonly textBy?: Partial<Readonly<Record<ViewMode, MessageKey>>>;
+  /** 보기마다 다른 펼친 글 (없는 보기는 more) */
+  readonly moreBy?: Partial<Readonly<Record<ViewMode, MessageKey>>>;
+  /** 보기마다 다른 짚을 이름표 (없는 보기는 target) */
+  readonly targetBy?: Partial<Readonly<Record<ViewMode, string | readonly string[]>>>;
+  /** "대신 열기" 단추 글을 바꾼다 (예: "v2로 바꾸기") */
+  readonly actionLabel?: MessageKey;
 }
 
 export type GuideGroup = "start" | "input" | "import" | "game" | "tools";
@@ -133,6 +167,8 @@ export interface GuideTopic {
   readonly practice?: ExampleId;
   /** 예제 곡 따라 하기: 처음 시작할 때 이 예제(연습 전)를 새 이름 없는 곡으로 연다 */
   readonly example?: ExampleId;
+  /** 보기마다 다른 연습 곡 (기본 기능 써 보기: 피아노롤·오선보는 환희의 송가, 타브는 대니 보이). 없는 보기는 example */
+  readonly exampleBy?: Partial<Readonly<Record<ViewMode, ExampleId>>>;
   /** 녹음 줄 설정을 바꾸는 주제: 닫거나 끝낼 때 처음 값으로 돌린다 */
   readonly restoreRecord?: true;
   readonly parts: readonly GuidePart[];

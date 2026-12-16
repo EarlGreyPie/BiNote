@@ -157,6 +157,7 @@ export const MENU_SLOTS = [
   "lab.gate",
   "lab.legato",
   "lab.pedal",
+  "lab.accomp",
   "lab.playPicked",
   "lab.lengthSet",
   "lab.tripletToggle",
@@ -359,7 +360,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     { group: "view.language", items: ["view.language"] },
   ],
   labs: [
-    { group: "lab.technique", items: ["lab.ghost", "lab.harmonic", "lab.gate", "lab.legato", "lab.pedal", "lab.bend", "-", "lab.reverb", "lab.reverbStamp"] },
+    { group: "lab.technique", items: ["lab.ghost", "lab.harmonic", "lab.gate", "lab.legato", "lab.pedal", "lab.bend", "-", "lab.accomp", "-", "lab.reverb", "lab.reverbStamp"] },
     { group: "lab.tempo", items: ["lab.tempoList", "lab.fermata", "-", "lab.tempoSnap", "lab.videoBars", "lab.tempoTidy", "lab.tempoLength"] },
     // 구간 복제·마커 목록·마디로 가기(beta.6)는 맨 위 12줄 한도 때문에 여기 둔다. 정식으로 올리면 곡 → 마디·박자 ▸ 로 옮긴다
     { group: "lab.pickFix", items: ["lab.pickNotes", "lab.snapNotes", "lab.playPicked", "-", "lab.lengthSet", "lab.tripletToggle", "-", "lab.keyMode", "lab.fastRun", "lab.songFix", "-", "lab.sectionCopy", "lab.markerList", "lab.goToBar", "-", "lab.paintScoreColors", "lab.paintSixColors"] },

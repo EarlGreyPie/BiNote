@@ -144,6 +144,21 @@ export class SoundPackRegistry {
     return undefined;
   }
 
+  /**
+   * 실험실 듣기 소리: 팩 파일 이름과 뱅크 0 프리셋 번호로 그 프리셋을 찾는다 (이름이 게임 악기와 달라도).
+   * 같은 이름 팩이 여럿이면 목록 위쪽 것. 없으면 undefined (부르는 쪽이 게임 악기 소리로 대신한다)
+   */
+  voice(packLabel: string, program: number): ResolvedPatch | undefined {
+    for (const pack of this.packs) {
+      if (pack.label !== packLabel) continue;
+      const found = pack.instruments.find((i) => i.program === program);
+      if (!found) continue;
+      const patch = { packId: pack.id, bank: pack.bank, program: found.program, name: found.name };
+      return found.canonical ? { ...patch, canonical: found.canonical } : patch;
+    }
+    return undefined;
+  }
+
   /** 곡에 저장한 팩 파일 이름 → 지금 올린 팩 중 그 이름인 첫 팩의 id (resolve의 preferPack). 없으면 undefined */
   idOfLabel(label: string | undefined): string | undefined {
     return label === undefined ? undefined : this.packs.find((p) => p.label === label)?.id;

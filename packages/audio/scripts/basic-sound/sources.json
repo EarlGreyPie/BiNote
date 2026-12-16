@@ -1,5 +1,5 @@
 {
-  "_note": "원본 주소는 커밋 고정. Salamander Grand Piano v3 (Alexander Holm, CC BY 3.0, 저장소 README) / Martin HD28 (Jeff Learman, CC0, '026-Acoustic Guitar (steel).sfz' 머리 주석). 2판: 프로필 구간마다 한 음만 받는다(build.mjs가 구간 첫 음에 가장 가까운 음을 고름). 프로필 구간이 바뀌어 다른 음이 필요하면 같은 저장소 커밋에서 주소·SHA-256을 더한다",
+  "_note": "원본 주소는 커밋 고정. Salamander Grand Piano v3 (Alexander Holm, CC BY 3.0, 저장소 README) / Martin HD28 (Jeff Learman, CC0, '026-Acoustic Guitar (steel).sfz' 머리 주석). 2판: 프로필 구간마다 한 음만 받는다(build.mjs가 구간 첫 음에 가장 가까운 음을 고름). 프로필 구간이 바뀌어 다른 음이 필요하면 같은 저장소 커밋에서 주소·SHA-256을 더한다 / 미리 넣은 악기(대금·거문고, 4판): 국립국악원 국악기 디지털 음원 단음(공공누리 제1유형). 파일 하나에 음계 전체가 들어 있어 notes의 from-to(초)로 음마다 자른다. key = 잰 높이(hz)에 가장 가까운 평균율 음(빌드가 센트를 다시 재서 맞춤). 내려받기 양식을 거쳐야 해 manual: .cache/에 손으로 넣는다(sha256은 국악원 서버 원본, 공유 폴더가 붙인 C2PA 덩어리는 빌드가 떼고 잰다)",
   "piano": [
     {
       "key": 39,
@@ -62,6 +62,322 @@
       "file": "hd28/MartinGM2_083__B5_1.wav",
       "url": "https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/Discord%20GM/Melodic/026-Acoustic%20Guitar%20(steel)/MartinGM2_083__B5_1.wav",
       "sha256": "da4133e56cc7e73f7284f91fd098a0120190deac4c9dbdd59c47f4a08c4a70c5"
+    }
+  ],
+  "daegeum": [
+    {
+      "file": "gugak/daegeum/jeongak/jungak_deageum_scale_sus_25.wav",
+      "url": "https://www.gugak.go.kr/digitaleum/front/monotone/list.do (악기코드 19917, 단음 id 2557: 정악대금 기본음계 기본음)",
+      "manual": true,
+      "sha256": "a1f6566e85e393109400dda6584f44aa5d825932d92bb05ebc813fc1105f80d0",
+      "set": "jeongak",
+      "notes": [
+        {
+          "key": 58,
+          "from": 0,
+          "to": 8.31,
+          "hz": 238.7
+        },
+        {
+          "key": 61,
+          "from": 10.44,
+          "to": 18.24,
+          "hz": 274.2
+        },
+        {
+          "key": 62,
+          "from": 20.42,
+          "to": 30.82,
+          "hz": 293.8
+        },
+        {
+          "key": 64,
+          "from": 31.8,
+          "to": 41.65,
+          "hz": 323.8
+        },
+        {
+          "key": 66,
+          "from": 45.53,
+          "to": 54.33,
+          "hz": 360.4
+        },
+        {
+          "key": 67,
+          "from": 56.29,
+          "to": 64.49,
+          "hz": 403.1
+        },
+        {
+          "key": 69,
+          "from": 67.89,
+          "to": 76.64,
+          "hz": 439.8
+        },
+        {
+          "key": 70,
+          "from": 79.81,
+          "to": 87.91,
+          "hz": 479.8
+        },
+        {
+          "key": 73,
+          "from": 91.52,
+          "to": 102.12,
+          "hz": 542.4
+        },
+        {
+          "key": 74,
+          "from": 105.55,
+          "to": 115.4,
+          "hz": 581.7
+        },
+        {
+          "key": 76,
+          "from": 118.43,
+          "to": 128.53,
+          "hz": 650.1
+        },
+        {
+          "key": 78,
+          "from": 131.6,
+          "to": 141.8,
+          "hz": 719.4
+        },
+        {
+          "key": 80,
+          "from": 145.32,
+          "to": 155.12,
+          "hz": 811.6
+        },
+        {
+          "key": 81,
+          "from": 158.09,
+          "to": 166.54,
+          "hz": 875.5
+        },
+        {
+          "key": 83,
+          "from": 169.7,
+          "to": 177.5,
+          "hz": 961.6
+        },
+        {
+          "key": 84,
+          "from": 180.77,
+          "to": 189.92,
+          "hz": 1070.1
+        },
+        {
+          "key": 86,
+          "from": 191.48,
+          "to": 200.03,
+          "hz": 1146.8
+        },
+        {
+          "key": 88,
+          "from": 202.09,
+          "to": 211.99,
+          "hz": 1291.2
+        }
+      ]
+    },
+    {
+      "file": "gugak/daegeum/sanjo/sanjo_deageum_scale_sus_04.wav",
+      "url": "https://www.gugak.go.kr/digitaleum/front/monotone/list.do (악기코드 19915, 단음 id 2550: 산조대금 기본음계 기본음)",
+      "manual": true,
+      "sha256": "6eebba16c05b3ad9792a5960c8c46f310394894ebc1acf092e62c32abab87332",
+      "set": "sanjo",
+      "notes": [
+        {
+          "key": 60,
+          "from": 0.35,
+          "to": 6.85,
+          "hz": 264.1
+        },
+        {
+          "key": 63,
+          "from": 9.17,
+          "to": 17.17,
+          "hz": 320.1
+        },
+        {
+          "key": 66,
+          "from": 18.63,
+          "to": 25.13,
+          "hz": 372.4
+        },
+        {
+          "key": 68,
+          "from": 27.36,
+          "to": 34.61,
+          "hz": 414.6
+        },
+        {
+          "key": 71,
+          "from": 35.67,
+          "to": 42.02,
+          "hz": 501.0
+        },
+        {
+          "key": 72,
+          "from": 44.58,
+          "to": 50.83,
+          "hz": 529.7
+        },
+        {
+          "key": 75,
+          "from": 52.86,
+          "to": 59.46,
+          "hz": 628.7
+        },
+        {
+          "key": 78,
+          "from": 61.0,
+          "to": 68.4,
+          "hz": 742.9
+        },
+        {
+          "key": 80,
+          "from": 70.39,
+          "to": 77.19,
+          "hz": 824.3
+        },
+        {
+          "key": 83,
+          "from": 79.14,
+          "to": 86.09,
+          "hz": 998.6
+        },
+        {
+          "key": 84,
+          "from": 87.27,
+          "to": 93.42,
+          "hz": 1070.9
+        },
+        {
+          "key": 86,
+          "from": 95.29,
+          "to": 100.29,
+          "hz": 1207.3
+        },
+        {
+          "key": 88,
+          "from": 100.68,
+          "to": 106.03,
+          "hz": 1325.2
+        }
+      ]
+    }
+  ],
+  "geomungo": [
+    {
+      "file": "gugak/geomungo/jeongak/gumungo_D_scale_mid_80.wav",
+      "url": "https://www.gugak.go.kr/digitaleum/front/monotone/list.do (악기코드 19988, 단음 id 2590: 정악거문고 기본음계(대현) 중)",
+      "manual": true,
+      "sha256": "ec4c71a024b235a591677a11262e009b4d5caa546ff7def4fd33acaa41062267",
+      "set": "jeongak",
+      "notes": [
+        {
+          "key": 38,
+          "from": 0,
+          "to": 4.95,
+          "hz": 75.5
+        },
+        {
+          "key": 40,
+          "from": 4.95,
+          "to": 9.96,
+          "hz": 84.6
+        },
+        {
+          "key": 44,
+          "from": 9.96,
+          "to": 14.98,
+          "hz": 104.0
+        },
+        {
+          "key": 46,
+          "from": 14.98,
+          "to": 19.96,
+          "hz": 115.8
+        },
+        {
+          "key": 48,
+          "from": 19.96,
+          "to": 24.98,
+          "hz": 128.2
+        },
+        {
+          "key": 50,
+          "from": 24.98,
+          "to": 29.95,
+          "hz": 145.6
+        },
+        {
+          "key": 51,
+          "from": 29.95,
+          "to": 34.97,
+          "hz": 158.5
+        },
+        {
+          "key": 53,
+          "from": 34.97,
+          "to": 40.02,
+          "hz": 174.8
+        }
+      ]
+    },
+    {
+      "file": "gugak/geomungo/jeongak/gumungo_U_scale_mid_02.wav",
+      "url": "https://www.gugak.go.kr/digitaleum/front/monotone/list.do (악기코드 19988, 단음 id 2596: 정악거문고 기본음계(유현) 중)",
+      "manual": true,
+      "sha256": "542fc64a48890f04f8b8b9d65e79c05cb490d1e8763457ec3e6c5ac4e470b633",
+      "set": "jeongak",
+      "notes": [
+        {
+          "key": 55,
+          "from": 14.95,
+          "to": 19.96,
+          "hz": 195.6
+        },
+        {
+          "key": 56,
+          "from": 19.96,
+          "to": 24.94,
+          "hz": 209.2
+        },
+        {
+          "key": 58,
+          "from": 24.94,
+          "to": 30.0,
+          "hz": 237.5
+        },
+        {
+          "key": 60,
+          "from": 30.0,
+          "to": 34.97,
+          "hz": 264.1
+        },
+        {
+          "key": 62,
+          "from": 34.97,
+          "to": 39.98,
+          "hz": 294.0
+        },
+        {
+          "key": 64,
+          "from": 39.98,
+          "to": 44.95,
+          "hz": 323.2
+        },
+        {
+          "key": 66,
+          "from": 44.95,
+          "to": 49.95,
+          "hz": 362.6
+        }
+      ]
     }
   ]
 }

@@ -10,8 +10,12 @@ export function applyMadeRestore(song: Song, plan: Extract<MadeRestore, { ok: tr
   // 원문에 있던 끝 쉼표로 지키던 악보 길이는 음 끝이 바뀌어도 지킨다 (쉼표만 있던 트랙에 원래 음을 돌려놓는 경우 등)
   const next = plan.changes.length > 0 ? setTracksNotes(plan.changes, undefined, "tail").apply(song) : song;
   const gone = new Set(plan.removeTracks);
+  const tracks = next.tracks.filter((t) => !gone.has(t.id));
+  // 지운 트랙만 있던 악보(연주자)도 지운다 (화음 반주를 새 악보에 넣었다가 되돌리면 그 악보째 없어진다. removeTrack과 같은 규칙)
+  const emptied = new Set(next.tracks.filter((t) => gone.has(t.id)).map((t) => t.playerId));
+  const players = emptied.size > 0 ? next.players.filter((p) => !emptied.has(p.id) || tracks.some((t) => t.playerId === p.id)) : next.players;
   const { made: _made, ...rest } = next;
-  return { ...rest, tracks: next.tracks.filter((t) => !gone.has(t.id)), ...(plan.made.length > 0 ? { made: plan.made } : {}) };
+  return { ...rest, tracks, players, ...(plan.made.length > 0 ? { made: plan.made } : {}) };
 }
 
 /** 만든 것 되돌리기 (실행 취소 한 칸) */

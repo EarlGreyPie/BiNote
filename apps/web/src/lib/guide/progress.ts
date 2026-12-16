@@ -26,7 +26,7 @@ export function restartSessionCounts(base: GuideFacts): GuideFacts {
     ...base,
     ...(isObj(b.midi) ? { midi: { ...b.midi, presses: 0, pedalSeen: false, pedalCycles: 0 } } : {}),
     ...(isObj(b.record) ? { record: { ...b.record, takes: 0, last: undefined } } : {}),
-    ...(isObj(b.ui) ? { ui: { ...b.ui, commands: {}, finder: { ...(isObj(b.ui.finder) ? b.ui.finder : { open: false, query: 0 }), runs: 0 } } } : {}),
+    ...(isObj(b.ui) ? { ui: { ...b.ui, commands: {}, keys: {}, finder: { ...(isObj(b.ui.finder) ? b.ui.finder : { open: false, query: 0 }), runs: 0 } } } : {}),
   } as GuideFacts;
 }
 

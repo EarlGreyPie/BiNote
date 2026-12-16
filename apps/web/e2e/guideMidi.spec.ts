@@ -41,6 +41,9 @@ for (const width of [1440, 390]) {
 
     // 처음이라면 카드 → 주제. 곡이 없으니 연습 곡(환희의 송가 반주만)을 묻지 않고 연다
     await page.locator('[data-guide="start.tutorial"]').click();
+    // 폰 폭에서는 ③ 기능별로 써 보기가 접혀 있다 (설계_단축키_튜토리얼 13.2)
+    const features = page.locator("details.features");
+    if ((await features.getAttribute("open")) === null) await features.locator("summary").click();
     await page.locator('[data-guide="guide.topic.midi"]').click();
     await expect(bar).toBeVisible();
     await expect(where).toContainText("1/7");

@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { LOCALES, rawMessage, type MessageKey } from "@mmlce/i18n";
 import { back, check, corePart, currentStep, goTo, brokenNeed, moreParts, next, progressKey, startPart, stepNumber, topicStatus, visibleSteps } from "../src/lib/guide/engine";
 import { GUIDE_ACTIONS } from "../src/lib/guide/actions";
-import { EXAMPLE_TOPICS, GUIDE_TOPICS as FEATURE_TOPICS, guideTopic } from "../src/lib/guide/topics/index";
+import { BASICS_TOPICS, EXAMPLE_TOPICS, GUIDE_TOPICS as FEATURE_TOPICS, guideTopic } from "../src/lib/guide/topics/index";
+import { keyParams, placeholdersIn } from "../src/lib/guide/keys";
+import { COMMANDS, PRESET_BINDINGS } from "../src/lib/keymap";
 import { EXAMPLES } from "../src/lib/examples";
 import { guideTargets } from "../src/lib/guide/find";
 import { parseGuideState } from "../src/lib/guide/progress";
@@ -25,17 +27,17 @@ type Patch = {
   sound?: Partial<GuideFacts["sound"]>;
   midi?: Partial<GuideFacts["midi"]>;
   record?: Partial<GuideFacts["record"]>;
-  ui?: { open?: readonly string[]; commands?: Record<string, number>; finder?: Partial<GuideFacts["ui"]["finder"]> };
+  ui?: Partial<Omit<GuideFacts["ui"], "finder">> & { finder?: Partial<GuideFacts["ui"]["finder"]> };
 };
 const BASE: GuideFacts = {
   env: { webMidi: true, online: true, keyboard: true, width: "wide", beta: true },
   labsOn: true,
   labs: ["examples"],
-  song: { open: false, practice: undefined, example: undefined, techniques: {}, tracks: 0, scores: 0, notes: 0, checks: 0, chordLimit: 3, over: 0 },
+  song: { open: false, practice: undefined, example: undefined, techniques: {}, tracks: 0, scores: 0, notes: 0, pitchSum: 0, lengthSum: "0/1", volSum: 0, checks: 0, chordLimit: 3, over: 0 },
   midi: { connected: false, devices: 0, presses: 0, pedalSeen: false, pedalCycles: 0 },
   record: { open: false, mode: "overdub", overflow: "middle", pedal: "trim", takes: 0, last: undefined },
   sound: { pack: false, basic: false, basicGetting: false },
-  ui: { open: [], commands: {}, finder: { open: false, query: 0, runs: 0 } },
+  ui: { open: [], commands: {}, finder: { open: false, query: 0, runs: 0 }, view: "roll", keys: {}, picked: 0, preset: "binote2", bound: [], newLength: "grid", pen: false },
 };
 function facts(p: Patch = {}, from: GuideFacts = BASE): GuideFacts {
   return {
@@ -51,7 +53,7 @@ function facts(p: Patch = {}, from: GuideFacts = BASE): GuideFacts {
 }
 
 /** 기능 주제와 예제 곡 주제 모두 (규칙 검사는 함께 받는다) */
-const GUIDE_TOPICS = [...FEATURE_TOPICS, ...EXAMPLE_TOPICS];
+const GUIDE_TOPICS = [...FEATURE_TOPICS, ...EXAMPLE_TOPICS, ...BASICS_TOPICS];
 const sound = guideTopic("sound")!;
 const finder = guideTopic("finder")!;
 
@@ -424,8 +426,15 @@ describe("주제 목록", () => {
   for (const { s } of steps) {
     keys.add(s.text);
     if (s.more) keys.add(s.more);
+    for (const k of [...Object.values(s.textBy ?? {}), ...Object.values(s.moreBy ?? {})]) keys.add(k);
+    if (s.actionLabel) keys.add(s.actionLabel);
     for (const n of s.needs ?? []) keys.add(n.text);
   }
+  /** 걸음 글 (보기마다): 키 자리표를 바이노트 단축키 v2의 키 이름으로 바꾼 뒤 (설계_단축키_튜토리얼 4.4) */
+  const shown = (key: MessageKey, view: "roll" | "tab" | "staff") => {
+    const params = keyParams(COMMANDS, PRESET_BINDINGS.binote2, view, false, (c) => `"${c}"`);
+    return rawMessage("ko", key)!.replace(/\{(\w+)\}/g, (whole, name: string) => params[name] ?? whole);
+  };
 
   it("주제 id가 겹치지 않고, 주제마다 기본 조각이 꼭 하나", () => {
     expect(new Set(GUIDE_TOPICS.map((t) => t.id)).size).toBe(GUIDE_TOPICS.length);
@@ -462,10 +471,21 @@ describe("주제 목록", () => {
       }
   });
 
-  it("걸음 글은 짧게: 한국어 80자, 펼친 글 200자 이하", () => {
-    for (const { t, s } of steps) {
-      expect(rawMessage("ko", s.text)!.length, `${t.id}/${s.id}`).toBeLessThanOrEqual(80);
-      if (s.more) expect(rawMessage("ko", s.more)!.length, `${t.id}/${s.id} more`).toBeLessThanOrEqual(200);
+  it("걸음 글은 짧게: 한국어 80자, 펼친 글 200자 이하 (보기마다, 키 자리표는 v2 키로 바꿔 잰다)", () => {
+    for (const { t, s } of steps)
+      for (const view of ["roll", "tab", "staff"] as const) {
+        expect(shown(s.textBy?.[view] ?? s.text, view).length, `${t.id}/${s.id} ${view}`).toBeLessThanOrEqual(80);
+        const more = s.moreBy?.[view] ?? s.more;
+        if (more) expect(shown(more, view).length, `${t.id}/${s.id} ${view} more`).toBeLessThanOrEqual(200);
+      }
+  });
+
+  it("걸음 글의 키 자리표는 모두 실제 명령 (다섯 언어 같은 자리표)", () => {
+    const ids = new Set(COMMANDS.map((c) => c.replace(/\./g, "_")));
+    for (const k of keys) {
+      const ko = placeholdersIn(rawMessage("ko", k)!).filter((n) => n.includes("_"));
+      for (const n of ko) expect(ids.has(n), `${k} {${n}}`).toBe(true);
+      for (const locale of LOCALES) expect(placeholdersIn(rawMessage(locale, k)!).filter((n) => n.includes("_")).sort(), `${locale} ${k}`).toEqual([...ko].sort());
     }
   });
 
@@ -480,7 +500,8 @@ describe("주제 목록", () => {
   it("짚을 이름표가 화면 소스에 있다", () => {
     const labels = sourceLabels();
     for (const { t, s } of steps)
-      for (const name of guideTargets(s.target)) expect(labels.some((re) => re.test(name)), `${t.id}/${s.id} → ${name}`).toBe(true);
+      for (const target of [s.target, ...Object.values(s.targetBy ?? {})])
+        for (const name of guideTargets(target)) expect(labels.some((re) => re.test(name)), `${t.id}/${s.id} → ${name}`).toBe(true);
   });
 });
 

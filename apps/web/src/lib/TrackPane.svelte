@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ListenVoiceFieldOf } from "./listenVoice";
   import type { Song, Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
   import type { Snippet } from "svelte";
@@ -39,6 +40,8 @@
     trackPack: (track: Track) => string | undefined;
     /** 지금 올린 사운드팩 파일 이름들 */
     packLabels: readonly string[];
+    /** 실험실 듣기 소리 칸 (트랙마다). 실험실이 꺼져 있으면 없음 */
+    voiceField?: ListenVoiceFieldOf | undefined;
     actions: TrackActions;
     reveal: { trackId: string; from: number; to: number; focus: boolean; nonce: number } | undefined;
     /** 재생 중 지금 울리는 음의 글 자리 (고른 트랙) */
@@ -71,7 +74,7 @@
     hideEditors?: boolean;
   }
 
-  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, trackInstrumentLabel, trackPack, packLabels, actions, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false }: Props = $props();
+  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, trackInstrumentLabel, trackPack, packLabels, voiceField, actions, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false }: Props = $props();
 
   let portraitView = $state<"structure" | "mml">("structure");
   // 세로 화면에서 롤의 음을 두 번 눌러(또는 검사로) 글 자리로 가라고 하면 편집기 쪽을 보여 준다
@@ -133,6 +136,7 @@
             instrumentLabel={trackInstrumentLabel(active.track)}
             pack={trackPack(active.track)}
             {packLabels}
+            voice={voiceField?.(active.track.id)}
             charLimit={charLimit(active.track.id)}
             showListen={dock === "bottom" && !portrait}
             reveal={reveal?.trackId === active.track.id ? reveal : undefined}
@@ -168,6 +172,7 @@
               instrumentLabel={trackInstrumentLabel(extra.track)}
               pack={trackPack(extra.track)}
               {packLabels}
+              voice={voiceField?.(extra.track.id)}
               charLimit={charLimit(extra.track.id)}
               showListen={true}
               reveal={reveal?.trackId === extra.track.id ? reveal : undefined}

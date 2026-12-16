@@ -53,7 +53,7 @@
 
 <div class="staff-pad" role="group" aria-label={t("ui.staffPad")}>
   {#if mode === "entry"}
-    <div class="row lengths" role="group" aria-label={t("ui.lengthPad")}>
+    <div class="row lengths" data-guide="staff.padLengths" role="group" aria-label={t("ui.lengthPad")}>
       {#each lengthList as l (l)}
         {@const on = padPressed(l, noteLength)}
         <button class:on aria-pressed={on} onpointerdown={(e) => press(e, () => onnotelength(l))}>{l === "grid" ? t("ui.lengthPadGrid") : on && noteLength.endsWith(".") ? `${l}.` : l}</button>
@@ -83,7 +83,7 @@
   </div>
   <div class="row keys-row">
     <button class="oct" title={t("ui.staffPadKeysDown")} aria-label={t("ui.staffPadKeysDown")} disabled={base <= 0} onpointerdown={(e) => press(e, () => (base = Math.max(0, base - 12)))}>◀</button>
-    <div class="keys" role="group" aria-label={t("ui.staffPadKeys")}>
+    <div class="keys" data-guide="staff.padKeys" role="group" aria-label={t("ui.staffPadKeys")}>
       {#each keys as k (k.pitch)}
         <button
           class="key"

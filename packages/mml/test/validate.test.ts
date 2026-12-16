@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptySong, MOBILE_PROFILE, type Player, type Song, type Track } from "@mmlce/core";
+import { emptySong, INSTRUMENTS, MOBILE_PROFILE, soundingRangeOf, timbreBoundaries, type Player, type Song, type Track } from "@mmlce/core";
 import { parseMml, parseTrackText, validateChannel, validateSong } from "../src/index.js";
 
 const codes = (text: string) => validateChannel(text, parseMml(text), MOBILE_PROFILE).map((d) => d.code);
@@ -98,6 +98,27 @@ describe("곡 검사", () => {
       expect(ties(`${mml(b)}&${mml(b + 1)}`), `${canonical} ${b}`).toBe(0);
       expect(ties(`${mml(b - 2)}&${mml(b - 1)}`), `${canonical} ${b}`).toBe(0);
     }
+  });
+
+  it("모든 악기의 프로필 경계(음역 안)에서 같은 규칙 (INSTRUMENTS에서 읽어 악기를 더하면 저절로 시험한다)", () => {
+    const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+    const mml = (m: number) => `o${Math.floor(m / 12) - 1}${NAMES[m % 12]}`;
+    let checked = 0;
+    for (const { id: canonical, percussion } of INSTRUMENTS) {
+      if (percussion) continue;
+      const range = soundingRangeOf(MOBILE_PROFILE, canonical);
+      const cuts = timbreBoundaries(MOBILE_PROFILE, canonical);
+      for (const b of cuts) {
+        if (b - 2 < range.low || b + 1 > range.high) continue;
+        const ties = (text: string) =>
+          validateSong(song([{ ...track("t1", text), instrument: { canonical } }]), MOBILE_PROFILE).filter((d) => d.code === "tie-across-boundary").length;
+        expect(ties(`${mml(b - 1)}&${mml(b)}`), `${canonical} ${b}`).toBe(1);
+        if (!cuts.includes(b + 1)) expect(ties(`${mml(b)}&${mml(b + 1)}`), `${canonical} ${b}`).toBe(0);
+        if (!cuts.includes(b - 1)) expect(ties(`${mml(b - 2)}&${mml(b - 1)}`), `${canonical} ${b}`).toBe(0);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 
   it("악기 범위 밖 음은 접혀 나는 높이를 알려 준다 (정보)", () => {

@@ -193,10 +193,21 @@
   /** 끄는 동안 놓을 자리 표시와 막힌 자리 */
   const dropBlocked = (playerId: string) => !!drag && actions.moveTargets(drag.trackId).find((x) => x.playerId === playerId)?.reason;
 
-  /** 키보드: Enter·Space는 누르기, 메뉴 키·Shift+F10은 줄 메뉴 */
+  /** 위·아래 화살표: 악보 줄과 트랙 줄 사이로 초점만 옮긴다 (고르기는 Enter). 롤의 화살표 편집으로 새지 않게 막는다 */
+  function moveFocus(from: HTMLElement, step: 1 | -1) {
+    const rows = [...listEl.querySelectorAll<HTMLElement>(".score-row[tabindex], .track-row[tabindex]")].filter((r) => r.offsetParent !== null);
+    const i = rows.indexOf(from);
+    rows[i + step]?.focus();
+  }
+
+  /** 키보드: Enter·Space는 누르기, 위·아래는 줄 옮기기, 메뉴 키·Shift+F10은 줄 메뉴 (F2 이름 바꾸기는 앱 단축키가 맡는다) */
   function rowKey(e: KeyboardEvent, activate: () => void, track: Track | undefined, playerId: string, score?: number) {
     if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") {
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      moveFocus(e.currentTarget as HTMLElement, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       activate();
     } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {

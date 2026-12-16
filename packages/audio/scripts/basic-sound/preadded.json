@@ -1,0 +1,7 @@
+{
+  "_note": "미리 넣은 악기: 게임에 들어오기 전이라 GameProfile·INSTRUMENTS에 아직 없는 악기의 프리셋 (설계_새악기_대금_거문고.md 4-2, BASIC 4판). build.mjs가 만들고 basic-pack.test.ts가 이 목록만 '프로필 밖 프리셋'으로 허락한다. 악기가 프로필에 들어오면(P2) 여기서 빼고 build.mjs의 PRESETS로 옮겨 게임 구간대로 다시 만든다(BASIC 5판)",
+  "presets": [
+    { "id": "daegeum", "name": "Daegeum", "program": 44 },
+    { "id": "geomungo", "name": "Geomungo", "program": 45 }
+  ]
+}

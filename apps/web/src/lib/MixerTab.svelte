@@ -34,7 +34,7 @@
 
 <div class="mixer" role="group" aria-label={t("ui.bottomTabMixer")}>
   <div class="mx-head">
-    <label class="small"><input type="checkbox" checked={gameLike} onchange={(e) => ongamelike(e.currentTarget.checked)} /> {t("ui.listenMixGameLike")}</label>
+    <label class="small" title={t("ui.listenMixGameLikeHelp")}><input type="checkbox" checked={gameLike} onchange={(e) => ongamelike(e.currentTarget.checked)} /> {t("ui.listenMixGameLike")}</label>
     <button class="small" disabled={!anyOn} title={t("ui.mixerResetAllHelp")} onclick={onresetall}>{t("ui.mixerResetAll")}</button>
     <span class="grow"></span>
     <span class="muted small hint">{t("ui.mixerHelp")}</span>

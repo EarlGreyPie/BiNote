@@ -140,5 +140,16 @@ export async function exportMml(page: Page): Promise<string> {
 
 /** 글 칸·단추에서 초점을 빼, 단축키가 롤로 가게 한다 (단추에 초점이 있으면 앱이 단축키를 받지 않는다) */
 export async function focusRoll(page: Page): Promise<void> {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // 창을 닫으면 브라우저가 초점을 여는 단추(메뉴)로 늦게 돌려줄 수 있다: 두 프레임 동안 초점이 body에 머물 때까지 뺀다
+  await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    for (let calm = 0, i = 0; calm < 2 && i < 20; i++) {
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el !== document.body) {
+        el.blur();
+        calm = 0;
+      } else calm++;
+      await frame();
+    }
+  });
 }

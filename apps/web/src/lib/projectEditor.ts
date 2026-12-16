@@ -1,3 +1,4 @@
+import { parseListenVoice, type ListenVoice, type ListenVoices } from "./listenVoice";
 import { clampListenDb } from "./listenMix";
 import { defaultLengthLimit, type Extras, type Song } from "@mmlce/core";
 import { isViewMode, type ViewMode } from "./viewRules";
@@ -115,8 +116,10 @@ export interface EditorState {
   readonly trackView?: Readonly<Record<string, TrackViewState>>;
   /** 실험실 듣기 음량: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
   readonly listenDb?: Readonly<Record<string, number>>;
-  /** 게임처럼 듣기 (듣기 음량을 잠시 끔) */
+  /** 게임처럼 듣기 (듣기 음량과 듣기 소리를 잠시 끔) */
   readonly listenGame?: true;
+  /** 실험실 듣기 소리 (1.1.0-beta.10): 트랙 id → 게임 악기 대신 들려줄 프리셋 (팩 파일 이름·번호·프리셋 이름). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  readonly listenVoice?: ListenVoices;
   /** 실험실 녹화 꾸미기: 손잡이 값과 고른 배경 이미지의 파일 이름뿐 (이미지는 이 기기에만 두고 여기 넣지 않는다) */
   readonly recordScene?: RecordSceneFit;
 }
@@ -136,6 +139,7 @@ const EDITOR_KEYS: ReadonlySet<string> = new Set(
     trackView: true,
     listenDb: true,
     listenGame: true,
+    listenVoice: true,
     recordScene: true,
   } satisfies Record<keyof EditorState, true>),
 );
@@ -234,6 +238,15 @@ export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
     if (Object.keys(map).length > 0) out.listenDb = map;
   }
   if (raw.listenGame === true) out.listenGame = true;
+  if (isObject(raw.listenVoice)) {
+    // 팩이 이 기기에 없어도 값은 지우지 않는다 (게임 악기 소리로 들리고, 팩을 다시 올리면 돌아온다)
+    const map: Record<string, ListenVoice> = {};
+    for (const tr of song.tracks) {
+      const v = parseListenVoice(raw.listenVoice[tr.id]);
+      if (v) map[tr.id] = v;
+    }
+    if (Object.keys(map).length > 0) out.listenVoice = map;
+  }
   const scene = parseRecordScene(raw.recordScene);
   if (scene) out.recordScene = scene;
   return out;

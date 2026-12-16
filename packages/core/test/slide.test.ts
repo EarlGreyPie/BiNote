@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakTimbreTies, crossesTimbre, emptySong, MOBILE_PROFILE, planSlide, planSlides, rat, timbreBoundaries, type GameProfile, type Note, type Rat, type SlideOptions, type Song } from "../src/index.js";
+import { breakTimbreTies, crossesTimbre, emptySong, INSTRUMENTS, MOBILE_PROFILE, soundingRangeOf, planSlide, planSlides, rat, timbreBoundaries, type GameProfile, type Note, type Rat, type SlideOptions, type Song } from "../src/index.js";
 
 const n = (id: string, start: Rat, dur: Rat, pitch: number, extra: Partial<Note> = {}): Note => ({ id, start, dur, pitch, vol: 10, tie: "none", ...extra });
 
@@ -260,6 +260,24 @@ describe("여러 줄 (화음)", () => {
   it("타브 줄: 보이는 줄(stringOf)을 사이 음에 넣는다", () => {
     const r = run([n("c", rat(0), rat(1, 4), 60)], ["c"], { kind: "in", semitones: 1, stringOf: () => 3 });
     expect(r.notes!.map((x) => x.tabString)).toEqual([3, undefined]);
+  });
+});
+
+describe("모든 악기의 음색 경계 (INSTRUMENTS에서 읽음)", () => {
+  it("음역 안 경계마다 경계 아래 → 경계는 넘고, 경계 → 경계 위는 넘지 않는다", () => {
+    let checked = 0;
+    for (const { id, percussion } of INSTRUMENTS) {
+      if (percussion) continue;
+      const range = soundingRangeOf(MOBILE_PROFILE, id);
+      const cuts = timbreBoundaries(MOBILE_PROFILE, id);
+      for (const b of cuts) {
+        if (b - 1 < range.low || b + 1 > range.high) continue;
+        expect(crossesTimbre(MOBILE_PROFILE, id, b - 1, b), `${id} ${b}`).toBe(true);
+        if (!cuts.includes(b + 1)) expect(crossesTimbre(MOBILE_PROFILE, id, b, b + 1), `${id} ${b}`).toBe(false);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 });
 

@@ -24,6 +24,7 @@ export const MIDI_FILE_TOPIC: GuideTopic = {
           text: "guide.midiFile.open",
           more: "guide.midiFile.openMore",
           target: ["cmd:file.open", "menu.file", "menu.folded"],
+          keys: ["file.open"],
           command: "practice.midiFile",
           done: (now) => now.ui.open.includes("midiImport"),
         },

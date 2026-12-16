@@ -329,6 +329,57 @@ export function setNotesAndAddTracks(
   });
 }
 
+/** 화음 반주 넣기가 더할 트랙 하나 */
+export interface AccompTrackSpec {
+  readonly name: string;
+  readonly role: TrackRole;
+  readonly notes: readonly Note[];
+}
+
+/**
+ * 화음 반주 넣기 (실험실 accomp): 반주 트랙을 더한다 (실행 취소 한 칸, 있는 트랙은 건드리지 않는다).
+ * target.playerId면 그 악보(연주자) 끝에, target.player면 그 악기로 새 악보를 만들어 넣는다.
+ * instrument: 같은 악보에 더할 때 새 트랙에 줄 악기 (멜로디 트랙만 악기를 따로 정한 경우)
+ */
+export function addAccompTracks(
+  target: { readonly playerId: string } | { readonly player: { readonly canonical: string; readonly name: string; readonly instrument?: InstrumentRef } },
+  specs: readonly AccompTrackSpec[],
+  label: string,
+  instrument?: InstrumentRef,
+): Command {
+  return replaceWith(label, (song) => {
+    if (specs.length === 0) return song;
+    let next = song;
+    let playerId: string;
+    let rest = specs;
+    if ("player" in target) {
+      next = addPlayer(target.player.canonical, target.player.name, specs[0]!.name, label, target.player.instrument).apply(next);
+      const fresh = next.tracks.find((t) => !song.tracks.some((o) => o.id === t.id))!;
+      playerId = fresh.playerId;
+      const first = specs[0]!;
+      next = {
+        ...next,
+        tracks: next.tracks.map((t) => {
+          if (t.id !== fresh.id) return t;
+          const { mml: _mml, ...plain } = t;
+          return { ...plain, role: first.role, notes: [...first.notes] };
+        }),
+      };
+      rest = specs.slice(1);
+    } else {
+      playerId = target.playerId;
+      if (!song.players.some((p) => p.id === playerId)) return song;
+    }
+    for (const spec of rest) {
+      const before = next;
+      next = addTrackWithNotes(playerId, spec.name, spec.notes, label, "player" in target ? undefined : instrument).apply(next);
+      const fresh = next.tracks.find((t) => !before.tracks.some((o) => o.id === t.id));
+      if (fresh) next = { ...next, tracks: next.tracks.map((t) => (t.id === fresh.id ? { ...t, role: spec.role } : t)) };
+    }
+    return next;
+  });
+}
+
 /** 트랙을 지운다. 연주자에게 남은 트랙이 없으면 연주자도 지운다 (곡 템포는 그대로) */
 export function removeTrack(trackId: string, label = "트랙 지우기"): Command {
   return replaceWith(label, (song) => {

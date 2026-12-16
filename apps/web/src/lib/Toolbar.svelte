@@ -116,6 +116,12 @@
     dock: "right" | "bottom";
     canDock: boolean;
     ondock: (dock: "right" | "bottom") => void;
+    /**
+     * 실험실이 켜져 있을 때 고른 배치 (설계_창배치_새로짜기 15-2). 있으면 배치 단추가 [가로 | 세로 | 새 배치] 세 칸이 된다.
+     * 없으면(실험실 끔) 두 칸만
+     */
+    layoutChoice?: "classic" | "new" | undefined;
+    onlayout?: ((layout: "classic" | "new") => void) | undefined;
     ontoggleside: () => void;
     /** 새 배치(실험실): 박자는 위 띠 숫자판으로, 확대는 롤 안 단추만 (도구 줄을 덜어낸다) */
     newLayout?: boolean;
@@ -192,6 +198,8 @@
     dock,
     canDock,
     ondock,
+    layoutChoice,
+    onlayout,
     ontoggleside,
     newLayout = false,
     viewSwitch = true,
@@ -298,18 +306,39 @@
   });
   // 도구줄 내용이 바뀌면 다시 잰다 (보기, 좁은 도구줄, 실험실, 언어, 도구, 조표 맞춤 칸)
   $effect(() => {
-    void [viewMode, compact, staffTools?.editing, labs.on, canDock, t("ui.dockSide"), tuningName, capo, newLayout, viewSwitch, tool, keyLock];
+    void [viewMode, compact, staffTools?.editing, labs.on, canDock, layoutChoice, t("ui.dockSide"), tuningName, capo, newLayout, viewSwitch, tool, keyLock];
     queueMicrotask(fitBar);
   });
 
-  const moreMenu: MenuItem[] = $derived([
-    ...(canDock && dockFolded
+  /** 새 배치를 골라 둔 채 가로·세로를 누르면 기본 배치로 돌아가 그 자리로 둔다 */
+  const inNew = $derived(layoutChoice === "new");
+  function pickDock(d: "right" | "bottom") {
+    if (inNew) onlayout?.("classic");
+    ondock(d);
+  }
+  /**
+   * ⋯ 메뉴의 "배치 ▸" 묶음: 도구 줄이 좁아 배치 단추를 접었을 때, 그리고 새 배치(단추를 도구 줄에서 뺌)일 때.
+   * 새 배치에서 돌아가는 길은 여기, 실험실 메뉴, 명령 찾기 세 곳이다 (15-2)
+   */
+  const layoutGroup: MenuItem[] = $derived(
+    (canDock && dockFolded) || newLayout
       ? [
-          { label: t("ui.dockSide"), title: t("ui.dockSideHelp"), checked: dock === "right", run: () => ondock("right") },
-          { label: t("ui.dockStack"), title: t("ui.dockStackHelp"), checked: dock === "bottom", run: () => ondock("bottom") },
+          {
+            label: t("ui.menuShellLayout"),
+            title: t("ui.dockSwitchHelp"),
+            items: [
+              { label: t("ui.dockSide"), title: t("ui.dockSideHelp"), checked: !inNew && dock === "right", run: () => pickDock("right") },
+              { label: t("ui.dockStack"), title: t("ui.dockStackHelp"), checked: !inNew && dock === "bottom", run: () => pickDock("bottom") },
+              ...(layoutChoice !== undefined ? [{ label: t("ui.layoutNew"), title: t("ui.layoutNewSegHelp"), checked: inNew, run: () => onlayout?.("new") }] : []),
+            ],
+          },
           { separator: true } as const,
         ]
-      : []),
+      : [],
+  );
+
+  const moreMenu: MenuItem[] = $derived([
+    ...layoutGroup,
     ...(viewMode === "tab" && tabExtrasFolded
       ? [
           { label: t("ui.fretPadChord"), title: t("ui.fretPadChordHelp"), checked: tabChord, run: () => ontabchord?.(!tabChord) },
@@ -363,13 +392,23 @@
 
 {#snippet dockSwitch()}
   {#if canDock && !dockFolded}
-    <span class="seg dock" role="group" title={t("ui.dockSwitchHelp")} aria-label={t("ui.dockSwitch")}>
-      <button class:on={dock === "right"} aria-pressed={dock === "right"} title={t("ui.dockSideHelp")} onclick={() => ondock("right")}>
-        <Icon name="panel-right" size={14} />{t("ui.dockSide")}
-      </button>
-      <button class:on={dock === "bottom"} aria-pressed={dock === "bottom"} title={t("ui.dockStackHelp")} onclick={() => ondock("bottom")}>
-        <Icon name="panel-bottom" size={14} />{t("ui.dockStack")}
-      </button>
+    <!-- 배치 단추 (설계_창배치_새로짜기 15-2): "배치" 이름표 + 칸마다 배치 그림. 실험실이 켜져 있으면 새 배치가 셋째 칸 -->
+    <span class="field dock-field" title={t("ui.dockSwitchHelp")}>
+      <!-- 이 이름표는 좁아져도 떼지 않고, 대신 칸 글을 떼고 배치 그림만 남긴다 (무슨 단추인지 알리는 것이 15-2의 목적). 더 좁으면 단추째 ⋯ → 배치 ▸ 로 간다 -->
+      <span class="muted" aria-hidden="true">{t("ui.menuShellLayout")}</span>
+      <span class="seg dock" role="group" aria-label={t("ui.menuShellLayout")}>
+        <button class:on={!inNew && dock === "right"} aria-pressed={!inNew && dock === "right"} aria-label={t("ui.dockSide")} title={t("ui.dockSideHelp")} onclick={() => pickDock("right")}>
+          <Icon name="panel-right" size={14} />{#if !tight}{t("ui.dockSide")}{/if}
+        </button>
+        <button class:on={!inNew && dock === "bottom"} aria-pressed={!inNew && dock === "bottom"} aria-label={t("ui.dockStack")} title={t("ui.dockStackHelp")} onclick={() => pickDock("bottom")}>
+          <Icon name="panel-bottom" size={14} />{#if !tight}{t("ui.dockStack")}{/if}
+        </button>
+        {#if layoutChoice !== undefined}
+          <button class:on={inNew} aria-pressed={inNew} aria-label={t("ui.layoutNew")} title={t("ui.layoutNewSegHelp")} onclick={() => onlayout?.("new")}>
+            <Icon name="panel-sides" size={14} />{#if !tight}{t("ui.layoutNew")}{/if}
+          </button>
+        {/if}
+      </span>
     </span>
   {/if}
 {/snippet}
@@ -427,7 +466,7 @@
   {/if}
   <label class="field" title={t("ui.noteLengthHelp")}>
     <span class="muted">{t("ui.noteLength")}</span>
-    <select value={noteLength} onchange={pickLength}>
+    <select value={noteLength} data-guide="toolbar.noteLength" onchange={pickLength}>
       {#each noteLengths as l (l)}<option value={l}>{lengthLabel(l)}</option>{/each}
       <option value={TUPLET_PICK}>{t("ui.noteLengthTupletPick")}</option>
     </select>
@@ -472,7 +511,7 @@
     <button class="icon" class:on={tool === "pen"} title={names ? undefined : t("ui.toolPenHelp")} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") }} aria-pressed={tool === "pen"} onclick={() => ontool("pen")}>
       <Icon name="pencil" />
     </button>
-    <button class="icon" class:on={tool === "select"} title={names ? undefined : t("ui.toolSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} aria-pressed={tool === "select"} onclick={() => ontool("select")}>
+    <button class="icon" data-guide="toolbar.select" class:on={tool === "select"} title={names ? undefined : t("ui.toolSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} aria-pressed={tool === "select"} onclick={() => ontool("select")}>
       <Icon name="pointer" />
     </button>
     {#if tool === "select"}
@@ -505,13 +544,13 @@
       <button class="icon" class:on={!tabSelecting} aria-pressed={!tabSelecting} title={names ? undefined : t("ui.tabToolPenHelp")} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") }} onclick={() => ontabselect(false)}>
         <Icon name="pencil" />
       </button>
-      <button class="icon" class:on={tabSelecting} aria-pressed={tabSelecting} title={names ? undefined : t("ui.fretPadSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} onclick={() => ontabselect(true)}>
+      <button class="icon" data-guide="toolbar.tabSelect" class:on={tabSelecting} aria-pressed={tabSelecting} title={names ? undefined : t("ui.fretPadSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} onclick={() => ontabselect(true)}>
         <Icon name="pointer" />
       </button>
     </span>
     {#if !tabExtrasFolded}
       <span class="seg flow" role="group" aria-label={t("ui.inputFlow")}><button class:on={!(tabChord)} aria-pressed={!(tabChord)} title={t("ui.inputNextHelp")} onclick={() => ontabchord?.(false)}>{t("ui.inputNext")}</button><button class:on={tabChord} aria-pressed={tabChord} title={t("ui.fretPadChordHelp")} onclick={() => ontabchord?.(true)}>{t("ui.fretPadChord")}</button></span>
-      <button title={t("ui.fretPadTieHelp")} aria-label={t("ui.fretPadTie")} onclick={() => ontabtie?.()}>&amp;</button>
+      <button data-guide="toolbar.tabTie" title={t("ui.fretPadTieHelp")} aria-label={t("ui.fretPadTie")} onclick={() => ontabtie?.()}>&amp;</button>
     {/if}
     <span class="sep"></span>
   {:else if viewMode === "staff" && staffTools?.editing && onstafftool}
@@ -521,7 +560,7 @@
       <button class="icon" class:on={!st.entry && !st.repitch} aria-pressed={!st.entry && !st.repitch} title={t("ui.staffToolSelectHelp")} aria-label={t("ui.toolSelect")} onclick={() => onstafftool("select")}>
         <Icon name="pointer" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.toolSelect")}{/if}
       </button>
-      <button class="icon" class:on={st.entry} aria-pressed={st.entry} title={t("ui.staffInputHelp")} aria-label={t("ui.staffInput")} onclick={() => onstafftool("entry")}>
+      <button class="icon" data-guide="toolbar.staffEntry" class:on={st.entry} aria-pressed={st.entry} title={t("ui.staffInputHelp")} aria-label={t("ui.staffInput")} onclick={() => onstafftool("entry")}>
         <Icon name="pencil" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.staffInput")}{/if}
       </button>
       <button class="icon" class:on={st.repitch} aria-pressed={st.repitch} title={t("ui.staffRepitchHelp")} aria-label={t("ui.staffRepitch")} onclick={() => onstafftool("repitch")}>

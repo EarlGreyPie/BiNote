@@ -1,6 +1,6 @@
 import { add, clampFifths, cmp, div, INSTRUMENTS, LossCollector, sustainEnd, mul, normalizeTempo, positionToSeconds, rat, sub, toFloat, ZERO, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import { polyphony, type MidiAnalysis, type MidiPart, type RawNote } from "./analyze.js";
-import { suggestInstrument } from "./gm.js";
+import { suggestInstrument, suggestInstrumentByName } from "./gm.js";
 import { child, childrenOf, numberAt, parseXml, textAt, type XmlElement } from "./xml.js";
 
 /**
@@ -125,6 +125,9 @@ const NAME_PROGRAMS: readonly [RegExp, number][] = [
   [/violin|viola|cello|fiddle|strings|바이올린|첼로|ヴァイオリン|バイオリン|小提琴/i, 40],
   [/harp|하프|ハープ|竖琴|豎琴/i, 46],
   [/clarinet|oboe|chalumeau|bassoon|샬루모|클라리넷|クラリネット|单簧管|單簧管/i, 71],
+  // 국악기: 원래 소리(GM)는 가까운 악기로. 추천은 이름으로 따로 한다 (gm.ts suggestInstrumentByName)
+  [/대금|daegeum|daegum|taegum|テグム|大笒/i, 77],
+  [/거문고|geomungo|komungo|gomungo|コムンゴ|玄琴/i, 107],
   [/flute|piccolo|recorder|플루트|フルート|长笛|長笛/i, 73],
   [/piano|keyboard|피아노|ピアノ|钢琴|鋼琴/i, 0],
 ];
@@ -915,7 +918,7 @@ export function readMusicXml(source: string, options: MusicXmlReadOptions = {}):
         polyphony: polyphony(raw),
         suggestion: drum
           ? { canonical: "bass-drum", matched: true, alternatives: ["cymbal"] }
-          : ownCanonical(fromBiNote, info) ?? suggestInstrument(program),
+          : ownCanonical(fromBiNote, info) ?? suggestInstrumentByName(`${name} ${info?.soundHint ?? ""}`) ?? suggestInstrument(program),
       });
     }
   }

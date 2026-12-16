@@ -8,9 +8,12 @@ import type { Extras, Note, Song } from "./model.js";
  * 결과만 계산하고 곡은 바꾸지 않는다 (트랙에 넣는 것은 @mmlce/mml의 restoreMadeCommand)
  */
 
-/** gate: 실험실 짧게 끊기, bend: 실험실 벤딩 (1.1). 이 도구를 모르는 옛 판은 기록을 버리고 음은 보통 음으로 연다 */
-export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato" | "pedal";
-export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato", "pedal"];
+/**
+ * gate: 실험실 짧게 끊기, bend: 실험실 벤딩 (1.1), accomp: 실험실 화음 반주 넣기 (1.1.0-beta.10, 새 트랙에만 음을 넣는다).
+ * 이 도구를 모르는 옛 판은 기록을 버리고 음은 보통 음으로 연다
+ */
+export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato" | "pedal" | "accomp";
+export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato", "pedal", "accomp"];
 
 /** 트랙 하나의 음 묶음 */
 export interface MadeNotes {

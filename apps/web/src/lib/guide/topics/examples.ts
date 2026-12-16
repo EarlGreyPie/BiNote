@@ -29,6 +29,7 @@ function station(example: ExampleId, id: string, target: readonly string[], tech
     text: `guide.${example}.${id}` as MessageKey,
     more: `guide.${example}.${id}More` as MessageKey,
     target,
+    select: true,
     done: added(technique),
     needs: [needExample(example)],
   };
@@ -54,17 +55,18 @@ export const ODE_TOPIC: GuideTopic = {
       title: "guide.partBasic",
       core: true,
       steps: [
-        { id: "fill", bars: [5, 8], text: "guide.odeToJoy.fill", more: "guide.odeToJoy.fillMore", done: (now, base) => now.song.notes >= base.song.notes + 8, needs: [needExample("odeToJoy")] },
+        { id: "fill", bars: [5, 8], text: "guide.odeToJoy.fill", more: "guide.odeToJoy.fillMore", select: true, keys: ["edit.copy", "edit.paste"], done: (now, base) => now.song.notes >= base.song.notes + 8, needs: [needExample("odeToJoy")] },
         {
           id: "track",
           text: "guide.odeToJoy.track",
           more: "guide.odeToJoy.trackMore",
           target: ["track.add", "track.addMenu"],
+          keys: ["track.add"],
           command: "track.add",
           done: (now, base) => now.song.tracks > base.song.tracks,
           needs: [needExample("odeToJoy")],
         },
-        { id: "tie", bars: [12, 13], text: "guide.odeToJoy.tie", more: "guide.odeToJoy.tieMore", target: ["cmd:edit.tie", "group:edit.noteEdit", "menu.edit", "menu.folded"], done: added("tie"), needs: [needExample("odeToJoy")] },
+        { id: "tie", bars: [12, 13], text: "guide.odeToJoy.tie", more: "guide.odeToJoy.tieMore", target: ["cmd:edit.tie", "group:edit.noteEdit", "menu.edit", "menu.folded"], select: true, keys: ["note.tie"], done: added("tie"), needs: [needExample("odeToJoy")] },
         compare("odeToJoy"),
       ],
     },

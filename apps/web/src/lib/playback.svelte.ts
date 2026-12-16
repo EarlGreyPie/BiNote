@@ -1,4 +1,4 @@
-import type { Unresolved } from "@mmlce/audio/browser";
+import type { ListenVoiceRef, Unresolved } from "@mmlce/audio/browser";
 import { positionToSeconds, rat, secondsToWhole, ZERO, type Rat, type Song, type TempoEvent } from "@mmlce/core";
 import type { Engine } from "./engine";
 import { countIn, Metronome } from "./midiRecord";
@@ -19,6 +19,8 @@ export interface PlayOptions {
   readonly noClicks?: boolean;
   /** 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기: 지금 곡이 아닌 곡을 들을 때) */
   readonly noReference?: boolean;
+  /** 실험실 듣기 소리를 쓰지 않고 늘 게임 악기 소리로 (곡 검사·고치기 창의 짧게 듣기) */
+  readonly gameSound?: boolean;
   /** 딸깍 없이 이만큼(초) 비우고 시작한다 (롤 녹화의 "앞에 1초 여유"). 예비박이 있으면 쓰지 않는다 */
   readonly silentLead?: number;
 }
@@ -126,7 +128,7 @@ export class Playback {
       : options.silentLead && options.silentLead > 0 && offset === 0
         ? { leadIn: options.silentLead / rate }
         : undefined;
-    const result = await this.engine.play(song, from, loopSeconds && loopSeconds > 0 ? loopSeconds : undefined, rate, offset, lead, !!options.noReference);
+    const result = await this.engine.play(song, from, loopSeconds && loopSeconds > 0 ? loopSeconds : undefined, rate, offset, lead, !!options.noReference, !!options.gameSound);
     if (generation !== this.generation) return false;
     this.pending = undefined;
     this.heard = options.record || options.noClicks ? undefined : song;
@@ -206,6 +208,20 @@ export class Playback {
    */
   setListenDb(map: ReadonlyMap<string, number>): void {
     this.engine.setListenDb(map);
+    this.refreshHeard();
+  }
+
+  /**
+   * 실험실 듣기 소리: 트랙마다 들려줄 프리셋을 바꾼다. 재생 중이면 멈추지 않고 다시 넣어 바로 듣게 한다 (듣기 음량과 같은 길).
+   * 곡·MML은 바뀌지 않는다
+   */
+  setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {
+    this.engine.setListenVoice(map);
+    this.refreshHeard();
+  }
+
+  /** 듣기 층 값이 바뀌었을 때 들리는 곡을 다시 넣는다 (넣지 못하면 다음 재생부터) */
+  private refreshHeard(): void {
     const song = this.heard;
     if (!this.playing || !song || this.pending) return;
     const generation = this.generation;

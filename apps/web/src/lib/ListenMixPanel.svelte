@@ -36,7 +36,7 @@
   <header>
     <strong>{t("ui.listenMix")}</strong>
     <span class="grow"></span>
-    <label class="small"><input type="checkbox" checked={gameLike} onchange={(e) => ongamelike(e.currentTarget.checked)} /> {t("ui.listenMixGameLike")}</label>
+    <label class="small" title={t("ui.listenMixGameLikeHelp")}><input type="checkbox" checked={gameLike} onchange={(e) => ongamelike(e.currentTarget.checked)} /> {t("ui.listenMixGameLike")}</label>
     <button class="small" onclick={() => panel.close()} aria-label={t("ui.close")}>✕</button>
   </header>
   <div class="rows" role="group" aria-label={t("ui.listenMix")}>

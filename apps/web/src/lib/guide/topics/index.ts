@@ -1,4 +1,6 @@
 import type { GuideTopic } from "../types";
+import { BASICS_TOPIC } from "./basics";
+import { BASICS_TOUCH_TOPIC } from "./basicsTouch";
 import { DANNY_BOY_TOPIC, ODE_TOPIC, TURKISH_MARCH_TOPIC } from "./examples";
 import { FINDER_TOPIC } from "./finder";
 import { GAME_TOPIC } from "./game";
@@ -12,6 +14,9 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [FINDER_TOPIC, SOUND_TOPIC, G
 /** 예제 곡 따라 하기 주제 (처음이라면 카드의 예제 곡 줄에서 연다. 진행·걸음 줄은 기능 주제와 같은 틀) */
 export const EXAMPLE_TOPICS: readonly GuideTopic[] = [ODE_TOPIC, TURKISH_MARCH_TOPIC, DANNY_BOY_TOPIC];
 
+/** 기본 기능 써 보기 (처음이라면 카드에서 예제 곡보다 앞. 설계_단축키_튜토리얼 6.1) */
+export const BASICS_TOPICS: readonly GuideTopic[] = [BASICS_TOPIC, BASICS_TOUCH_TOPIC];
+
 export function guideTopic(id: string | undefined): GuideTopic | undefined {
-  return GUIDE_TOPICS.find((t) => t.id === id) ?? EXAMPLE_TOPICS.find((t) => t.id === id);
+  return GUIDE_TOPICS.find((t) => t.id === id) ?? EXAMPLE_TOPICS.find((t) => t.id === id) ?? BASICS_TOPICS.find((t) => t.id === id);
 }

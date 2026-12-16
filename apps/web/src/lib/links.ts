@@ -15,9 +15,22 @@ export const CHANGELOG_FILES: Record<Locale, string> = {
   "zh-Hans": "docs/changelog/zh-Hans.md",
 };
 
-/** 판마다 바뀐 내용 (그 언어 파일) */
-export function changelogUrl(locale: Locale): string {
-  return `${REPO_URL}/blob/main/${CHANGELOG_FILES[locale]}`;
+/** 이 빌드의 판 번호. 빌드 정보가 없는 곳(테스트 등)은 ""(정식판으로 본다) */
+function buildVersion(): string {
+  return typeof __MMLCE_BUILD__ !== "undefined" ? __MMLCE_BUILD__.version : "";
+}
+
+/**
+ * 문서(바뀐 내용·사용 안내서)를 읽을 공개 저장소 가지. 정식판은 main, 베타 페이지 판(-beta.N·-rc.N)은 beta.
+ * 베타 판의 바뀐 내용·새 기능 안내는 beta 가지에만 있어서, main으로 가면 정식판 내용이 보인다
+ */
+export function docsBranch(version: string = buildVersion()): "main" | "beta" {
+  return isBetaVersion(version) ? "beta" : "main";
+}
+
+/** 판마다 바뀐 내용 (그 언어 파일). 베타 판은 beta 가지의 것 */
+export function changelogUrl(locale: Locale, version: string = buildVersion()): string {
+  return `${REPO_URL}/blob/${docsBranch(version)}/${CHANGELOG_FILES[locale]}`;
 }
 
 /** 언어별 사용 안내서. 한국어 원본은 docs/가이드북.md, 번역은 docs/guide/언어.md */
@@ -29,13 +42,14 @@ const GUIDE_FILES: Record<Locale, string> = {
   "zh-Hans": "guide/zh-Hans.md",
 };
 
-export function guideUrl(locale: Locale): string {
-  return `${REPO_URL}/blob/main/docs/${GUIDE_FILES[locale]}`;
+/** 사용 안내서 (그 언어 파일). 베타 판은 새 기능이 적힌 beta 가지의 것 */
+export function guideUrl(locale: Locale, version: string = buildVersion()): string {
+  return `${REPO_URL}/blob/${docsBranch(version)}/docs/${GUIDE_FILES[locale]}`;
 }
 
 /** 가이드북 0장 "퀵 가이드"로 바로 가는 주소 (시작 화면 링크 줄 맨 앞) */
-export function guideQuickStartUrl(locale: Locale): string {
-  return `${guideUrl(locale)}#${encodeURIComponent(GUIDE_QUICK_ANCHORS[locale])}`;
+export function guideQuickStartUrl(locale: Locale, version: string = buildVersion()): string {
+  return `${guideUrl(locale, version)}#${encodeURIComponent(GUIDE_QUICK_ANCHORS[locale])}`;
 }
 
 /**

@@ -2079,7 +2079,7 @@
           <button title={t("ui.fretPadRight")} onclick={() => moveCursor("right")}><Icon name="chevron-right" fixed /></button>
           <button title={t("ui.fretPadUp")} onclick={() => moveCursor("up")}><Icon name="chevron-up" fixed /></button>
           <button title={t("ui.fretPadDown")} onclick={() => moveCursor("down")}><Icon name="chevron-down" fixed /></button>
-          <button title={t("ui.fretPadTieHelp")} onclick={() => (ensureCursorVisible(), tieKey())}>{t("ui.fretPadTie")}</button>
+          <button data-guide="tab.padTie" title={t("ui.fretPadTieHelp")} onclick={() => (ensureCursorVisible(), tieKey())}>{t("ui.fretPadTie")}</button>
           <button onclick={() => (ensureCursorVisible(), deleteKey())}>{t("ui.fretPadDelete")}</button>
           <!-- 넣은 뒤: 옆으로(멜로디) | 쌓기(같은 시간 위아래). 두 칸 전환이라 지금 어느 쪽인지 늘 보인다 -->
           <span class="seg flow" role="group" aria-label={t("ui.inputFlow")}><button class:on={!(padChord)} aria-pressed={!(padChord)} title={t("ui.inputNextHelp")} onclick={() => (padChord = false)}>{t("ui.inputNext")}</button><button class:on={padChord} aria-pressed={padChord} title={t("ui.fretPadChordHelp")} onclick={() => (padChord = true)}>{t("ui.fretPadChord")}</button></span>
@@ -2101,7 +2101,7 @@
           >
         </div>
         <!-- 고르기: 옆으로 미는 줄 밖에 두어 좁은 화면에서도 늘 보인다 -->
-        <button class="select" class:on={selecting} aria-pressed={selecting} title={t("ui.fretPadSelectHelp")} onclick={toggleSelecting}>{t("ui.fretPadSelect")}</button>
+        <button class="select" data-guide="tab.padSelect" class:on={selecting} aria-pressed={selecting} title={t("ui.fretPadSelectHelp")} onclick={toggleSelecting}>{t("ui.fretPadSelect")}</button>
         {#if noteLength !== undefined && onnotelength}
           <!-- 음 길이: 옆으로 미는 줄 밖에 두어 좁은 화면에서도 늘 보인다 -->
           <label class="length" title={t("ui.noteLengthHelp")}>
@@ -2116,7 +2116,7 @@
       </div>
       {#if noteLength !== undefined && onnotelength}
         <!-- 음표 입력판: 한 줄로 깔고 넘치면 옆으로 민다. 눌린 단추가 새 음 길이이고, 커서 음이 있으면 그 음에도 적용한다 -->
-        <div class="lengths" role="group" aria-label={t("ui.lengthPad")}>
+        <div class="lengths" data-guide="tab.padLengths" role="group" aria-label={t("ui.lengthPad")}>
           {#each padLengths(noteLengths, fretPadPrefs.triplets, tupletPrefs.pad ? tupletLength : undefined) as l (l)}
             {@const on = padPressed(l, noteLength)}
             <button class:on aria-pressed={on} title={lengthLabel(l)} onclick={() => changeLength(l)}>
@@ -2173,7 +2173,7 @@
       {/if}
     </span>
     <!-- 닫은 숫자판을 다시 연다 (숫자판이 떠 있는 동안은 이 줄이 숨는다) -->
-    <button class="small open-pad" title={t("ui.fretPadOpenHelp")} aria-label={t("ui.fretPadOpen")} onclick={openPad}>{t("ui.fretPadOpen")}</button>
+    <button class="small open-pad" data-guide="tab.padOpen" title={t("ui.fretPadOpenHelp")} aria-label={t("ui.fretPadOpen")} onclick={openPad}>{t("ui.fretPadOpen")}</button>
     <!-- 확대·타브 크기·지판 위치: PC·터치 모두 여기 (보기 조절은 보기 안에. 위 도구 줄은 입력에 쓰는 것만, 설계_타브_상단_배치 3장 5) -->
       <span class="zoom">
         <button class="small" title={names ? undefined : t("ui.tabFitAllHelp")} aria-label={t("ui.fitAll")} use:buttonName={{ on: names, name: t("ui.fitAll") }} onclick={fitAll}><Icon name="maximize" size={14} fixed /></button>

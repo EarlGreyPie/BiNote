@@ -51,6 +51,7 @@ export const SOUND_TOPIC: GuideTopic = {
           id: "play",
           text: "guide.sound.play",
           target: "play.start",
+          keys: ["play.toggle", "play.start"],
           command: "play.start",
           done: ran("play.start"),
           needs: [

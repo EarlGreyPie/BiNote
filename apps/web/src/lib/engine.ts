@@ -10,6 +10,7 @@ import {
   type SoundPackInfo,
   type Unresolved,
   type InstrumentGains,
+  type ListenVoiceRef,
   type SlotPatch,
   limiterWorkletSource,
   PeakLimiter,
@@ -720,8 +721,9 @@ export class Engine {
   /** loop: 반복할 길이(초). 주면 시작 자리부터 그 길이를 끊김 없이 되풀이한다. rate: 재생 속도 (원곡도 같은 속도로).
    * offset: from에서 이만큼(곡 초) 뒤부터 소리를 낸다 (반복 구간 가운데서 이어 재생).
    * lead: 예비박. leadIn초(오디오 시간)를 비우고 시작한다. endless면(MIDI 건반 녹음) 곡이 끝나도 정지할 때까지 멈추지 않는다.
-   * noReference: 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기처럼 지금 곡이 아닌 곡을 들을 때) */
-  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean }, noReference = false): Promise<Unresolved[]> {
+   * noReference: 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기처럼 지금 곡이 아닌 곡을 들을 때).
+   * gameSound: 실험실 듣기 소리를 쓰지 않는다 (곡 검사·고치기 창의 짧게 듣기는 늘 게임 악기 소리) */
+  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean }, noReference = false, gameSound = false): Promise<Unresolved[]> {
     const request = ++this.playRequest;
     await this.live();
     const context = this.context!;
@@ -738,7 +740,7 @@ export class Engine {
     let last: Unresolved[] = [];
     const ready = await preparePlay({
       plan: () => {
-        const schedule = buildSchedule(song, songProfile(song), { ...(from ? { from } : {}), canonicalOf: this.canonicalOf, ...(this.listenDb.size > 0 ? { trackDb: this.listenDb } : {}) });
+        const schedule = buildSchedule(song, songProfile(song), { ...(from ? { from } : {}), ...this.listenOptions(gameSound) });
         const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
         last = unresolved;
         this.ensureChannels(Math.max(-1, ...patches.map((p) => p.channel)));
@@ -769,7 +771,7 @@ export class Engine {
     // 녹화 갈래가 열려 있으면 이 재생이 녹화 시계의 기준이다. 녹화는 1배속·반복 없음·처음부터만 (아니면 시계를 두지 않는다)
     // 시작 늦춤(lead, 롤 녹화의 "앞에 1초 여유")은 그대로 시계에 든다: 그동안 시계가 구간 처음보다 앞(앞머리)이다. 끝없는 재생(MIDI 녹음)만 뺀다
     if (this.capture) this.capture.run = rate === 1 && !loop && !(offset > 0) && !lead?.endless ? { from: this.fromSeconds, origin: this.runOrigin } : undefined;
-    this.liveRun = { request, from, profileId: song.meta.profileId, tempo: JSON.stringify(song.tempo), tracks: audibleTrackIds(song).join("\n"), endless: !!lead?.endless };
+    this.liveRun = { request, from, profileId: song.meta.profileId, tempo: JSON.stringify(song.tempo), tracks: audibleTrackIds(song).join("\n"), endless: !!lead?.endless, gameSound };
     this.noReference = noReference;
     if (noReference) this.stopReference();
     else this.startReference();
@@ -777,7 +779,7 @@ export class Engine {
   }
 
   /** 지금 재생을 시작한 곡의 조건. 재생 중에 고친 곡을 이어 붙일 수 있는지(update) 가린다 */
-  private liveRun: { request: number; from: Rat | undefined; profileId: string; tempo: string; tracks: string; endless: boolean } | undefined;
+  private liveRun: { request: number; from: Rat | undefined; profileId: string; tempo: string; tracks: string; endless: boolean; gameSound: boolean } | undefined;
 
   /**
    * 실험실 "재생 중 고친 것 바로 듣기": 재생을 멈추지 않고 고친 곡을 이어 붙인다 (LivePlayer.replace).
@@ -791,7 +793,7 @@ export class Engine {
     if (!run || !player?.playing || run.request !== this.playRequest || run.endless) return { result: "idle" };
     if (song.meta.profileId !== run.profileId || JSON.stringify(song.tempo) !== run.tempo || audibleTrackIds(song).join("\n") !== run.tracks) return { result: "restart" };
     const plan = () => {
-      const schedule = buildSchedule(song, songProfile(song), { ...(run.from ? { from: run.from } : {}), canonicalOf: this.canonicalOf, ...(this.listenDb.size > 0 ? { trackDb: this.listenDb } : {}) });
+      const schedule = buildSchedule(song, songProfile(song), { ...(run.from ? { from: run.from } : {}), ...this.listenOptions(run.gameSound) });
       return { schedule, ...assignPatches(schedule, this.registry, this.gains) };
     };
     const version = this.packVersion;
@@ -862,16 +864,17 @@ export class Engine {
    * WAV 저장 요청: 곡 처음부터 끝까지, 들리는 트랙(뮤트·솔로 반영)을 지금 사운드팩으로. 패치는 재생과 같은 규칙으로
    * 여기서 정하고, 그리기는 워커가 한다. 사운드팩이 없으면 undefined
    */
-  async wavRequest(song: Song): Promise<{ request: WavRequest; unresolved: Unresolved[] } | undefined> {
+  async wavRequest(song: Song, options: { gameSound?: boolean } = {}): Promise<{ request: WavRequest; unresolved: Unresolved[]; voiced: boolean } | undefined> {
     if (this.packFiles.size === 0) return undefined;
-    const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf });
+    // 실험실 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 듣기 음량은 WAV에 쓰지 않는다
+    const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf, ...(!options.gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}) });
     const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
     const used = new Set(patches.map((p) => p.packId));
     const packs = await Promise.all(
       [...this.packFiles].filter(([id]) => used.has(id)).map(async ([id, { bank, file }]) => ({ id, bank, bytes: await file.arrayBuffer() })),
     );
     // 재생과 같은 끝단(전체 음량 → 리미터)으로 그려, 들은 소리와 저장한 소리가 같게 한다
-    return { request: { schedule, patches, packs, volume: this.masterVolume }, unresolved };
+    return { request: { schedule, patches, packs, volume: this.masterVolume }, unresolved, voiced: schedule.slots.some((x) => x.voice) };
   }
 
   /** 악기별 음량(dB). 설정 창에서 바꾸면 재생 중인 소리에도 바로 적용한다 */
@@ -880,6 +883,22 @@ export class Engine {
   private listenDb: ReadonlyMap<string, number> = new Map();
   setListenDb(map: ReadonlyMap<string, number>): void {
     this.listenDb = map;
+  }
+  /**
+   * 실험실 듣기 소리: 트랙마다 게임 악기 대신 들려줄 프리셋 (재생·바로 듣기·건반 미리듣기·WAV 저장·롤 녹화에 쓴다).
+   * 음 길이·끊김은 게임 악기 기준 그대로이고 음색만 바뀐다
+   */
+  private listenVoice: ReadonlyMap<string, ListenVoiceRef> = new Map();
+  setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {
+    this.listenVoice = map;
+  }
+  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 듣기 음량 + 듣기 소리). gameSound면 듣기 소리를 뺀다 */
+  private listenOptions(gameSound: boolean) {
+    return {
+      canonicalOf: this.canonicalOf,
+      ...(this.listenDb.size > 0 ? { trackDb: this.listenDb } : {}),
+      ...(!gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}),
+    };
   }
   private playingPatches: readonly SlotPatch[] = [];
 
@@ -1054,13 +1073,16 @@ export class Engine {
     velocity: number,
     profile: GameProfile = DEFAULT_PROFILE,
     pack?: string,
+    voice?: ListenVoiceRef,
   ): Promise<void> {
     this.previewHeld.add(pitch);
     const synth = await this.live();
     await settlesWithin(this.context!.resume(), RESUME_TIMEOUT);
     if (this.synth !== synth) return;
     if (!this.previewHeld.has(pitch)) return;
-    const patch = this.registry.resolve(instrument, program, this.registry.idOfLabel(pack));
+    // 실험실 듣기 소리를 고른 트랙이면 그 프리셋 (음역 접기는 게임 악기 기준)
+    const game = this.registry.resolve(instrument, program, this.registry.idOfLabel(pack));
+    const patch = (voice ? this.registry.voice(voice.pack, voice.program) : undefined) ?? game;
     if (!patch) {
       // 사운드팩이 없거나 그 악기가 없으면 간단한 소리로 높이만 들려준다
       this.fallbackOn(pitch, velocity);
@@ -1076,7 +1098,7 @@ export class Engine {
       this.previewKey = key;
     }
     // 재생과 같이 실제 악기 음역으로 옥타브째 접는다 (번호로만 아는 악기도 알아본 악기로)
-    const sent = previewPitch(profile, patch.canonical ?? instrument, pitch);
+    const sent = previewPitch(profile, game?.canonical ?? instrument, pitch);
     // 같은 건반이 아직 울리면(다른 악기로 다시 누름) 앞 음을 먼저 끈다
     for (const off of this.previewSent.press(pitch, sent)) synth.noteOff(ch, off);
     synth.noteOn(ch, sent, velocity);

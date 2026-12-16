@@ -19,6 +19,9 @@
 //     모노·32 kHz, 프로필 샘플 길이에서 자르고 끝 0.3초를 줄임
 //   포크 기타·류트·만돌린·하프: Martin HD28 (Jeff Learman, Discord SFZ GM Bank, CC0). 구간마다 한 음을 네 악기가 같이 쓴다
 //   나머지(플루트·샬루모·바이올린·하모니카·고양이 하모니카·축음기·오르골·실로폰·큰북·심벌즈): 이 스크립트가 만드는 합성음
+//   미리 넣은 악기(4판, 대금·거문고): 국립국악원 국악 디지털 음원 단음 (공공누리 제1유형, 출처표시). preadded.json 참고.
+//     게임에 들어오기 전이라 게임 구간을 모르므로 녹음이 있는 음마다 그 음 둘레를 맡긴다(본래 음역 밖은 가장 가까운 샘플을 늘려 씀).
+//     원본은 내려받기 양식을 거쳐야 해서 스크립트가 직접 받지 못한다. sources.json의 manual 항목은 .cache/에 손으로 넣는다
 //
 // 라이선스: 이 스크립트는 GPL-3.0-only, 이 스크립트가 만드는 소리 파일은 전체가 CC BY 4.0 (LICENSE.txt 참고)
 import { createHash } from "node:crypto";
@@ -39,9 +42,9 @@ const RATE = 32000;
 const RELEASE = 0.12;
 const P = DEFAULT_PROFILE;
 /** 바꾸면 apps/web/src/lib/basicSound.ts의 판 번호도 올린다 */
-const VERSION = 3;
+const VERSION = 4;
 /** 파일에 적는 만든 날짜 (판 번호와 함께 바꾼다) */
-const BUILT = "2026-12-09T00:00:00Z";
+const BUILT = "2026-12-16T00:00:00Z";
 
 const args = process.argv.slice(2);
 const sf2Out = args.includes("--sf2") ? resolve(args[args.indexOf("--sf2") + 1]) : undefined;
@@ -51,21 +54,45 @@ const dlsOut = resolve(root, "apps/web/public/sounds/binote-basic.dls");
 const cache = resolve(here, ".cache");
 
 const sources = JSON.parse(readFileSync(join(here, "sources.json"), "utf8"));
+/** 미리 넣은 악기 목록 (시험과 같이 읽는다) */
+const preadded = JSON.parse(readFileSync(join(here, "preadded.json"), "utf8")).presets;
 
 // ---------- 원본 받기 ----------
 
 async function fetchSource(item) {
   const file = join(cache, item.file);
   if (!existsSync(file)) {
+    // 손으로 받는 재료 (내려받기 양식을 거치는 곳): 받을 곳과 넣을 자리를 알려 주고 멈춘다
+    if (item.manual) throw new Error(`손으로 받는 재료가 없음: ${file}\n  ${item.url}에서 받아 이 자리에 넣으세요 (SHA-256 ${item.sha256 ?? "?"})`);
     mkdirSync(dirname(file), { recursive: true });
     const res = await fetch(item.url);
     if (!res.ok) throw new Error(`받지 못함 ${res.status}: ${item.url}`);
     writeFileSync(file, Buffer.from(await res.arrayBuffer()));
   }
-  const sha = createHash("sha256").update(readFileSync(file)).digest("hex");
+  const sha = createHash("sha256").update(withoutC2pa(readFileSync(file))).digest("hex");
   if (item.sha256 && sha !== item.sha256) throw new Error(`SHA-256이 다름: ${item.file}\n  기대 ${item.sha256}\n  실제 ${sha}`);
   if (!item.sha256) console.warn(`sha256 없음 ${item.file} → ${sha}`);
   return file;
+}
+
+/**
+ * 파일 끝에 덧붙은 출처 표시(C2PA) 덩어리를 뗀 원래 바이트. 공유 폴더 등을 거친 wav는 끝에 C2PA 덩어리가 붙고
+ * RIFF 길이만 바뀐다(소리는 같음). sources.json의 SHA-256은 내려받은 원본 값이라 떼고 잰다. RIFF가 아니면 그대로
+ */
+function withoutC2pa(bytes) {
+  if (bytes.length < 12 || bytes.toString("latin1", 0, 4) !== "RIFF") return bytes;
+  let at = 12;
+  while (at + 8 <= bytes.length) {
+    const id = bytes.toString("latin1", at, at + 4);
+    const size = bytes.readUInt32LE(at + 4);
+    if (id === "C2PA" && at + 8 + size + (size % 2) >= bytes.length) {
+      const out = Buffer.from(bytes.subarray(0, at));
+      out.writeUInt32LE(at - 8, 4);
+      return out;
+    }
+    at += 8 + size + (size % 2);
+  }
+  return bytes;
 }
 
 /** ffmpeg로 모노 32 kHz float로 읽는다 */
@@ -307,6 +334,125 @@ const GUITAR_FAMILY = {
   harp: [[G.initialFilterFc, fc(3500)]],
 };
 
+// ---------- 미리 넣은 악기 (국악원 단음) ----------
+
+/**
+ * 악기마다 만드는 값. rms = 샘플 첫 1초 평균 세기(dB, 녹음은 음마다 세기가 달라 음마다 최댓값 대신 평균 세기로 맞춘다.
+ * 비슷한 악기에 맞춤: 대금 ≈ 플루트, 거문고 ≈ 류트. 최댓값이 -1 dB를 넘지 않게 줄인다), seconds = 샘플을 자르는 길이(초, 원본 음 높이로),
+ * step = 고르는 원본 음 사이의 가장 작은 반음 수 (원본 음이 많으면 파일 크기를 줄이려고 띄엄띄엄 고른다. 그 사이 음은 가까운 샘플을 높이만 바꿔 씀),
+ * set = sources.json 항목의 set이 이 값인 원본만 쓴다 (한 악기에 녹음 묶음이 여럿일 때).
+ * 대금: 국악원 단음에 정악대금(jeongak)과 산조대금(sanjo)이 있다. 게임에 어느 대금이 들어올지 몰라(EarlGreyPie 2026-12-16)
+ * 정악대금(기본음 18음, 황종 E♭, 정악거문고와 같은 음률)으로 만든다(설계 4-1). 패치 뒤 게임 소리를 듣고 set만 "sanjo"로 바꿔 다시 만들면 된다.
+ * 거문고: 정악거문고 기본음계 "중" 세기 한 층. 대현(낮은 줄) 8음 + 유현 G3 위 7음, 겹치는 C3-F3은 대현(설계 4-1)
+ */
+const PREADDED_BUILD = {
+  daegeum: { rms: -14, seconds: 3.5, fade: 0.4, step: 1, set: "jeongak", window: [0.5, 2] },
+  geomungo: { rms: -20, seconds: 3, fade: 0.3, step: 1, set: "jeongak", window: [0.1, 0.8] },
+};
+
+/** 고르첼(Goertzel): 이 주파수 성분의 세기 */
+function goertzel(data, freq) {
+  const k = 2 * Math.cos((2 * Math.PI * freq) / RATE);
+  let s1 = 0;
+  let s2 = 0;
+  for (let i = 0; i < data.length; i++) {
+    const s0 = data[i] + k * s1 - s2;
+    s2 = s1;
+    s1 = s0;
+  }
+  return s1 * s1 + s2 * s2 - k * s1 * s2;
+}
+
+/**
+ * 녹음의 실제 높이가 key(평균율)에서 몇 센트 떨어졌는지. 국악 녹음은 평균율과 조금 다르므로 재서 맞춘다.
+ * 소리가 자리 잡은 때(window, 소리 시작부터 초)를 1-3배음 세기의 합이 가장 큰 높이로 찾는다 (key ±80센트 안)
+ */
+function centsOff(data, key, window = [0.15, 0.75]) {
+  const seg = data.subarray(Math.round(window[0] * RATE), Math.min(data.length, Math.round(window[1] * RATE)));
+  const score = (c) => [1, 2, 3].reduce((sum, h) => sum + goertzel(seg, h * mtof(key) * 2 ** (c / 1200)) / h, 0);
+  let best = 0;
+  for (let c = -80; c <= 80; c += 2) if (score(c) > score(best)) best = c;
+  let fine = best;
+  for (let c = best - 2; c <= best + 2; c += 0.25) if (score(c) > score(fine)) fine = c;
+  if (Math.abs(fine) >= 78) console.warn(`  key ${key}: 높이가 ±80센트 끝에 걸림 (${fine.toFixed(1)}). sources.json의 key를 확인하세요`);
+  return fine;
+}
+
+/**
+ * cents만큼 높은 녹음을 평균율 높이로 (선형 보간으로 다시 뽑는다. 길이도 그만큼 바뀐다).
+ * 높은 녹음은 느리게 읽어야(r < 1) 내려간다: r = 2^(-cents/1200), 길이는 1/r배
+ */
+function retune(data, cents) {
+  const r = 2 ** (-cents / 1200);
+  const length = Math.floor((data.length - 1) / r);
+  const out = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    const x = i * r;
+    const j = Math.floor(x);
+    out[i] = data[j] + (data[j + 1] - data[j]) * (x - j);
+  }
+  return out;
+}
+
+/** 원본 음 목록에서 step 반음 넘게 떨어진 음만 아래부터 고른다 (맨 위 음은 늘 넣는다) */
+function spaced(keys, step) {
+  const sorted = [...keys].sort((a, b) => a - b);
+  const out = [];
+  for (const k of sorted) if (out.length === 0 || k - out[out.length - 1] >= step) out.push(k);
+  const top = sorted[sorted.length - 1];
+  if (out[out.length - 1] !== top) {
+    if (top - out[out.length - 1] < step && out.length > 1) out.pop();
+    out.push(top);
+  }
+  return out;
+}
+
+/**
+ * 미리 넣은 악기 하나: 고른 원본 음마다 샘플 하나, 이웃 원본 음 사이 가운데에서 영역을 나눈다.
+ * 맨 아래 영역은 0, 맨 위 영역은 127까지 (본래 음역 밖은 가장 가까운 샘플을 늘려 씀). 반복 없이 한 번 울림, 릴리스 0.12초
+ */
+async function preaddedZones(id, name, release) {
+  const spec = PREADDED_BUILD[id];
+  // 원본 파일 하나에 음계 전체가 들어 있다: notes의 from-to(초)로 음마다 자른다. 같은 음이 여러 파일에 있으면 앞 파일 것
+  const files = (sources[id] ?? []).filter((f) => spec.set === undefined || f.set === spec.set);
+  const notes = new Map();
+  for (const f of files) for (const n of f.notes) if (!notes.has(n.key)) notes.set(n.key, { file: f, note: n });
+  if (notes.size === 0) throw new Error(`sources.json에 ${id}${spec.set ? ` (${spec.set})` : ""} 원본이 없음 (preadded.json의 악기)`);
+  const keys = spaced([...notes.keys()], spec.step);
+  const decoded = new Map();
+  const datas = [];
+  for (const key of keys) {
+    const { file, note } = notes.get(key);
+    if (!decoded.has(file.file)) decoded.set(file.file, decode(await fetchSource(file)));
+    const all = decoded.get(file.file);
+    // 앞의 조용한 부분을 먼저 떼고(길이 제한 없이) 소리 시작 기준으로 높이를 잰다
+    const raw = trim(all.slice(Math.round(note.from * RATE), Math.min(all.length, Math.round(note.to * RATE))), note.to - note.from, 0);
+    let cents = centsOff(raw, key, spec.window);
+    // 반음의 절반보다 더 떨어졌으면 가까운 음을 기준 음으로 (50센트 넘게 높은 D2는 D#2로 본다)
+    const root = key + Math.round(cents / 100);
+    cents -= 100 * (root - key);
+    const d = trim(Math.abs(cents) >= 1 ? retune(raw, cents) : raw, spec.seconds, spec.fade);
+    console.log(`  ${name} ${root}${root !== key ? ` (적은 음 ${key})` : ""}: ${cents >= 0 ? "+" : ""}${cents.toFixed(1)}센트 맞춤, ${(d.length / RATE).toFixed(2)}초`);
+    if (datas.some(([k]) => k === root)) console.warn(`  ${name} ${root}: 같은 높이 샘플이 이미 있어 뺌`);
+    else datas.push([root, d]);
+  }
+  datas.sort((a, b) => a[0] - b[0]);
+  const rmsDb = (d) => {
+    const n = Math.min(d.length, RATE);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += d[i] * d[i];
+    return 10 * Math.log10(sum / n);
+  };
+  // 음마다 따로 맞춘다 (녹음은 음마다 세기가 들쭉날쭉하다)
+  const gainOf = (d) => Math.min(dbToGain(spec.rms - rmsDb(d)), dbToGain(-1) / peakOf([d]));
+  return datas.map(([key, d], i) => {
+    const sample = addSample(`${name} ${key}`, scale(d, gainOf(d)), key);
+    const lo = i === 0 ? 0 : Math.floor((datas[i - 1][0] + key) / 2) + 1;
+    const hi = i === datas.length - 1 ? 127 : Math.floor((key + datas[i + 1][0]) / 2);
+    return { sample, gens: [[G.keyRange, [lo, hi]], release] };
+  });
+}
+
 // ---------- 모으기 ----------
 
 const samples = [];
@@ -402,7 +548,16 @@ async function main() {
   addInstrument("bass-drum", [{ sample: bass, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], release] }]);
   addInstrument("cymbal", [{ sample: cym, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], release] }]);
 
-  const presets = instruments.map((inst, i) => ({ name: inst.name, program: PRESETS[inst.canonical][1], instrument: i })).sort((a, b) => a.program - b.program);
+  // 미리 넣은 악기 (4판부터): 프로필 밖이라 게임 구간 대신 원본 음마다 영역
+  const programOf = new Map(Object.entries(PRESETS).map(([canonical, [, program]]) => [canonical, program]));
+  for (const p of preadded) {
+    if (programOf.has(p.id) || [...programOf.values()].includes(p.program)) throw new Error(`미리 넣은 악기가 PRESETS와 겹침: ${p.id} ${p.program}`);
+    if (P.sampleSeconds[p.id]) throw new Error(`프로필에 들어온 악기는 preadded.json에서 빼고 PRESETS로 옮기세요: ${p.id}`);
+    instruments.push({ canonical: p.id, name: p.name, zones: await preaddedZones(p.id, p.name, release) });
+    programOf.set(p.id, p.program);
+  }
+
+  const presets = instruments.map((inst, i) => ({ name: inst.name, program: programOf.get(inst.canonical), instrument: i })).sort((a, b) => a.program - b.program);
   const seconds = samples.reduce((s, x) => s + x.data.length / RATE, 0);
   console.log(`샘플 ${samples.length}개, ${seconds.toFixed(1)}초 · 피아노 원본 ${used.piano.join(" ")} · 기타 원본 ${used.guitar.join(" ")}`);
 
@@ -410,9 +565,9 @@ async function main() {
     name: `BINOTE BASIC v${VERSION}`,
     // 소리 파일 전체는 CC BY 4.0 (프로그램 GPL과 따로). 3판부터 이 문구. 자세한 것은 apps/web/public/sounds/LICENSE.txt
     copyright:
-      "BiNote basic sound by EarlGreyPie, CC BY 4.0 (see sounds/LICENSE.txt). Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Guitar: Martin HD28 by Jeff Learman (CC0). Other sounds: EarlGreyPie (CC BY 4.0).",
+      "BiNote basic sound by EarlGreyPie, CC BY 4.0 (see sounds/LICENSE.txt). Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Guitar: Martin HD28 by Jeff Learman (CC0). Daegeum, Geomungo: National Gugak Center digital sound source (KOGL Type 1). Other sounds: EarlGreyPie (CC BY 4.0).",
     comment:
-      "Not game sounds. One one-shot sample per game sample zone (zones from the BiNote GameProfile), stretched across the zone. Piano: one velocity layer, one note per zone, mono 32 kHz. See licenses/third-party.txt.",
+      "Not game sounds. One one-shot sample per game sample zone (zones from the BiNote GameProfile), stretched across the zone. Piano: one velocity layer, one note per zone, mono 32 kHz. Daegeum (44) and Geomungo (45) are pre-added before they reach the game: one sample per recorded note, retuned to equal temperament, game zones not matched yet. See licenses/third-party.txt.",
   };
   const sf2 = writeSf2({ ...meta, samples, instruments, presets });
   // DLS판: 같은 샘플·영역 (필터는 구워 넣음, dls.mjs). 압축하지 않아 sf3보다 크다

@@ -4,6 +4,8 @@
   import { t } from "../i18n.svelte";
   import type { GuideActionId } from "./actions";
   import type { GuideNeed, GuidePart, GuideStep, GuideTopic } from "./types";
+  import type { GuideKeyHint } from "./keys";
+  import type { ViewMode } from "../viewRules";
 
   /**
    * 걸음 줄: 따라 하기 주제의 지금 걸음을 한 줄로. 글은 한 문장, 까닭은 ▾로 펼친다.
@@ -30,6 +32,15 @@
     frame: boolean;
     /** 걸음 글에 끼우는 값 (예: {limit} = 고른 트랙 악보의 화음 한도, GameProfile에서) */
     params: Readonly<Record<string, string | number>>;
+    /** 걸음 글 옆에 붙일 단축키 (지금 키 설정과 보기로 셈한 것, keys.ts). 글쇠판이 없을 법한 기기면 빈 목록 */
+    keyHints?: readonly GuideKeyHint[];
+    /** 보고 있는 보기 (걸음 글이 보기마다 다르면 그 글) */
+    view?: ViewMode;
+    /** 펼친 글 끝에 붙이는 한 줄 (예: 예제 첫 걸음의 "기본 기능 써 보기를 먼저"). 있으면 ▾가 생긴다 */
+    tail?: string | undefined;
+    /** 주제를 끝냈을 때 같은 묶음의 다음 주제 이름 ("다음: …" 단추. 저절로 넘어가지 않는다) */
+    nextName?: string | undefined;
+    onnexttopic?: () => void;
     onnext: () => void;
     onback: () => void;
     onaction: () => void;
@@ -43,7 +54,7 @@
     onclose: () => void;
   }
 
-  let { topic, part, step, at, of, done, already, finished, skipped, need, finderName, more, frame, params, onnext, onback, onaction, onneed, onneedaction, onpart, onrestart, onlist, onframe, onclose }: Props = $props();
+  let { topic, part, step, at, of, done, already, finished, skipped, need, finderName, more, frame, params, keyHints = [], view = "roll", tail, nextName, onnexttopic, onnext, onback, onaction, onneed, onneedaction, onpart, onrestart, onlist, onframe, onclose }: Props = $props();
 
   let open = $state(false);
   $effect(() => {
@@ -90,6 +101,9 @@
     };
   }
   const text = (key: MessageKey) => t(key, params);
+  /** 지금 보기의 걸음 글·펼친 글 */
+  const stepText = $derived(step ? (step.textBy?.[view] ?? step.text) : undefined);
+  const stepMore = $derived(step ? (step.moreBy?.[view] ?? step.more) : undefined);
 </script>
 
 <div class="guide-bar" role="status" aria-live="polite" use:followDialog>
@@ -101,8 +115,11 @@
       {#if more.length > 0}
         <span class="more-parts">
           {t("guide.moreParts")}
-          {#each more as p (p.id)}<button class="link" tabindex="-1" onmousedown={keep} onclick={() => onpart(p.id)}>{t(p.title)}</button>{/each}
+          {#each more as p (p.id)}<button class="part" tabindex="-1" onmousedown={keep} onclick={() => onpart(p.id)}>{t(p.title)}</button>{/each}
         </span>
+      {/if}
+      {#if nextName && onnexttopic}
+        <button class="part" data-guide="guide.nextTopic" tabindex="-1" onmousedown={keep} onclick={onnexttopic}>{t("guide.nextTopic", { name: nextName })} ▶</button>
       {/if}
     {:else if step}
       {#if need}
@@ -115,23 +132,29 @@
           <button class="link" tabindex="-1" onmousedown={keep} onclick={() => onneedaction(command)}>{t("guide.doIt")}</button>
         {/if}
       {:else}
-        {text(step.text)}
+        {text(stepText ?? step.text)}
+        {#if keyHints.length > 0}
+          <span class="keys" title={t("guide.keys.title")}>
+            {#each keyHints as h, i (i)}<span class="hint"><span class="kl">{h.label}</span>{#each h.keys as k (k)}<kbd>{k}</kbd>{/each}</span>{/each}
+          </span>
+        {/if}
         {#if done}<span class="ok" aria-label={t("guide.done")}> ✓{already ? ` ${t("guide.already")}` : ""}</span>{/if}
       {/if}
-      {#if step.more || finderName}
+      {#if stepMore || finderName || tail}
         <button class="icon fold" tabindex="-1" onmousedown={keep} onclick={() => (open = !open)} aria-expanded={open} title={t("guide.moreText")}>{open ? "▴" : "▾"}</button>
       {/if}
       {#if open}
         <span class="more-text">
-          {#if step.more}{text(step.more)}{/if}
+          {#if stepMore}{text(stepMore)}{/if}
           {#if finderName}{t("guide.finderHint", { name: finderName })}{/if}
+          {#if tail}{tail}{/if}
         </span>
       {/if}
     {/if}
   </span>
   <span class="actions">
     {#if step?.command && !finished}
-      <button tabindex="-1" onmousedown={keep} onclick={onaction}>{t("guide.doIt")}</button>
+      <button tabindex="-1" onmousedown={keep} onclick={onaction}>{t(step.actionLabel ?? "guide.doIt")}</button>
     {/if}
     <button class="icon" tabindex="-1" onmousedown={keep} onclick={onback} disabled={at <= 1 && !finished} title={t("guide.back")} aria-label={t("guide.back")}>◀</button>
     {#if !finished}
@@ -196,7 +219,50 @@
     gap: 4px;
     margin-left: auto;
   }
+  /* 펼치기 ▾: 아이콘 단추 크기 (PC 28px, 터치 44px) */
   .fold {
     margin-left: 2px;
+    min-width: 28px;
+    min-height: 28px;
+  }
+  /* 더 해 보기 조각·다음 주제: 글자 링크가 아니라 컨트롤 높이 단추 (누르기 쉽게) */
+  .part {
+    min-height: 28px;
+    padding: 0 10px;
+    color: var(--accent);
+  }
+  @media (pointer: coarse) {
+    .fold,
+    .part {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+  /* 단축키: 걸음 글 바로 뒤 (좁으면 다음 줄로) */
+  .keys {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-left: 8px;
+    color: var(--muted);
+    font-size: var(--size-label);
+  }
+  .hint {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .kl::after {
+    content: ":";
+  }
+  kbd {
+    font-family: inherit;
+    padding: 0 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-inner);
+    background: var(--panel);
+    color: var(--text);
+    white-space: nowrap;
   }
 </style>

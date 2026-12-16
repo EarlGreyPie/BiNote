@@ -1,6 +1,6 @@
 import { clampFifths, cmp, LossCollector, rat, ZERO, type KeyEvent, type LossItem, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import type { Smf } from "./smf.js";
-import { suggestInstrument, type InstrumentSuggestion } from "./gm.js";
+import { suggestInstrument, suggestInstrumentByName, type InstrumentSuggestion } from "./gm.js";
 
 /** MIDI에서 읽은 음. 위치·길이는 tick을 그대로 옮긴 정확한 분수(온음표 단위) */
 export interface RawNote {
@@ -259,7 +259,7 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
         low,
         high,
         polyphony: polyphony(slot.notes),
-        suggestion: drum ? { canonical: "bass-drum", matched: true, alternatives: ["cymbal"] } : suggestInstrument(slot.program),
+        suggestion: drum ? { canonical: "bass-drum", matched: true, alternatives: ["cymbal"] } : (suggestInstrumentByName(name) ?? suggestInstrument(slot.program)),
       });
     }
   });

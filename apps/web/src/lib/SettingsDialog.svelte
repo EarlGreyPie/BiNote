@@ -230,6 +230,13 @@
             {#if basic.stored}<button class="small" onclick={onremovebasic}>{t("ui.basicSoundForget")}</button>{/if}
           </div>
           <p class="muted help">{t("ui.basicSoundNote")}</p>
+          <!-- 같은 소리를 파일로 따로 받기 (3MLE 등 다른 프로그램용, CC BY 4.0). 앱과 같은 사이트의 sounds/라 정식·베타 어디서나 상대 주소로 -->
+          <p class="muted help">
+            {t("ui.basicSoundFiles")}
+            <a href="./sounds/binote-basic.dls" download>{t("ui.basicSoundDls")}</a> ·
+            <a href="./sounds/binote-basic.sf3" download>{t("ui.basicSoundSf3")}</a> ·
+            <a href="./sounds/LICENSE.txt" target="_blank" rel="noopener">CC BY 4.0</a>
+          </p>
           {#if basic.state === "failed"}<p class="error help">{t("ui.basicSoundFailed")}</p>{/if}
         </div>
         <button class="primary" onclick={onaddpack}>{t("ui.addPack")}…</button>

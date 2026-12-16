@@ -215,3 +215,79 @@ test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에
   await expect(pill).toHaveValue("flute");
   await expect(pill).toHaveClass(/own/);
 });
+
+test("배치 단추: 이름표와 새 배치 셋째 칸, 새 배치에서는 ⋯ → 배치 ▸ 로 돌아간다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  const toolbar = page.locator(".toolbar");
+  const seg = toolbar.getByRole("group", { name: "배치" });
+  await expect(toolbar.locator(".dock-field > .muted")).toHaveText("배치");
+  // 좁으면 칸 글을 떼고 그림만 남기므로 이름(aria-label)으로 본다
+  await expect(seg.getByRole("button")).toHaveCount(3);
+  for (const name of ["가로", "세로", "새 배치"]) await expect(seg.getByRole("button", { name, exact: true })).toBeVisible();
+
+  await seg.getByRole("button", { name: "새 배치" }).click();
+  await expect(app(page)).toHaveClass(/shell2/);
+  // 새 배치에서는 도구 줄에서 빠진다
+  await expect(toolbar.getByRole("group", { name: "배치" })).toHaveCount(0);
+
+  // ⋯ → 배치 ▸ → 세로: 기본 배치로 돌아가 패널을 롤 아래에 둔다
+  await toolbar.getByRole("button", { name: "더 보기" }).click();
+  await page.getByRole("menuitem", { name: "배치" }).click();
+  await page.getByRole("menuitem", { name: "세로", exact: true }).click();
+  await expect(app(page)).not.toHaveClass(/shell2/);
+  await expect(seg.getByRole("button", { name: "세로" })).toHaveAttribute("aria-pressed", "true");
+  await expect(seg.getByRole("button", { name: "새 배치" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("실험실을 끄면 배치 단추는 가로·세로 두 칸이다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "0"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  const seg = page.locator(".toolbar").getByRole("group", { name: "배치" });
+  await expect(seg.getByRole("button")).toHaveCount(2);
+  await expect(seg.getByRole("button", { name: "새 배치" })).toHaveCount(0);
+});
+
+test("소리가 없으면 상태줄 알약을 눌러 기본 소리 받기·사운드팩 추가를 고른다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  const pill = page.locator(".statusbar .sound-pill");
+  await expect(pill).toHaveText("사운드팩 없음");
+  // 붉은 글(오류색)이 아니다
+  const colors = await pill.evaluate((el) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--danger)";
+    document.body.append(probe);
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    return { pill: getComputedStyle(el).color, danger };
+  });
+  expect(colors.pill).not.toBe(colors.danger);
+  await pill.click();
+  const panel = page.locator(".status-panel.sound-panel");
+  await expect(panel.getByRole("button", { name: /기본 소리 받기/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "사운드팩 추가…" })).toBeVisible();
+  // Esc로 닫힌다
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+});
+
+test("왼쪽 트랙 목록: 위·아래 화살표로 줄을 옮겨 다니고 Enter로 고른다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  await menu(page, "실험실", "배치", "새 배치");
+  const left = page.locator("aside.side-pane.left");
+  const first = left.getByRole("button", { name: /연주자 1-1/ });
+  await first.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(left.getByRole("button", { name: /연주자 1-2/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".bottom-head")).toContainText("연주자 1-2");
+  await page.keyboard.press("ArrowUp");
+  await expect(first).toBeFocused();
+});

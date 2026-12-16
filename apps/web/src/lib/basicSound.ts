@@ -1,7 +1,8 @@
 /**
  * BiNote 기본 소리: 앱과 같은 주소(sounds/binote-basic.sf3)에 둔 무료 사운드폰트.
  * 게임 소리가 아니다. 피아노(Salamander Grand Piano, CC BY 3.0)·기타(Martin HD28, CC0) 샘플과
- * 직접 만든 합성음으로 15개 악기를 흉내 낸다. 만드는 법은 packages/audio/scripts/basic-sound/.
+ * 직접 만든 합성음으로 15개 악기를 흉내 낸다. 4판부터 게임에 들어오기 전인 대금·거문고(국립국악원 단음, 공공누리 제1유형)를
+ * 미리 넣었다(44·45번, 듣기 소리로 고름). 만드는 법은 packages/audio/scripts/basic-sound/.
  * 2판부터 게임처럼 샘플 구간(GameProfile)마다 샘플 하나를 높이만큼 빨리 돌리고 한 번만 울린다(경계에서 음색이 튄다).
  *
  * - 앱 설치 때 받지 않는다(오프라인 캐시에서 뺌). 사용자가 "기본 소리 받기"를 눌렀을 때만 받는다
@@ -11,9 +12,9 @@
  */
 
 /** 앱이 쓰는 기본 소리 판. scripts/basic-sound/build.mjs의 VERSION과 같아야 한다 */
-export const BASIC_SOUND_VERSION = 3;
+export const BASIC_SOUND_VERSION = 4;
 /** 받는 파일 크기(바이트). 받은 것이 다르면 버린다. 시험(basicSound.test.ts)이 실제 파일과 맞춰 본다 */
-export const BASIC_SOUND_BYTES = 913296;
+export const BASIC_SOUND_BYTES = 1730610;
 /**
  * 등록부·악기별 음량에 쓰는 팩 이름. 판이 바뀌어도 그대로 둔다(악기별 음량을 팩 이름으로 기억하므로).
  * 사용자가 같은 이름의 파일을 올려도 사용자 팩으로 다룬다(기본 소리는 등록부의 basic 표시로만 알아본다)

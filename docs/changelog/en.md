@@ -2,6 +2,55 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.10 (2026-12-16)
+
+The tenth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### New in Labs: the "Try the basics" tutorial and a new tutorial window layout
+- A new **Try the basics** tutorial comes before the example songs. You play, move the position, enter notes and change their length and pitch, delete and undo, step by step with shortcuts (about 5 minutes). Extra parts: select many at once (Shift+←/→, pressing Ctrl+A again, Shift+Home/End, Esc), edit selected notes (copy, paste, duplicate, nudge, volume, tie, split, glue) and move around the song.
+- It works in the piano roll, tab and staff views. Pick the view with its button; if you switch views midway, the step text follows the new view. The practice songs are Ode to Joy (piano roll and staff) and Danny Boy (tab), before practice.
+- Keys in the step text come from your current key settings (your own keys, ⌘ on Mac). The tutorial follows BiNote shortcuts v2, so with another key set the first step suggests "Switch to v2" (you can skip it, and your old key set is kept). Steps whose command has no key are left out. A step is done when you run its command **with a key**.
+- The tutorial window is rearranged in learning order: (1) Get started (sound → Try the basics → into the game), (2) example songs, (3) Try features one by one (renamed from "Try BiNote features"). Each song has one row and the view is picked with buttons on the right. If a tutorial is in progress, a "Continue" row appears at the top. Wide screens show two columns; on phones group (3) starts folded. The three-step text at the top became clickable rows and was removed.
+- "More to try" is now a full-width button ("3 more to try ▸") instead of small text, and each part shows done or in progress. Everything you press in this window and the step bar meets the control height (28-32px on PC, 44px on touch).
+- A separate **Try the basics (touch)** tutorial for touch devices covers the same basics with buttons and input pads instead of keys (play button, length buttons, the tab number pad, the staff input pad, the undo button), and each step points at what to tap. Touch devices show it first with a "Keyboard version" button beside it; with a keyboard the keyboard tutorial comes first with "Touch version" beside it.
+- When you finish a topic, the step bar shows a button for the next one in the same group (for example "Next: Into the game"). It does not move on by itself. The first step of an example song adds a line suggesting "Try the basics" first if you have not done it.
+
+### Labs change: shortcuts in the tutorial step bar
+- The guide's step bar now shows the **shortcuts** for what each step uses next to the step text. Steps where you select notes show **how to select many notes at once** in the current view (piano roll Ctrl+click or Ctrl+drag on empty space, tab Shift+click or drag, staff Ctrl+click, plus Shift+←/→ when set in your key settings, and Ctrl+A). Steps that tie, undo, play, record, add a track, copy or paste show those keys.
+- Keys are not written into the text: they come from your current key settings (your own keys, ⌘ on Mac) and the view. Commands without a key are left out, and nothing is shown on devices that likely have no keyboard (touch). The (Alt+L), (F5) and (Ctrl+Z) written in step texts were removed.
+
+### Change listening sound (Labs)
+- The track editor header and the inspector get a **Listening sound** box (the same box in the piano roll, tab and staff). You can pick any preset of a loaded sound pack, including instruments the game doesn't have (sax, bass, synth and so on), as the sound you hear for that track in the app. Load a general soundfont (.sf2, .sf3, .dls) to compare with a sound close to the original.
+- The game instrument stays as it is, so MML, character count, song check and MabiIcco, 3MLE and MIDI export don't change, and it is not part of undo. It is kept in the project file (.mme) and autosave.
+- Note lengths and the cut at the sample end still follow the game instrument; only the timbre changes. Short listens in the song check, fix windows and Fit the character limit always use the game instrument.
+- Tracks using it are marked after the instrument name and the status bar shows **Listening sound on**. **Game-like listening** turns listening sounds off together with listening volume. WAV export and roll recording are made as you hear them, with a notice that they differ from the game.
+- On a device without the pack, the game instrument plays and "(missing)" is shown. Only bank 0 presets can be picked (no drum kits). Loading a sound pack larger than the recommended size for the device (not measured yet) shows a notice.
+
+### Layout buttons and the sound pill (finishing the new layout)
+- The **Horizontal | Vertical** buttons on the right of the toolbar now have a **Layout** label in front, and each button shows a layout picture, so it is clear they split the screen. When a narrow toolbar moves them into ⋯, they sit under a **Layout ▸** group.
+- With Labs on, the buttons get a third choice, **New layout**. In the new layout the buttons leave the toolbar; you go back to Horizontal or Vertical from ⋯ → Layout ▸, Labs → Layout ▸ or Command search. Choosing Horizontal or Vertical returns to the classic layout with that placement.
+- **No sound pack** in the status bar is now an accent-colored pill instead of red text, because having no sound yet is a setup step, not an error. Click it to open two choices above it: **Get basic sound** (or **Use basic sound** if you already downloaded it) and **Add sound pack…**. While the basic sound downloads, the pill says so.
+- With a sound pack or the basic sound loaded, it stays quiet text as before and opens the sound pack settings.
+- In the new layout's track list on the left, **Up and Down arrows** move between score and track rows (Enter selects, F2 renames). The structure list in the classic layout works the same way.
+
+### Add chord accompaniment (Labs)
+- **Labs → Techniques & ornaments ▸ Add chord accompaniment…** suggests chords for each bar (or half bar) from the melody and lays an **accompaniment on new tracks** from the chords you pick. It is the same menu and window in the piano roll, tab and staff views, and you can find it in Command search.
+- The key is guessed from the key signature and the melody (you can change it). Chord range is **Easy** (I, IV, V) or **Wider** (adds ii, iii, vi, V7). Click a chord button for three suggestions (with the share of melody notes that are chord tones), a chord you pick yourself, or a rest. Cells you pick stay; only the others are chosen again. A pickup bar starts as a rest.
+- Patterns: **Hold** and **Every beat** (3 tracks, 2 without the fifth), **Broken** (1 track), **Bass + chord** (oom-pah and oom-pah-pah, 3 tracks) and **Bass only** (1 track). Broken and Bass + chord work in 2/4, 3/4, 4/4 and 6/8.
+- The accompaniment is stacked closely below the lowest melody note of each cell, moving as little as possible from the previous chord. It goes into **the melody's score** (when it has free tracks) or a **new score** (pick the instrument); patterns that need more free tracks cannot be picked. Each new track shows its game character count and limit.
+- **Listen** plays it with the melody and **Add** puts it in (one undo step). It only ever adds new tracks and leaves existing notes alone. Select the accompaniment notes and open the same menu to **edit it again**; **Restore original** in that window removes the tracks it made (with the score, if it made a new one).
+- Only fixed rules are used (no AI), so the same melody always gives the same result. The chord name row (stage 2) is not here yet.
+
+### Getting ready for daegeum and geomungo
+- **Basic sound BINOTE BASIC v4**: the **daegeum** and **geomungo** coming to the game are pre-added from the National Gugak Center "Korean traditional instrument digital sound source" single notes (KOGL Type 1) (program 44 Daegeum, 45 Geomungo, in both the sf3 and the dls). 18 notes of the jeongak daegeum and 15 notes of the jeongak geomungo daehyeon and yuhyeon strings are cut one by one and retuned to equal temperament. They are not in the game's instrument list yet, so pick them as the **Listening sound** (Labs) of a flute or lute track. Their game zones are matched after the instruments arrive, and until then they are marked as pre-added. The basic sound grows from about 0.9 MB to about 1.7 MB, and the DLS version from about 13 MB to about 20 MB. A basic sound you already downloaded is replaced by the new version the next time you open the app.
+- In MIDI and MusicXML import, tracks or parts named **daegeum** or **geomungo** (대금, 거문고 and so on) now suggest the closest game instrument (daegeum → flute, geomungo → lute) instead of piano and are marked as having no match. When the two instruments arrive in the game, the suggestion switches to them.
+
+### Download the basic sound files from Settings
+- The **Basic sound** box in Settings now has links to download the same sound as a file (**Download DLS**, **Download sf3**, and the CC BY 4.0 notice), for use in other programs such as 3MLE. The main page and the beta page each serve their own files.
+
+### Fixed
+- On the beta page, the **Full changelog** link (in the update notes and About BiNote) and the **Guide** link opened the main version's pages. They now open the beta's changelog and guide. The main page is unchanged.
+
 ## 1.1.0-beta.9 (2026-12-11)
 
 The ninth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

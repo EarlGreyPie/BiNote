@@ -79,11 +79,20 @@ When opening with **Paste MML@**, use the full game format, such as `MML@t120o4l
 
 The game rules are in chapter 2.
 
+### Try the basics (Labs)
+
+The **Tutorial** card on the start screen (or **?** → **Tutorial…** while a song is open) is grouped in the order you learn: ① **Get started** (sound → Try the basics → into the game) ② **Practise with an example song** ③ **Try features one by one**. Going from the top is easiest, but you can start with any row. If you left a tutorial halfway, the **Continue** row at the top takes you back.
+
+- **Try the basics** (about 5 minutes) walks you through playback, moving the position, entering notes, length, pitch, deleting and undo with shortcuts, one step at a time. Pick a view with the **Piano roll** · **Tab** · **Staff** buttons on the right of the row; if you switch views halfway, the step text changes to that view.
+- The keys in the step text are the keys of your current key settings. This tutorial follows **BiNote shortcuts v2**, so with another key set the first step suggests **Switch to v2** (you can skip it, and you can pick your old key set again in the shortcuts window). Steps for commands without a key are left out.
+- **3 more to try**: Select many at once, Edit selected notes, Move around the song.
+- On touch devices **Try the basics (touch)** comes first. Instead of keys you try the same basics with the play button, length buttons, the tab number pad, the staff input pad and the undo button, and each step outlines where to tap. Use **Keyboard version** next to the row (**Touch version** when a keyboard is attached) to pick the other one.
+
 ### Follow along with example songs (Labs)
 
-In the **Tutorial** card on the start screen (or **?** → **Tutorial…** while a song is open), **Practice with example songs** groups the songs by view (**Piano roll** and **Tab**).
+In the **Tutorial** card on the start screen (or **?** → **Tutorial…** while a song is open), **Practise with an example song** has one row per song.
 
-- Click a song to open the example in that view, and the step bar under the top bar guides you one step at a time.
+- Click a row to open the song in its default view, or click a view button on the right (**Tab** · **Piano roll** for Danny Boy) to open it in that view. The step bar under the top bar guides you one step at a time.
 - To open an example without the walkthrough, use **?** → **Example songs**.
 - Examples always open as a new untitled song, so the original stays as it is.
 
@@ -173,7 +182,7 @@ Paste in-game `MML@…;` text to open it. At the bottom of the window, **Open as
 
 **You can edit without a sound pack.** To hear sound, add a sound pack (.dls, .sf2, .sf3). Mabinogi sound packs are Nexon assets and are not included in BiNote, so you need to get one separately.
 
-- To add one: Settings (⚙) → Sound packs → Add sound pack, or click "No sound pack" in the status bar
+- To add one: Settings (⚙) → Sound packs → Add sound pack, or click the "No sound pack" pill in the status bar and choose **Add sound pack…** (the same place also offers **Get basic sound**)
 - If you add several, **packs higher in the list are used first**. The pack you add first goes on top. Use the ▲▼ buttons next to a pack to change the order; the order is kept the next time you open the app.
 - Instruments written only as a MabiIcco number (e.g. `#40.3`) are looked up only in the pack matching their `.2`/`.3` suffix (recognised by file name), regardless of order.
   - Because the same number can be a different instrument in another pack, they are reported as not found instead of borrowing another pack's number.
@@ -188,7 +197,7 @@ Paste in-game `MML@…;` text to open it. At the bottom of the window, **Open as
 
 #### Basic sound
 
-When you have no soundpack, you can use the free **basic sound** (about 0.9 MB). **It is not the game's sound.** The piano (Salamander Grand Piano) and guitar (Martin HD28) are free public samples; the other instruments are tones BiNote synthesizes to sound roughly alike.
+When you have no soundpack, you can use the free **basic sound** (about 1.7 MB). **It is not the game's sound.** The piano (Salamander Grand Piano) and guitar (Martin HD28) are free public samples; the other instruments are tones BiNote synthesizes to sound roughly alike.
 
 - To get it: press **Get basic sound** in the notice that appears when you press Play without a soundpack, on the start screen, or at the bottom of Settings (⚙) → Sound packs. It isn't downloaded when you install the app, only once when you press the button.
 - The basic sound is saved in this browser, so after that it works offline. In Settings you can turn off **Use basic sound** or **Delete** the saved copy.
@@ -198,9 +207,10 @@ When you have no soundpack, you can use the free **basic sound** (about 0.9 MB).
 - If you load a downloaded basic sound file (`binote-basic.sf3` or `binote-basic.dls`) as a sound pack, it is not added as a pack; the app's basic sound is turned on instead (it is recognised by the name inside the file, even if you rename it). So the basic sound always stays behind your other sound packs.
 - **Using it in other programs** (1.1.0-beta.9): the basic sound is released separately from the program under **CC BY 4.0**.
   - With credit, other programs may load it or modify it.
-  - A **DLS version** of the same sound (`binote-basic.dls`, about 13 MB) is at https://binote.pages.dev/sounds/binote-basic.dls for programs that read DLS.
+  - A **DLS version** of the same sound (`binote-basic.dls`, about 20 MB) is at https://binote.pages.dev/sounds/binote-basic.dls for programs that read DLS.
   - In both files, notes outside an instrument's range fold by octaves into the range, as in the game.
   - It is not the game's sound, and it is a different file from DLS packs made from the game's sounds.
+- **Pre-added daegeum and geomungo** (1.1.0-beta.10): the basic sound already has the daegeum and geomungo that are coming to the game, made from National Gugak Center recordings (KOGL Type 1) (program 44 Daegeum, 45 Geomungo). They are not in the game's instrument list yet, so pick them as the **Listening sound** (Labs) of a flute or lute track. Their game zones are matched after the instruments arrive; once they are in the instrument list they become those instruments' basic sound without any picking.
 - Credits and licences are in the About BiNote window (press the basic sound credit line to open `sounds/LICENSE.txt`) and `licenses/third-party.txt`.
 
 ---
@@ -293,7 +303,7 @@ You can also move the play cursor with the keyboard.
   - A song saved earlier gets the colors it used to show (by position in score) the first time you open it.
   - To color by position again, pick **By position in score** or **Hue per score** (these change colors when you reorder tracks).
 - **MML editor**: edits the MML text of the selected track. Syntax errors and game limit problems are underlined; hover over an underline to see the details.
-- Move the panel with the **Horizontal | Vertical** buttons on the right of the toolbar (left of Layer). **Horizontal** puts it beside the roll (for mouse and touch), **Vertical** puts it below the roll (3MLE style, for keyboard use). This is the same as Panel below/beside in View → Layout ▸. Drag the border to resize it.
+- Move the panel with the **Layout [Horizontal | Vertical]** buttons on the right of the toolbar (left of Layer). With Labs on there is a third button, **New layout**. On a narrow toolbar they move into ⋯ → **Layout ▸**; in the new layout they leave the toolbar and you switch back from ⋯ → Layout ▸ or Labs → Layout ▸. **Horizontal** puts it beside the roll (for mouse and touch), **Vertical** puts it below the roll (3MLE style, for keyboard use). This is the same as Panel below/beside in View → Layout ▸. Drag the border to resize it.
 - View → Layout ▸ → **N editors** (1–4, maximum set in Settings → Display) stacks several MML editors in the track panel so you can see several tracks' text at once.
   - The top one shows the selected track; a track you Alt+click in the list or track strip opens in the lower editor that was changed longest ago (with one editor, a second one is added).
   - The same track never opens in two editors, and each lower editor closes with its ×.
@@ -1294,6 +1304,14 @@ The **?** menu next to Settings (⚙) in the top bar has Guide, Shortcuts, What'
   - It is kept in the made-by-tool record, so **Restore original** and **Edit again** in the Edit menu work (one undo step).
   - It opens from the same menu in the piano roll, tab and staff.
   - The staff `Ped.` mark and the tab let ring mark are not drawn yet.
+- **Add chord accompaniment** (1.1.0-beta.10, Labs → Techniques & ornaments ▸ → **Add chord accompaniment…**): adds an accompaniment to a melody. It suggests chords for each bar (or half bar) from the melody and lays an accompaniment on new tracks from the chords you pick. It is the same menu and window in the piano roll, tab and staff views.
+  - Pick the **melody track** and the **range** (bars of picked notes, picked bars, whole song). The **key** is guessed from the key signature and the melody, and you can change it. **Chord range** is Easy (I, IV, V) or Wider (adds ii, iii, vi, V7).
+  - Click a **chord per cell** button for three suggestions (share of melody notes that are chord tones), a chord you pick yourself (root + type), or a rest. Cells you pick are underlined and only the others are chosen again. Cells without melody keep the previous chord, and a pickup bar starts as a rest.
+  - **Pattern**: Hold or Every beat (3 tracks, 2 with the fifth dropped), Broken (1 track), Bass + chord (3 tracks), Bass only (1 track). Broken and Bass + chord work in 2/4, 3/4, 4/4 and 6/8.
+  - The accompaniment is stacked closely below the lowest melody note of each cell, moving as little as possible from the previous chord and staying in the instrument's range. Notes on the same pitch at the same time are left out.
+  - **Place**: the melody's score (when it has free tracks) or a new score (pick the instrument). Patterns that need more tracks cannot be picked. Each new track shows its game character count and limit, in red when over (it does not block).
+  - **Listen** plays it with the melody and **Add** puts it in (one undo step). Existing notes are left alone. Select the accompaniment notes and open the same menu for **Edit chord accompaniment again**; **Restore original** in that window removes the tracks it made (with the score, if it made a new one). In the piano roll and tab, Restore and Edit again in the Edit menu also work.
+  - Only fixed rules are used, so the same melody always gives the same result. It does not make genre-style accompaniments or tension chords.
 - **Bend**: joins the selected notes (in the tab, the chord at the cursor if nothing is selected) with semitone steps and & to imitate a guitar bend.
   - Game MML has no pitch bend, but notes of different pitch joined with & change pitch without being played again, so fast bends sound quite convincing.
   - **Shape** is Bend up (7b9), Bend and release (7b9r7) or Pre-bend and release (7pb9r7), and **Width** is a half step, a full step (default), 1½ or 2 steps.
@@ -1562,6 +1580,7 @@ The **?** menu next to Settings (⚙) in the top bar has Guide, Shortcuts, What'
   - Differences between notes (such as chord attenuation) are kept, and tied notes move with the first note's v. v has 16 steps, so before moving it shows the target and actual average dB and how many sounds stop at the v limit.
   - One undo step brings the v back, but the fader stays at 0.
   - Locked tracks are not moved. On the PC game the volume law is not measured yet, so the button says "not measured yet".
+- **Change listening sound** (1.1.0-beta.10, no menu item): the track editor header and the inspector get a **Listening sound** box (the same box in the piano roll, tab and staff views). It starts as **Game instrument**; open it to see the presets of each loaded sound pack, and pick one to hear that track with it in the app. Use it to load a general soundfont (.sf2, .sf3, .dls) with instruments the game doesn't have (sax, bass, synth and so on) and compare with the original or try an arrangement with other timbres; in the game the chosen game instrument still plays. It belongs to the listening layer, so it never touches the song, MML, character count, song check or MabiIcco, 3MLE and MIDI export, and it is not part of undo; it is kept with the project file (.mme) and autosave, follows a duplicated track and is cleaned up for deleted tracks when saving. Note lengths and the cut at the sample end still follow the game instrument and only the timbre changes, so even a long sustaining preset stops at the game instrument's sample length; re-voicing across timbre boundaries is not done on these tracks. How loud v feels differs from the game, so opening Adjust volume, Dynamics vs. original or Move to v with such a track shows a notice once. Pressing notes on the keyboard, roll, tab or staff also uses the listening sound, while the short listens in the song check, fix windows and Fit the character limit always use the game instrument. Tracks using it show **listening sound (name)** after the instrument and the status bar shows **Listening sound on**; **Game-like listening** turns listening sounds off together with listening volume (the choices stay). WAV export and roll recording are made as you hear them, with a notice that they differ from the game (turn on Game-like listening to make them with the game sound); "Bake current song" in Trim original always uses the game sound. If the chosen pack isn't on this device, the game instrument plays and the box shows "(missing)"; load the pack again to get it back. If a file with the same name has a different preset name, it shows "(name differs)". Only bank 0 presets can be picked (no drum kits), and the basic sound's presets are listed too. Big soundfonts are loaded into memory whole, so with Labs on, loading a pack larger than the recommended size for the device (512 MB on PC, 128 MB elsewhere, not measured yet) shows a notice.
 - **Mixer tab** (1.1.0-beta.7, new layout): the **Mixer** tab next to MML · List in the bottom pane shows one row per track with mute, solo, the listening fader, reset to 0 and Move to v. It shares the Listening volume panel's values, so it never reaches the song, MML, song check or WAV. In the new layout the Listening volume menu item and the **Listening volume on** badge open this tab.
 - **Record roll**: Labs → Record ▸ → **Record roll…** plays the piano roll (or tab) area you are viewing and records just that area to a video file.
   - No menus, cursor or selection marks, at a fixed size (1280x720, 1920x1080, or portrait 720x1280, 1080x1920).

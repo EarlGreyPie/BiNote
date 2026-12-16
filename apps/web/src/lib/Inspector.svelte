@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ListenVoiceSelect from "./ListenVoiceSelect.svelte";
+  import type { ListenVoiceField } from "./listenVoice";
   import { cmp, eq, INSTRUMENTS, type Note, type TimeSigEvent, type Track } from "@mmlce/core";
   import { BASIC_SOUND_LABEL } from "./basicSound";
   import { instrumentName, t } from "./i18n.svelte";
@@ -35,11 +37,13 @@
     onrename: (name: string) => void;
     oninstrument: (canonical: string) => void;
     onpack: (pack: string | undefined) => void;
+    /** 실험실 듣기 소리 칸 (실험실이 꺼져 있으면 없음) */
+    voice?: ListenVoiceField | undefined;
     onchecks: () => void;
     onvolume: (vol: number) => void;
   }
 
-  let { track, place, color, instrument, instrumentLabel, pack, packLabels, polyphony, chars, checkCount, checkLevel, locked, volumeLocked = false, notes, timeSig, division, volumeMin, volumeMax, onrename, oninstrument, onpack, onchecks, onvolume }: Props = $props();
+  let { track, place, color, instrument, instrumentLabel, pack, packLabels, polyphony, chars, checkCount, checkLevel, locked, volumeLocked = false, notes, timeSig, division, volumeMin, volumeMax, onrename, oninstrument, onpack, voice, onchecks, onvolume }: Props = $props();
 
   const CURRENT = "@current";
   const AUTO = "";
@@ -97,6 +101,12 @@
             {#if packMissing && pack !== undefined}<option value={pack}>{pack} {t("ui.trackPackMissing")}</option>{/if}
             {#each packLabels as label (label)}<option value={label}>{label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label}</option>{/each}
           </select>
+        </label>
+      {/if}
+      {#if voice && (voice.groups.length > 0 || voice.value)}
+        <label class="row">
+          <span class="name-cell">{t("ui.listenVoice")}</span>
+          <ListenVoiceSelect field={voice} klass="value" />
         </label>
       {/if}
       <div class="row" title={t("ui.polyphonyHelp")}>

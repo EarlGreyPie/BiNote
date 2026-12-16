@@ -180,9 +180,10 @@ describe("주법 도구마다 정거장이 하나 이상 있다", () => {
   /**
    * 정거장을 두지 않는 만든 기록 도구: legato("다음 음까지 늘이기", 1.1.0-beta.6)는 창·설정이 없는 한 번 누르기 편집
    * (음 길이를 다음 음 시작까지 늘이고 되돌리기만 됨)이라 이음줄처럼 주법 정거장으로 세지 않는다.
-   * pedal("페달 넣기", 1.1.0-beta.9 실험실)은 아직 예제 정거장이 없다 (실험실을 나올 때 정거장을 더한다)
+   * pedal("페달 넣기", 1.1.0-beta.9 실험실)과 accomp("화음 반주 넣기", 1.1.0-beta.10 실험실)는 아직 예제 정거장이 없다 (실험실을 나올 때 정거장을 더한다).
+   * accomp는 주법이 아니라 반주 트랙을 새로 까는 도구라, 정거장을 둔다면 환희의 송가 예제의 "반주 붙이기" 걸음이 된다 (설계 7절)
    */
-  const NOT_STATIONS: ReadonlySet<string> = new Set(["legato", "pedal"]);
+  const NOT_STATIONS: ReadonlySet<string> = new Set(["legato", "pedal", "accomp"]);
   const ALL = [...MADE_TOOLS.filter((x) => x !== "trill" && !NOT_STATIONS.has(x)), "trill", "tremolo", "ghost", "harmonic"];
 
   it("예제 완성본을 모두 모으면 모든 주법이 쓰였고, 연습 전에는 하나도 없다", () => {

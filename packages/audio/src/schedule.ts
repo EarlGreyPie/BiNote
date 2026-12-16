@@ -9,6 +9,17 @@ export interface VoiceSlot {
   readonly program?: number;
   /** 트랙에서 고른 사운드팩 파일 이름 (InstrumentRef.packId). 없으면 자동 */
   readonly pack?: string;
+  /**
+   * 실험실 듣기 소리 (listenVoice): 게임 악기 대신 들려줄 프리셋. 음색만 바꾸고 길이·끊김은 게임 악기(instrument) 기준.
+   * 그 팩·번호가 지금 없으면 게임 악기 소리로 (assignPatches)
+   */
+  readonly voice?: ListenVoiceRef;
+}
+
+/** 듣기 소리: 사운드팩 파일 이름과 뱅크 0 프리셋 번호 */
+export interface ListenVoiceRef {
+  readonly pack: string;
+  readonly program: number;
 }
 
 export interface PlaybackEvent {
@@ -73,6 +84,11 @@ export interface ScheduleOptions {
    * 세기가 이미 가장 크면(127) 더 커지지 않는다
    */
   readonly trackDb?: ReadonlyMap<string, number>;
+  /**
+   * 실험실 듣기 소리 (listenVoice): 트랙 id → 들려줄 프리셋. 듣기 층이라 MML·곡 검사에 닿지 않는다.
+   * 음 길이·샘플 끝 끊김은 게임 악기 그대로 두고, 음색 경계 바꿔 타기(게임 샘플 흉내)는 하지 않는다
+   */
+  readonly trackVoice?: ReadonlyMap<string, ListenVoiceRef>;
 }
 
 /**
@@ -133,11 +149,13 @@ export function buildSchedule(song: Song, profile: GameProfile, options: Schedul
     // 같은 악기라도 고른 팩이 다르면 다른 채널 (트랙마다 채널 하나라 이미 나뉘지만, 키에도 팩을 넣어 둔다)
     const key = ref.packId === undefined ? track.id : `${track.id}@${ref.packId}`;
     const slot = slots.length;
+    const voice = options.trackVoice?.get(track.id);
     slots.push({
       key,
       instrument: ref.canonical,
       ...(ref.program === undefined ? {} : { program: ref.program }),
       ...(ref.packId === undefined ? {} : { pack: ref.packId }),
+      ...(voice ? { voice: { pack: voice.pack, program: voice.program } } : {}),
     });
 
     let previousLegato = false;
@@ -189,6 +207,8 @@ export function buildSchedule(song: Song, profile: GameProfile, options: Schedul
      * 채널이 모자라거나 틈이 너무 짧으면 false (예전처럼 높이만 옮긴다)
      */
     const switchZone = (c: Chain, on: number, off: number, pitch: number): boolean => {
+      // 듣기 소리 트랙은 게임 악기의 샘플 구간과 상관없는 음색이라 바꿔 타지 않는다 (높이만 옮긴다)
+      if (voice) return false;
       const zone = sampleZoneAt(profile, instrument, pitch);
       const before = sampleZoneAt(profile, instrument, c.end);
       if (!zone || !before || zone.from === before.from) return false;

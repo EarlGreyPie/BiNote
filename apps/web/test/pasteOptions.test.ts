@@ -6,7 +6,10 @@ import { PASTE_CHOICES as CHOICES, pasteInstrumentNames, pasteInstrumentRef, rep
 describe("MML@ 붙여넣기 창: 고를 수 있는 악기", () => {
   it("악보 더하기와 같은 전체 악기(모바일 전용·타악기 포함)를 고를 수 있다", () => {
     expect(CHOICES.map((i) => i.id)).toEqual(INSTRUMENTS.map((i) => i.id));
-    for (const id of ["folk-guitar", "harmonica", "cat-harmonica", "gramophone", "bass-drum", "cymbal"]) expect(CHOICES.some((i) => i.id === id)).toBe(true);
+    // 모바일 전용(번호 없음)·타악기도 빠짐없이 (악기를 더하면 저절로 따라온다)
+    const special = INSTRUMENTS.filter((i) => i.program === undefined || i.percussion).map((i) => i.id);
+    expect(special.length).toBeGreaterThanOrEqual(6);
+    for (const id of special) expect(CHOICES.some((i) => i.id === id), id).toBe(true);
   });
 
   it("번호가 알려진 악기는 번호를, 모바일 전용 악기는 공통 ID만 적는다", () => {
@@ -14,6 +17,7 @@ describe("MML@ 붙여넣기 창: 고를 수 있는 악기", () => {
     expect(pasteInstrumentRef("folk-guitar")).toEqual({ canonical: "folk-guitar" });
     expect(pasteInstrumentRef("bass-drum")).toEqual({ canonical: "bass-drum", program: 66 });
     expect(pasteInstrumentRef("없는 악기")).toEqual({ canonical: "lute", program: 0 });
+    for (const inst of INSTRUMENTS) expect(pasteInstrumentRef(inst.id), inst.id).toEqual(inst.program === undefined ? { canonical: inst.id } : { canonical: inst.id, program: inst.program });
   });
 
   it("모바일 전용 악기를 기본 악기로 고르면 붙여넣은 연주자가 그 악기를 쓴다", () => {
