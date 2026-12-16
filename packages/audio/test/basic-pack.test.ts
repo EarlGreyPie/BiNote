@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PROFILE, foldPitch, INSTRUMENTS, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
+import { DEFAULT_PROFILE, foldPitch, INSTRUMENTS, isPending, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
 import { BasicSoundBank } from "spessasynth_core";
 import { loadSoundBank, SoundPackRegistry, type PresetSource } from "../src/index.js";
 
@@ -104,30 +104,28 @@ function energyAt(data: Float32Array, rate: number, freq: number, seconds = 0.25
   return s1 * s1 + s2 * s2 - k * s1 * s2;
 }
 
-describe("기본 소리 4판: 미리 넣은 악기 (대금·거문고, 게임에 들어오기 전)", () => {
+describe("기본 소리 4판: 미리 넣은 악기 (대금·거문고, 게임 값 실측 전)", () => {
   const bytes = readFileSync(SF3);
   const bank = loadSoundBank(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   const registry = new SoundPackRegistry();
   registry.add("basic", "binote-basic.sf3", { presets: bank.presets }, { basic: true });
 
-  it("프리셋은 게임 악기 아니면 미리 넣은 악기 목록뿐이다 (낯선 프리셋은 막는다)", () => {
+  it("프리셋은 모두 게임 악기 목록의 악기다 (낯선 프리셋은 막는다)", () => {
     const known = new Set(INSTRUMENTS.map((i) => i.id));
     for (const p of bank.presets) {
       const canonical = registry.list[0]!.instruments.find((i) => i.program === p.program)?.canonical;
-      if (canonical) expect(known.has(canonical), p.name).toBe(true);
-      else expect(PREADDED.some((x) => x.name === p.name && x.program === p.program), `${p.program} ${p.name}`).toBe(true);
+      expect(canonical !== undefined && known.has(canonical), `${p.program} ${p.name}`).toBe(true);
     }
-    expect(bank.presets).toHaveLength(INSTRUMENTS.length + PREADDED.length);
+    expect(bank.presets).toHaveLength(INSTRUMENTS.length);
   });
 
-  it("미리 넣은 악기는 아직 게임 악기 목록·프로필에 없다 (들어오면 목록에서 빼고 게임 구간으로 5판)", () => {
+  it("미리 넣은 악기는 악기 목록에 새 칸으로 있고 게임 값은 실측 전이다 (들어오면 실측해 게임 구간으로 5판)", () => {
     for (const p of PREADDED) {
-      expect(INSTRUMENTS.some((i) => i.id === p.id), p.id).toBe(false);
+      expect(INSTRUMENTS.some((i) => i.id === p.id), p.id).toBe(true);
+      expect(isPending(DEFAULT_PROFILE, "newInstrumentValues", p.id), p.id).toBe(true);
       expect(DEFAULT_PROFILE.sampleSeconds[p.id], p.id).toBeUndefined();
-      // 게임 악기 이름으로는 대답하지 않고, 듣기 소리(팩 이름 + 번호)로만 고른다
-      expect(registry.resolve(p.id), p.id).toBeUndefined();
-      expect(registry.voice("binote-basic.sf3", p.program), p.id).toMatchObject({ packId: "basic", program: p.program, name: p.name });
-      expect(registry.voice("binote-basic.sf3", p.program)?.canonical, p.id).toBeUndefined();
+      // 악기 이름으로 기본 소리의 그 프리셋이 맞는다
+      expect(registry.resolve(p.id), p.id).toMatchObject({ packId: "basic", program: p.program });
     }
   });
 
@@ -138,7 +136,14 @@ describe("기본 소리 4판: 미리 넣은 악기 (대금·거문고, 게임에
     expect(r.list.map((p) => p.id)).toEqual(["game", "basic"]);
     expect(r.resolve("piano")).toMatchObject({ packId: "game" });
     expect(r.resolve("flute")).toMatchObject({ packId: "basic" });
-    for (const p of PREADDED) expect(r.voice("binote-basic.sf3", p.program), p.id).toMatchObject({ packId: "basic", name: p.name });
+    for (const p of PREADDED) expect(r.resolve(p.id), p.id).toMatchObject({ packId: "basic", program: p.program });
+    // 사용자 팩(바이노트 DLS 등)에 같은 이름의 악기가 들어오면 그쪽이 먼저다. 다른 악기 소리는 그대로
+    const r2 = new SoundPackRegistry();
+    r2.add("basic", "binote-basic.sf3", { presets: bank.presets }, { basic: true });
+    r2.add("game", "BINOTE DLS v0.6.dls", { presets: [...fury.presets, { program: 50, bankMSB: 0, name: "Daegeum" }, { program: 51, bankMSB: 0, name: "Geomungo" }] });
+    expect(r2.resolve("daegeum")).toMatchObject({ packId: "game", program: 50 });
+    expect(r2.resolve("geomungo")).toMatchObject({ packId: "game", program: 51 });
+    expect(r2.resolve("flute")).toMatchObject({ packId: "basic" });
   });
 
   it("샘플은 평균율에 맞춰져 기준 음(originalKey) 높이로 난다 (±10센트, 국악 녹음의 음률을 고친 결과)", async () => {
@@ -196,7 +201,8 @@ describe("기본 소리 2판: 게임처럼 구간마다 샘플 하나", () => {
 
   it("음이 있는 악기마다 영역 시작이 프로필 음색 경계(음역 안)와 같다. 프로필을 바꾸면 소리 파일을 다시 만들어야 한다", () => {
     const pitched = Object.keys(P.sampleSeconds);
-    expect(pitched.sort()).toEqual(INSTRUMENTS.filter((i) => !i.percussion).map((i) => i.id).sort());
+    // 게임에 들어오기 전 새 악기(대금·거문고)는 샘플 길이·구간을 몰라 빠진다 (미리 넣은 악기 시험이 따로 본다)
+    expect(pitched.sort()).toEqual(INSTRUMENTS.filter((i) => !i.percussion && !isPending(P, "newInstrumentValues", i.id)).map((i) => i.id).sort());
     for (const canonical of pitched) {
       const range = soundingRangeOf(P, canonical);
       const zones = zonesOf(canonical);

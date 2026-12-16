@@ -1,6 +1,8 @@
 <script lang="ts">
   import { INSTRUMENTS, type Song, type Track } from "@mmlce/core";
   import { instrumentName, t } from "./i18n.svelte";
+  import VoiceOptions from "./VoiceOptions.svelte";
+  import { applyVoicePick, showVoiceOptions, VOICE_CURRENT, type ListenVoiceFieldOf } from "./listenVoice";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
   import TrackMenu from "./TrackMenu.svelte";
@@ -33,9 +35,11 @@
      * (눈·잠금·악기는 줄 메뉴와 살펴보기 칸). 악보 머리 줄의 +로 그 악보에 트랙을 더한다
      */
     side?: boolean;
+    /** 실험실 듣기 소리 (트랙마다, 실험실이 꺼져 있으면 없음). 트랙 악기 목록 아래 묶음으로 보인다 */
+    voiceField?: ListenVoiceFieldOf | undefined;
   }
 
-  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, side = false }: Props = $props();
+  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, side = false, voiceField }: Props = $props();
 
   // 접기·펼치기: 기본은 고른 트랙이 든 악보만 펼침. 눌러서 바꾼 것은 고른 트랙이 바뀌면 되돌린다
   let collapsed = $state<ReadonlySet<number>>(new Set());
@@ -304,6 +308,8 @@
         {#if track}
           {@const count = chars.get(id) ?? 0}
           {@const own = trackInstrument(track)}
+          {@const voice = voiceField?.(id)}
+          {@const heard = voice?.value && voice.state !== "missing" && !voice.gameLike ? voice.value : undefined}
           {@const view = actions.viewOf(id)}
           <div
             class="track-row"
@@ -354,14 +360,20 @@
                 class:own={!!player && own !== player.instrument.canonical}
                 title={t("ui.trackInstrumentHelp")}
                 aria-label={t("ui.trackInstrument")}
-                value={own}
+                value={heard ? VOICE_CURRENT : own}
                 onclick={(e) => e.stopPropagation()}
                 onkeydown={(e) => e.stopPropagation()}
                 onpointerdown={(e) => e.stopPropagation()}
-                onchange={(e) => actions.trackInstrument(id, e.currentTarget.value)}
+                onchange={(e) => {
+                  // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다 (목록은 지금 악기로 되돌린다)
+                  if (applyVoicePick(e.currentTarget.value, voice)) e.currentTarget.value = heard ? VOICE_CURRENT : own;
+                  else actions.trackInstrument(id, e.currentTarget.value);
+                }}
               >
+                {#if heard}<option value={VOICE_CURRENT}>{instrumentName(own)} · {t("ui.listenVoiceTag", { name: heard.name })}</option>{/if}
                 {#if !INSTRUMENTS.some((i) => i.id === own)}<option value={own}>{instrumentName(own)}</option>{/if}
                 {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+                {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
               </select>
             {/if}
             {#if checks?.get(id)}

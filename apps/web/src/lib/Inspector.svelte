@@ -1,6 +1,6 @@
 <script lang="ts">
-  import ListenVoiceSelect from "./ListenVoiceSelect.svelte";
-  import type { ListenVoiceField } from "./listenVoice";
+  import VoiceOptions from "./VoiceOptions.svelte";
+  import { applyVoicePick, showVoiceOptions, type ListenVoiceField } from "./listenVoice";
   import { cmp, eq, INSTRUMENTS, type Note, type TimeSigEvent, type Track } from "@mmlce/core";
   import { BASIC_SOUND_LABEL } from "./basicSound";
   import { instrumentName, t } from "./i18n.svelte";
@@ -85,12 +85,16 @@
           disabled={locked}
           value={current !== undefined ? CURRENT : instrument}
           onchange={(e) => {
-            if (e.currentTarget.value !== CURRENT) oninstrument(e.currentTarget.value);
+            const raw = e.currentTarget.value;
+            // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다
+            if (applyVoicePick(raw, voice)) e.currentTarget.value = current !== undefined ? CURRENT : instrument;
+            else if (raw !== CURRENT) oninstrument(raw);
           }}
         >
           {#if current !== undefined}<option value={CURRENT}>{current}</option>
           {:else if !INSTRUMENTS.some((i) => i.id === instrument)}<option value={instrument}>{instrumentName(instrument)}</option>{/if}
           {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+          {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
         </select>
       </label>
       {#if showPack}
@@ -101,12 +105,6 @@
             {#if packMissing && pack !== undefined}<option value={pack}>{pack} {t("ui.trackPackMissing")}</option>{/if}
             {#each packLabels as label (label)}<option value={label}>{label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label}</option>{/each}
           </select>
-        </label>
-      {/if}
-      {#if voice && (voice.groups.length > 0 || voice.value)}
-        <label class="row">
-          <span class="name-cell">{t("ui.listenVoice")}</span>
-          <ListenVoiceSelect field={voice} klass="value" />
         </label>
       {/if}
       <div class="row" title={t("ui.polyphonyHelp")}>

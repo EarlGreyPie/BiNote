@@ -50,12 +50,11 @@ export function suggestInstrument(program: number): InstrumentSuggestion {
 /**
  * 트랙·파트 이름으로 먼저 알아보는 악기 (GM 번호보다 앞선다). 국악 악보의 대금·거문고 파트는 대개 피아노(0번)나
  * 엉뚱한 번호로 저장되어 이름만이 단서다.
- * 게임에 대금·거문고가 들어오기 전(설계_새악기_대금_거문고.md 2-1 C)에는 가까운 악기(대금 → 플루트, 거문고 → 류트)를
- * 권하고 "대응 없음"으로 알린다. 악기가 목록에 생기면(P2) 추천만 그 악기로 바꾼다
+ * 1.1.0-beta.11부터 대금·거문고가 악기 목록에 있어 그 악기로 권한다 (후보는 가까운 플루트·류트)
  */
 const NAME_SUGGESTIONS: readonly [RegExp, InstrumentSuggestion][] = [
-  [/대금|daegeum|daegum|taegum|テグム|大笒/i, { canonical: "flute", matched: false, alternatives: ["chalumeau"] }],
-  [/거문고|geomungo|komungo|gomungo|コムンゴ|玄琴/i, { canonical: "lute", matched: false, alternatives: ["harp"] }],
+  [/대금|daegeum|daegum|taegum|テグム|大笒/i, { canonical: "daegeum", matched: true, alternatives: ["flute", "chalumeau"] }],
+  [/거문고|geomungo|komungo|gomungo|コムンゴ|玄琴/i, { canonical: "geomungo", matched: true, alternatives: ["lute", "harp"] }],
 ];
 
 /** 이름으로 알아본 악기 추천. 모르는 이름이면 undefined (번호로 추천한다) */
@@ -78,6 +77,9 @@ const GM_PROGRAM: Readonly<Record<string, number>> = {
   piano: 0,
   "music-box": 10,
   xylophone: 13,
+  // 국악기: GM에 없어 가까운 소리 (가져올 때는 이름으로 알아본다)
+  daegeum: 77,
+  geomungo: 107,
   harmonica: 22,
   "cat-harmonica": 22,
   "folk-guitar": 24,

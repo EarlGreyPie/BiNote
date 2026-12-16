@@ -81,3 +81,17 @@ describe("듣기 소리", () => {
     expect(MOBILE_PACK_LIMIT.measured || PC_PACK_LIMIT.measured).toBe(false);
   });
 });
+
+describe("악기 목록 안 듣기 소리 항목 (1.1.0-beta.11)", () => {
+  it("듣기 소리 값만 듣기 소리를 바꾸고, 게임 악기 값은 넘긴다", async () => {
+    const { applyVoicePick, voiceOptionValue, VOICE_CURRENT, VOICE_OFF } = await import("../src/lib/listenVoice");
+    const got: unknown[] = [];
+    const field = { value: undefined, groups: listenVoiceGroups(packs), state: undefined, gameLike: false, onchange: (v: unknown) => got.push(v) };
+    expect(applyVoicePick("piano", field)).toBe(false);
+    expect(applyVoicePick(voiceOptionValue("gm.sf2", 65), field)).toBe(true);
+    expect(applyVoicePick(VOICE_CURRENT, field)).toBe(true);
+    expect(applyVoicePick(VOICE_OFF, field)).toBe(true);
+    expect(applyVoicePick(voiceOptionValue("gm.sf2", 99), field)).toBe(true);
+    expect(got).toEqual([sax, undefined]);
+  });
+});

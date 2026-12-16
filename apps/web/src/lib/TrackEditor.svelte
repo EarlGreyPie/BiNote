@@ -7,8 +7,8 @@
   import InlineName from "./InlineName.svelte";
   import type { ListenAll } from "./listenAll";
   import MmlEditor from "./MmlEditor.svelte";
-  import ListenVoiceSelect from "./ListenVoiceSelect.svelte";
-  import type { ListenVoiceField } from "./listenVoice";
+  import VoiceOptions from "./VoiceOptions.svelte";
+  import { applyVoicePick, showVoiceOptions, type ListenVoiceField } from "./listenVoice";
 
   /** 편집기 하나: 머리 줄(이름·악기·음 수·글자 수·검사)과 고른 트랙의 MML 글 */
   interface Props {
@@ -34,7 +34,7 @@
     playing?: readonly [number, number] | undefined;
     follow?: boolean;
     oninstrument: (canonical: string) => void;
-    /** 실험실 듣기 소리 칸 (실험실이 꺼져 있으면 없음). 올린 팩이 있거나 값이 있을 때만 보인다 */
+    /** 실험실 듣기 소리 (실험실이 꺼져 있으면 없음). 악기 고르기 목록 아래 묶음으로 보인다 */
     voice?: ListenVoiceField | undefined;
     /** 팩 고르기 (undefined면 자동) */
     onpack?: ((pack: string | undefined) => void) | undefined;
@@ -86,11 +86,15 @@
     <span class="dot"></span>
     <span class="title">{index} <InlineName value={track.name} title={t("ui.renameHelp")} {onrename} trackId={track.id} /></span>
     <select class="track-instrument" class:own={!!track.instrument} title={t("ui.trackInstrumentHelp")} value={current !== undefined ? CURRENT : instrument} onchange={(e) => {
-      if (e.currentTarget.value !== CURRENT) oninstrument(e.currentTarget.value);
+      const raw = e.currentTarget.value;
+      // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다 (목록은 지금 악기로 되돌린다)
+      if (applyVoicePick(raw, voice)) e.currentTarget.value = current !== undefined ? CURRENT : instrument;
+      else if (raw !== CURRENT) oninstrument(raw);
     }}>
       {#if current !== undefined}<option value={CURRENT}>{current}</option>
       {:else if !INSTRUMENTS.some((i) => i.id === instrument)}<option value={instrument}>{instrumentName(instrument)}</option>{/if}
       {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+      {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
     </select>
     {#if showPack}
       <select
@@ -106,9 +110,6 @@
         {#if packMissing && pack !== undefined}<option value={pack}>{pack} {t("ui.trackPackMissing")}</option>{/if}
         {#each packLabels as label (label)}<option value={label}>{label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label}</option>{/each}
       </select>
-    {/if}
-    {#if voice && (voice.groups.length > 0 || voice.value)}
-      <ListenVoiceSelect field={voice} klass="track-instrument" />
     {/if}
     <span class="muted">{t("ui.notes", { count: track.notes.length })}</span>
     {#if exportCount !== undefined && exportCount !== text.length}

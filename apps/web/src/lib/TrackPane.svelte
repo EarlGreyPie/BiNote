@@ -98,7 +98,7 @@
 <div class="track-pane" class:bottom={dock === "bottom" && !portrait}>
   {@render top?.()}
   {#if dock === "bottom" && !portrait}
-    {#if strip}<TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />{/if}
+    {#if strip}<TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />{/if}
   {:else}
     <div class="pane-head">
       {#if portrait}
@@ -114,10 +114,10 @@
     </div>
     {#if showStructure}
       <div class="structure" class:full={portrait}>
-        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />
+        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />
       </div>
     {:else if portrait}
-      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />
+      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />
     {/if}
   {/if}
   {#if showEditor || (dock === "bottom" && !portrait)}

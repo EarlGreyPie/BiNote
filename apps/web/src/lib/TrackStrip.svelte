@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Song, Track } from "@mmlce/core";
+  import type { ListenVoiceFieldOf } from "./listenVoice";
   import { instrumentLabel, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
@@ -13,6 +14,8 @@
 
   /** 패널을 롤 아래에 둘 때(3MLE식) 편집기 위에 오는 32px 트랙 띠. 오른쪽 ▾로 구조 목록 전체를 팝오버로 */
   interface Props {
+    /** 실험실 듣기 소리 (펼친 트랙 목록의 악기 목록에 넘긴다) */
+    voiceField?: ListenVoiceFieldOf | undefined;
     song: Song;
     groups: readonly ScoreGroup[];
     chars: ReadonlyMap<string, number>;
@@ -24,7 +27,7 @@
     actions: TrackActions;
   }
 
-  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions }: Props = $props();
+  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions, voiceField }: Props = $props();
 
   let popover = $state(false);
   let root: HTMLDivElement;
@@ -250,7 +253,7 @@
       style:bottom={pop.bottom === undefined ? "auto" : `${pop.bottom}px`}
       style:max-height="{pop.maxHeight}px"
     >
-      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} />
+      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} {voiceField} />
     </div>
   {/if}
 </div>

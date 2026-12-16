@@ -29,6 +29,10 @@ export const INSTRUMENTS: readonly InstrumentInfo[] = [
   { id: "bass-drum", program: 66, aliases: ["bassdrum"], percussion: true },
   { id: "cymbal", program: 68, aliases: ["cymbal"], percussion: true },
   { id: "xylophone", program: 77, aliases: ["xylophone"] },
+  // 모바일 새 악기 (2027년 1월 설 무렵 들어온다고 들음, 공식 공지 전). 실측 전이라 음역·샘플 길이·음색 경계·게임 안 번호는
+  // 모르고(프로필 pending newInstrumentValues·mobileInstrumentPrograms), 소리는 기본 소리(BINOTE BASIC v4)의 Daegeum·Geomungo가 이름으로 맞는다
+  { id: "daegeum", aliases: ["daegeum"] },
+  { id: "geomungo", aliases: ["geomungo"] },
 ];
 
 export function normalizeInstrumentName(name: string): string {

@@ -2,6 +2,14 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.11 (2026-12-16)
+
+The eleventh beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### Fixes
+- The Labs **listening sound** is now picked from **"Listening sound" groups at the bottom of the track instrument list** instead of a separate box. The same list shows in the track row on the phone's first screen (Structure), the track editor header and the inspector (in beta.10 it only showed on phones after tapping the MML tab). Picking one keeps the game instrument and only changes what you hear in the app; pick **Hear the game instrument** in the same list to turn it off.
+- **Added new Daegeum and Geomungo slots to the instrument list** (due in the game in January 2027). Existing instruments are unchanged; they play with the basic sound's Daegeum and Geomungo (National Gugak Center recordings), and a soundpack that has Daegeum or Geomungo comes first. Game values such as range and sample length are measured after they arrive and are treated as unmeasured until then. MIDI and MusicXML import suggest these instruments for Daegeum and Geomungo parts.
+
 ## 1.1.0-beta.10 (2026-12-16)
 
 The tenth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

@@ -183,7 +183,8 @@ export type PendingKey =
   | "trackCharLimits"
   | "scoreBookParts"
   | "tieSplit"
-  | "shortestLength";
+  | "shortestLength"
+  | "newInstrumentValues";
 
 /**
  * 실측 전 항목이 걸린 곳.
@@ -432,16 +433,23 @@ export const MOBILE_PROFILE: GameProfile = {
     {
       key: "mobileInstrumentPrograms",
       scope: "instrument",
-      instruments: ["folk-guitar", "harmonica", "cat-harmonica", "gramophone"],
+      instruments: ["folk-guitar", "harmonica", "cat-harmonica", "gramophone", "daegeum", "geomungo"],
       note: "모바일 전용 악기의 게임 안 악기 번호. 사운드팩마다 번호가 달라 이름으로만 찾는다",
       since: "2026-10-31",
     },
     {
       key: "sampleDecay",
       scope: "sound",
-      instruments: ["cat-harmonica", "bass-drum", "cymbal"],
+      instruments: ["cat-harmonica", "bass-drum", "cymbal", "daegeum", "geomungo"],
       note: "소리 줄어듦(감쇠). 고양이 하모니카는 샘플이 0.5초로 짧고 타악기는 2초 녹음뿐이라 넣지 않았다. 줄지 않는다고 본다",
       since: "2026-10-27",
+    },
+    {
+      key: "newInstrumentValues",
+      scope: "sound",
+      instruments: ["daegeum", "geomungo"],
+      note: "게임에 아직 들어오지 않은 새 악기(대금·거문고). 음역·샘플 길이·음색 경계·감쇠를 모르므로 다른 악기와 같은 음역(o1e~o7e)으로 보고 샘플 길이 제한 없이 듣는다. 들어오면 한 번에 실측한다",
+      since: "2026-12-17",
     },
     {
       key: "tieBendLimit",
