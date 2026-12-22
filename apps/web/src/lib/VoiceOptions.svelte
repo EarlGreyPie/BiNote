@@ -4,7 +4,7 @@
   import { presetText, voiceOptionValue, VOICE_OFF, type ListenVoiceField } from "./listenVoice";
 
   /**
-   * 악기 고르기 목록(<select>) 아래에 붙이는 실험실 듣기 소리 묶음 (1.1.0-beta.11). 트랙 목록 줄·트랙 편집기·속성 칸이 같이 쓴다.
+   * 악기 고르기 목록(<select>) 아래에 붙이는 듣기 소리 묶음 (1.1.0-beta.11). 트랙 목록 줄·트랙 편집기·속성 칸이 같이 쓴다.
    * 고르면 게임 악기는 그대로 두고 앱에서 들리는 소리만 바뀐다 (applyVoicePick)
    */
   interface Props {

@@ -1,7 +1,7 @@
 import { add, cmp, gameLengths, lengthLimitKey, sub, usesTicks, ZERO, type LengthLimit, type Rat } from "@mmlce/core";
 import { continues, mergeTies, textMatches } from "./compare.js";
 import { parseMml } from "./parser.js";
-import { gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
+import { fullPieces, gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, tempoSegments, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
 
 /**
  * 글자 수를 줄이는 출력기 (설계 6장).
@@ -18,7 +18,10 @@ import { gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, print
 export function optimizeMml(input: readonly PrintableNote[], given: OptimizeOptions = {}): PrintResult {
   // 출력기 들머리: 게임 모양으로 (틱 셈 한도일 때만 바뀐다). printMml은 이미 게임 모양인 음을 받아 그대로 둔다
   const { notes, options } = gameInput(input, given);
-  const fallback = printMml(notes, options);
+  const plain = printMml(notes, options);
+  // 이어 적은 조각 하나하나는 못 쓰는 길이여도 합치면 쓸 수 있을 때가 있다 (c4&c128). 그때는 합친 음으로 쓴 글과 견준다:
+  // 한도 밖 숫자를 적거나 조각을 버린 글이 더 짧다고 고르지 않게
+  const fallback = plain.diagnostics.some((d) => d.code === "unrepresentable-length") ? printMml(mergeTies(notes), options) : plain;
   const lengths = printLengths(options);
   const optimized = optimizeText(notes, options, lengths);
   if (optimized === undefined || optimized.length >= fallback.text.length) return fallback;
@@ -87,31 +90,19 @@ function optimizeText(
     }
   };
 
-  // [from, to)를 템포 위치에서 끊는다
-  const segments = (from: Rat, to: Rat): Rat[] => {
-    const cuts: Rat[] = [];
-    let cursor = from;
-    // 템포는 자리 순이라 to에 닿으면 멈춘다 (템포가 많은 곡에서 음마다 남은 템포를 모두 훑지 않게)
-    for (let k = tempoIndex; k < tempo.length; k++) {
-      const at = tempo[k]!.at;
-      if (cmp(at, to) >= 0) break;
-      if (cmp(at, cursor) > 0) {
-        cuts.push(sub(at, cursor));
-        cursor = at;
-      }
-    }
-    cuts.push(sub(to, cursor));
-    return cuts;
-  };
+  const segments = (from: Rat, to: Rat) => tempoSegments(from, to, tempo, tempoIndex, lengths);
+  // 한도로 쓸 수 없는 길이는 단순 출력기와 같이 한도 밖 숫자로 적는다 (options.leftover가 "drop"이면 단순 출력기에 넘긴다)
+  const outside = options.leftover === "drop" ? undefined : lengths;
 
-  const rest = (until: Rat) => {
+  /** 쉼표를 until까지. tail이면 마지막 음 뒤라 쓸 수 없는 나머지를 적지 않는다 (단순 출력기에 넘긴다) */
+  const rest = (until: Rat, tail = false) => {
     for (const seg of segments(pos, until)) {
-      flushTempo(pos);
-      const choices = decompositions(seg, table);
+      flushTempo(seg.upto);
+      const choices = decompositions(seg.dur, table, tail ? undefined : outside);
       if (!choices) return false;
       elements.push({ kind: "rest", tempo: pending, vol: "", pitch: 0, cont: false, noSwitch: false, suffix: "", choices });
       pending = "";
-      pos = add(pos, seg);
+      pos = add(pos, seg.dur);
     }
     return true;
   };
@@ -129,8 +120,8 @@ function optimizeText(
     const segs = segments(note.start, add(note.start, note.dur));
     for (let k = 0; k < segs.length; k++) {
       const seg = segs[k]!;
-      if (k > 0) flushTempo(pos);
-      const choices = decompositions(seg, table);
+      if (k > 0) flushTempo(seg.upto);
+      const choices = decompositions(seg.dur, table, outside);
       if (!choices) return undefined;
       const last = k === segs.length - 1;
       elements.push({
@@ -145,12 +136,12 @@ function optimizeText(
         choices,
       });
       pending = "";
-      pos = add(pos, seg);
+      pos = add(pos, seg.dur);
     }
   }
   if (tempoIndex < tempo.length) {
     const lastAt = tempo[tempo.length - 1]!.at;
-    if (cmp(lastAt, pos) > 0 && !rest(lastAt)) return undefined;
+    if (cmp(lastAt, pos) > 0 && !rest(lastAt, true)) return undefined;
     flushTempo(lastAt);
   }
 
@@ -448,9 +439,16 @@ const decompCache = new WeakMap<readonly Piece[], Map<string, Piece[][] | null>>
 /**
  * 길이 dur을 쓰는 토막 조합 후보. 2온음표를 넘는 부분은 l1 토막으로 채우고,
  * 나머지는 토막 3개까지의 정확한 조합을 모두 모은다. 하나도 없으면 단순 출력기의 나누기를 쓴다.
- * 정확히 쓸 수 없는 길이면 null (호출한 쪽이 단순 출력기로 넘긴다).
+ * 정확히 쓸 수 없는 길이면, outside를 받았을 때는 남는 조각을 한도 밖 숫자로 적은 조합 하나,
+ * 받지 않았으면 null (호출한 쪽이 단순 출력기로 넘긴다).
  */
-function decompositions(dur: Rat, table: readonly Piece[]): Piece[][] | null {
+function decompositions(dur: Rat, table: readonly Piece[], outside?: LengthLimit): readonly Piece[][] | null {
+  const exact = exactDecompositions(dur, table);
+  if (exact || !outside) return exact;
+  return [fullPieces(dur, table, outside)];
+}
+
+function exactDecompositions(dur: Rat, table: readonly Piece[]): Piece[][] | null {
   let cache = decompCache.get(table);
   if (!cache) decompCache.set(table, (cache = new Map()));
   const key = ratKey(dur);

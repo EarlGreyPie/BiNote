@@ -2,10 +2,10 @@ import { expect, openApp, pasteAsNewSong, SAMPLE_MML, test, trackTabs } from "./
 
 // 실험실 오선보 보기: 피아노롤·타브와 나란한 세 번째 보기. 음을 고르고, 한 트랙 안에서 높이·길이·자리를 고친다
 
-test("실험실이 꺼져 있으면 오선보 보기 단추가 없다", async ({ page }) => {
+test("오선보 보기는 1.1.0에 정식: 실험실을 꺼도 보기 단추가 있다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
-  await expect(page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" })).toHaveCount(0);
+  await expect(page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" })).toHaveCount(1);
 });
 
 const ONE_TRACK = "MML@t120l8cdefgab>c;";
@@ -135,6 +135,8 @@ test("오선보 보기는 칸 폭에서 악보처럼 줄을 바꿔 세로로 넘
 
 test("다른 높이를 &로 이은 음은 이음줄 곡선으로, 음표는 트랙 색으로 그리고, 트랙 색을 끄면 글자색으로 돌아간다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  // 다른 트랙 진하기 "진하게"(예전 모양): 다른 트랙을 흐리지 않아 트랙 색 켬·끔만 견준다 (흐리기는 otherTracks.spec.ts)
+  await page.addInitScript(() => localStorage.setItem("mmlce.appearance", JSON.stringify({ otherTracks: { roll: "strong", tab: "strong", staff: "strong" } })));
   await page.setViewportSize({ width: 1000, height: 700 });
   await openApp(page);
   // 첫 트랙: c&d&e 이음줄 + 같은 높이 붙임줄, 둘째 트랙: 낮은 화음
@@ -609,7 +611,7 @@ test("음 넣기: MIDI 건반으로 넣은 끝이 화면 아래 줄이면 그 �
   await openApp(page);
   // 줄이 여러 개가 되게 긴 곡. 커서가 없으면 곡 끝(맨 아래 줄)에 넣는다
   await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(30)};`);
-  await page.getByRole("button", { name: "파일", exact: true }).click();
+  await page.getByRole("button", { name: "도구", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
@@ -665,7 +667,7 @@ test("음 넣기: MIDI 건반(가짜 Web MIDI)은 음 넣기가 켜져 있을 �
   });
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4c;");
-  await page.getByRole("button", { name: "파일", exact: true }).click();
+  await page.getByRole("button", { name: "도구", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");

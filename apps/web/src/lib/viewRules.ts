@@ -1,8 +1,8 @@
 import type { CommandId } from "./keymap";
 
 /**
- * 편집 칸 보기: 피아노롤 · 타브 · 오선보(실험실).
- * 오선보 탭은 음을 고르고 한 트랙 안에서 자리·길이를 바꾼다(입력 3-가). 여러 트랙 고르기와 녹음은 받지 않는다. 그 규칙을 이 파일 한 곳에 둔다
+ * 편집 칸 보기: 피아노롤 · 타브 · 오선보.
+ * 오선보 탭도 고르기·편집·주법·꾸밈을 피아노 롤과 똑같이 받고(1.1.0-beta.13), 녹음만 받지 않는다. 그 규칙을 이 파일 한 곳에 둔다
  * (App의 run 입구와 메뉴 회색 처리, MIDI 건반 입력이 모두 여기를 묻는다).
  */
 export type ViewMode = "roll" | "tab" | "staff";
@@ -36,7 +36,7 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "edit.keyLock",
   "event.tempo",
   "event.marker",
-  // 작업 메모 넣기(실험실)는 마커처럼 곡 위치에 쪽지를 붙일 뿐 고른 음을 바꾸지 않는다
+  // 작업 메모 넣기는 마커처럼 곡 위치에 쪽지를 붙일 뿐 고른 음을 바꾸지 않는다
   "event.memo",
   // 마디 넣기·빼기는 템포처럼 곡 단위(모든 트랙을 밀고 당김). 오선보에서는 편집 커서, 없으면 곡 처음
   "bar.insert",
@@ -75,7 +75,7 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "view.inspector",
   "view.bottomFold",
   "help.guide",
-  // 오선보 고르기(1단계): 고른 트랙 안에서 고르고, 음의 자리·길이를 바꾸지 않는 명령만 연다
+  // 오선보 고르기(1단계)
   "edit.selectAll",
   "edit.copy",
   "edit.cut",
@@ -100,8 +100,14 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "edit.duplicate",
   "edit.selectBefore",
   "edit.selectAfter",
-  // 5단계: 여러 트랙 고르기 (오선보에 그린 트랙만)
+  // 5단계: 여러 트랙 고르기 (오선보에 그린 트랙만). Ctrl+A를 거듭 누르거나 메뉴로 이 악보·그린 트랙 모두까지 넓힌다
   "edit.selectTracks",
+  "edit.selectScore",
+  "edit.selectShown",
+  // 길이 도구: 피아노 롤과 같은 셈 (1.1.0-beta.13)
+  "edit.legato",
+  "edit.lengthSet",
+  "edit.tripletToggle",
   // 바이노트 단축키 v2: 자리 한 칸, 고르기 넓히기(오선보는 앞·뒤 음 더하기), Esc 한 겹씩
   "place.left",
   "place.right",
@@ -111,18 +117,10 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * 오선보에서 막는 명령: 악보·보이는 트랙 모두 고르기(오선보 Ctrl+A는 트랙에서 끝난다), 녹음 (오선보에는 녹음 줄이 없다), 다음 음까지 늘이기·길이 맞추기·셋잇단 키
- * (오선보 쪽 연결은 아직 없다).
+ * 오선보에서 막는 명령: 녹음 (오선보에는 녹음 줄이 없다).
  * 새 명령을 더하면 위나 여기 둘 중 한 곳에 넣어야 테스트(viewRules.test.ts)를 지난다
  */
-export const STAFF_BLOCKED: ReadonlySet<string> = new Set([
-  "edit.selectScore",
-  "edit.selectShown",
-  "record.toggle",
-  "edit.legato",
-  "edit.lengthSet",
-  "edit.tripletToggle",
-]);
+export const STAFF_BLOCKED: ReadonlySet<string> = new Set(["record.toggle"]);
 
 /**
  * 보기 키 명령 (beta.9 키 층): 그 보기·입력 방식이 스스로 받는 키라, 받는 보기가 할 일을 정한다
@@ -160,9 +158,4 @@ export function repitchTakesMidi(view: ViewMode, repitching: boolean): boolean {
 /** Alt+T(타브 보기): 타브면 피아노롤로, 피아노롤·오선보면 타브로 */
 export function toggledTabView(view: ViewMode): ViewMode {
   return view === "tab" ? "roll" : "tab";
-}
-
-/** 실험실을 끄면 오선보 보기는 쓸 수 없다: 피아노롤로 돌아간다 */
-export function availableView(view: ViewMode, labsOn: boolean): ViewMode {
-  return view === "staff" && !labsOn ? "roll" : view;
 }

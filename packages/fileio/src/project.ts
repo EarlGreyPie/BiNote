@@ -4,6 +4,8 @@ import {
   DEFAULT_PROFILE,
   MADE_TOOLS,
   pruneMade,
+  filePlayed,
+  ownPlayed,
   type Extras,
   type InstrumentRef,
   type KeyEvent,
@@ -161,9 +163,20 @@ const READ_OPTIONS: MmeReadOptions<MadeTool> = {
   madeTools: MADE_TOOLS,
 };
 
-/** 읽은 곡을 앱 곡으로: 붙은 음이 없는 만든 기록을 버린다 */
+/**
+ * 읽은 곡을 앱 곡으로: 연주 시각에 그 음의 id로 주인 표시를 채우고(.mme에는 dStart·dEnd만 있다, played.ts),
+ * 붙은 음이 없는 만든 기록을 버린다
+ */
 function appSong(song: MmeSong<MadeTool>): Song {
-  return pruneMade(song);
+  const groups = (list: NonNullable<MmeSong<MadeTool>["made"]>[number]["before"]) =>
+    list.map((g) => ({ ...g, notes: g.notes.map(ownPlayed) }));
+  // 필드 차례는 파일 그대로 (다시 저장한 글이 같게)
+  const stamped = {
+    ...song,
+    tracks: song.tracks.map((t) => ({ ...t, notes: t.notes.map(ownPlayed) })),
+    ...(song.made ? { made: song.made.map((r) => ({ ...r, before: groups(r.before), after: groups(r.after) })) } : {}),
+  };
+  return pruneMade(stamped as Omit<typeof stamped, "made"> & Pick<Song, "made">);
 }
 
 function appResult(read: MmeReadResult<MadeTool>): ProjectReadResult {
@@ -209,14 +222,20 @@ export function projectObject(song: Song, options: ProjectWriteOptions = {}): Pr
 }
 
 /** 트랙 하나를 파일 모양으로 (모르는 필드를 제자리에) */
+/** 음을 파일 모양으로: 연주 시각은 유효한 것의 dStart·dEnd만 (주인 표시 of는 읽을 때 음 id로 채운다) */
+function fileNote(n: Note): Obj {
+  const { played: _p, ...rest } = n;
+  const played = filePlayed(n);
+  return unfoldExtras({ ...rest, ...(played ? { played } : {}) }, F.note);
+}
+
 function fileTrack(t: Track, song: Song): Obj {
-  return unfoldExtras({ ...t, ...textCountField(t.mml, song), notes: t.notes.map((n) => unfoldExtras(n, F.note)) }, F.track);
+  return unfoldExtras({ ...t, ...textCountField(t.mml, song), notes: t.notes.map(fileNote) }, F.track);
 }
 
 /** 곡을 파일의 song 모양으로 (모르는 필드를 제자리에) */
 function fileSong(song: Song): Obj {
-  const note = (n: Note) => unfoldExtras(n, F.note);
-  const groups = (list: readonly MadeNotes[]) => list.map((g) => ({ ...g, notes: g.notes.map(note) }));
+  const groups = (list: readonly MadeNotes[]) => list.map((g) => ({ ...g, notes: g.notes.map(fileNote) }));
   return unfoldExtras(
     {
       ...song,

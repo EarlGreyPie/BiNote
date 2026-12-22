@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cmp, planSlides, toFloat, type GameProfile, type Note, type Rat, type SlidesResult, type Song } from "@mmlce/core";
-  import { canWriteExactly, optimizeMml, limitOf, trackLimits, widestLimit } from "@mmlce/mml";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf, type NoteLength } from "./roll";
@@ -8,6 +8,7 @@
   import { excludedOf, pickedTracks, pickedWithout } from "./pickLines";
   import LinePicker from "./LinePicker.svelte";
   import { loadStored, parseJson, saveStored } from "./persist";
+  import ToolTarget from "./ToolTarget.svelte";
 
   /**
    * 슬라이드 창 (편집 메뉴, 피아노롤·타브): 고른 음 사이를 반음씩 잇는 사이 음을 채우거나(두 음 사이),
@@ -17,6 +18,8 @@
   interface Props {
     song: Song;
     picked: readonly Note[];
+    /** 창 위쪽에 적을 대상 (몇 음 몇 트랙인지) */
+    target?: readonly string[] | undefined;
     profile: GameProfile;
     /** 트랙이 실제로 소리 내는 악기 (음역 접기·샘플 길이·음색 경계) */
     instrumentOf: (trackId: string) => string | undefined;
@@ -38,7 +41,7 @@
     onclose: () => void;
   }
 
-  let { song, picked, profile, instrumentOf, stringOf, locked, colors, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
+  let { song, picked, target = [], profile, instrumentOf, stringOf, locked, colors, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -104,25 +107,11 @@
     );
   });
 
-  // 글자 수: 바뀐 트랙마다 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준). 가장 많이 는 트랙을 보인다
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이. 가장 많이 는 트랙을 보인다
   const chars = $derived.by(() => {
-    let delta: number | undefined;
-    let over = false;
-    /** 넘친 트랙 자리의 한도 (자리마다 한도가 다를 수 있다) */
-    let overLimit: number | undefined;
-    const limits = trackLimits(song, profile);
-    for (const c of result.changes) {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) continue;
-      const before = optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta = Math.max(delta ?? -Infinity, after - before);
-      if (after > limitOf(limits, c.trackId, profile)) {
-        over = true;
-        overLimit ??= limitOf(limits, c.trackId, profile);
-      }
-    }
-    return delta === undefined ? undefined : { delta, over, limit: overLimit ?? widestLimit(profile) };
+    if (result.changes.length === 0) return undefined;
+    const { tracks, over, limit } = measureChanges(song, result.changes, profile);
+    return { delta: Math.max(...tracks.map((c) => c.after - c.before)), over, limit };
   });
 
   // 미리 보기: 고른 음 구간(박 앞 들어가기는 앞으로 늘어난 자리까지)의 결과 음을 작은 롤로. 만든 사슬은 강조,
@@ -169,6 +158,7 @@
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{title ?? t("ui.slide")}</h2>
+  <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.slideKind")}</span>
     <span class="row">

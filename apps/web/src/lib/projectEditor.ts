@@ -5,6 +5,7 @@ import { isViewMode, type ViewMode } from "./viewRules";
 import type { ProjectEditor, ProjectSnapshot, ProjectWriteOptions } from "@mmlce/fileio";
 import { isTuningName, type ScoreTuning, type TuningName } from "./tunings";
 import { NOTE_LENGTHS, type BackgroundVideo, type NoteLength } from "./roll";
+import { editLimit } from "./looseLength";
 import { isGameLengthName, isGridDivision } from "./tuplet";
 import { parseRecordScene, type RecordSceneFit } from "./recordScene";
 
@@ -104,7 +105,7 @@ export interface EditorState {
   readonly division?: number;
   /** 새 음 길이 (격자와 따로 고를 때) */
   readonly noteLength?: NoteLength;
-  /** 편집 칸 보기. "staff"(오선보, 실험실)는 옛 판이 모르는 값이라 버리고 기본 보기(피아노롤)로 연다 */
+  /** 편집 칸 보기. "staff"(오선보)는 옛 판이 모르는 값이라 버리고 기본 보기(피아노롤)로 연다 */
   readonly viewMode?: ViewMode;
   readonly tuning?: TuningName;
   readonly capo?: number;
@@ -114,13 +115,13 @@ export interface EditorState {
   readonly video?: VideoFit;
   /** 트랙 id → 보기 상태 (숨기거나 잠근 트랙만) */
   readonly trackView?: Readonly<Record<string, TrackViewState>>;
-  /** 실험실 듣기 음량: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  /** 듣기 음량: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
   readonly listenDb?: Readonly<Record<string, number>>;
   /** 게임처럼 듣기 (듣기 음량과 듣기 소리를 잠시 끔) */
   readonly listenGame?: true;
-  /** 실험실 듣기 소리 (1.1.0-beta.10): 트랙 id → 게임 악기 대신 들려줄 프리셋 (팩 파일 이름·번호·프리셋 이름). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  /** 듣기 소리 (1.1.0-beta.10): 트랙 id → 게임 악기 대신 들려줄 프리셋 (팩 파일 이름·번호·프리셋 이름). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
   readonly listenVoice?: ListenVoices;
-  /** 실험실 녹화 꾸미기: 손잡이 값과 고른 배경 이미지의 파일 이름뿐 (이미지는 이 기기에만 두고 여기 넣지 않는다) */
+  /** 녹화 꾸미기: 손잡이 값과 고른 배경 이미지의 파일 이름뿐 (이미지는 이 기기에만 두고 여기 넣지 않는다) */
   readonly recordScene?: RecordSceneFit;
 }
 
@@ -173,8 +174,9 @@ const validCapo = (v: unknown): v is number => Number.isInteger(v) && (v as numb
 export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
   const out: { -readonly [K in keyof EditorState]: EditorState[K] } = {};
   if (typeof raw.activeTrackId === "string" && song.tracks.some((tr) => tr.id === raw.activeTrackId)) out.activeTrackId = raw.activeTrackId;
-  // 격자: 목록 칸(1/16 등) 말고도 잇단음 칸(1/20 등)일 수 있다. 게임이 받는 길이 숫자면 받는다
-  if (isGridDivision(raw.division, defaultLengthLimit())) out.division = raw.division;
+  // 격자: 목록 칸(1/16 등) 말고도 잇단음 칸(1/20 등)일 수 있다. 게임이 받는 길이 숫자와, 게임 밖 길이를 허용하고 고른 1/128·1/96이면 받는다
+  // (실험실이 꺼져 있으면 App이 쓸 수 있는 칸으로 맞춘다)
+  if (isGridDivision(raw.division, editLimit(defaultLengthLimit(), true))) out.division = raw.division;
   // 새 음 길이: 목록 길이, 또는 게임이 받는 한 토막 (잇단음 "20"·"20." 등)
   if ((NOTE_LENGTHS as readonly unknown[]).includes(raw.noteLength) || isGameLengthName(raw.noteLength, defaultLengthLimit())) out.noteLength = raw.noteLength as NoteLength;
   if (isViewMode(raw.viewMode)) out.viewMode = raw.viewMode;

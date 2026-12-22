@@ -8,7 +8,8 @@ import { expect, exportMml, focusRoll, openApp, pasteAsNewSong, test } from "./f
 async function getSound(page: Page): Promise<void> {
   await page.getByRole("button", { name: /^재생/ }).first().click();
   await page.getByRole("button", { name: /기본 소리 받기/ }).click();
-  await expect(page.getByRole("button", { name: /기본 소리 받기/ })).toHaveCount(0, { timeout: 30_000 });
+  // 받는 동안은 단추 이름이 "기본 소리를 받는 중…"이라 그것까지 사라져야 다 받은 것이다
+  await expect(page.getByRole("button", { name: /기본 소리(를)? 받/ })).toHaveCount(0, { timeout: 30_000 });
 }
 
 /** 지금 자리 시계 글 (멈춰 있으면 자리의 곡 시각) */
@@ -28,7 +29,7 @@ test("타브: 재생바를 누르고 재생하다 멈추면 마디 넣기도 멈
   const box = (await tab.boundingBox())!;
   // 타브 칸을 곡 처음 가까이에 눌러 두고, 재생바를 곡 처음에서 누른 뒤 재생하다가 셋째 마디 근처에서 멈춘다
   await tab.click({ position: { x: 100, y: Math.round(box.height / 2) } });
-  await tab.click({ position: { x: 90, y: 8 } });
+  await tab.click({ position: { x: 90, y: 26 } });
   await focusRoll(page);
   await page.keyboard.press("Space");
   // 소리가 실제로 나기 시작해 1초를 지난 뒤(둘째 마디 안) 멈춘다 (부하가 커도 재생 시작을 기다린다)
@@ -53,7 +54,7 @@ test("타브: 칸을 누른 자리에서 재생을 시작한다", async ({ page 
   await expect(tab).toBeVisible();
   const box = (await tab.boundingBox())!;
   // 재생바를 곡 끝 뒤에 두고, 타브 칸을 곡 처음 가까이에 누른다: 자리는 마지막에 놓은 타브 칸
-  await tab.click({ position: { x: box.width - 60, y: 8 } });
+  await tab.click({ position: { x: box.width - 60, y: 26 } });
   const atEnd = await clockText(page);
   await tab.click({ position: { x: 100, y: Math.round(box.height / 2) } });
   await expect.poll(() => clockText(page)).not.toBe(atEnd);
@@ -78,7 +79,7 @@ test("타브: 칸을 누른 자리가 마디로 가기(Ctrl+G)의 지금 마디�
   await expect(tab).toBeVisible();
   const box = (await tab.boundingBox())!;
   // 재생바는 곡 처음, 타브 칸은 오른쪽(둘째 마디 뒤쪽)
-  await tab.click({ position: { x: 90, y: 8 } });
+  await tab.click({ position: { x: 90, y: 26 } });
   await tab.click({ position: { x: box.width - 60, y: Math.round(box.height / 2) } });
   await focusRoll(page);
   const asked = new Promise<string>((done) => page.once("dialog", (d) => (done(d.defaultValue()), void d.dismiss())));

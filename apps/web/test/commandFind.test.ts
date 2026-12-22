@@ -69,10 +69,10 @@ describe("명령 찾기 단축키", () => {
     }
   });
 
-  it("App: 실험실을 끄면 Ctrl+K를 브라우저에 넘기고, 단추·? 메뉴도 실험실을 켰을 때만", () => {
+  it("App: 명령 찾기는 1.1.0에 정식 (실험실과 상관없이 Ctrl+K·단추·? 메뉴)", () => {
     const app = readFileSync(new URL("../src/App.svelte", import.meta.url), "utf8");
-    expect(app).toMatch(/case "view\.commandFind":\s*\/\/[^\n]*\n\s*if \(!labs\.on\) return false;/);
-    expect(app).toContain("{#if labs.on}{@render commandFindButton()}{/if}");
-    expect(app).toContain('...(labs.on ? [{ label: t("ui.commandFind") + "…"');
+    expect(app).toMatch(/case "view\.commandFind":\s*commandFindOpen = true;/);
+    expect(app).not.toContain("{#if labs.on}{@render commandFindButton()}{/if}");
+    expect(app).toContain('{ label: t("ui.commandFind") + "…", hint: keyOf("view.commandFind"), run: openCommandFind }');
   });
 });

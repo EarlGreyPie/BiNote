@@ -2,7 +2,7 @@ import type { Note, TrackRole } from "./model.js";
 import { applyVolumes, tieChains } from "./note-edit.js";
 import type { GameProfile } from "./profile.js";
 import { add, cmp, ZERO, type Rat } from "./rat.js";
-import { volumeForDb } from "./volume.js";
+import { chordVolume } from "./volume.js";
 
 /**
  * 편집기 안 화음 감쇠: 한 악보(연주자)의 트랙에서 함께 울리는 음 수를 세어, 음마다 지금 v에서 낮춘다.
@@ -117,10 +117,7 @@ export function attenuatedVolume(vol: number, size: number, amount: AttenuationA
     const by = size === 2 ? amount.two : size === 3 ? amount.three : amount.fourPlus;
     return Math.min(vol, vol - Math.max(0, Math.round(by)));
   }
-  const { min, max } = profile.volume;
-  const at = profile.volumeCurve[Math.min(max, Math.max(min, vol)) - min] ?? -Infinity;
-  const target = at - profile.chordAttenuation.perDoublingDb * Math.log2(size);
-  return Math.min(vol, volumeForDb(profile, target));
+  return chordVolume(vol, size, profile);
 }
 
 /**

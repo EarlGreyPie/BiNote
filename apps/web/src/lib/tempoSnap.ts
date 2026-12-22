@@ -1,9 +1,9 @@
-import { add, cmp, normalizeTempo, rat, sub, tempoClock, toFloat, ZERO, type Note, type Rat, type TempoEvent } from "@mmlce/core";
+import { bpmBefore, bpmAt, add, cmp, normalizeTempo, sub, tempoClock, toFloat, withinTolerance, ZERO, type Note, type Rat, type TempoEvent } from "@mmlce/core";
 import { attackPositions, matchOnsets } from "./noteOnsets";
-import { bpmAt, tempoThrough, type TempoPlan } from "./tempoSync";
+import { tempoThrough, type TempoPlan } from "./tempoSync";
 
 /**
- * 1.1 템포 작업 도구 (실험실): 음 시작에 템포 넣기(원곡 시작점)와 템포 정리(허용 오차로 합치기).
+ * 1.1 템포 작업 도구: 음 시작에 템포 넣기(원곡 시작점)와 템포 정리(허용 오차로 합치기).
  * 둘 다 곡 템포 지도만 바꾼다. 결과는 TempoPlan(넣을 것·지울 것)이라 setTempos 명령 하나로 넣는다 (실행 취소 한 칸)
  */
 
@@ -188,7 +188,8 @@ function tidySpan(map: TempoEvent[], tracks: Tracks, from: Rat, to: Rat, songEnd
   const fitsGroup = (g: number, j: number, reached: number, bpm: number) => {
     const x0 = toFloat(edges[g]!);
     const x1 = toFloat(edges[j]!);
-    return points.every((p) => p.x < x0 - 1e-12 || p.x > x1 + 1e-12 || Math.abs(reached + (240 * (p.x - x0)) / bpm - p.t) <= tolerance + 1e-9);
+    // 오차 식은 가져오기의 템포 묶기(@mmlce/core fitTempos)와 같은 것을 쓴다
+    return points.every((p) => p.x < x0 - 1e-12 || p.x > x1 + 1e-12 || withinTolerance(reached, x0, p, bpm, tolerance));
   };
   const groups: TempoEvent[] = [];
   let reached = clock(first);
@@ -213,7 +214,7 @@ function tidySpan(map: TempoEvent[], tracks: Tracks, from: Rat, to: Rat, songEnd
   }
   // 앞과 같은 템포는 생략
   const out: TempoEvent[] = [];
-  let current = cmp(first, ZERO) > 0 ? bpmAt(map, sub(first, rat(1, 3840 * 64))) : undefined;
+  let current = cmp(first, ZERO) > 0 ? bpmBefore(map, first) : undefined;
   for (const e of groups) {
     if (e.bpm !== current) out.push(e);
     current = e.bpm;

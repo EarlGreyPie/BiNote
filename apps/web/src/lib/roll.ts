@@ -32,7 +32,7 @@ export interface RollView {
   /** 마디 번호 줄 두께 (없으면 BAR_ROW). 화면 배율을 따른다 */
   readonly barRow?: number;
   /**
-   * 메모 줄 두께 (실험실 작업 메모, 없거나 0이면 메모 줄 없음). 가로 롤은 마디 번호 줄 위 높이, 세로 롤은 마디 번호 줄 왼쪽 폭.
+   * 메모 줄 두께 (작업 메모, 없거나 0이면 메모 줄 없음). 가로 롤은 마디 번호 줄 위 높이, 세로 롤은 마디 번호 줄 왼쪽 폭.
    * 메모 줄이 있으면 작업 메모는 메모 줄에만 그리고 이벤트 줄(eventLabels)에서는 뺀다
    */
   readonly memoRow?: number;
@@ -381,16 +381,6 @@ export function videoSpeedZoom(
 ): number | undefined {
   if (!video.speed) return undefined;
   return clampTimeZoom(matchRollZoom(video.speed * videoTimeScale(v, video, videoWidth), bpm));
-}
-
-/** 곡 위치(온음표 단위)의 템포 (bpm) */
-export function bpmAt(tempo: readonly TempoEvent[], whole: number): number {
-  let bpm = DEFAULT_BPM;
-  for (const e of normalizeTempo(tempo)) {
-    if (toFloat(e.at) > whole) break;
-    bpm = e.bpm;
-  }
-  return bpm;
 }
 
 /** 곡 안에서 템포가 바뀌는지 (영상 속도 맞추기는 한 템포로만 맞는다) */

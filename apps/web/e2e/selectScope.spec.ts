@@ -89,16 +89,6 @@ test("여러 트랙 고르기에서 복사·붙여넣기는 두 트랙에 그대
   expect(await exportMml(page)).toMatch(/^MML@cdefcdef,gabb\+gabb\+;$/);
 });
 
-test("여러 트랙 고르기에서 아르페지오 창은 열지 않고 까닭을 알린다", async ({ page }) => {
-  await openApp(page);
-  await pasteAsNewSong(page, TWO);
-  await focusRoll(page);
-  await page.keyboard.press("Control+A");
-  await page.keyboard.press("Control+A");
-  await menu(page, "편집", "주법·꾸밈", "아르페지오…");
-  await expect(page.getByText(/이 도구는 한 트랙의 음에만 써요/)).toBeVisible();
-});
-
 test("이 표의 단축키 시험은 단축키로 하는 all 명령을 모두 다룬다 (창으로 하는 것은 고른 음 전부를 넘긴다)", () => {
   // 창으로 하는 all 명령: 창이 pickedNotes()(여러 트랙 고르기 포함)를 받는다. 나머지는 위 표에 있어야 한다
   // 복사·자르기·붙이기는 위에 따로 시험이 있다
@@ -134,8 +124,6 @@ test("타브: 고른 음이 없을 때 음정 변환 창의 처음 범위는 이
 
 // 오선보 여러 트랙 고르기(5단계, 실험실)도 같은 약속: 고른 음 명령은 함께 고른 모든 트랙 음에 (beta.8 통합에서 맞춤)
 for (const [command, step] of Object.entries(KEYS)) {
-  // 셋잇단 키는 오선보에서 막혀 있다 (viewRules STAFF_BLOCKED)
-  if (command === "edit.tripletToggle") continue;
   // 오선보의 ←→는 앞·뒤 음 고르기(오선보 범위 키)라 격자 옮기기 키가 아니다
   if (command === "note.nudgeLeft" || command === "note.nudgeRight") continue;
   test(`오선보 여러 트랙 고르기에서 ${command}는 모든 트랙의 고른 음에 쓰인다`, async ({ page }) => {
@@ -148,7 +136,7 @@ for (const [command, step] of Object.entries(KEYS)) {
     await staff.locator(".chunk svg .vf-stavenote").first().click();
     await page.keyboard.press("Control+a");
     await page.keyboard.press("Alt+a");
-    await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 트랙 2개");
+    await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
     for (const k of step!.keys) await page.keyboard.press(k);
     expect(await exportMml(page)).toMatch(step!.out);
   });

@@ -22,9 +22,9 @@ test("터키 행진곡: 따라 하기로 열고 짧게 끊기를 걸면 다음 �
   // 모두 고르고 실험실 → 주법·꾸밈 ▸ 짧게 끊기… → 적용
   await page.locator(".roll-pane").first().click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("ControlOrMeta+A");
-  await page.locator('[data-guide="menu.labs"]').click();
-  await page.locator('[data-guide="group:lab.technique"]').hover();
-  await page.locator('[data-guide="cmd:lab.gate"]').click();
+  await page.locator('[data-guide="menu.edit"]').click();
+  await page.locator('[data-guide="group:edit.technique"]').hover();
+  await page.locator('[data-guide="cmd:edit.gate"]').click();
   const dialog = page.locator("dialog[open]");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: /적용|넣기/ }).last().click();

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_APPEARANCE, densityOf, paletteIn, parseAppearance, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
+import { DEFAULT_APPEARANCE, densityOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
 
 /** 공통 UI 규격 2판 1걸음 (설계_UI표준_바이노트_맞추기.md A1·A2·지킴이) */
 const src = new URL("../src/", import.meta.url);
@@ -28,19 +28,25 @@ function block(selector: string): string {
   return appCss.slice(at, appCss.indexOf("}", at));
 }
 
-describe("색 묶음 (모던 미니멀, 실험실)", () => {
-  it("처음 값은 바이노트 기본이고, 저장된 값은 modern만 알아듣는다", () => {
-    expect(DEFAULT_APPEARANCE.palette).toBe("classic");
-    expect(parseAppearance(null).palette).toBe("classic");
+describe("색 묶음 (모던 미니멀, 1.1.0에 정식·처음 값)", () => {
+  it("처음 값은 모던 미니멀이고, 직접 고른 classic만 그대로 지킨다", () => {
+    expect(DEFAULT_APPEARANCE.palette).toBe("modern");
+    expect(parseAppearance(null).palette).toBe("modern");
     expect(parseAppearance(JSON.stringify({ palette: "modern" })).palette).toBe("modern");
-    expect(parseAppearance(JSON.stringify({ palette: "rose" })).palette).toBe("classic");
+    expect(parseAppearance(JSON.stringify({ palette: "rose" })).palette).toBe("modern");
+    // 1.1.0 전에는 다른 화면 설정을 바꿀 때도 처음 값 classic이 같이 저장되었다: 고른 표시가 없으면 새 처음 값으로
+    expect(parseAppearance(JSON.stringify({ palette: "classic", accent: "green" })).palette).toBe("modern");
+    expect(parseAppearance(JSON.stringify({ palette: "classic", palettePicked: true })).palette).toBe("classic");
+    expect(parseAppearance(JSON.stringify({ palette: "classic", palettePicked: true })).palettePicked).toBe(true);
+    expect(parseAppearance(JSON.stringify({ palette: "modern", palettePicked: true })).palette).toBe("modern");
+    expect(parseAppearance(null).palettePicked).toBe(false);
   });
 
-  it("모던 미니멀은 실험실을 켰을 때만 쓴다 (끄면 고른 값은 남기고 바이노트 색)", () => {
-    const modern = { ...DEFAULT_APPEARANCE, palette: "modern" as const };
-    expect(paletteIn(modern, true)).toBe("modern");
-    expect(paletteIn(modern, false)).toBe("classic");
-    expect(paletteIn(DEFAULT_APPEARANCE, true)).toBe("classic");
+  it("parsePalette: 고른 값만 classic으로 읽는다", () => {
+    expect(parsePalette("classic", true)).toBe("classic");
+    expect(parsePalette("classic", false)).toBe("modern");
+    expect(parsePalette(undefined, true)).toBe("modern");
+    expect(parsePalette("modern", false)).toBe("modern");
   });
 
   it("바이노트 색은 지금과 같은 data-theme, 모던 미니멀은 시스템 밝기를 보고 규격 이름을 단다", () => {
@@ -53,11 +59,10 @@ describe("색 묶음 (모던 미니멀, 실험실)", () => {
     expect(themeAttrOf("dark", "modern", false)).toBe("modern-minimal-dark");
   });
 
-  it("색 묶음이 바뀌면 캔버스를 다시 그린다 (실험실을 끄고 켤 때도)", () => {
-    const modern = { ...DEFAULT_APPEARANCE, palette: "modern" as const };
-    expect(themeKeyOf(modern, false, true)).not.toBe(themeKeyOf(DEFAULT_APPEARANCE, false, true));
-    expect(themeKeyOf(modern, false, false)).toBe(themeKeyOf(DEFAULT_APPEARANCE, false, false));
-    expect(themeKeyOf(modern, false, true)).not.toBe(themeKeyOf(modern, false, false));
+  it("색 묶음이 바뀌면 캔버스를 다시 그린다", () => {
+    const classic = { ...DEFAULT_APPEARANCE, palette: "classic" as const };
+    expect(themeKeyOf(classic, false)).not.toBe(themeKeyOf(DEFAULT_APPEARANCE, false));
+    expect(themeKeyOf(DEFAULT_APPEARANCE, false)).toBe(themeKeyOf({ ...DEFAULT_APPEARANCE }, false));
   });
 
   it("밀도는 입력 방식으로: 마우스 촘촘하게, 손가락 넉넉하게", () => {
@@ -230,5 +235,46 @@ describe("컨트롤 통일 (2걸음)", () => {
     const at = main.indexOf('"@mmlce/ui/controls.css"');
     expect(at).toBeGreaterThan(main.indexOf('"@mmlce/ui/tokens.css"'));
     expect(at).toBeLessThan(main.indexOf('"./app.css"'));
+  });
+});
+
+describe("덧붙임 7 (1.1.0-beta.12)", () => {
+  const controls = readFileSync(new URL("../../../packages/ui/controls.css", import.meta.url), "utf8");
+  const shell = readFileSync(new URL("../../../packages/ui/shell.css", import.meta.url), "utf8");
+
+  it("바이노트 색 블록의 가림막·위험 단추 글은 예전에 보이던 값 그대로 (서랍·내보내기 0.4, 대화 창은 브라우저 기본 0.1)", () => {
+    for (const sel of [':root:not([data-theme^="modern-minimal"])', ":root:not([data-theme])", ':root[data-theme="dark"]']) {
+      expect(block(sel), sel).toContain("--scrim: rgb(0 0 0 / 0.4);");
+      expect(block(sel), sel).toContain("--dialog-scrim: rgb(0 0 0 / 0.1);");
+      expect(block(sel), sel).toContain("--on-danger: #ffffff;");
+    }
+    // 모던 미니멀은 tokens.css의 --scrim 하나를 쓴다
+    for (const sel of [':root[data-theme="modern-minimal-light"]', ':root[data-theme="modern-minimal-dark"]']) expect(block(sel), sel).not.toContain("scrim");
+  });
+
+  it("가림막은 --scrim 하나, 위험 단추 글은 --on-danger", () => {
+    // ::backdrop은 :where() 안에서 걸리지 않는다 (예전 규칙이 그랬다)
+    expect(controls).not.toMatch(/:where\([^)]*::backdrop/);
+    expect(controls).toMatch(/\ndialog::backdrop \{\s*background: var\(--dialog-scrim, var\(--scrim\)\);/);
+    expect(shell).toMatch(/\.side-scrim\)\s*\{[^}]*background: var\(--scrim\);/);
+    expect(controls).toMatch(/button\.primary\.danger\)\s*\{[^}]*color: var\(--on-danger\);/);
+    expect(controls + shell + appCss).not.toMatch(/--modal-backdrop/);
+  });
+
+  it("일본어·중국어 화면도 --font-body는 바이노트 차례(--ui-font)가 이긴다 (tokens.css :root:lang 줄보다 뒤, 같은 세기)", () => {
+    expect(tokensCss).toMatch(/:root:lang\(ja\)\{\s*--font-body:/);
+    expect(appCss).toMatch(/:root:lang\(ja\),\n:root:lang\(zh-Hans\),\n:root:lang\(zh-Hant\) \{\n  --font-body: var\(--ui-font\);\n\}/);
+  });
+
+  it("고르는 칸 꺾쇠는 규격 토큰 크기·보조 글 색", () => {
+    const body = block("select:not([multiple]):not([size])");
+    expect(body).toContain("appearance: none");
+    expect(body).toContain("padding-right: var(--select-padding-right)");
+    expect(body).toContain("var(--select-chevron)");
+    expect(body).toContain("var(--text-secondary)");
+  });
+
+  it("나중에 적용하는 값은 스위치가 아니라 체크 상자 (곡 교정 창)", () => {
+    expect(readFileSync(new URL("lib/SongFixDialog.svelte", src), "utf8")).not.toContain("<Switch");
   });
 });

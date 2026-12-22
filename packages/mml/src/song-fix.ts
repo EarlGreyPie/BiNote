@@ -28,6 +28,7 @@ import {
 import { compactResult, restoreSong, setTracksNotes } from "./edit.js";
 import { fitFastRunFix } from "./fast-run-fit.js";
 import { gameCharCounts } from "./game-output.js";
+import { planLoose } from "./loose-length.js";
 import { findOffgrid, fixOffgrid, type OffgridFix } from "./offgrid.js";
 import { optimizeMml } from "./optimizer.js";
 import { canWriteExactly } from "./printer.js";
@@ -47,7 +48,7 @@ import { fastRunMoments, validateSong, type ValidateSongOptions } from "./valida
  */
 
 /** 거는 차례대로 (5.7) */
-export const SONG_FIX_ITEMS = ["offgrid", "timbreTie", "sampleTail", "fadedTail", "fastRun", "compact"] as const;
+export const SONG_FIX_ITEMS = ["offgrid", "looseEnd", "timbreTie", "sampleTail", "fadedTail", "fastRun", "compact"] as const;
 export type SongFixItem = (typeof SONG_FIX_ITEMS)[number];
 
 /** 창을 처음 열 때 켜 둘 항목 (소리가 그대로인 것만) */
@@ -344,6 +345,28 @@ function offgridPass(song: Song, options: SongFixOptions): Omit<SongFixPass, "ch
   return { song: use.length ? fixOffgrid(use).apply(song) : song, hits, skipped };
 }
 
+/** 게임 밖 길이: 음 끝만 맞추면 되는 자리만 (음 시작이 움직이는 자리는 고를 것이 있어 게임 밖 길이 창에서 고친다) */
+function looseEndPass(song: Song, options: SongFixOptions): Omit<SongFixPass, "chars" | "item"> {
+  const { inSpans, locked } = scopeOf(song, options);
+  const skipped: Partial<Record<SongFixSkip, number>> = {};
+  const hits: SongFixHit[] = [];
+  const { after } = planLoose(song, {
+    trackIds: options.scope?.trackIds,
+    locked: options.scope?.locked,
+    only: (row) => {
+      const { at } = row.spots[0]!;
+      if (row.group !== "end" || !inSpans(at)) return false;
+      if (row.pick === "hand") {
+        bump(skipped, locked(row.trackId) ? "locked" : "made");
+        return false;
+      }
+      hits.push({ trackId: row.trackId, noteId: row.fixes[0]!.moves[0]!.noteId, at });
+      return true;
+    },
+  });
+  return { song: after, hits, skipped };
+}
+
 /** 음색 경계를 넘는 & 끊기: 범위 안, 만든 기록이 아닌 음만 */
 function timbrePass(song: Song, profile: GameProfile, options: SongFixOptions): Omit<SongFixPass, "chars" | "item"> {
   const { inSpans, inTracks, locked, outside } = scopeOf(song, options);
@@ -482,6 +505,8 @@ export function planSongFix(song: Song, profile: GameProfile, enabled: ReadonlyS
       switch (item) {
         case "offgrid":
           return offgridPass(s, options);
+        case "looseEnd":
+          return looseEndPass(s, options);
         case "timbreTie":
           return timbrePass(s, profile, options);
         case "sampleTail":

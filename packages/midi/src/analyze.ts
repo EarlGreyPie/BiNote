@@ -1,6 +1,7 @@
 import { clampFifths, cmp, LossCollector, rat, ZERO, type KeyEvent, type LossItem, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import type { Smf } from "./smf.js";
 import { suggestInstrument, suggestInstrumentByName, type InstrumentSuggestion } from "./gm.js";
+import { isClipLabel, parseClip, type BsClip } from "./bsClip.js";
 
 /** MIDI에서 읽은 음. 위치·길이는 tick을 그대로 옮긴 정확한 분수(온음표 단위) */
 export interface RawNote {
@@ -62,9 +63,19 @@ export interface MidiAnalysis {
    */
   readonly pickup?: boolean;
   /**
+   * Basic Scriptor가 원본 소리의 한 구간만 받아 적은 파일이다 (0에 BS:clip 마커). MIDI 0 = 원본의 start초.
+   * 가져오면 원곡 어긋남을 맞추는 데 쓰고, 그 마커는 곡 마커로 옮기지 않는다. 글이 틀렸으면 없다(마커는 버린다)
+   */
+  readonly clip?: BsClip;
+  /**
    * 템포·박자 위치를 그대로 쓴다 (가져오기 격자에 맞추지 않음). 받아 적은 음을 지금 곡의 템포에 놓을 때, 곡의 분수 위치를 지킨다
    */
   readonly keepTiming?: boolean;
+  /**
+   * Basic Scriptor 상태 글 (0번 트랙의 텍스트·마커에서 읽은 kind=·pedal= 값). 없으면 그런 글이 없다.
+   * kind=variable이면 마디마다 소수 템포가 바뀌고 음 시각을 격자에 붙이지 않은 파일이다 (실험실 beatGrid가 처음 값을 바꾼다)
+   */
+  readonly bs?: BsStatus;
   /** 읽었지만 곡에 반영하지 않은 것. 가져오기 창에 개수를 알린다. 없으면 모두 반영 */
   readonly ignored?: MidiIgnored;
   /** ignored를 공통 손실 목록으로 (자리 포함, 온음표 단위). 없으면 모두 반영 */
@@ -92,6 +103,62 @@ export const PICKUP_MARKER = "BS:pickup";
 export interface MidiMarker {
   readonly at: Rat;
   readonly label: string;
+}
+
+/**
+ * Basic Scriptor 상태 글에서 읽은 값 (BS 템포·박 계약 1.5 §7.4). 글은 0번 트랙 tick 0의 텍스트(FF 01) 한 줄
+ * "basic_scriptor:timing contract=1.5 kind=variable … bars=beats pedal=cc64 grid=none"이다. 키 순서·모르는 키는 따지지 않고 낱말만 본다
+ */
+export interface BsStatus {
+  /** steady · reference · variable · score */
+  readonly kind?: string;
+  /** baked · cc64 */
+  readonly pedal?: string;
+  /** 마디선을 어디서 얻었나: beats(검출한 박) · score(악보) · none */
+  readonly bars?: string;
+  /** 음 시각: none(연주 시각 그대로) · beat(BS 임시 격자에 붙임) */
+  readonly grid?: string;
+  /** 상태 글이 마커(FF 06)로 왔을 때 그 글. 곡 마커로 옮길지 가져오기에서 고른다 (실험실 beatGrid는 옮기지 않는다) */
+  readonly markerLabels?: readonly string[];
+}
+
+/**
+ * 박마다 격자·오차 묶기를 처음부터 켤 파일인가: 마디별 템포(kind=variable)이고 마디선을 검출한 박에서 얻은 파일 (BS 제안: bars=beats일 때만.
+ * bars=score는 악보 마디라 음이 그 박에 맞춰 정리된 것이 아니다). bars가 없는 옛 글(계약 1.4 이전)은 켠다
+ */
+export function beatGridByDefault(bs: BsStatus | undefined): boolean {
+  return bs?.kind === "variable" && (bs.bars === undefined || bs.bars === "beats");
+}
+
+/** 글 하나에서 key=값 낱말을 찾는다 (대소문자 무시, 값은 영문·숫자·_·-) */
+function statusValue(text: string, key: string): string | undefined {
+  const m = new RegExp(`(?:^|[^A-Za-z0-9_])${key}\\s*=\\s*([A-Za-z0-9_-]+)`, "i").exec(text);
+  return m ? m[1]!.toLowerCase() : undefined;
+}
+
+/**
+ * 0번 트랙의 텍스트·마커에서 Basic Scriptor 상태 글을 읽는다. kind=나 pedal=이 낱말로 들어 있으면 그 값.
+ * 여럿이면 앞 것. 그런 글이 없으면 undefined
+ */
+export function readBsStatus(smf: Smf): BsStatus | undefined {
+  const track = smf.tracks[0];
+  if (!track) return undefined;
+  const keys = ["kind", "pedal", "bars", "grid"] as const;
+  const found: Partial<Record<(typeof keys)[number], string>> = {};
+  const markerLabels: string[] = [];
+  for (const e of [...track.events].sort((a, b) => a.tick - b.tick)) {
+    if (e.type !== "text" && e.type !== "marker") continue;
+    // 상태 글은 kind=나 pedal=이 있는 글이다 (bars=·grid=만 있는 다른 글은 보지 않는다)
+    if (statusValue(e.text, "kind") === undefined && statusValue(e.text, "pedal") === undefined) continue;
+    for (const key of keys) {
+      const v = statusValue(e.text, key);
+      if (found[key] === undefined && v !== undefined) found[key] = v;
+    }
+    if (e.type === "marker" && !markerLabels.includes(e.text)) markerLabels.push(e.text);
+  }
+  const values = Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as Omit<BsStatus, "markerLabels">;
+  if (Object.keys(values).length === 0) return undefined;
+  return { ...values, ...(markerLabels.length > 0 ? { markerLabels } : {}) };
 }
 
 const SUSTAIN = 64;
@@ -270,7 +337,9 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
   const sigTicks = timeSig.map((s) => s.at);
   const pickup = pickupMark && sigTicks.some((at) => cmp(at, ZERO) === 0) && sigTicks.some((at) => cmp(at, ZERO) > 0);
   // 다른 자리에 있는 BS:pickup도 뜻이 없는 약속 글자라 곡 마커(구조 목록·작업 메모 목록)에 넣지 않는다
-  const markers: MidiMarker[] = markerTicks.filter((m) => m.label.trim() !== PICKUP_MARKER).map((m) => ({ at: toWhole(m.tick), label: m.label }));
+  // 구간 마커(BS:clip)는 0에 있는 맞는 글 하나만 뜻이 있다. 다른 자리·틀린 글도 약속 글자라 곡 마커에 넣지 않는다
+  const clip = markerTicks.filter((m) => m.tick === 0).map((m) => parseClip(m.label)).find((c) => c !== undefined);
+  const markers: MidiMarker[] = markerTicks.filter((m) => m.label.trim() !== PICKUP_MARKER && !isClipLabel(m.label)).map((m) => ({ at: toWhole(m.tick), label: m.label }));
   // 조표: 같은 자리는 나중 것, 앞과 같은 조는 뺀다
   keyTicks.sort((a, b) => a.tick - b.tick);
   const keys: KeyEvent[] = [];
@@ -280,15 +349,18 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
     else if (!prev || prev.fifths !== k.fifths) keys.push({ at: toWhole(k.tick), fifths: k.fifths });
   }
   const counted = Object.fromEntries(Object.entries(ignored).filter(([, v]) => v > 0)) as MidiIgnored;
+  const bs = readBsStatus(smf);
   return {
     ppq: quarter,
     parts,
     tempo,
     timeSig,
     ...(markers.length > 0 ? { markers } : {}),
+    ...(clip ? { clip } : {}),
     // 다장조 하나뿐이면 조표가 없는 것과 같다
     ...(keys.length > 0 && !(keys.length === 1 && keys[0]!.fifths === 0) ? { keys } : {}),
     ...(pickup ? { pickup } : {}),
+    ...(bs ? { bs } : {}),
     ...(Object.keys(counted).length > 0 ? { ignored: counted, losses: losses.items() } : {}),
   };
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { barBeatAt, memoMarkers, memoText, type Note, type Rat, type Song, type Track } from "@mmlce/core";
-  import type { Diagnostic, SongDiagnostic } from "@mmlce/mml";
-  import type { TrackAnalysis } from "./analysis";
+  import type { SongDiagnostic } from "@mmlce/mml";
+  import { withGameChars, type TrackAnalysis } from "./analysis";
   import { diag, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { memoWhere } from "./memos";
@@ -30,7 +30,9 @@
     diagnostics: readonly SongDiagnostic[];
     /** 트랙마다 글을 짚는 검사 (편집기 머리의 "검사 n"과 같은 것) */
     tracks: readonly TrackAnalysis[];
-    /** 작업 메모 묶음을 보일지 (실험실) */
+    /** 트랙마다 게임에 넣는 글의 글자 수 (아직 안 셌으면 undefined) */
+    exportChars: ReadonlyMap<string, number> | undefined;
+    /** 작업 메모 묶음을 보일지 */
     memos: boolean;
     /** 트랙 id → 화면 트랙 색 */
     colors: ReadonlyMap<string, string>;
@@ -43,7 +45,7 @@
     oneditmemo: (id: string) => void;
   }
 
-  let { song, summary, seconds, showSong, keyLabel, overTracks, diagnostics, tracks, memos, colors, onsonginfo, onpicktrack, ongo, ontextgo, onseek, oneditmemo }: Props = $props();
+  let { song, summary, seconds, showSong, keyLabel, overTracks, diagnostics, tracks, exportChars, memos, colors, onsonginfo, onpicktrack, ongo, ontextgo, onseek, oneditmemo }: Props = $props();
 
   /** 검사 한 항목: 단계·코드·글, 어느 트랙의 어디인지, 누르면 갈 곳 */
   interface Entry {
@@ -69,7 +71,7 @@
       out.push({ level: d.level, code: d.code, params: d.params, track, label: hit ? placeOf(hit.note) : player, go: hit ? () => ongo(hit.track, hit.note) : undefined });
     }
     for (const a of tracks)
-      for (const d of a.diagnostics as readonly Diagnostic[])
+      for (const d of withGameChars(a.diagnostics, exportChars?.get(a.track.id)))
         out.push({ level: d.level, code: d.code, params: d.params, track: a.track, label: snippetOf(a.text, d.span), go: () => ontextgo(a.track.id, d.span[0], d.span[1]) });
     return out;
   });

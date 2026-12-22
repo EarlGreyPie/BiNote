@@ -8,7 +8,7 @@ test("듣기 음량: 손잡이는 곡을 바꾸지 않고 상태줄에 보이며
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120v12l4cdef;");
   const before = await exportMml(page);
-  await menu(page, "실험실", "녹음·녹화", /^듣기 음량/);
+  await menu(page, "보기", /^창$/, /^듣기 음량/);
   const panel = page.getByRole("dialog", { name: "듣기 음량" });
   await panel.getByRole("slider").first().fill("-12");
   await expect(panel).toContainText("−12.0 dB");

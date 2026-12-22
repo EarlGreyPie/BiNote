@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import type { Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { LISTEN_DB_MAX, LISTEN_DB_MIN, LISTEN_DB_STEP, listenDbText as dbText } from "./listenMix";
@@ -45,7 +46,7 @@
       <div class="row" class:off={gameLike}>
         <span class="name" title={trackName(tr.id)}>{trackName(tr.id)}</span>
         <input
-          type="range"
+          type="range" use:rangeFill
           min={LISTEN_DB_MIN}
           max={LISTEN_DB_MAX}
           step={LISTEN_DB_STEP}

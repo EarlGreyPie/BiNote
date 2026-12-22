@@ -27,20 +27,20 @@ export interface SongViewReset {
   readonly slide: undefined;
   readonly grace: undefined;
   readonly trill: undefined;
-  /** 실험실 짧게 끊기 창 */
+  /** 짧게 끊기 창 */
   readonly gate: undefined;
-  /** 실험실 벤딩 창 */
+  /** 벤딩 창 */
   readonly bend: undefined;
   readonly labDialog: undefined;
   readonly reverbDialog: undefined;
-  /** 실험실 원곡 대조 셈여림 창 */
+  /** 원곡 대조 셈여림 창 */
   readonly loudnessOpen: false;
   readonly transposing: undefined;
   readonly voicing: undefined;
   readonly tempoChangeOpen: false;
   readonly tempoRampOpen: false;
   readonly fermataOpen: undefined;
-  /** 실험실 음 시작을 원곡에 맞추기·템포 정리 창 */
+  /** 음 시작을 원곡에 맞추기·템포 정리 창 */
   readonly tempoSnapOpen: undefined;
   /** 실험실 템포를 음 길이로 바꾸기 창 */
   readonly tempoLengthOpen: false;

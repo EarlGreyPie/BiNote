@@ -65,3 +65,27 @@ export function dimColor(color: string, bg: string, amount = 0.55): string {
   if (!c || !b) return color;
   return hex(mixRgb(c, b, amount));
 }
+
+/** 어두운 바탕인가 (밝기가 가운데 회색보다 어둡다). 못 읽으면 undefined */
+export function isDarkColor(color: string): boolean | undefined {
+  const c = parseColor(color);
+  return c ? luminance(c) < 0.18 : undefined;
+}
+
+/**
+ * 고른 트랙 음 테두리 색 (설계_고른트랙_시인성 4장): 제 트랙 색을 바탕 반대쪽(어두운 바탕은 흰색, 밝은 바탕은 검정)으로 섞는다.
+ * 섞은 색이 바탕과 대비 NOTE_CONTRAST보다 모자라면 같은 쪽으로 10%씩 더 섞는다. 못 읽는 색은 그대로
+ */
+export function rimColor(color: string, dark: boolean, mix: number, bg?: string): string {
+  const c = parseColor(color);
+  if (!c) return color;
+  const to: Rgb = dark ? [255, 255, 255] : [0, 0, 0];
+  const b = bg ? parseColor(bg) : undefined;
+  let t = Math.min(1, Math.max(0, mix));
+  let m = mixRgb(c, to, t);
+  while (b && t < 1 && contrast(m, b) < NOTE_CONTRAST) {
+    t = Math.min(1, t + 0.1);
+    m = mixRgb(c, to, t);
+  }
+  return hex(m);
+}

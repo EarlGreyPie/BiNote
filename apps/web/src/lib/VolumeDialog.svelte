@@ -48,7 +48,7 @@
     initialChange?: VolumeChange | undefined;
     /** 실험실 소리 줄어듦을 켰으면 긴 음 맞추기를 보인다 */
     held?: boolean;
-    /** 실험실을 켰으면 세기 흩뜨리기를 보인다 */
+    /** 세기 흩뜨리기를 보인다 */
     scatter?: boolean;
     /** bars: 바꿀 마디 범위나 한 칸 (undefined면 모든 마디). 고른 음 범위에는 쓰지 않는다 */
     check: (scope: TransposeScope, change: VolumeChange, bars: VolumeWhere | undefined) => VolumeCheck;
@@ -159,7 +159,7 @@
     <label><input type="radio" name="mode" value="shift" bind:group={mode} /> {t("ui.volumeShift")}</label>
     <label><input type="radio" name="mode" value="db" bind:group={mode} /> {t("ui.volumeDb")}</label>
     {#if scatter}
-      <label><input type="radio" name="mode" value="scatter" bind:group={mode} /> {t("ui.volumeScatter")} <span class="badge">{t("ui.labBadge")}</span></label>
+      <label><input type="radio" name="mode" value="scatter" bind:group={mode} /> {t("ui.volumeScatter")}</label>
     {/if}
     {#if held}
       <label><input type="radio" name="mode" value="held" bind:group={mode} /> {t("ui.volumeHeld")} <span class="badge">{t("ui.labBadge")}</span></label>

@@ -1,13 +1,14 @@
 <script lang="ts">
   import { isSoloInstrument, type GameProfile, type Rat, type Song, type TempoEvent } from "@mmlce/core";
-  import { gamePaste, pasteTempoChoices, slotLimitsDiffer, widestLimit } from "@mmlce/mml";
+  import { gamePaste, pasteTempoChoices, slotLimitsDiffer, widestLimit, type UnwritableSpot } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
   import { instrumentName, t } from "./i18n.svelte";
+  import BlockedNote from "./BlockedNote.svelte";
   import Icon from "./Icon.svelte";
-  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, trackStamp, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
-  import { tick } from "svelte";
+  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, trackStamp, type ExportResume, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
+  import { looseCounts, sumOf } from "./looseLength";
+  import { tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
-  import { labs } from "./labs.svelte";
   import { scaleText, tempoConvertNotice, tempoConvertPlan, type TempoConvertOutcome } from "./tempoConvert";
 
   /**
@@ -43,10 +44,15 @@
     onsplit: () => void;
     /** 접힘·오류·경고 표시를 누르면 창을 닫고 상태줄 검사 목록을 연다 (그 자리로 가는 단추가 있다) */
     onchecks: () => void;
+    /** 게임 길이로 쓸 수 없는 조각 자리로 (창을 닫고 그 음을 고른다) */
+    onspot: (trackId: string, spot: UnwritableSpot) => void;
+    /** 막힌 트랙의 게임 밖 길이를 고치러 간다 (이 창은 닫힌다). 고치면 resume으로 다시 열려 하려던 복사를 이어서 한다 */
+    onfixlengths: (trackIds: readonly string[], resume: ExportResume) => void;
+    resume?: ExportResume | undefined;
     onclose: () => void;
   }
 
-  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onclose }: Props = $props();
+  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, onclose }: Props = $props();
   const limit = $derived(widestLimit(profile));
   /** 자리마다 한도가 다른 게임(PC)은 붙이는 순서 = 자리라서 순서를 바꾸면 한도가 달라진다. 늘 곡 순서로만 붙인다 */
   const fixedOrder = $derived(slotLimitsDiffer(profile));
@@ -73,7 +79,7 @@
    * (규칙은 output.ts의 pasteOrder*)
    */
   // svelte-ignore state_referenced_locally
-  let picked = $state.raw<PasteOrder>({ ids: nextExportPick(rows.map((r) => ({ trackIds: trackIdsOf(r) })), done, profile.maxChordsPerPlayer), custom: false });
+  let picked = $state.raw<PasteOrder>(resume?.picked ?? { ids: nextExportPick(rows.map((r) => ({ trackIds: trackIdsOf(r) })), done, profile.maxChordsPerPlayer), custom: false });
   /** 곡이 바뀌어 없어진 트랙은 고른 것에서 빼고, 곡 순서일 때는 지금 곡 순서로 세운다 */
   const order = $derived(
     pasteOrderOf(
@@ -109,12 +115,15 @@
   }
 
   // 템포 넣기 (기본 켬). 고른 악보끼리 원문 템포가 다르면 넣을 템포를 고르고, 이 창에서는 다음 복사에도 그 템포를 쓴다
-  let withTempo = $state(true);
-  let tempoKey = $state<string | undefined>(undefined);
+  // svelte-ignore state_referenced_locally
+  let withTempo = $state(resume?.withTempo ?? true);
+  // svelte-ignore state_referenced_locally
+  let tempoKey = $state<string | undefined>(resume?.tempoKey);
   const choices = $derived(withTempo && chosen.length > 0 ? pasteTempoChoices(song, chosen, chordsOf) : []);
   const tempoPick = $derived(choices.find((c) => c.key === tempoKey) ?? choices[0]);
   /** 섞인 악보를 복사할 때 쓴 템포. 남은 트랙이 한 악보뿐이라 고를 거리가 없어져도 창을 닫을 때까지 이 템포로 넣는다 */
-  let keptTempo = $state<readonly TempoEvent[] | undefined>(undefined);
+  // svelte-ignore state_referenced_locally
+  let keptTempo = $state.raw<readonly TempoEvent[] | undefined>(resume?.keptTempo);
   const tempoMap = $derived(tempoPick?.tempo ?? keptTempo);
 
   /** 붙여넣는 글 안의 칸 차례 (곡 구조는 그대로). 곡 순서가 기본이고 목록에서 직접 옮기면 그 순서 */
@@ -220,10 +229,10 @@
   const pastedLimit = (id: string) => paste?.limits.get(id) ?? limit;
   const pasteOver = $derived(paste ? [...paste.written].some(([id, text]) => text.length > pastedLimit(id)) : false);
   /**
-   * 실험실 게임 칸 목록 (1.1): 순서 목록에 소리 없는 트랙·빈 칸까지 실제로 붙는 칸을 모두 보이고, 줄을 끌어 옮기며,
-   * 넓은 화면에서는 고르는 목록 오른쪽에 게임 칸 1-6을 나란히 둔다. 끄면 rc.4 모양 (창 아래 세로 목록)
+   * 게임 칸 목록 (1.1.0에 실험실에서 정식으로): 순서 목록에 소리 없는 트랙·빈 칸까지 실제로 붙는 칸을 모두 보이고, 줄을 끌어 옮기며,
+   * 넓은 화면에서는 고르는 목록 오른쪽에 게임 칸 1-6을 나란히 둔다. 늘 켜져 있다 (false 쪽 갈래는 rc.4 모양 목록으로, 되돌릴 때를 위해 남겨 둔다)
    */
-  const slotsLab = $derived(labs.on);
+  const slotsLab = true;
   let wide = $state(false);
   $effect(() => {
     const media = window.matchMedia("(min-width: 1000px)");
@@ -275,7 +284,8 @@
   async function copy() {
     // 고른 것을 바꾸면 paste가 다시 계산되므로 복사한 글을 붙잡아 둔다
     const sent = paste;
-    if (!sent) return;
+    // 게임이 못 읽는 길이가 있으면 내보내지 않는다 (까닭과 자리는 단추 위에 보인다)
+    if (!sent || sent.blocked.length > 0) return;
     const mixedTempo = withTempo && choices.length > 0 ? tempoPick?.tempo : undefined;
     try {
       await navigator.clipboard.writeText(sent.text);
@@ -299,6 +309,19 @@
     justCopied = sent.trackIds.length;
   }
 
+  // 게임 밖 길이를 고치고 돌아왔으면 하려던 복사를 이어서 한다 (브라우저가 막으면 고른 것이 그대로 남아 단추로 복사한다)
+  $effect(() => {
+    if (untrack(() => resume)) void untrack(copy);
+  });
+  /** 게임 밖 길이 창에서 고칠 수 있는 곳 수. 높이가 범위 밖이라 화면의 글을 그대로 쓰는 트랙(c64&c128)은 막혀도 고칠 길이가 없다: 그때는 단추를 두지 않는다 */
+  const looseFixable = $derived(paste ? sumOf(looseCounts(song, profile.length), new Set(paste.blocked.map((b) => b.trackId))) : 0);
+  function fixLengths() {
+    if (!paste || paste.blocked.length === 0) return;
+    const ids = paste.blocked.map((b) => b.trackId);
+    const back: ExportResume = { picked: { ids: chosen, custom: order.custom }, withTempo, tempoKey: tempoPick?.key ?? tempoKey, keptTempo };
+    closeThen(() => onfixlengths(ids, back));
+  }
+
   /**
    * 실제 시간 유지 템포 변환을 누른 결과. 거절은 그 줄 아래에(곡이 그대로인 동안), 바꾼 알림은 안내 맨 위에
    * (그 줄은 범위 안이 되어 사라지므로. 실행 취소 등으로 곡이 바뀌면 지운다) 보인다
@@ -314,8 +337,10 @@
     convertNote = outcome.kind === "done" ? { song: outcome.song, text: note.text, bad: false } : { song: before, key: adviceKey(a), text: note.text, bad: note.bad };
   }
 
+  /** 게임 길이로 쓸 수 없는 조각이 있어 넣을 수 없는 악보 */
+  const cannot = (r: OutputRow) => r.over || r.errors > 0 || r.blocked.length > 0;
   const overCount = $derived(rows.filter((r) => r.over).length);
-  const fixCount = $derived(rows.filter((r) => r.over || r.errors > 0).length);
+  const fixCount = $derived(rows.filter(cannot).length);
   const allCopied = $derived(rows.length > 0 && rows.every((r) => trackIdsOf(r).every(done)));
 </script>
 
@@ -485,6 +510,7 @@
               </div>
             {/each}
           </div>
+          {#if row.blocked.length > 0 && !row.blocked.some((b) => chosen.includes(b.trackId))}<BlockedNote {song} blocked={row.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
           {#if row.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
         {/if}
       </li>
@@ -517,13 +543,17 @@
     {#if silent.length > 0 && !slotsLab}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
     {#if silentOver.length > 0}<p class="note bad">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
     {#if soloMuted.length > 0}<p class="note warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
+    {#if paste}<BlockedNote {song} blocked={paste.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
     {#if paste && paste.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
     {#if paste && paste.moved.length > 0}<p class="muted note">{t("ui.outputTempoMoved", { count: paste.moved.length })}</p>{/if}
     <div class="copy-row">
       <span class="muted">{chosen.length === 0 && allCopied ? t("ui.exportAllCopied") : t("ui.exportPicked", { count: chosen.length, max: pickLimit })}</span>
       {#if justCopied > 0}<span class="badge ok">{t("ui.exportDone", { count: justCopied })}</span>{/if}
       <span class="spacer"></span>
-      <button class="primary" data-guide="output.copy" disabled={!paste} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
+      {#if looseFixable > 0}
+        <button class="primary" onclick={fixLengths}>{t("ui.looseFixThen", { count: looseFixable })}</button>
+      {/if}
+      <button class:primary={looseFixable === 0} data-guide="output.copy" disabled={!paste || paste.blocked.length > 0} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
         {pasteOver ? t("ui.exportCopyOver") : t("ui.exportCopy")}
       </button>
     </div>
@@ -541,7 +571,7 @@
     padding: 12px 16px;
   }
   .output::backdrop {
-    background: rgb(0 0 0 / 0.4);
+    background: var(--scrim);
   }
   header,
   .head {

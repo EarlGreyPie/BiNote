@@ -1,6 +1,7 @@
 export * from "./smf.js";
 export * from "./gm.js";
 export * from "./analyze.js";
+export * from "./bsClip.js";
 export * from "./quantize.js";
 export * from "./compress.js";
 export * from "./voices.js";
@@ -13,3 +14,4 @@ export * from "./mxl.js";
 export * from "./musicxml.js";
 export * from "./musicxmlWrite.js";
 export * from "./transcribe.js";
+export * from "./beatGrid.js";

@@ -7,7 +7,7 @@ test("구간 복제: 1마디를 바로 뒤에 두 번 더 넣고, 실행 취소 
   page.on("dialog", (d) => void d.accept());
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
-  await menu(page, "실험실", "고르기·고치기", /^구간 복제/);
+  await menu(page, "곡", "마디·박자", /^구간 복제/);
   const dlg = page.getByRole("dialog", { name: "구간 복제" });
   await dlg.getByRole("textbox", { name: "마디" }).fill("1");
   await dlg.getByRole("combobox", { name: "몇 번" }).selectOption("2");
@@ -25,7 +25,7 @@ test("마커 목록: 마커가 없으면 안내가 나오고, 마디로 가기 �
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
-  await menu(page, "실험실", "고르기·고치기", /^마커 목록/);
+  await menu(page, "보기", /^창$/, /^마커 목록/);
   const panel = page.getByRole("dialog", { name: "마커 목록" });
   await expect(panel).toContainText("구조 마커가 없습니다");
   let asked = "";
@@ -33,6 +33,6 @@ test("마커 목록: 마커가 없으면 안내가 나오고, 마디로 가기 �
     asked = d.message();
     void d.accept("2");
   });
-  await menu(page, "실험실", "고르기·고치기", /^마디로 가기/);
+  await menu(page, "곡", "마디·박자", /^마디로 가기/);
   expect(asked).toContain("갈 마디 번호");
 });

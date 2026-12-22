@@ -8,12 +8,10 @@ import { expect, focusRoll, menu, openApp, pasteAsNewSong, test, trackEditor } f
 const FALLING = fileURLToPath(new URL("./assets/falling-notes.webm", import.meta.url));
 const TONE = fileURLToPath(new URL("./assets/tone.wav", import.meta.url));
 
-test("실험실 메뉴에 롤 녹화가 있다", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+test("롤 녹화는 정식 기능: 실험실을 꺼도 도구 메뉴에 있다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@t240l4cdef;");
-  await page.getByRole("button", { name: "실험실", exact: true }).click();
-  await page.getByRole("menuitem", { name: "녹음·녹화" }).click();
+  await page.getByRole("button", { name: "도구", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /^롤 녹화/ })).toBeVisible();
 });
 
@@ -27,7 +25,7 @@ test("배경 영상과 원곡을 깐 곡을 녹화하면 영상 파일이 생기
   // 시험 브라우저에는 사운드팩 소리가 없어 합성한 원곡(사인파)을 넣어 녹음 갈래의 소리 크기를 읽는다
   await page.locator('input[type=file][accept*="audio"]').setInputFiles(TONE);
   await expect(page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true })).toBeVisible();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "롤 녹화" })).toBeVisible();
   // 반복 구간이 없으면 곡 전체만
@@ -63,7 +61,7 @@ test("저장 단추는 누른 손길이 살아 있을 때 영상 종류로 저�
   });
   await openApp(page);
   await pasteAsNewSong(page, "MML@t240l4cdef;");
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/다 찍었습니다/)).toBeVisible({ timeout: 30_000 });
@@ -84,7 +82,7 @@ test("아이패드(터치 WebKit)에서도 롤 녹화 메뉴가 보이고, 720p�
   });
   await openApp(page);
   await pasteAsNewSong(page, "MML@t240l4cdef;");
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByText(/아이패드·아이폰 녹화는 시험 중/)).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "크기" }).locator("option")).toHaveText([/1280x720/, /720x1280/]);
@@ -94,7 +92,7 @@ test("녹화 중 그만두면 파일 없이 창이 닫히고 곡은 그대로다
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(4)};`);
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
@@ -109,7 +107,7 @@ test("타브 보기에서는 타브 영역을 찍는다", async ({ page }, info)
   await openApp(page);
   await pasteAsNewSong(page, "MML@t240l4cdefgab>c<cdef;");
   await page.getByRole("button", { name: "타브", exact: true }).click();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByText(/타브 영역/)).toBeVisible();
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
@@ -190,7 +188,7 @@ test("싱크 보정이 큰 음수(-377ms)여도 4초 구간의 끝 0.4초 동안
   await openApp(page);
   // t240 온음표 네 개 = 4초 (온음표 1개 = 1초라 재생 위치(온음표) = 곡 초)
   await pasteAsNewSong(page, "MML@t240l1cdef;");
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/녹화하는 동안에는 화면이 소리보다/)).toBeVisible({ timeout: 15_000 });
@@ -225,7 +223,7 @@ test("타브 녹화: 녹화 캔버스의 재생선이 그 프레임의 시계 �
   await openApp(page);
   await pasteAsNewSong(page, "MML@t240l4cdefgab>c<cdef;");
   await page.getByRole("button", { name: "타브", exact: true }).click();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/다 찍었습니다/)).toBeVisible({ timeout: 30_000 });
@@ -258,7 +256,7 @@ test("녹화를 끝내거나 그만두면 재생 위치가 녹화 시계에서 �
   await expect(tempo).toHaveText("t120");
   const dialog = page.locator("dialog[open]");
   // 끝까지 찍기: 녹화하는 동안 재생 위치가 뒤쪽(t200)으로 가고, 끝나면 커서(처음, t120)로 돌아온다
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(tempo).toHaveText("t200", { timeout: 15_000 });
   await expect(dialog.getByText(/다 찍었습니다/)).toBeVisible({ timeout: 30_000 });
@@ -267,7 +265,7 @@ test("녹화를 끝내거나 그만두면 재생 위치가 녹화 시계에서 �
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(tempo).toHaveText("t120");
   // 도중에 그만두기
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(tempo).toHaveText("t200", { timeout: 15_000 });
   await dialog.getByRole("button", { name: "그만두기" }).click();
@@ -290,13 +288,13 @@ test("앞 녹화가 끝나는 동안 버리고 새로 시작해도 새 녹화의
   });
   await openApp(page);
   await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(4)};`);
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
   await dialog.getByRole("button", { name: "멈추고 남기기" }).click();
   await dialog.getByRole("button", { name: "그만두기" }).click();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await page.locator("dialog[open]").getByRole("button", { name: "녹화 시작" }).click();
   await expect(page.locator("dialog[open]").getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
   // 앞 녹화의 마무리(1.5초)가 끝난 뒤에도 새 녹화는 소리 끊김 없이 계속된다
@@ -349,7 +347,7 @@ test("녹화 꾸미기: 고른 배경 이미지가 롤 밑에 깔리고, 처음�
   });
   await openApp(page);
   await pasteAsNewSong(page, "MML@t240l2cdef;");
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByText("꾸미기", { exact: true })).toBeVisible();
   await expect(dialog.getByText("고른 이미지 없음")).toBeVisible();
@@ -369,7 +367,7 @@ test("녹화 꾸미기: 고른 배경 이미지가 롤 밑에 깔리고, 처음�
   expect(last.red, JSON.stringify(last)).toBeLessThan(middle[0]!.red / 3);
   // 창을 닫았다 다시 열어도 이 기기에 남은 이미지를 쓴다
   await dialog.getByRole("button", { name: "닫기", exact: true }).click();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await expect(page.locator("dialog[open]").getByText("빨강.png")).toBeVisible();
   // 빼면 이미지 없이 지금처럼
   await page.locator("dialog[open]").getByRole("button", { name: "빼기" }).click();
@@ -388,7 +386,7 @@ test("녹화 꾸미기: 곡을 고친 뒤 이미지만 골라 자동 보존에 �
   await expect(trackEditor(page)).toHaveText("l2t240>cdef");
   await page.waitForTimeout(2500);
   // 그다음 이미지만 고른다 (곡은 그대로라 자동 보존은 다시 적지 않는다)
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.locator('input[type=file][accept*="image/png"]').setInputFiles({ name: "빨강.png", mimeType: "image/png", buffer: solidPng(64, 48, [255, 0, 0]) });
   await expect(dialog.getByText("빨강.png")).toBeVisible();
@@ -396,7 +394,7 @@ test("녹화 꾸미기: 곡을 고친 뒤 이미지만 골라 자동 보존에 �
   await page.reload();
   await page.getByRole("button", { name: "되살리기" }).click();
   await expect(trackEditor(page)).toHaveText("l2t240>cdef");
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await expect(page.locator("dialog[open]").getByText("빨강.png")).toBeVisible();
 });
 
@@ -405,7 +403,7 @@ test("녹화 꾸미기: 이미지를 빼고 곡은 안 고친 채 새로고침�
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   const pickRed = async () => {
-    await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+    await menu(page, "도구", /^롤 녹화/);
     const dialog = page.locator("dialog[open]");
     await dialog.locator('input[type=file][accept*="image/png"]').setInputFiles({ name: "빨강.png", mimeType: "image/png", buffer: solidPng(64, 48, [255, 0, 0]) });
     await expect(dialog.getByText("빨강.png")).toBeVisible();
@@ -429,7 +427,7 @@ test("녹화 꾸미기: 이미지를 빼고 곡은 안 고친 채 새로고침�
   await page.reload();
   await page.getByRole("button", { name: "되살리기" }).first().click();
   await expect(trackEditor(page)).toHaveText("t240l2gfed");
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await expect(page.locator("dialog[open]").getByText("고른 이미지 없음")).toBeVisible();
 });
 
@@ -438,7 +436,7 @@ test("녹화 꾸미기: 타브 녹화에서는 꾸미기를 못 쓴다고 알린
   await openApp(page);
   await pasteAsNewSong(page, "MML@t240l4cdef;");
   await page.getByRole("button", { name: "타브", exact: true }).click();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByText("타브 녹화에는 아직 쓸 수 없어요.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "이미지 고르기…" })).toHaveCount(0);
@@ -470,7 +468,7 @@ test("녹화 꾸미기 시각화: 물결 진행 띠가 녹화되는 소리(원�
   // 시험 브라우저에는 사운드팩 소리가 없어 합성한 원곡(사인파)을 넣어 녹음 갈래의 소리 크기를 읽는다
   await page.locator('input[type=file][accept*="audio"]').setInputFiles(TONE);
   await expect(page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true })).toBeVisible();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("checkbox", { name: "원곡 소리 넣기" })).toBeChecked();
   await dialog.locator("#scene-viz").selectOption("ribbon");
@@ -516,7 +514,7 @@ test("녹화 꾸미기 시각화: 배경 그림 없이 넓게 깔기 물결도 �
   const dialog = page.locator("dialog[open]");
   const record = async (viz: string) => {
     await page.evaluate(() => ((window as unknown as { __wideFrames: unknown[] }).__wideFrames.length = 0));
-    await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+    await menu(page, "도구", /^롤 녹화/);
     await dialog.locator("#scene-viz").selectOption(viz);
     if (viz === "ribbon") await dialog.locator("#scene-place").selectOption("wide");
     await dialog.getByRole("button", { name: "녹화 시작" }).click();
@@ -538,7 +536,7 @@ test("마디 고르기: 창 안에서 적은 마디만 찍고, 앞 1초 여유�
   await openApp(page);
   // t240 4/4 온음표 하나 = 한 마디 = 1초, 다섯 마디
   await pasteAsNewSong(page, "MML@t240l1cdefg;");
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   const first = dialog.getByLabel("첫 마디", { exact: true });
   const last = dialog.getByLabel("끝 마디", { exact: true });
@@ -582,7 +580,7 @@ test("마디 고르기: 창 안에서 적은 마디만 찍고, 앞 1초 여유�
   expect(order).toEqual(["lead", "body", "tail"]);
   // 다시 열면 적은 마디(바꿔 읽기 전 그대로)를 기억한다
   await dialog.getByRole("button", { name: "닫기", exact: true }).click();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await expect(first).toHaveValue("3");
   await expect(last).toHaveValue("2");
 });
@@ -622,7 +620,7 @@ test("마디 고르기: 구간이 곡 가운데서 끝나면 영상 속 원곡�
   await pasteAsNewSong(page, "MML@t240l1cdefg;");
   await page.locator('input[type=file][accept*="audio"]').setInputFiles({ name: "tone6.wav", mimeType: "audio/wav", buffer: sineWav(6) });
   await expect(page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true })).toBeVisible();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("checkbox", { name: "원곡 소리 넣기" })).toBeChecked();
   await dialog.getByLabel("첫 마디", { exact: true }).fill("2");
@@ -682,7 +680,7 @@ test("녹화 표시와 가운데 물결: 템포 선은 위 줄에만 남기고, 
   const dialog = page.locator("dialog[open]");
   const record = async (events: string, viz: string) => {
     await page.evaluate(() => ((window as unknown as { __markFrames: unknown[] }).__markFrames.length = 0));
-    await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+    await menu(page, "도구", /^롤 녹화/);
     await dialog.getByRole("combobox", { name: /템포·박자 표시/ }).selectOption(events);
     await dialog.locator("#scene-viz").selectOption(viz);
     if (viz === "ribbon") {
@@ -729,7 +727,7 @@ test("녹화 중에 화면 롤 크기가 바뀌어도 녹화 영상은 시작할
   await page.setViewportSize({ width: 1280, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(2)};`);
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
@@ -750,7 +748,7 @@ test("꾸미기를 롤에도 보이기: 처음엔 꺼져 롤 뒤 층이 없고, 
   await pasteAsNewSong(page, "MML@t120l4v15cdefgab>c<;");
   await page.locator('input[type=file][accept*="audio"]').setInputFiles(TONE);
   await expect(page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true })).toBeVisible();
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await dialog.locator("#scene-viz").selectOption("ribbon");
   await dialog.locator("#scene-place").selectOption("center");
@@ -779,7 +777,7 @@ test("꾸미기를 롤에도 보이기: 처음엔 꺼져 롤 뒤 층이 없고, 
   await expect.poll(() => inked(0.5)).toBeGreaterThan(100);
   expect(await inked(0.4)).toBe(0);
   // 재생 중에는 (시험 브라우저는 사운드팩이 없어 보통 재생이 막히므로 녹화 재생으로) 소리 크기만큼 물결이 부푼다
-  await menu(page, "실험실", "녹음·녹화", /^롤 녹화/);
+  await menu(page, "도구", /^롤 녹화/);
   await dialog.getByRole("button", { name: "녹화 시작" }).click();
   await expect(dialog.getByText(/녹화 중/)).toBeVisible({ timeout: 15_000 });
   // 바쁜 CI에서는 한 번 잰 순간이 조용한 틈일 수 있어, 부풀 때까지 여러 번 본다

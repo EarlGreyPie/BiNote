@@ -1,27 +1,11 @@
 import { PRESET_BINDINGS, scopedCommand, STEP_LENGTHS, type Bindings, type CommandId, type StepLength } from "./keymap";
-import { add, cmp, noteBefore, placeNote, rat, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, noteBefore, placeNote, rat, type Note, type Rat, type Song } from "@mmlce/core";
 import type { ScoreGroup } from "./scores";
 
 /**
  * MIDI 건반으로 음 넣기(스텝 입력). 동시에 누른 건반은 화음 하나로 모아,
  * 높은 음부터 고른 트랙과 같은 악보의 다음 트랙들에 하나씩 넣는다(트랙은 한 번에 한 음, 모자라면 트랙을 더한다).
  */
-
-/** 건반 세기(1~127) → v. 재생에 쓰는 v→세기 곡선의 역방향으로 가장 가까운 v */
-export function volumeForVelocity(profile: GameProfile, velocity: number): number {
-  let best = profile.volume.max;
-  let bestDiff = Infinity;
-  for (let v = Math.max(1, profile.volume.min); v <= profile.volume.max; v++) {
-    const db = profile.volumeCurve[v - profile.volume.min] ?? 0;
-    const vel = 127 * 10 ** (db / 40);
-    const diff = Math.abs(vel - velocity);
-    if (diff < bestDiff) {
-      best = v;
-      bestDiff = diff;
-    }
-  }
-  return best;
-}
 
 export interface ChordInput {
   readonly pitches: readonly number[];

@@ -15,7 +15,7 @@ test("실험실 작업 메모: 넣기 → 목록 → 끝냄 → 실행 취소", 
   await dialog.getByRole("textbox").press("Enter");
   await expect(dialog).toHaveCount(0);
 
-  await menu(page, "실험실", /^작업 메모(?! 목록)/, "작업 메모 목록");
+  await menu(page, "보기", /^창$/, "작업 메모 목록");
   const panel = page.locator("dialog.panel[open]", { hasText: "작업 메모 목록" });
   await expect(panel.getByText("안 끝냄 1 / 전체 1")).toBeVisible();
   await expect(panel.getByText("여기부터 다시 확인")).toBeVisible();
@@ -59,7 +59,7 @@ test("실험실 메모 줄: 누르면 고치기, 빈 곳 두 번 누르면 넣�
   await expect(add).toHaveCount(0);
 
   // 끄면 메모 줄이 없어지고, 그 자리는 마디 번호 줄이 된다 (누르면 메모 창이 아니라 재생 위치)
-  await menu(page, "실험실", /^작업 메모(?! 목록)/, "메모 줄");
+  await menu(page, "보기", "표시", "메모 줄");
   await roll.click({ position: { x: 44 + 12, y: 8 } });
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });

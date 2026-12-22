@@ -100,7 +100,7 @@ export interface TabMarks {
   readonly grouped: ReadonlySet<string>;
 }
 
-/** 벤딩 사슬 하나 (실험실 벤딩 기록): 첫 음 숫자 칸 하나에 `7b9`처럼 모아 쓴다 */
+/** 벤딩 사슬 하나 (벤딩 기록): 첫 음 숫자 칸 하나에 `7b9`처럼 모아 쓴다 */
 export interface TabBend {
   /** 사슬의 음 id (첫 음이 칸의 주인) */
   readonly ids: readonly string[];

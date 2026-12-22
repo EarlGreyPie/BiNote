@@ -1,9 +1,25 @@
 import { add, cmp, textIn, sameCount, DEFAULT_PROFILE, instrumentByProgram, normalizeTempo, PROFILES, songProfile, type GameProfile, type Note, type Song, type Player, type Rat, type TempoEvent, type Track } from "@mmlce/core";
-import { audibleTempo, parseMml, sameTempo, scoresMissingTempo, type Diagnostic, type ParseOptions } from "@mmlce/mml";
+import { audibleTempo, blockedTracks, lengthsInRange, parseMml, sameTempo, scoresMissingTempo, type Diagnostic, type ParseOptions } from "@mmlce/mml";
 
 /** 파일을 읽다 생긴 문제. 어느 채널(트랙)에서 났는지 함께 남긴다 */
 export interface FileDiagnostic extends Diagnostic {
   readonly where: string;
+}
+
+/**
+ * 파일에 쓴 글(text)에 게임이 못 읽는 길이(1/128 등)가 숫자 그대로 들어갔으면 트랙마다 한 줄로 알린다.
+ * 음을 잃지 않게 저장은 막지 않는다 (게임에 바로 넣는 글만 막는다: gameScores의 blocked)
+ */
+export function outsideLengthNotice(song: Song, track: Track, text: string): FileDiagnostic[] {
+  const { length } = songProfile(song);
+  if (lengthsInRange(text, length)) return [];
+  const count = blockedTracks(song, [track.id], length).reduce((n, b) => n + b.spots.length, 0);
+  return count > 0 ? [{ level: "warning", code: "file-outside-length", params: { count, max: length.max }, span: [0, 0], where: track.name }] : [];
+}
+
+/** 출력기 알림 가운데 파일 저장에 보일 것. 못 쓰는 길이는 음마다 하나씩 나오므로 outsideLengthNotice 한 줄로 대신한다 */
+export function printedNotices(diagnostics: readonly Diagnostic[], where: string): FileDiagnostic[] {
+  return diagnostics.filter((d) => d.code !== "unrepresentable-length").map((d) => ({ ...d, where }));
 }
 
 export function idMaker(prefix: string): () => string {

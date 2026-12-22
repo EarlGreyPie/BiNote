@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import { gainKey, type InstrumentGains, type SoundPackInfo } from "@mmlce/audio/browser";
   import { LOCALES, type Locale } from "@mmlce/i18n";
   import { i18n, instrumentName, LOCALE_LABELS, setLocale, t } from "./i18n.svelte";
@@ -39,7 +40,7 @@
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
-  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, type Appearance, type EditorFont, type NoteLook, type Palette, type ThemeMode } from "./appearance";
+  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type EditorFont, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
 
   /**
    * 설정 창: 사운드팩 · 재생 · 화면 · 입력 · 화음 · 저장 · 실험실 · 언어 · 단축키. 맨 아래에 판 정보.
@@ -89,6 +90,8 @@
     oneditormax: (n: number) => void;
     /** 처음 열 항목 (사운드팩 없음 표시를 눌러 열었으면 사운드팩) */
     initial?: Section;
+    /** 화면 칸의 "다른 트랙 진하기" 묶음으로 바로 내려간다 (보기 ⋯ 메뉴 "모든 보기에 같이…") */
+    initialOther?: boolean;
     onclose: () => void;
   }
 
@@ -129,8 +132,22 @@
     editorLimit,
     oneditormax,
     initial = "packs",
+    initialOther = false,
     onclose,
   }: Props = $props();
+
+  /** 다른 트랙 진하기: 보기 하나(view) 또는 세 보기 모두(view 없음, "모두 같이")를 바꾼다 */
+  function setOther(tone: OtherTone, view?: ToneView) {
+    onappearance({ ...appearance, otherTracks: withOtherTone(appearance.otherTracks, tone, view) });
+  }
+  const sharedOther = $derived(sharedOtherTone(appearance.otherTracks));
+  const VIEW_LABEL: Record<ToneView, "ui.otherTracksRoll" | "ui.otherTracksTab" | "ui.otherTracksStaff"> = { roll: "ui.otherTracksRoll", tab: "ui.otherTracksTab", staff: "ui.otherTracksStaff" };
+  /** 미리 보기 음 색: 고른 트랙 하나 + 다른 트랙 둘 */
+  const PREVIEW = ["#3b82f6", "#e0892b", "#2fa36b"] as const;
+  let otherGroup = $state<HTMLElement | undefined>(undefined);
+  $effect(() => {
+    if (initialOther && otherGroup) otherGroup.scrollIntoView({ block: "center" });
+  });
 
   /** 설명 펼침: 칸 위 "설명 모두 펼치기"가 줄마다 ⓘ 상태를 한꺼번에 맞춘다 */
   const help = $state<SettingsHelp>({ all: false });
@@ -246,7 +263,7 @@
       {:else if section === "playback"}
         <SettingGroup title={t("ui.settingGroupSound")}>
           <SettingRow label={t("ui.masterVolume")} for="set-master">
-            <input id="set-master" class="ctl-range" type="range" min="0" max={MASTER_MAX} step="0.05" value={masterVolume} oninput={(e) => onvolume(Number(e.currentTarget.value))} />
+            <input id="set-master" class="ctl-range" type="range" use:rangeFill min="0" max={MASTER_MAX} step="0.05" value={masterVolume} oninput={(e) => onvolume(Number(e.currentTarget.value))} />
           </SettingRow>
           <SettingRow label={t("ui.syncOffset")} for="set-sync" help={t("ui.syncOffsetHelp")}>
             <input id="set-sync" class="num wide" type="number" step="10" min="-1000" max="1000" value={syncOffsetMs} onchange={(e) => onsync(Number(e.currentTarget.value) || 0)} />
@@ -283,7 +300,7 @@
                   <div class="gain-row">
                     <span class="gain-name" title={ins.name}>{ins.canonical ? instrumentName(ins.canonical) : ins.name}</span>
                     <input
-                      type="range"
+                      type="range" use:rangeFill
                       min={-GAIN_RANGE}
                       max={GAIN_RANGE}
                       step="1"
@@ -325,14 +342,12 @@
               <option value="dark">{t("ui.themeDark")}</option>
             </select>
           </SettingRow>
-          {#if labs.on}
-            <SettingRow label={t("ui.palette")} for="set-palette" help={t("ui.paletteHelp")}>
-              <select id="set-palette" value={appearance.palette} onchange={(e) => onappearance({ ...appearance, palette: e.currentTarget.value as Palette })}>
-                <option value="classic">{t("ui.paletteClassic")}</option>
-                <option value="modern">{t("ui.paletteModern")}</option>
-              </select>
-            </SettingRow>
-          {/if}
+          <SettingRow label={t("ui.palette")} for="set-palette" help={t("ui.paletteHelp")}>
+            <select id="set-palette" value={appearance.palette} onchange={(e) => onappearance({ ...appearance, palette: e.currentTarget.value as Palette, palettePicked: true })}>
+              <option value="modern">{t("ui.paletteModern")}</option>
+              <option value="classic">{t("ui.paletteClassic")}</option>
+            </select>
+          </SettingRow>
           <SettingRow label={t("ui.accent")}>
             <span class="swatches">
               {#each ACCENTS as a (a.id)}
@@ -353,6 +368,40 @@
             <Switch id="set-calm" checked={appearance.calm} onchange={(on) => onappearance({ ...appearance, calm: on })} />
           </SettingRow>
         </SettingGroup>
+        <!-- 다른 트랙 진하기 (설계_고른트랙_시인성 6장): "모두 같이" 줄 + 보기마다 한 줄. 모두 같이는 값을 따로 두지 않고 세 줄을 한꺼번에 바꾼다 -->
+        <div class="other-group" bind:this={otherGroup}>
+          <SettingGroup title={t("ui.otherTracks")}>
+            <SettingRow label={t("ui.otherTracksAll")} help={t("ui.otherTracksHelp")}>
+              <span class="chips" role="group" aria-label={`${t("ui.otherTracks")}: ${t("ui.otherTracksAll")}`}>
+                {#each OTHER_TONES as tone (tone)}
+                  <button class="chip" aria-pressed={sharedOther === tone} onclick={() => setOther(tone)}>{t(`ui.otherTracks.${tone}`)}</button>
+                {/each}
+              </span>
+            </SettingRow>
+            {#each TONE_VIEWS as view (view)}
+              <SettingRow label={t(VIEW_LABEL[view])}>
+                <span class="chips" role="group" aria-label={`${t("ui.otherTracks")}: ${t(VIEW_LABEL[view])}`}>
+                  {#each OTHER_TONES as tone (tone)}
+                    <button class="chip" aria-pressed={appearance.otherTracks[view] === tone} onclick={() => setOther(tone, view)}>{t(`ui.otherTracks.${tone}`)}</button>
+                  {/each}
+                  <!-- 미리 보기: 지금 이 보기에 걸린 값(app.css 값)으로 그린다. 왼쪽이 고른 트랙 -->
+                  <svg class="other-preview {view}" width="66" height="22" viewBox="0 0 66 22" aria-hidden="true">
+                    {#each PREVIEW as color, i (i)}
+                      {#if view === "roll"}
+                        <rect class={i === 0 ? "own" : "other"} x={2 + i * 21} y={6 + (i % 2) * 4} width="19" height="8" rx="2" style:--c={color} />
+                      {:else if view === "tab"}
+                        <rect class={i === 0 ? "own" : "other"} x={2 + i * 21} y="3" width="17" height="16" rx="2" style:--c={color} />
+                        <text class={i === 0 ? "own" : "other"} x={10.5 + i * 21} y="15.5" text-anchor="middle" font-size="11" font-weight={i === 0 && appearance.otherTracks.tab !== "strong" ? 600 : 400}>{i * 2 + 3}</text>
+                      {:else}
+                        <ellipse class={i === 0 ? "own" : "other"} cx={11 + i * 21} cy={13 - i * 2} rx="5" ry="3.6" transform={`rotate(-20 ${11 + i * 21} ${13 - i * 2})`} style:--c={color} />
+                      {/if}
+                    {/each}
+                  </svg>
+                </span>
+              </SettingRow>
+            {/each}
+          </SettingGroup>
+        </div>
         <SettingGroup title={t("ui.settingGroupRollTab")}>
           <SettingRow label={t("ui.colorScheme")} for="set-colors" help={t("ui.colorSchemeHelp")}>
             <select id="set-colors" value={colorScheme} onchange={(e) => oncolorscheme(e.currentTarget.value as ColorScheme)}>
@@ -405,7 +454,7 @@
             <input
               id="set-lanesize"
               class="ctl-range"
-              type="range"
+              type="range" use:rangeFill
               min={LANE_MIN}
               max={LANE_MAX}
               step="4"
@@ -794,6 +843,51 @@
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 16%, var(--panel));
     font-weight: 600;
+  }
+  .other-group {
+    display: contents;
+  }
+  .other-preview {
+    flex: none;
+    align-self: center;
+    margin-left: 4px;
+    border-radius: var(--radius-check);
+    background: var(--panel);
+  }
+  .other-preview.roll .own {
+    fill: var(--c);
+    fill-opacity: var(--roll-own-fill);
+    stroke: color-mix(in srgb, var(--c) 60%, var(--text));
+  }
+  .other-preview.roll .other {
+    fill: var(--c);
+    fill-opacity: var(--roll-other-fill);
+    stroke: var(--c);
+    stroke-opacity: var(--roll-other-edge);
+  }
+  .other-preview.tab rect.own {
+    fill: var(--c);
+    fill-opacity: var(--tab-tint-own);
+  }
+  .other-preview.tab rect.other {
+    fill: var(--c);
+    fill-opacity: var(--tab-tint);
+  }
+  .other-preview.tab text {
+    font-family: "D2Coding", ui-monospace, monospace;
+  }
+  .other-preview.tab text.own {
+    fill: var(--text);
+  }
+  .other-preview.tab text.other {
+    fill: var(--muted);
+  }
+  .other-preview.staff .own {
+    fill: var(--c);
+  }
+  .other-preview.staff .other {
+    fill: color-mix(in srgb, var(--muted) calc(var(--staff-other-grey) * 100%), var(--c));
+    opacity: calc(1 - var(--staff-other-dim));
   }
   .chip[aria-pressed="true"]::before {
     content: "✓ ";

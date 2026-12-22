@@ -5,6 +5,7 @@
   import { scopeIds, type ScopeLevel } from "./selectScope";
   import { scalePicked } from "./tabSelect";
   import {
+  bpmAt,
     add,
     keyAt as keyFifthsAt,
     dragInKey,
@@ -45,6 +46,9 @@
   import { selectKeys } from "./selectKeys.svelte";
   import { heldKeys } from "./selectKeys";
   import { t } from "./i18n.svelte";
+  import LooseMarks from "./LooseMarks.svelte";
+  import { loosePins, type PlacedPin } from "./looseLength";
+  import { looseView } from "./looseView.svelte";
   import { drawRoll, type GhostNote } from "./rollDraw";
   import { DEFAULT_MARKS, recordPageStart, recordView, type RecordMarks, type RecordSource } from "./rollRecord";
   import { bakeBackdrop, behindRoll, vizTint, drawBackdrop, vizScale, WIDE_SHARE, type SceneBackdrop, type SceneFrame, type SceneImage, type SceneVizInput } from "./recordScene";
@@ -69,7 +73,6 @@
   import { CUT_LABEL_BOX, cutLabelAt, labelMeasure, waveCuts } from "./referenceCutMarks";
   import { agreeSpeed, fallShift, fallSpeed, rowDiff, sameFrame, SPEED_FRAME_GAP, SPEED_FRAME_WIDTH, SPEED_PICK_GAP, SPEED_RETRY_AFTER, SPEED_ROW_SCALE, speedBand, speedPairTimes, speedPickLost, speedPickPress, speedPickWheel, toGray } from "./videoSpeed";
   import {
-    bpmAt,
     clampPitchView,
     dragKeyLine,
     fillStretch,
@@ -80,6 +83,7 @@
     videoSyncStep,
     fromScreen,
     keyAt,
+    noteRect,
     pitchToScreen,
     snapDown,
     snapNearest,
@@ -160,9 +164,9 @@
     onbarmenu?: ((time: number, clientX: number, clientY: number) => void) | undefined;
     /** 템포·박자·마커 바뀜을 마디 번호 줄 아래에 표시 */
     showEvents?: boolean;
-    /** 실험실 "꾸미기를 롤에도 보이기": 녹화 꾸미기의 배경 이미지와 시각화를 편집 화면 롤에도 깐다 (없으면 아무것도 만들지 않는다) */
+    /** "꾸미기를 롤에도 보이기": 녹화 꾸미기의 배경 이미지와 시각화를 편집 화면 롤에도 깐다 (없으면 아무것도 만들지 않는다) */
     stage?: { readonly image?: SceneImage | undefined; readonly viz?: SceneVizInput | undefined } | undefined;
-    /** 실험실 메모 줄: 마디 번호 줄 위(세로 롤은 왼쪽)에 작업 메모만 보이는 줄. 켜면 메모는 이벤트 줄에서 빠진다 */
+    /** 메모 줄: 마디 번호 줄 위(세로 롤은 왼쪽)에 작업 메모만 보이는 줄. 켜면 메모는 이벤트 줄에서 빠진다 */
     memoRow?: boolean;
     /** 메모 줄 빈 곳을 두 번 누르거나(터치는 길게) 오른쪽 클릭했을 때: 그 자리(격자에 맞춘 곡 위치)에 메모 넣기 */
     onmemoadd?: ((at: Rat) => void) | undefined;
@@ -266,9 +270,11 @@
     onlanetoggle?: ((trackId: string) => void) | undefined;
     /** 원곡 세기 안내선 (실험실, 원곡을 불러온 곡에서만 있다): 구간 [from, to)로 맞춘 사슬 첫 음 id → 목표 v. 없으면 안내선 단추도 숨는다 */
     loudnessGuide?: ((range: readonly [number, number]) => ReadonlyMap<string, number>) | undefined;
+    /** 연주 시각 눈금 보기 (실험실 beatGrid) */
+    playedTicks?: boolean;
   }
 
-  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide }: Props =
+  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false }: Props =
     $props();
 
   /** 레이어: 고른 트랙이 든 보기만 그리고 다루는 곡 (나머지 트랙은 롤에서 보이지도 눌리지도 않는다) */
@@ -1018,6 +1024,7 @@
       keyLock: keyLock ? (song.keys ?? []) : undefined,
       // 안내선은 반복 구간이 있으면 그 안에서, 없으면 보이는 범위에서 원곡 세기를 맞춘다
       lane: laneReserved > 0 ? { ...lane.draw(laneList), label: t("ui.laneName"), guide: loudnessGuide && volumeLane.guide ? loudnessGuide(loop ?? visibleTime(view)) : undefined } : undefined,
+      playedTicks,
       css: cssVar,
     });
   });
@@ -1162,7 +1169,7 @@
   }
 
   /**
-   * 실험실 롤 녹화의 그림 공급자: 출력 크기 캔버스에 배경 영상 프레임 → 롤 순서로 그린다.
+   * 롤 녹화의 그림 공급자: 출력 크기 캔버스에 배경 영상 프레임 → 롤 순서로 그린다.
    * 롤은 지금 보기(보이는 트랙·확대·음역·방향·흐르기·음 색·테마)를 그대로 쓰되 선택·커서·끌기·손잡이·반복 구간 띠·
    * 음량 레인·파형 띠·편집 표시(볼륨 숫자·음색 경계·조표 맞춤·악보책 분할)는 뺀다. 화면 넘김은 녹화 보기의 시간 길이로 따로 센다
    */
@@ -1391,6 +1398,28 @@
   let lastMemoTap: { t: number; x: number; y: number } | undefined;
   /** 마우스를 올린 메모의 전체 글 (캔버스 풀이로 보인다) */
   let memoHover = $state<string | undefined>(undefined);
+
+  /** 게임 밖 길이 표시 (실험실 looseLength): 보이는 트랙의 조각마다 그 음(빈틈은 앞 음 높이) 자리에. 건반·눈금 줄·음량 레인 위는 뺀다 */
+  const loosePlaced = $derived.by((): PlacedPin[] => {
+    if (looseView.total === 0) return [];
+    const [from, to] = visibleTime(view);
+    const top = rulerSize();
+    const out: PlacedPin[] = [];
+    for (const track of song.tracks) {
+      for (const pin of loosePins(track.notes, looseView.spots(track))) {
+        const at = toFloat(pin.spot.at);
+        const len = toFloat(pin.spot.len);
+        if (at > to || at + len < from) continue;
+        const r = noteRect(view, at, len, pin.pitch);
+        const inside =
+          orientation === "horizontal"
+            ? r.x >= view.keyboard && r.y >= top && r.y + r.h <= height - laneReserved
+            : r.x >= top && r.x + r.w <= width - laneReserved && r.y >= 0 && r.y + r.h <= height - view.keyboard;
+        if (inside) out.push({ ...pin, x: r.x, y: r.y, w: r.w, h: r.h });
+      }
+    }
+    return out;
+  });
 
   /** 메모 줄 메모를 이벤트 라벨 모양으로 (이벤트 고치기·옮기기 콜백이 작업 메모를 알아본다) */
   function memoEvent(l: MemoLabel): EventLabel {
@@ -2812,6 +2841,7 @@
       }
     }}
   ></canvas>
+  {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} {width} />{/if}
   {#if stage && stageFrontOn}
     <canvas class="stage front" bind:this={stageFront} style:width="{width}px" style:height="{height}px"></canvas>
   {/if}

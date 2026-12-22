@@ -1,4 +1,5 @@
-import { add, barAt, barBounds, cmp, gridLines, positionToSeconds, toFloat, ZERO, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { volumeForDb, dbOfVolume, add, barAt, barBounds, cmp, gridLines, positionToSeconds, toFloat, ZERO, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { trimmedCuts, trimmedTail } from "./mergeReport";
 import { chordsPerScore, gameCharCounts, soundGroups, trackSource, widestLimit, type MergeLevel, type MergeTracksPlan } from "@mmlce/mml";
 
 /**
@@ -120,18 +121,9 @@ export const FOCUS_QUIET_DB = 12;
  * v를 db만큼 작게 한 v (프로필 볼륨 곡선으로). 소리 나던 음(v>0)은 소리 없는 v로 내리지 않는다. 곡선을 모르면 그대로
  */
 export function quieterVolume(vol: number, profile: Pick<GameProfile, "volume" | "volumeCurve">, db = FOCUS_QUIET_DB): number {
-  const { min } = profile.volume;
-  const dbOf = (v: number) => profile.volumeCurve[v - min];
-  const from = dbOf(vol);
-  if (vol <= 0 || from === undefined || !Number.isFinite(from)) return vol;
-  const target = from - db;
-  let best = vol;
-  for (let v = Math.max(1, min); v <= vol; v++) {
-    const d = dbOf(v);
-    if (d === undefined || !Number.isFinite(d)) continue;
-    if (Math.abs(d - target) < Math.abs((dbOf(best) ?? from) - target)) best = v;
-  }
-  return best;
+  const from = dbOfVolume(profile, vol);
+  if (vol <= 0 || !Number.isFinite(from)) return vol;
+  return Math.min(vol, volumeForDb(profile, from - db));
 }
 
 /** 끄기·솔로를 풀어 꼭 들리게 한다 (안 들리는 것을 판단하게 두지 않는다) */
@@ -140,12 +132,12 @@ const audible = (t: Track): Track => (t.mute || t.solo ? { ...t, mute: false, so
 /**
  * 병합 칸에서 들을 곡. 곡은 바꾸지 않고 새 곡을 만든다 (음 객체와 시간은 그대로 쓴다, 다시 셈하거나 반올림하지 않는다).
  * - before: 지금 곡, after: 병합 결과 곡 (빠진 음과 v를 올린 음이 함께 들린다)
- * - dropped: 묶음 트랙마다 빠지는 음만 남긴 지금 곡 (원래 트랙의 악기·v 그대로)
+ * - dropped: 묶음 트랙마다 빠지는 음과 줄어드는 끝부분만 남긴 지금 곡 (원래 트랙의 악기·v 그대로)
  * groupOnly(이 트랙들만)거나 dropped면 묶음 밖 트랙은 빼고 묶음 트랙은 끄기·솔로를 푼다. 템포·박자·연주자는 그대로
  */
 export function mergeListenSong(
   song: Song,
-  result: Pick<MergeTracksPlan, "song" | "dropped">,
+  result: Pick<MergeTracksPlan, "song" | "dropped"> & Partial<Pick<MergeTracksPlan, "trimmed">>,
   ids: readonly string[],
   mode: MergeListenMode,
   groupOnly: boolean,
@@ -171,7 +163,9 @@ export function mergeListenSong(
       .filter((t) => group.has(t.id))
       .map((t) => {
         const { mml: _mml, ...rest } = t;
-        return audible({ ...rest, notes: t.notes.filter((n) => gone.has(n)) });
+        const tails = (result.trimmed ?? []).filter((u) => u.trackId === t.id).flatMap(trimmedTail);
+        const notes = [...t.notes.filter((n) => gone.has(n)), ...tails].sort((a, b) => cmp(a.start, b.start));
+        return audible({ ...rest, notes });
       });
     return { ...song, tracks };
   }
@@ -225,7 +219,7 @@ export function droppedListenStart(song: Song, notes: readonly Note[], cursor: R
   return first ? barBounds(song.timeSig, barAt(song.timeSig, first))[0] : undefined;
 }
 
-/** 마디 그림 한 음 (1.1 실험실 mergeListen) */
+/** 마디 그림 한 음 (1.1 mergeListen) */
 export interface BarViewNote {
   /** 마디 구간 안 가로 자리 (0~1). 구간 밖으로 걸친 음은 구간 끝에서 자른다 */
   readonly x0: number;
@@ -236,6 +230,8 @@ export interface BarViewNote {
   /** own: 그대로, dropped: 빠지는 음, moved: 다른 트랙으로 옮겨 가는 음 (to = 받는 트랙) */
   readonly kind: "own" | "dropped" | "moved";
   readonly to?: string;
+  /** 끝을 줄여 넣는 음이면 사라지는 끝부분이 시작하는 가로 자리 */
+  readonly cut?: number;
   readonly note: Note;
 }
 
@@ -254,9 +250,10 @@ export interface BarView {
  * 병합 칸 마디 그림에 그릴 것 (보기 전용). 묶음 트랙의 원래 곡 음 가운데 구간 [from, to)에 걸친 음을,
  * 빠지는 음·옮겨 가는 음 표시와 함께 돌려준다. 시간은 Rat 그대로 비교하고 그림 자리만 소수로 바꾼다
  */
-export function barViewNotes(song: Song, result: Pick<MergeTracksPlan, "dropped" | "moves">, ids: readonly string[], range: Pick<ListenBar, "from" | "to">): BarView {
+export function barViewNotes(song: Song, result: Pick<MergeTracksPlan, "dropped" | "moves"> & Partial<Pick<MergeTracksPlan, "trimmed">>, ids: readonly string[], range: Pick<ListenBar, "from" | "to">): BarView {
   const gone = new Set(result.dropped.map((d) => d.note));
   const moved = new Map(result.moves.map((m) => [m.note, m.to]));
+  const cuts = trimmedCuts(result.trimmed ?? []);
   const f = toFloat(range.from);
   const len = toFloat(range.to) - f;
   const x = (r: Rat) => (len > 0 ? Math.min(1, Math.max(0, (toFloat(r) - f) / len)) : 0);
@@ -268,7 +265,7 @@ export function barViewNotes(song: Song, result: Pick<MergeTracksPlan, "dropped"
       if (cmp(end, range.from) <= 0 || cmp(n.start, range.to) >= 0) continue;
       const to = moved.get(n);
       const kind = gone.has(n) ? "dropped" : to !== undefined ? "moved" : "own";
-      notes.push({ x0: x(n.start), x1: x(end), pitch: n.pitch, trackId: t.id, kind, ...(kind === "moved" ? { to: to! } : {}), note: n });
+      notes.push({ x0: x(n.start), x1: x(end), pitch: n.pitch, trackId: t.id, kind, ...(kind === "moved" ? { to: to! } : {}), ...(cuts.has(n) ? { cut: x(cuts.get(n)!) } : {}), note: n });
     }
   }
   const pitches = notes.map((n) => n.pitch);

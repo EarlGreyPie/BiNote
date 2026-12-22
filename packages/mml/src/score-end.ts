@@ -1,4 +1,4 @@
-import { add, cmp, DEFAULT_BPM, gameAt, textLimit, normalizeTempo, sub, ZERO, type LengthLimit, type Rat, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
+import { add, cmp, gameAt, textLimit, sub, ZERO, type LengthLimit, type Rat, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
 import { parseMml, type ParseResult } from "./parser.js";
 import { restText } from "./printer.js";
 
@@ -44,16 +44,9 @@ export function tempoBefore(tempo: readonly TempoEvent[], end: Rat): TempoEvent[
   return tempo.filter((e) => cmp(e.at, end) < 0);
 }
 
-/** at 바로 앞까지 울리는 빠르기 (at에 있는 템포는 넣지 않는다) */
-export function bpmBefore(tempo: readonly TempoEvent[], at: Rat): number {
-  let bpm = DEFAULT_BPM;
-  for (const e of normalizeTempo(tempo)) if (cmp(e.at, at) < 0) bpm = e.bpm;
-  return bpm;
-}
-
 /**
  * 한 악보의 글들이 게임 길이 end(글 위치)까지 가게 한다. 이미 어느 글이 end까지 가면 그대로 둔다.
- * 아니면 한 글 끝에 모자란 쉼표와 템포 하나(bpm, 그 자리 빠르기라 소리는 그대로)를 붙인다:
+ * 아니면 한 글 끝에 모자란 쉼표와 템포 하나(bpm, 그 자리 빠르기라 소리는 그대로. 파일로 저장하는 글이면 bpmAt)를 붙인다:
  * 쉼표 뒤에 명령이 있으면 게임이 그 쉼표를 길이에 넣는다. 맨 끝 쉼표가 이미 end를 넘는 글에는 붙이지 않는다.
  * 붙일 글은 (1) 붙인 뒤 글자 수가 limit(트랙당 한도, 목록이면 글마다 그 자리의 한도) 안, (2) 잠근 트랙 아님, (3) 그중 가장 멀리 가는(채울 길이가 가장 짧은) 글.
  * 한도 안에 드는 글이 없으면 가장 멀리 가는 글에 붙인다 (길이를 잃는 것보다 한도 경고가 낫다).

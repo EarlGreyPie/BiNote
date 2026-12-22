@@ -41,8 +41,8 @@ const MORE_NEEDS = [connectedHere, recordOpenHere];
 /** 녹음 시작 단추 (녹음 줄이 닫혀 있으면 녹음 줄을 여는 메뉴 자리) */
 const START = [
   "record.start",
-  "cmd:file.midiRecord",
-  "menu.file",
+  "cmd:tools.midiRecord",
+  "menu.tools",
   "menu.folded",
 ];
 /** 녹음 걸음에 붙이는 키: 녹음 시작·멈춤 */
@@ -60,7 +60,7 @@ const CORE: readonly GuideStep[] = [
     id: "connect",
     text: "guide.midi.connect",
     more: "guide.midi.connectMore",
-    target: ["record.connect", "cmd:file.midiKeys", "menu.file", "menu.folded"],
+    target: ["record.connect", "cmd:tools.midiKeys", "menu.tools", "menu.folded"],
     command: "midi.connect",
     done: (now) => now.midi.connected && now.midi.devices > 0,
     // 연결은 됐는데 장치가 없으면: 케이블·전원 확인
@@ -92,7 +92,7 @@ const CORE: readonly GuideStep[] = [
   {
     id: "open",
     text: "guide.midi.open",
-    target: ["cmd:file.midiRecord", "menu.file", "menu.folded"],
+    target: ["cmd:tools.midiRecord", "menu.tools", "menu.folded"],
     command: "record.open",
     done: (now) => now.record.open,
   },

@@ -13,7 +13,7 @@ export interface TrackActions {
   isColorPinned(trackId: string): boolean;
   /** 트랙 색을 정해 고정한다(#rrggbb). undefined면 고정을 푼다 (실행 취소에 들어간다) */
   setColor(trackId: string, color: string | undefined): void;
-  /** 악보마다 톤(실험실 scoreColors)을 보일지: 트랙 목록 악보 줄의 색 점·띠, 악보 메뉴의 톤 고르기 */
+  /** 악보마다 톤(scoreColors)을 보일지: 트랙 목록 악보 줄의 색 점·띠, 악보 메뉴의 톤 고르기 */
   scoreTonesShown?: (() => boolean) | undefined;
   /** 악보(연주자)의 톤 (트랙 색에서 읽는다, 0 기본·1 연한·2 진한·3 사이 색). 읽을 색이 없으면 undefined */
   scoreTone?: ((playerId: string) => number | undefined) | undefined;
@@ -56,6 +56,11 @@ export interface TrackActions {
   /** 멜로디 트랙인지 (표시했거나 악보 첫 트랙), 표시 켜고 끄기 (실행 취소에 들어간다) */
   isMelody(trackId: string): boolean;
   setMelody(trackId: string, on: boolean): void;
+  /**
+   * 볼륨 일괄 조정 창을 이 트랙("track") 또는 이 트랙이 든 악보("score") 범위, 방식 "올리고 내리기"로 연다.
+   * 그 트랙을 고른 트랙으로 삼는다. 없으면 메뉴에 안 보인다
+   */
+  openVolume?: ((scope: "track" | "score", trackId: string) => void) | undefined;
   /** 지금 편집 중인(고른) 트랙인지. 음량 레인 메뉴 항목을 고른 트랙에는 안 띄운다 */
   isActive?: ((trackId: string) => boolean) | undefined;
   /** 음량 레인에 고른 트랙과 같이 그리는 트랙인지, 넣고 빼기 (트랙 목록 Ctrl+클릭, 터치는 길게 눌러 메뉴) */

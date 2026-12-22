@@ -4,8 +4,8 @@
   import { t } from "./i18n.svelte";
 
   /**
-   * 병합 칸 마디 그림 (1.1 실험실 mergeListen, 보기 전용). 지금 듣는 마디를 작은 피아노롤로 그린다:
-   * 묶음 트랙 음은 트랙 색, 빠지는 음은 빨간 테와 빗금, 다른 트랙으로 옮겨 가는 음은 받는 트랙 색 테.
+   * 병합 칸 마디 그림 (1.1 mergeListen, 보기 전용). 지금 듣는 마디를 작은 피아노롤로 그린다:
+   * 묶음 트랙 음은 트랙 색, 빠지는 음은 빨간 테와 빗금, 끝이 줄어드는 음은 사라지는 끝부분만 빗금, 다른 트랙으로 옮겨 가는 음은 받는 트랙 색 테.
    * 듣는 소리에 따라 들리지 않는 음을 흐리게 하고(병합 후: 빠지는 음, 빠지는 음만·강조: 나머지), 듣는 동안 재생선을 그린다.
    * 빠지는 음을 누르면 목록의 그 줄을 알린다 (onpick). 곡은 바꾸지 않는다
    */
@@ -50,6 +50,9 @@
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <g opacity={dim(n.kind) ? 0.22 : 1} class:pick={n.kind === "dropped" && !!onpick} onclick={() => n.kind === "dropped" && onpick?.(n.note)}>
         <rect x={n.x0 * 1000 + 1} y={y(n.pitch) + 0.5} width={w} height={Math.max(2, rowH - 1)} fill={color(n.trackId)} opacity={n.note.vol > 0 ? 0.9 : 0.35} stroke={color(n.trackId)} stroke-width="1" vector-effect="non-scaling-stroke" class="note" />
+        {#if n.cut !== undefined && n.cut < n.x1}
+          <rect x={n.cut * 1000 + 1} y={y(n.pitch) + 0.5} width={Math.max(3, (n.x1 - n.cut) * 1000 - 2)} height={Math.max(2, rowH - 1)} fill="url(#merge-bar-hatch)" class="cut" />
+        {/if}
         {#if n.kind === "dropped"}
           <rect x={n.x0 * 1000 + 1} y={y(n.pitch) + 0.5} width={w} height={Math.max(2, rowH - 1)} fill="url(#merge-bar-hatch)" />
           <rect x={n.x0 * 1000 + 1} y={y(n.pitch) + 0.5} width={w} height={Math.max(2, rowH - 1)} class="gone" vector-effect="non-scaling-stroke" />

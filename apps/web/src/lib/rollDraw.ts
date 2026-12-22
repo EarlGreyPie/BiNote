@@ -7,9 +7,12 @@ import type { CutPlan } from "./referenceCut";
 import { drawWaveStrip, noteStarts } from "./waveDraw";
 import { trackSoundingInstrument, trackSoundingRange, type CanonicalOf } from "./instrumentRange";
 import { zoneRows } from "./timbreZones";
+import { isDarkColor, rimColor } from "./staffColor";
 import { labelFits, volumeLabelNotes, type VolumeLabelMode } from "./volumeLabels";
 import {
   add,
+  playedOf,
+  playedStart,
   cmp,
   crossesTimbre,
   foldPitch,
@@ -135,6 +138,8 @@ export interface RollDrawOptions {
   /** 조표 맞춤 입력을 켰으면 조표 (조 밖 줄을 어둡게 칠한다). 끄면 undefined */
   readonly keyLock?: readonly KeyEvent[] | undefined;
   /** CSS 변수 값 (테마 색) */
+  /** 연주 시각 눈금 (실험실 beatGrid, 기본 끔) */
+  readonly playedTicks?: boolean | undefined;
   readonly css: (name: string) => string;
   /** 캔버스 배율 (화면 1px = 캔버스 몇 px). 없으면 기기 배율(devicePixelRatio). 롤 녹화는 출력 크기에 맞춘 값을 준다 */
   readonly ratio?: number | undefined;
@@ -200,6 +205,14 @@ export interface RollTone {
   /** 고르지 않은 트랙 음의 채움·테두리 진하기 */
   readonly otherFill: number;
   readonly otherEdge: number;
+  /** 다른 트랙의 접혀 나는 음 회색 사선 진하기 */
+  readonly otherFold: number;
+  /** 고른 트랙 채움 진하기와, v 진하기를 켰을 때 채움 바닥 */
+  readonly ownFill: number;
+  readonly ownShadeFloor: number;
+  /** 고른 트랙 음 테두리: 트랙 색을 바탕 반대쪽으로 섞는 양 (밝은 바탕·어두운 바탕) */
+  readonly ownRimLight: number;
+  readonly ownRimDark: number;
 }
 
 export const DEFAULT_ROLL_TONE: RollTone = {
@@ -208,8 +221,13 @@ export const DEFAULT_ROLL_TONE: RollTone = {
   unitLine: "rgba(127,127,127,0.18)",
   beatLine: "rgba(127,127,127,0.32)",
   subMinPx: 6,
-  otherFill: 0.28,
-  otherEdge: 0.7,
+  otherFill: 0.14,
+  otherEdge: 0.5,
+  otherFold: 0.5,
+  ownFill: 1,
+  ownShadeFloor: 0.45,
+  ownRimLight: 0.4,
+  ownRimDark: 0.55,
 };
 
 export function rollTone(css: (name: string) => string): RollTone {
@@ -230,6 +248,11 @@ export function rollTone(css: (name: string) => string): RollTone {
     subMinPx: num("--roll-sub-min-px", d.subMinPx, 100),
     otherFill: num("--roll-other-fill", d.otherFill, 1),
     otherEdge: num("--roll-other-edge", d.otherEdge, 1),
+    otherFold: num("--roll-other-fold", d.otherFold, 1),
+    ownFill: num("--roll-own-fill", d.ownFill, 1),
+    ownShadeFloor: num("--roll-own-shade-floor", d.ownShadeFloor, 1),
+    ownRimLight: num("--roll-own-rim-mix-light", d.ownRimLight, 1),
+    ownRimDark: num("--roll-own-rim-mix-dark", d.ownRimDark, 1),
   };
 }
 
@@ -253,6 +276,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   const line = o.css("--line");
   // 격자·검은건반 줄·다른 트랙 음의 진하기 (app.css의 --roll-* 값, 차분하게 보기에서 옅어진다)
   const tone = rollTone(o.css);
+  // 바탕이 어두운가 (고른 음 테두리를 섞는 쪽). 배경 영상 위는 바탕을 알 수 없어 어두운 쪽 규칙
+  const darkBg = overVideo || (isDarkColor(bg) ?? false);
   // 배경 영상이 있으면 바탕을 비워 영상이 비치게 한다
   if (overVideo) g.clearRect(0, 0, v.width, v.height);
   else {
@@ -400,7 +425,9 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     const color = o.colors?.get(track.id) ?? track.color;
     const vols = chainVolumes(notes);
     // 채움 농도와 테두리 농도를 따로: 다른 트랙도 테두리는 또렷하게 남겨 겹친 음을 셀 수 있게
-    const fillAlpha = track.mute ? 0 : isActive ? 0.95 : tone.otherFill;
+    const fillAlpha = track.mute ? 0 : isActive ? tone.ownFill : tone.otherFill;
+    // 고른 트랙 테두리: 검정 대신 제 색을 바탕 반대쪽으로 섞은 색 (어두운 바탕에서 음이 작아 보이지 않게)
+    const rim = isActive ? rimColor(color, darkBg, darkBg ? tone.ownRimDark : tone.ownRimLight, overVideo ? undefined : bg) : color;
     const edgeAlpha = track.mute ? 0.45 : isActive ? 1 : tone.otherEdge;
     for (const n of notes) {
       const st = toFloat(n.start);
@@ -418,7 +445,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       };
       // 채움 (v0은 채우지 않는다). v 진하기: v가 클수록 진하게, 작아도 바닥은 남긴다
       if (!silent && fillAlpha > 0) {
-        g.globalAlpha = look.shade ? fillAlpha * (0.3 + 0.7 * Math.min(1, vol / profile.volume.max)) : fillAlpha;
+        const floor = isActive ? tone.ownShadeFloor : 0.3;
+        g.globalAlpha = look.shade ? fillAlpha * (floor + (1 - floor) * Math.min(1, vol / profile.volume.max)) : fillAlpha;
         g.fillStyle = color;
         shape(0);
         g.fill();
@@ -437,17 +465,17 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       if (foldPitch(n.pitch, range) !== n.pitch) {
         const p = hatch(folded);
         if (p) {
-          g.globalAlpha = isActive ? 0.95 : 0.75;
+          g.globalAlpha = isActive ? 0.95 : tone.otherFold;
           g.fillStyle = p;
           shape(0);
           g.fill();
         }
       }
-      // 테두리: 고르는 트랙은 "테두리" 모양을 켰을 때만 어두운 선, 다른 트랙·v0·끈 트랙은 늘 트랙 색 선
+      // 테두리: 고르는 트랙은 "테두리" 모양을 켰을 때만 제 색을 바탕 반대쪽으로 섞은 선, 다른 트랙·v0·끈 트랙은 늘 트랙 색 선
       const ownEdge = isActive && !silent && !track.mute;
       if (!ownEdge || look.border) {
         g.globalAlpha = edgeAlpha;
-        g.strokeStyle = ownEdge ? "rgba(0,0,0,0.45)" : color;
+        g.strokeStyle = ownEdge ? rim : color;
         g.lineWidth = silent && isActive ? 1.5 : 1;
         // 끈 트랙은 점선 테두리 (접힌 음의 회색 사선과 헷갈리지 않게)
         if (track.mute) g.setLineDash([3, 2]);
@@ -527,6 +555,21 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     });
   }
   g.globalAlpha = 1;
+
+  // 연주 시각 눈금 (실험실 beatGrid, 보기에서 켬): 연주 시각이 있는 음마다 연주 시작 자리에 가는 줄 하나 (음 높이만큼)
+  if (o.playedTicks) {
+    g.fillStyle = o.css("--accent");
+    for (const t of o.song.tracks) {
+      for (const n of t.notes) {
+        if (n.pitch < low || n.pitch > high || !playedOf(n)) continue;
+        const at = toFloat(playedStart(n));
+        if (at < from || at > to) continue;
+        const r = noteRect(v, at, 0, n.pitch);
+        if (horizontal) g.fillRect(r.x - 0.5, r.y - 1, 1.5, r.h + 2);
+        else g.fillRect(r.x - 1, r.y - 0.5, r.w + 2, 1.5);
+      }
+    }
+  }
 
   // 녹음 중 친 음 (곡 음 위에): 넣을 음은 들어갈 트랙 색으로 옅게 채우고 녹음 색 테두리,
   // 빠질 음은 흐린 점선, 바꿔 녹음으로 비울 원래 음은 흐린 점선에 가로줄
@@ -903,7 +946,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
 }
 
 /**
- * 메모 줄 (실험실 작업 메모): 마디 번호 줄 위(세로 롤은 왼쪽) 한 줄에 메모만. 깃발과 글, 범위 메모는 범위만큼 띠,
+ * 메모 줄 (작업 메모): 마디 번호 줄 위(세로 롤은 왼쪽) 한 줄에 메모만. 깃발과 글, 범위 메모는 범위만큼 띠,
  * 끝낸 메모는 흐리게, 넘치는 글은 말줄임 (memoLabels). 걸린 자리는 롤 전체에 옅은 점선 (이벤트 줄 메모와 같다)
  */
 function drawMemoRow(g: CanvasRenderingContext2D, v: RollView, s: Song, o: RollDrawOptions): void {

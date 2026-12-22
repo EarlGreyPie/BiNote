@@ -9,6 +9,7 @@ import type {
   MmeMadeRecord,
   MmeMarker,
   MmeNote,
+  MmeNotePlayed,
   MmeNoteLab,
   MmePlayer,
   MmePlayerTab,
@@ -603,6 +604,7 @@ function readNotes(raw: unknown, trackId: string, where: string, usedIds: Set<st
     const tabString = Number.isInteger(n.tabString) && (n.tabString as number) >= 1 && (n.tabString as number) <= 12 ? (n.tabString as number) : undefined;
     const lab = readLab(n.lab, volume);
     const made = typeof n.made === "string" && n.made ? n.made : undefined;
+    const played = readPlayed(n.played, dur);
     notes.push({
       id,
       start,
@@ -613,6 +615,7 @@ function readNotes(raw: unknown, trackId: string, where: string, usedIds: Set<st
       ...(tabString ? { tabString } : {}),
       ...(lab ? { lab } : {}),
       ...(made ? { made } : {}),
+      ...(played ? { played } : {}),
       ...withExtras(n, F.note, NOTE_INNER),
     });
   }
@@ -633,6 +636,18 @@ function readNotes(raw: unknown, trackId: string, where: string, usedIds: Set<st
   if (clamped > 0) warn(diagnostics, "project-volume-clamped", where, { count: clamped });
   // 마지막 음의 &는 이을 음이 없으므로 풀지 않고 그대로 둔다 (편집기에서 보이는 그대로)
   return out;
+}
+
+/** 연주 시각 (MmeNote.played). 모르는 모양이거나 둘 다 0이거나 연주 끝이 연주 시작보다 앞서면 버린다: 없어도 음은 그대로다 */
+function readPlayed(v: unknown, dur: Rat): MmeNotePlayed | undefined {
+  if (!isObject(v)) return undefined;
+  const dStart = readRat(v.dStart);
+  const dEnd = readRat(v.dEnd);
+  if (!dStart || !dEnd) return undefined;
+  if (cmp(dStart, ZERO) === 0 && cmp(dEnd, ZERO) === 0) return undefined;
+  // 연주 길이 = dur + dEnd − dStart 는 0보다 커야 한다
+  if (cmp(add(dur, dEnd), dStart) <= 0) return undefined;
+  return { dStart, dEnd };
 }
 
 /** 실험실 표시 (MmeNote.lab). 모르는 모양이면 버린다: 표시가 없어도 음은 그대로 들린다 */

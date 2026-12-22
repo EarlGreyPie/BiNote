@@ -110,11 +110,11 @@ test("폰 폭: 위 띠 돋보기 단추로 열고 눌러서 실행한다 (위 �
   await expect(page.locator("dialog[open]")).toHaveCount(1);
 });
 
-test("실험실을 끄면 단추가 없고 Ctrl+K도 열리지 않는다", async ({ page }) => {
+test("명령 찾기는 1.1.0에 정식: 실험실을 꺼도 단추가 있고 Ctrl+K로 열린다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "0"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
-  await expect(page.getByRole("button", { name: "명령 찾기", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "명령 찾기", exact: true })).toHaveCount(1);
   await page.keyboard.press("Control+k");
-  await expect(palette(page)).toHaveCount(0);
+  await expect(palette(page)).toHaveCount(1);
 });

@@ -2,11 +2,32 @@
  "$comment": "공통 UI 규격 2판 2026-12-04. 원본은 이 파일 하나. MOBICAT은 XAML 사전으로, 웹(바이노트, Basic Scriptor)은 make-tokens-css.py 가 tokens.css 로 만든다. 값은 px(WPF는 DIP).",
  "version": 2,
  "font": {
-  "$comment": "title 은 워드마크 · 브랜드 자리 전용이고 웹은 생략해도 된다(본문 글꼴로 떨어진다). mono 는 프로그램이 고른다(한글 폭이 맞는 고정폭). 다국어 글꼴은 body 뒤에 붙인다.",
+  "$comment": "title 은 워드마크 · 브랜드 자리 전용이고 웹은 생략해도 된다(본문 글꼴로 떨어진다). mono 는 프로그램이 고른다(한글 폭이 맞는 고정폭). locale 은 화면 언어별 본문 글꼴 차례다(앞에서부터 찾는다). Pretendard 에는 중국어판이 없어 중국어 한자는 Noto Sans SC(간체) · TC(번체)로 떨어진다. 한 언어만 내는 프로그램은 ko 만 쓴다.",
   "body": "Pretendard GOV",
   "title": "Wanted Sans Std",
   "mono": "Consolas",
-  "numeric": "tabular"
+  "numeric": "tabular",
+  "locale": {
+   "ko": [
+    "Pretendard GOV",
+    "Pretendard"
+   ],
+   "ja": [
+    "Pretendard JP",
+    "Pretendard GOV",
+    "Pretendard"
+   ],
+   "zh-Hans": [
+    "Pretendard GOV",
+    "Pretendard",
+    "Noto Sans SC"
+   ],
+   "zh-Hant": [
+    "Pretendard GOV",
+    "Pretendard",
+    "Noto Sans TC"
+   ]
+  }
  },
  "type": {
   "caption": {
@@ -127,7 +148,7 @@
   }
  },
  "component": {
-  "$comment": "2판에서 더한 컨트롤 숫자(바이노트 요청).",
+  "$comment": "2판에서 더한 컨트롤 숫자(바이노트 요청). select · dropZone 은 덧붙임 7(2026-12-19, Basic Scriptor 답).",
   "menu": {
    "padding": 4,
    "radius": "control",
@@ -193,6 +214,19 @@
    "topPercent": 20,
    "elevation": 3,
    "shortcut": "Ctrl+K"
+  },
+  "select": {
+   "chevron": 16,
+   "paddingRight": 28,
+   "height": "control",
+   "radius": "control"
+  },
+  "dropZone": {
+   "border": 1,
+   "padding": 24,
+   "radius": "card",
+   "line": "lineStrong",
+   "hoverAccentPercent": 18
   }
  },
  "elevation": {
@@ -236,7 +270,9 @@
    "stateError": "#F0525C",
    "stateIdle": "#6B7C90",
    "shape": "soft",
-   "dangerFill": "#D03545"
+   "dangerFill": "#D03545",
+   "onDanger": "#FFFFFF",
+   "scrim": "rgba(28,29,32,0.6)"
   },
   "modern-minimal-light": {
    "density": "compact",
@@ -257,7 +293,9 @@
    "stateError": "#C4262F",
    "stateIdle": "#7C8797",
    "shape": "soft",
-   "dangerFill": "#C4262F"
+   "dangerFill": "#C4262F",
+   "onDanger": "#FFFFFF",
+   "scrim": "rgba(245,246,248,0.6)"
   },
   "dark": {
    "density": "roomy",
@@ -278,7 +316,9 @@
    "stateError": "#F0525C",
    "stateIdle": "#6B7C90",
    "shape": "round",
-   "dangerFill": "#D03545"
+   "dangerFill": "#D03545",
+   "onDanger": "#FFFFFF",
+   "scrim": "rgba(9,13,19,0.6)"
   },
   "light": {
    "density": "roomy",
@@ -299,7 +339,9 @@
    "stateError": "#C4262F",
    "stateIdle": "#7C8797",
    "shape": "round",
-   "dangerFill": "#C4262F"
+   "dangerFill": "#C4262F",
+   "onDanger": "#FFFFFF",
+   "scrim": "rgba(238,241,245,0.6)"
   }
  },
  "accent": {
@@ -318,7 +360,7 @@
   }
  },
  "danger": {
-  "$comment": "위험 동작(지우기 등). 확인 대화 창의 주 동작 자리에서만 dangerFill 채움 + 흰 글, 그 밖에서는 보통 단추에 StateError 글. 강조색이 붉어도 같은 규칙."
+  "$comment": "위험 동작(지우기 등). 확인 대화 창의 주 동작 자리에서만 dangerFill 채움 + 흰 글, 그 밖에서는 보통 단추에 StateError 글. 강조색이 붉어도 같은 규칙. 글 색 = color.*.onDanger(#FFFFFF, 덧붙임 7)."
  },
  "editor": {
   "$comment": "편집기형의 편집 판 색(바이노트가 실제 피아노 롤에서 맞춘 값, 2026-12-04). 트랙 색 차례는 파랑 · 주황 · 초록 · 보라 · 노랑 · 청록 · 분홍 · 회색으로 고정한다(저장된 곡의 색이 차례로 정해진다). 더 필요하면 같은 차례를 한 바퀴 더 돈다. 이벤트 색은 트랙 색과 색조만 같고 값은 따로다(줄 위 글자로 읽혀야 한다). 범위 밖 음 · 오선보 · 조표 밖 줄 색은 프로그램 몫.",
@@ -393,6 +435,172 @@
    "settings": "Ctrl+,",
    "help": "F1",
    "nav": "Ctrl+1..9"
+  }
+ },
+ "presentation": {
+  "$comment": "발표 슬라이드와 안내 영상(부록 presentation.md). 숫자는 1600 × 900 판 기준 px 이고 1920 × 1080 판은 1.2배다. 색 · 강조색 · 글꼴은 본문 규격을 그대로 쓴다(기본 테마 modern-minimal-dark).",
+  "canvas": {
+   "slide": {
+    "width": 1600,
+    "height": 900
+   },
+   "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "scale": 1.2
+   }
+  },
+  "padding": {
+   "top": 60,
+   "side": 96,
+   "bottom": 84
+  },
+  "type": {
+   "display": {
+    "size": 76,
+    "weight": 700,
+    "line": 1.15
+   },
+   "heading": {
+    "size": 52,
+    "weight": 700,
+    "line": 1.2
+   },
+   "kicker": {
+    "size": 22,
+    "weight": 600,
+    "line": 1.3
+   },
+   "lead": {
+    "size": 28,
+    "weight": 400,
+    "line": 1.6
+   },
+   "body": {
+    "size": 26,
+    "weight": 400,
+    "line": 1.5
+   },
+   "small": {
+    "size": 22,
+    "weight": 400,
+    "line": 1.6
+   },
+   "caption": {
+    "size": 17,
+    "weight": 500,
+    "line": 1.4
+   }
+  },
+  "minTextSize": 17,
+  "gap": {
+   "tight": 12,
+   "base": 24,
+   "wide": 48
+  },
+  "radius": {
+   "chip": 8,
+   "shot": 14,
+   "card": 16
+  },
+  "highlight": {
+   "stroke": 3,
+   "radius": 9,
+   "pad": 7,
+   "dim": 0.5,
+   "leader": 2,
+   "leaderDot": 5,
+   "badge": 52,
+   "label": 24,
+   "labelKicker": 16,
+   "maxAtOnce": 3
+  },
+  "motion": {
+   "easingIn": "cubic-bezier(.22,1,.36,1)",
+   "easingMove": "cubic-bezier(.65,0,.35,1)",
+   "slideInMs": 280,
+   "slideInShift": 8,
+   "fadeMs": 350,
+   "overlayInMs": 450,
+   "overlayOutMs": 350,
+   "strokeDrawMs": 700,
+   "leaderMs": 500,
+   "labelMs": 350,
+   "staggerMs": 150,
+   "cursorMoveMaxMs": 900,
+   "clickRippleMs": 700,
+   "sceneZoomFrom": 1.03,
+   "sceneZoomMs": 800,
+   "holdMinMs": 2000,
+   "readCharsPerSec": 7
+  },
+  "videoBand": {
+   "height": 200,
+   "top": 880
+  }
+ },
+ "document": {
+  "$comment": "가이드북 · 도움말처럼 길게 읽는 웹 쪽(부록 guide-page.md). 소개 사이트(workshop) site.css 의 문서형 뼈대 값을 규격으로 올린 것이라 값이 같다. lead 와 asideWidth 는 새로 더함. 숫자는 px, line 은 줄 높이 배수.",
+  "type": {
+   "body": {
+    "size": 15,
+    "weight": 400,
+    "line": 1.7
+   },
+   "lead": {
+    "size": 18,
+    "weight": 400,
+    "line": 1.6
+   },
+   "h1": {
+    "size": 28,
+    "weight": 600,
+    "line": 1.3
+   },
+   "h2": {
+    "size": 22,
+    "weight": 600,
+    "line": 1.35
+   },
+   "h3": {
+    "size": 18,
+    "weight": 600,
+    "line": 1.4
+   },
+   "small": {
+    "size": 13,
+    "weight": 400,
+    "line": 1.6
+   },
+   "caption": {
+    "size": 12,
+    "weight": 400,
+    "line": 1.5
+   }
+  },
+  "minTextSize": 12,
+  "width": 720,
+  "tocWidth": 240,
+  "asideWidth": 200,
+  "drawerWidth": 280,
+  "gap": {
+   "paragraph": 16,
+   "section": 32,
+   "subsection": 24,
+   "columns": 32
+  },
+  "readSurface": {
+   "$comment": "밝은 테마의 읽는 판(아이보리). 맨 위 요소에 data-surface='read' 를 단다. 2026-12-05 소개 사이트에서 확정한 넷(bgCanvas · bgPanel · bgActive · lineStrong)에 가이드 시안(12-10)의 넷을 더함. 어두운 테마는 바꾸지 않는다.",
+   "theme": "modern-minimal-light",
+   "bgCanvas": "#F2EEE1",
+   "bgPanel": "#FCF9EF",
+   "bgActive": "#F0ECDE",
+   "bgRaised": "#EBE6D6",
+   "bgHover": "#ECE7D8",
+   "lineFaint": "#E7E2D2",
+   "lineBase": "#DDD7C6",
+   "lineStrong": "#CFC9B8"
   }
  }
 }

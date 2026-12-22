@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, rat, type Player, type Song, type Track } from "@mmlce/core";
-import { distributeChords, distributeSong, freeRuns, mergeTies, optimizeMml, parseTrackText, settleDistributed } from "../src/index.js";
+import { distributeChords, distributeSong, freeRuns, mergeTies, optimizeMml, parseTrackText, settleMove } from "../src/index.js";
 
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
 const flute: Player = { id: "p2", name: "플루트", instrument: { canonical: "flute" } };
@@ -98,29 +98,43 @@ describe("화음 분산의 소리 묶음과 적용 확인 (점검 S08)", () => {
     expect(r.song.tracks[3]!.notes).toHaveLength(0);
   });
 
-  it("글자 수 줄이기가 곡을 그대로 두면(kept) 원문이 지워진 옮긴 곡을 넣지 않는다", () => {
-    const read = track("u", "t100c4", "p2");
-    const { mml: _mml, ...bare } = read;
-    // 출력기로 정확히 쓸 수 없는 길이(1/240)라 글자 수 줄이기가 곡을 그대로 둔다
-    const u = { ...bare, notes: read.notes.map((n) => ({ ...n, dur: rat(1, 240) })) };
-    const s = song([track("a", busy), track("b", "r1 r1 r1 r1 r1 r1 o3 c1 c1"), u]);
-    expect(distributeChords(s, profile).moved).toBeGreaterThan(0);
-    const settled = settleDistributed(s, distributeChords(s, profile).song, profile);
+  /** 출력기로 정확히 쓸 수 없는 길이(1/240)의 음 하나를 가진 트랙 */
+  const stuck = (id: string, playerId: string): Track => {
+    const { mml: _mml, ...bare } = track(id, "c4", playerId);
+    return { ...bare, notes: bare.notes.map((n) => ({ ...n, dur: rat(1, 240) })) };
+  };
+
+  it("음이 그대로인 트랙에 못 쓰는 길이가 있어도 옮긴 결과를 받아들이고, 그 트랙은 건드리지 않는다", () => {
+    for (const player of ["p1", "p2"]) {
+      const s = song([track("a", busy), track("b", "r1 r1 r1 r1 r1 r1 o3 c1 c1"), stuck("u", player)]);
+      const spread = distributeChords(s, profile);
+      expect(spread.moved).toBeGreaterThan(0);
+      const settled = settleMove(s, spread.song, profile);
+      expect(settled.kept).toBeUndefined();
+      expect(settled.song.tracks[2]!.notes).toEqual(s.tracks[2]!.notes);
+      expect(sound(settled.song)).toEqual(sound(s));
+      expect(sound(distributeSong(profile).apply(s))).toEqual(sound(s));
+    }
+  });
+
+  it("바뀐 트랙을 다시 쓸 수 없으면(kept) 원문이 지워진 옮긴 곡을 넣지 않는다", () => {
+    const s = song([stuck("a", "p1"), track("b", "")]);
+    const moved = { ...s, tracks: [{ ...s.tracks[0]!, notes: [] }, { ...s.tracks[1]!, notes: s.tracks[0]!.notes }] };
+    const settled = settleMove(s, moved, MOBILE_PROFILE);
     expect(settled.kept).toBe("notes");
     expect(settled.song).toBe(s);
-    expect(distributeSong(profile).apply(s)).toBe(s);
   });
 
   it("옮긴 뒤 게임 소리가 달라지면 곡을 그대로 둔다", () => {
     const s = song([track("a", "cdef"), { ...track("b", ""), mute: true }]);
     // 끈 트랙으로 음을 옮긴 곡 (distributeChords는 이렇게 옮기지 않지만, 확인이 막는지 본다)
     const moved = { ...s, tracks: [{ ...s.tracks[0]!, notes: [] }, { ...s.tracks[1]!, notes: s.tracks[0]!.notes }] };
-    const settled = settleDistributed(s, moved, MOBILE_PROFILE);
+    const settled = settleMove(s, moved, MOBILE_PROFILE);
     expect(settled.kept).toBe("sound");
     expect(settled.song).toBe(s);
     // 소리가 같으면 다시 쓴 곡을 넣는다
     const same = song([track("a", "cdef"), track("b", "")]);
     const ok = { ...same, tracks: [{ ...same.tracks[0]!, notes: [] }, { ...same.tracks[1]!, notes: same.tracks[0]!.notes }] };
-    expect(settleDistributed(same, ok, MOBILE_PROFILE).kept).toBeUndefined();
+    expect(settleMove(same, ok, MOBILE_PROFILE).kept).toBeUndefined();
   });
 });

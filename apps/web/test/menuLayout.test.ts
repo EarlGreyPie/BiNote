@@ -18,34 +18,37 @@ function slotsOf(rows: readonly TopRow[]): MenuSlot[] {
   return rows.flatMap((row) => (row === "-" ? [] : typeof row === "string" ? [row] : row.items.filter((it): it is MenuSlot => it !== "-")));
 }
 
-/** beta.4까지 메뉴에 있던 항목 (실험실을 켠 상태). 하나도 빠지지 않고 새 자리표 어딘가에 있어야 한다 */
+/**
+ * beta.4까지 메뉴에 있던 항목 (실험실을 켠 상태). 하나도 빠지지 않고 새 자리표 어딘가에 있어야 한다.
+ * 1.1.0에 실험실에서 정식으로 올린 항목은 옮긴 자리 이름으로 적는다 (lab.ghost → edit.ghost처럼)
+ */
 const BEFORE_BETA5: Record<string, readonly MenuSlot[]> = {
   파일: [
     "file.new", "file.open", "file.paste", "lab.pasteAt", "file.recover", "file.saveProject", "file.saveAs",
-    "file.save3mle", "file.saveMmi", "file.saveMidi", "file.saveWav", "file.output", "file.addPack", "file.midiKeys",
+    "file.save3mle", "file.saveMmi", "file.saveMidi", "file.saveWav", "file.output", "tools.addPack", "tools.midiKeys",
   ],
   편집: [
-    "edit.undo", "edit.redo", "edit.selectAll", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "lab.pickNotes", "lab.snapNotes",
+    "edit.undo", "edit.redo", "edit.selectAll", "edit.selectTracks", "edit.selectBefore", "edit.selectAfter", "edit.pickNotes", "edit.snapNotes",
     "edit.delete", "edit.cut", "edit.copy", "edit.paste", "edit.pasteInPlace", "edit.duplicate",
     "edit.lengthDouble", "edit.lengthHalf", "edit.dotToggle", "edit.volumeUp", "edit.volumeDown", "edit.octaveUp", "edit.octaveDown", "edit.tie", "edit.split", "edit.glue",
     "edit.arpeggio", "edit.slide", "edit.grace", "edit.trill", "edit.madeRestore", "edit.madeReedit", "edit.arpAdopt",
   ],
   곡: [
     "song.info", "song.transpose", "song.volume", "song.keyFit", "song.chordAtt", "song.voice", "song.meter", "song.insertBar", "song.deleteBar", "song.deleteBars",
-    "song.tapTempo", "song.tempoClear", "song.tempoChange", "song.tempoRamp", "lab.tempoList", "lab.fermata", "lab.tempoSnap", "lab.tempoTidy", "lab.tempoLength", "song.tempoFillScores",
-    "song.offgrid", "song.restoreTuplets", "song.foldReview", "song.checks", "lab.fastRun", "song.addTrack", "song.addScore",
+    "song.tapTempo", "song.tempoClear", "song.tempoChange", "song.tempoRamp", "view.tempoList", "song.fermata", "song.tempoSnap", "song.tempoTidy", "lab.tempoLength", "song.tempoFillScores",
+    "song.offgrid", "song.restoreTuplets", "song.foldReview", "song.checks", "song.fastRun", "song.addTrack", "song.addScore",
     "song.distribute", "song.merge", "song.split", "song.compact",
   ],
   // 보기 메뉴의 "단축키"는 도움말 메뉴에만 남겼다 (같은 창, 같은 단축키)
   보기: [
-    "view.roll", "view.tab", "lab.staffView", "lab.staff", "view.dockBottom", "view.dockRight", "view.sideBySide", "view.editorCount", "view.vertical",
+    "view.roll", "view.tab", "view.staff", "view.staffPane", "view.dockBottom", "view.dockRight", "view.sideBySide", "view.editorCount", "view.vertical",
     "view.events", "view.splitPreview", "view.noteList", "view.pauseMark", "edit.pickBackground", "view.mmlPad", "view.tabPad", "view.followCursor", "view.language",
   ],
   실험실: [
     // lab.midiRecord는 1.1.0-beta.7에 정식 기능(file.midiRecord)이 되어 빠졌다
-    "lab.ghost", "lab.harmonic", "lab.gate", "lab.bend", "lab.reverb", "lab.reverbStamp", "lab.videoBars", "lab.rollRecord",
-    "lab.tempoList", "lab.fermata", "lab.tempoSnap", "lab.tempoTidy", "lab.tempoLength", "lab.fastRun", "lab.pickNotes", "lab.snapNotes", "lab.keyMode",
-    "lab.loudness", "lab.memoPanel", "lab.memoAdd", "lab.musicXmlImport", "lab.musicXmlExport", "lab.transcribe", "lab.staff", "lab.game", "lab.importGame",
+    "edit.ghost", "edit.harmonic", "edit.gate", "edit.bend", "lab.reverb", "lab.reverbStamp", "lab.videoBars", "tools.rollRecord",
+    "view.tempoList", "song.fermata", "song.tempoSnap", "song.tempoTidy", "lab.tempoLength", "song.fastRun", "edit.pickNotes", "edit.snapNotes", "song.keyMode",
+    "tools.loudness", "view.memoPanel", "song.memoAdd", "file.musicXmlImport", "file.musicXmlExport", "lab.transcribe", "view.staffPane", "lab.game", "lab.importGame",
   ],
 };
 
@@ -125,8 +128,8 @@ describe("buildMenu", () => {
 
   it("안이 모두 숨은 하위 메뉴는 묶음째 숨긴다", () => {
     const fill = (s: MenuSlot) => (s === "lab.pasteAt" ? undefined : act(s));
-    const menu = buildMenu(["lab.staff", "-", { group: "lab.importExport", items: ["lab.pasteAt"] }], fill, head);
-    expect(labels(menu)).toEqual(["lab.staff"]);
+    const menu = buildMenu(["view.staff", "-", { group: "lab.importExport", items: ["lab.pasteAt"] }], fill, head);
+    expect(labels(menu)).toEqual(["view.staff"]);
   });
 
   it("고르는 목록은 여러 줄로 펼치고, 막힌 항목은 숨기지 않는다", () => {
@@ -138,7 +141,7 @@ describe("buildMenu", () => {
 
   it("앞쪽 자리가 숨어 묶음 처음에 줄 긋기가 남지 않는다", () => {
     const fill = (s: MenuSlot) => (s === "lab.pasteAt" ? undefined : act(s));
-    const menu = buildMenu([{ group: "lab.importExport", items: ["lab.pasteAt", "-", "lab.musicXmlImport"] }], fill, head);
-    expect(labels(menu)).toEqual(["[lab.importExport]:lab.musicXmlImport"]);
+    const menu = buildMenu([{ group: "lab.importExport", items: ["lab.pasteAt", "-", "lab.transcribe"] }], fill, head);
+    expect(labels(menu)).toEqual(["[lab.importExport]:lab.transcribe"]);
   });
 });

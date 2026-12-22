@@ -27,12 +27,12 @@ test("터키 행진곡: 본보기 띠가 걸음 마디를 보이고, 꾸밈음�
   // MML로 바꿔 본다
   await band.getByRole("button", { name: "MML" }).click();
   await expect(band.locator(".mml-text code").first()).toBeVisible();
-  // 닫으면 실험실 메뉴에서 다시 연다
+  // 닫으면 보기 → 표시 ▸ 에서 다시 연다
   await band.getByRole("button", { name: /^닫기/ }).click();
   await expect(band).toHaveCount(0);
-  await page.locator('[data-guide="menu.labs"]').click();
-  await page.locator('[data-guide="group:lab.versions"]').hover();
-  await page.locator('[data-guide="cmd:lab.modelBand"]').click();
+  await page.locator('[data-guide="menu.view"]').click();
+  await page.locator('[data-guide="group:view.show"]').hover();
+  await page.locator('[data-guide="cmd:view.modelBand"]').click();
   await expect(page.locator(".model-band")).toBeVisible();
 });
 

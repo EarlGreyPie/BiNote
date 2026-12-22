@@ -722,7 +722,7 @@ export class Engine {
    * offset: from에서 이만큼(곡 초) 뒤부터 소리를 낸다 (반복 구간 가운데서 이어 재생).
    * lead: 예비박. leadIn초(오디오 시간)를 비우고 시작한다. endless면(MIDI 건반 녹음) 곡이 끝나도 정지할 때까지 멈추지 않는다.
    * noReference: 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기처럼 지금 곡이 아닌 곡을 들을 때).
-   * gameSound: 실험실 듣기 소리를 쓰지 않는다 (곡 검사·고치기 창의 짧게 듣기는 늘 게임 악기 소리) */
+   * gameSound: 듣기 소리를 쓰지 않는다 (곡 검사·고치기 창의 짧게 듣기는 늘 게임 악기 소리) */
   async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean }, noReference = false, gameSound = false): Promise<Unresolved[]> {
     const request = ++this.playRequest;
     await this.live();
@@ -866,7 +866,7 @@ export class Engine {
    */
   async wavRequest(song: Song, options: { gameSound?: boolean } = {}): Promise<{ request: WavRequest; unresolved: Unresolved[]; voiced: boolean } | undefined> {
     if (this.packFiles.size === 0) return undefined;
-    // 실험실 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 듣기 음량은 WAV에 쓰지 않는다
+    // 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 듣기 음량은 WAV에 쓰지 않는다
     const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf, ...(!options.gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}) });
     const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
     const used = new Set(patches.map((p) => p.packId));
@@ -1080,7 +1080,7 @@ export class Engine {
     await settlesWithin(this.context!.resume(), RESUME_TIMEOUT);
     if (this.synth !== synth) return;
     if (!this.previewHeld.has(pitch)) return;
-    // 실험실 듣기 소리를 고른 트랙이면 그 프리셋 (음역 접기는 게임 악기 기준)
+    // 듣기 소리를 고른 트랙이면 그 프리셋 (음역 접기는 게임 악기 기준)
     const game = this.registry.resolve(instrument, program, this.registry.idOfLabel(pack));
     const patch = (voice ? this.registry.voice(voice.pack, voice.program) : undefined) ?? game;
     if (!patch) {
@@ -1155,14 +1155,14 @@ export class Engine {
     return computePeaks(Array.from({ length: r.numberOfChannels }, (_, i) => r.getChannelData(i)), r.sampleRate);
   }
 
-  /** 불러온 원곡의 소리 세기 요약 (실험실 원곡 대조 셈여림). 디코딩해 둔 것을 다시 쓴다 */
+  /** 불러온 원곡의 소리 세기 요약 (원곡 대조 셈여림). 디코딩해 둔 것을 다시 쓴다 */
   referencePower(): ReferencePower | undefined {
     const r = this.reference;
     if (!r) return undefined;
     return computePower(Array.from({ length: r.numberOfChannels }, (_, i) => r.getChannelData(i)), r.sampleRate);
   }
 
-  /** 불러온 원곡의 크로마·온셋 (실험실 원곡 대조의 템포 자동 맞추기). 디코딩해 둔 것을 다시 쓴다 */
+  /** 불러온 원곡의 크로마·온셋 (원곡 대조의 템포 자동 맞추기). 디코딩해 둔 것을 다시 쓴다 */
   referenceAlignFeatures(): AlignFeatures | undefined {
     const r = this.reference;
     if (!r) return undefined;
@@ -1273,7 +1273,7 @@ export class Engine {
   /** 원곡 길의 끝 (리미터만큼 늦춘 뒤). 녹화 갈래를 여기서 뽑는다 */
   private referenceTap: DelayNode | undefined;
   /**
-   * 실험실 롤 녹화의 소리 갈래 (녹화 중에만 있다). run = 녹화 시계의 기준 (갈래를 연 뒤 1배속·반복 없이 시작한 재생, 그 전에는 undefined)
+   * 롤 녹화의 소리 갈래 (녹화 중에만 있다). run = 녹화 시계의 기준 (갈래를 연 뒤 1배속·반복 없이 시작한 재생, 그 전에는 undefined)
    */
   private capture:
     | {
@@ -1291,10 +1291,10 @@ export class Engine {
   oncapturelost: (() => void) | undefined;
 
   /**
-   * 실험실 롤 녹화: 스피커로 가는 소리를 한 갈래 더 뽑아 MediaStream으로 준다 (합성음은 리미터 뒤, 원곡은 원곡 길 끝).
+   * 롤 녹화: 스피커로 가는 소리를 한 갈래 더 뽑아 MediaStream으로 준다 (합성음은 리미터 뒤, 원곡은 원곡 길 끝).
    * 소리는 늦추지 않는다. 그림은 이 갈래를 지나는 소리의 곡 시각(captureSeconds)으로 그린다.
    * withReference가 false면 원곡은 넣지 않는다. analyse면 같은 갈래에 AnalyserNode를 물려 capturePeak로 소리 크기를 읽는다
-   * (실험실 녹화 꾸미기의 시각화). 오디오를 만들 수 없으면 undefined
+   * (녹화 꾸미기의 시각화). 오디오를 만들 수 없으면 undefined
    */
   async captureAudio(withReference: boolean, options: { readonly analyse?: boolean } = {}): Promise<MediaStream | undefined> {
     this.releaseCapture();

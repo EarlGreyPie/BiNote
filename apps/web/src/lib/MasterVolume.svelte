@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import Icon from "./Icon.svelte";
 
   /**
@@ -16,7 +17,7 @@
 
 <label class="master-volume" {title}>
   <Icon name="volume" />
-  <input type="range" min="0" {max} step="0.05" {value} aria-label={title} oninput={(e) => onchange(Number(e.currentTarget.value))} />
+  <input type="range" use:rangeFill min="0" {max} step="0.05" {value} aria-label={title} oninput={(e) => onchange(Number(e.currentTarget.value))} />
 </label>
 
 <style>

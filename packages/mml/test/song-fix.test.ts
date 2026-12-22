@@ -216,3 +216,22 @@ describe("어긋난 길이 바로잡기", () => {
     expect(off.retime).toBe(false);
   });
 });
+
+describe("게임 밖 길이: 끝만 맞추기", () => {
+  it("음 끝만 맞추면 되는 자리만 고치고, 시작이 움직이는 자리는 남긴다", () => {
+    // 2박 자리의 d는 c의 끝만 맞추면 되고, 뒤의 f128은 뒤 음 시작이 움직여야 한다
+    const s = song([track("t1", "c128r8r16r32r64.d4e4f128g4")]);
+    const p = plan(s, ["looseEnd"]);
+    expect(passOf(p, "looseEnd").hits.map((h) => h.noteId)).toEqual(["t1.1"]);
+    expect(onsets(p.after)).toEqual(onsets(s));
+    expect(planSongFix(p.after, MOBILE_PROFILE, on("looseEnd")).after).toBe(p.after);
+    // 끄면 세기만 한다. 잠근 트랙은 건너뛴다
+    expect(plan(s, []).after).toBe(s);
+    expect(passOf(plan(s, ["looseEnd"], { scope: { locked: new Set(["t1"]) } }), "looseEnd")).toMatchObject({ hits: [], skipped: { locked: 1 } });
+    // 실행 취소 한 칸
+    const h = new History(s);
+    h.run(songFixCommand(p, (x) => planSongFix(x, MOBILE_PROFILE, on("looseEnd"))));
+    expect(onsets(h.song)).toEqual(onsets(s));
+    expect(h.undo()).toBe(s);
+  });
+});

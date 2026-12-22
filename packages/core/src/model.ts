@@ -155,7 +155,21 @@ export interface Note {
   readonly lab?: NoteLab;
   /** 아르페지오·꾸밈음·슬라이드·트릴 창이 만들거나 바꾼 음이면 그 만든 기록 id (Song.made, 프로젝트 파일에만 저장. 출력과는 상관없다) */
   readonly made?: string;
+  /**
+   * 연주 시각 (실험실 beatGrid): 격자에 붙이기 전 받은 시작·끝이 지금 자리에서 어긋난 양. 연주 시작 = start + dStart,
+   * 연주 끝 = start + dur + dEnd. 프로젝트 파일에만 저장하고 출력·재생과는 상관없다. 읽기는 played.ts의 playedOf로만 한다
+   * (주인 표시 of가 이 음의 id일 때만 유효하다)
+   */
+  readonly played?: NotePlayed;
   readonly extras?: Extras;
+}
+
+/** 연주 시각의 어긋난 양 (온음표 단위, 음수도 된다)과 주인 음 id. 파일에는 dStart·dEnd만 적고 읽을 때 그 음의 id로 of를 채운다 */
+export interface NotePlayed {
+  readonly dStart: Rat;
+  readonly dEnd: Rat;
+  /** 이 연주 시각의 주인 음 id. 음의 id와 다르면(복사해 새 id를 받은 음) 없는 것이다 */
+  readonly of: string;
 }
 
 /**

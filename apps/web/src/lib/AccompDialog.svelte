@@ -112,7 +112,7 @@
     type Note,
     type Song,
   } from "@mmlce/core";
-  import { addAccompTracks, limitOf, optimizeMml, trackLimits, type AccompTrackSpec } from "@mmlce/mml";
+  import { addAccompTracks, measureTracks, type AccompTrackSpec } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
   import { loadStored, parseJson, saveStored } from "./persist";
 
@@ -239,12 +239,11 @@
   /** 새 트랙마다 게임 글자 수와 그 자리 한도 */
   const chars = $derived.by(() => {
     if (!preview) return [];
-    const limits = trackLimits(preview, profile);
+    const measured = measureTracks(preview, profile);
     return preview.tracks
       .filter((tr) => !song.tracks.some((o) => o.id === tr.id))
       .map((tr) => {
-        const n = optimizeMml(tr.notes, { lengths: profile.length }).text.length;
-        const limit = limitOf(limits, tr.id, profile);
+        const { chars: n, limit } = measured.get(tr.id)!;
         return { id: tr.id, name: tr.name, n, limit, over: n > limit };
       });
   });

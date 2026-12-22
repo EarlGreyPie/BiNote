@@ -1,7 +1,6 @@
 import { add, cmp, eq, noteLengthValue, sub, tempoClock, ZERO, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-import { optimizeMml } from "./optimizer.js";
-import { limitOf, trackLimits } from "./track-limits.js";
 import { canWriteExactly } from "./printer.js";
+import { measureChanges } from "./track-measure.js";
 import { fastRunGapEnough, fastRunMoments, type FastRunMoment, type ValidateSongOptions } from "./validate.js";
 
 /**
@@ -102,16 +101,6 @@ export function delayFor(profile: GameProfile, secondsAt: (pos: Rat) => number, 
   return delayChoices(profile, secondsAt, at)[0];
 }
 
-/** 트랙 음의 최적화 출력 글자 수 (고치기 전 글은 미리 보기마다 같으므로 음 목록마다 한 번만 센다) */
-const printedLength = new WeakMap<readonly Note[], { readonly lengths: GameProfile["length"]; readonly n: number }>();
-function optimizedLength(notes: readonly Note[], profile: GameProfile): number {
-  const hit = printedLength.get(notes);
-  if (hit && hit.lengths === profile.length) return hit.n;
-  const n = optimizeMml(notes, { profile }).text.length;
-  printedLength.set(notes, { lengths: profile.length, n });
-  return n;
-}
-
 /** 연주 누락음 위험 순간의 착지 음을 늦추는 계획 (곡은 바꾸지 않는다) */
 export function planFastRunFix(song: Song, profile: GameProfile, options: FastRunFixOptions = {}): FastRunFixResult {
   const skipped = { locked: 0, short: 0, unwritable: 0, noLength: 0 };
@@ -173,16 +162,7 @@ export function planFastRunFix(song: Song, profile: GameProfile, options: FastRu
     return notes ? [{ trackId: t.id, notes }] : [];
   });
   if (options.quick) return { moments, changes, delays, skipped };
-  let delta = 0;
-  let over = false;
-  // 트랙마다 그 자리 한도 (자리마다 한도가 다를 수 있다)
-  const limits = trackLimits(song, profile);
-  for (const c of changes) {
-    const before = song.tracks.find((t) => t.id === c.trackId)!;
-    const after = optimizeMml(c.notes, { profile }).text.length;
-    delta += after - optimizedLength(before.notes, profile);
-    if (after > limitOf(limits, c.trackId, profile)) over = true;
-  }
+  const { delta, over } = measureChanges(song, changes, profile);
   const fixed = changes.length === 0 ? song : { ...song, tracks: song.tracks.map((t) => (edits.has(t.id) ? { ...t, notes: edits.get(t.id)! } : t)) };
   const left = changes.length === 0 ? all.length : fastRunMoments(fixed, profile, options).length;
   return { moments, changes, delays, skipped, chars: { delta, over }, left };

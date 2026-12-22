@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cmp, emptySong, MOBILE_PROFILE, rat, type Note, type Song } from "@mmlce/core";
 import { setTracksNotesAddingTracks } from "@mmlce/mml";
-import { ChordCollector, notesEnd, placeChord, previousVolume, stackNote, volumeForVelocity } from "../src/lib/midiInput";
+import { ChordCollector, notesEnd, placeChord, previousVolume, stackNote } from "../src/lib/midiInput";
 import { scoreGroups } from "../src/lib/scores";
 
 function song(n: number): Song {
@@ -14,11 +14,6 @@ function song(n: number): Song {
 }
 
 describe("MIDI 건반 입력", () => {
-  it("세기 → v: 127은 15, 재생 곡선의 역방향", () => {
-    expect(volumeForVelocity(MOBILE_PROFILE, 127)).toBe(15);
-    expect(volumeForVelocity(MOBILE_PROFILE, Math.round((127 * 8) / 15))).toBe(8);
-  });
-
   const vol = (n: readonly Note[], at: ReturnType<typeof rat>) => previousVolume(n, at);
 
   it("화음은 높은 음부터 고른 트랙과 같은 악보 다음 트랙에 하나씩, 한도에 걸리면 버린 수를 알린다", () => {

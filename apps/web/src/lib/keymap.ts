@@ -76,7 +76,7 @@ export const COMMANDS = [
   "play.toEnd",
   "play.prevBar",
   "play.nextBar",
-  // 실험실 마커 목록(beta.6): 앞·뒤 구조 마커로, 마디로 가기. 실험실을 끄면 키를 그대로 넘긴다
+  // 마커 목록(beta.6): 앞·뒤 구조 마커로, 마디로 가기
   "play.prevMarker",
   "play.nextMarker",
   "play.goToBar",
@@ -98,7 +98,7 @@ export const COMMANDS = [
   "view.keymap",
   "view.settings",
   "view.commandFind",
-  // 새 배치(실험실)의 칸 여닫기. 실험실을 끄거나 기본 배치면 키를 그대로 넘긴다
+  // 새 배치의 칸 여닫기. 이전 배치이거나 새 배치가 쓰이지 않는 폭(폰)이면 키를 그대로 넘긴다
   "view.trackPane",
   "view.inspector",
   "view.bottomFold",
@@ -254,7 +254,7 @@ const COMMON: Bindings = {
   "edit.lengthHalf": ["Ctrl+["],
   // 점음표 붙이기·떼기 (고른 음, 타브는 커서 음, 없으면 새 음 길이)
   "edit.dotToggle": [".", "Num."],
-  // 실험실 셋잇단으로·풀기 (점 키 옆자리) · 길이 맞추기 창 (길이 ½·×2 Ctrl+[ ] 옆자리). 실험실을 끄면 키를 그대로 넘긴다
+  // 셋잇단으로·풀기 (점 키 옆자리) · 길이 맞추기 창 (길이 ½·×2 Ctrl+[ ] 옆자리)
   "edit.tripletToggle": ["/", "Num/"],
   "edit.lengthSet": ["Ctrl+\\"],
   // MML 편집기 찾기·바꾸기 (편집기 밖에서 눌러도 고른 트랙 편집기로 간다)
@@ -272,20 +272,20 @@ const COMMON: Bindings = {
   "note.tie": ["Alt+L"],
   "note.split": ["Alt+S"],
   "note.glue": ["Alt+G"],
-  // 오선보 탭(실험실): 높이만 다시 넣기 켜기·끄기
+  // 오선보 탭: 높이만 다시 넣기 켜기·끄기
   "staff.repitch": ["Alt+E"],
-  // 오선보 탭(실험실): 음 넣기 켜기·끄기 (Alt+N은 작업 메모 넣기가 쓴다)
+  // 오선보 탭: 음 넣기 켜기·끄기 (Alt+N은 작업 메모 넣기가 쓴다)
   "staff.input": ["Alt+W"],
   "event.tempo": ["Alt+B"],
   "event.marker": ["Alt+M"],
-  // 작업 메모 넣기 (실험실): 반복 구간이 있으면 그 범위, 없으면 편집 커서 자리
+  // 작업 메모 넣기: 반복 구간이 있으면 그 범위, 없으면 편집 커서 자리
   "event.memo": ["Alt+N"],
   // 커서 자리(없으면 곡 처음)에 한 마디 넣기·빼기. 좁은 화면에서 도구줄 단추가 숨어도 쓸 수 있게
   "bar.insert": ["Alt+I"],
   "bar.delete": ["Alt+Shift+I"],
   // 탭 템포를 켰을 때만 쓴다 (꺼져 있으면 키를 그대로 넘긴다)
   "tempo.tap": ["T"],
-  // MIDI 건반 녹음 줄(실험실)이 열려 있을 때만 쓴다: 녹음 시작 / 멈추고 넣기
+  // MIDI 건반 녹음 줄이 열려 있을 때만 쓴다: 녹음 시작 / 멈추고 넣기
   "record.toggle": ["R"],
   "track.moveUp": ["Alt+Shift+Up"],
   "track.moveDown": ["Alt+Shift+Down"],
@@ -304,11 +304,11 @@ const COMMON: Bindings = {
   // 공통 UI 규격 "되면 쓰는 키": 설정(Ctrl+쉼표)·도움말(F1). 브라우저가 먼저 잡는 기기에서는 메뉴로 간다
   "view.settings": ["Ctrl+,"],
   "help.guide": ["F1"],
-  // 명령 찾기(실험실): 공통 UI 규격 "꼭 지키는 키". 실험실을 끄면 키를 그대로 넘긴다
+  // 명령 찾기: 공통 UI 규격 "꼭 지키는 키"
   "view.commandFind": ["Ctrl+K"],
-  // 마디로 가기(실험실): 마디 번호를 물어 그 첫머리로 (브라우저의 다음 찾기 Ctrl+G 자리)
+  // 마디로 가기: 마디 번호를 물어 그 첫머리로 (브라우저의 다음 찾기 Ctrl+G 자리)
   "play.goToBar": ["Ctrl+G"],
-  // 새 배치(실험실) 칸 여닫기: 왼쪽 칸 [, 오른쪽 칸 ], 아래 칸 \ (Alt+숫자는 v 넣기, F6은 다음 마디가 쓴다)
+  // 새 배치 칸 여닫기: 왼쪽 칸 [, 오른쪽 칸 ], 아래 칸 \ (Alt+숫자는 v 넣기, F6은 다음 마디가 쓴다)
   "view.trackPane": ["Alt+["],
   "view.inspector": ["Alt+]"],
   "view.bottomFold": ["Alt+\\"],
@@ -328,7 +328,7 @@ const MMLCE: Bindings = {
   // 재생 커서를 앞·뒤 마디 첫머리로 (글 칸에서는 낱말 건너뛰기로 둔다)
   "play.prevBar": ["Ctrl+Left"],
   "play.nextBar": ["Ctrl+Right"],
-  // 앞·뒤 구조 마커로 (실험실). 마디 앞·뒤에 Shift
+  // 앞·뒤 구조 마커로. 마디 앞·뒤에 Shift
   "play.prevMarker": ["Ctrl+Shift+Left"],
   "play.nextMarker": ["Ctrl+Shift+Right"],
   // 타브 보기의 +/−와 같게: 고른 음 길이, 고른 음이 없으면 새 음 길이를 ×2 / ½ (Shift를 눌러 치는 +도)

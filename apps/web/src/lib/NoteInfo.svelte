@@ -18,9 +18,11 @@
     onlength: (dur: Rat) => boolean | void;
     /** 길이 칸을 읽기 전용으로 (오선보 탭은 길이를 바꾸지 않는다) */
     lengthReadonly?: boolean;
+    /** 고른 소리 v의 [가장 작은 값, 가장 큰 값]. 섞였으면 "v7-v9"로 보인다 */
+    volumeRange?: readonly [number, number] | undefined;
   }
 
-  let { notes, timeSig, range, endDb, onlength, lengthReadonly = false }: Props = $props();
+  let { notes, timeSig, range, endDb, onlength, lengthReadonly = false, volumeRange }: Props = $props();
 
   const first = $derived(notes[0]);
   const last = $derived(notes.reduce<Note | undefined>((m, n) => (!m || cmp(n.start, m.start) > 0 ? n : m), undefined));
@@ -89,7 +91,7 @@
         onchange={apply}
       />
     </label>
-    <span>{vol === null ? t("ui.noteInfoVolMixed") : `v${vol}`}</span>
+    <span>{vol === null ? (volumeRange && volumeRange[0] !== volumeRange[1] ? `v${volumeRange[0]}-v${volumeRange[1]}` : t("ui.noteInfoVolMixed")) : `v${vol}`}</span>
     {#if tie === "next"}<span title={t("cmd.note.tie")}>&amp;</span>{/if}
     {#if endDb !== undefined && endDb < -0.5}
       <span class="muted" title={t("ui.noteInfoFadeHelp")}>{Number.isFinite(endDb) ? t("ui.noteInfoFade", { db: Math.round(-endDb) }) : t("ui.noteInfoFadeSilent")}</span>

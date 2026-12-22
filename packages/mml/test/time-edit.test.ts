@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, normalizeTempo, positionToSeconds, rat, type Rat, type Song, type TrackText } from "@mmlce/core";
-import { barSpans, checkDeleteBars, deleteBars, deleteTime, insertTime, parseTrackText, referenceShiftForDelete, referenceShiftForInsert, tempoMismatch, trackEnd } from "../src/index.js";
+import { barSpans, checkDeleteBars, deleteBars, deleteTime, insertTime, notesEnd, parseTrackText, referenceShiftForDelete, referenceShiftForInsert, setTrackNotes, setTrackText, tempoMismatch, trackEnd, trackSource } from "../src/index.js";
 
 function song(text: string): Song {
   const base = emptySong({ title: "", author: "", profileId: "mobile" });
@@ -373,5 +373,54 @@ describe("마디 넣기·빼기와 조표", () => {
     const del = deleteTime(rat(1), rat(2)).apply(song);
     // 지운 구간 안의 조표는 구간 처음에 남는다 (템포·박자와 같다)
     expect(del.keys?.map((k) => [k.at.n, k.fifths])).toEqual([[0, 1], [1, -2]]);
+  });
+});
+
+describe("마디 넣기: & 조각으로 적힌 긴 음 가운데", () => {
+  /** 끝 쉼표가 있는 원문의 마지막 긴 음(&로 이은 음을 하나로 합침)을 고친 곡. 다시 쓴 글에는 그 음이 `c1&c`처럼 나뉘어 적힌다 */
+  const edited = (text: string): Song => {
+    const base = songOf(text);
+    const first = base.tracks[0]!.notes[0]!;
+    return setTrackNotes("t1", [{ ...first, dur: notesEnd(base.tracks[0]!.notes), tie: "none", vol: 12 }]).apply(base);
+  };
+  const read = (s: Song) => {
+    const notes = parseTrackText("t1", trackSource(s, s.tracks[0]!)).notes;
+    return notes.map((n, k) => [n.start.n / n.start.d, n.dur.n / n.dur.d, k < notes.length - 1 ? n.tie : "end"]);
+  };
+
+  it("음을 끊지 않고 마지막 음 뒤에 쉼표를 끼운다", () => {
+    const base = edited("c1&c4r1r4");
+    expect(texts(base)).toEqual(["v12c1&cr1t120"]);
+    for (const at of [rat(1, 2), rat(1), rat(9, 8), rat(5, 4)]) {
+      const s = insertTime(at, rat(1)).apply(base);
+      expect(texts(s)).toEqual(["v12c1&cr1r1t120"]);
+      expect(starts(s)).toEqual([[0, 5 / 4, 60]]);
+      expect(read(s)).toEqual([[0, 1, "next"], [1, 1 / 4, "end"]]);
+      expect(endOf(s, 0)).toBe(13 / 4);
+    }
+  });
+
+  it("넣은 뒤 MML 칸에 글자를 더해도 곡의 음이 끊기지 않는다", () => {
+    const s = insertTime(rat(1, 2), rat(1)).apply(edited("c1&c4r1r4"));
+    const typed = setTrackText("t1", `${s.tracks[0]!.mml!.text}r4`).apply(s);
+    expect(notesEnd(typed.tracks[0]!.notes)).toEqual(rat(5, 4));
+  });
+
+  it("음 바로 뒤의 t는 끼운 쉼표 뒤로 민다", () => {
+    const s = insertTime(rat(1, 2), rat(1)).apply(edited("c1&c4t60r1r4"));
+    expect(texts(s)).toEqual(["v12c1&cr1t60r1t60"]);
+    expect(tempoOf(s)).toEqual([[9 / 4, 60]]);
+  });
+
+  it("조각 사이의 t를 밀어야 하면 글을 다시 써서 음·템포·길이를 모두 지킨다", () => {
+    const base = edited("t100c1&t60c4r1r4");
+    expect(texts(base)).toEqual(["t100v12c1t60&cr1t60"]);
+    const s = insertTime(rat(1, 2), rat(1)).apply(base);
+    expect(read(s)).toEqual([[0, 1, "next"], [1, 1 / 4, "end"]]);
+    expect(tempoOf(s)).toEqual([[0, 100], [2, 60]]);
+    expect(parseTrackText("t1", s.tracks[0]!.mml!).tempo.map((e) => [e.at.n / e.at.d, e.bpm])).toEqual([[0, 100], [2, 60], [13 / 4, 60]]);
+    expect(endOf(s, 0)).toBe(13 / 4);
+    // t가 넣는 자리 앞이면 그대로 두고 뒤 쉼표만 늘린다
+    expect(texts(insertTime(rat(9, 8), rat(1)).apply(base))).toEqual(["t100v12c1t60&cr1r1t60"]);
   });
 });

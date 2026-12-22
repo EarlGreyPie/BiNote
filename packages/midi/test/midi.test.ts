@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { add, emptySong, MOBILE_PROFILE, rat, type Note, type Rat, type Song } from "@mmlce/core";
+import { chordVolume, velocityToVolume, add, emptySong, MOBILE_PROFILE, rat, type Note, type Rat, type Song } from "@mmlce/core";
 import { optimizeMml } from "@mmlce/mml";
 import { readProject, writeProject } from "@mmlce/fileio";
 import {
   attenuateChords,
-  chordVolume,
   fillVolume,
   allocateChords,
   analyzeMidi,
@@ -21,7 +20,6 @@ import {
   splitVoices,
   foldPitch,
   suggestPlan,
-  velocityToVolume,
   writeSmf,
   type GridNote,
   type SmfEvent,
@@ -470,10 +468,11 @@ describe("fillRests", () => {
   const spare = (pitch: number, start: number, len: number): GridNote => ({ start: rat(start, 8), dur: rat(len, 8), pitch, velocity: 100, part: "a" });
   let id = 0;
   const next = () => `f${++id}`;
+  const measure = (tracks: readonly (readonly Note[])[]) => tracks.map((t) => optimizeMml(t, { profile: MOBILE_PROFILE }).text.length);
 
   it("쉬는 채널에 빠진 음을 넣고, v는 volumeOf가 정한다", () => {
     const tracks = [[note("a", 72, 0, 1), note("b", 74, 4, 1)], [note("c", 48, 0, 8, 7)]];
-    const r = fillRests(tracks, [spare(64, 0, 8), spare(60, 0, 8)], () => 15, next, { minLength: rat(1, 16), charLimit: 2400 });
+    const r = fillRests(tracks, [spare(64, 0, 8), spare(60, 0, 8)], () => 15, next, { minLength: rat(1, 16), charLimit: 2400, measure });
     expect(r.added).toBe(1);
     const filled = r.tracks[0]!.find((n) => n.id.startsWith("f"))!;
     // 앞 음(72)과 가까운 64를 고르고, 쉬는 동안(1/8~1/2)만 넣는다
@@ -490,8 +489,8 @@ describe("fillRests", () => {
 
   it("다른 채널에서 같은 음이 울리면 넣지 않고, 글자 수 한도를 넘으면 뺀다", () => {
     const tracks = [[note("a", 72, 0, 1), note("b", 74, 4, 1)], [note("c", 64, 0, 8)]];
-    expect(fillRests(tracks, [spare(64, 0, 8)], () => 15, next, { minLength: rat(1, 16), charLimit: 2400 }).added).toBe(0);
-    const tight = fillRests([[note("a", 72, 0, 1), note("b", 74, 4, 1)]], [spare(60, 0, 8)], () => 15, next, { minLength: rat(1, 16), charLimit: 8 });
+    expect(fillRests(tracks, [spare(64, 0, 8)], () => 15, next, { minLength: rat(1, 16), charLimit: 2400, measure }).added).toBe(0);
+    const tight = fillRests([[note("a", 72, 0, 1), note("b", 74, 4, 1)]], [spare(60, 0, 8)], () => 15, next, { minLength: rat(1, 16), charLimit: 8, measure });
     expect(tight.added).toBe(0);
   });
 });

@@ -1,15 +1,10 @@
 import { cmp, memoMarkers, memoText, type Marker, type Rat } from "@mmlce/core";
 
 /**
- * 메모 줄 (실험실 작업 메모, 1.1): 피아노 롤과 타브의 마디 번호 줄 바로 위에 작업 메모만 보이는 얇은 줄.
+ * 메모 줄 (작업 메모, 1.1.0에 정식): 피아노 롤과 타브의 마디 번호 줄 바로 위에 작업 메모만 보이는 얇은 줄.
  * 켜면 메모는 이 줄에만 그리고 이벤트 줄(템포·박자·마커)에서는 뺀다. 끄면 지금처럼 이벤트 줄에 보인다.
  * 이 파일은 롤·타브가 같이 쓰는 자리 계산만 한다 (그리기·누르기는 각 화면)
  */
-
-/** 메모 줄을 지금 쓰는지: 실험실을 켰고 보기 설정이 켜져 있을 때 (처음 값 켬) */
-export function memoRowOn(labsOn: boolean, pref: boolean): boolean {
-  return labsOn && pref;
-}
 
 /** 메모 깃발: 안 끝낸 것은 연필, 끝낸 것은 체크 (이벤트 줄 메모 라벨과 같은 표시) */
 export function memoFlag(done: boolean): string {

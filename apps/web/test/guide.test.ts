@@ -141,20 +141,19 @@ describe("진행기", () => {
   });
 
   it("갈래가 도중에 사라지면 그 뒤 첫 걸음으로", () => {
+    // 명령 찾기 주제: 글쇠판이 없는 기기의 단추 갈래(openTouch)를 하다가 글쇠판이 붙어 갈래가 닫히는 경우
     const part = corePart(finder);
-    const off = facts({ labsOn: false });
-    let p = startPart("finder", part, off);
-    expect(p.step).toBe("labs");
-    const on = facts();
-    p = check(part, p, on);
+    const touch = facts({ env: { keyboard: false } });
+    let p = startPart("finder", part, touch);
+    expect(p.step).toBe("openTouch");
+    const keys = facts({ env: { keyboard: true }, ui: { finder: { open: true } } });
+    p = check(part, p, keys);
     // 한 일 때문에 갈래가 닫혀도 떠날 때까지는 그 걸음에 남아 ✓를 보인다
-    expect(p.step).toBe("labs");
-    expect(p.done).toContain("labs");
-    expect(stepNumber(part, p, on)).toEqual({ at: 1, of: 6 });
-    p = next(part, p, on);
-    expect(p.step).toBe("open");
-    // 실험실이 켜진 뒤에는 labs 걸음이 없다: 걸음 수가 줄어든다
-    expect(stepNumber(part, p, on)).toEqual({ at: 1, of: 5 });
+    expect(p.step).toBe("openTouch");
+    expect(p.done).toContain("openTouch");
+    p = next(part, p, keys);
+    // 닫힌 갈래 대신 열린 갈래(open)도 건너뛰고 그 뒤 첫 걸음으로 간다
+    expect(p.step).toBe("type");
   });
 
   it("명령 찾기: 글쇠판 없는 기기는 단추 갈래, 실행은 횟수로 본다", () => {

@@ -5,7 +5,7 @@ import { expect, test as base, type BrowserContext, type Locator, type Page } fr
  * - 시험마다 새 브라우저 문맥이라 자동 보존·설정이 비어 있는 첫 방문으로 시작한다.
  *   다만 실험실은 꺼 둔 채로 시작한다: 베타 판은 실험실 처음 값이 켬이라, 판 번호에 따라 시험이 달라지지 않게
  *   mmlce.labs가 비어 있으면 "0"을 넣는다. 실험실이 필요한 시험은 "1"을 넣는다
- *   (처음 값을 보는 시험은 이 준비 없이 새 문맥을 만든다).
+ *   (처음 값을 보는 시험은 이 준비 없이 새 문맥을 만든다). 배치도 같은 까닭으로 mmlce.shell이 비어 있으면 이전 배치를 넣는다.
  * - 콘솔 오류와 잡히지 않은 예외를 모아, 시험이 끝날 때 하나라도 있으면 실패로 친다.
  * - 클립보드 쓰기는 가로채 적어 둔다. 내보내기 창은 MML@ 글을 화면에 보이지 않고 클립보드로만 보내기 때문이다
  *   (운영체제 클립보드는 병렬로 도는 시험끼리 섞일 수 있어 쓰지 않는다).
@@ -27,6 +27,9 @@ export const SAMPLE_MML = "MML@t120l8cdefgab>c,o3l2ceg;";
 function prepareWindow(): void {
   try {
     if (localStorage.getItem("mmlce.labs") === null) localStorage.setItem("mmlce.labs", "0");
+    // 1.1.0-beta.12부터 처음 값은 새 배치다. 그 전에 쓴 시험(트랙 띠·패널 자리를 보는 것)은 이전 배치를 직접 고른 채로 시작한다.
+    // 새 배치 시험은 mmlce.shell을 넣고, 처음 값을 보는 시험은 이 준비 없는 새 문맥을 만든다
+    if (localStorage.getItem("mmlce.shell") === null) localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "classic", layoutPicked: true }));
   } catch {
     // 저장소가 막힌 문맥은 그대로 둔다
   }

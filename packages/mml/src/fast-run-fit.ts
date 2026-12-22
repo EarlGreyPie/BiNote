@@ -1,6 +1,7 @@
 import { maxChordsOf, type Command, type GameProfile, type Note, type Song } from "@mmlce/core";
 import { distributeChords } from "./distribute.js";
-import { restoreSong, setTracksNotes, settleDistributed } from "./edit.js";
+import { restoreSong, setTracksNotes } from "./edit.js";
+import { settleMove } from "./settle.js";
 import { planFastRunFix, type FastRunFixOptions, type FastRunFixResult } from "./fast-run.js";
 import { gameCharCounts } from "./game-output.js";
 import { optimizeMml } from "./optimizer.js";
@@ -176,7 +177,7 @@ export function fitFastRunFix(song: Song, profile: GameProfile, options: FastRun
     if (options.distribute !== false) {
       const spread = distributeChords(full, profile, options.locked ? { locked: options.locked } : {});
       if (spread.moved > 0) {
-        const settled = settleDistributed(full, spread.song, profile, options.locked);
+        const settled = settleMove(full, spread.song, profile, { locked: options.locked });
         if (settled.kept) distributeKept = settled.kept;
         else {
           // 잠근 트랙은 분산이 음 순서만 다시 맞춘 같은 내용이다. 원래 트랙을 그대로 둔다 (잠근 트랙이 바뀌지 않았음을 참조로 알 수 있게)

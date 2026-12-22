@@ -9,6 +9,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("체크를 껐다 켜도 곡 순서이고, ▼로 옮기면 직접 정한 순서대로 복사된다", async ({ page }) => {
+  // 좁은 창: 게임 칸 목록이 한 단이라 고른 트랙 줄만 보인다 (넓은 창의 두 단은 아래 시험)
+  await page.setViewportSize({ width: 900, height: 800 });
   await menu(page, "파일", /MML로 내보내기/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "MML로 내보내기" })).toBeVisible();

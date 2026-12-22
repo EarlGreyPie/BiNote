@@ -12,13 +12,13 @@ describe("악보책 자르는 자리 표시", () => {
       cut: 0,
       trim: rat(trim * 4, 4),
       moved: 0,
-      lossy: [],
+      lossy: [], blocked: [],
       clean,
       lost: clean ? 0 : 0.5,
       fixed,
       choices: [],
     });
-    const result: SplitResult = { needed: true, ignored: [], parts: [part(0, 10, 0.5, true, false), part(10, 20, 0.25, false, true), part(20, 25, 0, true, false)] };
+    const result: SplitResult = { needed: true, stuck: [], ignored: [], parts: [part(0, 10, 0.5, true, false), part(10, 20, 0.25, false, true), part(20, 25, 0, true, false)] };
     expect(bookMarks(result)).toEqual([
       { book: 2, at: 10, trimFrom: 9.5, clean: true, lost: 0, fixed: false },
       { book: 3, at: 20, trimFrom: 19.75, clean: false, lost: 0.5, fixed: true },

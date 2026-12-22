@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import type { Song, Track } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { LISTEN_DB_MAX, LISTEN_DB_MIN, LISTEN_DB_STEP, listenDbText } from "./listenMix";
 
   /**
-   * 새 배치 아래 칸의 믹서 탭 (실험실 newLayout, 1.1.0-beta.7, 설계_창배치_새로짜기.md 조각 5).
+   * 새 배치 아래 칸의 믹서 탭 (newLayout, 1.1.0-beta.7, 설계_창배치_새로짜기.md 조각 5).
    * 새 편집 길을 만들지 않는다: 손잡이·게임처럼 듣기·v로 옮기기는 듣기 음량 패널(ListenMixPanel)과 같은 App 함수를,
    * 끄기·솔로는 트랙 띠와 같은 함수를 부른다. 손잡이는 듣기 층이라 곡·MML·곡 검사·WAV에 닿지 않는다.
    * 줄 모양은 공통 UI 규격의 살펴보기 줄(이름 왼쪽, 손잡이 오른쪽)을 따른다. 세로 음량 줄·레벨 막대는 규격 3판으로 미뤘다
@@ -50,7 +51,7 @@
         <button class="ms" class:lit={tr.mute} title={t("ui.mute")} aria-label={`${name} ${t("ui.mute")}`} aria-pressed={tr.mute} onclick={() => onlisten(tr.id, { mute: !tr.mute })}>{t("ui.muteShort")}</button>
         <button class="ms" class:lit={tr.solo} title={t("ui.solo")} aria-label={`${name} ${t("ui.solo")}`} aria-pressed={tr.solo} onclick={() => onlisten(tr.id, { solo: !tr.solo })}>{t("ui.soloShort")}</button>
         <input
-          type="range"
+          type="range" use:rangeFill
           min={LISTEN_DB_MIN}
           max={LISTEN_DB_MAX}
           step={LISTEN_DB_STEP}

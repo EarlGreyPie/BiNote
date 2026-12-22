@@ -99,7 +99,15 @@ export interface MmeNote {
   readonly lab?: MmeNoteLab;
   /** 만든 기록(MmeSong.made) id */
   readonly made?: string;
+  /** 연주 시각: 격자에 붙이기 전 받은 시작·끝이 지금 자리에서 어긋난 양 (온음표 단위, 음수 가능). 출력·재생과는 상관없다 */
+  readonly played?: MmeNotePlayed;
   readonly extras?: MmeExtras;
+}
+
+/** 연주 시각 (연주 시작 = start + dStart, 연주 끝 = start + dur + dEnd) */
+export interface MmeNotePlayed {
+  readonly dStart: Rat;
+  readonly dEnd: Rat;
 }
 
 /** 출력할 때 지킬 표기 습관 */

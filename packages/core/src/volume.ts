@@ -65,6 +65,23 @@ export function volumeForDb(profile: Pick<GameProfile, "volume" | "volumeCurve">
   return best;
 }
 
+/**
+ * MIDI 세기(1~127) → v. 재생에 쓰는 v → 세기 식(127 × 10^(dB/40))을 거꾸로 해, 그 세기의 음량에 가장 가까운 소리 나는 v.
+ * MIDI·MusicXML 가져오기와 MIDI 건반이 같이 쓴다 (전에는 건반만 세기 값으로 견주어 몇 세기에서 v가 1 달랐다)
+ */
+export function velocityToVolume(velocity: number, profile: Pick<GameProfile, "volume" | "volumeCurve">): number {
+  return volumeForDb(profile, 40 * Math.log10(Math.max(1, velocity) / 127));
+}
+
+/**
+ * count음 화음 전체가 v 하나짜리 단음과 같은 크기로 들리게 하는 음마다의 v (올리지 않는다).
+ * 같은 v로 n음을 함께 치면 단음보다 perDoublingDb × log2(n) dB 커진다 (인게임 실측)
+ */
+export function chordVolume(vol: number, count: number, profile: Pick<GameProfile, "volume" | "volumeCurve" | "chordAttenuation">): number {
+  if (count < 2 || vol <= 0) return vol;
+  return Math.min(vol, volumeForDb(profile, dbOfVolume(profile, vol) - profile.chordAttenuation.perDoublingDb * Math.log2(count)));
+}
+
 export interface VolumeResult {
   /** 바꾼 트랙 음 (순서·자리 그대로, vol만 바뀐다) */
   readonly notes: Note[];

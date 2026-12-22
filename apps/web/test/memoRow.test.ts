@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rat, type Marker } from "@mmlce/core";
-import { fitText, isDoubleTap, layoutMemoRow, memoRowOn, memoSpotAt, textCells } from "../src/lib/memoRow";
+import { fitText, isDoubleTap, layoutMemoRow, memoSpotAt, textCells } from "../src/lib/memoRow";
 import { barBottom, barTop, eventLabels, eventRow, eventsBottom, inMemoRow, memoLabelAt, memoLabels, type RollView } from "../src/lib/roll";
 
 // 실험실 메모 줄: 마디 번호 줄 위 작업 메모만 보이는 줄 (설계: 작업 메모와 주석 연동 3절)
@@ -9,14 +9,6 @@ import { barBottom, barTop, eventLabels, eventRow, eventsBottom, inMemoRow, memo
 const width = (text: string) => textCells(text) * 10;
 const memo = (id: string, at: number, label: string, more: Partial<Marker> = {}): Marker => ({ id, at: rat(at), label, kind: "memo", ...more });
 const marker = (id: string, at: number, label: string): Marker => ({ id, at: rat(at), label });
-
-describe("메모 줄 켜기", () => {
-  it("실험실을 켰고 설정이 켜져 있을 때만 (처음 값 켬은 App 저장 값)", () => {
-    expect(memoRowOn(true, true)).toBe(true);
-    expect(memoRowOn(false, true)).toBe(false);
-    expect(memoRowOn(true, false)).toBe(false);
-  });
-});
 
 describe("글 폭과 말줄임", () => {
   it("한글·한자·가나는 두 칸", () => {

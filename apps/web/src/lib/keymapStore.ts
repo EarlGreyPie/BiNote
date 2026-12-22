@@ -127,9 +127,18 @@ export function migrate(oldRaw: unknown, name: string, id: string): KeymapStore 
   return { v: 1, active: { kind: "user", id }, user: [{ id, name: cleanName(name) || "keys", base: old.preset, overrides }] };
 }
 
-/** 새 칸이 있으면 그것을, 없으면 옛 칸에서 옮겨 온다 */
-export function loadStore(newRaw: unknown, oldRaw: unknown, migrateName: string, newId: () => string): KeymapStore {
-  return parseStore(newRaw) ?? migrate(oldRaw, migrateName, newId());
+/**
+ * 새로 설치한 사람의 처음 키 설정: 바이노트 단축키 v2 (1.1.0, EarlGreyPie 2026-12-22 확정).
+ * 기존 사용자는 지금 키 설정 그대로다 (저장해 둔 칸이 있거나 옛 칸에서 옮겨 온다)
+ */
+export const FRESH_STORE: KeymapStore = { v: 1, active: { kind: "builtin", id: "binote2" }, user: [] };
+
+/** 새 칸이 있으면 그것을, 없으면 옛 칸에서 옮겨 온다. 둘 다 없고 처음 여는 브라우저(fresh)면 단축키 v2로 시작한다 */
+export function loadStore(newRaw: unknown, oldRaw: unknown, migrateName: string, newId: () => string, fresh = false): KeymapStore {
+  const stored = parseStore(newRaw);
+  if (stored) return stored;
+  if (fresh && (oldRaw === undefined || oldRaw === null)) return FRESH_STORE;
+  return migrate(oldRaw, migrateName, newId());
 }
 
 export function activeUser(store: KeymapStore): UserKeymap | undefined {

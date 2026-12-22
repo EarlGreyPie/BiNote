@@ -10,6 +10,7 @@
   import { lastTrackOf } from "./addTrackPlan";
   import { movedTooFar } from "./longPress";
   import type { TrackActions } from "./trackActions";
+  import LooseMark from "./LooseMark.svelte";
   import { dragStarted, dropSpot, dropTargetAt, isDragExempt, scoreRowId, type DropSpot } from "./trackDrag";
 
   /**
@@ -31,7 +32,7 @@
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
     /**
-     * 새 배치의 왼쪽 트랙 목록 칸 (실험실 newLayout): 악보를 모두 펼친 채 시작하고, 한 줄에 색 점·이름·M·S·글자 수 막대만 둔다
+     * 새 배치의 왼쪽 트랙 목록 칸 (newLayout): 악보를 모두 펼친 채 시작하고, 한 줄에 색 점·이름·M·S·글자 수 막대만 둔다
      * (눈·잠금·악기는 줄 메뉴와 살펴보기 칸). 악보 머리 줄의 +로 그 악보에 트랙을 더한다
      */
     side?: boolean;
@@ -412,9 +413,9 @@
             </span>
             {#if side}
               <!-- 넘침은 색만으로 알리지 않는다 -->
-              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="alert-triangle" size={13} /></span>{/if}
+              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="alert-triangle" size={13} /></span>{:else}<LooseMark trackId={id} />{/if}
             {:else}
-              <span class="count" class:over={count > charLimit(id)}>{count}</span>
+              <span class="count" class:over={count > charLimit(id)}>{count}</span><LooseMark trackId={id} />
             {/if}
             <button class="ms more" title={t("ui.trackMenu")} aria-label={t("ui.trackMenu")} onclick={(e) => menuButton(e, track, g.playerId)}
               ><Icon name="ellipsis" size={14} /></button

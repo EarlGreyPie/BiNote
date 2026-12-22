@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { isFreshStorage } from "../src/lib/freshInstall";
 import { bind, conflicts, isBrowserKey, isFixedKey, isKeyName, keyName, keysOf, PRESET_BINDINGS, PRESETS, resolve, unbind } from "../src/lib/keymap";
 import {
   activeSettings,
   DEFAULT_STORE,
+  FRESH_STORE,
   editActive,
   exportFileName,
   exportText,
@@ -29,6 +31,40 @@ describe("옮겨 오기", () => {
   it("옛 칸이 비었으면 BiNote 기본을 고른다", () => {
     expect(migrate(null, "내 키 설정", "a")).toEqual(DEFAULT_STORE);
     expect(loadStore(null, null, "내 키 설정", newId)).toEqual(DEFAULT_STORE);
+  });
+
+  it("새로 설치한 사람(처음 여는 브라우저)만 바이노트 단축키 v2로 시작한다 (1.1.0)", () => {
+    expect(loadStore(undefined, undefined, "내 키 설정", newId, true)).toEqual(FRESH_STORE);
+    expect(FRESH_STORE.active).toEqual({ kind: "builtin", id: "binote2" });
+    // 기존 사용자: 새 칸·옛 칸이 있으면 처음 여는 표시와 상관없이 그대로
+    const stored = { v: 1, active: { kind: "builtin", id: "mmlce" }, user: [] };
+    expect(loadStore(stored, undefined, "x", newId, true).active).toEqual({ kind: "builtin", id: "mmlce" });
+    expect(loadStore(undefined, { preset: "mabiicco", overrides: {} }, "x", newId, true).active).toEqual({ kind: "builtin", id: "mabiicco" });
+    // 처음 여는 브라우저가 아니면 지금처럼 BiNote 기본
+    expect(loadStore(undefined, undefined, "x", newId, false)).toEqual(DEFAULT_STORE);
+  });
+
+  it("처음 여는 브라우저: mmlce.* 칸이 하나도 없을 때만", () => {
+    expect(isFreshStorage([])).toBe(true);
+    expect(isFreshStorage(["other.app"])).toBe(true);
+    expect(isFreshStorage(["other.app", "mmlce.labs"])).toBe(false);
+  });
+
+  it("저장소가 막혀 localStorage를 읽기만 해도 예외가 나도 앱이 시작된다 (처음처럼)", async () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("막힘", "SecurityError");
+      },
+    });
+    try {
+      vi.resetModules();
+      expect((await import("../src/lib/freshInstall")).freshInstall).toBe(true);
+    } finally {
+      if (before) Object.defineProperty(globalThis, "localStorage", before);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
   });
 
   it("옛 칸에 바꾼 키가 없으면 옛 기본 제공을 그대로 고른다", () => {

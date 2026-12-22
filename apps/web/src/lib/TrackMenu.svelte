@@ -217,6 +217,11 @@
       {:else}
         <button role="menuitem" title={t("ui.melodyHelp")} onclick={() => run(() => actions.setMelody(track.id, true))}>{t("ui.markMelody")}</button>
       {/if}
+      <!-- 소리에 관한 것끼리: 멜로디 다음. 범위 "이 트랙", 방식 "올리고 내리기"로 연다 -->
+      {#if actions.openVolume}
+        {@const openVolume = actions.openVolume}
+        <button role="menuitem" title={t("ui.volumeBulkHelp")} onclick={() => run(() => openVolume("track", track.id))}>{t("ui.volumeBulk")}…</button>
+      {/if}
       {#if actions.toggleLane && actions.inLane && !actions.isActive?.(track.id)}
         {@const toggleLane = actions.toggleLane}
         <button role="menuitem" title={t("ui.laneMultiHelp")} onclick={() => run(() => toggleLane(track.id))}>{actions.inLane(track.id) ? t("ui.laneMenuOff") : t("ui.laneMenuOn")}</button>
@@ -247,6 +252,12 @@
     <button role="menuitem" onclick={() => (picking = "score")}>{t("ui.scoreInstrumentMenu")}</button>
     {#if actions.scoreTonesShown?.()}
       <button role="menuitem" title={t("ui.scoreToneHelp")} onclick={() => (picking = "tone")}>{t("ui.scoreToneMenu")}…</button>
+    {/if}
+    <!-- 악보 줄 메뉴: 범위 "이 악보" (트랙 줄 메뉴는 위의 "이 트랙" 한 줄만) -->
+    {#if !track && actions.openVolume && scoreLast}
+      {@const openVolume = actions.openVolume}
+      {@const anchor = scoreLast}
+      <button role="menuitem" title={t("ui.volumeBulkHelp")} onclick={() => run(() => openVolume("score", anchor))}>{t("ui.volumeBulk")}…</button>
     {/if}
     <button role="menuitem" title={t("ui.addTrackHelp")} onclick={() => run(() => actions.addTrack(playerId, scoreLast))}>{t("ui.addTrackToScore")}</button>
     <button role="menuitem" title={t("ui.addPlayerHelp")} onclick={() => run(() => actions.addScore())}>{t("ui.addScoreMenu")}</button>

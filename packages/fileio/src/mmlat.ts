@@ -1,4 +1,4 @@
-import { add, cmp, DEFAULT_BPM, emptySong, INSTRUMENTS, rat, ZERO, type InstrumentRef, type Note, type Player, type Rat, type Song, type Track } from "@mmlce/core";
+import { bpmAt, add, cmp, DEFAULT_BPM, emptySong, INSTRUMENTS, rat, ZERO, type InstrumentRef, type Note, type Player, type Rat, type Song, type Track } from "@mmlce/core";
 import { joinParts, padTrackEnd, scoreEnd } from "@mmlce/mml";
 import { channelToTrack, idMaker, readProfile, type ReadGameOption, mergeTempo, trackColor, type ChannelTempo, type FileDiagnostic } from "./common.js";
 import type { ReadResult } from "./threemle.js";
@@ -245,15 +245,13 @@ export function readMmlAt(text: string, options: MmlAtOptions = {}): MmlAtRead {
       const length = scoreEnd(parts, undefined, game.length);
       const end = cmp(length, offset) > 0 ? length : offset;
       const before = bpm;
-      const bpmAt = (events: readonly ChannelTempo[]) =>
-        events.filter((e) => cmp(e.at, end) <= 0).sort((x, y) => cmp(x.at, y.at)).at(-1)?.bpm ?? (v > 0 ? before : DEFAULT_BPM);
-      bpm = bpmAt(own);
+      bpm = bpmAt(own, end, before);
       const gap = gapLength(options.gapMs, bpm);
       // 틈이 없으면 권 끝 자리의 t(끝 쉼표를 지키려고 붙인 t 등)가 다음 권 첫머리와 같은 자리에 놓여 다음 권 빠르기를 덮는다.
       // 그 t는 이 권 소리를 바꾸지 않으므로 다음 권이 있으면 뺀다
       if (cmp(gap, ZERO) === 0 && v < group.length - 1) {
         own = own.filter((e) => cmp(e.at, end) < 0);
-        bpm = bpmAt(own);
+        bpm = bpmAt(own, end, before);
       }
       tempo.push(...own);
       last = end;

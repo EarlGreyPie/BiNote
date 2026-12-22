@@ -1,13 +1,16 @@
 import { toGame, add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { chordsPerScore, scoreChunks } from "./clipboard.js";
-import { optimizeMml } from "./optimizer.js";
 import { placeTempoByScore } from "./tempo-placement.js";
 import { trackLimits } from "./track-limits.js";
+import { mixKey } from "./mix-key.js";
+import { optimizeMml } from "./optimizer.js";
+import { writtenLength } from "./written-length.js";
 
 /**
  * 화음 분산 (설계 8장). 같은 연주자 안에서 글자 수가 넘치는 채널의 음 묶음을
  * 그 시간에 비어 있는 다른 채널로 옮긴다. 같은 소리 묶음(soundGroups) 안에서 옮기므로 소리는 같다.
- * 곡에 적용할 때는 settleDistributed(edit.ts)가 게임 출력을 다시 읽어 소리가 그대로인지 한 번 더 본다.
+ * 옮긴 뒤 출력기가 쓰지 못하는 길이(아주 짧은 쉼표 등)가 생기거나 &가 새로 이어지는 이동은 그 자리에서 버린다.
+ * 곡에 적용할 때는 settleMove(settle.ts)가 게임 출력을 다시 읽어 소리가 그대로인지 한 번 더 본다.
  *
  * 묶음 = 넘치는 채널에서 받는 채널이 쉬는 동안 이어지는 음들(&로 이어진 음은 함께).
  * 넘친 글자 수에 가장 가까운 묶음부터 옮겨 보고, 받는 채널이 넘치면 되돌린다.
@@ -45,7 +48,8 @@ export function distributeChords(song: Song, profile: GameProfile, options: Dist
   let tracks = start.tracks;
   const placed = start.placed;
   let moved = 0;
-  const lengthOf = (k: number) => optimizeMml(tracks[k]!.notes, { tempo: placed[k] ?? [], profile }).text.length;
+  /** 글자 수. 출력기가 그대로 쓰지 못하면 Infinity */
+  const lengthOf = (k: number) => writtenLength(tracks[k]!.notes, profile, placed[k]) ?? Infinity;
   let sizes = start.sizes;
   /** 트랙 k가 맞출 글자 수 (자리 한도, 악보책이면 × 권 수 × share) */
   const fit = options.fit;
@@ -82,6 +86,7 @@ export function distributeChords(song: Song, profile: GameProfile, options: Dist
         runs.sort((a, b) => Math.abs(a.length * 2.5 - excess) - Math.abs(b.length * 2.5 - excess));
         for (const run of runs.slice(0, 8)) {
           tried.add(`${from}>${to}:${run[0]!.id}:${run.length}`);
+          if (joinsTie(tracks[to]!.notes, run)) continue;
           const ids = new Set(run.map((n) => n.id));
           const next = tracks.map((t, k) => {
             if (k === from) return { ...t, notes: t.notes.filter((n) => !ids.has(n.id)) };
@@ -109,7 +114,9 @@ export function distributeChords(song: Song, profile: GameProfile, options: Dist
 
   const changed = new Set<string>();
   song.tracks.forEach((t, k) => {
-    if (tracks[k]!.notes.length !== t.notes.length) changed.add(t.id);
+    // 음 수가 같아도 주고받은 음이 다를 수 있다
+    const before = new Set(t.notes);
+    if (tracks[k]!.notes.length !== t.notes.length || tracks[k]!.notes.some((n) => !before.has(n))) changed.add(t.id);
   });
   const out: Track[] = tracks.map((t) => {
     if (!changed.has(t.id)) return song.tracks.find((x) => x.id === t.id)!;
@@ -134,7 +141,7 @@ export function soundGroups(song: Song, profile: GameProfile): Map<string, strin
   return new Map(
     song.tracks.map((t) => {
       const inst = trackInstrument(song, t);
-      return [t.id, `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${t.mix?.volume ?? ""}|${t.mix?.pan ?? ""}`];
+      return [t.id, `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${mixKey(t)}`];
     }),
   );
 }
@@ -199,6 +206,15 @@ export function freeRuns(from: readonly Note[], to: readonly Note[]): Note[][] {
   }
   close();
   return runs;
+}
+
+/** 옮긴 음과 받는 트랙 음이 &로 새로 이어지는지 (이어지면 붙거나 미끄러져 소리가 바뀐다) */
+function joinsTie(to: readonly Note[], run: readonly Note[]): boolean {
+  const key = (r: Rat) => `${r.n}/${r.d}`;
+  const tails = (notes: readonly Note[]) => new Set(notes.filter((n) => n.tie === "next").map((n) => key(add(n.start, n.dur))));
+  const mine = tails(run);
+  const theirs = tails(to);
+  return run.some((n) => theirs.has(key(n.start))) || (mine.size > 0 && to.some((n) => mine.has(key(n.start))));
 }
 
 /** 큰 묶음은 반씩 나눈 묶음도 후보로 낸다 (&로 이어진 음 사이에서는 나누지 않는다) */

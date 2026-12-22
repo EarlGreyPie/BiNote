@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { canWriteExactly, optimizeMml, limitOf, trackLimits, widestLimit } from "@mmlce/mml";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { add, cmp, planReverbBatch, rat, REVERB_LEVELS_MAX, type GameProfile, type Note, type Rat, type ReverbResult, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { parseLevels, REVERB_LENGTHS } from "./labOptions";
@@ -59,26 +59,8 @@
     return planReverbBatch(song, targets, batchOptions(choice), profile, { locked, canWrite, newId });
   });
 
-  // 글자 수: 바뀐 트랙 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준)
-  const chars = $derived.by(() => {
-    if (result.changes.length === 0) return undefined;
-    let delta = 0;
-    let over = false;
-    /** 넘친 트랙 자리의 한도 (자리마다 한도가 다를 수 있다) */
-    let overLimit: number | undefined;
-    const limits = trackLimits(song, profile);
-    for (const c of result.changes) {
-      const tr = song.tracks.find((x) => x.id === c.trackId);
-      if (!tr) continue;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta += after - optimizeMml(tr.notes, { lengths: profile.length }).text.length;
-      if (after > limitOf(limits, c.trackId, profile)) {
-        over = true;
-        overLimit ??= limitOf(limits, c.trackId, profile);
-      }
-    }
-    return { delta, over, limit: overLimit ?? widestLimit(profile) };
-  });
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이
+  const chars = $derived(result.changes.length === 0 ? undefined : measureChanges(song, result.changes, profile));
 
   const lengths = $derived(REVERB_LENGTHS.filter((n) => n >= profile.length.min && n <= profile.length.max));
   const s = $derived(result.skipped);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { canWriteExactly, optimizeMml, limitOf, trackLimits, widestLimit } from "@mmlce/mml";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { add, cmp, planTrill, positionToSeconds, TIE_END_PARTS, TIE_RESTRIKES, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TieEndPart, type TieRestrike, type TieShape, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
@@ -9,7 +9,7 @@
   import { loadStored, parseJson, saveStored } from "./persist";
   import { excludedOf, mainNoteOf, pickedTracks, pickedWithout } from "./pickLines";
   import LinePicker from "./LinePicker.svelte";
-  import { labs } from "./labs.svelte";
+  import ToolTarget from "./ToolTarget.svelte";
 
   /**
    * 트릴·트레몰로 창 (편집 메뉴): 고른 음을 같은 길이의 짧은 음 여러 개로 나눈다. 트릴은 상대 음을 타브에서는 본음 줄의 프렛 번호,
@@ -18,6 +18,8 @@
   interface Props {
     song: Song;
     picked: readonly Note[];
+    /** 창 위쪽에 적을 대상 (몇 음 몇 트랙인지) */
+    target?: readonly string[] | undefined;
     profile: GameProfile;
     locked: ReadonlySet<string>;
     /** 타브에서 열었으면 기준 본음(첫 본음)의 프렛과 그 줄 (상대 음을 프렛 번호로 받는다). 없으면 반음 수 */
@@ -44,7 +46,7 @@
     onclose: () => void;
   }
 
-  let { song, picked, profile, locked, tab, tabOf, colors, stringOf, instrumentOf, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
+  let { song, picked, target = [], profile, locked, tab, tabOf, colors, stringOf, instrumentOf, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
 
   /** 고른 음이 든 트랙 (둘 이상이면 쓸 줄을 체크로 고른다) */
   const lines = $derived(pickedTracks(song, picked));
@@ -104,7 +106,7 @@
   const canWrite = (r: Rat) => canWriteExactly(r, profile.length);
 
   // 실험실 "이음줄 떨기 모양": &로 이을 때만 모양·다시 치기 섞기를 쓴다. 실험실을 끄면 예전 트릴 창 그대로 (번갈아, 다시 치기 안 함)
-  const shapeLab = $derived(labs.on && choice.kind === "trill" && choice.tie && !choice.staccato);
+  const shapeLab = $derived(choice.kind === "trill" && choice.tie && !choice.staccato);
   const shape = $derived<TieShape>(shapeLab ? choice.shape : "alternate");
   const restrike = $derived<TieRestrike | 0>(shapeLab ? choice.restrike : 0);
 
@@ -161,26 +163,8 @@
     return { n: Math.round(10 / sec) / 10, bpm: Math.round((toFloat(unit) * 240) / sec) };
   });
 
-  // 글자 수: 바뀐 트랙 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준)
-  const chars = $derived.by(() => {
-    if (result.changes.length === 0) return undefined;
-    let delta = 0;
-    let over = false;
-    /** 넘친 트랙 자리의 한도 (자리마다 한도가 다를 수 있다) */
-    let overLimit: number | undefined;
-    const limits = trackLimits(song, profile);
-    for (const c of result.changes) {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) continue;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta += after - optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      if (after > limitOf(limits, c.trackId, profile)) {
-        over = true;
-        overLimit ??= limitOf(limits, c.trackId, profile);
-      }
-    }
-    return { delta, over, limit: overLimit ?? widestLimit(profile) };
-  });
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이
+  const chars = $derived(result.changes.length === 0 ? undefined : measureChanges(song, result.changes, profile));
 
   // 미리 보기: 고른 음 구간의 바뀐 트랙 음을 작은 롤로 (나눈 음은 강조)
   const W = 400;
@@ -239,6 +223,7 @@
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{title ?? t("ui.trill")}</h2>
+  <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.trillKind")}</span>
     <span class="row">

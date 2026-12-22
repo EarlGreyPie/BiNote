@@ -212,3 +212,140 @@ describe("트랙은 남기고 옮길 수 있는 음만 몰기 (partial)", () => 
     expect(sound(next)).toEqual(sound(s));
   });
 });
+
+describe("중요한 음 남기기 (choose: score)", () => {
+  const base = { keep: ["a", "b"], remove: ["c"], level: 3 } as const;
+  const droppedOf = (r: { dropped: readonly { trackId: string; note: { pitch: number } }[] }) => r.dropped.map((d) => [d.trackId, d.note.pitch]);
+
+  it("예전 방식을 고르면 음 하나까지 같고, 1단계는 어느 방식이든 같다", () => {
+    const s = song([track("a", "o5 c2 d2 e2 f2"), track("b", "o3 c1 c1"), track("c", "o4 e4 g4 e4 g4 e4 g4 e4 g4")]);
+    for (const level of [1, 2, 3] as const) {
+      const now = mergeTracksResult(s, MOBILE_PROFILE, { ...base, level });
+      expect(mergeTracksResult(s, MOBILE_PROFILE, { ...base, level, choose: "legacy", weights: { a: "high", c: "low" }, trim: true })).toEqual(now);
+    }
+    const one = song([track("a", top), track("b", middle), track("c", pieces)]);
+    const plain = mergeTracksResult(one, MOBILE_PROFILE, { ...base, level: 1 });
+    expect(mergeTracksResult(one, MOBILE_PROFILE, { ...base, level: 1, choose: "score", trim: true })).toEqual(plain);
+  });
+
+  it("비울 트랙의 가운데 음보다 남길 트랙의 겹친 음이 덜 아까우면 그 음을 뺀다", () => {
+    // a: 맨 위 o5g, b: a와 같은 음 이름 o4g(겹친 음), d: 맨 아래, c: 겹치지 않는 o4e
+    const s = song([track("a", "o5 g1"), track("b", "o4 g1"), track("d", "o3 c1"), track("c", "o4 e1")]);
+    const options = { keep: ["a", "b", "d"], remove: ["c"], level: 3 } as const;
+    expect(droppedOf(mergeTracksResult(s, MOBILE_PROFILE, options))).toEqual([["c", 64]]);
+    const r = mergeTracksResult(s, MOBILE_PROFILE, { ...options, choose: "score" });
+    expect(r.kept).toBeUndefined();
+    expect(droppedOf(r)).toEqual([["b", 67]]);
+  });
+
+  it("같은 높이로 겹친 음(유니즌)이 먼저 빠진다", () => {
+    const s = song([track("a", "o5 c1"), track("b", "o4 e1"), track("d", "o3 c1"), track("c", "o4 e1")]);
+    const r = mergeTracksResult(s, MOBILE_PROFILE, { keep: ["a", "b", "d"], remove: ["c"], level: 3, choose: "score" });
+    expect(r.dropped.map((d) => d.note.pitch)).toEqual([64]);
+    expect(r.song.tracks.flatMap((t) => t.notes.map((n) => n.pitch)).sort()).toEqual([48, 64, 72]);
+  });
+
+  it("한 성부가 잇달아 사라지지 않는다: 예전 방식보다 연속 빠짐이 짧다", () => {
+    // 가운데 성부 둘(b, c)이 같은 박자로 움직인다. 예전에는 비울 c만 모두 빠졌다
+    const s = song([track("a", "o5 g1 g1"), track("b", "o4 e4 f4 e4 f4 e4 f4 e4 f4"), track("d", "o3 c1 c1"), track("c", "o4 a4 b4 a4 b4 a4 b4 a4 b4")]);
+    const options = { keep: ["a", "b", "d"], remove: ["c"], level: 3 } as const;
+    const longest = (r: { dropped: readonly { trackId: string; note: { start: { n: number; d: number } } }[] }) => {
+      let run = 0;
+      let best = 0;
+      for (let i = 0; i < 8; i++) {
+        run = r.dropped.some((d) => d.trackId === "c" && d.note.start.n / d.note.start.d === i / 4) ? run + 1 : 0;
+        best = Math.max(best, run);
+      }
+      return best;
+    };
+    const old = mergeTracksResult(s, MOBILE_PROFILE, options);
+    const now = mergeTracksResult(s, MOBILE_PROFILE, { ...options, choose: "score" });
+    expect(longest(old)).toBe(8);
+    expect(now.kept).toBeUndefined();
+    expect(now.dropped).toHaveLength(8);
+    expect(longest(now)).toBeLessThan(8);
+  });
+
+  it("지킴 트랙은 여럿이어도 빼지도 줄이지도 않고, 낮게 둔 트랙이 먼저 빠진다", () => {
+    const s = song([track("a", "o5 g1"), track("b", "o4 e1"), track("d", "o3 c1"), track("c", "o4 a1")]);
+    const options = { keep: ["a", "b", "d"], remove: ["c"], level: 3, choose: "score", trim: true } as const;
+    expect(droppedOf(mergeTracksResult(s, MOBILE_PROFILE, { ...options, weights: { b: "low" } }))).toEqual([["b", 64]]);
+    expect(droppedOf(mergeTracksResult(s, MOBILE_PROFILE, { ...options, weights: { c: "low" } }))).toEqual([["c", 69]]);
+    const all = mergeTracksResult(s, MOBILE_PROFILE, { ...options, weights: { a: "guard", b: "guard", c: "guard", d: "guard" } });
+    expect(all.song).toBe(s);
+    expect(all.stuck).toEqual([{ trackId: "c", left: 1 }]);
+  });
+
+  it("2단계는 겹친 음 이름이 아닌 음을 빼지 않는다", () => {
+    const s = song([track("a", "o5 c1"), track("b", "o4 e1"), track("c", "o4 g1")]);
+    const r = mergeTracksResult(s, MOBILE_PROFILE, { ...base, level: 2, choose: "score" });
+    expect(r.song).toBe(s);
+    expect(r.dropped).toEqual([]);
+  });
+});
+
+describe("끝 줄여 넣기 (trim)", () => {
+  const base = { keep: ["a", "b"], remove: ["c"], level: 3, choose: "score", trim: true } as const;
+
+  it("울리던 음의 끝을 줄여 새 음의 시작을 살린다", () => {
+    // b의 o4e가 2분음표 + 8분음표 울리는데 c가 2분음표 자리에서 들어온다
+    const s = song([track("a", "o5 c1"), track("b", "o4 e2&e8 r4."), track("c", "r2 o4 g2")]);
+    const r = mergeTracksResult(s, MOBILE_PROFILE, base);
+    expect(r.kept).toBeUndefined();
+    expect(r.dropped).toEqual([]);
+    expect(r.trimmed.map((t) => [t.trackId, t.notes[0]!.pitch, t.at, t.end])).toEqual([["b", 64, { n: 1, d: 2 }, { n: 5, d: 8 }]]);
+    expect(sound(r.song)).toEqual(["0/1:64:1/2:8", "0/1:72:1/1:8", "1/2:67:1/2:8"]);
+    // 끄면 음 하나가 통째로 빠진다
+    expect(mergeTracksResult(s, MOBILE_PROFILE, { ...base, trim: false }).dropped).toHaveLength(1);
+  });
+
+  it("넣을 음의 끝을 줄여 넣고, &로 이은 음은 끊은 자리 뒤를 버린다", () => {
+    const s = song([track("a", "o5 c1"), track("b", "r2r8 o4 e4."), track("c", "o4 g4&g4&g4 r4")]);
+    const r = mergeTracksResult(s, MOBILE_PROFILE, base);
+    expect(r.kept).toBeUndefined();
+    expect(r.dropped).toEqual([]);
+    expect(r.trimmed).toHaveLength(1);
+    expect(r.trimmed[0]!.notes.length).toBe(s.tracks[2]!.notes.length);
+    expect(sound(r.song)).toEqual(["0/1:67:5/8:8", "0/1:72:1/1:8", "5/8:64:3/8:8"]);
+  });
+
+  it("절반도 남지 않고 4분음표보다 짧아지면 줄이지 않는다", () => {
+    const s = song([track("a", "o5 c1"), track("b", "o4 e4 r2."), track("c", "r16 o4 g4 r2r8r16")]);
+    const r = mergeTracksResult(s, MOBILE_PROFILE, base);
+    expect(r.trimmed).toEqual([]);
+    expect(r.dropped).toHaveLength(1);
+  });
+
+  it("지킴 트랙 음은 줄이지 않는다", () => {
+    const s = song([track("a", "o5 c1"), track("b", "o4 e2&e8 r4."), track("c", "r2 o4 g2")]);
+    const r = mergeTracksResult(s, MOBILE_PROFILE, { ...base, weights: { b: "guard" } });
+    expect(r.trimmed).toEqual([]);
+    expect(r.dropped.map((d) => d.trackId)).toEqual(["c"]);
+  });
+
+  it("줄이면 게임이 못 쓰는 길이가 생기는 자리는 줄이지 않는다", () => {
+    // b를 c가 시작하는 자리에서 끊은 길이(33/67)는 게임 글로 쓸 수 없다. 줄이는 값이 가장 싸지만 고르지 않고 c를 뺀다
+    const at = { n: 33, d: 67 };
+    const s0 = song([track("a", "o5 c1"), track("b", "o4 e2 r2"), track("c", "o4 g4")]);
+    const c = s0.tracks[2]!;
+    const s = { ...s0, tracks: [s0.tracks[0]!, s0.tracks[1]!, { ...c, notes: [{ ...c.notes[0]!, start: at, dur: { n: 34, d: 67 } }] }] };
+    const r = mergeTracksResult(s, MOBILE_PROFILE, base);
+    expect(r.kept).toBeUndefined();
+    expect(r.trimmed).toEqual([]);
+    expect(r.dropped.map((d) => d.trackId)).toEqual(["c"]);
+  });
+
+  it("줄인 음은 화음 세기 맞추기에서 빠진 음으로 세지 않는다", () => {
+    // 첫 자리 화음은 a·b·c 모두 시작음이 남는다 → v를 올리지 않는다
+    const s = song([track("a", "o5 c1"), track("b", "o4 e2&e8 r4."), track("c", "r2 o4 g2")]);
+    expect(mergeTracksResult(s, MOBILE_PROFILE, base).louder).toEqual([]);
+  });
+
+  it("실행 취소하면 병합 전 곡으로 돌아간다", () => {
+    const s = song([track("a", "o5 c1"), track("b", "o4 e2&e8 r4."), track("c", "r2 o4 g2")]);
+    const command = mergeTracksSong(MOBILE_PROFILE, base);
+    const next = command.apply(s);
+    expect(next).not.toBe(s);
+    expect(command.invert(s).apply(next)).toEqual(s);
+  });
+});

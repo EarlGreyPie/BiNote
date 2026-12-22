@@ -8,6 +8,7 @@
   /** 새 음 길이 이름 (타브 숫자판도 쓴다) */
   export function lengthLabel(l: LengthName): string {
     if (l === "grid") return t("ui.noteLengthGrid");
+    if (looseView.outside(l)) return `l${l} · ${t("ui.looseOutside")}`;
     if (["3", "6", "12", "24", "48"].includes(l)) return t("ui.noteLengthTriplet", { n: l });
     // 2의 거듭제곱이 아닌 길이 숫자는 잇단음. 정해 둔 잇단음이면 몇 분 몇 잇단인지 붙인다
     const p = lengthNumber(l);
@@ -36,6 +37,7 @@
   import Menu, { type MenuItem } from "./Menu.svelte";
   import VolumeBox from "./VolumeBox.svelte";
   import { lengthNumber, tupletName, TUPLET_PICK } from "./tuplet";
+  import { looseView } from "./looseView.svelte";
   import { tupletPrefs } from "./tupletPrefs.svelte";
   import { CUSTOM_TUNING, stringsLetters, TUNINGS, type TuningChoice, type TuningName } from "./tunings";
   import TuningDialog from "./TuningDialog.svelte";
@@ -73,8 +75,12 @@
     inputVolume: number | undefined;
     volumeMin: number;
     volumeMax: number;
-    selectedVolume: number | null | undefined;
+    /** 고른 음 v의 [가장 작은 값, 가장 큰 값] (같으면 둘이 같다). 고른 음이 없으면 undefined */
+    selectedVolume: readonly [number, number] | undefined;
+    /** 고른 음을 모두 한 값으로 (목록) */
     onselectedvolume: (vol: number) => void;
+    /** 고른 음을 음마다 ±by (−/+ 단추, 차이를 지킨다) */
+    onselectedvolumestep: (by: number) => void;
     /** 마디 넣기·빼기 단축키 (메뉴 옆에 보이고 단추 풀이에 붙인다). 키가 없으면 undefined */
     barKeys: { readonly insert: string | undefined; readonly delete: string | undefined };
     /** 마디 넣기·빼기. 커서가 없으면 앱이 곡 처음에서 한다 (곡이 열려 있으면 늘 켜져 있다) */
@@ -117,13 +123,13 @@
     canDock: boolean;
     ondock: (dock: "right" | "bottom") => void;
     /**
-     * 실험실이 켜져 있을 때 고른 배치 (설계_창배치_새로짜기 15-2). 있으면 배치 단추가 [가로 | 세로 | 새 배치] 세 칸이 된다.
-     * 없으면(실험실 끔) 두 칸만
+     * 고른 배치 (설계_창배치_새로짜기 15-2). 있으면 배치 단추가 [가로 | 세로 | 새 배치] 세 칸이 된다 (1.1.0-beta.12부터 늘 넘긴다).
+     * 없으면 두 칸만
      */
     layoutChoice?: "classic" | "new" | undefined;
     onlayout?: ((layout: "classic" | "new") => void) | undefined;
     ontoggleside: () => void;
-    /** 새 배치(실험실): 박자는 위 띠 숫자판으로, 확대는 롤 안 단추만 (도구 줄을 덜어낸다) */
+    /** 새 배치: 박자는 위 띠 숫자판으로, 확대는 롤 안 단추만 (도구 줄을 덜어낸다) */
     newLayout?: boolean;
     /** 보기 전환을 도구 줄에 둘지 (새 배치는 위 띠로 올리고, 위 띠가 좁아 접히면 여기로 내린다) */
     viewSwitch?: boolean;
@@ -141,9 +147,12 @@
     staffTools?: StaffTools | undefined;
     onstafftool?: ((kind: "select" | "entry" | "repitch" | "add" | "pad") => void) | undefined;
     onstafftap?: ((tap: StaffTap) => void) | undefined;
+    /** ⋯ 메뉴의 "다른 트랙 진하기 ▸" (지금 보기 값만 바꾼다. 앱이 만들어 넘긴다) */
+    otherTracksMenu?: MenuItem | undefined;
   }
 
   let {
+    otherTracksMenu,
     lead,
     trail,
     viewMode,
@@ -168,6 +177,7 @@
     volumeMax,
     selectedVolume,
     onselectedvolume,
+    onselectedvolumestep,
     barKeys,
     onbar,
     onfit,
@@ -317,11 +327,14 @@
     ondock(d);
   }
   /**
-   * ⋯ 메뉴의 "배치 ▸" 묶음: 도구 줄이 좁아 배치 단추를 접었을 때, 그리고 새 배치(단추를 도구 줄에서 뺌)일 때.
-   * 새 배치에서 돌아가는 길은 여기, 실험실 메뉴, 명령 찾기 세 곳이다 (15-2)
+   * ⋯ 메뉴 맨 위의 배치 항목. 이전 배치에서 도구 줄이 좁아 배치 단추를 접었을 때는 "배치 ▸" 묶음(가로 · 세로 · 새 배치).
+   * 새 배치(1.1.0-beta.12부터 처음 값, 배치 단추를 도구 줄에서 뺌)에서는 거꾸로 "이전 배치로 바꾸기" 한 줄을 둔다.
+   * 다른 길은 보기 → 화면 배치 ▸ 와 명령 찾기다
    */
   const layoutGroup: MenuItem[] = $derived(
-    (canDock && dockFolded) || newLayout
+    newLayout
+      ? [{ label: t("ui.layoutToClassic"), title: t("ui.layoutClassicHelp"), run: () => onlayout?.("classic") }, { separator: true } as const]
+      : canDock && dockFolded
       ? [
           {
             label: t("ui.menuShellLayout"),
@@ -385,6 +398,8 @@
           { separator: true } as const,
         ]
       : []),
+    // 다른 트랙 진하기: 세 보기 같은 자리 (설계_고른트랙_시인성 6장)
+    ...(otherTracksMenu ? [otherTracksMenu, { separator: true } as const] : []),
     { label: loadingReference ? t("ui.referenceLoading") : t("ui.reference") + "…", title: t("ui.referenceHelp"), run: () => referenceInput.click() },
     ...(viewMode === "roll" ? [{ label: t("ui.video") + "…", run: () => videoInput.click() }] : []),
   ]);
@@ -392,7 +407,7 @@
 
 {#snippet dockSwitch()}
   {#if canDock && !dockFolded}
-    <!-- 배치 단추 (설계_창배치_새로짜기 15-2): "배치" 이름표 + 칸마다 배치 그림. 실험실이 켜져 있으면 새 배치가 셋째 칸 -->
+    <!-- 배치 단추 (설계_창배치_새로짜기 15-2): "배치" 이름표 + 칸마다 배치 그림. 새 배치가 셋째 칸 (1.1.0-beta.12부터 실험실 없이 늘) -->
     <span class="field dock-field" title={t("ui.dockSwitchHelp")}>
       <!-- 이 이름표는 좁아져도 떼지 않고, 대신 칸 글을 떼고 배치 그림만 남긴다 (무슨 단추인지 알리는 것이 15-2의 목적). 더 좁으면 단추째 ⋯ → 배치 ▸ 로 간다 -->
       <span class="muted" aria-hidden="true">{t("ui.menuShellLayout")}</span>
@@ -455,26 +470,38 @@
 {/snippet}
 
 <!-- 입력 칸: 피아노롤·타브가 같은 차례 (격자 → 새 음 → 입력 v → 조표 맞춤). 조표 맞춤은 켜면 칸이 하나 늘어 끝에 둔다 -->
-{#snippet inputFields(selectedVol: number | null | undefined, onselectedVol: ((vol: number) => void) | undefined, staffOnly = false)}
+{#snippet inputFields(selectedVol: readonly [number, number] | undefined, staffOnly = false)}
   {#if !staffOnly}
   <label class="field">
     <span class="muted">{t("ui.grid")}</span>
-    <select value={division} onchange={(e) => ondivision(Number(e.currentTarget.value))}>
-      {#each divisions as d (d)}<option value={d}>1/{d}</option>{/each}
+    <select value={division} class:grouped={divisions.some((d) => looseView.outside(d))} onchange={(e) => ondivision(Number(e.currentTarget.value))}>
+      {#each divisions.filter((d) => !looseView.outside(d)) as d (d)}<option value={d}>1/{d}</option>{/each}
+      {#if divisions.some((d) => looseView.outside(d))}
+        <!-- 이름 뒤에 붙이면 고르기 칸이 넓어져 도구 줄이 넘친다: 묶음 제목으로 두고, 묶음 들여쓰기만큼 넓어지는 것도 막는다 (.grouped) -->
+        <optgroup label={t("ui.looseOutside")}>
+          {#each divisions.filter((d) => looseView.outside(d)) as d (d)}<option value={d}>1/{d}</option>{/each}
+        </optgroup>
+      {/if}
     </select>
   </label>
   {/if}
   <label class="field" title={t("ui.noteLengthHelp")}>
     <span class="muted">{t("ui.noteLength")}</span>
     <select value={noteLength} data-guide="toolbar.noteLength" onchange={pickLength}>
-      {#each noteLengths as l (l)}<option value={l}>{lengthLabel(l)}</option>{/each}
+      {#each noteLengths.filter((l) => !looseView.outside(l)) as l (l)}<option value={l}>{lengthLabel(l)}</option>{/each}
+      {#if noteLengths.some((l) => looseView.outside(l))}
+        <optgroup label={t("ui.looseOutside")}>
+          {#each noteLengths.filter((l) => looseView.outside(l)) as l (l)}<option value={l}>l{l}</option>{/each}
+        </optgroup>
+      {/if}
       <option value={TUPLET_PICK}>{t("ui.noteLengthTupletPick")}</option>
     </select>
   </label>
-  {#if staffOnly}
+  {#if selectedVol}
+    <!-- 고른 음 v: 세 보기 같음. 목록 = 한 값으로, −/+ = 음마다 ±1 (차이를 지킨다) -->
+    <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={selectedVol} onselected={onselectedvolume} onstep={onselectedvolumestep} />
+  {:else if staffOnly}
     <!-- 오선보: 새 음 · 조표 맞춤만 (입력 v는 오선보 입력이 쓰지 않는다) -->
-  {:else if onselectedVol}
-    <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={selectedVol} onselected={onselectedVol} />
   {:else}
     <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={undefined} />
   {/if}
@@ -498,10 +525,7 @@
   <span class="seg">
     <button class:on={viewMode === "roll"} aria-pressed={viewMode === "roll"} onclick={() => onview("roll")}>{t("ui.pianoRoll")}</button>
     <button class:on={viewMode === "tab"} aria-pressed={viewMode === "tab"} title={t("ui.tabView") + tabHint} onclick={() => onview("tab")}>{t("ui.tabView")}</button>
-    {#if labs.on}
-      <!-- 오선보 보기 (실험실, 보기만) -->
-      <button class:on={viewMode === "staff"} aria-pressed={viewMode === "staff"} title={t("ui.staffTabHelp")} onclick={() => onview("staff")}>{t("ui.staffView")}</button>
-    {/if}
+    <button class:on={viewMode === "staff"} aria-pressed={viewMode === "staff"} title={t("ui.staffTabHelp")} onclick={() => onview("staff")}>{t("ui.staffView")}</button>
   </span>
   <span class="sep"></span>
   {/if}
@@ -578,7 +602,7 @@
   <!-- ③ 입력 칸 (박자는 기본 배치만. 새 배치는 위 띠 숫자판) -->
   {#if !newLayout}{@render meterField()}{/if}
   {#if viewMode === "roll"}
-    {@render inputFields(selectedVolume, onselectedvolume)}
+    {@render inputFields(selectedVolume)}
     {#if !newLayout && !zoomFolded}
     <span class="sep"></span>
     <span class="group" title={t("ui.zoomHelp")}>
@@ -600,9 +624,9 @@
     </span>
     {/if}
   {:else if viewMode === "tab"}
-    {@render inputFields(undefined, undefined)}
+    {@render inputFields(selectedVolume)}
   {:else if viewMode === "staff" && staffTools?.editing}
-    {@render inputFields(undefined, undefined, true)}
+    {@render inputFields(selectedVolume, true)}
   {/if}
 
   <span class="spacer"></span>

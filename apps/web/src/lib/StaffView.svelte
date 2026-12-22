@@ -14,18 +14,22 @@
   import { snapNearest } from "./roll";
   import { noteClipboard } from "./noteClipboard.svelte";
   import { boxHits, boxHitsAll, drawnNoteIds, REPITCH_LABEL, hitBoxes, neighborNote, parseStaffTap, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
+  import type { MergeMarks } from "./mergeReport";
   import { staffRows, staffTrackOf } from "./staffRows";
-  import { readableColor } from "./staffColor";
+  import { dimColor, readableColor } from "./staffColor";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
   import { drawGutter, drawStaff, loadVexFlow, type StaffDrawn, type StaffHit, type StaffRow, type StaffRunHit, type VexFlowModule } from "./staffDraw";
-  import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, linePlace, STAFF_GUTTER, STAFF_ZOOM, staffGeom, timeToX, visibleBars, wrapBars, xToTime, type BarPlace, type TimeAnchors } from "./staffLayout";
+  import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, linePlace, STAFF_GUTTER, STAFF_TOP, STAFF_ZOOM, staffGeom, timeToX, visibleBars, wrapBars, xToTime, type BarPlace, type TimeAnchors } from "./staffLayout";
   import { parseStaffTempoMode, runLabel, tempoLead, tempoReserve, tempoTexts, type StaffTempoMode } from "./staffTempo";
   import { labs } from "./labs.svelte";
+  import LooseMarks from "./LooseMarks.svelte";
+  import { loosePins, type PlacedPin } from "./looseLength";
+  import { looseView } from "./looseView.svelte";
 
   /**
-   * 실험실 오선보 보기 (보기만). 편집기 위 칸(또는 full이면 편집 칸 전체)에 트랙마다 한 단씩 그린다. 곡은 읽기만 하고 바꾸지 않는다.
+   * 오선보 보기 (보기만). 편집기 위 칸(또는 full이면 편집 칸 전체)에 트랙마다 한 단씩 그린다. 곡은 읽기만 하고 바꾸지 않는다.
    * 위 칸은 한 줄로 이어 그려 가로로 넘기고, 편집 칸 전체(full)는 악보처럼 칸 폭에서 줄을 바꿔 세로로 넘긴다.
    * 보이는 마디(줄)만 그리고 스크롤하면 다시 그린다. 빈 곳을 누르면 커서만 옮긴다.
    * 편집 칸 전체(full)의 오선보 탭은 세 번째 편집기다: 음을 눌러·끌어 고르고, 한 트랙 안에서 높이·길이·자리를 고친다
@@ -34,6 +38,8 @@
    */
   interface Props {
     song: Song;
+    /** 화음 병합 칸이 열려 있는 동안: 빠질 음은 머리를 경고 색으로, 끝이 줄어들 음은 머리 오른쪽에 경고 색 선 */
+    mergeMarks?: MergeMarks | undefined;
     /** 그릴 트랙 (곡 트랙 순서) */
     trackIds: readonly string[];
     colors: ReadonlyMap<string, string>;
@@ -102,7 +108,7 @@
     ontools?: (tools: StaffTools) => void;
   }
 
-  let { song, trackIds, colors, volume, soundingOctave = {}, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools }: Props = $props();
+  let { song, mergeMarks, trackIds, colors, volume, soundingOctave = {}, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools }: Props = $props();
 
   /** 오선보 탭에서만 고른다 (위 칸은 보기만) */
   const editing = $derived(full && !!onnotes);
@@ -1009,14 +1015,42 @@
   function ink() {
     const css = getComputedStyle(scroller);
     const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-    return { text: v("--staff-ink", v("--text", "#1f2430")), muted: v("--muted", "#6b7280"), approx: v("--ev-marker", "#a47c12"), line: v("--staff-line", v("--muted", "#6b7280")), bg: v("--panel", "#ffffff") };
+    const num = (name: string) => {
+      const x = Number.parseFloat(css.getPropertyValue(name));
+      return Number.isFinite(x) && x >= 0 && x <= 1 ? x : 0;
+    };
+    return {
+      text: v("--staff-ink", v("--text", "#1f2430")),
+      muted: v("--muted", "#6b7280"),
+      approx: v("--ev-marker", "#a47c12"),
+      line: v("--staff-line", v("--muted", "#6b7280")),
+      bg: v("--panel", "#ffffff"),
+      danger: v("--danger", "#c0392b"),
+      // 다른 트랙 진하기 (app.css, data-other-staff): 바탕 쪽으로 섞는 양과 회색으로 그릴지
+      otherDim: num("--staff-other-dim"),
+      otherGrey: num("--staff-other-grey") >= 0.5,
+    };
+  }
+
+  /**
+   * 다른 트랙 흐리게 (설계_고른트랙_시인성 4장): 고른 트랙이 보이는 단에 있고 트랙이 둘 이상일 때만.
+   * 고른 트랙이 아닌 트랙의 색(트랙 색 또는 먹색)을 바탕 쪽으로 섞는다. "윤곽만"은 트랙 색 대신 회색에서 섞는다
+   */
+  function fadeOf(colorsInk: ReturnType<typeof ink>): ((trackId: string, color: string) => string) | undefined {
+    const active = activeTrackId;
+    if (active === undefined || !trackIds.includes(active) || trackIds.length < 2) return undefined;
+    if (colorsInk.otherDim <= 0 && !colorsInk.otherGrey) return undefined;
+    return (trackId, color) => (trackId === active ? color : dimColor(colorsInk.otherGrey ? colorsInk.muted : color, colorsInk.bg, colorsInk.otherDim));
   }
 
   /**
    * 그리기 선택: 누른 음의 트랙, 트랙 색(켰을 때). 트랙 색은 바탕과 대비가 모자라면 글자색 쪽으로 진하게 한다 (트랙마다 한 번만 셈)
    */
   function drawOptions(colorsInk: ReturnType<typeof ink>, repeatKey = false) {
-    const base = { repeatKey, trackOf, geom, tempo: tempoOptions };
+    const fade = fadeOf(colorsInk);
+    const marks = mergeMarks;
+    const alert = marks && marks.dropped.size > 0 ? (noteId: string) => (marks.dropped.has(noteId) ? colorsInk.danger : undefined) : undefined;
+    const base = { repeatKey, trackOf, geom, tempo: tempoOptions, fade, alert };
     if (!trackColors) return base;
     const fixed = new Map<string, string>();
     const trackColor = (trackId: string) => {
@@ -1086,7 +1120,7 @@
       body.style.left = `${STAFF_GUTTER}px`;
       el.append(head, body);
       paint.append(el);
-      drawGutter(m, head, rows, STAFF_GUTTER, colors, "trackColor" in opts ? opts.trackColor : undefined, geom);
+      drawGutter(m, head, rows, STAFF_GUTTER, colors, "trackColor" in opts ? opts.trackColor : undefined, geom, opts.fade);
       chunks.set(k, { el, drawn: drawStaff(m, body, bars, place, rows, [sys.first, sys.last], colors, opts) });
       added = true;
     }
@@ -1133,7 +1167,7 @@
   $effect(() => {
     void themeKey;
     const m = vf;
-    void [bars, place, rows, systemHeight, trackColors, trackOf, geom, tempoOptions];
+    void [bars, place, rows, systemHeight, trackColors, trackOf, geom, tempoOptions, activeTrackId, mergeMarks];
     untrack(() => {
       clearChunks();
       anchors = new Map();
@@ -1168,11 +1202,13 @@
     const data = rows;
     void trackColors;
     void geom;
+    void activeTrackId;
+    void trackIds;
     if (!m || data.length === 0 || full) return;
     untrack(() => {
       const colorsInk = ink();
       const opts = drawOptions(colorsInk);
-      drawGutter(m, gutter, data, STAFF_GUTTER, colorsInk, "trackColor" in opts ? opts.trackColor : undefined, geom);
+      drawGutter(m, gutter, data, STAFF_GUTTER, colorsInk, "trackColor" in opts ? opts.trackColor : undefined, geom, opts.fade);
     });
   });
 
@@ -1440,10 +1476,43 @@
   /** 고른 음 상자 (오선보 탭은 고른 음, 위 칸은 아래 편집기에서 고른 음) */
   const boxIds = $derived(editing ? new Set([...selectedNotes.map((n) => n.id), ...(wideOn ? wide : [])]) : (highlight ?? new Set<string>()));
   const pickBoxes = $derived(boxIds.size === 0 ? [] : hitBoxes(placedHits, boxIds));
+  /** 병합에서 끝이 줄어들 음의 머리 (붙임줄로 나뉜 음표는 첫 머리만) */
+  const trimBoxes = $derived.by(() => {
+    if (!mergeMarks || mergeMarks.trimmed.size === 0) return [];
+    const first = new Map<string, PlacedHit>();
+    for (const b of hitBoxes(placedHits, mergeMarks.trimmed)) {
+      const was = first.get(b.noteId);
+      if (!was || b.part < was.part || (b.part === was.part && b.x0 < was.x0)) first.set(b.noteId, b);
+    }
+    return [...first.values()];
+  });
   /** 높이만 다시 넣기의 바꿀 음 상자 */
   const targetBoxes = $derived(targetIds.size === 0 ? [] : hitBoxes(placedHits, targetIds));
   /** 음 넣기의 방금 넣은 음 상자 */
   const lastBoxes = $derived(lastIds.size === 0 ? [] : hitBoxes(placedHits, lastIds));
+  /** 게임 밖 길이 표시 (실험실 looseLength): 음표 머리에. 빈틈이면 그 시간 자리에 앞 음 높이로, 오선보에 못 그린 음이면 줄 위쪽에 */
+  const loosePlaced = $derived.by((): PlacedPin[] => {
+    if (looseView.total === 0 || placedHits.length === 0) return [];
+    const pins = shownTracks.flatMap((tr) => loosePins(tr.notes, looseView.spots(tr)));
+    const heads = new Map<string, PlacedHit>();
+    for (const b of hitBoxes(placedHits, new Set(pins.map((p) => p.noteId)))) {
+      const was = heads.get(b.noteId);
+      if (!was || b.y0 < was.y0 || (b.y0 === was.y0 && b.x0 < was.x0)) heads.set(b.noteId, b);
+    }
+    const drawnTimes = wrapped ? systemRange : range;
+    return pins.flatMap((pin): PlacedPin[] => {
+      const head = heads.get(pin.noteId);
+      if (pin.spot.kind === "n" && head) return [{ ...pin, x: head.x0, y: head.y0, w: head.x1 - head.x0, h: head.y1 - head.y0 }];
+      const at = toFloat(pin.spot.at);
+      const bar = barIndexAt(bars, at);
+      const first = drawnTimes && (wrapped ? wrapped.systems[drawnTimes[0]]?.first : drawnTimes[0]);
+      const last = drawnTimes && (wrapped ? wrapped.systems[drawnTimes[1]]?.last : drawnTimes[1]);
+      if (first === undefined || last === undefined || bar < first || bar > last) return [];
+      const spot = spotOf(at);
+      const end = spotOf(at + toFloat(pin.spot.len));
+      return [{ ...pin, x: head ? Math.max(spot.x, head.x1 + 2) : spot.x, y: head?.y0 ?? spot.top + STAFF_TOP, w: end.system === spot.system ? Math.max(6, end.x - spot.x) : 6, h: head ? head.y1 - head.y0 : 10 }];
+    });
+  });
   /** "피아노 롤에서 열기" 단추 자리: 고른 첫 음 위쪽, 보이는 칸 안으로 당긴다 */
   const openSpot = $derived.by(() => {
     if (!editing || repitch || entry || tapMode !== "select" || selectedNotes.length === 0) return undefined;
@@ -1507,6 +1576,9 @@
   {#each pickBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
     <div class="pick" data-note={b.noteId} style:left="{b.x0}px" style:top="{b.y0}px" style:width="{b.x1 - b.x0}px" style:height="{b.y1 - b.y0}px"></div>
   {/each}
+  {#each trimBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
+    <div class="merge-trim" data-note={b.noteId} style:left="{b.x1 + 1}px" style:top="{b.y0}px" style:height="{b.y1 - b.y0}px"></div>
+  {/each}
   {#each targetBoxes as b, i (`${b.noteId}@${b.x0}@${b.y0}`)}
     <div class="target" style:left="{b.x0}px" style:top="{b.y0}px" style:width="{b.x1 - b.x0}px" style:height="{b.y1 - b.y0}px"></div>
     {#if i === 0}<div class="target-bar" style:left="{b.x0 - 5}px" style:top="{b.y0 - 8}px" style:height="{b.y1 - b.y0 + 16}px"></div>{/if}
@@ -1528,6 +1600,7 @@
       {/if}
     {/if}
   {/each}
+  {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} width={STAFF_GUTTER + (wrapped ? wrapped.lineWidth : total) + RIGHT_PAD} />{/if}
   {#if openSpot}
     <button class="small open-roll" style:left="{openSpot.left}px" style:top="{openSpot.top}px" onclick={openInRoll}>{t("ui.staffOpenRoll")}</button>
   {/if}
@@ -1749,6 +1822,13 @@
     border: 2px solid var(--accent);
     border-radius: var(--radius-check);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .merge-trim {
+    position: absolute;
+    width: 3px;
+    background: var(--danger);
     pointer-events: none;
     z-index: 1;
   }

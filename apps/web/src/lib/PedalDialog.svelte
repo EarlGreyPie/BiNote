@@ -51,7 +51,7 @@
 </script>
 
 <script lang="ts">
-  import { limitOf, optimizeMml, trackLimits } from "@mmlce/mml";
+  import { measureChanges } from "@mmlce/mml";
   import { planPedal, type GameProfile, type PedalResult, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import LinePicker from "./LinePicker.svelte";
@@ -116,16 +116,9 @@
       : undefined,
   );
 
-  const limits = $derived(trackLimits(song, profile));
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 값
   const chars = $derived(
-    (result?.changes ?? []).flatMap((c) => {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) return [];
-      const before = optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      const limit = limitOf(limits, track.id, profile);
-      return [{ name: track.name, before, after, limit, over: after > limit }];
-    }),
+    measureChanges(song, result?.changes ?? [], profile).tracks.map((c) => ({ ...c, name: song.tracks.find((tr) => tr.id === c.trackId)?.name ?? "" })),
   );
 
   const ok = $derived(!!result && result.made > 0);
@@ -168,7 +161,7 @@
   {/if}
   {#if result && result.made > 0}
     <p class="muted">{t("ui.pedalMade", { n: result.made, moved: result.moved, partial: result.partial })}</p>
-    {#each chars as c (c.name)}
+    {#each chars as c (c.trackId)}
       <p class="muted" class:warn={c.over}>{t("ui.gateChars", { name: c.name, before: c.before, after: c.after })}{#if c.over}{` · ${t("ui.slideCharsOver", { limit: c.limit })}`}{/if}</p>
     {/each}
   {:else}

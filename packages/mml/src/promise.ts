@@ -1,7 +1,7 @@
 import {
+  bpmAt,
   add,
   cmp,
-  DEFAULT_BPM,
   eq,
   gameAt,
   isCleanTrack,
@@ -213,7 +213,7 @@ function mapsBreak(ref: Song, after: Song, p: EditPromise): PromiseBreak | undef
   const w = p.maps;
   const tempoOf = (s: Song) => {
     const map = normalizeTempo(s.tempo);
-    return (at: Rat) => String(lastAt(map, at)?.bpm ?? DEFAULT_BPM);
+    return (at: Rat) => String(bpmAt(map, at));
   };
   const keyOf = (s: Song) => {
     const keys = [...(s.keys ?? [])].sort((a, b) => cmp(a.at, b.at));

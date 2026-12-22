@@ -3,10 +3,20 @@ import { describe, expect, it } from "vitest";
 import { barBeatCell, foldedSteps, parseShellPrefs, SHELL_START, shellPlan, shellWidthOf } from "../src/lib/shellLayout";
 
 describe("새 배치 저장 값", () => {
-  it("없거나 깨진 값은 처음 값 (기본 배치)", () => {
+  it("없거나 깨진 값은 처음 값 (1.1.0-beta.12부터 새 배치)", () => {
     expect(parseShellPrefs(null)).toEqual(SHELL_START);
     expect(parseShellPrefs("{")).toEqual(SHELL_START);
-    expect(SHELL_START.layout).toBe("classic");
+    expect(SHELL_START.layout).toBe("new");
+    expect(SHELL_START.layoutPicked).toBe(false);
+  });
+  it("직접 고르지 않고 적힌 이전 배치는 새 배치로, 직접 고른 이전 배치는 그대로", () => {
+    // 실험실 시절: 칸 폭만 바꿔도 처음 값 classic이 함께 적혔다
+    expect(parseShellPrefs(JSON.stringify({ layout: "classic", leftWidth: 300 })).layout).toBe("new");
+    expect(parseShellPrefs(JSON.stringify({ layout: "new" })).layout).toBe("new");
+    const picked = parseShellPrefs(JSON.stringify({ layout: "classic", layoutPicked: true }));
+    expect(picked.layout).toBe("classic");
+    expect(picked.layoutPicked).toBe(true);
+    expect(parseShellPrefs(JSON.stringify({ layout: "new", layoutPicked: true })).layout).toBe("new");
   });
   it("칸 폭은 허용 범위 안으로", () => {
     const p = parseShellPrefs(JSON.stringify({ layout: "new", leftWidth: 999, rightWidth: 10, bottomTab: "list" }));
@@ -59,10 +69,11 @@ describe("위 띠 접는 차례", () => {
     expect(foldedSteps("classic", 3).has("menus")).toBe(true);
     expect(foldedSteps("classic", 4).has("phone")).toBe(true);
   });
-  it("새 배치는 숫자판(조 → 박자 → 템포) → 내보내기 글 → 보기 전환 → 이름 → 메뉴 → 폰", () => {
+  it("새 배치는 숫자판(조 → 박자 → 템포) → 전체 음량 → 내보내기 글 → 보기 전환 → 이름 → 메뉴 → 폰", () => {
     expect([...foldedSteps("new", 1)]).toEqual(["key"]);
-    expect([...foldedSteps("new", 5)]).toEqual(["key", "meter", "tempo", "exportText", "viewSwitch"]);
-    expect(foldedSteps("new", 8).has("phone")).toBe(true);
+    expect([...foldedSteps("new", 3)].includes("volume")).toBe(false);
+    expect([...foldedSteps("new", 6)]).toEqual(["key", "meter", "tempo", "volume", "exportText", "viewSwitch"]);
+    expect(foldedSteps("new", 9).has("phone")).toBe(true);
   });
 });
 

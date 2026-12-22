@@ -5,7 +5,7 @@ import type { CommandId } from "../keymap";
 import type { ViewMode } from "../viewRules";
 
 /**
- * 기능 따라 하기 (흐름 튜토리얼, 실험실 examples): 설계_흐름_튜토리얼.md 3장.
+ * 기능 따라 하기 (흐름 튜토리얼, examples): 설계_흐름_튜토리얼.md 3장.
  * 사실 모음(GuideFacts)은 앱의 지금 상태를 읽기 전용으로 모은 값이다. "무슨 일이 일어났다"는 횟수로 적고,
  * 걸음에 들어설 때의 사실(base)과 견준다. 그래서 진행기는 이벤트를 듣지 않는 순수 함수로 남는다.
  * 진행(GuideProgress)에 base를 함께 저장하므로 사실 모음은 JSON으로 적을 수 있는 값만 담는다 (Set 대신 배열)

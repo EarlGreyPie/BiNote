@@ -46,6 +46,8 @@ describe("컨트롤 모양 (controls.css)", () => {
     for (const m of css.matchAll(/(?:^|\})\s*([^{}@]+)\{/g)) {
       const sel = m[1]!.trim();
       if (sel === ":root") continue;
+      // 가상 요소(::backdrop)는 :where() 안에서 걸리지 않아 그대로 적는다. 세기 0,0,2라 부품의 클래스 규칙이 이긴다
+      if (sel === "dialog::backdrop") continue;
       for (const part of sel.split(",")) expect(part.trim(), sel).toMatch(/^:where\(/);
     }
   });

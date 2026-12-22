@@ -2,12 +2,14 @@
   import { BASIC_SOUND_LABEL } from "./basicSound";
   import { INSTRUMENTS, type Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
+  import { withGameChars } from "./analysis";
   import { diag, instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
   import type { ListenAll } from "./listenAll";
   import MmlEditor from "./MmlEditor.svelte";
   import VoiceOptions from "./VoiceOptions.svelte";
+  import LooseMark from "./LooseMark.svelte";
   import { applyVoicePick, showVoiceOptions, type ListenVoiceField } from "./listenVoice";
 
   /** 편집기 하나: 머리 줄(이름·악기·음 수·글자 수·검사)과 고른 트랙의 MML 글 */
@@ -51,7 +53,7 @@
     oncursor?: ((pos: number) => void) | undefined;
     /** 조표 맞춤 글 입력 (MmlEditor accidental) */
     accidental?: ((before: string, letter: string) => string) | undefined;
-    /** 주석 입력 돕기 (MmlEditor commentKeys, 실험실 작업 메모) */
+    /** 주석 입력 돕기 (MmlEditor commentKeys, 작업 메모) */
     commentKeys?: boolean;
     /** 머리 줄 이름을 두 번 눌러 바꾸기 */
     onrename: (name: string) => void;
@@ -64,7 +66,8 @@
     onclose?: (() => void) | undefined;
   }
 
-  let { track, index, text, diagnostics, color, instrument, instrumentLabel, pack, packLabels = [], voice, charLimit, exportCount, showListen, reveal, playing, follow = false, oninstrument, onpack, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, onrename, onclose, locked = false, onlock, hold = false }: Props = $props();
+  let { track, index, text, diagnostics: checks, color, instrument, instrumentLabel, pack, packLabels = [], voice, charLimit, exportCount, showListen, reveal, playing, follow = false, oninstrument, onpack, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, onrename, onclose, locked = false, onlock, hold = false }: Props = $props();
+  const diagnostics = $derived(withGameChars(checks, exportCount));
 
   const count = $derived(exportCount ?? text.length);
   const over = $derived(count > charLimit);
@@ -115,7 +118,7 @@
     {#if exportCount !== undefined && exportCount !== text.length}
       <span class="muted" title={t("ui.sourceCharsHelp")}>{t("ui.sourceChars", { count: text.length })}</span>
     {/if}
-    <span class={over ? "over" : "muted"} title={t("ui.exportCharsHelp")}>{count} / {charLimit}</span>
+    <span class={over ? "over" : "muted"} title={t("ui.exportCharsHelp")}>{count} / {charLimit}<LooseMark trackId={track.id} /></span>
     <span class="spacer"></span>
     {#if showListen}
       <button

@@ -15,7 +15,6 @@ const added = (technique: string) => (now: GuideFacts, base: GuideFacts) => (now
 
 /** 주법 도구 메뉴 자리: 도구 → 묶음 → 맨 위 메뉴 (접힌 메뉴) */
 const EDIT_TOOL = (slot: string) => [`cmd:edit.${slot}`, "group:edit.technique", "menu.edit", "menu.folded"];
-const LAB_TOOL = (slot: string) => [`cmd:lab.${slot}`, "group:lab.technique", "menu.labs", "menu.folded"];
 
 function needExample(id: ExampleId): GuideNeed {
   return { ok: (f) => f.song.example === id, text: "guide.example.needSong", command: `example.${id}` as GuideActionId, rebase: true };
@@ -37,7 +36,7 @@ function station(example: ExampleId, id: string, target: readonly string[], tech
 
 /** 마지막 걸음: 곡 버전 목록에서 "완성본"과 견주어 듣기 (읽기 걸음) */
 function compare(example: ExampleId): GuideStep {
-  return { id: "compare", text: "guide.example.compare", more: "guide.example.compareMore", target: ["cmd:lab.versionList", "group:lab.versions", "menu.labs", "menu.folded"], needs: [needExample(example)] };
+  return { id: "compare", text: "guide.example.compare", more: "guide.example.compareMore", target: ["cmd:file.versionList", "group:file.versions", "menu.file", "menu.folded"], needs: [needExample(example)] };
 }
 
 /** 환희의 송가: 선율 채우기 → 트랙 더하기 → 이음줄 → 견주기 (걸음 1·2) */
@@ -88,7 +87,7 @@ export const TURKISH_MARCH_TOPIC: GuideTopic = {
       title: "guide.partBasic",
       core: true,
       steps: [
-        station("turkishMarch", "gate", LAB_TOOL("gate"), "gate", [1, 15]),
+        station("turkishMarch", "gate", EDIT_TOOL("gate"), "gate", [1, 15]),
         station("turkishMarch", "grace", EDIT_TOOL("grace"), "grace", [5, 7]),
         station("turkishMarch", "trill", EDIT_TOOL("trill"), "trill", [15, 15]),
         station("turkishMarch", "roll", EDIT_TOOL("arpeggio"), "arpeggio", [17, 24]),
@@ -115,13 +114,13 @@ export const DANNY_BOY_TOPIC: GuideTopic = {
       title: "guide.partBasic",
       core: true,
       steps: [
-        station("dannyBoy", "bend", LAB_TOOL("bend"), "bend", [1, 2]),
+        station("dannyBoy", "bend", EDIT_TOOL("bend"), "bend", [1, 2]),
         station("dannyBoy", "grace", EDIT_TOOL("grace"), "grace", [5, 6]),
-        station("dannyBoy", "ghost", LAB_TOOL("ghost"), "ghost", [7, 8]),
+        station("dannyBoy", "ghost", EDIT_TOOL("ghost"), "ghost", [7, 8]),
         station("dannyBoy", "slide", EDIT_TOOL("slide"), "slide", [9, 10]),
-        station("dannyBoy", "mute", LAB_TOOL("gate"), "gate", [11, 12]),
+        station("dannyBoy", "mute", EDIT_TOOL("gate"), "gate", [11, 12]),
         station("dannyBoy", "roll", EDIT_TOOL("arpeggio"), "arpeggio", [15, 16]),
-        station("dannyBoy", "harmonics", LAB_TOOL("harmonic"), "harmonic", [17, 20]),
+        station("dannyBoy", "harmonics", EDIT_TOOL("harmonic"), "harmonic", [17, 20]),
         compare("dannyBoy"),
       ],
     },

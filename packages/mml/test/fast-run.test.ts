@@ -131,8 +131,8 @@ describe("연주 누락음 고치기", () => {
   });
 
   it("2의 거듭제곱 칸으로 늦춰 남은 길이를 쓸 수 없으면 셋잇단 칸(1/48)으로 늦춘다", () => {
-    // 착지 음 길이 1 + 1/24: 64.를 빼면 쓸 수 없고 1/48을 빼면 쓸 수 있다
-    const plan = planFastRunFix(withLanding(song([RUN, RUN, RUN]), "t1", rat(25, 24)), MOBILE_PROFILE);
+    // 착지 음 길이 1/14 + 1/48: 64.를 빼면 쓸 수 없고 1/48을 빼면 쓸 수 있다
+    const plan = planFastRunFix(withLanding(song([RUN, RUN, RUN]), "t1", rat(31, 336)), MOBILE_PROFILE);
     expect(plan.delays.map((d) => d.by)).toEqual([rat(1, 48), rat(3, 128), rat(3, 128)]);
   });
 
@@ -195,7 +195,7 @@ describe("연주 누락음 고치기", () => {
 describe("연주 누락음 고치기: 틈 비교의 소수 오차 (Codex P2)", () => {
   it("t125에서 셋잇단 칸 1/48(정확히 40ms)로 늦추면 곡 중간에서도 남는 자리가 없다", () => {
     let s = song(["r1r1l24cdd+2", "r1r1l24cdd+2", "r1r1l24cdd+2"], { tempo: [{ at: rat(0), bpm: 125 }] });
-    for (const id of ["t1", "t2", "t3"]) s = withLanding(s, id, rat(25, 24));
+    for (const id of ["t1", "t2", "t3"]) s = withLanding(s, id, rat(31, 336));
     const plan = planFastRunFix(s, MOBILE_PROFILE);
     expect(plan.delays.map((d) => d.by)).toEqual([rat(1, 48), rat(1, 48), rat(1, 48)]);
     expect(plan.left).toBe(0);

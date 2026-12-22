@@ -22,7 +22,7 @@ function changeMidi(): Buffer {
 test("MIDI 가져오기의 손실 목록: 창에 보이고, 가져온 뒤 자리 단추로 간다", async ({ page }) => {
   await openApp(page);
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "악보 열기", exact: true }).click();
+  await page.getByRole("button", { name: "불러오기", exact: true }).click();
   await (await chooser).setFiles({ name: "바꿈.mid", mimeType: "audio/midi", buffer: changeMidi() });
   const dialog = page.locator("dialog[open]").filter({ hasText: "MIDI 가져오기" });
   await expect(dialog).toBeVisible();
@@ -42,7 +42,7 @@ test("MIDI 가져오기의 손실 목록: 창에 보이고, 가져온 뒤 자리
 test("깨진 MIDI는 까닭을 알린다", async ({ page }) => {
   await openApp(page);
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "악보 열기", exact: true }).click();
+  await page.getByRole("button", { name: "불러오기", exact: true }).click();
   await (await chooser).setFiles({ name: "잘림.mid", mimeType: "audio/midi", buffer: changeMidi().subarray(0, 30) });
   await expect(page.getByText(/잘림\.mid: MIDI 파일이 깨졌거나 잘렸습니다|잘림\.mid: MIDI 파일이 잘렸습니다/)).toBeVisible();
 });

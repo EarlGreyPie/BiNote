@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { canWriteExactly, optimizeMml, limitOf, trackLimits, widestLimit } from "@mmlce/mml";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { cmp, graceMax, planGrace, toFloat, type GameProfile, type GraceResult, type Note, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
@@ -9,6 +9,7 @@
   import { loadStored, parseJson, saveStored } from "./persist";
   import { excludedOf, mainNoteOf, pickedTracks, pickedWithout } from "./pickLines";
   import LinePicker from "./LinePicker.svelte";
+  import ToolTarget from "./ToolTarget.svelte";
 
   /**
    * 꾸밈음 창 (편집 메뉴): 고른 음(본음) 앞에 짧은 꾸밈음을 붙인다. 타브는 본음 줄의 프렛 번호, 피아노롤은 본음 기준 반음 수로 높이를 받는다.
@@ -17,6 +18,8 @@
   interface Props {
     song: Song;
     picked: readonly Note[];
+    /** 창 위쪽에 적을 대상 (몇 음 몇 트랙인지) */
+    target?: readonly string[] | undefined;
     profile: GameProfile;
     locked: ReadonlySet<string>;
     /** 타브에서 열었으면 기준 본음(첫 본음)의 프렛과 그 줄 (높이를 프렛 번호로 받는다). 없으면 반음 수 */
@@ -43,7 +46,7 @@
     onclose: () => void;
   }
 
-  let { song, picked, profile, locked, tab, tabOf, colors, stringOf, instrumentOf, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
+  let { song, picked, target = [], profile, locked, tab, tabOf, colors, stringOf, instrumentOf, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
 
   /** 고른 음이 든 트랙 (둘 이상이면 쓸 줄을 체크로 고른다) */
   const lines = $derived(pickedTracks(song, picked));
@@ -120,26 +123,8 @@
     );
   });
 
-  // 글자 수: 바뀐 트랙 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준)
-  const chars = $derived.by(() => {
-    if (result.changes.length === 0) return undefined;
-    let delta = 0;
-    let over = false;
-    /** 넘친 트랙 자리의 한도 (자리마다 한도가 다를 수 있다) */
-    let overLimit: number | undefined;
-    const limits = trackLimits(song, profile);
-    for (const c of result.changes) {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) continue;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta += after - optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      if (after > limitOf(limits, c.trackId, profile)) {
-        over = true;
-        overLimit ??= limitOf(limits, c.trackId, profile);
-      }
-    }
-    return { delta, over, limit: overLimit ?? widestLimit(profile) };
-  });
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이
+  const chars = $derived(result.changes.length === 0 ? undefined : measureChanges(song, result.changes, profile));
 
   // 미리 보기: 고른 음 앞뒤 구간의 바뀐 트랙 음을 작은 롤로 (만든 꾸밈음과 본음은 강조)
   const W = 400;
@@ -176,6 +161,7 @@
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{title ?? t("ui.grace")}</h2>
+  <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.graceTiming")}</span>
     <span class="row">

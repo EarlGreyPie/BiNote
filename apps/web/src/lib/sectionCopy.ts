@@ -2,7 +2,7 @@ import { add, barBounds, cmp, structureMarkers, sub, type Command, type EditProm
 import { planPasteAt, restoreSong, type PasteProblem, type PasteTarget } from "@mmlce/mml";
 
 /**
- * 구간 복제 (실험실 sectionCopy, beta.6). 마디 구간을 모든 트랙·템포·박자·조표째 한 번 더(1-8번) 끼워 넣고 뒤를 민다.
+ * 구간 복제 (sectionCopy, beta.6). 마디 구간을 모든 트랙·템포·박자·조표째 한 번 더(1-8번) 끼워 넣고 뒤를 민다.
  * 엔진은 "다른 곡 이어 붙이기"(planPasteAt, 원본 조각·끝 장부·약속 검사)를 원본 = 지금 곡으로 다시 쓴다. 새 길을 만들지 않는다.
  * - 트랙은 저마다 자기 자리로 (map: 트랙 id → 같은 트랙)
  * - 구간 끝에서 이 곡의 원래 템포·박자·조표를 되돌린다 (엔진이 한다)

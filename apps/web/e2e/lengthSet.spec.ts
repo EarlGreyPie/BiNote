@@ -8,7 +8,7 @@ test("길이 맞추기: 붙은 16분 넷을 이어 놓기로 8분 넷, 실행 �
   await pasteAsNewSong(page, "MML@t120l16cdefr2.;");
   await focusRoll(page);
   await page.keyboard.press("Control+a");
-  await menu(page, "실험실", "고르기·고치기", /^고른 음 길이 맞추기/);
+  await menu(page, "편집", "음 고치기", /^고른 음 길이 맞추기/);
   const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "고른 음 길이 맞추기" }) });
   await dialog.getByRole("button", { name: /^8분 \(l8\)$/ }).click();
   await dialog.getByRole("radio", { name: "첫 음부터 이어 놓기" }).check();
@@ -45,6 +45,8 @@ test("셋잇단 키(/): 8분 셋이 붙은 8분 셋잇단이 되고, 다시 누�
   await page.keyboard.press("Control+a");
   await page.keyboard.press("/");
   expect((await exportMml(page)).replace(/\s/g, "")).toMatch(/c12d12e12|l12cde/i);
+  // 내보내기 창을 닫으면 초점이 메뉴 단추로 늦게 돌아가 단축키가 가끔 먹지 않는다
+  await focusRoll(page);
   await page.keyboard.press("/");
   expect((await exportMml(page)).replace(/\s/g, "")).toMatch(/l8cde|c8d8e8/i);
 });

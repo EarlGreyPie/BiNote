@@ -1,7 +1,7 @@
 import { add, cmp, div, gridLines, meterAt, meterGrid, mul, positionToSeconds, rat, secondsToWhole, toFloat, type Rat, type Song } from "@mmlce/core";
 
 /**
- * MIDI 건반 녹음(실험실): 곡을 들으며 친 건반을 격자에 맞춰 음으로 넣는다.
+ * MIDI 건반 녹음: 곡을 들으며 친 건반을 격자에 맞춰 음으로 넣는다.
  * 친 시각은 곡 위치(온음표 단위, 실수)로 받아, 여기서 격자에 맞춘 분수로 바꾼다 (정수 tick으로 반올림하지 않는다).
  */
 
@@ -269,7 +269,7 @@ interface Session {
 }
 
 /**
- * MIDI 건반 녹음 (실험실). 곡을 재생하며 누른 건반의 시각을 곡 초로 모으고, 끝낼 때 곡 위치(온음표)로 바꿔 돌려준다.
+ * MIDI 건반 녹음. 곡을 재생하며 누른 건반의 시각을 곡 초로 모으고, 끝낼 때 곡 위치(온음표)로 바꿔 돌려준다.
  * 격자 맞추기는 quantizeTake, 트랙 나누기는 recordPlan.ts가 한다
  */
 export class MidiRecorder {

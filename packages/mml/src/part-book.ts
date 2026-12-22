@@ -1,7 +1,7 @@
 import { charLimitAt, type GameProfile, type Song } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { distributeChords, type BookFit } from "./distribute.js";
-import { settleDistributed } from "./edit.js";
+import { settleMove } from "./settle.js";
 import { gameScores } from "./game-output.js";
 import { fitSlots } from "./slot-fit.js";
 import { widestLimit } from "./track-limits.js";
@@ -138,7 +138,7 @@ export function fewerScrolls(song: Song, profile: GameProfile, locked?: Readonly
     for (const share of [0.98, 0.94, 0.9]) {
       const fit: BookFit = { books: target, share };
       const moved = distributeChords(fitted, profile, { fit, ...(locked ? { locked } : {}) });
-      const settled = moved.moved === 0 ? { song: fitted } : settleDistributed(fitted, moved.song, profile, locked);
+      const settled = moved.moved === 0 ? { song: fitted } : settleMove(fitted, moved.song, profile, { locked });
       if (settled.kept) continue;
       const to = splitParts(settled.song, profile).scrolls;
       if (to < (best?.to ?? from)) best = { from, to, fit };

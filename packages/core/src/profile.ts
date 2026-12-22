@@ -794,6 +794,18 @@ export function decayZoneAt(profile: GameProfile, instrument: string | undefined
   return zone;
 }
 
+/**
+ * 소리가 거의 줄지 않고 길게 이어지는 악기인지 (바이올린·플루트처럼). 잰 감쇠 구간 모두에서 6dB 작아지는 데 HOLD_SECONDS 넘게 걸리면 그렇다.
+ * 감쇠를 아직 재지 않은 악기(pending sampleDecay)는 모르므로 아니라고 본다
+ */
+export function holdsTone(profile: GameProfile, instrument: string | undefined): boolean {
+  const zones = instrument !== undefined ? profile.sampleDecay[instrument] : undefined;
+  return !!zones && zones.length > 0 && zones.every((z) => z.db6 === null || z.db6 >= HOLD_SECONDS);
+}
+
+/** 이 시간(초) 넘게 6dB도 줄지 않으면 길게 이어지는 소리로 본다 (잰 값은 뜯거나 치는 악기 1.6초 아래, 부는·긋는 악기 3.5초 위로 갈린다) */
+const HOLD_SECONDS = 2.5;
+
 /** 이 구간에서 drop dB 이상 깊이의 감쇠 시각을 실제로 쟀는지 (그 깊이까지 점이 끊기지 않고 이어진다) */
 function measuredDepth(zone: DecayZone, drop: number): boolean {
   for (const [db, at] of [[6, zone.db6], [12, zone.db12], [20, zone.db20], [40, zone.db40]] as const) {

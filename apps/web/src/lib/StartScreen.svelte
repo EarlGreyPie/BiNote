@@ -33,7 +33,7 @@
     onabout: () => void;
     onrestore: (id: string) => void;
     onforget: (id: string) => void;
-    /** 튜토리얼 창을 연다 (실험실 examples). 없으면 칸을 두지 않는다 */
+    /** 튜토리얼 창을 연다 (examples). 없으면 칸을 두지 않는다 */
     ontutorial?: (() => void) | undefined;
   }
 

@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, focusRoll, menu, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
 
-// 새 배치 (실험실 newLayout): 옆 칸 둘·숫자판·아래 칸 탭으로 자리만 바꾼다. 곡·고른 음·재생은 그대로
+// 새 배치 (1.1.0-beta.12부터 정식, 처음 값): 옆 칸 둘·숫자판·아래 칸 탭으로 자리만 바꾼다. 곡·고른 음·재생은 그대로.
+// 준비(fixtures)가 이전 배치를 넣어 두므로 시험마다 새 배치를 직접 고르거나 mmlce.shell을 넣는다
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
@@ -10,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 const app = (page: Page) => page.locator(".app");
 const topbar = (page: Page) => page.locator(".topbar");
 
-test("기본은 기본 배치이고, 실험실 → 배치 ▸ 새 배치로 바꿨다 되돌려도 곡이 그대로다", async ({ page }) => {
+test("이전 배치에서 보기 → 화면 배치 ▸ 새 배치로 바꿨다 되돌려도 곡이 그대로다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
@@ -18,7 +19,7 @@ test("기본은 기본 배치이고, 실험실 → 배치 ▸ 새 배치로 바�
   // MML로 내보내기 주 단추는 기본 배치에도 있다
   await expect(topbar(page).getByRole("button", { name: "MML로 내보내기" })).toBeVisible();
 
-  await menu(page, "실험실", "배치", "새 배치");
+  await menu(page, "보기", "화면 배치", "새 배치");
   await expect(app(page)).toHaveClass(/shell2/);
   const left = page.locator("aside.side-pane.left");
   await expect(left).toBeVisible();
@@ -38,7 +39,7 @@ test("기본은 기본 배치이고, 실험실 → 배치 ▸ 새 배치로 바�
   await left.getByRole("button", { name: /연주자 1-2/ }).click();
   await expect(page.locator(".bottom-head")).toContainText("연주자 1-2");
 
-  await menu(page, "실험실", "배치", "기본 배치");
+  await menu(page, "보기", "화면 배치", "이전 배치");
   await expect(app(page)).not.toHaveClass(/shell2/);
   await expect(page.locator("aside.side-pane")).toHaveCount(0);
   await expect(page.locator(".cm-content").first()).toContainText("o3l2ceg");
@@ -216,7 +217,7 @@ test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에
   await expect(pill).toHaveClass(/own/);
 });
 
-test("배치 단추: 이름표와 새 배치 셋째 칸, 새 배치에서는 ⋯ → 배치 ▸ 로 돌아간다", async ({ page }) => {
+test("배치 단추: 이름표와 새 배치 셋째 칸, 새 배치에서는 ⋯ → 이전 배치로 바꾸기로 돌아간다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
@@ -232,23 +233,63 @@ test("배치 단추: 이름표와 새 배치 셋째 칸, 새 배치에서는 ⋯
   // 새 배치에서는 도구 줄에서 빠진다
   await expect(toolbar.getByRole("group", { name: "배치" })).toHaveCount(0);
 
-  // ⋯ → 배치 ▸ → 세로: 기본 배치로 돌아가 패널을 롤 아래에 둔다
+  // ⋯ → 이전 배치로 바꾸기: 이전 배치로 돌아가 고르던 패널 자리(가로 또는 세로)를 그대로 쓴다
   await toolbar.getByRole("button", { name: "더 보기" }).click();
-  await page.getByRole("menuitem", { name: "배치" }).click();
-  await page.getByRole("menuitem", { name: "세로", exact: true }).click();
+  await page.getByRole("menuitem", { name: "이전 배치로 바꾸기" }).click();
   await expect(app(page)).not.toHaveClass(/shell2/);
-  await expect(seg.getByRole("button", { name: "세로" })).toHaveAttribute("aria-pressed", "true");
+  await expect(seg.locator('button[aria-pressed="true"]')).toHaveCount(1);
   await expect(seg.getByRole("button", { name: "새 배치" })).toHaveAttribute("aria-pressed", "false");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("mmlce.shell") ?? "{}"));
+  expect(saved).toMatchObject({ layout: "classic", layoutPicked: true });
 });
 
-test("실험실을 끄면 배치 단추는 가로·세로 두 칸이다", async ({ page }) => {
+test("실험실을 꺼도 배치 단추는 세 칸이고 새 배치·칸 여닫기는 보기 메뉴에 있다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "0"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   const seg = page.locator(".toolbar").getByRole("group", { name: "배치" });
-  await expect(seg.getByRole("button")).toHaveCount(2);
-  await expect(seg.getByRole("button", { name: "새 배치" })).toHaveCount(0);
+  await expect(seg.getByRole("button")).toHaveCount(3);
+  await menu(page, "보기", "화면 배치", "새 배치");
+  await expect(app(page)).toHaveClass(/shell2/);
+  // 위 띠 보기 전환: 피아노롤·타브·오선보 (1.1.0에 오선보가 정식으로). 타브로 가도 새 배치 그대로
+  const views = page.locator(".view-switch");
+  await expect(views.getByRole("button")).toHaveCount(3);
+  await views.getByRole("button", { name: "타브" }).click();
+  await expect(app(page)).toHaveClass(/shell2/);
+  await views.getByRole("button", { name: "피아노롤" }).click();
+  await menu(page, "보기", "화면 배치", "살펴보기 칸");
+  await expect(page.locator("aside.side-pane.right")).toBeVisible();
+  // 믹서 탭도 1.1.0에 정식으로 올라 실험실을 꺼도 있다
+  await expect(page.locator(".bottom-head").getByRole("tab")).toHaveCount(3);
+  await expect(page.locator(".bottom-head").getByRole("tab", { name: "믹서" })).toHaveCount(1);
+  await menu(page, "보기", "화면 배치", "이전 배치");
+  await expect(app(page)).not.toHaveClass(/shell2/);
+});
+
+// 처음 값을 보려면 준비(fixtures)가 넣는 이전 배치 없이 새 문맥을 만든다
+test("처음 값: 처음 여는 사람과 직접 고르지 않은 저장 값은 새 배치로 연다", async ({ browser, baseURL, locale, timezoneId }) => {
+  for (const stored of [null, JSON.stringify({ layout: "classic", leftWidth: 300 })]) {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      ...(baseURL !== undefined && { baseURL }),
+      ...(locale !== undefined && { locale }),
+      ...(timezoneId !== undefined && { timezoneId }),
+    });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript((raw) => {
+        localStorage.setItem("mmlce.labs", "0");
+        if (raw !== null) localStorage.setItem("mmlce.shell", raw);
+      }, stored);
+      await openApp(page);
+      await pasteAsNewSong(page, SAMPLE_MML);
+      await expect(app(page), String(stored)).toHaveClass(/shell2/);
+      await expect(page.locator("aside.side-pane.left")).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  }
 });
 
 test("소리가 없으면 상태줄 알약을 눌러 기본 소리 받기·사운드팩 추가를 고른다", async ({ page }) => {
@@ -280,7 +321,7 @@ test("왼쪽 트랙 목록: 위·아래 화살표로 줄을 옮겨 다니고 Ent
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
-  await menu(page, "실험실", "배치", "새 배치");
+  await menu(page, "보기", "화면 배치", "새 배치");
   const left = page.locator("aside.side-pane.left");
   const first = left.getByRole("button", { name: /연주자 1-1/ });
   await first.focus();
@@ -290,4 +331,33 @@ test("왼쪽 트랙 목록: 위·아래 화살표로 줄을 옮겨 다니고 Ent
   await expect(page.locator(".bottom-head")).toContainText("연주자 1-2");
   await page.keyboard.press("ArrowUp");
   await expect(first).toBeFocused();
+});
+
+test("새 배치: 전체 음량은 숫자판 오른쪽에 늘 보이고, 좁으면 재생 선택 판으로 접힌다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "new" })));
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  await expect(app(page)).toHaveClass(/shell2/);
+  const inBar = topbar(page).locator(".playgroup").getByRole("slider", { name: "전체 음량" });
+  await expect(inBar).toBeVisible();
+  // 숫자판 바로 오른쪽
+  const panel = await topbar(page).locator(".num-panel").boundingBox();
+  const vol = await inBar.boundingBox();
+  expect(vol!.x).toBeGreaterThan(panel!.x + panel!.width - 1);
+  await inBar.fill("0.6");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("mmlce.masterVolume"))).toBe("0.6");
+  // 넓을 때는 재생 선택 판에 두 번째 막대가 없다
+  await topbar(page).getByRole("button", { name: "메트로놈·예비박·재생 속도" }).click();
+  await expect(page.locator(".menu-panel").getByRole("slider", { name: "전체 음량" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 아이패드 세로 폭: 템포까지 접은 뒤 음량이 판으로 간다
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(inBar).toHaveCount(0);
+  expect(await topbar(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await topbar(page).getByRole("button", { name: "메트로놈·예비박·재생 속도" }).click();
+  const inPanel = page.locator(".menu-panel").getByRole("slider", { name: "전체 음량" });
+  await expect(inPanel).toBeVisible();
+  await expect(inPanel).toHaveValue("0.6");
 });

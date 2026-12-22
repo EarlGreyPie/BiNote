@@ -9,7 +9,7 @@ test("다음 음까지 늘이기: 쉼표를 메우고 마지막 음은 그대로
   await pasteAsNewSong(page, "MML@t120l8cr4dr4e;");
   await focusRoll(page);
   await page.keyboard.press("Control+a");
-  await menu(page, "실험실", "주법·꾸밈", /^다음 음까지 늘이기/);
+  await menu(page, "편집", "주법·꾸밈", /^다음 음까지 늘이기/);
   const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "다음 음까지 늘이기" }) });
   await dialog.getByRole("radio", { name: /^고른 음/ }).check();
   await expect(dialog).toContainText("2개 늘림");
@@ -39,7 +39,7 @@ test("다음 음까지 늘이기 범위: 지금 트랙 전체와 반복 구간(�
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cr4dr4er2.fr4g;");
-  await menu(page, "실험실", "주법·꾸밈", /^다음 음까지 늘이기/);
+  await menu(page, "편집", "주법·꾸밈", /^다음 음까지 늘이기/);
   const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "다음 음까지 늘이기" }) });
   // 고른 음이 없으면 고른 음 범위는 고를 수 없다. 반복 구간이 없으면 마디 범위도
   await expect(dialog.getByRole("radio", { name: /^고른 음/ })).toBeDisabled();

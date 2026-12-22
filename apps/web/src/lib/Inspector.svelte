@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import VoiceOptions from "./VoiceOptions.svelte";
   import { applyVoicePick, showVoiceOptions, type ListenVoiceField } from "./listenVoice";
   import { cmp, eq, INSTRUMENTS, type Note, type TimeSigEvent, type Track } from "@mmlce/core";
@@ -6,10 +7,11 @@
   import { instrumentName, t } from "./i18n.svelte";
   import InlineName from "./InlineName.svelte";
   import { common, lengthText, pitchText } from "./noteInfo";
+  import LooseMark from "./LooseMark.svelte";
   import { barBeatCell } from "./shellLayout";
 
   /**
-   * 새 배치(실험실 newLayout)의 오른쪽 살펴보기 칸: 고른 트랙과 고른 음.
+   * 새 배치(newLayout)의 오른쪽 살펴보기 칸: 고른 트랙과 고른 음.
    * 새 편집 길을 만들지 않는다. 이름·악기·사운드팩은 편집기 머리와 같은 트랙 조작을, 세기 v는 도구 줄 "고른 음 v"와
    * 같은 함수를 부른다 (손을 뗄 때 한 번, 되돌리기 한 칸). 잠긴 트랙이면 고치는 줄은 모두 막는다
    */
@@ -24,12 +26,16 @@
     packLabels: readonly string[];
     polyphony: { song: number; tracks: number };
     chars: { count: number; limit: number } | undefined;
+    /** 글자 수를 센 트랙 (게임 밖 길이가 있으면 옆에 표시) */
+    charsTrack?: string | undefined;
     checkCount: number;
     checkLevel: "error" | "warning" | "info" | undefined;
     locked: boolean;
-    /** 세기 손잡이를 쓸 수 없는 보기 (피아노롤에서만 고른 음 v를 바꾼다, 도구 줄과 같음) */
+    /** 세기 손잡이를 쓸 수 없을 때 */
     volumeLocked?: boolean;
     notes: readonly Note[];
+    /** 고른 소리 v의 [가장 작은 값, 가장 큰 값] (& 사슬 첫 음, 여러 트랙 고르기 포함). 없으면 notes에서 센다 */
+    volumeRange?: readonly [number, number] | undefined;
     timeSig: readonly TimeSigEvent[];
     division: number;
     volumeMin: number;
@@ -41,9 +47,11 @@
     voice?: ListenVoiceField | undefined;
     onchecks: () => void;
     onvolume: (vol: number) => void;
+    /** −/+ : 고른 음마다 ±by (차이를 지킨다, 도구 줄 "고른 음 v" −/+ 와 같은 길) */
+    onvolumestep?: ((by: number) => void) | undefined;
   }
 
-  let { track, place, color, instrument, instrumentLabel, pack, packLabels, polyphony, chars, checkCount, checkLevel, locked, volumeLocked = false, notes, timeSig, division, volumeMin, volumeMax, onrename, oninstrument, onpack, voice, onchecks, onvolume }: Props = $props();
+  let { track, place, color, instrument, instrumentLabel, pack, packLabels, polyphony, chars, charsTrack, checkCount, checkLevel, locked, volumeLocked = false, notes, volumeRange, timeSig, division, volumeMin, volumeMax, onrename, oninstrument, onpack, voice, onchecks, onvolume, onvolumestep }: Props = $props();
 
   const CURRENT = "@current";
   const AUTO = "";
@@ -64,6 +72,8 @@
     dragVol = undefined;
   });
   const shownVol = $derived(dragVol ?? vol);
+  /** 섞였을 때 보이는 글: "v7-v9" (범위를 모르면 "여러 값") */
+  const mixedVol = $derived(volumeRange && volumeRange[0] !== volumeRange[1] ? `v${volumeRange[0]}-v${volumeRange[1]}` : t("ui.inspectorMixed"));
 </script>
 
 <div class="inspector">
@@ -114,7 +124,7 @@
       {#if chars}
         <div class="row" title={t("ui.exportCharsHelp")}>
           <span class="name-cell">{t("ui.inspectorChars")}</span>
-          <span class="value digits" class:over>{chars.count} / {chars.limit}</span>
+          <span class="value digits" class:over>{chars.count} / {chars.limit}<LooseMark trackId={charsTrack} /></span>
         </div>
       {/if}
       {#if checkCount > 0}
@@ -150,7 +160,7 @@
         <span class="name-cell">{t("ui.inspectorVolume")}</span>
         <span class="value vol">
           <input
-            type="range"
+            type="range" use:rangeFill
             min={volumeMin}
             max={volumeMax}
             step="1"
@@ -164,7 +174,13 @@
               if (v !== vol) onvolume(v);
             }}
           />
-          <span class="digits vnum">{shownVol === null ? t("ui.inspectorMixed") : `v${shownVol}`}</span>
+          <span class="digits vnum">{shownVol === null ? mixedVol : `v${shownVol}`}</span>
+          {#if onvolumestep}
+            <span class="vstep">
+              <button class="small" disabled={locked || volumeLocked} aria-label="v −" title={t("ui.volumeStepHelp")} onclick={(e) => (e.preventDefault(), onvolumestep(-1))}>−</button>
+              <button class="small" disabled={locked || volumeLocked} aria-label="v +" title={t("ui.volumeStepHelp")} onclick={(e) => (e.preventDefault(), onvolumestep(1))}>+</button>
+            </span>
+          {/if}
         </span>
       </label>
     {/if}
@@ -237,6 +253,10 @@
     border-radius: 50%;
     background: var(--track-color);
     flex: none;
+  }
+  .vstep {
+    display: inline-flex;
+    gap: 2px;
   }
   .vol input {
     flex: 1;

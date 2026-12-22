@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MOBILE_PROFILE } from "@mmlce/core";
-import { analyzeMidi, instrumentRef, midiToSong, readSmf, velocityToVolume, writeSmf, type MidiAnalysis, type SmfEvent } from "../src/index.js";
+import { velocityToVolume, MOBILE_PROFILE } from "@mmlce/core";
+import { analyzeMidi, instrumentRef, midiToSong, readSmf, writeSmf, type MidiAnalysis, type SmfEvent } from "../src/index.js";
 
 // MIDI CC7·CC11을 세기에 굽기 (악상기호 설계 묶음 C, 결정 6.3: 기본 켬)
 const on = (tick: number, pitch: number, channel = 0, velocity = 100): SmfEvent => ({ tick, type: "noteOn", channel, pitch, velocity });

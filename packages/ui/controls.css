@@ -6,7 +6,7 @@
  *
  * 쓰는 쪽이 줄 수 있는 것 (주지 않으면 규격 값):
  *   --button-face  보통 단추 면 (규격: --bg-raised)
- *   --dialog-scrim 대화 창 뒤 가림막
+ *   --dialog-scrim 대화 창 뒤 가림막만 따로 (규격: --scrim)
  */
 :root {
   /* 글자 7단계의 크기만 (굵기·글꼴은 --type-* 를 쓴다). 본문은 밀도를 따른다 (촘촘 13, 넉넉 14) */
@@ -17,7 +17,6 @@
   --size-title-large: 18px;
   --size-number: 22px;
   --size-number-large: 28px;
-  --dialog-scrim: rgb(0 0 0 / 0.4);
 }
 
 /* ───── 단추 4종: 보통 · 주 동작(.primary) · 글자만(.ghost) · 아이콘(.icon) ───── */
@@ -54,11 +53,11 @@
   background: color-mix(in srgb, var(--accent-fill), black var(--primary-press-amount, 12%));
   border-color: transparent;
 }
-/* 위험 동작: 되돌릴 수 없이 지우는 확인 창의 주 동작 자리에서만 붉은 채움 + 흰 글 (.primary.danger) */
+/* 위험 동작: 되돌릴 수 없이 지우는 확인 창의 주 동작 자리에서만 붉은 채움 + --on-danger 글 (.primary.danger) */
 :where(button.primary.danger) {
   background: var(--danger-fill);
   border-color: var(--danger-fill);
-  color: white;
+  color: var(--on-danger);
 }
 :where(button.primary.danger:hover:not(:disabled)),
 :where(button.primary.danger:active:not(:disabled)) {
@@ -123,8 +122,12 @@
   padding: var(--space-5) var(--space-6) var(--space-6);
   box-shadow: var(--elevation-3);
 }
-:where(dialog::backdrop) {
-  background: var(--dialog-scrim);
+/*
+ * 대화 창 뒤 가림막. ::backdrop은 :where() 안에 둘 수 없어(가상 요소) 이 규칙만 선택자를 그대로 적는다 (세기 0,0,2라 부품 스타일이 이긴다).
+ * 쓰는 쪽이 --dialog-scrim을 주면 그 값, 아니면 테마의 --scrim (규격 2판 덧붙임 7-4)
+ */
+dialog::backdrop {
+  background: var(--dialog-scrim, var(--scrim));
 }
 :where(dialog h2) {
   font: var(--type-title);
@@ -142,4 +145,55 @@
 :where(dialog footer > button:not(.small):not(.icon)),
 :where(dialog .actions > button:not(.small):not(.icon)) {
   min-width: var(--dialog-button-min-width);
+}
+
+/* ───── 미는 손잡이: 길 굵기 4(모서리 2), 손잡이 16(넉넉하게 20). 손잡이 왼쪽 길은 강조색으로 채운다 ─────
+   ui-range 칸만 (rangeFill이 붙인다). 편집 판 가장자리 스크롤 막대처럼 손잡이가 아닌 range는 그대로 둔다.
+   채운 길이는 --range-fill(0%-100%)로 받는다. 값이 바뀔 때마다 이 값을 고치는 것도 rangeFill(쓰는 쪽 use:rangeFill) */
+:where(input[type="range"].ui-range) {
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--slider-thumb);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+:where(input[type="range"].ui-range)::-webkit-slider-runnable-track {
+  height: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(to right, var(--accent-fill) var(--range-fill, 0%), var(--line-strong) var(--range-fill, 0%));
+}
+:where(input[type="range"].ui-range)::-moz-range-track {
+  height: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: var(--line-strong);
+}
+:where(input[type="range"].ui-range)::-moz-range-progress {
+  height: var(--slider-track);
+  border-radius: var(--slider-track-radius);
+  background: var(--accent-fill);
+}
+:where(input[type="range"].ui-range)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  margin-top: calc((var(--slider-track) - var(--slider-thumb)) / 2);
+  border: 1px solid var(--line-base);
+  border-radius: 50%;
+  background: var(--on-accent);
+  box-shadow: var(--elevation-1);
+}
+:where(input[type="range"].ui-range)::-moz-range-thumb {
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  box-sizing: border-box;
+  border: 1px solid var(--line-base);
+  border-radius: 50%;
+  background: var(--on-accent);
+  box-shadow: var(--elevation-1);
+}
+:where(input[type="range"].ui-range:disabled) {
+  opacity: var(--disabled-opacity);
+  cursor: default;
 }

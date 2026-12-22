@@ -319,6 +319,8 @@
   {/if}
   <p class="muted">{t("ui.keymapHelp")}</p>
   <p class="muted">{t("ui.keymapPresetHelp")}</p>
+  <!-- 브라우저 탭에서는 F1을 크롬·엣지 도움말이 먼저 받는다 (공통 UI 규격 2판 덧붙임 7-8, 실기 2026-12-19) -->
+  <p class="muted">{t("ui.keymapF1Help")}</p>
   {#if settings.preset === "binote2"}<p class="muted" data-testid="keymap-v2-help">{t("ui.keymapV2Help")}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#each notices as n, i (i)}
@@ -431,6 +433,14 @@
     font-weight: normal;
     padding: 4px 8px 4px 0;
     white-space: nowrap;
+  }
+  /* 폰: 긴 이름이 키 칸을 창 밖으로 밀지 않게 두 줄로 접는다 */
+  @media (max-width: 560px) {
+    th {
+      width: 50%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
   h3 {
     margin: 12px 0 2px;

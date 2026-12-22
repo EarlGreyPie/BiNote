@@ -1,7 +1,9 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { type BookFit, type BookPlan, type BookProgress, type DroppedNote, type FewerBooks, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, widestLimit } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type DroppedNote, type FewerBooks, type TrimmedUnit, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
+  import LooseMark from "./LooseMark.svelte";
+  import { looseView } from "./looseView.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import SpreadDialog from "./SpreadDialog.svelte";
   import SplitPanel from "./SplitPanel.svelte";
@@ -58,11 +60,15 @@
     listening?: boolean;
     onlisten?: (song: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean }) => Promise<boolean>;
     onstoplisten?: () => void;
-    /** 1.1 실험실 mergeListen: 병합 칸 강조 단추·띠 재생선·롤 표시 */
+    /** 1.1 mergeListen: 병합 칸 강조 단추·띠 재생선·롤 표시 */
     mergeLab?: boolean;
     /** 미리 듣는 곡 자리 (온음표) */
     listenAt?: number | undefined;
-    ondropped?: (dropped: readonly DroppedNote[]) => void;
+    /** 게임 길이로 쓸 수 없는 조각 자리로 (창을 닫고 그 음을 고른다) */
+    onspot: (trackId: string, spot: UnwritableSpot) => void;
+    /** 게임 밖 길이 창으로 (이 창은 닫는다). 나누기 칸에서 막혔으면 고친 뒤 그 칸으로 돌아온다 */
+    onfixlengths: (trackIds: readonly string[] | undefined, back: boolean) => void;
+    ondropped?: (dropped: readonly DroppedNote[], trimmed: readonly TrimmedUnit[]) => void;
   }
 
   let p: Props = $props();
@@ -128,13 +134,25 @@
             <div class="bar-row" title={`${p.where(id)} ${nameOf(id)}`}>
               <span class="name"><span class="dot" style:background={color(id)}></span>{p.where(id)} {nameOf(id)}</span>
               <span class="bar"><span class="fill" class:full={(n ?? 0) > limitFor(id)} style:width={`${Math.min(100, ((n ?? 0) / limitFor(id)) * 100)}%`}></span></span>
-              <span class="num" class:warn={(n ?? 0) > limitFor(id)}>{n ?? "…"}</span>
+              <span class="num" class:warn={(n ?? 0) > limitFor(id)}>{n ?? "…"}<LooseMark trackId={id} /></span>
             </div>
           {/each}
         </div>
       {/each}
     </div>
   </section>
+
+  {#if looseView.total > 0 && p.tab !== "split"}
+    <p class="loose">
+      {t("ui.looseFitNote", { count: looseView.total })}
+      <button
+        class="small"
+        onclick={() => {
+          dialog.close();
+          p.onfixlengths(undefined, false);
+        }}>{t("ui.looseFitFix")}</button>
+    </p>
+  {/if}
 
   <div class="tabs" role="tablist">
     {#each tabs as tab (tab.id)}
@@ -212,6 +230,15 @@
         cursor={p.cursor}
         onfix={p.onfix}
         onunfixall={p.onunfixall}
+        maxLength={p.profile.length.max}
+        onspot={(id, spot) => {
+          dialog.close();
+          p.onspot(id, spot);
+        }}
+        onfixlengths={(ids) => {
+          dialog.close();
+          p.onfixlengths(ids, true);
+        }}
         onseek={p.onseek}
         maxBooks={p.profile.scoreBook.maxScores}
       />
@@ -330,5 +357,9 @@
     .bar-row {
       grid-template-columns: minmax(0, 8em) 1fr 3.5em;
     }
+  }
+  .loose {
+    margin: 4px 0;
+    color: var(--loose);
   }
 </style>

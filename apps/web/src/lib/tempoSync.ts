@@ -1,4 +1,4 @@
-import { add, cmp, mul, rat, DEFAULT_BPM, firstBarNumber, measureStart, meterAt, meterGrid, normalizeTempo, positionToSeconds, sub, toFloat, ZERO, type Note, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { bpmBefore, bpmAt, add, cmp, mul, rat, DEFAULT_BPM, firstBarNumber, measureStart, meterAt, meterGrid, normalizeTempo, positionToSeconds, sub, toFloat, ZERO, type Note, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import type { Peaks } from "./waveform";
 
 /**
@@ -9,13 +9,6 @@ import type { Peaks } from "./waveform";
 /** bpm은 4분음표 기준: 온음표 길이 L이 d초면 bpm = 240·L/d */
 function bpmFor(length: Rat, seconds: number): number {
   return Math.max(1, Math.round((240 * toFloat(length)) / seconds));
-}
-
-/** 위치에서 쓰는 템포 */
-export function bpmAt(tempo: readonly TempoEvent[], at: Rat): number {
-  let bpm = DEFAULT_BPM;
-  for (const e of normalizeTempo(tempo)) if (cmp(e.at, at) <= 0) bpm = e.bpm;
-  return bpm;
 }
 
 export interface TempoPlan {
@@ -322,7 +315,7 @@ export function pairBarTempo(
   const tLeft = positionToSeconds(events, left);
   const tRight = positionToSeconds(events, right);
   if (!(targetSeconds - tLeft > 0.05) || !(tRight - targetSeconds > 0.05)) return undefined;
-  const before = cmp(left, ZERO) > 0 ? bpmAt(events, sub(left, rat(1, 3840 * 64))) : undefined;
+  const before = cmp(left, ZERO) > 0 ? bpmBefore(events, left) : undefined;
   const lenA = toFloat(sub(bar, left));
   const lenB = toFloat(sub(right, bar));
   const bpmA = Math.max(1, Math.round((240 * lenA) / (targetSeconds - tLeft)));

@@ -169,17 +169,28 @@ export function keepShownColors(song: Song, groups: readonly ScoreGroup[]): Song
 /** 색 문자열을 색 고르기 칸에 넣을 #rrggbb로 (파일을 읽을 때와 같은 규칙) */
 export { hexColor } from "@mmlce/fileio";
 
-/** 이 시점(온음표 단위)에 울리는 음 수 (음소거 트랙 제외) */
+/** 음 목록마다 한 번만 셈한 소리 나는 음 (재생 중에는 화면을 그릴 때마다 묻는다). 음 목록은 고치면 새 배열이 된다 */
+const soundingCache = new WeakMap<readonly Note[], readonly SoundingNote[]>();
+
+interface SoundingNote {
+  readonly start: Rat;
+  readonly end: Rat;
+}
+
 /**
  * 소리 나는 음 [시작, 끝]. 재생처럼 &로 바로 이어 붙인 음은 첫 음의 볼륨으로 이어 가므로,
  * 사슬 첫 음이 v0이면 사슬 전체가 무음이고 뒤 조각의 v0은 소리를 끊지 않는다
  */
-function soundingNotes(notes: readonly Note[]): { start: Rat; end: Rat }[] {
+function soundingNotes(notes: readonly Note[]): readonly SoundingNote[] {
+  const hit = soundingCache.get(notes);
+  if (hit) return hit;
   const vols = chainVolumes(notes);
-  return [...notes]
+  const out = [...notes]
     .sort((a, b) => cmp(a.start, b.start))
     .filter((n) => (vols.get(n.id) ?? 0) > 0)
     .map((n) => ({ start: n.start, end: add(n.start, n.dur) }));
+  soundingCache.set(notes, out);
+  return out;
 }
 
 /** 재생에서 소리 나는 트랙인지 (음소거 제외, 솔로가 있으면 솔로만) */
@@ -188,6 +199,7 @@ function audible(song: Song): Song["tracks"] {
   return song.tracks.filter((t) => !t.mute && (!anySolo || t.solo));
 }
 
+/** 이 시점(온음표 단위)에 울리는 음 수 (음소거 트랙 제외) */
 export function soundingAt(song: Song, time: number): number {
   let count = 0;
   for (const t of audible(song)) {

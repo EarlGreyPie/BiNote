@@ -1,7 +1,7 @@
 import type { Locale, MessageKey } from "@mmlce/i18n";
 
 /**
- * 시작 화면(대문, 실험실)에서 쓰는 순수 계산.
+ * 시작 화면(대문)에서 쓰는 순수 계산.
  * 화면 부품은 StartScreen.svelte, 설계는 프로젝트 파일 설계_시작화면_다시짜기.md.
  */
 
@@ -28,22 +28,20 @@ export interface StartFormatInput {
   scriptorUrl: string;
 }
 
-/** 늘 되는 양식 (실험실과 상관없이) */
+/** 늘 되는 양식 (실험실과 상관없이). 악보(MusicXML)는 1.1.0에 실험실에서 정식으로 */
 export function startFormats(): StartFormatRow[] {
   return [
     { label: "ui.startFormatFile", text: "ui.startFormatFileList" },
     { label: "ui.startFormatText", text: "ui.startFormatTextList", action: "paste" },
+    { label: "ui.startFormatScore", text: "ui.startFormatScoreList" },
   ];
 }
 
-/** 실험실 카드의 줄. 실험실을 끈 때는 카드째 없다(빈 목록) */
+/** 실험실 카드의 줄 (음원에서 받아 적기는 1.1.0에도 실험실). 실험실을 끈 때는 카드째 없다(빈 목록) */
 export function startLabFormats(input: StartFormatInput): StartFormatRow[] {
   if (!input.labs) return [];
   const showScriptor = input.scriptorUrl !== "" && input.scriptorOn && input.pc;
-  return [
-    { label: "ui.startFormatScore", text: "ui.startFormatScoreList" },
-    { label: "ui.startFormatAudio", text: "ui.startFormatAudioList", action: "transcribe", ...(showScriptor ? { scriptorUrl: input.scriptorUrl } : {}) },
-  ];
+  return [{ label: "ui.startFormatAudio", text: "ui.startFormatAudioList", action: "transcribe", ...(showScriptor ? { scriptorUrl: input.scriptorUrl } : {}) }];
 }
 
 /**
@@ -64,9 +62,9 @@ export function startLayout(width: number): "phone" | "wide" {
 }
 
 /**
- * 악보 열기 고르기 창의 확장자. 실험실을 켠 동안은 MusicXML(.musicxml·.mxl·.xml)도 고를 수 있게 한다
+ * 악보 열기 고르기 창의 확장자: MusicXML(.musicxml·.mxl·.xml)도 고를 수 있게 한다
  * (끌어다 놓기 openIncoming이 받는 목록과 같게). 여는 길(openPicked)은 이미 MusicXML을 받는다
  */
-export function openExtensions(base: readonly string[], labs: boolean): string[] {
-  return labs ? [...base, ".musicxml", ".mxl", ".xml"] : [...base];
+export function openExtensions(base: readonly string[]): string[] {
+  return [...base, ".musicxml", ".mxl", ".xml"];
 }

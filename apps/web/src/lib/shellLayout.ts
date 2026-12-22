@@ -2,11 +2,11 @@ import { barAt, cmp, div, meterAt, meterGrid, mul, rat, sub, ZERO, type Rat, typ
 import { loadStored, parseJson, saveStored } from "./persist";
 
 /**
- * 새 배치 (실험실 newLayout, 설계_창배치_새로짜기.md). 화면 요소를 옮기거나 다시 만들지 않고 `.app.shell2`의
+ * 새 배치 (설계_창배치_새로짜기.md). 1.1.0-beta.12부터 처음 값이다 (이전 배치는 보기 → 화면 배치 ▸ 에서 고른다). 화면 요소를 옮기거나 다시 만들지 않고 `.app.shell2`의
  * 격자 자리만 바꾼다. 여기는 그 자리를 정하는 순수 함수와 기기에 남기는 값이다 (곡·.mme·되돌리기에 들어가지 않는다).
  */
 
-/** 기본 배치 / 새 배치 */
+/** 이전 배치(1.0의 트랙 띠 + 옆·아래 패널) / 새 배치 */
 export type ShellLayout = "classic" | "new";
 
 /** 옆 칸이 놓이는 모양: 붙어서 열림 · 롤 위에 겹쳐 뜸 · 닫힘 · 이 폭에서는 없음 */
@@ -18,6 +18,11 @@ export type BottomTab = "mml" | "list" | "mixer";
 /** 기기에 남기는 새 배치 값 (localStorage mmlce.shell) */
 export interface ShellPrefs {
   readonly layout: ShellLayout;
+  /**
+   * 배치를 직접 골랐는지 (1.1.0-beta.12). 실험실 시절에는 다른 값(칸 폭 등)을 바꿀 때 처음 값 "classic"도 함께 적혔으므로,
+   * 이 표시 없이 적힌 배치는 고른 것으로 보지 않고 새 처음 값(새 배치)을 쓴다
+   */
+  readonly layoutPicked: boolean;
   /** 트랙 목록 칸을 열어 두었는지 (넓은 화면에서 붙어 있을 때) */
   readonly left: boolean;
   /** 살펴보기 칸을 열어 두었는지 */
@@ -35,7 +40,8 @@ export const LEFT_WIDTH = { min: 200, start: 240, max: 360 } as const;
 export const RIGHT_WIDTH = { min: 240, start: 280, max: 400 } as const;
 
 export const SHELL_START: ShellPrefs = {
-  layout: "classic",
+  layout: "new",
+  layoutPicked: false,
   left: true,
   right: false,
   leftWidth: LEFT_WIDTH.start,
@@ -55,7 +61,8 @@ export function parseShellPrefs(raw: string | null): ShellPrefs {
   if (!o || typeof o !== "object") return SHELL_START;
   const r = o as Record<string, unknown>;
   return {
-    layout: r.layout === "new" ? "new" : "classic",
+    layout: r.layoutPicked === true && r.layout === "classic" ? "classic" : "new",
+    layoutPicked: r.layoutPicked === true,
     left: r.left !== false,
     right: r.right === true,
     leftWidth: clampWidth(r.leftWidth, LEFT_WIDTH),
@@ -124,14 +131,14 @@ export function shellPlan(widthRem: number, prefs: Pick<ShellPrefs, "left" | "ri
 /**
  * 위 띠 접는 차례 (공통 UI 규격 A13). 한 줄에 들어갈 때까지 앞에서부터 하나씩 접는다.
  * 기본 배치: 전체 음량·템포 표시(재생 선택 판으로)와 내보내기 글 → BINOTE 이름 → 메뉴 → 폰.
- * 새 배치: 숫자판 조 → 박자 → 템포 → 내보내기 글 → 보기 전환(도구 줄로) → BINOTE 이름 → 메뉴 → 폰
+ * 새 배치: 숫자판 조 → 박자 → 템포 → 전체 음량(재생 선택 판으로) → 내보내기 글 → 보기 전환(도구 줄로) → BINOTE 이름 → 메뉴 → 폰
  */
 export type FoldStep = "volume" | "key" | "meter" | "tempo" | "exportText" | "viewSwitch" | "brand" | "menus" | "phone";
 
 export const FOLD_STEPS: Readonly<Record<ShellLayout, readonly (FoldStep | readonly FoldStep[])[]>> = {
   // 기본 배치의 단계 번호(1 음량, 2 이름, 3 메뉴, 4 폰)는 #383 그대로 둔다. 내보내기 글은 음량과 함께 접는다
   classic: [["volume", "exportText"], "brand", "menus", "phone"],
-  new: ["key", "meter", "tempo", "exportText", "viewSwitch", "brand", "menus", "phone"],
+  new: ["key", "meter", "tempo", "volume", "exportText", "viewSwitch", "brand", "menus", "phone"],
 };
 
 /** 이 배치에서 fold 단계까지 접었을 때 접힌 것들 */

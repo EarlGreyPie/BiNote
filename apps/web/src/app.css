@@ -1,7 +1,7 @@
 /*
  * 색. 공통 UI 규격(2판)의 역할 이름(--bg-canvas, --text-primary …, @mmlce/ui tokens.css)으로 값을 두고,
  * 화면 코드가 쓰는 옛 이름(--bg, --panel, --text, --muted, --line, --danger)은 역할 이름을 따라가게 잇는다.
- * 바이노트 색(classic)은 아래 값 그대로라 처음 화면은 바뀌지 않는다. 모던 미니멀(실험실)은 tokens.css의 역할 값을 쓴다.
+ * 바이노트 색(classic)은 아래 값 그대로라 처음 화면은 바뀌지 않는다. 모던 미니멀은 tokens.css의 역할 값을 쓴다.
  * 바이노트 색 블록은 :root:not(...)처럼 선택자를 두 겹으로 적어, tokens.css의 [data-theme='light'·'dark'] 값보다 늘 앞선다.
  */
 :root {
@@ -16,8 +16,8 @@
   --muted: var(--text-secondary);
   --line: var(--line-base);
   --danger: var(--state-error);
-  /* 모달 창 뒤 막. 창마다 같은 값을 적던 것을 새 창부터 이것으로 쓴다 */
-  --modal-backdrop: rgb(0 0 0 / 0.4);
+  /* 게임 밖 길이 표시 (롤·타브·오선보·글자 수 옆·상태 줄): 주의 색 */
+  --loose: var(--state-stale);
   /* 규격 본문 글꼴 대신 언어별 글꼴 차례를 쓴다 (아래 --ui-font) */
   --font-body: var(--ui-font);
   /* 보통 단추·고르는 칸 면. 바이노트 색은 예전처럼 바탕색, 모던 미니멀은 규격 값(올린 면) */
@@ -32,13 +32,13 @@
   --ev-tempo: var(--event-tempo);
   --ev-meter: var(--event-meter);
   --ev-marker: var(--event-marker);
-  /* 오선보(실험실): 음표·오선 색 */
+  /* 오선보: 음표·오선 색 */
   --staff-ink: #1f2430;
   --staff-line: #8a909c;
   --ev-key: var(--event-key);
-  /* 작업 메모 (실험실): 구조 마커와 헷갈리지 않게 다른 색 */
+  /* 작업 메모: 구조 마커와 헷갈리지 않게 다른 색 */
   --ev-memo: var(--event-memo);
-  /* 피아노롤·타브 격자와 다른 트랙 진하기 (캔버스가 읽는다, rollDraw.ts rollTone). 검은건반 줄·흐린 음은 규격 값(tokens.css), 차분하게 보기가 아래에서 덮는다 */
+  /* 피아노롤·타브 격자와 다른 트랙 진하기 (캔버스가 읽는다, rollDraw.ts rollTone). 검은건반 줄은 규격 값(tokens.css), 차분하게 보기·다른 트랙 진하기가 아래에서 덮는다 */
   --roll-black-row: var(--editor-black-key-row);
   /* 조표 맞춤 입력을 켰을 때 조 밖 줄 (검은건반 줄 위에 덧칠한다) */
   --roll-off-key: rgba(127, 127, 127, 0.16);
@@ -46,9 +46,25 @@
   --roll-unit-line: rgba(127, 127, 127, 0.18);
   --roll-beat-line: rgba(127, 127, 127, 0.32);
   --roll-sub-min-px: 6;
-  --roll-other-fill: var(--note-dim-fill);
-  --roll-other-edge: var(--note-dim-stroke);
-  --tab-tint: 0.32;
+  /* 다른 트랙 진하기 "보통"(처음 값, 설계_고른트랙_시인성 4장). 진하게·윤곽만·차분하게 보기는 아래 data-other-* 블록이 덮는다.
+     규격 값(--note-dim-fill 0.28 / --note-dim-stroke 0.7, tokens.css)은 "진하게"에서 그대로 쓴다 */
+  --roll-other-fill: 0.14;
+  --roll-other-edge: 0.5;
+  /* 다른 트랙의 접혀 나는 음 회색 사선 */
+  --roll-other-fold: 0.5;
+  /* 고른 트랙 채움과 v 진하기를 켰을 때 채움 바닥 (작은 v 음이 다른 트랙과 헷갈리지 않게) */
+  --roll-own-fill: 1;
+  --roll-own-shade-floor: 0.45;
+  /* 고른 트랙 음 테두리: 제 트랙 색을 바탕 반대쪽으로 섞는 양 (밝은 바탕은 검정 쪽, 어두운 바탕은 흰색 쪽) */
+  --roll-own-rim-mix-light: 0.4;
+  --roll-own-rim-mix-dark: 0.55;
+  /* 타브 숫자 칸: 다른 트랙 칸, 고른 트랙 칸, 고른 트랙 숫자 굵기 */
+  --tab-tint: 0.16;
+  --tab-tint-own: 0.62;
+  --tab-own-weight: 600;
+  /* 오선보 다른 트랙: 바탕 쪽으로 섞는 양, 1이면 트랙 색 대신 회색(글자 보조색)에서 섞는다 */
+  --staff-other-dim: 0.5;
+  --staff-other-grey: 0;
   color-scheme: light;
   /* 셸 띠 높이와 컨트롤 높이 (터치 기기에서는 아래에서 키운다) */
   --bar-h: 44px;
@@ -56,6 +72,12 @@
   /* 상태줄: 글자 13px가 한눈에 읽히는 높이 (예전 26px는 너무 얇았다) */
   --status-h: 36px;
   --ctl-h: 28px;
+}
+/* tokens.css의 :root:lang(ja·zh-Hans·zh-Hant) 글꼴 줄(규격 2판 덧붙임 7)보다 바이노트 언어별 글꼴 차례가 이기게 같은 세기로 뒤에 다시 적는다 */
+:root:lang(ja),
+:root:lang(zh-Hans),
+:root:lang(zh-Hant) {
+  --font-body: var(--ui-font);
 }
 @media (pointer: coarse) {
   :root {
@@ -85,6 +107,13 @@
   --state-idle: #8a909c;
   /* 규격 2판이 테마에 묶은 값(모서리·위험 동작 채움·트랙 8색)도 바이노트 값으로 둔다. 트랙·이벤트 색은 규격 2판과 같은 값(1-6은 scores.ts 위치 방식 색) */
   --danger-fill: #c0392b;
+  /*
+   * 위험 단추 글·가림막 (규격 2판 덧붙임 7). 바이노트 색은 예전에 보이던 값 그대로:
+   * 서랍·내보내기 창 뒤는 0.4, 그 밖의 대화 창 뒤는 브라우저 기본(0.1, 예전 controls.css 규칙은 :where(::backdrop)라 걸리지 않았다)
+   */
+  --on-danger: #ffffff;
+  --scrim: rgb(0 0 0 / 0.4);
+  --dialog-scrim: rgb(0 0 0 / 0.1);
   --button-face: var(--bg-canvas);
   --radius-check: 4px;
   --radius-inner: 6px;
@@ -126,6 +155,9 @@
     --state-stale: #e2c374;
     --state-idle: #737b8b;
     --danger-fill: #d03545;
+    --on-danger: #ffffff;
+    --scrim: rgb(0 0 0 / 0.4);
+    --dialog-scrim: rgb(0 0 0 / 0.1);
     --radius-check: 4px;
     --radius-inner: 6px;
     --radius-control: 8px;
@@ -175,6 +207,9 @@
   --state-stale: #e2c374;
   --state-idle: #737b8b;
   --danger-fill: #d03545;
+  --on-danger: #ffffff;
+  --scrim: rgb(0 0 0 / 0.4);
+  --dialog-scrim: rgb(0 0 0 / 0.1);
   --radius-check: 4px;
   --radius-inner: 6px;
   --radius-control: 8px;
@@ -205,7 +240,7 @@
   color-scheme: dark;
 }
 /*
- * 모던 미니멀 (실험실, 공통 UI 규격 2판). 바탕·선·글자·상태 색은 tokens.css의 역할 값을 그대로 쓰고,
+ * 모던 미니멀 (공통 UI 규격 2판). 바탕·선·글자·상태 색은 tokens.css의 역할 값을 그대로 쓰고,
  * 여기서는 규격에 없는 것(강조색 짝, 경고 글, 접힌 음·오선보 색)만 새 바탕에 맞춘다. 트랙·이벤트 색도 tokens.css 값
  */
 :root[data-theme="modern-minimal-light"] {
@@ -236,9 +271,48 @@
   --roll-unit-line: rgba(127, 127, 127, 0.08);
   --roll-beat-line: rgba(127, 127, 127, 0.16);
   --roll-sub-min-px: 14;
+  /* 다른 트랙은 고른 단계보다 한 걸음 더 옅게 ("윤곽만"은 그대로) */
+  --roll-other-fill: 0.1;
+  --roll-other-edge: 0.3;
+  --tab-tint: 0.12;
+}
+
+/* 다른 트랙 진하기 (설정 → 화면, 보기마다 따로 고를 수 있다. appearance.ts applyAppearance가 단다) */
+:root[data-other-roll="strong"] {
+  --roll-other-fill: var(--note-dim-fill);
+  --roll-other-edge: var(--note-dim-stroke);
+  --roll-other-fold: 0.75;
+  --roll-own-fill: 0.95;
+  --roll-own-shade-floor: 0.3;
+}
+:root[data-calm][data-other-roll="strong"] {
   --roll-other-fill: 0.14;
   --roll-other-edge: 0.35;
+}
+:root[data-other-roll="outline"],
+:root[data-calm][data-other-roll="outline"] {
+  --roll-other-fill: 0.04;
+  --roll-other-edge: 0.5;
+}
+:root[data-other-tab="strong"] {
+  --tab-tint: 0.32;
+  --tab-tint-own: 0.32;
+  --tab-own-weight: 400;
+}
+:root[data-calm][data-other-tab="strong"] {
   --tab-tint: 0.18;
+  --tab-tint-own: 0.18;
+}
+:root[data-other-tab="outline"],
+:root[data-calm][data-other-tab="outline"] {
+  --tab-tint: 0;
+}
+:root[data-other-staff="strong"] {
+  --staff-other-dim: 0;
+}
+:root[data-other-staff="outline"] {
+  --staff-other-dim: 0.3;
+  --staff-other-grey: 1;
 }
 * {
   box-sizing: border-box;
@@ -314,6 +388,27 @@ select {
   padding: var(--space-2) var(--space-4);
   cursor: pointer;
 }
+/*
+ * 고르는 칸 오른쪽 아래 꺾쇠 (공통 UI 규격 2판 덧붙임 7-3). 브라우저 기본 화살표 대신 Lucide chevron-down 모양(ISC)을
+ * 선 두 개(배경 그러데이션)로 그려, 테마의 보조 글 색(--text-secondary)을 그대로 따라간다.
+ * 아이콘 칸 --select-chevron(16) 안에 Lucide 24 격자의 V(가로 12·세로 6)를 같은 비율로 놓고, 선 굵기는 1.5.
+ * 목록형(multiple·size)은 꺾쇠를 두지 않는다.
+ */
+select:not([multiple]):not([size]) {
+  --chevron-half: calc(var(--select-chevron) / 4);
+  --chevron-gap: calc((var(--select-padding-right) - var(--select-chevron)) / 2 + var(--chevron-half));
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: var(--select-padding-right);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 0.75px), var(--text-secondary) calc(50% - 0.5px), var(--text-secondary) calc(50% + 0.5px), transparent calc(50% + 0.75px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.75px), var(--text-secondary) calc(50% - 0.5px), var(--text-secondary) calc(50% + 0.5px), transparent calc(50% + 0.75px));
+  background-repeat: no-repeat;
+  background-size: var(--chevron-half) var(--chevron-half);
+  background-position:
+    right calc(var(--chevron-gap) + var(--chevron-half)) center,
+    right var(--chevron-gap) center;
+}
 button.icon,
 .button.icon {
   display: inline-flex;
@@ -379,15 +474,30 @@ button.small {
   padding-left: 20px;
 }
 /* 편집을 막은 알림: 막은 까닭(빨강) · 자리([그 자리 보기] + 본문 색) · 도움말(흐리게)을 줄마다 */
-.edit-refusal p {
+.edit-refusal p,
+.edit-accepted p {
   margin: 0 0 4px;
 }
-.edit-refusal .refusal-where {
+.edit-refusal .refusal-where,
+.edit-accepted .refusal-where {
   color: var(--text);
   font-weight: 600;
 }
-.edit-refusal .refusal-where button {
+.edit-refusal .refusal-where button,
+.edit-accepted .refusal-where button {
   margin-right: 6px;
+}
+/* 받아들인 게임 밖 길이 편집(실험실): 막은 것이 아니므로 빨강 대신 주의 색 */
+.edit-accepted {
+  margin: 8px 16px;
+}
+.edit-accepted .refusal-head {
+  color: var(--loose);
+}
+/* 입력판의 게임 밖 길이 단추 (l128) */
+.lengths button.loose {
+  border-style: dashed;
+  border-color: var(--loose);
 }
 .notices .error {
   margin: 0;
@@ -608,7 +718,7 @@ input[type="range"] {
 }
 
 /*
- * 새 배치 (실험실 newLayout, App.svelte shell2): 있는 요소는 그대로 두고 격자 자리만 바꾼다.
+ * 새 배치 (newLayout, App.svelte shell2): 있는 요소는 그대로 두고 격자 자리만 바꾼다.
  * 위 띠·상태줄은 전체 폭, 도구 영역과 작업 영역은 가운데 칸, 옆 칸은 그 둘의 높이를 차지한다 (붙었을 때)
  */
 .app.shell2 {
@@ -825,7 +935,7 @@ input[type="range"] {
 .empty-start > * {
   flex-shrink: 0;
 }
-/* 실험실 시작 화면(대문): 세로 가운데가 아니라 위에서부터, 칸 높이 가득 (목록이 늘어도 단추 자리가 그대로) */
+/* 시작 화면(대문): 세로 가운데가 아니라 위에서부터, 칸 높이 가득 (목록이 늘어도 단추 자리가 그대로) */
 .empty-start.start-screen {
   align-self: stretch;
   height: 100%;
@@ -836,31 +946,6 @@ input[type="range"] {
   .empty-start.start-screen {
     padding: 12px;
   }
-}
-/* 베타 판 첫 화면 맨 위의 베타 안내 */
-.beta-notice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  max-width: 36em;
-  padding: 10px 16px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
-  text-align: center;
-}
-.beta-notice p {
-  margin: 0;
-}
-.beta-notice .link {
-  color: var(--accent);
-  text-decoration: underline;
-}
-.empty-note {
-  max-width: 36em;
-  padding: 0 16px;
-  text-align: center;
 }
 .update-bar {
   display: flex;
@@ -897,24 +982,6 @@ input[type="range"] {
   font-size: var(--size-title);
   text-align: center;
 }
-.start-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-.empty-note .link {
-  border: none;
-  background: none;
-  min-height: 0;
-  padding: 0 2px;
-  color: var(--accent);
-  text-decoration: underline;
-}
-.start-actions button {
-  min-width: 9em;
-  padding: 8px 14px;
-}
 .roll-pane,
 .list-pane {
   display: flex;
@@ -926,7 +993,7 @@ input[type="range"] {
   user-select: none;
   -webkit-touch-callout: none;
 }
-/* 오선보 칸(실험실)이 위에 있거나 본보기 띠가 아래에 있을 때 타브는 남은 높이만 쓴다 (타브는 보통 칸 높이 100%) */
+/* 오선보 칸이 위에 있거나 본보기 띠가 아래에 있을 때 타브는 남은 높이만 쓴다 (타브는 보통 칸 높이 100%) */
 .roll-pane.with-staff > .tab,
 .roll-pane.with-band > .tab {
   height: auto;
@@ -1072,6 +1139,9 @@ input[type="range"] {
   font-weight: 600;
   border-color: var(--line);
   background: var(--bg);
+}
+.status-btn.loose svg {
+  color: var(--loose);
 }
 .status-btn.checks.warning {
   border-color: color-mix(in srgb, var(--ev-marker) 80%, var(--panel));
@@ -1228,4 +1298,9 @@ input[type="range"] {
 .guide-wrap {
   display: inline-flex;
   align-items: center;
+}
+
+/* 격자 고르기에 "게임 밖" 묶음이 있을 때: 들여쓴 항목 너비 대신 1/128이 다 보이는 너비 */
+.toolbar .field select.grouped {
+  max-width: 5.7em;
 }

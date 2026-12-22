@@ -56,7 +56,7 @@
     oncursor?: ((trackId: string, pos: number) => void) | undefined;
     /** 조표 맞춤 글 입력: 트랙 편집기에서 음 글자를 칠 때 붙일 올림·내림 (조표 맞춤을 켰을 때만) */
     accidental?: ((trackId: string, before: string, letter: string) => string) | undefined;
-    /** 주석 입력 돕기 (실험실 작업 메모) */
+    /** 주석 입력 돕기 (작업 메모) */
     commentKeys?: boolean;
     /** 편집기 여러 개: 아래 편집기들에 연 트랙 (칸 순서대로, 비면 편집기 하나) */
     extraTrackIds?: readonly string[];

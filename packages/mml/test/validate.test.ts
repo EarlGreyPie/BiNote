@@ -30,12 +30,29 @@ describe("채널 검사", () => {
   });
 
   it("값 범위 밖은 경고, 위치를 짚는다", () => {
-    const text = "t300 c128 v20 c..";
+    const text = "t300 c128 v20 c64..";
     const out = validateChannel(text, parseMml(text), MOBILE_PROFILE);
     expect(out.map((d) => d.code)).toEqual(["tempo-range", "length-range", "volume-range", "dots-range"]);
     expect(out.every((d) => d.level === "warning")).toBe(true);
     expect(text.slice(...out[0]!.span)).toBe("t300");
     expect(text.slice(...out[1]!.span)).toBe("c128");
+  });
+
+  it("앞뒤와 합쳐 게임 길이가 되는 숫자는 경고 대신 알림", () => {
+    const codes = (text: string) => validateChannel(text, parseMml(text), MOBILE_PROFILE).map((d) => [d.level, d.code, text.slice(...d.span)]);
+    expect(codes("c64&c128 r64r128 c..")).toEqual([
+      ["info", "length-merged", "c128"],
+      ["info", "length-merged", "r128"],
+      ["info", "length-merged", "c.."],
+    ]);
+    // 한 자리만 게임 밖이면 그 자리만 경고
+    expect(codes("c64&c128 d4 e128 f4")).toEqual([
+      ["info", "length-merged", "c128"],
+      ["warning", "length-range", "e128"],
+    ]);
+    // l 명령은 여러 음에 걸리므로 글 전체를 본다
+    expect(codes("l128c&c")).toEqual([["info", "length-merged", "l128"]]);
+    expect(codes("l128cd")).toEqual([["warning", "length-range", "l128"]]);
   });
 
   it("글자 수 한도를 넘으면 오류, 넘친 부분을 짚는다", () => {

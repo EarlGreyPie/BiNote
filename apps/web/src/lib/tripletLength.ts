@@ -2,7 +2,7 @@ import { mul, rat, type GameProfile, type Rat } from "@mmlce/core";
 import { lengthPieces } from "@mmlce/mml";
 
 /**
- * `/` 키 (실험실 고른 음 길이 맞추기, 1.1.0-beta.7): 셋잇단으로·풀기. 점 키(dotLength.ts)의 짝.
+ * `/` 키 (고른 음 길이 맞추기, 1.1.0-beta.7): 셋잇단으로·풀기. 점 키(dotLength.ts)의 짝.
  * 길이가 점 없는 2의 거듭제곱 한 토막(l8)이면 셋잇단으로(× 2/3 → l12), 숫자가 3×2ⁿ인 한 토막(l3·l6·l12·l24·l48)이면 푼다(× 3/2).
  * 결과도 프로필 길이 범위 안의 한 토막이어야 한다 (모바일에서 l64는 l96이 될 수 없다). 점음표·이어 붙인 길이는 바꾸지 않는다
  */

@@ -27,9 +27,9 @@ describe("단계마다 드는 트랙", () => {
     expect(scopeTracks(split, "d", "score")).toEqual(["d"]);
     expect(levelsOf("roll", split, "a")).toEqual(["track", "score", "shown"]);
   });
-  it("타브는 악보, 오선보는 트랙 한 단계", () => {
+  it("타브는 악보 한 단계, 오선보는 롤과 같다", () => {
     expect(levelsOf("tab", shown, "a")).toEqual(["score"]);
-    expect(levelsOf("staff", shown, "a")).toEqual(["track"]);
+    expect(levelsOf("staff", shown, "a")).toEqual(["track", "score", "shown"]);
   });
 });
 
@@ -58,9 +58,11 @@ describe("Ctrl+A를 누르면 고를 단계", () => {
     expect(nextLevel("tab", shown, "a", ids())).toBe("score");
     expect(nextLevel("tab", shown, "a", ids("a1", "a2", "b1"))).toBe("top");
   });
-  it("오선보: 첫 누름이 트랙, 또 누르면 top (알림)", () => {
+  it("오선보: 거듭 누르면 트랙 → 악보 → 그린 트랙 모두", () => {
     expect(nextLevel("staff", [shown[0]!], "a", ids())).toBe("track");
     expect(nextLevel("staff", [shown[0]!], "a", ids("a1", "a2"))).toBe("top");
+    expect(nextLevel("staff", shown, "a", ids("a1", "a2"))).toBe("score");
+    expect(nextLevel("staff", shown, "a", ids("a1", "a2", "b1"))).toBe("shown");
   });
 });
 

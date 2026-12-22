@@ -10,11 +10,12 @@
   import type { ScoreGroup } from "./scores";
   import type { TrackActions } from "./trackActions";
   import { movedTooFar } from "./longPress";
+  import LooseMark from "./LooseMark.svelte";
   import { dragStarted, dropSpot, dropTargetAt, scoreRowId, type DropSpot } from "./trackDrag";
 
   /** 패널을 롤 아래에 둘 때(3MLE식) 편집기 위에 오는 32px 트랙 띠. 오른쪽 ▾로 구조 목록 전체를 팝오버로 */
   interface Props {
-    /** 실험실 듣기 소리 (펼친 트랙 목록의 악기 목록에 넘긴다) */
+    /** 듣기 소리 (펼친 트랙 목록의 악기 목록에 넘긴다) */
     voiceField?: ListenVoiceFieldOf | undefined;
     song: Song;
     groups: readonly ScoreGroup[];
@@ -216,7 +217,7 @@
               <span class="dot"></span>{k + 1}{#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if} {track.name}
               {#if actions.viewOf(id).hidden}<span class="flag" title={t("ui.showTrack")}><Icon name="eye-off" size={12} /></span>{/if}
               {#if actions.viewOf(id).locked}<span class="flag" title={t("ui.unlockTrack")}><Icon name="lock" size={12} /></span>{/if}
-              <span class="count" class:over={count > charLimit(id)}>{count}</span>
+              <span class="count" class:over={count > charLimit(id)}>{count}<LooseMark trackId={id} /></span>
             </button>
           {/if}
         {/each}

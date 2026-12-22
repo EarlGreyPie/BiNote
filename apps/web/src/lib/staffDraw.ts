@@ -79,6 +79,13 @@ export interface StaffDrawOptions {
    * 박자 밖 음은 다른 색 대신 흐리게 그린다. 없으면 모두 글자색
    */
   readonly noteColor?: (noteId: string) => string | undefined;
+  /**
+   * 다른 트랙 흐리게: 트랙 id와 그릴 색 → 실제 색 (고른 트랙은 그대로). 트랙 색을 꺼도 쓴다.
+   * 음표 머리·기둥·꼬리·덧줄·빔·붙임줄·이음줄·쉼표(트랙 하나인 단)에 걸린다
+   */
+  readonly fade?: ((trackId: string, color: string) => string) | undefined;
+  /** 경고 색으로 그릴 음 머리 (화음 병합에서 빠질 음). 트랙 색·흐리게보다 먼저다. 기둥·꼬리는 그대로 */
+  readonly alert?: ((noteId: string) => string | undefined) | undefined;
   /** 단마다 자리 (staffGeom(rows)). 없으면 여기서 센다 */
   readonly geom?: StaffGeom;
   /**
@@ -280,7 +287,7 @@ export function drawStaff(
   options: StaffDrawOptions = {},
 ): StaffDrawn {
   const { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, StaveTie, Accidental, Dot, Fraction } = vf;
-  const { repeatKey = false, trackOf, noteColor } = options;
+  const { repeatKey = false, trackOf, noteColor, fade, alert } = options;
   const geom = options.geom ?? staffGeom(rows, options.noteColor !== undefined);
   /** 음 머리 색 (트랙 색을 끄면 글자색) */
   const headColor = (id: string | undefined) => (noteColor && id !== undefined ? noteColor(id) : undefined) ?? ink.text;
@@ -356,6 +363,8 @@ export function drawStaff(
         heads.accidentals.forEach((acc, k) => {
           if (acc) note.addModifier(new Accidental(acc), k);
         });
+        /** 이 단이 트랙 하나면 그 트랙으로 흐리게 (큰보표는 쉼표가 어느 트랙 것인지 모르므로 그대로) */
+        const restInk = (c: string) => (fade && !rows[lane.r]?.legend ? fade(lane.trackId, c) : c);
         if (item.rest && count > 1 && v > 0) {
           // 둘째 성부 쉼표는 그리지 않고 자리만 차지한다 (피아노 악보 관례)
           inkNote(note, "none");
@@ -363,15 +372,25 @@ export function drawStaff(
           drawn[li]!.set(item, note);
           return note;
         }
-        if (noteColor && !item.rest) {
-          // 트랙 색: 머리마다 그 음의 트랙 색. 박자 밖 음은 색 대신 흐리게 (트랙 색과 겹치지 않게)
-          const shade = (c: string) => (item.approx ? dimColor(c, ink.bg) : c);
-          const heads2 = heads.ids.map((id) => shade(headColor(id)));
+        if ((noteColor || fade || alert) && !item.rest) {
+          // 트랙 색: 머리마다 그 음의 트랙 색. 박자 밖 음은 색 대신 흐리게 (트랙 색과 겹치지 않게). 트랙 색을 끄면 먹색(박자 밖은 그 색)
+          const shade = (c: string) => (item.approx ? (noteColor ? dimColor(c, ink.bg) : ink.approx) : c);
+          // 다른 트랙 흐리게: 그 음의 트랙으로
+          const faded = (id: string | undefined, c: string) => (fade ? fade((id !== undefined ? trackOf?.get(id) : undefined) ?? lane.trackId, c) : c);
+          const heads2 = heads.ids.map((id) => faded(id, shade(headColor(id))));
           const body = sameColor(heads2) ?? shade(ink.text);
           inkNote(note, body);
-          heads2.forEach((c, k) => note.setKeyStyle(k, { fillStyle: c, strokeStyle: c }));
+          heads2.forEach((own, k) => {
+            const id = heads.ids[k];
+            const c = (id !== undefined ? alert?.(id) : undefined) ?? own;
+            note.setKeyStyle(k, { fillStyle: c, strokeStyle: c });
+          });
           bodyColor.set(note, body);
-        } else inkNote(note, item.approx ? ink.approx : ink.text);
+        } else {
+          const c = restInk(item.approx ? ink.approx : ink.text);
+          inkNote(note, c);
+          if (c !== ink.text) bodyColor.set(note, c);
+        }
         note.setStave(stave);
         drawn[li]!.set(item, note);
         return note;
@@ -388,7 +407,7 @@ export function drawStaff(
       const voice = new Voice({ numBeats: bar.beats, beatValue: bar.unit }).setMode(Voice.Mode.SOFT);
       if (items.length === 0) {
         const rest = new StaveNote({ keys: [restKey(clef)], duration: "wr", clef: vexClef, alignCenter: true });
-        inkNote(rest, ink.text);
+        inkNote(rest, fade && !rows[lane.r]?.legend ? fade(lane.trackId, ink.text) : ink.text);
         rest.setStave(stave);
         voice.addTickables([rest]);
       } else voice.addTickables(notes);
@@ -700,7 +719,16 @@ export function drawStaff(
  * 맨 앞 칸: 트랙 이름(트랙 색)과 음자리표. 스크롤해도 왼쪽에 붙어 있는 칸에 그린다.
  * trackColor가 있으면(트랙 색 켬) 큰보표는 악보 이름 밑에 묶인 트랙 이름을 각자 색으로 적어 범례로 쓴다
  */
-export function drawGutter(vf: VexFlowModule, host: HTMLElement, rows: readonly StaffRow[], width: number, ink: StaffInk, trackColor?: (trackId: string) => string, geom: StaffGeom = staffGeom(rows, trackColor !== undefined)): void {
+export function drawGutter(
+  vf: VexFlowModule,
+  host: HTMLElement,
+  rows: readonly StaffRow[],
+  width: number,
+  ink: StaffInk,
+  trackColor?: (trackId: string) => string,
+  geom: StaffGeom = staffGeom(rows, trackColor !== undefined),
+  fade?: (trackId: string, color: string) => string,
+): void {
   const rowY = (r: number) => geom.staveY[r]!;
   const { Renderer, Stave, BarlineType, StaveConnector } = vf;
   host.replaceChildren();
@@ -738,7 +766,9 @@ export function drawGutter(vf: VexFlowModule, host: HTMLElement, rows: readonly 
     const x = rows[r - 1]?.braceDown ? pad + 4 : 4;
     lines.forEach((label, k) => {
       const y = line0 - LABEL_GAP - (lines.length - 1 - k) * LABEL_LINE;
-      ctx.setFillStyle(label.trackId === undefined ? ink.muted : trackColor ? trackColor(label.trackId) : row.color);
+      const color = label.trackId === undefined ? ink.muted : trackColor ? trackColor(label.trackId) : row.color;
+      // 다른 트랙 이름표도 음표와 같이 흐리게
+      ctx.setFillStyle(label.trackId !== undefined && fade ? fade(label.trackId, color) : color);
       ctx.fillText(fit(label.name, width - x - 2), x, y);
     });
     ctx.restore();

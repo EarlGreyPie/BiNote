@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 악보마다 색 톤 (실험실 scoreColors): 악보 1은 6색 그대로, 악보 2부터 톤이 달라지고, 트랙 목록에 색 점·띠
+// 악보마다 색 톤 (1.1.0에 실험실에서 정식으로): 악보 1은 6색 그대로, 악보 2부터 톤이 달라지고, 트랙 목록에 색 점·띠
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
@@ -15,7 +15,7 @@ test("두 악보 곡은 악보마다 톤이 다르고, 색 점으로 톤을 바�
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, "MML@cdef,egab,gab>c;\nMML@>cdef,<gab>c;");
-  await menu(page, "실험실", "배치", "새 배치");
+  await menu(page, "보기", "화면 배치", "새 배치");
   const left = page.locator("aside.side-pane.left");
   await expect(left.locator(".score-row")).toHaveCount(2);
   await expect(left.locator(".score-dot")).toHaveCount(2);
@@ -34,14 +34,15 @@ test("두 악보 곡은 악보마다 톤이 다르고, 색 점으로 톤을 바�
   expect(await dotColors(page)).toEqual(before);
 
   // 6색으로 다시 칠하기: 악보 2도 6색 차례
-  await menu(page, "실험실", "고르기·고치기", "6색으로 다시 칠하기");
+  await menu(page, "곡", "트랙·악보", "6색으로 다시 칠하기");
   expect((await dotColors(page)).slice(3)).toEqual(["rgb(47, 111, 228)", "rgb(224, 89, 47)"]);
 });
 
-test("실험실을 끄면 악보 2도 예전처럼 같은 6색이고 색 점이 없다", async ({ page }) => {
+test("악보마다 색 톤은 1.1.0에 정식: 실험실을 꺼도 색 점이 있다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "0"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, "MML@cdef,egab;\nMML@>cdef,<gab>c;");
-  await expect(page.locator(".score-dot")).toHaveCount(0);
+  await menu(page, "보기", "화면 배치", "새 배치");
+  await expect(page.locator("aside.side-pane.left .score-dot")).toHaveCount(2);
 });

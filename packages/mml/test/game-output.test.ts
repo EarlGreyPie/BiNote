@@ -355,15 +355,17 @@ describe("화면 글을 그대로 쓸 때(출력기로 못 쓰는 트랙) 게임
     expect(gameReadyText("c4 d4\n/* 메모 */e8 f 4 g")).toBe("c4d4e8fg");
   });
 
-  it("출력기로 쓸 수 없는 트랙도 빈칸 없는 글로 나간다", () => {
+  it("게임 길이로 쓸 수 없는 음이 든 트랙은 blocked로 자리를 알린다. 글에는 음이 모두 있고 빈칸이 없다", () => {
     const text = "c128 d4\n/* 메모 */ e4";
     const t = { ...track("a", "p1", text), mml: { text } };
     const s = song([t], [{ at: rat(0), bpm: 120 }]);
     const score = gameScores(s, 6)[0]!;
-    expect(score.asIs).toEqual(["a"]);
+    expect(score.asIs).toEqual([]);
+    expect(score.blocked).toEqual([{ trackId: "a", spots: [{ kind: "n", at: rat(0), len: rat(1, 128) }] }]);
+    expect(parseMml(score.texts[0]!.text).notes).toHaveLength(3);
     expect(score.texts[0]!.text).not.toMatch(/[\s/*]/);
     const paste = gamePaste(s, ["a"], 6, 6, { tempo: false });
-    expect(paste.asIs).toEqual(["a"]);
+    expect(paste.blocked).toEqual(score.blocked);
     expect(paste.texts[0]!.text).not.toMatch(/[\s/*]/);
   });
 });

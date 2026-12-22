@@ -1,5 +1,13 @@
-import { barBeatAt, charLimitAt, maxChordsOf, type GameProfile, type Rat, type Song, type Track } from "@mmlce/core";
-import { gameScores, limitOf, trackLimits, widestLimit, trackSource, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
+import { barBeatAt, charLimitAt, maxChordsOf, type GameProfile, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { gameScores, limitOf, trackLimits, widestLimit, trackSource, type BlockedTrack, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
+
+/** 게임 밖 길이를 고치러 갔다가 돌아왔을 때 이어서 복사할 것 (MML로 내보내기 창에서 고른 트랙·순서·템포) */
+export interface ExportResume {
+  readonly picked: PasteOrder;
+  readonly withTempo: boolean;
+  readonly tempoKey: string | undefined;
+  readonly keptTempo: readonly TempoEvent[] | undefined;
+}
 
 /** 출력 점검판의 악보 한 줄 */
 export interface OutputRow {
@@ -22,6 +30,8 @@ export interface OutputRow {
   readonly warnings: number;
   /** 출력기로 정확히 못 써서 화면 글을 그대로 넣은 트랙 */
   readonly asIs: readonly string[];
+  /** 게임 길이로 쓸 수 없는 조각이 든 트랙과 자리 (GameScore.blocked). 있으면 복사하지 못한다 */
+  readonly blocked: readonly BlockedTrack[];
   /** 붙여넣을 글 뒤에 붙은, 소리 내지 않는 트랙 수 (오르골·축음기 악보 길이·템포 맞추기) */
   readonly silent: number;
   /** 붙여넣을 글에 든 소리 없는 트랙 중 글자 수 한도를 넘는 트랙 이름 (그 트랙도 게임 입력 한도를 넘는다) */
@@ -91,6 +101,7 @@ export function outputRows(
       errors: list.filter((d) => d.level === "error").length,
       warnings: list.filter((d) => d.level === "warning" && d.code !== "pitch-fold").length,
       asIs: score.asIs,
+      blocked: score.blocked,
       silent: score.pasted.filter((id) => id !== null && !score.trackIds.includes(id)).length,
       silentOver,
       moved: score.moved.length,

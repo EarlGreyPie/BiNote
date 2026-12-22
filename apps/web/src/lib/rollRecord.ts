@@ -5,7 +5,7 @@ import type { RollView } from "./roll";
 import type { SceneFrame } from "./recordScene";
 
 /**
- * 실험실 "롤 녹화": 피아노롤(또는 타브) 영역만 재생하면서 그대로 영상 파일로 찍는다 (실시간 방식).
+ * "롤 녹화": 피아노롤(또는 타브) 영역만 재생하면서 그대로 영상 파일로 찍는다 (실시간 방식).
  * 화면에 안 보이는 녹화용 캔버스(고정 크기)에 프레임마다 그림 공급자(RecordSource)가 그리고,
  * canvas.captureStream + 소리 갈래(Engine.captureAudio)를 MediaRecorder에 넣는다.
  * 곡 자료는 건드리지 않는다 (History 길목과 무관). 이 파일은 셈과 녹화기만 갖고, 창·재생은 App이 맡는다

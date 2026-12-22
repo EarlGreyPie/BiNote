@@ -1,3 +1,5 @@
+// 처음 여는지는 다른 모듈이 저장소에 쓰기 전에 잰다 (맨 먼저 불러온다)
+import "./lib/freshInstall";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import { registerServiceWorker } from "./lib/pwa.svelte";

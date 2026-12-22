@@ -1,39 +1,12 @@
-import { add, cmp, sub, usesTicks, ZERO, type LengthLimit, type Note, type Rat, type Song } from "@mmlce/core";
-import { canWriteExactly, mmlPitchRange } from "@mmlce/mml";
+import type { LengthLimit, Note, Song } from "@mmlce/core";
+import { mmlPitchRange, unwritableSpots, type UnwritableSpot } from "@mmlce/mml";
+
+export { unwritableSpots, type UnwritableSpot };
 
 type Notes = readonly Pick<Note, "start" | "dur">[];
 
-/** 게임 음길이로 정확히 쓸 수 없는 조각 하나: 음(n) 길이나 음 사이 쉼표(r). at은 그 조각이 시작하는 곡 위치 */
-export interface UnwritableSpot {
-  readonly kind: "n" | "r";
-  readonly at: Rat;
-  readonly len: Rat;
-}
-
 /** 조각을 길이별로 세는 열쇠 ("n:1/70", "r:1/70") */
 const spotKey = (s: UnwritableSpot) => `${s.kind}:${s.len.n}/${s.len.d}`;
-
-/**
- * 트랙 음 목록에서 게임 음길이(1~64, 점 포함, &로 잇기)로 정확히 쓸 수 없는 조각: 음 길이와 음 사이 쉼표 (시작 순).
- * 출력기는 이런 길이의 남는 조각을 버리므로(음이 빠지거나 뒤 음이 당겨짐) 편집으로 새로 만들면 안 된다
- */
-export function unwritableSpots(notes: Notes, limit: LengthLimit): UnwritableSpot[] {
-  // 틱 셈 게임(PC)은 어느 자리든 가장 가까운 틱으로 쓴다 (gameView). 그때 생기는 짧은 음·틈은 막지 않고 곡 검사가 알린다
-  if (usesTicks(limit)) return [];
-  const sorted = [...notes].sort((a, b) => cmp(a.start, b.start));
-  const out: UnwritableSpot[] = [];
-  let pos: Rat = ZERO;
-  for (const n of sorted) {
-    if (cmp(n.start, pos) > 0) {
-      const gap = sub(n.start, pos);
-      if (!canWriteExactly(gap, limit)) out.push({ kind: "r", at: pos, len: gap });
-    }
-    if (!canWriteExactly(n.dur, limit)) out.push({ kind: "n", at: n.start, len: n.dur });
-    const end = add(n.start, n.dur);
-    if (cmp(end, pos) > 0) pos = end;
-  }
-  return out;
-}
 
 /** 쓸 수 없는 길이 목록 ("n:1/70", "r:1/70"). unwritableSpots를 길이 열쇠로 */
 export function unwritableLengths(notes: Notes, limit: LengthLimit): string[] {

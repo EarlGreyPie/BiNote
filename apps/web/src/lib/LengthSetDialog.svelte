@@ -2,6 +2,7 @@
   import { cmp, type LengthLimit, type LengthSetMode, type LengthSetResult, type Rat } from "@mmlce/core";
   import { canWriteExactly } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
+  import { looseView } from "./looseView.svelte";
   import { lengthText, parseLength } from "./noteInfo";
   import { loadStored, saveStored } from "./persist";
   import { lengthParts, lengthsFor, noteLengthOf, NOTE_LENGTHS, type NoteLength } from "./roll";
@@ -14,6 +15,7 @@
   interface Props {
     /** 고른 음 수 */
     count: number;
+    /** 고를 수 있는 길이의 한도. 게임 밖 길이를 허용하면(실험실) 게임 한도보다 잘다 */
     limit: LengthLimit;
     /** 잇단음 창에서 정해 둔 잇단음 길이 ("20"). 게임이 받지 않으면 undefined */
     tuplet: NoteLength | undefined;
@@ -61,7 +63,7 @@
     if (TRIPLETS.includes(l)) return `${t("ui.midiRecordGridTuplet", { n: (p.length * 2) / 3 })} (l${l})`;
     if (p.length === 1) return `${t(p.dots ? "ui.tupletBaseWholeDotted" : "ui.tupletBaseWhole")} (l${l})`;
     if ((p.length & (p.length - 1)) !== 0) return lengthLabel(l);
-    return `${t(p.dots ? "ui.tupletBaseDotted" : "ui.tupletBaseName", { n: p.length })} (l${l})`;
+    return `${t(p.dots ? "ui.tupletBaseDotted" : "ui.tupletBaseName", { n: p.length })} (l${l})${looseView.outside(l) ? ` · ${t("ui.looseOutside")}` : ""}`;
   }
 
   function pick(l: NoteLength) {

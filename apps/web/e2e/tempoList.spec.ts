@@ -1,13 +1,13 @@
 import { expect, exportMml, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 실험실 메뉴 → 템포 ▸ → 템포 목록: 띄운 채로 쓰는 표 창
+// 보기 → 창 ▸ → 템포 목록 (1.1.0에 정식): 띄운 채로 쓰는 표 창
 
 test("템포 목록: 값을 고치고 지우며, 실행 취소하면 목록이 따라온다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4c t100d t100e t300f g;");
-  await page.getByRole("button", { name: "실험실", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^템포/ }).click();
+  await page.getByRole("button", { name: "보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^창$/ }).click();
   await page.getByRole("menuitem", { name: /^템포 목록/ }).click();
   const panel = page.getByRole("dialog", { name: "템포 목록" });
   await expect(panel).toContainText("4개");
@@ -46,8 +46,8 @@ test("템포 2000개: 보이는 줄만 그려 열기와 스크롤이 끊기지 �
   await openApp(page);
   const body = Array.from({ length: 2000 }, (_, k) => `t${60 + (k % 100)}c16`).join("");
   await pasteAsNewSong(page, `MML@${body};`);
-  await page.getByRole("button", { name: "실험실", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^템포/ }).click();
+  await page.getByRole("button", { name: "보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^창$/ }).click();
   await page.getByRole("menuitem", { name: /^템포 목록/ }).click();
   const panel = page.getByRole("dialog", { name: "템포 목록" });
   await expect(panel).toContainText("2000개");

@@ -38,6 +38,15 @@ function indexedText(song: Song, track: Track, pieces: number): boolean {
   return ownText(track, songProfile(song).length) && pieces === track.notes.length;
 }
 
+/**
+ * 글자 수 검사에 게임에 넣는 글의 글자 수(내보내기와 같은 수)를 함께 싣는다. 검사는 화면의 글로 세므로 게임 글보다 길 수 있다.
+ * 아직 세지 않았으면(undefined) 그대로
+ */
+export function withGameChars(diagnostics: readonly Diagnostic[], game: number | undefined): readonly Diagnostic[] {
+  if (game === undefined || !diagnostics.some((d) => d.code === "char-limit")) return diagnostics;
+  return diagnostics.map((d) => (d.code === "char-limit" ? { ...d, params: { ...d.params, game } } : d));
+}
+
 const cache = new WeakMap<Track, ChannelResult>();
 
 function channel(song: Song, track: Track, profile: GameProfile, limit: number): ChannelResult {

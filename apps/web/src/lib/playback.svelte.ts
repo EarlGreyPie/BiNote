@@ -19,7 +19,7 @@ export interface PlayOptions {
   readonly noClicks?: boolean;
   /** 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기: 지금 곡이 아닌 곡을 들을 때) */
   readonly noReference?: boolean;
-  /** 실험실 듣기 소리를 쓰지 않고 늘 게임 악기 소리로 (곡 검사·고치기 창의 짧게 듣기) */
+  /** 듣기 소리를 쓰지 않고 늘 게임 악기 소리로 (곡 검사·고치기 창의 짧게 듣기) */
   readonly gameSound?: boolean;
   /** 딸깍 없이 이만큼(초) 비우고 시작한다 (롤 녹화의 "앞에 1초 여유"). 예비박이 있으면 쓰지 않는다 */
   readonly silentLead?: number;
@@ -203,7 +203,7 @@ export class Playback {
   }
 
   /**
-   * 실험실 듣기 음량: 트랙마다 더할 dB를 바꾼다. 재생 중이면 멈추지 않고 들리는 곡을 다시 넣어 바로 듣게 한다
+   * 듣기 음량: 트랙마다 더할 dB를 바꾼다. 재생 중이면 멈추지 않고 들리는 곡을 다시 넣어 바로 듣게 한다
    * (넣지 못하면 다음 재생부터). 곡·MML·WAV는 바뀌지 않는다
    */
   setListenDb(map: ReadonlyMap<string, number>): void {
@@ -212,7 +212,7 @@ export class Playback {
   }
 
   /**
-   * 실험실 듣기 소리: 트랙마다 들려줄 프리셋을 바꾼다. 재생 중이면 멈추지 않고 다시 넣어 바로 듣게 한다 (듣기 음량과 같은 길).
+   * 듣기 소리: 트랙마다 들려줄 프리셋을 바꾼다. 재생 중이면 멈추지 않고 다시 넣어 바로 듣게 한다 (듣기 음량과 같은 길).
    * 곡·MML은 바뀌지 않는다
    */
   setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {

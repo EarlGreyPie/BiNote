@@ -1,6 +1,7 @@
 <script lang="ts">
   import { barBeatAt, positionToSeconds, structureMarkers, toFloat, type Rat, type Song } from "@mmlce/core";
-  import { playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit } from "@mmlce/mml";
+  import { playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
+  import BlockedNote from "./BlockedNote.svelte";
   import { t } from "./i18n.svelte";
   import { lostText } from "./splitView";
 
@@ -36,11 +37,17 @@
     onunfixall?: (() => void) | undefined;
     /** 곡 위치로 커서와 피아노롤을 옮긴다 */
     onseek?: ((at: Rat) => void) | undefined;
+    /** 게임이 읽는 가장 짧은 음길이 숫자 (GameProfile.length.max) */
+    maxLength: number;
+    /** 게임 길이로 쓸 수 없는 조각 자리로 (그 음을 고른다) */
+    onspot: (trackId: string, spot: UnwritableSpot) => void;
+    /** 막힌 트랙의 게임 밖 길이를 고치러 간다 (고치면 이 칸으로 돌아온다) */
+    onfixlengths: (trackIds: readonly string[]) => void;
     /** 악보책 하나에 담는 권 수 한도 (profile.scoreBook.maxScores). 넘으면 경고 */
     maxBooks?: number | undefined;
   }
 
-  let { song, result, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, onseek, maxBooks }: Props = $props();
+  let { song, result, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, onseek, maxLength, onspot, onfixlengths, maxBooks }: Props = $props();
 
   /** 마디·박 자리 글 */
   const place = (at: Rat) => {
@@ -73,6 +80,14 @@
     }
   }
 
+  type Part = SplitResult["parts"][number];
+  /** 게임이 못 읽는 길이가 든 트랙의 글은 복사하지 않는다 (그대로 넣으면 음이 빠진다) */
+  const blockedIn = (part: Part, trackId: string) => part.blocked.some((b) => b.trackId === trackId);
+  const scoreBlocked = (part: Part, score: ReturnType<typeof scoresOf>[number]) =>
+    part.blocked.some((b) => score.trackIds.includes(b.trackId) || (score.silent > 0 && song.tracks.find((tr) => tr.id === b.trackId)?.playerId === score.playerId));
+
+  /** 게임에 그대로 넣을 수 없는 트랙 이름 (까닭마다) */
+  const stuckNames = (why: "length" | "other") => result.stuck.filter((s) => s.why === why).map((s) => nameOf(s.trackId)).join(", ");
   const nameOf = (trackId: string) => song.tracks.find((tr) => tr.id === trackId)?.name ?? trackId;
 
   /** 이름이 같은 연주자도 구분되게 순번을 붙인다 */
@@ -90,11 +105,13 @@
     <!-- 글자 수 맞추기 창 안에서는 칸 이름이 제목이다 -->
     {#if onclose}<h2>{t("ui.split")}</h2>{/if}
     <span class="muted">
-      {result.needed ? t("ui.splitCount", { count: result.parts.length }) : spread ? t("ui.splitNotNeededSpread") : t("ui.splitNotNeeded")}
+      {result.needed && result.parts.length === 1 && result.stuck.length > 0 ? t("ui.splitStuckOver") : result.needed ? t("ui.splitCount", { count: result.parts.length }) : spread ? t("ui.splitNotNeededSpread") : t("ui.splitNotNeeded")}
     </span>
     <span class="spacer"></span>
     {#if onclose}<button class="small" onclick={onclose}>{t("ui.close")}</button>{/if}
   </header>
+  {#if stuckNames("length")}<p class="warn" role="alert">{t("ui.splitStuckLength", { list: stuckNames("length") })}</p>{/if}
+  {#if stuckNames("other")}<p class="warn" role="alert">{t("ui.splitStuckOther", { list: stuckNames("other") })}</p>{/if}
   <div class="modes">
     <label title={t("ui.splitSpreadHint")}>
       <input type="checkbox" checked={spreadOn} onchange={(e) => onspread(e.currentTarget.checked)} />
@@ -158,11 +175,12 @@
         {#each scoresOf(part) as score (`${score.playerId}:${score.index}`)}
           {@const id = `score:${i}:${score.playerId}:${score.index}`}
           {@const name = score.index > 0 ? `${playerName(score.playerId)} (${score.index + 1})` : playerName(score.playerId)}
-          <button class="small" onclick={() => copy(id, score.text)} title={t("ui.copyScoreHint", { count: score.trackIds.length }) + (score.silent > 0 ? `\n${t("ui.pasteSilent", { count: score.silent })}: ${t("ui.pasteSilentHint")}` : "")}>
+          <button class="small" disabled={scoreBlocked(part, score)} onclick={() => copy(id, score.text)} title={t("ui.copyScoreHint", { count: score.trackIds.length }) + (score.silent > 0 ? `\n${t("ui.pasteSilent", { count: score.silent })}: ${t("ui.pasteSilentHint")}` : "")}>
             {copied === id ? t("ui.copied") : t("ui.copyScore", { name })}
           </button>
         {/each}
       </div>
+      <BlockedNote {song} blocked={part.blocked} max={maxLength} ongo={onspot} onfix={() => onfixlengths([...new Set(result.parts.flatMap((x) => x.blocked.map((b) => b.trackId)))])} />
       {#if i < result.parts.length - 1}
         <!-- 이 권 끝 자르는 자리: 상태, 그 자리로, 고정·풀기, 다른 자리로 옮기기 -->
         <div class="cut-row">
@@ -201,7 +219,7 @@
           <li>
             <span class="name">{nameOf(trackId)}</span>
             <span class={text.length > limit ? "over" : "muted"}>{t("ui.chars", { count: text.length })} / {limit}</span>
-            <button class="small" onclick={() => copy(id, text)} disabled={text.length === 0}>
+            <button class="small" onclick={() => copy(id, text)} disabled={text.length === 0 || blockedIn(part, trackId)}>
               {copied === id ? t("ui.copied") : t("ui.copy")}
             </button>
           </li>

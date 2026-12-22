@@ -1,6 +1,7 @@
 import { add, cmp, eq, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
 import { distributeChords, type BookFit } from "./distribute.js";
-import { settleDistributed } from "./edit.js";
+import { settleMove } from "./settle.js";
+import { fitOneBook } from "./one-book.js";
 import { splitSong, type SplitOptions, type SplitResult } from "./split.js";
 import { trackLimits } from "./track-limits.js";
 
@@ -32,7 +33,7 @@ export function fewerBooks(song: Song, profile: GameProfile, books: number, lock
     if (spread.moved === 0) continue;
     // 글자 수 줄이기가 곡을 그대로 두면(kept) 옮긴 곡은 원문이 지워져 끝 길이를 잃으므로 이 옮기기는 버린다.
     // 게임 소리가 달라져도 버린다 (적용하는 distributeSong과 같은 확인)
-    const compacted = settleDistributed(song, spread.song, profile, locked);
+    const compacted = settleMove(song, spread.song, profile, { locked });
     if (compacted.kept) continue;
     const next = compacted.song;
     const parts = splitSong(next, profile, fixed?.length ? { fixed } : {}).parts.length;
@@ -94,12 +95,12 @@ export function planBooks(song: Song, profile: GameProfile, options: PlanOptions
   const base: SplitOptions = options.fixed?.length ? { fixed: options.fixed } : {};
   const choices = options.choices === true;
   const room = spread ? roomFor(song, profile, locked) : undefined;
-  const distribute = (fit?: BookFit) => distributeChords(song, profile, { ...(fit === undefined ? {} : { fit }), ...(locked ? { locked } : {}) });
-  // 음을 옮긴 곡을 글자 수 줄이기로 다시 쓰고 게임 소리를 확인한다 (화음 분산 명령과 같게, settleDistributed).
+  const distribute = (fit: BookFit) => distributeChords(song, profile, { fit, ...(locked ? { locked } : {}) });
+  // 음을 옮긴 곡을 다시 쓰고 게임 소리를 확인한다 (화음 분산 명령과 같게, settleMove).
   // 그대로 두면(kept) undefined: 옮긴 곡은 원문이 지워져 끝 길이를 잃거나 소리가 달라지므로 그 옮기기는 버린다
   const compact = {
     apply: (moved: Song): Song | undefined => {
-      const r = settleDistributed(song, moved, profile, locked);
+      const r = settleMove(song, moved, profile, { locked });
       return r.kept ? undefined : r.song;
     },
   };
@@ -108,12 +109,9 @@ export function planBooks(song: Song, profile: GameProfile, options: PlanOptions
   //    (음을 옮기면 옥타브·볼륨 명령과 쉼표가 줄어 글자 수 합이 줄 수 있다)
   if (room && room(1)) {
     report("spread")(0);
-    const one = distribute();
-    if (one.moved > 0 && one.over.length === 0) {
-      const next = compact.apply(one.song);
-      const result = next && splitSong(next, profile, base);
-      if (next && result && !result.needed) return { song: next, result, spread: { to: 1, moved: one.moved } };
-    }
+    const one = fitOneBook(song, profile, locked);
+    const result = one && splitSong(one.song, profile, base);
+    if (one && result && !result.needed) return { song: one.song, result, spread: { to: 1, moved: one.moved } };
   }
 
   // 2) 그대로 나눠 권 수를 센다 (꼼꼼히는 마지막에 고른 곡에만)

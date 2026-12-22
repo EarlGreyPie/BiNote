@@ -5,15 +5,19 @@ import {
   sameCount,
   textLimit,
   gameAt,
+  DEFAULT_BPM,
   emptySong,
   gameNotes,
   usesTicks,
   withTicks,
   type LengthLimit,
   mul,
+  normalizeTempo,
+  PROFILES,
   rat,
   structureMarkers,
   sub,
+  toFloat,
   trackInstrument,
   ZERO,
   songProfile,
@@ -25,8 +29,9 @@ import {
   type TimeSigEvent,
   type Track,
 } from "@mmlce/core";
-import { audibleTempo, bpmBefore, localAt, optimizeMml, padScore, parseMml, restText, sameTempo, spliceText, surgicalSource, tempoInsertOffset, tempoTokens, textEnd, textMatches } from "@mmlce/mml";
-import { channelToTrack, idMaker, readProfile, type ReadGameOption, instrumentFromProgram, mergeTempo, type ChannelTempo, type FileDiagnostic } from "./common.js";
+import { audibleTempo, localAt, optimizeMml, padScore, parseMml, restText, sameTempo, spliceText, surgicalSource, tempoInsertOffset, tempoTokens, textEnd, textMatches } from "@mmlce/mml";
+import { readBackNotice } from "./read-back.js";
+import { outsideLengthNotice, printedNotices, channelToTrack, idMaker, readProfile, type ReadGameOption, instrumentFromProgram, mergeTempo, type ChannelTempo, type FileDiagnostic } from "./common.js";
 import type { ReadResult } from "./threemle.js";
 
 /**
@@ -456,6 +461,20 @@ export function mmiLayout(song: Song, trackIds?: readonly string[]): MmiLayoutEn
 }
 
 /**
+ * 글 자리 at에서 울리는 빠르기 (그 자리에 있는 템포도 넣는다). 끝 쉼표를 길이에 넣으려고 글에 덧붙이는 t의 값이다.
+ * .mmi에서는 이 t 뒤에 쉼표가 더 올 수 있고, 다시 읽을 때 같은 자리의 t가 tempo= 줄보다 앞서므로,
+ * 바로 앞 빠르기(bpmBefore)를 적으면 그 자리에서 바뀐 템포가 사라진다.
+ * tempo= 줄과 startDelta는 틱으로 맞춰 적으므로, 틱으로 맞춘 뒤 이 자리에 오는 템포도 넣는다.
+ */
+function bpmAtFilePlace(tempo: readonly TempoEvent[], at: Rat, lead: Rat): number {
+  const place = add(at, lead);
+  const filePlace = add(at, tickToRat(ratToTick(lead).tick));
+  let bpm = DEFAULT_BPM;
+  for (const e of normalizeTempo(tempo)) if (cmp(e.at, place) <= 0 || cmp(tickToRat(ratToTick(e.at).tick), filePlace) <= 0) bpm = e.bpm;
+  return bpm;
+}
+
+/**
  * 곡을 .mmi 문자열로 쓴다. 연주자마다 트랙을 3개씩 묶어 멜로디·화음1·화음2에 넣고, 노래 칸에서 읽은 트랙은 노래 칸에 넣는다.
  * 연주자 트랙이 3개를 넘으면 mml-track을 더 만든다.
  * 모든 트랙에 원문이 있으면 원문을 그대로 쓰고(startDelta도 원문 시작 자리로), 아니면 출력기로 새로 쓴다.
@@ -543,17 +562,17 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
       const at = (r: Rat) => gameAt(shift(track.mml!.offset ? add(track.mml!.offset, r) : r), written);
       const gameEnd = at(read.gameEnd);
       const fullEnd = at(read.end);
-      text = padScore([text], gameEnd, bpmBefore(song.tempo, add(gameEnd, lead)), written)[0]!;
+      text = padScore([text], gameEnd, bpmAtFilePlace(song.tempo, gameEnd, lead), written)[0]!;
       const now = parseMml(text, { lengths: written }).end;
       if (cmp(fullEnd, now) > 0) text += restText(sub(fullEnd, now), written);
     }
     // 같은 알림(옥타브째 옮긴 음 등)은 트랙마다 한 번만
     const seen = new Set<string>();
-    for (const d of printed.diagnostics) {
+    for (const d of printedNotices(printed.diagnostics, track.name)) {
       const key = `${d.code}|${JSON.stringify(d.params ?? {})}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      diagnostics.push({ ...d, where: track.name });
+      diagnostics.push(d);
     }
     return text;
   };
@@ -603,6 +622,11 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
         songText = print(entry.song, songStart);
       }
     }
+    // 틱 셈으로 쓸 때는 위의 mmi-tick-short가 알린다
+    if (!tickLimit) {
+      entry.parts.forEach((track, k) => diagnostics.push(...outsideLengthNotice(song, track, texts[k]!)));
+      if (entry.song) diagnostics.push(...outsideLengthNotice(song, entry.song, songText!));
+    }
     while (texts.length < 3) texts.push("");
     if (songText !== undefined) texts.push(songText);
     // 노래 칸만 쓴 mml-track은 연주자 악기 번호로 (번호가 없는 모바일 전용 악기는 0으로 쓰고 알린다)
@@ -637,5 +661,11 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
     lines.push("[marker]");
     for (const m of markers) lines.push(`${ratToTick(m.at).tick}=${m.label}`);
   }
-  return { text: lines.join("\n") + "\n", diagnostics };
+  const text = lines.join("\n") + "\n";
+  // 파일에 적은 트랙 순서로 견준다. startDelta와 tempo= 줄은 틱으로 맞춰 적으므로 한 틱까지, 틱 셈으로 쓴 글은 음 양끝이 한 틱씩 움직일 수 있어 두 틱까지 봐준다
+  const written = { ...song, tracks: entries.flatMap((e) => (e.song ? [...e.parts, e.song] : e.parts)) };
+  const tick = toFloat(tickToRat(1));
+  const reader = tickLimit ? Object.values(PROFILES).find((p) => usesTicks(p.length))?.id : songProfile(song).id;
+  diagnostics.push(...readBackNotice(written, readMmi(text, KO_NAMES, { profileId: reader }).song, { slack: tickLimit ? 2 * tick : tick }));
+  return { text, diagnostics };
 }

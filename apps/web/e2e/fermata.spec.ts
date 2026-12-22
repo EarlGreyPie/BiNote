@@ -1,13 +1,13 @@
 import { expect, exportMml, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 실험실 메뉴 → 템포 ▸ → 늘임표·숨표: 커서가 걸린 음 구간의 템포만 낮춘다
+// 곡 → 템포 ▸ → 늘임표·숨표 (1.1.0에 정식): 커서가 걸린 음 구간의 템포만 낮춘다
 
 test("늘임표·숨표: 커서가 걸린 음을 2배로 늘이고, 숨표로 바꾸면 조각만 느리게 하며, 실행 취소 한 번에 돌아간다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
   const before = await exportMml(page);
-  await page.getByRole("button", { name: "실험실", exact: true }).click();
+  await page.getByRole("button", { name: "곡", exact: true }).click();
   await page.getByRole("menuitem", { name: /^템포/ }).click();
   await page.getByRole("menuitem", { name: /^늘임표·숨표/ }).click();
   const dialog = page.getByRole("dialog");
@@ -28,10 +28,10 @@ test("늘임표·숨표: 커서가 걸린 음을 2배로 늘이고, 숨표로 �
   expect(await exportMml(page)).toBe(before);
 });
 
-test("늘임표·숨표는 실험실을 끄면 메뉴에 없다", async ({ page }) => {
+test("늘임표·숨표는 1.1.0에 정식: 실험실을 꺼도 곡 → 템포 ▸ 에 있다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
   await page.getByRole("button", { name: "곡", exact: true }).click();
   await page.getByRole("menuitem", { name: /^템포/ }).click();
-  await expect(page.getByRole("menuitem", { name: /^늘임표·숨표/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /^늘임표·숨표/ })).toBeVisible();
 });

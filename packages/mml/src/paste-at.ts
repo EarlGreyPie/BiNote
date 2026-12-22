@@ -1,8 +1,10 @@
 import {
+  bpmAt,
   add,
   memoText,
   barAt,
   barBounds,
+  carryPlayed,
   cmp,
   DEFAULT_BPM,
   div,
@@ -42,7 +44,6 @@ import { cutBlock, shiftBlock, type Block, type BlockTrack } from "./paste-block
 import { keepsPromise } from "./promise.js";
 import { scoreEnd, textEnd, trackEnd } from "./score-end.js";
 import { addPlayer, addTrack } from "./structure.js";
-import { tempoAtPosition } from "./tempo-text.js";
 
 /**
  * 다른 곡 이어 붙이기 (1.1 실험실 pasteAt): 다른 곡(원본)의 마디 구간 [from, to)를 이 곡의 at 자리부터 모든 트랙째 붙인다.
@@ -431,8 +432,10 @@ function placeBlock(d: Draft, block: Block, source: Song, target: (id: string) =
       if (vol !== n.vol) clamped++;
       const id = d.noteId();
       incomingIds.add(id);
-      return { ...n, id, vol };
+      // 이어 붙인 음(다른 곡·구간 복제)은 원본의 연주 시각을 가져간다 (played.ts 규칙 3)
+      return carryPlayed(n, { ...n, id, vol });
     });
+  const placedNotes = notesOf;
   // 장부 끝은 받는 곡 게임의 모양 자리다 (원본 트랙 끝을 이 곡 게임 셈으로 옮겨 적는다. 모바일 → PC면 틱 자리로)
   const grow = (trackId: string, exact: Rat) => {
     const e = gameAt(exact, profile.length);
@@ -448,7 +451,7 @@ function placeBlock(d: Draft, block: Block, source: Song, target: (id: string) =
     const here = s.tracks.find((t) => t.id === to.trackId)!;
     landed.set(bt.sourceId, here.id);
     grow(here.id, bt.end);
-    const incoming = notesOf(bt);
+    const incoming = placedNotes(bt);
     // 음도 끝도 그대로면 원문을 둔다
     if (incoming.length === 0 && !(cmp(bt.end, trackEnd(here, profile.length)) > 0)) continue;
     s = setNotes(d, s, here.id, [...here.notes, ...incoming]);
@@ -492,7 +495,7 @@ function placeBlock(d: Draft, block: Block, source: Song, target: (id: string) =
     const track: Track = { ...base, role: t.role, spelling: t.spelling, notes: [], ...(instrument ? { instrument } : {}), ...(t.mix ? { mix: t.mix } : {}) };
     s = { ...s, tracks: s.tracks.map((x) => (x.id === created.id ? track : x)) };
     d.ends.set(created.id, gameAt(bt.end, profile.length));
-    s = setNotes(d, s, created.id, notesOf(bt));
+    s = setNotes(d, s, created.id, placedNotes(bt));
   }
   return { draft: { ...d, song: s }, incomingIds, newTracks, newScores, clamped, landed, firstNewTrack };
 }
@@ -509,7 +512,7 @@ function closeDraft(d: Draft): Song | undefined {
     const keep = d.ends.get(id);
     if (!track || !keep || track.mml) continue;
     if (cmp(keep, gameAt(notesEnd(track.notes), lengths)) <= 0) continue;
-    const own = (d.tails.get(id) ?? []).map((at) => ({ at, bpm: tempoAtPosition(s.tempo, at) ?? DEFAULT_BPM }));
+    const own = (d.tails.get(id) ?? []).map((at) => ({ at, bpm: bpmAt(s.tempo, at) }));
     const mml = paddedText(s, track, own, keep, lengths) ?? printedReaching(s, track, keep, lengths);
     if (!mml) return undefined;
     s = { ...s, tracks: s.tracks.map((t) => (t.id === id ? { ...track, mml } : t)) };
@@ -542,7 +545,7 @@ function matchesBlock(after: Song, placed: Block, landed: ReadonlyMap<string, st
   if (!o.tempo) return true;
   const takeEnd = add(o.at, placed.take);
   const inside = (e: { at: Rat }) => cmp(e.at, o.at) >= 0 && cmp(e.at, takeEnd) < 0;
-  for (const e of (placed.tempo ?? []).filter(inside)) if ((tempoAtPosition(after.tempo, e.at) ?? DEFAULT_BPM) !== e.bpm) return false;
+  for (const e of (placed.tempo ?? []).filter(inside)) if (bpmAt(after.tempo, e.at) !== e.bpm) return false;
   for (const e of (placed.timeSig ?? []).filter(inside)) {
     const m = meterAt(after.timeSig, e.at);
     if (m.beats !== e.beats || m.unit !== e.unit) return false;
@@ -613,7 +616,7 @@ function plan(song: Song, source: Song, o: PasteAtOptions): PasteResult {
     song.markers.some((e) => cmp(e.at, o.at) >= 0);
   const pushed = o.mode === "insert" ? song.tracks.reduce((s, t) => s + t.notes.filter((n) => cmp(n.start, o.at) >= 0).length, 0) : 0;
   const sourceBpm = block.tempo ? block.tempo[0]!.bpm : undefined;
-  const hereBpm = valueAt(song.tempo, o.at)?.bpm ?? DEFAULT_BPM;
+  const hereBpm = bpmAt(song.tempo, o.at);
   const srcMeter = meterAt(source.timeSig, o.from);
   const meterDiffers = srcMeter.beats !== hereMeter.beats || srcMeter.unit !== hereMeter.unit;
   // 덮어쓰기에서 구간 끝이 이 곡 마디선이 아니면 뒤 마디선이 밀린다 (박자를 가져와도 같다). 곡 끝 뒤면 밀릴 마디가 없다

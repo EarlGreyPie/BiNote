@@ -39,6 +39,34 @@ describe("공통 UI 규격 토큰: tokens.css와 ui-tokens.json이 어긋나지 
     same(root.get("--note-dim-stroke"), t.editor.dimmedTrack.stroke);
   });
 
+  it("덧붙임 7: 고르는 칸 꺾쇠·끌어다 놓는 자리", () => {
+    const root = vars(":root");
+    same(root.get("--select-chevron"), `${t.component.select.chevron}px`);
+    same(root.get("--select-padding-right"), `${t.component.select.paddingRight}px`);
+    same(root.get("--drop-zone-border"), `${t.component.dropZone.border}px`);
+    same(root.get("--drop-zone-padding"), `${t.component.dropZone.padding}px`);
+    same(root.get("--drop-zone-hover-accent-percent"), String(t.component.dropZone.hoverAccentPercent));
+  });
+
+  it("덧붙임 7: 테마마다 위험 단추 글(--on-danger)·가림막(--scrim)", () => {
+    for (const [th, tv] of Object.entries<any>(t.color)) {
+      const m = vars(`[data-theme='${th}']`);
+      expect(tv.onDanger, th).toBeTruthy();
+      expect(tv.scrim, th).toBeTruthy();
+      same(m.get("--on-danger"), tv.onDanger);
+      same(m.get("--scrim"), tv.scrim);
+    }
+  });
+
+  it("덧붙임 7: 화면 언어별 본문 글꼴 차례 (ko는 :root의 --font-body)", () => {
+    const list = (fonts: string[]) => fonts.map((f) => (f.includes(" ") ? `'${f}'` : f)).join(",") + ",sans-serif";
+    same(vars(":root").get("--font-body"), list(t.font.locale.ko));
+    for (const lang of ["ja", "zh-Hans", "zh-Hant"]) {
+      const m = css.match(new RegExp(`:root:lang\\(${lang}\\)\\{\\s*--font-body:([^;]*);`));
+      expect(m?.[1], lang).toBe(list(t.font.locale[lang]));
+    }
+  });
+
   it("밀도 두 가지", () => {
     for (const [d, dv] of Object.entries<any>(t.density)) {
       if (d.startsWith("$")) continue;

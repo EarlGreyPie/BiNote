@@ -39,6 +39,7 @@
 </script>
 
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
   import { parseRecordMarks, RECORD_EVENTS, RECORD_LEAD, recordBytes, recordSize, recordSizesFor, touchRecordTrial, TOUCH_RECORD_MAX_SECONDS, type RecordEvents } from "./rollRecord";
@@ -49,7 +50,7 @@
   import Switch from "./Switch.svelte";
 
   /**
-   * 실험실 "롤 녹화" 창: 지금 보는 피아노롤(또는 타브) 영역만 재생하면서 영상 파일로 찍는다.
+   * "롤 녹화" 창: 지금 보는 피아노롤(또는 타브) 영역만 재생하면서 영상 파일로 찍는다.
    * 녹화 중에는 이 창이 모달로 떠 있어 곡을 바꾸는 입력이 막힌다. 다 찍으면 저장 단추로 저장한다 (저장 창은 누른 직후에만 뜬다)
    */
   interface Props {
@@ -81,7 +82,7 @@
     /** 창을 닫는다 (녹화 중이면 그만두고 버린다) */
     onclose: () => void;
     error?: string | undefined;
-    /** 녹화 꾸미기 (실험실). 없으면 칸이 없다 */
+    /** 녹화 꾸미기. 없으면 칸이 없다 */
     scene?: RollRecordScene | undefined;
     onscenelook?: (look: SceneLook) => void;
     onscenepick?: (file: File) => void;
@@ -282,7 +283,7 @@
             {/snippet}
           </SettingRow>
           <SettingRow label={t("ui.sceneDim")} for="scene-dim">
-            <input id="scene-dim" type="range" min="0" max={DIM_MAX * 100} step="5" value={Math.round(scene.look.dim * 100)} oninput={(e) => setLook({ dim: Number(e.currentTarget.value) / 100 })} />
+            <input id="scene-dim" type="range" use:rangeFill min="0" max={DIM_MAX * 100} step="5" value={Math.round(scene.look.dim * 100)} oninput={(e) => setLook({ dim: Number(e.currentTarget.value) / 100 })} />
             <span class="pct">{Math.round(scene.look.dim * 100)}%</span>
           </SettingRow>
           <SettingRow label={t("ui.sceneBlur")} for="scene-blur">
@@ -317,7 +318,7 @@
             <SettingRow label={t("ui.sceneOpacity")} for="scene-opacity">
               <input
                 id="scene-opacity"
-                type="range"
+                type="range" use:rangeFill
                 min={VIZ_OPACITY_MIN * 100}
                 max="100"
                 step="5"

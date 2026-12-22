@@ -1,6 +1,7 @@
 import { samePlayerTab, type PlayerTab, type Song } from "./model.js";
 import type { Rat } from "./rat.js";
 import { frozenByEdit } from "./game-view.js";
+import { settlePlayed } from "./played.js";
 
 /**
  * 모든 편집(타이핑, 마우스, MIDI 건반)은 명령 하나가 된다.
@@ -237,6 +238,8 @@ export class History {
     let raw: Song;
     try {
       after = raw = command.apply(before);
+      // 연주 시각 약속 (played.ts): 새로 생긴 음이 연주 시각을 물려받지 않게 한다. 바꾸면 raw와 달라져 되돌리기가 다듬기 길로 간다
+      if (after !== before) after = settlePlayed(after);
       if (after !== before && this.settle) after = this.settle(before, after, command);
       this.lastRefusal =
         !options?.unchecked && after !== before && this.guard !== undefined && !this.guard(before, after, command) ? "guard" : undefined;
@@ -358,7 +361,7 @@ export class History {
     const memo = entry.undone?.from === this.current ? entry.undone.to : undefined;
     delete entry.undone;
     const again = (): Song => {
-      const redone = entry.forward.apply(this.current);
+      const redone = settlePlayed(entry.forward.apply(this.current));
       return redone !== this.current && this.settle ? this.settle(this.current, redone, entry.forward) : redone;
     };
     const next = keepTabs(keepListening(this.current, memo ?? again(), this.listening), this.tabs);

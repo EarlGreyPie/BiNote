@@ -1,7 +1,7 @@
 import { type GameSong, textLimit, add, charLimitAt, cmp, defaultLengthLimit, eq, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { scoreChunks } from "./clipboard.js";
 import { parseMml } from "./parser.js";
-import { canWriteExactly, type PrintableNote } from "./printer.js";
+import { canWriteExactly, nearCut, type PrintableNote } from "./printer.js";
 import { audibleTempo } from "./tempo-text.js";
 import { scoreEnd, tempoBefore } from "./score-end.js";
 
@@ -27,7 +27,8 @@ export interface TempoMove {
  * 찬 비율(어림 ÷ 한도)이 낮은 채널을 고른다: 자리마다 한도가 다른 게임(PC)에서 한도가 큰 채널에만 몰리지 않게.
  * 한도가 모두 같으면(모바일) 비율 순서가 글자 순서와 같아 고르는 채널도 같다.
  * 같은 위치에 템포가 여러 개면(3MLE 파일은 채널마다 같은 템포를 적곤 한다) 마지막 하나만 쓴다.
- * 옮긴 자리까지 다음 템포가 이미 바뀌면 옮긴 템포는 들리지 않으므로 쓰지 않는다.
+ * 옮긴 자리까지 다음 템포가 이미 바뀌면 옮긴 템포는 들리지 않는다. 그때는 다음 템포 앞에서 음이나 쉼표를 정확히 나눠
+ * 쓸 수 있는 바로 뒤 자리로 옮기고(moved), 그런 자리도 없을 때만 쓰지 않는다(dropped).
  */
 export function placeTempo(
   channels: readonly (readonly PrintableNote[])[],
@@ -82,16 +83,49 @@ export function placeTempo(
       const rawNext = nextOf ? nextOf(original) : events[k + 1]?.at;
       const next = rawNext && shapedAt(rawNext);
       if (next && cmp(next, to) <= 0) {
-        dropped?.push(original);
-        return;
-      }
-      event = { at: to, bpm: t.bpm };
-      moved?.push({ bpm: t.bpm, from: t.at, to });
+        const near = nearest(sorted, t.at, next, lengths);
+        if (!near) {
+          dropped?.push(original);
+          return;
+        }
+        best = near.index;
+        event = { at: near.at, bpm: t.bpm };
+      } else event = { at: to, bpm: t.bpm };
+      moved?.push({ bpm: t.bpm, from: t.at, to: event.at });
     }
     out[best]!.push(event);
     load[best]! += String(t.bpm).length + 1;
   });
   return out;
+}
+
+/** at 뒤, 다음 템포(before) 앞에서 음이나 쉼표를 정확히 나눠 쓸 수 있는 가장 가까운 자리와 그 채널. 곡 템포보다 앞에 적은 t는 그 템포로 치지 않으므로(inWindow) 앞으로는 옮기지 않는다 */
+function nearest(channels: readonly (readonly PrintableNote[])[], at: Rat, before: Rat, lengths: LengthLimit): { index: number; at: Rat } | undefined {
+  const between = (c: Rat) => cmp(c, at) > 0 && cmp(c, before) < 0;
+  let best: { index: number; at: Rat } | undefined;
+  channels.forEach((notes, index) => {
+    const span = spanAt(notes, at);
+    if (!span) return;
+    // 다음 템포도 같은 음 안이면 그 사이 토막까지 쓸 수 있는 자리를 먼저 찾는다 (출력기가 다음 템포를 또 옮기지 않게)
+    const inside = cmp(before, span.to) < 0;
+    const cut =
+      (inside ? nearCut(span.from, at, span.to, lengths, (c) => between(c) && canWriteExactly(sub(before, c), lengths)) : undefined) ??
+      nearCut(span.from, at, span.to, lengths, between);
+    if (cut && (!best || cmp(cut, best.at) < 0)) best = { index, at: cut };
+  });
+  return best;
+}
+
+/** at을 품은 음이나 음 사이 쉼표의 구간. 마지막 음 뒤면 없다 */
+function spanAt(notes: readonly PrintableNote[], at: Rat): { from: Rat; to: Rat } | undefined {
+  let prevEnd: Rat = { n: 0, d: 1 };
+  for (const n of notes) {
+    if (cmp(at, n.start) < 0) return { from: prevEnd, to: n.start };
+    const end = add(n.start, n.dur);
+    if (cmp(at, end) < 0) return { from: n.start, to: end };
+    prevEnd = end;
+  }
+  return undefined;
 }
 
 /** 이 채널(시작 순)이 그 자리에 템포를 음을 쪼개거나 옮기지 않고 정확히 쓸 수 있는지 */

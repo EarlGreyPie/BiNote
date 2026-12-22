@@ -1,4 +1,4 @@
-import { add, cmp, rat, sub, toFloat, type Rat, type TempoEvent } from "@mmlce/core";
+import { bpmAt, add, cmp, rat, sub, toFloat, type Rat, type TempoEvent } from "@mmlce/core";
 import type { RawNote } from "./analyze.js";
 
 /** 격자에 맞춘 음. 세기는 아직 MIDI 값 */
@@ -15,11 +15,17 @@ export interface GridNote {
   readonly voice?: string;
   /** 손으로 친 길이 (dur보다 짧다). 페달로 늘었고 가져오기 페달 설정이 "꼬리부터 줄이기"일 때만. 화음 압축이 꼬리를 먼저 자른다 */
   readonly hand?: Rat;
+  /** 격자에 붙이기 전 받은 시작·끝 (곡 자리, 온음표 단위). 가져오기가 연주 시각(Note.played)을 남길 때 쓴다 (설계 6장) */
+  readonly received?: { readonly start: Rat; readonly end: Rat };
 }
 
 export interface QuantizeOptions {
-  /** 격자 음길이(16 = 16분음표). "auto"면 곡에서 추정한다 */
-  readonly grid?: number | "auto";
+  /**
+   * 격자 음길이(16 = 16분음표). "auto"면 곡에서 추정한다.
+   * "beat"면 박마다 고르기 (실험실 beatGrid, beatGrid.ts): 마디선에서 4분음표씩 끊은 박마다 8분·셋잇단·16분·여섯잇단·32분 가운데 고른다.
+   * 이때 triplets·straighten은 쓰지 않는다
+   */
+  readonly grid?: number | "auto" | "beat";
   /** 박마다 셋잇단 격자가 더 맞으면 그 박은 셋잇단으로 맞춘다. 4분·2분 셋잇단과 4분 5·7·9잇단도 이 설정을 따른다 */
   readonly triplets?: boolean;
   /** 이 시간(ms) 안에 시작한 음은 한 화음으로 보고 같은 자리에 맞춘다 */
@@ -101,7 +107,7 @@ export function prepareQuantize(
   const secondsPerWhole = (at: number) => 240 / bpmAt(tempo, at);
   // 격자는 묶기 전의 음 시작으로 추정한다
   const rawOnsets = [...new Set(all.map(({ n }) => toFloat(n.start)))].sort((a, b) => a - b);
-  const grid = options.grid && options.grid !== "auto" ? options.grid : guessGrid(rawOnsets, triplets, secondsPerWhole);
+  const grid = typeof options.grid === "number" ? options.grid : guessGrid(rawOnsets, triplets, secondsPerWhole);
 
   // 화음 묶기: 파트마다 가까이 시작한 음을 묶고, 묶음의 평균 위치를 대표로 쓴다.
   // 빠른 악절의 이웃 음까지 묶지 않게 묶는 폭은 격자 한 칸의 40%를 넘지 않는다.
@@ -197,13 +203,14 @@ export function prepareQuantize(
 
     return {
       notes: tidy(
-        out.map(({ note }) => ({
+        out.map(({ raw, note }) => ({
           start: note.start,
           dur: sub(note.end, note.start),
           pitch: note.pitch,
           velocity: note.velocity,
           part: note.part,
           ...(note.hand && cmp(note.hand, note.end) < 0 ? { hand: sub(note.hand, note.start) } : {}),
+          received: { start: raw.start, end: add(raw.start, raw.dur) },
         })),
       ),
       grid,
@@ -452,22 +459,15 @@ function suspectTriplets(choice: ReadonlyMap<number, number>, onsets: readonly n
   }
   const out: number[] = [];
   for (const [beat, step] of choice) {
-    const [bin, mixed] = errors.get(beat)!;
+    // 여러 박에 걸친 5잇단·셋잇단으로 고른 박에는 음 시작이 없을 수 있다. 따질 음이 없으니 후보가 아니다
+    const error = errors.get(beat);
+    if (!error) continue;
+    const [bin, mixed] = error;
     if (step === (grid * 3) / 2 && mixed >= bin * 0.25) out.push(beat);
   }
   return out.sort((a, b) => a - b);
 }
 
-function bpmAt(tempo: readonly TempoEvent[], at: number): number {
-  let bpm = 120;
-  for (const t of tempo) {
-    if (toFloat(t.at) > at + 1e-9) break;
-    bpm = t.bpm;
-  }
-  return bpm;
-}
-
-/** 같은 파트(성부가 있으면 같은 성부)의 같은 음이 겹치면 앞 음을 뒤 음 시작에서 끊고, 같은 자리의 같은 음은 하나만 둔다 */
 /** 길이를 바꾼다. 손 길이가 새 길이 이상이 되면 꼬리가 없으니 뺀다 */
 function withDur(n: GridNote, dur: Rat): GridNote {
   if (!n.hand || cmp(n.hand, dur) < 0) return { ...n, dur };
@@ -475,12 +475,16 @@ function withDur(n: GridNote, dur: Rat): GridNote {
   return { ...rest, dur };
 }
 
-export function tidy(notes: readonly GridNote[]): GridNote[] {
+/**
+ * 같은 파트(성부가 있으면 같은 성부)의 같은 음이 겹치면 앞 음을 뒤 음 시작에서 끊고, 같은 자리의 같은 음은 하나만 둔다.
+ * groupOf로 묶는 단위를 바꿀 수 있다 (한 연주자에 모은 여러 파트를 한데 볼 때)
+ */
+export function tidy(notes: readonly GridNote[], groupOf: (n: GridNote) => string = (n) => `${n.part}:${n.voice ?? ""}`): GridNote[] {
   const sorted = [...notes].sort((a, b) => cmp(a.start, b.start) || b.pitch - a.pitch);
   const out: GridNote[] = [];
   const last = new Map<string, number>();
   for (const n of sorted) {
-    const key = `${n.part}:${n.voice ?? ""}:${n.pitch}`;
+    const key = `${groupOf(n)}:${n.pitch}`;
     const i = last.get(key);
     if (i !== undefined) {
       const prev = out[i]!;

@@ -2,14 +2,11 @@ import { toGame, add, cmp, meterGrid, sub, ZERO, type Command, type GameProfile,
 import { chordsPerScore } from "./clipboard.js";
 import { limitOf, trackLimits } from "./track-limits.js";
 import { soundGroups } from "./distribute.js";
-import { compactResult, restoreSong } from "./edit.js";
-import { trackEnd } from "./score-end.js";
-import { gameTimeline } from "./game-timeline.js";
-import { fitSlots, type SlotSwap } from "./slot-fit.js";
+import { restoreSong } from "./edit.js";
+import { settleMove } from "./settle.js";
+import { type SlotSwap } from "./slot-fit.js";
 import { noteChains } from "./merge.js";
-import { optimizeMml } from "./optimizer.js";
-import { parseMml } from "./parser.js";
-import { textMatches } from "./compare.js";
+import { writtenLength } from "./written-length.js";
 import { placeTempoByScore } from "./tempo-placement.js";
 
 /**
@@ -209,20 +206,15 @@ export interface SpreadResult {
 }
 
 /**
- * 구간을 맞바꾸고 모든 트랙을 최적화 출력기로 다시 쓴 결과 (화음 분산과 같다. 잠근 트랙은 글도 그대로).
+ * 구간을 맞바꾸고 바뀐 트랙을 출력기로 다시 쓴 결과 (settleMove. 잠근 트랙은 글도 그대로).
  * 게임 출력을 다시 읽은 결과가 맞바꾸기 전과 다르면 곡을 그대로 둔다. slots면 그 뒤 자리를 맞춘다 (fitSlots)
  */
 export function spreadResult(song: Song, profile: GameProfile, sourceId: string, spans: readonly SpreadSpan[], locked?: ReadonlySet<string>, slots = true): SpreadResult {
   const swapped = swapSpans(song, sourceId, spans);
   if (swapped.moved === 0) return { song, moved: 0 };
-  // 음을 옮긴 트랙은 원문이 지워지므로, 옮기기 전 트랙 길이(원문 끝 쉼표 포함)를 지킬 길이로 넘긴다
-  const compact = compactResult(swapped.song, profile, locked, new Map(song.tracks.map((t) => [t.id, trackEnd(t, profile.length)])));
-  if (compact.kept) return { song, moved: 0, kept: compact.kept };
-  const player = song.tracks.find((t) => t.id === sourceId)!.playerId;
-  if (gameTimeline(compact.song, profile, player) !== gameTimeline(song, profile, player)) return { song, moved: 0, kept: "sound" };
-  if (!slots) return { song: compact.song, moved: swapped.moved };
-  const fitted = fitSlots(compact.song, profile, locked);
-  return { song: fitted.song, moved: swapped.moved, ...(fitted.swaps.length > 0 ? { swaps: fitted.swaps } : {}) };
+  const { song: next, kept, swaps } = settleMove(song, swapped.song, profile, { locked, slots });
+  if (kept) return { song, moved: 0, kept };
+  return { song: next, moved: swapped.moved, ...(swaps ? { swaps } : {}) };
 }
 
 /** 화음 분산 창의 명령 (spreadResult). 실행 취소하면 분산 전 곡으로 돌아간다 */
@@ -261,9 +253,8 @@ export function autoSpreadSpans(
     const out = new Map(known);
     for (const t of s.tracks) {
       if (!ids.includes(t.id)) continue;
-      const text = optimizeMml(t.notes, { tempo: placed.get(t.id) ?? [], profile }).text;
       // 옮긴 뒤 출력기가 쓰지 못하는 길이(아주 짧은 쉼표 등)가 생기면 그 구간은 쓸 수 없다
-      out.set(t.id, textMatches(parseMml(text, { lengths: profile.length }).notes, t.notes, profile.length) ? text.length : Infinity);
+      out.set(t.id, writtenLength(t.notes, profile, placed.get(t.id)) ?? Infinity);
     }
     return out;
   };

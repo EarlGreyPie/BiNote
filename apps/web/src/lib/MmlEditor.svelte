@@ -114,7 +114,7 @@
      */
     accidental?: ((before: string, letter: string) => string) | undefined;
     /**
-     * 주석 입력 돕기 (실험실 작업 메모): `/*`를 치면 `*\/`를 같이 넣고, Ctrl+/로 고른 글을 주석으로 묶고 푼다.
+     * 주석 입력 돕기 (작업 메모): `/*`를 치면 `*\/`를 같이 넣고, Ctrl+/로 고른 글을 주석으로 묶고 푼다.
      * 끄면 Ctrl+/는 앱의 단축키 목록으로 간다
      */
     commentKeys?: boolean;

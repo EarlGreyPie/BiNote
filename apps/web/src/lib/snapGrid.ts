@@ -1,4 +1,27 @@
-import { add, cmp, div, eq, meterGrid, mul, placeLoss, rat, replaceNotes, sub, tempoClock, tieChains, ZERO, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
+import {
+  add,
+  cmp,
+  div,
+  eq,
+  meterMap,
+  mul,
+  placeLoss,
+  playedEnd,
+  playedStart,
+  rat,
+  replaceNotes,
+  sub,
+  tempoClock,
+  tieChains,
+  toFloat,
+  keepPlayedOf,
+  type LengthLimit,
+  type Note,
+  type Rat,
+  type Song,
+  type TimeSigEvent,
+} from "@mmlce/core";
+import { beatGrid, type BeatGrid } from "@mmlce/midi";
 
 /**
  * 고른 음을 격자에 맞추기 (1.1 실험실, 외부 점검 F02). 가져오기·녹음에만 있던 격자 맞춤을 이미 있는 곡의 고른 음에 쓴다.
@@ -9,7 +32,8 @@ import { add, cmp, div, eq, meterGrid, mul, placeLoss, rat, replaceNotes, sub, t
  * 격자는 마디 처음부터 센다 (5/8 마디에 4분 격자면 마디 끝도 맞출 자리). 무작위로 흩기는 넣지 않는다
  */
 
-export type SnapWhat = "start" | "move" | "end";
+/** both: 시작과 끝을 따로 맞춘다 (실험실 beatGrid. 연주 시각에서 다시 맞출 때 가져오기와 같은 결과) */
+export type SnapWhat = "start" | "move" | "end" | "both";
 export type SwingRatio = "2:1" | "3:1" | "3:2";
 
 export interface SnapOptions {
@@ -23,6 +47,26 @@ export interface SnapOptions {
   readonly strength: 25 | 50 | 75 | 100;
   /** 스윙: unit분음표 둘을 한 쌍으로, 뒤 음 자리를 ratio로 (2:1 셋잇단, 3:1 점음표, 3:2 5잇단) */
   readonly swing?: { readonly unit: 8 | 16; readonly ratio: SwingRatio };
+  /** 박마다 고르기 (실험실 beatGrid): 고른 음이 걸친 박마다 칸을 가져오기와 같은 계산으로 고른다. 켜면 grid·swing·strength는 쓰지 않는다 */
+  readonly beat?: boolean;
+  /**
+   * 스윙 펴기 (실험실 beatGrid, 설계 7장, 기본 끔): 맞춘 뒤 셋잇단 자리에 놓인 박에서 음 시작·끝이 박 처음과 2/3 자리에만 있으면
+   * 2/3 자리를 1/2로 옮긴다 (2:1 스윙 → 곧은 8분). 1/3 자리에 음이 있는 박은 건드리지 않는다. 박은 박자표의 박(겹박자는 빼고)
+   */
+  readonly straighten?: boolean;
+  /** 맞출 자리의 기준: now 지금 자리(기본) / played 연주 시각 (연주 시각이 없는 음은 지금 자리) */
+  readonly basis?: "now" | "played";
+  /**
+   * 연주 시각으로 되돌리기 (설계 7장·10장): 시작과 끝을 연주 시각에 가장 가까운 가장 짧은 음표(모바일 1/64) 자리로 옮긴다.
+   * 셋잇단 1/48 자리는 쓰지 않는다: 1/64 자리와 섞이면 그 사이 길이(1/192 꼴)를 게임에 쓸 수 없다. 1/64 배수끼리는 늘 &로 적을 수 있다.
+   * 켜면 grid·swing·beat·what·strength는 쓰지 않는다. 값은 곡 프로필의 길이 한도
+   */
+  readonly restore?: LengthLimit;
+}
+
+/** 맞춘 뒤에도 연주 시각(절대 자리)은 그대로 둔다: 어긋난 양을 새 자리 기준으로 다시 적는다 (설계 7장) */
+function keepPlayed(before: Note, after: Note): Note {
+  return keepPlayedOf(before, after);
 }
 
 /** 1/128·1/96은 가장 짧은 길이가 l128인 게임(PC)에서만 보인다 (창이 곡 프로필로 거른다) */
@@ -44,24 +88,10 @@ export function fineGrid(options: Pick<SnapOptions, "grid" | "swing">): Rat {
 
 /** 자리 → 그 자리가 든 마디의 [처음, 끝) (박자표가 바뀌는 자리도 마디 끝) */
 export function barSpanAt(timeSig: readonly TimeSigEvent[]): (at: Rat) => readonly [Rat, Rat] {
-  const sigs = [...timeSig].sort((a, b) => cmp(a.at, b.at));
-  if (sigs.length === 0 || cmp(sigs[0]!.at, ZERO) > 0) sigs.unshift({ at: ZERO, beats: 4, unit: 4 });
+  const map = meterMap(timeSig);
   return (at) => {
-    let lo = 0;
-    let hi = sigs.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (cmp(sigs[mid]!.at, at) <= 0) lo = mid;
-      else hi = mid - 1;
-    }
-    const sig = sigs[lo]!;
-    const { measure } = meterGrid(sig);
-    const q = div(sub(at, sig.at), measure);
-    const start = add(sig.at, mul(measure, rat(Math.floor(q.n / q.d))));
-    const next = sigs[lo + 1];
-    let stop = add(start, measure);
-    if (next && cmp(next.at, stop) < 0) stop = next.at;
-    return [start, stop];
+    const bar = map.barAt(at);
+    return [bar.start, bar.end];
   };
 }
 
@@ -132,8 +162,24 @@ const endOf = (n: Note) => add(n.start, n.dur);
  * start는 첫 음 시작만, end는 끝 음 끝만, move는 사슬 전체를 첫 음이 옮긴 만큼 옮긴다 (사슬 안 이음매는 그대로)
  */
 export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo">, ids: ReadonlySet<string>, options: SnapOptions): SnapPlan {
-  const snap = snapper(song.timeSig, options);
-  const cell = options.strength === 100 && !options.swing ? options.grid : fineGrid(options);
+  const restore = options.restore;
+  const what: SnapWhat = restore ? "both" : options.what;
+  const fromPlayed = !!restore || options.basis === "played";
+  /** 맞출 기준 자리: 연주 시각 기준이면 연주 시작·끝, 아니면 지금 자리 */
+  const fromStart = (n: Note) => (fromPlayed ? playedStart(n) : n.start);
+  const fromEnd = (n: Note) => (fromPlayed ? playedEnd(n) : endOf(n));
+  const beat = !restore && options.beat ? beatSnap(song, ids, fromStart) : undefined;
+  const snap = restore ? (at: Rat) => rat(Math.round(toFloat(at) * restore.max), restore.max) : beat ? beat.snap : snapper(song.timeSig, options);
+  // 시작과 끝이 같은 자리로 맞춰진 음의 최소 길이: 박마다 고르기면 그 박에서 고른 칸 (가져오기의 cellAt과 같다)
+  const fixedCell = restore ? rat(1, restore.max) : options.strength === 100 && !options.swing ? options.grid : fineGrid(options);
+  const cell = (at: Rat): Rat => (beat ? beat.cellAt(at) : fixedCell);
+  /** 시작·끝 붙이기 한 벌: 끝이 시작보다 뒤가 아니면 시작 + 칸 하나 */
+  const place = (start: Rat, end: Rat): { start: Rat; end: Rat } => {
+    if (beat) return beat.place(start, end);
+    const to = snap(start);
+    const stop = snap(end);
+    return { start: to, end: cmp(stop, to) <= 0 ? add(to, cell(to)) : stop };
+  };
   const clock = tempoClock(song.tempo);
   const changes: { trackId: string; notes: readonly Note[] }[] = [];
   let moved = 0;
@@ -146,6 +192,7 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo">, ids: 
   const shift = (a: Rat, b: Rat) => {
     if (!eq(a, b)) maxShift = Math.max(maxShift, Math.abs(clock(a) - clock(b)) * 1000);
   };
+  const planned: { track: Song["tracks"][number]; plan: Map<string, Note | null> }[] = [];
   for (const track of song.tracks) {
     if (!track.notes.some((n) => ids.has(n.id))) continue;
     const plan = new Map<string, Note | null>();
@@ -154,39 +201,79 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo">, ids: 
       picked += chain.length;
       const head = chain[0]!;
       const tail = chain[chain.length - 1]!;
-      if (options.what === "move") {
-        const to = snap(head.start);
+      if (what === "move") {
+        const to = snap(fromStart(head));
         shift(head.start, to);
         if (eq(to, head.start)) continue;
         const delta = sub(to, head.start);
-        for (const n of chain) plan.set(n.id, { ...n, start: add(n.start, delta) });
+        for (const n of chain) plan.set(n.id, keepPlayed(n, { ...n, start: add(n.start, delta) }));
         shift(endOf(tail), add(endOf(tail), delta));
         moved += chain.length;
-      } else if (options.what === "start") {
-        const to = snap(head.start);
+      } else if (what === "start") {
+        const to = snap(fromStart(head));
         shift(head.start, to);
         let stop = endOf(head);
         if (cmp(stop, to) <= 0) {
           // 끝이 시작 앞(같은 자리 포함)이 되면 한 칸 민다 (사슬이면 다음 음이 그만큼 짧아지지 않게 그 음은 그대로라 겹침으로 센다)
-          stop = add(to, cell);
+          stop = add(to, cell(to));
           pushed++;
         }
         if (eq(to, head.start) && eq(stop, endOf(head))) continue;
-        plan.set(head.id, { ...head, start: to, dur: sub(stop, to) });
+        plan.set(head.id, keepPlayed(head, { ...head, start: to, dur: sub(stop, to) }));
         moved++;
-      } else {
-        const to = snap(endOf(tail));
+      } else if (what === "end") {
+        const to = snap(fromEnd(tail));
         let stop = to;
         if (cmp(stop, tail.start) <= 0) {
-          stop = add(tail.start, cell);
+          stop = add(tail.start, cell(tail.start));
           pushed++;
         }
         shift(endOf(tail), stop);
         if (eq(stop, endOf(tail))) continue;
-        plan.set(tail.id, { ...tail, dur: sub(stop, tail.start) });
+        plan.set(tail.id, keepPlayed(tail, { ...tail, dur: sub(stop, tail.start) }));
         moved++;
+      } else {
+        // 시작과 끝을 따로: 사슬이면 첫 음 시작과 끝 음 끝만 (사슬 안 이음매는 그대로)
+        const to = snap(fromStart(head));
+        let stop = snap(fromEnd(tail));
+        shift(head.start, to);
+        if (chain.length === 1) {
+          // 붙이기 한 벌 (박마다 고르기면 가져오기와 같은 BeatGrid.place)
+          if (cmp(stop, to) <= 0) pushed++;
+          stop = place(fromStart(head), fromEnd(tail)).end;
+          shift(endOf(head), stop);
+          if (eq(to, head.start) && eq(stop, endOf(head))) continue;
+          plan.set(head.id, keepPlayed(head, { ...head, start: to, dur: sub(stop, to) }));
+          moved++;
+          continue;
+        }
+        let headStop = endOf(head);
+        if (cmp(headStop, to) <= 0) {
+          headStop = add(to, cell(to));
+          pushed++;
+        }
+        if (cmp(stop, tail.start) <= 0) {
+          stop = add(tail.start, cell(tail.start));
+          pushed++;
+        }
+        shift(endOf(tail), stop);
+        if (!eq(to, head.start) || !eq(headStop, endOf(head))) {
+          plan.set(head.id, keepPlayed(head, { ...head, start: to, dur: sub(headStop, to) }));
+          moved++;
+        }
+        if (!eq(stop, endOf(tail))) {
+          plan.set(tail.id, keepPlayed(tail, { ...tail, dur: sub(stop, tail.start) }));
+          moved++;
+        }
       }
     }
+    planned.push({ track, plan });
+  }
+  if (options.straighten && !restore) {
+    const extra = straightenSwing(song, ids, planned, shift);
+    moved += extra;
+  }
+  for (const { track, plan } of planned) {
     if (plan.size === 0) continue;
     const loss = placeLoss(track.notes, plan);
     cut += loss.cut.size;
@@ -201,4 +288,88 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo">, ids: 
     changes.push({ trackId: track.id, notes });
   }
   return { changes, moved, picked, maxShiftMs: Math.round(maxShift), pushed, cut, removed, collided };
+}
+
+/**
+ * 박마다 고르기의 옮기기 함수: 고른 음(붙임줄 사슬째)의 기준 시작으로 박마다 칸을 고른다. 같은 트랙의 서로 다른 시작은
+ * 한 칸으로 모이지 않게 (가져오기와 같은 벌점). 박은 곡 템포(정수)로 잰다. 세기는 늘 100% (박마다 칸이 달라 한 격자로 다시 반올림하지 않는다)
+ */
+function beatSnap(
+  song: Pick<Song, "tracks" | "timeSig" | "tempo">,
+  ids: ReadonlySet<string>,
+  fromStart: (n: Note) => Rat,
+): BeatGrid {
+  const onsets: { at: Rat; group: string }[] = [];
+  for (const track of song.tracks) {
+    for (const chain of tieChains(track.notes)) {
+      if (chain.some((n) => ids.has(n.id))) onsets.push({ at: fromStart(chain[0]!), group: track.id });
+    }
+  }
+  const grid = beatGrid(meterMap(song.timeSig), tempoClock(song.tempo));
+  grid.choose(onsets);
+  return grid;
+}
+
+/**
+ * 스윙 펴기: 맞춘 결과(plan, 없으면 지금 음)에서 고른 음의 시작·끝을 박마다 모아, 박 처음과 2/3 자리에만 있는 박(2/3 자리가 하나는 있음)의
+ * 2/3 자리를 1/2로 옮긴다. 세 박자 묶음(겹박자)의 박은 건드리지 않는다. 여러 트랙의 고른 음을 함께 보아 화음이 같이 움직인다.
+ * plan에 옮긴 음을 더하고, 새로 바뀐 음 수를 돌려준다
+ */
+function straightenSwing(
+  song: Pick<Song, "timeSig">,
+  ids: ReadonlySet<string>,
+  planned: readonly { track: Song["tracks"][number]; plan: Map<string, Note | null> }[],
+  shift: (a: Rat, b: Rat) => void,
+): number {
+  const map = meterMap(song.timeSig);
+  /** 자리 → [박 처음, 박 길이] (마디·박 지도의 박. 겹박자 박과 한 박보다 짧은 조각 박은 undefined) */
+  const beatOf = (at: Rat): readonly [Rat, Rat] | undefined => {
+    const b = map.beatAt(at);
+    if (b.compound || cmp(sub(b.end, b.start), b.unit) < 0) return undefined;
+    return [b.start, b.unit];
+  };
+  const key = (r: Rat) => `${r.n}/${r.d}`;
+  const twoThirds = (b: readonly [Rat, Rat]) => add(b[0], mul(b[1], rat(2, 3)));
+  // 박마다: ok = 처음·2/3 자리만, swung = 2/3 자리가 있음
+  const beats = new Map<string, { beat: readonly [Rat, Rat]; ok: boolean; swung: boolean }>();
+  const see = (at: Rat) => {
+    const b = beatOf(at);
+    if (!b) return;
+    const entry = beats.get(key(b[0])) ?? { beat: b, ok: true, swung: false };
+    if (eq(at, twoThirds(b))) entry.swung = true;
+    else if (!eq(at, b[0])) entry.ok = false;
+    beats.set(key(b[0]), entry);
+  };
+  const now = (plan: ReadonlyMap<string, Note | null>, n: Note) => plan.get(n.id) ?? n;
+  // 앞의 맞추기처럼 고른 음이 든 이은 음(& 사슬)은 통째로 편다 (첫 조각만 펴서 이음이 끊기지 않게)
+  const inChain = new Set<string>();
+  for (const { track } of planned) for (const chain of tieChains(track.notes)) if (chain.some((n) => ids.has(n.id))) for (const n of chain) inChain.add(n.id);
+  for (const { track, plan } of planned) {
+    for (const n of track.notes) {
+      if (!inChain.has(n.id)) continue;
+      const m = now(plan, n);
+      see(m.start);
+      see(add(m.start, m.dur));
+    }
+  }
+  const straight = (at: Rat): Rat => {
+    const b = beatOf(at);
+    if (!b || !eq(at, twoThirds(b))) return at;
+    const entry = beats.get(key(b[0]));
+    return entry?.ok && entry.swung ? add(b[0], mul(b[1], rat(1, 2))) : at;
+  };
+  let changed = 0;
+  for (const { track, plan } of planned) {
+    for (const n of track.notes) {
+      if (!inChain.has(n.id)) continue;
+      const m = now(plan, n);
+      const start = straight(m.start);
+      const stop = straight(add(m.start, m.dur));
+      if (eq(start, m.start) && eq(stop, add(m.start, m.dur))) continue;
+      shift(m.start, start);
+      if (!plan.has(n.id)) changed++;
+      plan.set(n.id, keepPlayed(n, { ...m, start, dur: sub(stop, start) }));
+    }
+  }
+  return changed;
 }

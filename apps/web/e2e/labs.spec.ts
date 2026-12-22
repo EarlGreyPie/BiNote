@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, exportMml, focusRoll, openApp, pasteAsNewSong, test, trackTabs, watchErrors } from "./fixtures";
 
-// 실험실 연주 누락음 검사: 켰을 때만 곡 검사에 보이고, 고치기 창에서 고친 뒤 실행 취소 한 번으로 되돌아간다
+// 연주 누락음 검사 (1.1.0에 정식): 곡 검사에 보이고, 고치기 창에서 고친 뒤 실행 취소 한 번으로 되돌아간다. 아래 템포 시험 가운데 템포를 음 길이로 바꾸기·범위 밖 템포 풀기는 실험실에 남는다
 
 /** 게임 녹음으로 빠짐을 확인한 시험 판 (dev docs/NOTE_DROP_RESEARCH.md 6.6절 A판, 한 악보 6트랙 피아노) */
 const A =
@@ -17,16 +17,7 @@ async function openChecks(page: Page) {
   await expect(page.getByText("곡 검사")).toBeVisible();
 }
 
-test("실험실을 끄면 연주 누락음 검사이 곡 검사에 없다", async ({ page }) => {
-  await openApp(page);
-  await pasteAsNewSong(page, A);
-  await expect(trackTabs(page)).toHaveCount(6);
-  // 이 곡에는 곡 검사 목록에 남는 다른 검사가 없어 검사 단추도 없다 (접히는 o1b는 편집기 밑줄)
-  await expect(checksButton(page)).toHaveCount(0);
-});
-
-test("실험실을 켜면 연주 누락음 검사이 보이고, 모두 고치면 사라지며 실행 취소로 돌아온다", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+test("연주 누락음 검사(1.1.0에 정식): 실험실을 꺼도 보이고, 모두 고치면 사라지며 실행 취소로 돌아온다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, A);
   await expect(trackTabs(page)).toHaveCount(6);
@@ -58,11 +49,10 @@ test("실험실을 켜면 연주 누락음 검사이 보이고, 모두 고치면
 });
 
 // 실험실 템포 정리 (1.1): 음은 그대로 두고 허용 오차 안에서 이웃 템포를 합친다. 마디 줄은 템포 한꺼번에 바꾸기 창과 같다
-test("실험실 템포 정리: 비슷한 템포를 합치고 실행 취소 한 번에 돌아간다", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+test("템포 정리: 비슷한 템포를 합치고 실행 취소 한 번에 돌아간다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cdeft121gabt119>ct120c;");
-  await page.getByRole("button", { name: "실험실", exact: true }).click();
+  await page.getByRole("button", { name: "곡", exact: true }).click();
   await page.getByRole("menuitem", { name: /^템포/ }).click();
   await page.getByRole("menuitem", { name: /^템포 정리/ }).click();
   const dialog = page.locator("dialog[open]");
@@ -76,11 +66,10 @@ test("실험실 템포 정리: 비슷한 템포를 합치고 실행 취소 한 �
   expect(await exportMml(page)).toContain("t121");
 });
 
-test("실험실 음 시작을 원곡에 맞추기는 원곡이 없으면 막혀 있다", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+test("음 시작을 원곡에 맞추기는 원곡이 없으면 막혀 있다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cdef;");
-  await page.getByRole("button", { name: "실험실", exact: true }).click();
+  await page.getByRole("button", { name: "곡", exact: true }).click();
   await page.getByRole("menuitem", { name: /^템포/ }).click();
   await expect(page.getByRole("menuitem", { name: /^음 시작을 원곡에 맞추기/ })).toBeDisabled();
 });

@@ -3,6 +3,8 @@
   import { t } from "./i18n.svelte";
   import { padLengths, padPressed } from "./lengthPad";
   import { padKeys, padOctaveFor } from "./staffPad";
+  import { looseView } from "./looseView.svelte";
+  import { lengthLabel } from "./Toolbar.svelte";
   import type { NoteLength } from "./roll";
 
   /**
@@ -56,7 +58,7 @@
     <div class="row lengths" data-guide="staff.padLengths" role="group" aria-label={t("ui.lengthPad")}>
       {#each lengthList as l (l)}
         {@const on = padPressed(l, noteLength)}
-        <button class:on aria-pressed={on} onpointerdown={(e) => press(e, () => onnotelength(l))}>{l === "grid" ? t("ui.lengthPadGrid") : on && noteLength.endsWith(".") ? `${l}.` : l}</button>
+        <button class:on class:loose={looseView.outside(l)} aria-pressed={on} title={lengthLabel(l)} onpointerdown={(e) => press(e, () => onnotelength(l))}>{l === "grid" ? t("ui.lengthPadGrid") : on && noteLength.endsWith(".") ? `${l}.` : l}</button>
       {/each}
       <button title={t("ui.dotToggleHelp")} aria-label={t("ui.dotToggle")} onpointerdown={(e) => press(e, ondot)}>.</button>
     </div>

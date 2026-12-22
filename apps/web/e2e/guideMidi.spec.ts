@@ -90,11 +90,11 @@ for (const width of [1440, 390]) {
   });
 }
 
-test("MIDI 건반 녹음은 정식 기능: 실험실을 꺼도 파일 메뉴에서 녹음 줄을 연다", async ({ page }) => {
+test("MIDI 건반 녹음은 정식 기능: 실험실을 꺼도 도구 메뉴에서 녹음 줄을 연다", async ({ page }) => {
   await openApp(page);
   await page.getByRole("button", { name: "새 악보", exact: true }).click();
   await expect(page.getByRole("button", { name: "실험실", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "파일", exact: true }).click();
+  await page.getByRole("button", { name: "도구", exact: true }).click();
   await page.getByRole("menuitem", { name: /MIDI 건반 녹음/ }).click();
   await expect(page.locator('[data-guide="record.connect"]')).toBeVisible();
 });

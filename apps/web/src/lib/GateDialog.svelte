@@ -1,19 +1,22 @@
 <script lang="ts">
-  import { canWriteExactly, limitOf, optimizeMml, trackLimits } from "@mmlce/mml";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { cmp, GATE_PERCENTS, planGate, toFloat, volumeStepMax, type GameProfile, type GateResult, type Note, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf } from "./roll";
   import { GATE_KEY, GATE_LENGTHS, parseGateChoice, type GateChoice, type GateFixedLength } from "./gateOptions";
   import { loadStored, parseJson, saveStored } from "./persist";
+  import ToolTarget from "./ToolTarget.svelte";
 
   /**
-   * 실험실 짧게 끊기 창: 고른 음을 원래보다 짧게 쓰고 남은 자리를 쉼표로 둔다 (뮤트·게이트 흉내).
+   * 짧게 끊기 창: 고른 음을 원래보다 짧게 쓰고 남은 자리를 쉼표로 둔다 (뮤트·게이트 흉내).
    * 고르기를 바꿀 때마다 결과를 다시 계산해 바뀌는 음 수, 트랙별 글자 수 전후, 미리 보기를 보여 주고 원래 / 결과를 들려준다
    */
   interface Props {
     song: Song;
     picked: readonly Note[];
+    /** 창 위쪽에 적을 대상 (몇 음 몇 트랙인지) */
+    target?: readonly string[] | undefined;
     profile: GameProfile;
     locked: ReadonlySet<string>;
     /** 다시 고치기: 만들 때 고른 것 (없으면 이 브라우저에 기억해 둔 값) */
@@ -28,7 +31,7 @@
     onclose: () => void;
   }
 
-  let { song, picked, profile, locked, initial, title, onrestore, onlisten, onapply, onclose }: Props = $props();
+  let { song, picked, target = [], profile, locked, initial, title, onrestore, onlisten, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -62,18 +65,9 @@
     ),
   );
 
-  // 글자 수: 바뀐 트랙 글을 적용 전후로 출력해 잰 값 (최적화 출력 기준)
-  // 한도는 그 트랙이 붙는 게임 자리의 한도 (자리마다 한도가 다른 게임이 있다)
-  const limits = $derived(trackLimits(song, profile));
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 값
   const chars = $derived(
-    result.changes.flatMap((c) => {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) return [];
-      const before = optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      const limit = limitOf(limits, track.id, profile);
-      return [{ name: track.name, before, after, limit, over: after > limit }];
-    }),
+    measureChanges(song, result.changes, profile).tracks.map((c) => ({ ...c, name: song.tracks.find((tr) => tr.id === c.trackId)?.name ?? "" })),
   );
 
   // 미리 보기: 고른 음 구간의 원래 음(흐리게)과 결과 음(바뀐 음은 강조)
@@ -116,6 +110,7 @@
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{title ?? t("ui.labGate")}</h2>
+  <ToolTarget lines={target} />
   <p class="muted">{t("ui.gateIntro")}</p>
   <div class="grid">
     <span>{t("ui.gateLength")}</span>
@@ -156,7 +151,7 @@
   </svg>
   {#if result.made > 0}
     <p class="muted">{t("ui.gateMade", { n: result.made })}</p>
-    {#each chars as c (c.name)}
+    {#each chars as c (c.trackId)}
       <p class="muted" class:warn={c.over}>{t("ui.gateChars", { name: c.name, before: c.before, after: c.after })}{#if c.over}{` · ${t("ui.slideCharsOver", { limit: c.limit })}`}{/if}</p>
     {/each}
   {:else}

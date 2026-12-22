@@ -5,6 +5,7 @@ import { canWriteExactly, mmlPitchRange } from "./printer.js";
 import { scoreTrackIds } from "./tempo-placement.js";
 import { tempoMismatch } from "./tempo-text.js";
 import { widestLimit } from "./track-limits.js";
+import { unwritableSpots, type UnwritableSpot } from "./unwritable.js";
 
 const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 
@@ -24,6 +25,19 @@ export function validateChannel(text: string, parsed: ParseResult, profile: Game
     out.push({ level: "error", code: "char-limit", params: { count: text.length, limit }, span: [limit, text.length] });
   }
 
+  /**
+   * 게임 범위 밖 길이 숫자·점이라도 그 음(빈틈)이 앞뒤 토막과 합쳐 게임 길이가 되면(c64&c128, r64r128, c4..) 내보낼 때 게임 길이로 적힌다.
+   * l 명령처럼 여러 음에 걸린 숫자는 글 전체에 게임 밖 길이가 없을 때만 그렇다
+   */
+  let spots: UnwritableSpot[] | undefined;
+  const mergesInto = (span: readonly [number, number]): boolean => {
+    spots ??= unwritableSpots(parsed.notes, profile.length);
+    const inside = (p: { readonly span: readonly [number, number] }) => p.span[0] <= span[0] && p.span[1] >= span[1];
+    const host = parsed.notes.find(inside) ?? parsed.rests.find(inside);
+    if (!host) return spots.length === 0;
+    return !spots.some((s) => cmp(s.at, end(host)) < 0 && cmp(add(s.at, s.len), host.start) > 0);
+  };
+
   for (const v of parsed.values) {
     const range =
       v.kind === "tempo"
@@ -38,6 +52,10 @@ export function validateChannel(text: string, parsed: ParseResult, profile: Game
     // 길이 0은 파서가 오류로 냈다
     if (v.kind === "length" && v.value < 1) continue;
     if (v.value < range.min || v.value > range.max) {
+      if ((v.kind === "length" || v.kind === "dots") && !usesTicks(profile.length) && mergesInto(v.span)) {
+        out.push({ level: "info", code: "length-merged", span: v.span });
+        continue;
+      }
       out.push({
         level: "warning",
         code: `${v.kind}-range`,
@@ -67,7 +85,7 @@ export interface SongDiagnostic {
   readonly noteId?: string;
 }
 
-function end(n: Note): Rat {
+function end(n: Pick<Note, "start" | "dur">): Rat {
   return add(n.start, n.dur);
 }
 
@@ -496,20 +514,12 @@ function sameNoteOverlaps(aNotes: readonly Note[], bNotes: readonly Note[]): Not
   return hits;
 }
 
-/** 이 트랙에서 곡의 길이 셈으로 정확히 쓸 수 없는 음 (길이나 앞 쉼표를 쓸 수 없음) */
+/** 이 트랙에서 곡의 길이 셈으로 정확히 쓸 수 없는 음 (길이나 앞 쉼표를 쓸 수 없음). 판정은 unwritableSpots 하나다 */
 export function unwritableNotes(track: Track, limit: LengthLimit): Note[] {
-  // 틱 셈 게임은 어느 자리든 가장 가까운 틱으로 쓴다. 그때 생기는 문제는 gameIssues가 본다
-  if (usesTicks(limit)) return [];
-  const sorted = [...track.notes].sort((a, b) => cmp(a.start, b.start));
-  const out: Note[] = [];
-  let end: Rat = { n: 0, d: 1 };
-  for (const n of sorted) {
-    const gap = sub(n.start, end);
-    const restOk = cmp(gap, { n: 0, d: 1 }) <= 0 || canWriteExactly(gap, limit);
-    if (!restOk || !canWriteExactly(n.dur, limit)) out.push(n);
-    const e = add(n.start, n.dur);
-    if (cmp(e, end) > 0) end = e;
-  }
-  return out;
+  const spots = unwritableSpots(track.notes, limit);
+  if (spots.length === 0) return [];
+  const at = new Set(spots.map((s) => ratKey(s.kind === "n" ? s.at : add(s.at, s.len))));
+  return [...track.notes].sort((a, b) => cmp(a.start, b.start)).filter((n) => at.has(ratKey(n.start)));
 }
 
+const ratKey = (r: Rat) => `${r.n}/${r.d}`;

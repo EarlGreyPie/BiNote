@@ -1,25 +1,13 @@
-import { add, cmp, type GameProfile, type Note, type Rat } from "@mmlce/core";
+import { add, chordVolume, cmp, type GameProfile, type Note, type Rat } from "@mmlce/core";
 import { gapSplit } from "./compress.js";
 import type { GridNote } from "./quantize.js";
 
-/**
- * 화음감쇠. 손마다 따로 센다.
+/*
+ * 화음감쇠. 손마다 따로 센다. v를 고르는 셈은 core의 chordVolume 하나를 편집기의 화음 감쇠와 같이 쓴다.
  * 같은 v로 n음(2개 이상)을 함께 치면 단음보다 perDoublingDb × log2(n) dB 커지므로(인게임 실측),
  * 볼륨 곡선에서 그만큼 작은 v를 골라 화음 전체가 그 손의 추정치 단음과 같은 크기로 들리게 한다.
  * 예) 3dB일 때 추정치 12 → 3화음 9, 6화음 8 / 추정치 10 → 2화음 8, 4화음 7.
  */
-export function chordVolume(estimate: number, count: number, profile: GameProfile): number {
-  if (count < 2) return estimate;
-  const { volume, volumeCurve } = profile;
-  const dbOf = (v: number) => volumeCurve[v - volume.min] ?? -Infinity;
-  const target = dbOf(estimate) - profile.chordAttenuation.perDoublingDb * Math.log2(count);
-  let best = estimate;
-  for (let v = Math.max(1, volume.min); v <= estimate; v++) {
-    if (Math.abs(dbOf(v) - target) < Math.abs(dbOf(best) - target)) best = v;
-  }
-  return best;
-}
-
 export type Hand = "right" | "left";
 
 /**

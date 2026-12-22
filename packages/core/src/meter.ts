@@ -255,3 +255,136 @@ export function barBeatStart(timeSig: readonly TimeSigEvent[], bar: number, beat
   const at = add(start, mul(sub(beat, rat(1)), rat(1, meterAt(timeSig, start).unit)));
   return cmp(at, end) < 0 ? at : undefined;
 }
+
+/** 마디 하나: [start, end). number는 barAt과 같은 번호 (못갖춘마디는 0, 아니면 1부터) */
+export interface Bar {
+  readonly number: number;
+  readonly start: Rat;
+  readonly end: Rat;
+  /** 이 마디에 걸린 박자표 (박자표가 없으면 0의 4/4) */
+  readonly sig: TimeSigEvent;
+}
+
+/**
+ * 박 하나: [start, end). 마디 끝에 한 박보다 짧은 조각이 남으면 그 조각이 한 박이다 (end - start < unit).
+ * 못갖춘마디(0번 마디)만은 본 마디의 박으로 본 마디선에서 거꾸로 세어, 조각이 마디 처음에 남는다
+ */
+export interface Beat {
+  readonly start: Rat;
+  readonly end: Rat;
+  /** 박자표의 한 박 (조각 박이어도 이 길이) */
+  readonly unit: Rat;
+  /** 겹박자(6/8·9/8·12/8)의 점음표 박 */
+  readonly compound: boolean;
+  readonly bar: Bar;
+}
+
+/**
+ * 마디·박 지도 (설계 "박마다 격자 재설계" 3장). 마디선과 박을 세는 곳은 여기 하나다. 끝이 없어서 "어디까지 세 둘까"를 묻지 않는다:
+ * 물어본 자리가 든 마디와 박을 그때 센다. 경계는 반열림이라 마디선·박 경계 위의 자리는 뒤 마디·뒤 박에 든다
+ */
+export interface MeterMap {
+  /** at이 든 마디 (start ≤ at < end). 0보다 앞은 첫 마디 */
+  barAt(at: Rat): Bar;
+  /** 번호의 마디. 첫 마디 번호보다 작으면 undefined */
+  bar(number: number): Bar | undefined;
+  /** from이 든 마디부터 to가 든 마디까지 (마지막 마디의 end ≥ to, to가 마디선이면 그 앞 마디에서 멈춘다) */
+  bars(from: Rat, to: Rat): Bar[];
+  /** at이 든 박 */
+  beatAt(at: Rat): Beat;
+  /** from이 든 박부터, 마지막 박의 end ≥ to가 될 때까지 */
+  beats(from: Rat, to: Rat): Beat[];
+  /** [from, to] 안의 마디선 (마디 시작 자리, 곡 처음·박자가 바뀌는 자리 포함) */
+  lines(from: Rat, to: Rat): Rat[];
+}
+
+/**
+ * 박자표의 한 박: 박자표의 박(meterGrid, 겹박자는 점음표). 분모가 16 이상이면(Basic Scriptor가 앞 무음으로 만드는 21/32·39/64 첫 마디 등)
+ * 분모 한 칸이 박이 아니므로 4분음표로 끊는다
+ */
+export function beatUnitOf(sig: Pick<TimeSigEvent, "beats" | "unit">): { readonly unit: Rat; readonly compound: boolean } {
+  if (sig.unit >= 16) return { unit: rat(1, 4), compound: false };
+  const { unit, beat } = meterGrid(sig);
+  return { unit: beat, compound: cmp(beat, unit) !== 0 };
+}
+
+/** 박자표 목록에서 마디·박 지도를 만든다 (박자가 바뀌기 전 덜 찬 마디는 바뀌는 자리에서 끝난다. 마지막 박자표 뒤는 끝없이 이어진다) */
+export function meterMap(timeSig: readonly TimeSigEvent[]): MeterMap {
+  const sigs = [...timeSig].sort((a, b) => cmp(a.at, b.at));
+  const list: TimeSigEvent[] = sigs.length === 0 || cmp(sigs[0]!.at, ZERO) > 0 ? [{ at: ZERO, beats: 4, unit: 4 }, ...sigs] : sigs;
+  // 구간마다 첫 마디 번호와 마디 수 (마지막 구간은 끝없음)
+  const segments: { readonly sig: TimeSigEvent; readonly next?: Rat; readonly measure: Rat; readonly first: number; readonly count: number }[] = [];
+  let first = firstBarNumber(timeSig);
+  list.forEach((sig, i) => {
+    const next = list[i + 1]?.at;
+    const { measure } = meterGrid(sig);
+    const count = next ? -floorDiv(sub(sig.at, next), measure) : Infinity;
+    segments.push({ sig, ...(next ? { next } : {}), measure, first, count });
+    first += count;
+  });
+
+  const barIn = (seg: (typeof segments)[number], k: number): Bar => {
+    const start = add(seg.sig.at, mul(seg.measure, rat(k)));
+    const end = add(start, seg.measure);
+    return { number: seg.first + k, start, end: seg.next && cmp(end, seg.next) > 0 ? seg.next : end, sig: seg.sig };
+  };
+  /** at이 든 구간 (마디가 하나도 없는 구간은 건너뛴다) */
+  const segmentAt = (at: Rat) => {
+    let lo = 0;
+    let hi = segments.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (cmp(segments[mid]!.sig.at, at) <= 0) lo = mid;
+      else hi = mid - 1;
+    }
+    while (lo > 0 && segments[lo]!.count === 0) lo--;
+    return segments[lo]!;
+  };
+  const barAtFn = (at: Rat): Bar => {
+    const seg = segmentAt(at);
+    return barIn(seg, Math.max(0, floorDiv(sub(at, seg.sig.at), seg.measure)));
+  };
+  // 못갖춘마디는 본 마디의 박으로, 본 마디선에서 거꾸로 센다 (짧은 조각은 마디 처음에 남는다). 가져오기가 못갖춘마디를
+  // 본 박자 한 마디로 채워 박을 세는 것(midi build.ts padPickup)과 같은 박이다
+  const pickupMain = firstBarNumber(timeSig) === 0 ? segments[1]?.sig : undefined;
+  const beatAtFn = (at: Rat): Beat => {
+    const bar = barAtFn(at);
+    if (pickupMain && bar.number === 0) {
+      const { unit, compound } = beatUnitOf(pickupMain);
+      const fromEnd = Math.max(1, -floorDiv(sub(at, bar.end), unit));
+      const end = sub(bar.end, mul(unit, rat(fromEnd - 1)));
+      const start = sub(end, unit);
+      return { start: cmp(start, bar.start) < 0 ? bar.start : start, end, unit, compound, bar };
+    }
+    const { unit, compound } = beatUnitOf(bar.sig);
+    const start = add(bar.start, mul(unit, rat(Math.max(0, floorDiv(sub(at, bar.start), unit)))));
+    const end = add(start, unit);
+    return { start, end: cmp(end, bar.end) > 0 ? bar.end : end, unit, compound, bar };
+  };
+  return {
+    barAt: barAtFn,
+    bar(number) {
+      for (const seg of segments) if (number >= seg.first && number < seg.first + seg.count) return barIn(seg, number - seg.first);
+      return undefined;
+    },
+    bars(from, to) {
+      const out = [barAtFn(from)];
+      while (cmp(out[out.length - 1]!.end, to) < 0) out.push(barAtFn(out[out.length - 1]!.end));
+      return out;
+    },
+    beatAt: beatAtFn,
+    beats(from, to) {
+      const out = [beatAtFn(from)];
+      while (cmp(out[out.length - 1]!.end, to) < 0) out.push(beatAtFn(out[out.length - 1]!.end));
+      return out;
+    },
+    lines(from, to) {
+      const out: Rat[] = [];
+      if (cmp(to, from) < 0) return out;
+      for (let bar = barAtFn(cmp(from, ZERO) < 0 ? ZERO : from); cmp(bar.start, to) <= 0; bar = barAtFn(bar.end)) {
+        if (cmp(bar.start, from) >= 0) out.push(bar.start);
+      }
+      return out;
+    },
+  };
+}

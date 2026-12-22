@@ -115,7 +115,7 @@ export function parseTrillMade(raw: unknown): TrillMade {
 }
 
 /**
- * 벤딩 도구(실험실)가 맡은 뒤 새로 고르지 못하게 숨긴 이음줄 떨기 모양 (설계: 벤딩 표현 검토 5.5).
+ * 벤딩 도구가 맡은 뒤 새로 고르지 못하게 숨긴 이음줄 떨기 모양 (설계: 벤딩 표현 검토 5.5).
  * 옛 기록을 다시 고칠 때만 그 모양이 목록에 남는다
  */
 export const HIDDEN_TIE_SHAPES: readonly TieShape[] = ["bendUp", "upAndBack"];

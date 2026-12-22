@@ -52,7 +52,7 @@ test("새 배치: 레이어 단추가 롤 도구줄에 있다", async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
-  await menu(page, "실험실", "배치", "새 배치");
+  await menu(page, "보기", "화면 배치", "새 배치");
   await expect(page.locator(".app")).toHaveClass(/shell2/);
   await expect(layerSeg(page)).toBeVisible();
   const rows = [];

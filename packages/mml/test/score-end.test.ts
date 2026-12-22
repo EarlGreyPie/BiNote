@@ -157,21 +157,19 @@ describe("PR #122 점검", { timeout: 60_000 }, () => {
     expect(last.lossy).toEqual([]);
   });
 
-  it("음을 옮긴 뒤 글자 수 줄이기가 곡을 그대로 두면(kept) 그 옮기기를 쓰지 않는다 (재점검 1번)", () => {
+  it("다른 악보에 못 쓰는 길이가 있어도 음을 옮겨 한 권에 넣고, 옮기기 전 악보 길이를 지킨다 (재점검 1번)", () => {
     const a = track("a", "p1", "t100l8" + "cdefgab>c<".repeat(300) + "r1r1r1t100");
     const b = track("b", "p1", "l1" + "r".repeat(300) + "c");
-    // 다른 악보 U: 출력기로 정확히 쓸 수 없는 길이(1/240)의 음이라 글자 수 줄이기가 곡을 그대로 둔다
+    // 다른 악보 U: 출력기로 정확히 쓸 수 없는 길이(1/240)의 음. 음을 옮기지 않으므로 그대로 둔다
     const read = track("u", "p2", "t100c4");
     const { mml: _mml, ...bare } = read;
     const u = { ...bare, notes: read.notes.map((n) => ({ ...n, dur: rat(1, 240) })) };
     const s = song([a, b, u]);
     const plan = planBooks(s, MOBILE_PROFILE);
-    // 옮긴 곡은 원문이 지워져 끝 길이(303)를 잃으므로 쓰지 않는다
-    expect(plan.spread).toBeUndefined();
-    expect(plan.song).toBe(s);
+    expect(plan.spread?.moved).toBeGreaterThan(0);
+    expect(plan.result.needed).toBe(false);
     expect(plan.result.parts.at(-1)!.end).toEqual(rat(303));
-    // 권 수 줄이기 안내도 그런 옮기기는 내지 않는다
-    expect(fewerBooks(s, MOBILE_PROFILE, plan.result.parts.length)).toBeUndefined();
+    expect(plan.song.tracks[2]!.notes).toEqual(u.notes);
   });
 
   it("이미 끝난 악보의 마지막 권(템포 하나뿐)을 손실로 보지 않는다 (3번)", () => {

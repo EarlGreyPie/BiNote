@@ -15,7 +15,7 @@ test("타브: 재생바를 누른 자리에 붙여넣기", async ({ page }) => {
   await page.keyboard.press("Control+C");
   // 마디 번호 줄을 곡 끝보다 오른쪽에서 눌러 재생 위치를 옮긴다
   const box = (await tab.boundingBox())!;
-  await tab.click({ position: { x: box.width - 60, y: 8 } });
+  await tab.click({ position: { x: box.width - 60, y: 26 } });
   await focusRoll(page);
   await page.keyboard.press("Control+V");
   // 원래 자리에 겹쳐 붙지 않고 재생바 자리에 붙어 음이 두 배가 된다
@@ -46,7 +46,7 @@ test("타브: 재생바를 누른 자리에 마디 넣기", async ({ page }) => 
   const box = (await tab.boundingBox())!;
   // 1마디 둘째 박쯤 타브 칸을 눌러 타브 커서를 놓고, 뒤이어 재생바를 오른쪽(곡 끝 뒤)에서 누른다
   await tab.click({ position: { x: 100, y: Math.round(box.height / 2) } });
-  await tab.click({ position: { x: box.width - 60, y: 8 } });
+  await tab.click({ position: { x: box.width - 60, y: 26 } });
   await focusRoll(page);
   await page.keyboard.press("Alt+I");
   // 곡 끝 뒤에 마디를 넣었으니 음은 그대로다 (타브 커서 자리였다면 1마디 안에 쉼표가 끼었다)

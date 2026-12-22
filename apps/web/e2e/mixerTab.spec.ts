@@ -11,7 +11,7 @@ test("믹서 탭: 손잡이는 곡을 바꾸지 않고, 끄기·모두 0 dB·메
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120v12l4cdef,v12l4gab>c;");
   const before = await exportMml(page);
-  await menu(page, "실험실", "배치", "새 배치");
+  await menu(page, "보기", "화면 배치", "새 배치");
 
   const head = page.locator(".bottom-head");
   await head.getByRole("tab", { name: "믹서" }).click();
@@ -35,7 +35,7 @@ test("믹서 탭: 손잡이는 곡을 바꾸지 않고, 끄기·모두 0 dB·메
   await expect(mute).toHaveAttribute("aria-pressed", "false");
 
   // 새 배치에서 실험실 → 듣기 음량은 띄운 패널 대신 믹서 탭을 여닫는다
-  await menu(page, "실험실", "녹음·녹화", /^(✓ )?듣기 음량/);
+  await menu(page, "보기", /^창$/, /^(✓ )?듣기 음량/);
   await expect(head.getByRole("tab", { name: "MML" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("dialog", { name: "듣기 음량" })).toHaveCount(0);
   // 상태줄 표시를 누르면 믹서 탭으로

@@ -11,7 +11,8 @@
     "./onAccent": "./src/onAccent.ts",
     "./*.svelte": "./src/*.svelte",
     "./commandSearch": "./src/commandSearch.ts",
-    "./shell.css": "./shell.css"
+    "./shell.css": "./shell.css",
+    "./rangeFill": "./src/rangeFill.ts"
   },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"

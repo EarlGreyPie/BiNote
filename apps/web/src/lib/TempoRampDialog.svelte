@@ -23,7 +23,7 @@
 </script>
 
 <script lang="ts">
-  import { rat, toFloat, type BarRange } from "@mmlce/core";
+  import { bpmAt, rat, toFloat, type BarRange } from "@mmlce/core";
   import type { TempoCurve, TempoRamp } from "@mmlce/mml";
   import BarTargetRow, { initialRampMode, rampTarget, type BarMode, type RampTarget } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
@@ -154,8 +154,7 @@
     const pad = Math.max((x1 - x0) * 0.08, 1 / 8);
     const lo = x0 - pad;
     const hi = x1 + pad;
-    const bpmAt = (x: number) => view.after.filter((e) => toFloat(e.at) <= x + 1e-9).at(-1)?.bpm ?? 120;
-    const points: [number, number][] = [[lo, bpmAt(lo)]];
+    const points: [number, number][] = [[lo, bpmAt(view.after, lo)]];
     for (const e of view.after) {
       const x = toFloat(e.at);
       if (x > lo && x < hi) points.push([x, e.bpm]);

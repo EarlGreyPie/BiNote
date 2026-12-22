@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMMANDS } from "../src/lib/keymap";
-import { availableView, isViewMode, repitchTakesMidi, staffRuleKnown, STAFF_BLOCKED, toggledTabView, viewAllows, viewTakesNoteInput } from "../src/lib/viewRules";
+import { isViewMode, repitchTakesMidi, staffRuleKnown, STAFF_BLOCKED, toggledTabView, viewAllows, viewTakesNoteInput } from "../src/lib/viewRules";
 
 describe("보기별 명령 규칙", () => {
   it("모든 명령이 오선보 규칙 표에 있다 (새 명령을 더하면 막을지 정해야 한다)", () => {
@@ -12,10 +12,12 @@ describe("보기별 명령 규칙", () => {
       expect(viewAllows("tab", c)).toBe(true);
     }
   });
-  it("오선보는 악보·보이는 트랙 모두 고르기·녹음·다음 음까지 늘이기·길이 맞추기·셋잇단 키를 막는다 (6개)", () => {
-    for (const c of STAFF_BLOCKED) expect(viewAllows("staff", c as (typeof COMMANDS)[number])).toBe(false);
-    expect(STAFF_BLOCKED.size).toBe(6);
-    for (const c of ["edit.selectScore", "edit.selectShown", "record.toggle", "edit.legato", "edit.lengthSet", "edit.tripletToggle"] as const) expect(viewAllows("staff", c)).toBe(false);
+  it("오선보는 녹음만 막는다", () => {
+    expect([...STAFF_BLOCKED]).toEqual(["record.toggle"]);
+    expect(viewAllows("staff", "record.toggle")).toBe(false);
+  });
+  it("오선보에서도 이 악보·보이는 트랙 모두 고르기와 길이 도구를 받는다 (1.1.0-beta.13)", () => {
+    for (const c of ["edit.selectScore", "edit.selectShown", "edit.legato", "edit.lengthSet", "edit.tripletToggle"] as const) expect(viewAllows("staff", c)).toBe(true);
   });
   it("오선보 여러 트랙 고르기(5단계)를 연다", () => {
     expect(viewAllows("staff", "edit.selectTracks")).toBe(true);
@@ -57,11 +59,6 @@ describe("보기별 명령 규칙", () => {
     expect(toggledTabView("roll")).toBe("tab");
     expect(toggledTabView("tab")).toBe("roll");
     expect(toggledTabView("staff")).toBe("tab");
-  });
-  it("실험실이 꺼지면 오선보 보기는 피아노롤로", () => {
-    expect(availableView("staff", false)).toBe("roll");
-    expect(availableView("staff", true)).toBe("staff");
-    expect(availableView("tab", false)).toBe("tab");
   });
   it("보기 이름 검사", () => {
     expect(isViewMode("staff")).toBe(true);

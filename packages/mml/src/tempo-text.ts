@@ -1,4 +1,4 @@
-import { add, cmp, gameTempo, normalizeTempo, sameCount, textLimit, sub, ZERO, songProfile, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type TrackText } from "@mmlce/core";
+import { bpmAt, add, cmp, gameTempo, normalizeTempo, sameCount, textLimit, sub, ZERO, songProfile, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type TrackText } from "@mmlce/core";
 import { textMatches } from "./compare.js";
 import { parseMml, type ParseResult } from "./parser.js";
 import type { PrintableNote } from "./printer.js";
@@ -167,13 +167,6 @@ export function audibleTempo(events: readonly TempoEvent[]): TempoEvent[] {
   return out;
 }
 
-/** 템포 지도에서 at 자리에 걸린 빠르기 (at보다 앞이거나 같은 자리의 마지막 템포). 없으면 undefined */
-export function tempoAtPosition(map: readonly TempoEvent[], at: Rat): number | undefined {
-  let bpm: number | undefined;
-  for (const e of normalizeTempo(map)) if (cmp(e.at, at) <= 0) bpm = e.bpm;
-  return bpm;
-}
-
 /**
  * 원문들의 t와 곡 템포 지도가 어긋났는지. 원문에 적힌 t는 늘 지도와 맞아야 한다(그 자리 지도 템포와 같은 빠르기).
  * 모든 트랙에 원문이 있으면(3MLE에 원문 그대로 저장하는 경우) 들리는 템포가 같아야 한다.
@@ -197,6 +190,6 @@ export function tempoMismatch(song: Song): boolean {
     ),
   );
   const map = normalizeTempo(tempoBefore(song.tempo, scoreEnd(song.tracks, undefined, lengths)));
-  if (song.tracks.some((t) => !t.mml)) return !declared.every((d) => tempoAtPosition(map, d.at) === d.bpm);
+  if (song.tracks.some((t) => !t.mml)) return !declared.every((d) => bpmAt(map, d.at, NaN) === d.bpm);
   return !sameTempo(audibleTempo(declared), audibleTempo(map));
 }

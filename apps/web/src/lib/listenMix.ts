@@ -1,7 +1,7 @@
 import { applyVolumes, dbOfVolume, tieChains, volumeForDb, type GameProfile, type Note } from "@mmlce/core";
 
 /**
- * 실험실 듣기 음량 (1.1.0-beta.6, 설계_DAW기능_보강.md 9-2·9-3).
+ * 듣기 음량 (1.1.0-beta.6, 설계_DAW기능_보강.md 9-2·9-3).
  * 듣기 층: 트랙마다 앱에서 들을 때만 더하는 dB. 곡(Song)·MML·곡 검사·WAV에는 닿지 않고, 화면 상태(.mme editor 칸)에 남는다.
  * "v로 옮기기"는 손잡이로 맞춘 dB를 게임 음량 법칙(GameProfile.volumeCurve)으로 그 트랙 음의 v에 굳히고 손잡이를 0으로 돌린다
  */

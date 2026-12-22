@@ -1,7 +1,7 @@
 import type { ListenVoiceRef, SoundPackInfo } from "@mmlce/audio/browser";
 
 /**
- * 실험실 듣기 소리 바꾸기 (listenVoice, 1.1.0-beta.10, 설계_가상악기_추가_검토.md 4장).
+ * 듣기 소리 바꾸기 (listenVoice, 1.1.0-beta.10, 설계_가상악기_추가_검토.md 4장).
  * 트랙마다 올린 사운드팩의 아무 뱅크 0 프리셋(게임에 없는 악기 포함)을 그 트랙의 듣기 소리로 고른다.
  * 듣기 층이라 곡(Song)·MML·곡 검사·마비꼬·3MLE·MIDI에 닿지 않고, 실행 취소 대상도 아니다. 화면 상태(.mme editor 칸)에 남는다.
  * 팩은 파일 이름으로 알아보고(트랙별 팩 고르기와 같은 규칙), 프리셋 이름은 같은 이름의 다른 파일을 알아채려고 같이 적는다

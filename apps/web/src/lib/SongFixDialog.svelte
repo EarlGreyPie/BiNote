@@ -27,7 +27,6 @@
   import type { MessageKey } from "@mmlce/i18n";
   import BarTargetRow, { barTarget, initialBarMode, type BarMode } from "./BarTargetRow.svelte";
   import LinePicker from "./LinePicker.svelte";
-  import Switch from "./Switch.svelte";
   import { t } from "./i18n.svelte";
   import { audible, listenState } from "./listenState";
   import { loadStored, saveStored } from "./persist";
@@ -52,7 +51,7 @@
     /** 고른 자리 둘레를 그대로(before) 또는 고친 곡(after)으로 듣기 */
     onlisten: (target: Song, hit: SongFixHit) => void;
     onapply: (plan: SongFixPlan, replan: (song: Song) => SongFixPlan) => void;
-    onopen: (kind: "offgrid" | "fold" | "fastRun") => void;
+    onopen: (kind: "offgrid" | "loose" | "fold" | "fastRun") => void;
     onclose: () => void;
   }
 
@@ -129,7 +128,7 @@
     readonly label: MessageKey;
     readonly help: MessageKey;
     readonly pending?: boolean;
-    readonly detail?: "offgrid" | "fastRun";
+    readonly detail?: "offgrid" | "loose" | "fastRun";
     readonly note?: MessageKey;
   }
   const groups: readonly { readonly title: MessageKey; readonly rows: readonly Row[] }[] = [
@@ -144,6 +143,7 @@
       title: "ui.songFixGroupChange",
       rows: [
         { item: "offgrid", label: "ui.offgrid", help: "ui.offgridHelp", detail: "offgrid", note: "ui.songFixOffgridNote" },
+        { item: "looseEnd", label: "ui.songFixLooseEnd", help: "ui.looseGroupEndHelp", detail: "loose", note: "ui.songFixLooseEndNote" },
         { item: "fadedTail", label: "ui.songFixFadedTail", help: "ui.songFixFadedTailHelp", pending: true },
         { item: "fastRun", label: "ui.fastRunFix", help: "ui.labNoteDropHelp", pending: true, detail: "fastRun" },
       ],
@@ -242,8 +242,9 @@
         {@const pass = passOf(row.item)}
         {@const n = pass?.hits.length ?? 0}
         <li>
+          <!-- "적용"을 눌러야 쓰이는 값이라 스위치가 아니라 체크 상자 (공통 UI 규격 2판 덧붙임 7-2) -->
           <label class="name" title={t(row.help)}>
-            <Switch checked={enabled.has(row.item)} label={t(row.label)} onchange={(v) => toggle(row.item, v)} />
+            <input type="checkbox" checked={enabled.has(row.item)} onchange={(e) => toggle(row.item, e.currentTarget.checked)} />
             {t(row.label)}
             {#if row.pending}<span class="pending" title={t("ui.songFixPendingHelp")}>{t("ui.pendingTag")}</span>{/if}
           </label>

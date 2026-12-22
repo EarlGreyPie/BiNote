@@ -22,6 +22,24 @@ describe("볼륨 일괄 조정", () => {
     expect(down.clamped).toBe(1);
   });
 
+  it("고른 음 −/+ (1.1.0-beta.12): v7·v8·v9에 +1 두 번이면 차이를 지킨 채 v9·v10·v11", () => {
+    const picked = [note("a", 0, 7), note("b", 1, 8), note("c", 2, 9)];
+    const once = changeVolumes(picked, { kind: "shift", by: 1 }, MOBILE_PROFILE);
+    const twice = changeVolumes(once.notes, { kind: "shift", by: 1 }, MOBILE_PROFILE);
+    expect(vols(twice.notes)).toBe("a9 b10 c11");
+    expect(twice.clamped).toBe(0);
+  });
+
+  it("고른 음 −/+ : 끝에 닿은 음만 멈추고(나머지는 계속) 멈춘 수를 센다. 반대로 누르면 차이는 돌아오지 않는다", () => {
+    const up = changeVolumes([note("a", 0, 14), note("b", 1, 15), note("c", 2, 10)], { kind: "shift", by: 1 }, MOBILE_PROFILE);
+    expect(vols(up.notes)).toBe("a15 b15 c11");
+    expect(up.clamped).toBe(1);
+    const back = changeVolumes(up.notes, { kind: "shift", by: -1 }, MOBILE_PROFILE);
+    expect(vols(back.notes)).toBe("a14 b14 c10");
+    // v0(소리 없음)도 +1이면 v1
+    expect(vols(changeVolumes([note("z", 0, 0)], { kind: "shift", by: 1 }, MOBILE_PROFILE).notes)).toBe("z1");
+  });
+
   it("긴 음 맞추기: 잃은 dB만큼 올리기만 하고, maxUp·v최대에서 멈춘 수를 따로 센다", () => {
     // a는 6dB 잃음(v9 −8.9dB → −2.9dB ≈ v13), b는 1dB만, c는 줄지 않음
     const loss = new Map([["a", 6], ["b", 1], ["c", -3]]);

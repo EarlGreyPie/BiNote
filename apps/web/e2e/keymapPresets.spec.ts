@@ -115,3 +115,17 @@ test("Ctrl+↓로 지금 트랙 악기를 다음 악기로, 실행 취소로 돌
   await expect(page.locator("body")).toContainText("트랙 악기:");
   await page.keyboard.press("Control+z");
 });
+
+test("폰 폭에서도 단축키 창의 키와 단추가 창 안에 있다", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await openApp(page);
+  await pasteAsNewSong(page, SAMPLE_MML);
+  await focusRoll(page);
+  await openKeymap(page);
+  const cut = await dialog(page).evaluate((d) => {
+    const right = d.getBoundingClientRect().right;
+    return [...d.querySelectorAll("kbd, td button")].filter((e) => e.getBoundingClientRect().right > right).length;
+  });
+  expect(cut).toBe(0);
+  expect(await dialog(page).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+});

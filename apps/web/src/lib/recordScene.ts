@@ -2,7 +2,7 @@ import { RECORD_TAIL, type RecordSpan } from "./rollRecord";
 import { VIZ_STRENGTHS, VIZ_STYLES, type VizStrength, type VizStyle } from "./visualizer/visualizer";
 
 /**
- * 실험실 "녹화 꾸미기": 롤 녹화에 배경 이미지를 영상처럼 까는 데 쓰는 값과 셈.
+ * "녹화 꾸미기": 롤 녹화에 배경 이미지를 영상처럼 까는 데 쓰는 값과 셈.
  * 이미지는 이 기기(backdropStore)에만 두고 곡 자료·MML·.mme에는 넣지 않는다. .mme 화면 상태에는 파일 이름과 손잡이 값만 적는다.
  * 움직임(다가가기·나타남·어두워짐)은 모두 녹화 시계 값의 함수다: 벽시계·난수·CSS 애니메이션을 쓰지 않는다
  */

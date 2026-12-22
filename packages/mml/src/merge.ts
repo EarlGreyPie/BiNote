@@ -1,11 +1,10 @@
 import { add, cmp, DEFAULT_PROFILE, eq, rat, sub, trackInstrument, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { chordsPerScore, scoreChunks } from "./clipboard.js";
 import { limitOf, trackLimits } from "./track-limits.js";
-import { optimizeMml } from "./optimizer.js";
-import { parseMml } from "./parser.js";
-import { textMatches } from "./compare.js";
+import { writtenLength } from "./written-length.js";
 import { canPlaceTempoAt } from "./tempo-placement.js";
 import { audibleTempo } from "./tempo-text.js";
+import { mixKey } from "./mix-key.js";
 
 /**
  * 화음 병합. MIDI를 가져오면 잠깐 화음이 늘어난 자리의 음이 따로 트랙에 남아, 음이 드문드문한 트랙이 생긴다.
@@ -21,7 +20,7 @@ import { audibleTempo } from "./tempo-text.js";
  * - 받는 트랙이 한도를 새로 넘거나, 일부만 옮기는데 글자 수 합이 늘면 옮기지 않는다 (mergeVoices).
  * - 음을 모두 보낸 트랙은 지운다. 처음부터 비어 있던 트랙은 그대로 둔다.
  *
- * 위 규칙은 빠르게 거르는 것일 뿐이다. 병합을 받아들일지는 mergeResult(곡 메뉴)·midiToSong(MIDI 가져오기)이
+ * 위 규칙은 빠르게 거르는 것일 뿐이다. 병합을 받아들일지는 settleMove(곡 메뉴)·midiToSong(MIDI 가져오기)이
  * 게임에 붙여넣을 최종 출력을 악보마다 다시 읽어(gameTimeline) 병합 전과 같은지로만 정한다.
  * 악보 나뉨·악보마다의 끝이 바뀌어도 받아들이지 않는다.
  */
@@ -33,6 +32,12 @@ export interface MergeResult {
   readonly removed: string[];
 }
 
+/** mergeChords 결과 (글을 마무리하기 전) */
+export interface MergedChords extends MergeResult {
+  /** 다른 트랙의 음을 받은 트랙 id */
+  readonly received: readonly string[];
+}
+
 export interface MergeOptions {
   /** 잠근 트랙 id: 음을 빼지도 넣지도 않는다 */
   readonly locked?: ReadonlySet<string>;
@@ -40,9 +45,11 @@ export interface MergeOptions {
   readonly players?: ReadonlySet<string>;
   /** 음을 모두 보낸 트랙도 빈 트랙으로 남긴다 (지우면 뒤 트랙이 앞 악보로 당겨질 때) */
   readonly keepEmpty?: boolean;
+  /** 음을 받지 않을 트랙 id (보내는 것은 된다). 게임 글자 수로 재 보니 한도를 넘는 트랙 */
+  readonly closed?: ReadonlySet<string>;
 }
 
-export function mergeChords(song: Song, profile: GameProfile, options: MergeOptions = {}): MergeResult {
+export function mergeChords(song: Song, profile: GameProfile, options: MergeOptions = {}): MergedChords {
   const groups = new Map<string, number[]>();
   // 음은 같은 게임 악보 안에서만 옮긴다 (악보마다 따로 연주되므로)
   const scoreOf = new Map<string, number>();
@@ -52,7 +59,7 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
     if (options.players && !options.players.has(t.playerId)) return;
     const inst = trackInstrument(song, t);
     // 소리가 같아야 하므로 악기뿐 아니라 끄기·솔로·채널 볼륨·팬도 같은 트랙끼리만
-    const key = `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${t.mix?.volume ?? ""}|${t.mix?.pan ?? ""}`;
+    const key = `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${mixKey(t)}`;
     groups.set(key, [...(groups.get(key) ?? []), k]);
   });
   const notes = song.tracks.map((t) => [...t.notes].sort((a, b) => cmp(a.start, b.start)));
@@ -63,13 +70,15 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
   for (const mine of groups.values()) {
     if (mine.length < 2) continue;
     const limit = mine.map((k) => limitOf(limits, song.tracks[k]!.id, profile));
-    const r = mergeVoices(mine.map((k) => notes[k]!), { limit, tempo, profile });
+    const closed = new Set(mine.flatMap((k, j) => (options.closed?.has(song.tracks[k]!.id) ? [j] : [])));
+    const r = mergeVoices(mine.map((k) => notes[k]!), { limit, tempo, profile, closed });
     mine.forEach((k, j) => (notes[k] = r.tracks[j]!));
     moved += r.moved;
   }
-  if (moved === 0) return { song, moved: 0, removed: [] };
+  if (moved === 0) return { song, moved: 0, removed: [], received: [] };
 
   const removed: string[] = [];
+  const received: string[] = [];
   const tracks: Track[] = [];
   song.tracks.forEach((t, k) => {
     const next = notes[k]!;
@@ -80,6 +89,7 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
       tracks.push(t);
       return;
     }
+    if (next.some((n) => !before.has(n))) received.push(t.id);
     if (next.length === 0 && !options.keepEmpty) {
       removed.push(t.id);
       return;
@@ -88,7 +98,7 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
     const { mml: _mml, ...rest } = t;
     tracks.push({ ...rest, notes: next });
   });
-  return { song: { ...song, tracks }, moved, removed };
+  return { song: { ...song, tracks }, moved, removed, received };
 }
 
 export interface MergeVoiceOptions {
@@ -106,6 +116,8 @@ export interface MergeVoiceOptions {
   readonly length?: (notes: readonly Note[]) => number | undefined;
   /** 곡의 게임 프로필 (글자 수를 셀 때 길이·옥타브 한도). 생략하면 기본 프로필 */
   readonly profile?: GameProfile;
+  /** 음을 받지 않을 트랙 (tracks 안 번호) */
+  readonly closed?: ReadonlySet<number>;
 }
 
 /** 받는 트랙의 앞뒤 음과 이보다 멀면(반음) 넣지 않는다: 완전5도. 선율이 튀고 옥타브 명령이 붙는다 */
@@ -122,7 +134,7 @@ const NEAR = rat(1, 1);
  * 한꺼번에 안 되면 받는 트랙마다 따로 따져 된 것만 옮긴다.
  */
 export function mergeVoices(tracks: readonly (readonly Note[])[], options: MergeVoiceOptions): { tracks: Note[][]; moved: number } {
-  const length = options.length ?? ((notes: readonly Note[]) => printedLength(notes, options.profile));
+  const length = options.length ?? ((notes: readonly Note[]) => writtenLength(notes, options.profile));
   const lengths = (options.profile ?? DEFAULT_PROFILE).length;
   const limitAt = (k: number) => (typeof options.limit === "number" ? options.limit : (options.limit[k] ?? Infinity));
   const tempo = options.tempo ?? [];
@@ -142,7 +154,7 @@ export function mergeVoices(tracks: readonly (readonly Note[])[], options: Merge
 
   order.forEach((from, rank) => {
     // 받는 트랙: 순서상 뒤에 있고(되돌려 보내지 않게) 음이 더 많은 트랙
-    const targets = order.slice(rank + 1).filter((to) => count[to]! > count[from]!);
+    const targets = order.slice(rank + 1).filter((to) => count[to]! > count[from]! && !options.closed?.has(to));
     if (targets.length === 0) return;
     // 묶음마다 받을 트랙을 정한다 (아직 옮기지 않음. 앞서 정한 묶음도 받는 트랙의 자리를 차지한다)
     const planned = new Map<number, Note[]>(targets.map((to) => [to, [...out[to]!]]));
@@ -213,13 +225,6 @@ export function mergeVoices(tracks: readonly (readonly Note[])[], options: Merge
     for (const to of targets) attempt(plan.filter((m) => m.to === to));
   });
   return { tracks: out, moved };
-}
-
-/** 최적화 출력기 글자 수. 다시 읽은 음이 원래 음과 다르면(쓸 수 없는 길이) undefined */
-function printedLength(notes: readonly Note[], profile: GameProfile | undefined): number | undefined {
-  if (notes.length === 0) return 0;
-  const text = optimizeMml(notes, { profile }).text;
-  return textMatches(parseMml(text, { lengths: profile?.length }).notes, notes, profile?.length) ? text.length : undefined;
 }
 
 function insert(track: readonly Note[], unit: readonly Note[]): Note[] {

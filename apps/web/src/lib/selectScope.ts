@@ -4,9 +4,8 @@ import type { ViewMode } from "./viewRules";
  * 고르기 범위 (1.1.0-beta.8). 모두 고르기(Ctrl+A)를 한 번 더 누르면 한 단계 넓힌다:
  * 지금 트랙 → 이 악보 → 보이는 모든 트랙. 세 보기가 이 함수들로 범위를 센다.
  *
- * - 피아노 롤: 첫 단계는 지금 트랙. 롤 레이어가 "트랙만"이면 보이는 것이 지금 트랙뿐이라 첫 단계에서 끝난다
+ * - 피아노 롤·오선보: 첫 단계는 지금 트랙. 오선보는 롤 레이어를 따라 트랙을 그리므로 셈도 같다. 롤 레이어가 "트랙만"이면 보이는 것이 지금 트랙뿐이라 첫 단계에서 끝난다
  * - 타브: 악보 하나(화음을 트랙에 나눠 담은 것)를 한 줄로 보이므로 첫 단계가 악보이고 거기서 끝난다
- * - 오선보: 모두 고르기는 지금 트랙에서 끝난다 (여러 트랙은 오선보 5단계의 "구간의 모든 트랙 음 고르기"로)
  */
 export type ScopeLevel = "track" | "score" | "shown";
 
@@ -49,7 +48,6 @@ export function scopeIds(shown: readonly ScopeTrack[], activeTrackId: string, le
  */
 export function levelsOf(view: ViewMode, shown: readonly ScopeTrack[], activeTrackId: string): ScopeLevel[] {
   if (view === "tab") return ["score"];
-  if (view === "staff") return ["track"];
   const out: ScopeLevel[] = [];
   let seen = "";
   for (const level of ["track", "score", "shown"] as const) {
@@ -74,7 +72,7 @@ export function levelOfPicked(view: ViewMode, shown: readonly ScopeTrack[], acti
 
 /**
  * Ctrl+A를 누르면 고를 단계. 지금 고른 것이 정확히 어느 단계 전부면 다음 단계, 아니면 첫 단계.
- * 맨 위 단계에서 또 누르면 "top" (그대로 두고 상태줄 글만 깜박인다. 오선보는 알림)
+ * 맨 위 단계에서 또 누르면 "top" (그대로 두고 상태줄 글만 깜박인다)
  */
 export function nextLevel(view: ViewMode, shown: readonly ScopeTrack[], activeTrackId: string, picked: ReadonlySet<string>): ScopeLevel | "top" {
   const levels = levelsOf(view, shown, activeTrackId);
@@ -102,7 +100,7 @@ export function scopeOf(view: ViewMode, shown: readonly ScopeTrack[], activeTrac
  * 바뀌는지 e2e(e2e/selectScope.spec.ts)가 내보내기 글로 견준다.
  * - all: 고른 음 전부 (여러 트랙이면 모든 트랙)
  * - not: 고른 음에 하는 명령이 아님 (실행 취소·찾기·고르기 자체·시간 명령 등)
- * 한 트랙에만 쓰는 창 도구(아르페지오·슬라이드·꾸밈음·트릴·짧게 끊기·벤딩·길이 칸)는 단축키 명령이 아니라 App의 refuseAcross가 막는다
+ * 창 도구(아르페지오·슬라이드·꾸밈음·트릴 등)까지 넣은 표는 toolRules.ts에 있다
  */
 export const PICKED_COMMANDS = {
   "edit.undo": "not",

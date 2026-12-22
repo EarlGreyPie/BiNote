@@ -1,4 +1,4 @@
-import { add, cmp, eq, normalizeTempo, rat, songProfile, sub, tempoClock, toFloat, DEFAULT_BPM, ZERO, type Command, type Rat, type Song } from "@mmlce/core";
+import { bpmAt, add, cmp, eq, normalizeTempo, rat, songProfile, sub, tempoClock, toFloat, ZERO, type Command, type Rat, type Song } from "@mmlce/core";
 import { changeTemposByResult, restoreSong, type TempoChangeResult } from "./edit.js";
 
 /**
@@ -49,7 +49,6 @@ function slower(k: number, range: Range): (bpm: number) => number {
 /** 구간 [from, to)의 템포를 bpmOf로 바꾼 결과와 미리보기 값 */
 function stretch(song: Song, bpmOf: (bpm: number) => number, from: Rat, to: Rat, k: number): TempoStretchResult {
   const before = normalizeTempo(song.tempo);
-  const bpmAt = (at: Rat) => before.filter((e) => cmp(e.at, at) <= 0).at(-1)?.bpm ?? DEFAULT_BPM;
   const r = cmp(to, from) > 0 && k > 1 ? changeTemposByResult(song, bpmOf, from, to) : { song, failed: [] };
   const seconds = (s: Song) => {
     const clock = tempoClock(s.tempo);
@@ -61,7 +60,7 @@ function stretch(song: Song, bpmOf: (bpm: number) => number, from: Rat, to: Rat,
   const push = (at: Rat, bpm: number) => {
     if (!changes.some((c) => eq(c.at, at) && c.from === bpm)) changes.push({ at, from: bpm, to: r.song === song ? bpm : bpmOf(bpm) });
   };
-  push(from, bpmAt(from));
+  push(from, bpmAt(before, from));
   for (const e of before) if (cmp(e.at, from) > 0 && cmp(e.at, to) < 0) push(e.at, e.bpm);
   const end = song.tracks.reduce<Rat>((m, t) => t.notes.reduce((mm, n) => (cmp(add(n.start, n.dur), mm) > 0 ? add(n.start, n.dur) : mm), m), ZERO);
   return {
@@ -69,7 +68,7 @@ function stretch(song: Song, bpmOf: (bpm: number) => number, from: Rat, to: Rat,
     from,
     to,
     changes,
-    restore: cmp(end, to) > 0 ? bpmAt(to) : undefined,
+    restore: cmp(end, to) > 0 ? bpmAt(before, to) : undefined,
     beforeSeconds,
     afterSeconds,
     added: afterSeconds - beforeSeconds,
@@ -121,7 +120,7 @@ export function breathResult(song: Song, seconds: number, from: Rat, to: Rat, op
     // 조각 안 템포 조각 (길이 · 빠르기). 템포 값은 정수로 반올림하고 범위 끝에서 막히므로, 같은 배수로 낮췄을 때
     // 늘어나는 초를 바로 셈해 정한 시간에 가장 가까운 배수를 찾는다 (막힌 조각 몫은 다른 조각을 더 낮춰 메운다)
     const cuts = [start, ...map.filter((e) => cmp(e.at, start) > 0 && cmp(e.at, to) < 0).map((e) => e.at), to];
-    const segs = cuts.slice(0, -1).map((at, k) => ({ len: toFloat(sub(cuts[k + 1]!, at)), bpm: map.filter((e) => cmp(e.at, at) <= 0).at(-1)?.bpm ?? DEFAULT_BPM }));
+    const segs = cuts.slice(0, -1).map((at, k) => ({ len: toFloat(sub(cuts[k + 1]!, at)), bpm: bpmAt(map, at) }));
     const secondsOf = (f: (bpm: number) => number) => segs.reduce((sum, g) => sum + (g.len * 240) / f(g.bpm), 0);
     const old = secondsOf((b) => b);
     const addedAt = (k: number) => secondsOf(slower(k, limit)) - old;

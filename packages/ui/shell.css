@@ -66,7 +66,7 @@
 :where(.side-scrim) {
   position: fixed;
   inset: 0;
-  background: var(--dialog-scrim);
+  background: var(--scrim);
 }
 
 /* ───── 숫자판 칸: 값(고정폭 숫자) 위, 작은 이름 아래 ───── */

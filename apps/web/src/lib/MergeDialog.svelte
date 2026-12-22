@@ -1,9 +1,25 @@
 <script lang="ts">
   import { barBeatAt, cmp, rat, toFloat, type Command, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-  import { mergeTracksResult, mergeTracksSong, type DroppedNote, type MergeLevel, type MergeTracksOptions, type MergeTracksResult } from "@mmlce/mml";
+  import { mergeTracksResult, mergeTracksSong, type DroppedNote, type MergeLevel, type MergeTracksOptions, type MergeTracksResult, type MergeWeight, type TrimmedUnit } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import MergeBarView from "./MergeBarView.svelte";
+  import { labs } from "./labs.svelte";
+  import {
+    defaultMergeWeights,
+    guessParts,
+    MERGE_CHOOSE_KEY,
+    MERGE_TRIM_KEY,
+    MERGE_WEIGHTS,
+    mergeLoss,
+    parseMergeChoose,
+    parseMergeTrim,
+    trimmedCuts,
+    trimmedPercent,
+    trimmedTail,
+    type DropReason,
+    type MergeChoose,
+  } from "./mergeReport";
   import { previewRows } from "./output";
   import SlotSwapNote from "./SlotSwapNote.svelte";
   import { loadStored, saveStored } from "./persist";
@@ -33,6 +49,7 @@
    * 화음 병합 창 (곡 메뉴). 같은 악보·같은 악기 트랙 묶음에서 비울 트랙과 남길 트랙을 고르고,
    * 비울 트랙의 음을 남길 트랙이 쉬는 자리로 옮긴다. 자리가 없는 음은 단계(1·2·3)에 따라 그대로 두거나 뺀다.
    * 우선 트랙 음은 빼지 않는다. 뺄 음은 수와 자리(마디·박·높이)를 모두 보여 주고, 띠에 빨갛게 표시한다.
+   * 실험실 mergeScore를 켜면 우선 트랙 대신 트랙마다 중요도를 고르고, 자리가 없을 때 뺄 음을 점수로 고르거나 끝을 줄여 넣는다.
    * 들어 보기: 적용하기 전에 병합 전·병합 후·빠지는 음만을 들려준다 (곡은 바꾸지 않는다). 곡 전체를 커서부터 듣거나,
    * 빠지는 음이 있는 마디만 되풀이해 듣는다 (앱의 반복 구간·커서는 건드리지 않는다)
    */
@@ -57,12 +74,12 @@
     /** 들을 곡을 넘긴다: range면 그 구간 되풀이, 아니면 from(없으면 커서)부터. keep이면 지금 들리던 자리에서 이어 간다 */
     onlisten?: ((song: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean }) => Promise<boolean>) | undefined;
     onstoplisten?: (() => void) | undefined;
-    /** 1.1 실험실 "병합에서 자세히 듣기"(mergeListen): 빠지는 음 강조 단추, 띠 재생선·띠 눌러 듣기, 롤 표시 */
+    /** 1.1 "병합에서 자세히 듣기"(mergeListen): 빠지는 음 강조 단추, 띠 재생선·띠 눌러 듣기, 롤 표시 */
     lab?: boolean;
     /** 미리 듣는 중인 곡 자리 (온음표, 띠 재생선) */
     listenAt?: number | undefined;
-    /** 빠지는 음이 바뀔 때마다 알린다 (롤에 겹쳐 그리기). 칸이 사라지면 빈 목록 */
-    ondropped?: ((dropped: readonly DroppedNote[]) => void) | undefined;
+    /** 빠지는 음과 끝이 줄어드는 음이 바뀔 때마다 알린다 (세 보기에 표시하기). 칸이 사라지면 빈 목록 */
+    ondropped?: ((dropped: readonly DroppedNote[], trimmed: readonly TrimmedUnit[]) => void) | undefined;
   }
 
   let { song, colors, profile, locked, activeTrackId, where, onseek, onapply, onclose, embedded = false, cursor, listening = false, onlisten, onstoplisten, lab = false, listenAt, ondropped }: Props = $props();
@@ -82,11 +99,29 @@
   const ids = $derived(groups[groupIndex] ?? []);
   let roles = $state<Record<string, MergeRole>>({});
   let priority = $state<string>("");
+  // ── 실험실 mergeScore: 트랙 중요도, 뺄 음 고르는 법, 끝 줄여 넣기 ──
+  const scoring = $derived(labs.on);
+  let weights = $state<Record<string, MergeWeight>>({});
+  let choose = $state<MergeChoose>(loadStored(MERGE_CHOOSE_KEY, parseMergeChoose));
+  let trim = $state(loadStored(MERGE_TRIM_KEY, parseMergeTrim));
+  const WEIGHT_LABEL = { guard: "ui.mergeWeightGuard", high: "ui.mergeWeightHigh", normal: "ui.mergeWeightNormal", low: "ui.mergeWeightLow" } as const satisfies Record<MergeWeight, string>;
+  const REASON_LABEL = { doubled: "ui.mergeReasonDoubled", middle: "ui.mergeReasonMiddle", room: "ui.mergeReasonRoom" } as const satisfies Record<DropReason, string>;
+  /** 어느 트랙이 선율·베이스로 보이는지 (알려 주기만 한다) */
+  const parts = $derived(scoring ? guessParts(song, ids) : {});
+  function setChoose(next: MergeChoose) {
+    choose = next;
+    saveStored(MERGE_CHOOSE_KEY, next);
+  }
+  function setTrim(on: boolean) {
+    trim = on;
+    saveStored(MERGE_TRIM_KEY, on ? "1" : "0");
+  }
   $effect(() => {
     const now = ids;
     untrack(() => {
       roles = defaultMergeRoles(song, now);
       priority = defaultPriority(song, now) ?? "";
+      weights = defaultMergeWeights(song, now);
     });
   });
   let level = $state<MergeLevel>(loadStored(MERGE_LEVEL_KEY, parseMergeLevel));
@@ -97,8 +132,8 @@
     keep: ids.filter((id) => roles[id] === "keep"),
     remove: ids.filter((id) => roles[id] === "remove"),
     level,
-    priority: priority || undefined,
     partial,
+    ...(scoring ? { choose, trim, weights: $state.snapshot(weights) } : { priority: priority || undefined }),
   });
   const ready = $derived(options.keep.length > 0 && options.remove.length > 0);
 
@@ -127,6 +162,12 @@
   const rows = $derived(changed && result ? previewRows(song, result.song, profile, (s) => (s === song ? chars : gameCharsOf(s, profile))) : []);
   /** 뺀 음 (시간 순) */
   const dropped = $derived(changed && result ? [...result.dropped].sort((a, b) => cmp(a.note.start, b.note.start)) : []);
+  /** 끝을 줄여 넣은 음 (시간 순)과 사라지는 끝부분 */
+  const trimmed = $derived(changed && result ? result.trimmed : []);
+  const tails = $derived(trimmed.map((unit) => ({ unit, notes: trimmedTail(unit) })));
+  /** 빠지는 음과 사라지는 끝부분 (들어 보기 마디) */
+  const lostNotes = $derived([...dropped.map((d) => d.note), ...tails.flatMap((x) => x.notes)]);
+  const loss = $derived(scoring && changed && result && dropped.length > 0 ? mergeLoss(song, result, ids) : undefined);
   const droppedBy = $derived(
     ids.map((id) => ({ id, count: dropped.filter((d) => d.trackId === id).length })).filter((x) => x.count > 0),
   );
@@ -138,9 +179,12 @@
   const lanes = $derived.by(() => {
     if (!changed || !result) return [];
     const gone = new Set(result.dropped.map((d) => d.note));
+    const cuts = trimmedCuts(result.trimmed);
+    /** 끝이 줄어드는 음은 남는 길이만 그린다 */
+    const span = (n: Note) => ({ x: spanX(n.start, end), w: cuts.has(n) ? spanX(cuts.get(n)!, end) - spanX(n.start, end) : spanX(n.dur, end) });
     return options.keep.map((id) => {
-      const own = (song.tracks.find((x) => x.id === id)?.notes ?? []).filter((n) => !gone.has(n)).map((n) => ({ x: spanX(n.start, end), w: spanX(n.dur, end), by: "" }));
-      const came = result!.moves.filter((m) => m.to === id).map((m) => ({ x: spanX(m.note.start, end), w: spanX(m.note.dur, end), by: m.from }));
+      const own = (song.tracks.find((x) => x.id === id)?.notes ?? []).filter((n) => !gone.has(n)).map((n) => ({ ...span(n), by: "" }));
+      const came = result!.moves.filter((m) => m.to === id).map((m) => ({ ...span(m.note), by: m.from }));
       return { id, notes: [...own, ...came] };
     });
   });
@@ -172,9 +216,9 @@
   let mode = $state<MergeListenMode | undefined>(undefined);
   /** 마디로 듣는 중이면 그 구간 번호 (bars 안) */
   let barIndex = $state<number | undefined>(undefined);
-  const canListen = $derived(!!onlisten && changed && !busy && dropped.length > 0);
-  const bars = $derived(canListen ? droppedBars(song, dropped.map((d) => d.note)) : []);
-  const silent = $derived(dropped.length > 0 && dropped.every((d) => d.note.vol <= 0));
+  const canListen = $derived(!!onlisten && changed && !busy && lostNotes.length > 0);
+  const bars = $derived(canListen ? droppedBars(song, lostNotes) : []);
+  const silent = $derived(lostNotes.length > 0 && lostNotes.every((n) => n.vol <= 0));
   const barListening = $derived(listening && barIndex !== undefined);
   /** 실험실: 마디 그림에 보이는 마디 (목록 ▶·◀ ▶로 고르면 생기고, 멈춰도 남는다) */
   let shownBar = $state<number | undefined>(undefined);
@@ -215,7 +259,7 @@
     }
     if (listening) return void onlisten(next, { keep: true });
     barIndex = undefined;
-    void onlisten(next, m === "dropped" ? { from: droppedListenStart(song, dropped.map((d) => d.note), cursor) } : {});
+    void onlisten(next, m === "dropped" ? { from: droppedListenStart(song, lostNotes, cursor) } : {});
   }
   /** 그 마디 구간을 되풀이한다 (소리는 마지막에 고른 것, 없으면 병합 전). 듣고 있는 마디를 다시 누르면 멈춘다 */
   function listenBar(i: number) {
@@ -257,12 +301,13 @@
   }
   /** 띠 재생선 자리 (0~1). 듣는 중이 아니면 없음 */
   const headX = $derived(lab && listening && listenAt !== undefined && toFloat(end) > 0 ? Math.min(1, Math.max(0, listenAt / toFloat(end))) : undefined);
-  // 실험실: 롤에 빠지는 음을 겹쳐 그리게 알린다
+  // 세 보기에 빠지는 음과 끝이 줄어드는 음을 표시하게 알린다
   $effect(() => {
     const d = lab && canListen ? dropped : [];
-    untrack(() => ondropped?.(d));
+    const cut = lab && canListen ? trimmed : [];
+    untrack(() => ondropped?.(d, cut));
   });
-  $effect(() => () => untrack(() => ondropped?.([])));
+  $effect(() => () => untrack(() => ondropped?.([], [])));
   // 고르기(남기기·비우기·제외, 우선 트랙, 단계, 몰기, 묶음)를 바꾸거나 결과가 바뀌면 멈춘다. 옛 결과를 계속 들려주지 않는다
   // 소리를 준비 중이라 listening이 아직 false여도 그 요청을 끊어야 하므로 늘 부른다 (앱이 자기 미리 듣기일 때만 멈춘다)
   $effect(() => {
@@ -319,7 +364,7 @@
 
     <table class="roles">
       <thead>
-        <tr><th>{t("ui.previewTrack")}</th><th>{t("ui.mergeKeep")}</th><th>{t("ui.mergeRemove")}</th><th>{t("ui.mergeSkip")}</th><th>{t("ui.mergePriority")}</th></tr>
+        <tr><th>{t("ui.previewTrack")}</th><th>{t("ui.mergeKeep")}</th><th>{t("ui.mergeRemove")}</th><th>{t("ui.mergeSkip")}</th><th>{t(scoring ? "ui.mergeWeight" : "ui.mergePriority")}</th></tr>
       </thead>
       <tbody>
         {#each ids as id (id)}
@@ -328,19 +373,35 @@
               <span class="dot" style:background={color(id)}></span>
               {name(id)}
               <span class="muted">· {t("ui.mergeNotes", { count: song.tracks.find((tr) => tr.id === id)?.notes.length ?? 0 })} · {t("ui.spreadChars", { count: chars(id) })}</span>
+              {#if parts.melody === id}<span class="muted small">· {t("ui.mergeLooksMelody")}</span>{/if}
+              {#if parts.bass === id}<span class="muted small">· {t("ui.mergeLooksBass")}</span>{/if}
             </td>
             <td><input type="radio" name="role-{id}" value="keep" bind:group={roles[id]} aria-label={t("ui.mergeKeep")} /></td>
             <td><input type="radio" name="role-{id}" value="remove" bind:group={roles[id]} aria-label={t("ui.mergeRemove")} /></td>
             <td><input type="radio" name="role-{id}" value="skip" bind:group={roles[id]} aria-label={t("ui.mergeSkip")} /></td>
-            <td><input type="radio" name="priority" value={id} bind:group={priority} disabled={roles[id] === "skip"} aria-label={t("ui.mergePriority")} /></td>
+            <td>
+              {#if scoring}
+                <select bind:value={weights[id]} disabled={roles[id] === "skip"} aria-label={`${name(id)} ${t("ui.mergeWeight")}`}>
+                  {#each MERGE_WEIGHTS as w (w)}
+                    <option value={w} disabled={choose === "legacy" && (w === "high" || w === "low") && weights[id] !== w}>{t(WEIGHT_LABEL[w])}</option>
+                  {/each}
+                </select>
+              {:else}
+                <input type="radio" name="priority" value={id} bind:group={priority} disabled={roles[id] === "skip"} aria-label={t("ui.mergePriority")} />
+              {/if}
+            </td>
           </tr>
         {/each}
       </tbody>
     </table>
-    <div class="row">
-      <label><input type="radio" name="priority" value="" bind:group={priority} /> {t("ui.mergeNoPriority")}</label>
-      <span class="muted small">{t("ui.mergePriorityHelp")}</span>
-    </div>
+    {#if scoring}
+      <p class="muted small">{t("ui.mergeWeightHelp")}</p>
+    {:else}
+      <div class="row">
+        <label><input type="radio" name="priority" value="" bind:group={priority} /> {t("ui.mergeNoPriority")}</label>
+        <span class="muted small">{t("ui.mergePriorityHelp")}</span>
+      </div>
+    {/if}
 
     <fieldset>
       <legend>{t("ui.mergeLevel")}</legend>
@@ -352,6 +413,21 @@
         </label>
       {/each}
     </fieldset>
+    {#if scoring && level > 1}
+      <div class="row" role="radiogroup" aria-label={t("ui.mergeChoose")}>
+        <strong>{t("ui.mergeChoose")}</strong>
+        <label><input type="radio" name="choose" value="score" checked={choose === "score"} onchange={() => setChoose("score")} /> {t("ui.mergeChooseScore")}</label>
+        <label><input type="radio" name="choose" value="legacy" checked={choose === "legacy"} onchange={() => setChoose("legacy")} /> {t("ui.mergeChooseLegacy")}</label>
+      </div>
+      <p class="muted small">{t(choose === "score" ? "ui.mergeChooseScoreHelp" : "ui.mergeChooseLegacyHelp")}</p>
+      {#if choose === "score"}
+        <label class="partial">
+          <input type="checkbox" checked={trim} onchange={(e) => setTrim(e.currentTarget.checked)} />
+          {t("ui.mergeTrim")}
+          <span class="muted small">{t("ui.mergeTrimHelp")}</span>
+        </label>
+      {/if}
+    {/if}
     <label class="partial">
       <input type="checkbox" checked={partial} onchange={(e) => setPartial(e.currentTarget.checked)} />
       {t("ui.mergePartial")}
@@ -377,9 +453,11 @@
           {#if result.emptied.length > 0}{t("ui.mergeSummary", { moved: result.moved, removed: result.emptied.length })}{/if}
           {#if dropped.length > 0}
             <strong class="warn">{t("ui.mergeDropped", { count: dropped.length })}</strong>
-          {:else}
+            {#if loss}<span class="muted">{t("ui.mergeLoss", { top: loss.top, bottom: loss.bottom, names: loss.names })}</span>{/if}
+          {:else if trimmed.length === 0}
             <span class="muted">{t("ui.mergeNoDrop")}</span>
           {/if}
+          {#if trimmed.length > 0}<strong>{t("ui.mergeTrimmed", { count: trimmed.length })}</strong>{/if}
         </p>
         <SlotSwapNote {profile} swaps={result.swaps} {name} bind:on={slots} />
         {#if canListen}
@@ -413,7 +491,7 @@
         <svg
           class="strip"
           class:seek={lab && canListen}
-          viewBox="0 0 1000 {12 * (lanes.length + (dropped.length > 0 ? 1 : 0)) + 2}"
+          viewBox="0 0 1000 {12 * (lanes.length + (lostNotes.length > 0 ? 1 : 0)) + 2}"
           preserveAspectRatio="none"
           role="img"
           aria-label={t("ui.mergePreview")}
@@ -425,11 +503,9 @@
               <rect x={n.x * 1000} y={2 + 12 * k} width={Math.max(1, n.w * 1000)} height="10" fill={n.by ? color(n.by) : "var(--muted)"} opacity={n.by ? 0.95 : 0.35} />
             {/each}
           {/each}
-          {#if dropped.length > 0}
-            {#each dropped as d, i (i)}
-              <rect x={spanX(d.note.start, end) * 1000} y={2 + 12 * lanes.length} width={Math.max(2, spanX(d.note.dur, end) * 1000)} height="10" class="gone" />
-            {/each}
-          {/if}
+          {#each lostNotes as n, i (i)}
+            <rect x={spanX(n.start, end) * 1000} y={2 + 12 * lanes.length} width={Math.max(2, spanX(n.dur, end) * 1000)} height="10" class="gone" />
+          {/each}
           {#if headX !== undefined}
             <line x1={headX * 1000} x2={headX * 1000} y1="0" y2={12 * (lanes.length + 1) + 2} class="head" vector-effect="non-scaling-stroke" />
           {/if}
@@ -451,10 +527,30 @@
                 {/if}
                 <button class="small link" onclick={() => onseek(d.note.start)}>{place(d.note.start)}</button>
                 <span class="dot" style:background={color(d.trackId)}></span>
-                {name(d.trackId)} · {pitchLabel(d.note.pitch)} <span class="muted">v{d.note.vol}</span>
+                {name(d.trackId)} · {pitchLabel(d.note.pitch)} <span class="muted">v{d.note.vol}{#if loss?.reasons.has(d.note)}{" · "}{t(REASON_LABEL[loss.reasons.get(d.note)!])}{/if}</span>
               </li>
             {/each}
           </ul>
+        {/if}
+        {#if tails.length > 0}
+          <details class="trims">
+            <summary>{t("ui.mergeTrimmedList", { count: tails.length })}</summary>
+            <ul class="gone-list">
+              {#each tails as { unit, notes }, i (i)}
+                {@const head = unit.notes[0]!}
+                {@const at = canListen && notes[0] ? listenBarOf(bars, song, notes[0]) : -1}
+                {@const here = barListening && at >= 0 && at === barIndex}
+                <li class:here>
+                  {#if at >= 0}
+                    <button class="small play" aria-pressed={here} title={t("ui.mergeListenThisBar")} aria-label={t("ui.mergeListenThisBar")} onclick={() => listenBar(at)}>{here ? "■" : "▶"}</button>
+                  {/if}
+                  <button class="small link" onclick={() => onseek(head.start)}>{place(head.start)}</button>
+                  <span class="dot" style:background={color(unit.trackId)}></span>
+                  {name(unit.trackId)} · {pitchLabel(head.pitch)} <span class="muted">v{head.vol} · {t("ui.mergeTrimmedBy", { percent: trimmedPercent(unit) })}</span>
+                </li>
+              {/each}
+            </ul>
+          </details>
         {/if}
         {#if rows.length > 0}
           <table>

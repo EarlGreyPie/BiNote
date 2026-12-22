@@ -1,11 +1,12 @@
-import { toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
+import { bpmBefore, bpmAt, toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
 import { mmlAt, pasteTrackIds, scoreChunks, type ScoreChunk } from "./clipboard.js";
 import { textMatches } from "./compare.js";
 import { ownText, trackSource } from "./edit.js";
 import { optimizeMml } from "./optimizer.js";
 import { parseMml } from "./parser.js";
 import { placeTempo, placeTempoByScore, type TempoMove } from "./tempo-placement.js";
-import { bpmBefore, padScore, scoreEnd, tempoBefore } from "./score-end.js";
+import { padScore, scoreEnd, tempoBefore } from "./score-end.js";
+import { blockedTracks, lengthsInRange, type BlockedTrack } from "./unwritable.js";
 import { pitchlessForOutput } from "./pitchless.js";
 import { audibleTempo, gameReadyText, gameSource, sameTempo, shortestWriting, spliceText, surgicalSource, tempoTokens } from "./tempo-text.js";
 
@@ -15,7 +16,7 @@ const rewriteCache = new WeakMap<Track, { key: string; text: string | undefined 
 /**
  * 게임에 넣을 글: 출력기로 다시 쓴 글과 원문(템포만 고치고 주석·빈칸을 벗긴 것, gameSource) 가운데
  * 다시 읽은 음과 템포가 맞는 짧은 쪽. 출력기는 원문을 보지 않으므로 원문보다 길게 쓸 때가 있어 둘을 견준다.
- * 템포까지 맞는 글이 없으면 음만 맞는 출력기 글, 그것도 아니면(출력기가 쓸 수 없는 길이 등) undefined
+ * 템포까지 맞는 글이 없으면 음만 맞는 출력기 글, 그것도 아니면(음 높이가 범위 밖인 음 등) undefined
  */
 function rewritten(track: Track, tempo: readonly TempoEvent[], profile: GameProfile): string | undefined {
   const key = JSON.stringify([tempo, profile.length, profile.octave, profile.volume]);
@@ -30,6 +31,18 @@ function rewritten(track: Track, tempo: readonly TempoEvent[], profile: GameProf
     (textMatches(parseMml(optimized, { lengths: profile.length }).notes, notes, profile.length) ? optimized : undefined);
   rewriteCache.set(track, { key, text: out });
   return out;
+}
+
+/**
+ * 다시 쓸 수 없는 트랙(음 높이가 범위 밖 등)의 글: 화면의 글(screen) 그대로.
+ * 그 글에 게임이 못 읽는 길이 표기(c4.., 끝의 r128 등)가 있는데 출력기로는 게임 숫자로 쓸 수 있으면 출력기 글을 쓴다 (범위 밖 높이는 옥타브째 옮긴다).
+ * 그래서 한도 밖 숫자가 남는 글은 곡에 정말 못 쓰는 길이가 있을 때뿐이고, 막을 자리(blockedTracks)를 늘 짚을 수 있다
+ */
+function unrewritten(track: Track, screen: string, tempo: readonly TempoEvent[], profile: GameProfile): string {
+  const text = gameReadyText(screen);
+  if (usesTicks(profile.length) || lengthsInRange(text, profile.length)) return text;
+  const printed = optimizeMml(track.notes, { tempo, profile }).text;
+  return lengthsInRange(printed, profile.length) ? printed : text;
 }
 
 /**
@@ -51,6 +64,8 @@ export interface GameScore extends ScoreChunk {
   readonly pasted: readonly (string | null)[];
   /** 출력기로 정확히 쓸 수 없어 화면의 글을 그대로 쓴 트랙 (템포가 빠졌을 수 있다) */
   readonly asIs: readonly string[];
+  /** 게임 길이로 쓸 수 없는 조각(1/128 등)이 든 트랙과 그 자리 (붙여넣는 채널 순서). 그 글에는 게임이 못 읽는 숫자가 있으므로, 비어 있지 않으면 내보내지 않는다 */
+  readonly blocked: readonly BlockedTrack[];
   /** 음을 쪼갤 수 없어 뒤쪽 음 경계로 옮겨 쓴 템포 */
   readonly moved: readonly TempoMove[];
 }
@@ -59,7 +74,8 @@ export interface GameScore extends ScoreChunk {
  * 곡을 게임 악보 단위로 쓴다. 게임은 악보(연주자)마다 따로 붙여넣으므로 곡 템포를 악보마다 넣는다
  * (곡 전체에 한 번만 넣으면 그 채널이 없는 악보는 기본 템포로 친다). 글은 트랙마다 최적화 출력기로 다시 쓴 글과
  * 템포만 고친 원문 가운데 다시 읽은 음·템포가 맞는 짧은 쪽을 쓴다(출력기 글이 원문보다 길 수 있다).
- * 음이 맞는 글이 하나도 없으면(출력기가 쓸 수 없는 길이 등) 그 트랙만 화면의 글을 그대로 쓴다.
+ * 음이 맞는 글이 하나도 없으면(음 높이가 범위 밖이라 옥타브째 옮겨 쓰는 음 등) 그 트랙만 화면의 글을 그대로 쓴다.
+ * 게임 길이로 쓸 수 없는 조각(1/128 등)이 있으면 그 트랙과 자리를 blocked에 적는다. 그 글은 내보내지 않는다.
  * 템포 자리가 그 악보 모든 채널에서 음 가운데라 정확히 쪼갤 수 없으면 뒤쪽 가장 가까운 음 경계로 옮겨 쓰고 moved에 적는다.
  */
 export function gameScores(
@@ -81,12 +97,16 @@ export function gameScores(
   // 템포 자리는 출력기가 쓸 게임 모양 곡(toGame)으로 정한다. 곡 자체는 정확한 분수 그대로
   const placed = placeTempoByScore(gameWithTempo(toGame(song, lengths), (map) => withoutDefaultStart(audibleTempo(map))), maxChords, moved);
   const chunks = scoreChunks(song, maxChords);
+  /** 게임 한도 밖 숫자를 적은 트랙 */
+  const outside = new Set<string>();
   /** 트랙마다 쓴 글. 출력기로 정확히 쓸 수 없으면 화면의 글 그대로 (asIs) */
   const written = new Map<string, { text: string; asIs: boolean }>();
   for (const id of chunks.flatMap((c) => c.trackIds)) {
     const t = song.tracks.find((x) => x.id === id)!;
     const text = rewritten(t, placed.get(t.id) ?? [], profile);
-    written.set(id, text !== undefined ? { text, asIs: false } : { text: gameReadyText(trackSource(song, t).text), asIs: true });
+    const out = text ?? unrewritten(t, trackSource(song, t).text, placed.get(t.id) ?? [], profile);
+    if (!lengthsInRange(out, lengths)) outside.add(id);
+    written.set(id, { text: out, asIs: text === undefined || (usesTicks(lengths) && outside.has(id)) });
   }
   const pastedOf = new Map(chunks.map((chunk) => [chunk, pasteTrackIds(song, chunk, maxChords, pasteLimit)] as const));
   const limitsOf = (chunk: ScoreChunk) => slotLimits(chunk.trackIds, pastedOf.get(chunk)!, profile);
@@ -95,7 +115,8 @@ export function gameScores(
     const tracks = chunk.trackIds.map((id) => song.tracks.find((x) => x.id === id)!);
     const end = scoreEnd(tracks, undefined, lengths);
     const limit = charLimit === undefined ? undefined : limitsOf(chunk).map((x) => Math.min(x, charLimit));
-    const padded = padScore(chunk.trackIds.map((id) => written.get(id)!.text), end, bpmBefore(song.tempo, end), lengths, undefined, limit);
+    // 악보 끝의 t는 게임 소리를 바꾸지 않지만, 여러 악보의 글을 BiNote로 다시 읽으면 템포를 모두 모으므로 그 자리의 새 빠르기를 적는다
+    const padded = padScore(chunk.trackIds.map((id) => written.get(id)!.text), end, bpmAt(song.tempo, end), lengths, undefined, limit);
     chunk.trackIds.forEach((id, k) => written.set(id, { ...written.get(id)!, text: padded[k]! }));
   }
   return chunks.map((chunk) => {
@@ -103,7 +124,7 @@ export function gameScores(
     const texts = chunk.trackIds.map((trackId, k) => ({ trackId, text: written.get(trackId)!.text, limit: limits[k]! }));
     const asIs = chunk.trackIds.filter((id) => written.get(id)!.asIs);
     const pasted = pastedOf.get(chunk)!;
-    return { ...chunk, texts, text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!.text))), pasted, asIs, moved: moved.get(chunk.trackIds[0]!) ?? [] };
+    return { ...chunk, texts, text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!.text))), pasted, asIs, blocked: blockedTracks(song, pasted.filter((id): id is string => id !== null && outside.has(id)), lengths), moved: moved.get(chunk.trackIds[0]!) ?? [] };
   });
 }
 
@@ -151,6 +172,8 @@ export interface GamePaste {
   /** 붙여넣는 트랙마다 그 자리의 글자 수 한도 (charLimitAt) */
   readonly limits: ReadonlyMap<string, number>;
   readonly asIs: readonly string[];
+  /** GameScore.blocked와 같다 (소리 없는 트랙 포함). 비어 있지 않으면 내보내지 않는다 */
+  readonly blocked: readonly BlockedTrack[];
   readonly moved: readonly TempoMove[];
 }
 
@@ -218,14 +241,14 @@ export function gamePaste(
   );
   const written = new Map<string, string>();
   const asIs: string[] = [];
+  const outside = new Set<string>();
   tracks.forEach((t, k) => {
     const text = rewritten(t, placed[k] ?? [], profile);
-    if (text !== undefined) written.set(t.id, text);
-    else {
-      const source = trackSource(song, t);
-      written.set(t.id, gameReadyText(options.tempo ? source.text : withoutTempo(source, lengths)));
-      asIs.push(t.id);
-    }
+    const screen = () => (options.tempo ? trackSource(song, t).text : withoutTempo(trackSource(song, t), lengths));
+    const out = text ?? unrewritten(t, screen(), placed[k] ?? [], profile);
+    written.set(t.id, out);
+    if (!lengthsInRange(out, lengths)) outside.add(t.id);
+    if (text === undefined || (usesTicks(lengths) && outside.has(t.id))) asIs.push(t.id);
   });
   const slots = slotLimits(ids, pasted, profile);
   const charLimit = options.charLimit;
@@ -240,6 +263,7 @@ export function gamePaste(
     written,
     limits: new Map(ids.map((id, k) => [id, slots[k]!])),
     asIs: trackIds.filter((id) => asIs.includes(id)),
+    blocked: blockedTracks(song, ids.filter((id) => outside.has(id)), lengths),
     moved,
   };
 }

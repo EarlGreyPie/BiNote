@@ -2,6 +2,149 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-beta.13 (2026-12-22)
+
+The thirteenth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### Per-bar tempo import · per-beat grid (Labs)
+- The MIDI import dialog has a new **Tempo import** choice (shown only when the file has decimal tempos). **Fit within tolerance** does not round every tempo on its own: it picks whole-number tempos while watching the accumulated error, so bar lines stay within the **tolerance** (20, 30 or 50 ms, 30 ms at first), and keeps one tempo for as long as it fits. There are fewer tempos and bar lines do not drift toward the end of the song. **Round each** is the import so far. A result line shows, for example, "249 tempos → 64, largest bar line drift 28 ms", and places over the tolerance can be reached from a list after importing.
+- The grid has a new **Per beat** choice. It cuts the music into beats from each bar line and snaps each beat to whichever fits best: eighths, triplets, sixteenths, sextuplets or 32nds. Performances that mix swung and straight beats are snapped beat by beat. The result line shows beats per grid, the median distance notes moved and how many bars change time signature; those bars can also be reached from the list after importing.
+- Basic Scriptor per-bar tempo MIDI (status text kind=variable, bars=beats) opens with fit within 30 ms and per beat from the start. Other MIDI keeps the current defaults. The pedal follows the import dialog's pedal setting as before (Keep full length at first).
+- **Played timing**: with Labs on, importing MIDI onto a grid keeps each note's received start and end before snapping as **played timing** (saved in .mme only; MML and other output and playback stay the same. Basic Scriptor files whose status text says grid=beat are already on the grid, so nothing is kept). It follows the notes through inserting and deleting bars, dragging, pasting, length ×2 and ½, and tempo conversion that keeps real time. The status bar shows "Played timing on N notes", and Labs → Select & fix → **Clear played timing** (picked notes / whole song) clears it. In the piano roll, **Show played timing** draws a tick at the played start of each note.
+- The **Snap selected notes to grid** dialog gains **Per beat**, **Start and end separately**, a **Basis** (current place / played timing) and **Restore played timing**. After importing you can re-snap one passage to another grid, or undo the grid and listen to the performance as played (on 64th-note places the game can write, at most about 16 ms off at t120). Snapping keeps the played timing, so you can re-snap as often as you like. The dialog now also opens **in the staff view** (same menu and same picked notes as the piano roll and tab).
+- The snap dialog gains **Straighten swing** (off at first). In beats snapped to triplet places whose notes sit only at the beat start and the 2/3 place, the 2/3 place moves to 1/2 to make straight eighths. Beats with a note at the 1/3 place stay as they are.
+- Labs → Select & fix → **Fix bar lines** (also from the bar number strip menu in the piano roll): **Move bar line** (a beat or half a beat earlier or later; with "Even out at the end of the range" the bar lines after the last picked bar stay in place) and **Merge bars** (two by two, two 3/4 bars → 6/4). Only time signatures change, so notes, tempos and MML output stay the same; only bar lines and the staff's bar layout change. Use it where wobbly beat detection put a bar line half a beat off, or for a 6/4 song that came in as 3/4.
+- It is one import dialog, so the song is the same whether you open it from the piano roll, tab or staff. With Labs off, importing is exactly as before.
+
+### Changed: large songs are lighter to edit and play
+- Editing a note in a song with many tracks and notes, especially one imported from MIDI, no longer stalls as long. BiNote stopped rewriting the MML of tracks you did not change. This applies to the piano roll, tab and staff alike.
+- During playback, BiNote no longer recounts every note in the song each time it draws the screen, so playback looks smoother on slower devices such as phones.
+- MML text, character counts and sound do not change.
+
+### Changed: merging chords, distributing chords and splitting into books share one calculation
+- **Unrelated tracks no longer block a merge.** If any track had a length the game can't read, merging or distributing between other tracks was refused too. Now only the tracks whose notes move are rewritten and checked. Other tracks keep the text you wrote wherever possible.
+- **Splitting into books tries one more way to fit a song in one book.** If spreading chords evenly is not enough, BiNote also swaps whole bar ranges, like the automatic choice in the distribute window. Some songs that took two books now fit in one. Moves that would create a length the game can't read are skipped from the start.
+- **Every character count is the count of the text that goes into the game.** The trill, grace note, reverb, slide, bend, gate, pedal, accompaniment and missing-note windows and the MIDI import preview used to leave out tempo text and count too low. When the written text is over the limit, the song check also tells you how long the exported text is.
+- **The split window and the export window now agree.** Whether a split is needed is decided from the exported text, and tracks that can't be used as they are appear first at the top of the split window.
+- The piano roll, tab and staff share these windows, so all three behave the same.
+
+### New: keep important notes in Merge chords (Labs)
+- When there is no room at level 2 or 3 of Fit the character limit → **Merge chords**, BiNote now **compares the notes on both sides and drops the less important one** instead of always dropping from the track being emptied. It looks at whether a note is the highest or lowest, whether the same note is doubled, its length, volume (v) and beat position, and whether the previous note of the same voice was already dropped. Long stretches of one voice disappearing are now much rarer.
+- **Try shortening note ends before dropping** (on by default): if shortening the end of a held or incoming note lets a note start, nothing is dropped. A note is shortened only if at least half of it or a quarter note remains, and never where it would create a length the game can't read.
+- The **Priority** column becomes an **Importance** setting for each track (Protect, High, Normal, Low). Several tracks can be protected. Tracks that often have the highest or lowest note are labelled "Looks like melody" or "Looks like bass"; the setting itself is not changed.
+- The window counts how many dropped notes were the highest or lowest and how many pitch names disappear, and gives a reason on each row. Shortened notes are in a separate folding list, and "Dropped only" also plays the ends that are cut.
+- With **Notes to drop → Previous method**, or with Labs off, results are the same as before. Level 1 is the same either way.
+- While the merge tab is open, **notes to be dropped are now marked in the tab and staff too** (previously only in the piano roll): a red dashed box around the number in the tab, a red notehead in the staff. Notes to be shortened get a dashed outline on the part that is cut in the piano roll, and a red line on their right in the tab and staff. Dropped notes are marked even with Labs off.
+
+### Changed: saved files are read back and checked
+- When you save as .mml or .mmi, BiNote reads the result back and compares it with the song. If any note differs in pitch, length, volume or timing, it tells you how many and from which bar. Saving is never blocked. This works the same from the piano roll, tab and staff.
+
+### New in Labs: allow lengths outside the game
+The game does not take notes or rests shorter than a 64th (such as r128), so edits that created them used to be refused. With Labs on, they are now **accepted with a notice while editing** and **fixed when you export to the game**. The piano roll, tab and staff use the same names and behave the same.
+- When an edit creates such a length, a notice above the status bar shows where, with **Fix…**. The edit itself goes in. **Stop telling me for this song** silences the notice until you open the song again.
+- The grid gains **1/96 and 1/128**, and new notes gain **l128** (listed under "outside the game").
+- The **Snap selected notes to grid** and set note length windows also offer 1/96, 1/128 and l128, and they no longer refuse lengths outside the game; they only tell you.
+- Notes and gaps with such lengths get hatching and a small triangle. Hover over or tap the triangle for the reason and Fix…. The status bar shows an **Outside the game N** button, and character counts carry a mark when they may change after fixing.
+
+### The lengths window and exporting
+This part works with Labs off too.
+- When Export as MML or splitting into score books is blocked by such lengths, press **Fix and export…**. After you fix them in the **Lengths outside the game** window, the copy or split you were doing continues. With Labs on, it also opens from Lab → Select & fix ▸ Lengths outside the game.
+- Where only a note end needs fitting, **Fit all ends** fixes everything at once and every note still starts when it did. Where a note start has to move, choose the next note, the previous note or an even spread, and listen before and after. Notes are never removed or merged, and one undo brings everything back.
+- Saving as 3MLE (.mml) or MabiIcco (.mmi) opens the same window first. Files can also be saved with **Save as written**. MIDI, MusicXML, WAV and project (.mme) saving is unchanged.
+- **Song fix-up** in Labs gains "Lengths outside the game: fit ends only" (off by default).
+
+### Changed: one rule for which notes a tool changes
+The Techniques & ornaments windows (slide, grace notes, trill, cut short, bend, ghost notes, harmonics, arpeggio) and the length tools now work on the same notes with the same result in every view. Before, the rule differed by tool and view, so with several tracks selected only one track changed or the window did not open.
+- With notes on **several tracks** selected, each track is handled on its own (one undo step). Only the arpeggio stays within one score, because it collects its chord from one score.
+- **With nothing selected, the notes at the cursor** are used: in the piano roll and staff the current track's notes starting there, in the tab the note on the cursor string (or the chord there if that string has none). They are selected first so you can see what will change. In the tab, slide, bend, cut short, ghost notes and harmonics used to take the whole chord; now they take only the note on the cursor string when there is one. Select the chord first to use the whole chord.
+- A new **Applies to** line at the top of the window shows how many notes on how many tracks, and how many notes on hidden tracks were left out.
+
+### New: techniques and length tools in the staff
+- In the staff you can now use all Techniques & ornaments windows, Restore original and Edit again, Set picked note length, triplets, Extend to next note, Snap to grid and Reverb at cursor just like in the piano roll. Recording is the only thing the staff does not do.
+- **Pressing Ctrl+A again** in the staff widens from the current track to this score and then to all tracks drawn in the staff. **Select all in this score** and **Select all shown tracks** under Edit → Select ▸ work too.
+
+### Changed: same-pitch pieces joined with & count as one note
+- The Techniques & ornaments windows treat same-pitch pieces joined with &, such as `c2&c2`, exactly like one long note (`c1`). Before, pieces were skipped or counted separately, so songs that sound the same gave different results. Picking any one piece changes the whole joined note.
+- Restore original brings the joined pieces back as they were. Selecting, moving and deleting still work piece by piece, and notes of different pitch joined with & (slides) are still separate notes.
+
+### Fixed
+- Notes entered with a MIDI keyboard and notes imported from a MIDI file could get a v that differed by 1 at a few velocities (12, 21, 38, 55). Both now use the v closest in loudness.
+- On phones, the right side of the shortcuts window was cut off, hiding the keys and the add buttons.
+- In the MML box, numbers that become a game length once joined with their neighbours, such as c64&c128 or r64r128, now show a note that they are joined and exported as a game length, instead of a warning.
+
+## 1.1.0-beta.12 (2026-12-22)
+
+The twelfth beta of 1.1. It is released only on the beta page (beta.binote.pages.dev). Most features that were being tried in Labs are now regular features, and the new layout and Modern minimal colors are the defaults.
+
+### Changed: the new layout is the default
+- The Labs **new layout** (track list on the left, inspector on the right, number panel in the top bar, editor under the roll) is now a regular feature and the **default**. It works without Labs, and 1.1.0 opens in it too. Piano roll, tab and staff all use the same layout. Phones keep the current phone screen in both layouts.
+- The 1.0 layout (track strip and panel beside or below the roll) stays as the **previous layout**. Switch with **View → Layout ▸ → Previous layout** or, in the new layout, toolbar ⋯ → **Switch to previous layout**; from the previous layout, go back with the **New layout** segment of the layout switch or View → Layout ▸ → New layout (the old way into the new layout, reversed).
+- The pane toggles (track list Alt+[, inspector Alt+], fold bottom pane Alt+\) moved from Labs → Layout ▸ to **View → Layout ▸**. The Labs → Layout ▸ group is gone.
+- The layout choice still stays on this device. From this version only a layout you picked yourself is remembered, so everyone opens in the new layout once on the first start of this version (pick the previous layout again to keep using it).
+
+### Changed: the selected track and notes stand out more
+- **The selected track stands out more.** In the piano roll, selected-track notes are fully filled and their edge is now **their own track color mixed away from the background** instead of black (in the dark theme the selected notes used to look darker and smaller). In tab, the selected track's number cells are tinted more strongly with bold numbers, and other tracks' cells more lightly. In staff, other tracks' notes (heads, stems, flags, beams, ties) and name labels are drawn faded toward the background, with or without track colors.
+- Settings → Display has a new **Other tracks** setting: **Strong** (the look up to 1.1.0-beta.11) / **Normal** / **Outline**, chosen separately for piano roll, tab and staff, with an **All** row that sets the three at once. Defaults are Outline for the piano roll and Normal for tab and staff. Each view's ⋯ menu → **Other tracks** changes the current view's value, and it is in the command finder too.
+
+### Changed: raise and lower note volume (v) together
+- The −/+ of **Selected v** in the toolbar now move **each note by 1, keeping the differences**. Select v7, v8, v9 and press + twice to get v9, v10, v11 (before, mixed values were flattened to one). Picking a v from the list still sets all of them to it. One rule: **−/+ and Alt+↑/↓ shift, picking a number (list, slider, Alt+digit) sets one value**.
+- The Selected v box now also shows in the **tab and staff (while editing)** toolbars, not only the piano roll. The inspector velocity slider in the new layout gets the same −/+ buttons and works in all three views.
+- Mixed values now show as a range like **v7-v9** instead of "Mixed" (toolbar, inspector, note info).
+- Alt+↑/↓, Alt+wheel (piano roll) and −/+ use the same calculation as "Shift up/down" in Adjust volume: notes tied with & change together from the first note, a selection across tracks undoes in one step, and a short notice tells how many notes stopped at v0 or v15. Locked tracks are not changed and you are told.
+- **"Adjust volume…" in the track right-click (long press on touch) menu.** From a track row it opens for that track, from a score row for that score, in "Shift up/down" mode. The new-layout track list and the classic track strip share this menu. Opening Song → Change all at once ▸ with mixed selected values also starts in "Shift up/down".
+
+### Line up Basic Scriptor range transcriptions with the original
+- Importing a MIDI file that Basic Scriptor transcribed from only one range of the original (a `BS:clip` marker) sets the **original offset** to the range start (transcribed from 83.25 s → +83250ms). The import dialog shows which original and which seconds. If an original with that name is open it is set at once; otherwise the value is kept in the song and used when you load an original with that name. If you load it under another name, pick it with "Use +83250ms" on the original bar. The marker no longer lands in the song markers (structure list) as plain text. A marker with wrong text is dropped and the MIDI opens as usual. There is one offset per song, so it is the same in piano roll, tab and staff.
+
+### Changed: select boxes and checkboxes follow the shared UI spec
+- Drop-down boxes (in the toolbar, Settings and elsewhere) now show a down chevron on the right, the same in every theme instead of each browser's own arrow (common UI standard v2, addendum 7).
+- In the Labs **Song fix-up** window, items are now turned on with checkboxes instead of switches, because they are only used when you press Apply. Places that take effect at once, like Settings, keep their switches.
+- In the Modern Minimal palette, the dimmed area behind dialogs and the text on delete-confirm buttons now use the standard values. BiNote colors are unchanged.
+- The Shortcuts window and the guidebook shortcut table now note that F1 (guidebook) works only in the installed app window (in a browser tab, use the ? menu or Ctrl+K). Ctrl+, (Settings) also works in a tab.
+
+### New in Labs: new chord split for MIDI import
+The MIDI and MusicXML import window has a **Split method** next to **Chords for the song**. Far fewer notes are lost even when you go down to around 12 chords. With Labs on the new method is the default, and the previous method gives exactly the same notes as before. The window and the result are the same from the piano roll, tab and staff views.
+- The **New** method keeps newly struck notes first where it overflows. Before, a note that was still ringing pushed new notes out, which left gaps in the melody of transcribed MIDI. It also makes one player of the parts that go to the same instrument, and gives each chord slot to the player where it saves the most notes. A large part can get more than 6 chords and become two players of the same instrument.
+- When even the newly struck notes don't all fit, the **top and bottom notes** at that spot are kept first (from 2 chords up), so the melody and bass break up less.
+- **Drop order** has a new choice, **Doubled note names first** (New method only). It drops octave doublings first, so more of each chord's makeup survives, but thick octave sounds get thinner. The default is still Middle first.
+- **Keep one of the same note across parts**: in files transcribed from one sound into several parts, doubled notes are reduced to one. On from the start for files made by Basic Scriptor, off for other MIDI.
+- The number and share of **lost notes** is shown per player and for the whole song.
+- If there is an instrument **worth leaving out**, its name and the number of notes saved are shown. Every instrument is kept by default; it is only left out when you press [Leave out] or turn on **May be left out**.
+
+### Moved from Labs to regular features
+These now work without turning Labs on. Their menu items moved from the Labs menu to the menu of their kind; shortcuts and windows are the same. Tools that change the song still change it only when you use them.
+- **Edit → Techniques & ornaments ▸**: Ghost notes, Harmonics, Cut short, Extend to next note, Bend. Tied trill shapes and arpeggio track folding are inside their own windows.
+- **Edit → Select ▸ and Edit notes ▸**: Select notes by condition, Snap selected notes to grid, Play picked notes only / Set picked note length (Ctrl+\), Triplet on/off (`/`). Dragging the end of one picked note moves the ends of all picked notes.
+- **Song menu**: Major/minor change (Change all at once ▸), Duplicate section, Go to bar and Add note (Bars & time signature ▸), Fermata and breath mark, Match note starts to the reference and Tidy tempos (Tempo ▸), Color by score (Tracks & scores ▸), Missing-note check and fix (Checks ▸). Start with a pickup bar is in the time signature window, and Volume scatter is in the bulk volume window.
+- **View menu**: the **Staff** tab and Staff view, Note row and Model score band (Show ▸), Tempo list, Marker list, Work notes and Listening volume (Panels ▸), Mixer tab (Layout ▸). The view buttons on the toolbar are always Piano roll, Tab and Staff.
+- **File menu**: Import MusicXML (Import ▸) and Export as MusicXML (Save in another format ▸), Versions and templates (Versions & templates ▸).
+- **New Tools menu**: Connect MIDI keyboard, MIDI keyboard recording, Record roll (with Recording backdrop), Dynamics vs. original, Add sound pack. Connect MIDI keyboard, MIDI keyboard recording and Add sound pack moved here from the File menu.
+- Also regular now: Command search (Ctrl+K), saving, exporting and importing your own keymaps, the tutorial and example songs, Change listening sound, Listen closer in Merge chords, Export as game slots, Modern minimal colors and the new start screen.
+
+### Changed: defaults
+- **Modern minimal is the default color set.** You can pick **BiNote default** (the 1.0 colors) in Settings → Display → Color set, and your pick is remembered. Earlier versions did not record whether BiNote default was picked by hand or was just the default, so this version opens in Modern once. To keep using BiNote default, pick it once more.
+- On a **device that opens BiNote for the first time**, the key set starts as **BiNote shortcuts v2**. Key sets on devices already in use do not change.
+- The old start screen shown when Labs was off is gone.
+
+### Still in Labs
+- Features that need measuring in the game or more use stay in Labs: Add pedal, Add chord accompaniment, Add reverb, Tempo from score video bar changes, Turn tempo patches into note lengths, Resolve out-of-range tempos into note lengths, Song fix-up, Join another song, Trim original, Transcribe from audio, Original level guide, Tap to sync, Pen input. Show button names, Hear edits while playing and Fade notice also stay in Settings → Labs.
+- **Switch game (Mabinogi PC)** is postponed to 1.2 and hidden in 1.1, even in Labs. Songs already saved for Mabinogi PC still open as they are.
+
+### Fixes
+- MIDI import could not build the song when a quintuplet spanning several beats had a beat where no note starts. Fixed, with or without Labs.
+- In the new layout the **master volume** slider was hidden inside the playback options (gauge button) and hard to find. The volume icon and slider now always show right of the number panel in the top bar (same look as the previous layout), in the piano roll, tab and staff alike.
+- When the top bar gets narrow (iPad portrait and similar), the slider moves into the playback options panel after the key, meter and tempo cells of the number panel fold. On phones it stays in Menu → Metronome, count-in and speed as before.
+- Sliders across the app (master volume, inspector velocity, Settings, mixer, reference and background video, roll recording) now follow the shared UI standard: track 4, thumb 16 (20 on touch devices), filled with the accent colour left of the thumb. The look no longer differs per browser (such as the large thumb on iPad). Scroll bars at the editor edges are unchanged.
+- In songs opened from 3MLE (.mml), a track made with **+ Track** in the **Distribute chords** tab was blocked as "different instrument or channel settings would change the sound" and could not receive notes. The 3MLE tracks carry channel volume 100 and pan 64, while the new track has no values, and the two were treated as different sounds. Missing values now count as 100 and 64, so they group as the same sound. **Merge chords** and chord distribution when splitting into score books left new tracks out for the same reason; that is fixed too. Tracks whose values really differ are still blocked.
+- The status bar showed the text `{instruments}` instead of the number of instruments next to the basic sound.
+- With notes of several tracks picked together in the piano roll, **Ghost notes** and **Harmonics** changed only the current track's notes, without telling you. Now all picked notes change, as in the tab view, and the notes of every track stay picked afterwards.
+- The "Clear lab marks" button in the Ghost notes and Harmonics windows is now called **Restore changed notes**, which is what it does.
+- Using **Insert bar** in the middle of a long note written as joined lengths (`c1&c4`) split that note in two in the MML text, on tracks that end with rests. The note in the song stayed whole, but the text got a rest inside it, so saved .mml and .mmi files played it broken, and typing in the MML box then broke it in the song too. The rest now goes after the note. MML@ export and .mme files were not affected.
+- When the tempo changed exactly where a track ending with rests finishes, saving to MabiIcco (.mmi) lost that change, and the reopened song kept the earlier tempo (for example, a song slowing from 150 to 90 stayed at 150). Saving songs with two or more scores to 3MLE (.mml) had the same problem when one score ended first. Pasting the MML@ of several scores back into BiNote did it too. All are fixed. MML@ pasted into the game and .mme files were not affected. If a file was already saved wrong, save it again from the .mme.
+- **MIDI import could create lengths the game doesn't have.** Where notes of another rhythm followed a triplet or quintuplet, a length such as 1/96 or 1/160 was left between them. The exported MML dropped it, so every later note on that track drifted a little, and chord merging and distribution refused the track. Import now moves note ends (and starts only when needed) very slightly so that every length can be written. No notes are removed. Songs you already imported need to be imported from the MIDI again. Until then, copying them for the game may be blocked.
+- In songs with lengths too short for the game to read, such as 128th notes, those notes were silently dropped and later notes moved earlier when you edited or exported the song. Fixed. The MML text and .mml/.mmi files now keep them as written (`c128`), and copying for the game or from the score book is blocked with the place to fix (**Show me where**). Lengths the game can write but BiNote called unwritable (such as `129/128`), and notes shortened by a tempo change in the middle of them, are fixed too.
+- When a tempo change sat right next to a note boundary and the tempo changed again within the same note, the first change was silently left out of the text for the game and later notes were off in time. Fixed: it is now written at the next spot the game can take, with a notice. If the next tempo change is closer than a 64th note, there is no room for it and it can still be left out.
+
 ## 1.1.0-beta.11 (2026-12-16)
 
 The eleventh beta of 1.1. It is released only on the beta page (beta.binote.pages.dev).

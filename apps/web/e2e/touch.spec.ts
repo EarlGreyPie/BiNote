@@ -23,7 +23,7 @@ async function press(page: Page, context: BrowserContext, x: number, y: number):
 }
 
 test("타브 줄을 손가락으로 눌러 숫자판을 열면 그 누르기가 숫자판 단추까지 누르지 않는다", async ({ page, context }) => {
-  const canvas = page.locator(".tab .canvas-wrap > canvas");
+  const canvas = page.locator(".tab .canvas-wrap .sheet > canvas");
   const pad = page.locator(".tab .pad");
   const scroll = page.locator(".tab .tools input.scroll");
   const start = await scroll.inputValue();
@@ -67,7 +67,7 @@ test("타브 줄을 손가락으로 눌러 숫자판을 열면 그 누르기가 
 });
 
 test("타브에서 두 손가락으로 확대해도 커서가 찍히거나 숫자판이 열리지 않는다", async ({ page, context }) => {
-  const canvas = page.locator(".tab .canvas-wrap > canvas");
+  const canvas = page.locator(".tab .canvas-wrap .sheet > canvas");
   const pad = page.locator(".tab .pad");
   const scroll = page.locator(".tab .tools input.scroll");
   const box = (await canvas.boundingBox())!;
@@ -108,11 +108,12 @@ async function swipe(page: Page, context: BrowserContext, x0: number, x1: number
 }
 
 test("타브 마디 번호 줄을 손가락으로 끌어도 반복 구간 긋기 단추를 켜야만 반복 구간이 생긴다", async ({ page, context }) => {
-  const canvas = page.locator(".tab .canvas-wrap > canvas");
+  const canvas = page.locator(".tab .canvas-wrap .sheet > canvas");
   const loopToggle = page.getByRole("button", { name: "반복 구간 켜기/끄기" });
   const draw = page.getByRole("button", { name: "반복 구간 긋기" });
   const box = (await canvas.boundingBox())!;
-  const y = box.y + 6;
+  // 맨 위는 메모 줄이라 그 아래 마디 번호 줄
+  const y = box.y + 26;
   // 단추를 켜지 않으면 끌어도 누른 자리로 가기만 한다 (아이패드에서 펜이 조금만 미끄러져도 반복 구간이 생겼다)
   await swipe(page, context, box.x + box.width * 0.3, box.x + box.width * 0.6, y);
   await page.waitForTimeout(100);

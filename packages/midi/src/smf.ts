@@ -1,6 +1,6 @@
 /**
  * 표준 MIDI 파일(SMF) 읽기·쓰기. 가져오기에 필요한 이벤트만 다룬다:
- * 음 켜기·끄기, 프로그램 변경, 컨트롤(서스테인 등), 템포, 박자, 트랙 이름, 마커.
+ * 음 켜기·끄기, 프로그램 변경, 컨트롤(서스테인 등), 템포, 박자, 트랙 이름, 마커, 텍스트.
  * 시간은 파일의 tick 그대로 둔다(분수 변환은 가져오기 단계에서).
  */
 export type SmfEvent =
@@ -16,6 +16,8 @@ export type SmfEvent =
   | { readonly tick: number; readonly type: "name"; readonly text: string }
   /** 마커 (FF 06). 곡 마커로 가져온다 */
   | { readonly tick: number; readonly type: "marker"; readonly text: string }
+  /** 텍스트 (FF 01). 곡에는 옮기지 않고, 0번 트랙의 약속 글(Basic Scriptor 상태 글 kind=variable 등)만 읽는다 */
+  | { readonly tick: number; readonly type: "text"; readonly text: string }
   /** 피치 벤드 (-8192-8191). 가져오지 않고 개수만 알린다 */
   | { readonly tick: number; readonly type: "bend"; readonly channel: number; readonly value: number };
 
@@ -140,6 +142,8 @@ function readTrack(bytes: Uint8Array, start: number, end: number, index: number)
         events.push({ tick, type: "name", text: text(data, length) });
       } else if (type === 0x06) {
         events.push({ tick, type: "marker", text: text(data, length) });
+      } else if (type === 0x01) {
+        events.push({ tick, type: "text", text: text(data, length) });
       }
       continue;
     }
@@ -188,7 +192,7 @@ export function writeSmf(smf: Smf): Uint8Array {
   return Uint8Array.from(out);
 }
 
-const ORDER: Record<SmfEvent["type"], number> = { name: 0, tempo: 1, timeSig: 2, keySig: 3, marker: 4, program: 5, control: 6, bend: 7, noteOff: 8, noteOn: 9 };
+const ORDER: Record<SmfEvent["type"], number> = { name: 0, text: 0, tempo: 1, timeSig: 2, keySig: 3, marker: 4, program: 5, control: 6, bend: 7, noteOff: 8, noteOn: 9 };
 
 /** 트랙 하나를 바이트로. End-of-Track은 endTick에 둔다 (마지막 이벤트보다 앞이면 마지막 이벤트 자리) */
 function encodeTrack(events: readonly SmfEvent[], endTick = 0): number[] {
@@ -231,9 +235,10 @@ function encodeTrack(events: readonly SmfEvent[], endTick = 0): number[] {
         out.push(0xff, 0x59, 2, (Math.max(-7, Math.min(7, Math.round(e.fifths))) + 256) & 255, e.minor ? 1 : 0);
         break;
       case "name":
+      case "text":
       case "marker": {
         const text = new TextEncoder().encode(e.text);
-        out.push(0xff, e.type === "name" ? 0x03 : 0x06);
+        out.push(0xff, e.type === "name" ? 0x03 : e.type === "text" ? 0x01 : 0x06);
         vlq(text.length);
         out.push(...text);
         break;

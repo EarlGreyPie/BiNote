@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import Icon from "./Icon.svelte";
   import { t } from "./i18n.svelte";
   import { clock } from "./time";
@@ -59,7 +60,7 @@
   </button>
   <label>
     {t("ui.referenceVolume")}
-    <input type="range" min="0" max="1.5" step="0.05" value={reference.volume} oninput={(e) => onvolume(Number(e.currentTarget.value))} />
+    <input type="range" use:rangeFill min="0" max="1.5" step="0.05" value={reference.volume} oninput={(e) => onvolume(Number(e.currentTarget.value))} />
   </label>
   <label title={t("ui.referenceWaveHint")}><input type="checkbox" bind:checked={showWave} /> {t("ui.referenceWave")}</label>
   <label title={t("ui.barDragHelp")}>

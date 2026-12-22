@@ -17,15 +17,6 @@ export const FINDER_TOPIC: GuideTopic = {
       title: "guide.partBasic",
       core: true,
       steps: [
-        // 명령 찾기는 실험실 기능이라 실험실이 꺼져 있으면 먼저 켠다 (승급하면 이 걸음을 지운다)
-        {
-          id: "labs",
-          text: "guide.finder.labs",
-          target: "settings.labs",
-          command: "labs.settings",
-          when: (f) => !f.labsOn,
-          done: (now) => now.labsOn,
-        },
         {
           id: "open",
           text: "guide.finder.open",

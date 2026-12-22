@@ -459,9 +459,14 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
     expect(app).toContain('staff?.historyStepped("redo", command?.label, was, step.song);');
   });
 
-  it("오선보 탭에서는 자리·길이를 바꾸는 실험실 격자 맞추기도 막는다 (메뉴와 적용 입구 둘 다)", () => {
-    expect(app).toContain("disabled: !song || !noteToolsHere || pickedNotes().length === 0, run: () => (snapOpen = true)");
-    expect(app).toMatch(/function applyNoteSnap\(options: SnapOptions\) \{[\s\S]{0,200}if \(!song \|\| !noteToolsHere\) return;/);
+  it("격자 맞추기는 세 보기 모두에서 열리고(설계 \"마디별 템포 받기와 격자 맞추기\" 11장), 다른 일괄 도구와 같은 한 길(commit)로 곡을 바꾼다", () => {
+    expect(app).toContain("disabled: !song || pickedNotes().length === 0, run: () => (snapOpen = true)");
+    expect(app).toMatch(/function applyNoteSnap\(options: SnapOptions\) \{[\s\S]{0,800}commit\(retimed\(setTracksNotes\(plan\.changes, t\("ui\.snapNotes"\)\)\)\);/);
+  });
+
+  it("자리·길이를 바꾸는 도구는 오선보에서도 롤과 같은 길을 지난다 (보기로 막는 곳이 없다)", () => {
+    expect(app).not.toContain("noteToolsHere");
+    expect(app).toMatch(/function applyNoteSnap\(options: SnapOptions\) \{[\s\S]{0,200}if \(!song\) return;/);
   });
 
   it("다른 화면 파일은 곡 기록을 직접 바꾸지 않는다", () => {
