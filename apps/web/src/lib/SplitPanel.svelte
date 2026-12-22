@@ -1,6 +1,7 @@
 <script lang="ts">
   import { barBeatAt, positionToSeconds, toFloat, type Rat, type Song } from "@mmlce/core";
-  import { playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult } from "@mmlce/mml";
+  import { playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type UnwritableSpot } from "@mmlce/mml";
+  import BlockedNote from "./BlockedNote.svelte";
   import { t } from "./i18n.svelte";
   import { lostText } from "./splitView";
 
@@ -35,9 +36,13 @@
     onunfixall?: (() => void) | undefined;
     /** 곡 위치로 커서와 피아노롤을 옮긴다 */
     onseek?: ((at: Rat) => void) | undefined;
+    /** 게임이 읽는 가장 짧은 음길이 숫자 (GameProfile.length.max) */
+    maxLength: number;
+    /** 게임 길이로 쓸 수 없는 조각 자리로 (그 음을 고른다) */
+    onspot: (trackId: string, spot: UnwritableSpot) => void;
   }
 
-  let { song, result, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, onseek }: Props = $props();
+  let { song, result, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, onseek, maxLength, onspot }: Props = $props();
 
   /** 마디·박 자리 글 */
   const place = (at: Rat) => {
@@ -69,6 +74,12 @@
       copied = "";
     }
   }
+
+  type Part = SplitResult["parts"][number];
+  /** 게임이 못 읽는 길이가 든 트랙의 글은 복사하지 않는다 (그대로 넣으면 음이 빠진다) */
+  const blockedIn = (part: Part, trackId: string) => part.blocked.some((b) => b.trackId === trackId);
+  const scoreBlocked = (part: Part, score: ReturnType<typeof scoresOf>[number]) =>
+    part.blocked.some((b) => score.trackIds.includes(b.trackId) || (score.silent > 0 && song.tracks.find((tr) => tr.id === b.trackId)?.playerId === score.playerId));
 
   const nameOf = (trackId: string) => song.tracks.find((tr) => tr.id === trackId)?.name ?? trackId;
 
@@ -154,11 +165,12 @@
         {#each scoresOf(part) as score (`${score.playerId}:${score.index}`)}
           {@const id = `score:${i}:${score.playerId}:${score.index}`}
           {@const name = score.index > 0 ? `${playerName(score.playerId)} (${score.index + 1})` : playerName(score.playerId)}
-          <button class="small" onclick={() => copy(id, score.text)} title={t("ui.copyScoreHint", { count: score.trackIds.length }) + (score.silent > 0 ? `\n${t("ui.pasteSilent", { count: score.silent })}: ${t("ui.pasteSilentHint")}` : "")}>
+          <button class="small" disabled={scoreBlocked(part, score)} onclick={() => copy(id, score.text)} title={t("ui.copyScoreHint", { count: score.trackIds.length }) + (score.silent > 0 ? `\n${t("ui.pasteSilent", { count: score.silent })}: ${t("ui.pasteSilentHint")}` : "")}>
             {copied === id ? t("ui.copied") : t("ui.copyScore", { name })}
           </button>
         {/each}
       </div>
+      <BlockedNote {song} blocked={part.blocked} max={maxLength} ongo={onspot} />
       {#if i < result.parts.length - 1}
         <!-- 이 권 끝 자르는 자리: 상태, 그 자리로, 고정·풀기, 다른 자리로 옮기기 -->
         <div class="cut-row">
@@ -197,7 +209,7 @@
           <li>
             <span class="name">{nameOf(trackId)}</span>
             <span class={text.length > limit ? "over" : "muted"}>{t("ui.chars", { count: text.length })} / {limit}</span>
-            <button class="small" onclick={() => copy(id, text)} disabled={text.length === 0}>
+            <button class="small" onclick={() => copy(id, text)} disabled={text.length === 0 || blockedIn(part, trackId)}>
               {copied === id ? t("ui.copied") : t("ui.copy")}
             </button>
           </li>

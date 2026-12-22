@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { scoreChunks, type BookPlan, type BookProgress, type FewerBooks } from "@mmlce/mml";
+  import { scoreChunks, type BookPlan, type BookProgress, type FewerBooks, type UnwritableSpot } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import SpreadDialog from "./SpreadDialog.svelte";
@@ -56,6 +56,8 @@
     listening?: boolean;
     onlisten?: (song: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean }) => Promise<boolean>;
     onstoplisten?: () => void;
+    /** 게임 길이로 쓸 수 없는 조각 자리로 (창을 닫고 그 음을 고른다) */
+    onspot: (trackId: string, spot: UnwritableSpot) => void;
   }
 
   let p: Props = $props();
@@ -187,6 +189,11 @@
         onfix={p.onfix}
         onunfixall={p.onunfixall}
         onseek={p.onseek}
+        maxLength={p.profile.length.max}
+        onspot={(id, spot) => {
+          dialog.close();
+          p.onspot(id, spot);
+        }}
       />
     {:else if p.splitError}
       <p class="warn">{p.splitError}</p>

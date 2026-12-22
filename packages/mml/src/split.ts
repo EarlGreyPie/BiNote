@@ -1,4 +1,5 @@
 import { add, cmp, DEFAULT_BPM, defaultLengthLimit, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent } from "@mmlce/core";
+import { blockedTracks, type BlockedTrack } from "./unwritable.js";
 import { scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
 import { printMml, restText, type PrintableNote } from "./printer.js";
@@ -85,6 +86,8 @@ export interface SplitPart {
   readonly moved: number;
   /** 다시 읽으면 음이나 템포 자리가 달라지는 트랙 (출력기로 정확히 쓸 수 없는 길이). 이 트랙 글은 소리가 다르다 */
   readonly lossy: readonly string[];
+  /** 이 권에 게임 길이로 쓸 수 없는 조각(1/128 등)이 든 트랙과 그 자리. 그대로 넣으면 음이 빠지므로 그 악보는 복사하지 않는다 */
+  readonly blocked: readonly BlockedTrack[];
   /** 지연 구간에서 모든 트랙이 쉬는지 (마지막 권은 true) */
   readonly clean: boolean;
   /** 지연 구간에서 잘려 나가는 소리 길이 (초). 마지막 권은 0, 지연을 메우지 못하면 Infinity */
@@ -121,9 +124,12 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   for (const notes of tracks) for (const n of notes) lastNote = max(lastNote, add(n.start, n.dur));
   const songEnd = ends.reduce(max, lastNote);
 
+  // 곡 자체에 있는 조각만 본다. 자르는 자리에서만 생기는 짧은 조각은 전처럼 버리고 lossy로 알린다
+  const blockedIn = (from: Rat, to: Rat) => blockedTracks(song, song.tracks.map((t) => t.id), profile.length, { from, to });
+
   const whole = render(song, scores, ends, tracks, tempo, ZERO, songEnd, false, false, true, 0, limit, profile.length);
   if (whole.texts.every((t) => t.text.length <= limit)) {
-    return { parts: [{ start: ZERO, end: songEnd, texts: whole.texts, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, ...LAST }], needed: false, ignored: [...(options.fixed ?? [])] };
+    return { parts: [{ start: ZERO, end: songEnd, texts: whole.texts, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, blocked: blockedIn(ZERO, songEnd), ...LAST }], needed: false, ignored: [...(options.fixed ?? [])] };
   }
 
   // 자를 수 있는 자리: 음의 시작·끝
@@ -377,7 +383,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   const finalPart = (start: Rat, end: Rat, choices: readonly SplitChoice[] = []): SplitPart => {
     if (cmp(end, songEnd) >= 0) {
       const last = part(start, songEnd, false, true);
-      return { start, end: songEnd, texts: last.texts, cut: 0, trim: ZERO, moved: last.moved, lossy: last.lossy, ...LAST };
+      return { start, end: songEnd, texts: last.texts, cut: 0, trim: ZERO, moved: last.moved, lossy: last.lossy, blocked: blockedIn(start, songEnd), ...LAST };
     }
     const chosen = part(start, end, false, true);
     const x = choiceAt(start, end);
@@ -389,6 +395,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
       trim: chosen.trim,
       moved: chosen.moved,
       lossy: chosen.lossy,
+      blocked: blockedIn(start, end),
       clean: x.clean,
       lost: x.lost,
       fixed: fixedCuts.some((f) => eq(f, end)),
@@ -657,9 +664,9 @@ function render(
       moves,
     );
     placedBy[s] = placed;
-    const simple = score.map((k, i) => printMml(chunks[k]!, { tempo: placed[i] ?? [] }).text);
+    const simple = score.map((k, i) => printMml(chunks[k]!, { tempo: placed[i] ?? [], leftover: "drop" }).text);
     score.forEach((k, i) => {
-      out[k] = { trackId: song.tracks[k]!.id, text: quick ? simple[i]! : optimizeMml(chunks[k]!, { tempo: placed[i] ?? [] }).text };
+      out[k] = { trackId: song.tracks[k]!.id, text: quick ? simple[i]! : optimizeMml(chunks[k]!, { tempo: placed[i] ?? [], leftover: "drop" }).text };
     });
     const bookEnd = sub(until, start);
     if (!padEnd) {

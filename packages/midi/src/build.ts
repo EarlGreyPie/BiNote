@@ -24,6 +24,7 @@ import { INSTRUMENTS } from "@mmlce/core";
 import { trackColor } from "@mmlce/fileio";
 import type { MidiAnalysis, MidiPart } from "./analyze.js";
 import { compressChords, type CompressPreset } from "./compress.js";
+import { fitGridNotes } from "./writable.js";
 import { drumInstrument } from "./gm.js";
 import { prepareQuantize, tidy, type GridNote, type PreparedQuantize, type QuantizeOptions, type QuantizeResult } from "./quantize.js";
 import { assignVoices } from "./voices.js";
@@ -162,8 +163,10 @@ export function midiToSong(analysis: MidiAnalysis, plan: ImportPlan, profile: Ga
   }
   const prepared = prepareQuantize(parts, analysis.tempo, plan.quantize);
   const build = (q: QuantizeResult) => assemble(analysis, plan, profile, title, partOf, q);
-  if (!plan.quantize?.straighten || prepared.suspect.length === 0) return build(prepared.place());
-  return straighten(prepared, build);
+  const result = !plan.quantize?.straighten || prepared.suspect.length === 0 ? build(prepared.place()) : straighten(prepared, build);
+  // 박마다 칸이 달라 한 트랙에서 이웃한 음 사이에 생긴, 게임에 없는 길이를 없앤다
+  const tracks = result.song.tracks.map((t) => ({ ...t, notes: (fitGridNotes(t.notes, profile.length) ?? fitWritable(t.notes, profile.length)).notes }));
+  return { ...result, song: { ...result.song, tracks } };
 }
 
 /**
@@ -219,10 +222,9 @@ export function fitWritable(notes: readonly Note[], limit: LengthLimit): { notes
     const gap = sub(start, at);
     if (gap.n > 0 && !canWriteExactly(gap, limit)) start = add(at, nearestWritable(gap, limit));
     let dur = sub(end, start);
-    if (dur.n <= 0 || !canWriteExactly(dur, limit)) {
-      dur = nearestWritable(dur, limit);
-      if (cmp(dur, shortest) < 0) dur = shortest;
-    }
+    // 앞 음에 밀려 시작이 제 끝을 넘은 음은 가장 짧은 음으로 (음의 길이는 물어볼 수 없다)
+    if (cmp(dur, shortest) < 0) dur = shortest;
+    else if (!canWriteExactly(dur, limit)) dur = later(nearestWritable(dur, limit), shortest);
     // 늘린 끝이 다음 음을 덮으면 다음 음 시작까지만 (그것도 적을 수 없으면 다음 음을 뒤로 민다)
     const next = sorted[i + 1];
     if (next && cmp(next.start, start) > 0 && cmp(add(start, dur), next.start) > 0) {

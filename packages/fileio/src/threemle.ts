@@ -1,7 +1,7 @@
 import { emptySong, getProfile, mul, PROFILES, rat, trackInstrument, ZERO, type Player, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import {
   audibleTempo,
-  bpmBefore,
+  bpmFrom,
   optimizeMml,
   padScore,
   parseMml,
@@ -17,7 +17,7 @@ import {
   type TempoMove,
 } from "@mmlce/mml";
 import { encodeCp949 } from "./cp949.js";
-import { channelToTrack, idMaker, instrumentFromProgram, mergeTempo, type ChannelTempo, type FileDiagnostic } from "./common.js";
+import { channelToTrack, idMaker, instrumentFromProgram, mergeTempo, outsideLengthNotice, printedNotices, type ChannelTempo, type FileDiagnostic } from "./common.js";
 
 /**
  * 3MLE .mml 파일. 공개된 파일 구조만 보고 독자 구현한다.
@@ -264,7 +264,7 @@ function screenTexts(song: Song): { texts: string[]; printed: boolean[]; diagnos
       printed.push(false);
     } else {
       const out = printedTrackText(song, track);
-      for (const d of out.diagnostics) diagnostics.push({ ...d, where: track.name });
+      diagnostics.push(...printedNotices(out.diagnostics, track.name));
       moved += out.moved;
       texts.push(out.text);
       printed.push(true);
@@ -314,7 +314,7 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
     if (screen) return screen.texts[index]!;
     // 모두 새로 쓸 때도 주석·줄바꿈은 원문(또는 담아 둔 것)에서 꺼내 제자리에 다시 적는다
     const printed = optimizeMml(track.notes, { tempo: placed[index] ?? [] });
-    for (const d of printed.diagnostics) diagnostics.push({ ...d, where: track.name });
+    diagnostics.push(...printedNotices(printed.diagnostics, track.name));
     // 출력기 글은 곡 위치로 쓰고(앞 쉼표 포함) 주석 자리도 곡 위치라 원문 앞 자리를 빼지 않는다
     return withComments(printed.text, trackComments(track));
   });
@@ -326,7 +326,8 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
       const ks = ids.map((id) => song.tracks.findIndex((t) => t.id === id)).filter((k) => k >= 0);
       const end = scoreEnd(ks.map((k) => song.tracks[k]!));
       const profile = PROFILES[song.meta.profileId] ?? getProfile("mobile");
-      const padded = padScore(ks.map((k) => bodies[k]!), end, bpmBefore(song.tempo, end), profile.length, editable && ks.map((k) => editable[k]!), profile.charLimitPerScore);
+      // 다른 악보가 이 자리에서 템포를 바꿀 수 있다. 파일을 읽을 때 채널 템포를 모두 모으므로 그 자리의 새 빠르기를 적는다
+      const padded = padScore(ks.map((k) => bodies[k]!), end, bpmFrom(song.tempo, end), profile.length, editable && ks.map((k) => editable[k]!), profile.charLimitPerScore);
       ks.forEach((k, j) => (bodies[k] = padded[j]!));
     }
   }
@@ -336,6 +337,7 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
     if (offGrid > 0) diagnostics.push({ level: "warning", code: "3mle-off-grid", params: { count: offGrid }, span: [0, 0], where: track.name });
   }
   song.tracks.forEach((track, index) => {
+    diagnostics.push(...outsideLengthNotice(song, track, bodies[index]!));
     const body = bodies[index]!.replace(/\r?\n/g, "\r\n");
     const n = index + 1;
     lines.push(

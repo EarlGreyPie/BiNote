@@ -12,7 +12,7 @@ describe("악보책 자르는 자리 표시", () => {
       cut: 0,
       trim: rat(trim * 4, 4),
       moved: 0,
-      lossy: [],
+      lossy: [], blocked: [],
       clean,
       lost: clean ? 0 : 0.5,
       fixed,

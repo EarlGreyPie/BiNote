@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isSoloInstrument, type GameProfile, type Rat, type Song, type TempoEvent } from "@mmlce/core";
-  import { gamePaste, pasteTempoChoices } from "@mmlce/mml";
+  import { gamePaste, pasteTempoChoices, type UnwritableSpot } from "@mmlce/mml";
+  import BlockedNote from "./BlockedNote.svelte";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, songOrdered, trackStamp, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
@@ -41,10 +42,12 @@
     onsplit: () => void;
     /** 접힘·오류·경고 표시를 누르면 창을 닫고 상태줄 검사 목록을 연다 (그 자리로 가는 단추가 있다) */
     onchecks: () => void;
+    /** 게임 길이로 쓸 수 없는 조각 자리로 (창을 닫고 그 음을 고른다) */
+    onspot: (trackId: string, spot: UnwritableSpot) => void;
     onclose: () => void;
   }
 
-  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onclose }: Props = $props();
+  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onclose }: Props = $props();
   const limit = $derived(profile.charLimitPerScore);
   const tempoRange = $derived(profile.tempo);
   /** 붙여넣기 한 번에 넣을 수 있는 트랙 수 */
@@ -236,7 +239,8 @@
   async function copy() {
     // 고른 것을 바꾸면 paste가 다시 계산되므로 복사한 글을 붙잡아 둔다
     const sent = paste;
-    if (!sent) return;
+    // 게임이 못 읽는 길이가 있으면 내보내지 않는다 (까닭과 자리는 단추 위에 보인다)
+    if (!sent || sent.blocked.length > 0) return;
     const mixedTempo = withTempo && choices.length > 0 ? tempoPick?.tempo : undefined;
     try {
       await navigator.clipboard.writeText(sent.text);
@@ -275,8 +279,10 @@
     convertNote = outcome.kind === "done" ? { song: outcome.song, text: note.text, bad: false } : { song: before, key: adviceKey(a), text: note.text, bad: note.bad };
   }
 
+  /** 게임 길이로 쓸 수 없는 조각이 있어 넣을 수 없는 악보 */
+  const cannot = (r: OutputRow) => r.over || r.errors > 0 || r.blocked.length > 0;
   const overCount = $derived(rows.filter((r) => r.over).length);
-  const fixCount = $derived(rows.filter((r) => r.over || r.errors > 0).length);
+  const fixCount = $derived(rows.filter(cannot).length);
   const allCopied = $derived(rows.length > 0 && rows.every((r) => trackIdsOf(r).every(done)));
 </script>
 
@@ -364,6 +370,7 @@
               </div>
             {/each}
           </div>
+          {#if row.blocked.length > 0 && !row.blocked.some((b) => chosen.includes(b.trackId))}<BlockedNote {song} blocked={row.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
           {#if row.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
         {/if}
       </li>
@@ -425,13 +432,14 @@
     {#if silent.length > 0}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
     {#if silentOver.length > 0}<p class="note bad">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
     {#if soloMuted.length > 0}<p class="note warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
+    {#if paste}<BlockedNote {song} blocked={paste.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
     {#if paste && paste.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
     {#if paste && paste.moved.length > 0}<p class="muted note">{t("ui.outputTempoMoved", { count: paste.moved.length })}</p>{/if}
     <div class="copy-row">
       <span class="muted">{chosen.length === 0 && allCopied ? t("ui.exportAllCopied") : t("ui.exportPicked", { count: chosen.length, max: pickLimit })}</span>
       {#if justCopied > 0}<span class="badge ok">{t("ui.exportDone", { count: justCopied })}</span>{/if}
       <span class="spacer"></span>
-      <button class="primary" disabled={!paste} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
+      <button class="primary" disabled={!paste || paste.blocked.length > 0} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
         {pasteOver ? t("ui.exportCopyOver") : t("ui.exportCopy")}
       </button>
     </div>

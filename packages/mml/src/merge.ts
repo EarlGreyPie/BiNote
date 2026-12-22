@@ -5,6 +5,7 @@ import { parseMml } from "./parser.js";
 import { sameSound } from "./compare.js";
 import { canPlaceTempoAt } from "./tempo-placement.js";
 import { audibleTempo } from "./tempo-text.js";
+import { mixKey } from "./mix-key.js";
 
 /**
  * 화음 병합. MIDI를 가져오면 잠깐 화음이 늘어난 자리의 음이 따로 트랙에 남아, 음이 드문드문한 트랙이 생긴다.
@@ -51,7 +52,7 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
     if (options.players && !options.players.has(t.playerId)) return;
     const inst = trackInstrument(song, t);
     // 소리가 같아야 하므로 악기뿐 아니라 끄기·솔로·채널 볼륨·팬도 같은 트랙끼리만
-    const key = `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${t.mix?.volume ?? ""}|${t.mix?.pan ?? ""}`;
+    const key = `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${mixKey(t)}`;
     groups.set(key, [...(groups.get(key) ?? []), k]);
   });
   const notes = song.tracks.map((t) => [...t.notes].sort((a, b) => cmp(a.start, b.start)));

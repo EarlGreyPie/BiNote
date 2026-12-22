@@ -1177,8 +1177,7 @@
    * 음 조각이면 그 구간에 걸친 음, 쉼표 조각이면 빈틈 앞뒤 음(빈틈에 걸친 음 포함). 편집은 하지 않았으므로 고친 뒤 모양이 아니라 지금 모양이다.
    * 편집이 새로 더하려던 트랙이라 지금 곡에 없으면, 같은 악보의 마지막 트랙(악보도 없으면 지금 트랙)에서 그 자리로만 옮긴다 (고를 음이 없다)
    */
-  async function goToUnwritable() {
-    const place = unwritablePlace;
+  async function goToUnwritable(place: { trackId: string; playerId?: string | undefined; at: Rat; len: Rat; kind: "n" | "r" } | undefined = unwritablePlace) {
     if (!place || !song) return;
     const own = song.tracks.find((tr) => tr.id === place.trackId);
     const track = own ?? song.tracks.filter((tr) => tr.playerId === place.playerId).at(-1) ?? song.tracks.find((tr) => tr.id === activeTrackId);
@@ -6821,6 +6820,7 @@
     where={scoreLabel}
     {newScoreOnAdd}
     onseek={seekTo}
+    onspot={(trackId, spot) => void goToUnwritable({ trackId, ...spot })}
     onaddtrack={addSpreadTrack}
     onapply={(command) => {
       stopPreview();
@@ -6875,6 +6875,7 @@
     ondistribute={(source) => openFit("spread", source)}
     onsplit={() => openFit("split")}
     onchecks={() => (statusPanel = "checks")}
+    onspot={(trackId, spot) => void goToUnwritable({ trackId, ...spot })}
     onclose={() => (outputOpen = false)}
   />
 {/if}

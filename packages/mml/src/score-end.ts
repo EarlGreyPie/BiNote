@@ -49,6 +49,13 @@ export function bpmBefore(tempo: readonly TempoEvent[], at: Rat): number {
   return bpm;
 }
 
+/** at부터 울리는 빠르기 (at에 있는 템포도 넣는다). 파일에 덧붙이는 t는 다시 읽을 때 곡 템포 지도에 들어가므로, 앞 빠르기를 적으면 at에서 바뀐 템포를 덮는다 */
+export function bpmFrom(tempo: readonly TempoEvent[], at: Rat): number {
+  let bpm = DEFAULT_BPM;
+  for (const e of normalizeTempo(tempo)) if (cmp(e.at, at) <= 0) bpm = e.bpm;
+  return bpm;
+}
+
 /**
  * 한 악보의 글들이 게임 길이 end(글 위치)까지 가게 한다. 이미 어느 글이 end까지 가면 그대로 둔다.
  * 아니면 한 글 끝에 모자란 쉼표와 템포 하나(bpm, 그 자리 빠르기라 소리는 그대로)를 붙인다:

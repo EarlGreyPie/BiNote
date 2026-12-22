@@ -2,6 +2,18 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.0.6 (2026-12-22)
+
+Fixes very short notes being silently dropped when you edit or export a song, along with problems in MIDI import, Insert bar, tempo changes, saved files, and chord distribution and merging.
+
+### Fixes
+- In songs opened from 3MLE (.mml), a track made with **+ Track** in the **Distribute chords** tab was blocked as "different instrument or channel settings would change the sound" and could not receive notes. The 3MLE tracks carry channel volume 100 and pan 64, while the new track has no values, and the two were treated as different sounds. Missing values now count as 100 and 64, so they group as the same sound. **Merge chords** and chord distribution when splitting into score books left new tracks out for the same reason; that is fixed too. Tracks whose values really differ are still blocked.
+- Using **Insert bar** in the middle of a long note written as joined lengths (`c1&c4`) split that note in two in the MML text, on tracks that end with rests. The note in the song stayed whole, but the text got a rest inside it, so saved .mml and .mmi files played it broken, and typing in the MML box then broke it in the song too. The rest now goes after the note. MML@ export and .mme files were not affected.
+- In songs with two or more scores, when the tempo changed exactly where a score ending with rests finished first, saving to 3MLE (.mml) lost that change, and the reopened song kept the earlier tempo (for example, a song slowing from 150 to 90 stayed at 150). Pasting the MML@ of several scores back into BiNote did the same. Both are fixed. MML@ pasted into the game and .mme files were not affected. If a file was already saved wrong, save it again from the .mme.
+- **MIDI import could create lengths the game doesn't have.** Where notes of another rhythm followed a triplet or quintuplet, a length such as 1/96 or 1/160 was left between them. The exported MML dropped it, so every later note on that track drifted a little, and chord merging and distribution refused the track. Import now moves note ends (and starts only when needed) very slightly so that every length can be written. No notes are removed. Songs you already imported need to be imported from the MIDI again. Until then, copying them for the game may be blocked.
+- In songs with lengths too short for the game to read, such as 128th notes, those notes were silently dropped and later notes moved earlier when you edited or exported the song. Fixed. The MML text and .mml/.mmi files now keep them as written (`c128`), and copying for the game or from the score book is blocked with the place to fix (**Show me where**). Lengths the game can write but BiNote called unwritable (such as `129/128`), and notes shortened by a tempo change in the middle of them, are fixed too.
+- When a tempo change sat right next to a note boundary and the tempo changed again within the same note, the first change was silently left out of the text for the game and later notes were off in time. Fixed: it is now written at the next spot the game can take, with a notice. If the next tempo change is closer than a 64th note, there is no room for it and it can still be left out.
+
 ## 1.0.5 (2026-12-11)
 
 Two key fixes in the tab view.

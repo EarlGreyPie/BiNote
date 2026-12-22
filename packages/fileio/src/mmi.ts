@@ -15,7 +15,7 @@ import {
   type Track,
 } from "@mmlce/core";
 import { audibleTempo, localAt, optimizeMml, sameTempo, spliceText, surgicalSource, tempoInsertOffset, tempoTokens } from "@mmlce/mml";
-import { channelToTrack, idMaker, instrumentFromProgram, mergeTempo, type ChannelTempo, type FileDiagnostic } from "./common.js";
+import { channelToTrack, idMaker, instrumentFromProgram, mergeTempo, outsideLengthNotice, printedNotices, type ChannelTempo, type FileDiagnostic } from "./common.js";
 import type { ReadResult } from "./threemle.js";
 
 /**
@@ -479,11 +479,11 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
     tempoWritten = true;
     // 같은 알림(옥타브째 옮긴 음 등)은 트랙마다 한 번만
     const seen = new Set<string>();
-    for (const d of printed.diagnostics) {
+    for (const d of printedNotices(printed.diagnostics, track.name)) {
       const key = `${d.code}|${JSON.stringify(d.params ?? {})}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      diagnostics.push({ ...d, where: track.name });
+      diagnostics.push(d);
     }
     return printed.text;
   };
@@ -528,6 +528,8 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
         songText = print(entry.song, songStart);
       }
     }
+    entry.parts.forEach((track, k) => diagnostics.push(...outsideLengthNotice(song, track, texts[k]!)));
+    if (entry.song) diagnostics.push(...outsideLengthNotice(song, entry.song, songText!));
     while (texts.length < 3) texts.push("");
     if (songText !== undefined) texts.push(songText);
     // 노래 칸만 쓴 mml-track은 연주자 악기 번호로 (번호가 없는 모바일 전용 악기는 0으로 쓰고 알린다)

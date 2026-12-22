@@ -127,11 +127,11 @@ describe("compactSong 음 보존", () => {
 
 describe("compactSong 잠근 트랙의 템포", () => {
   const make = (id: string, text: string) => ({ id, playerId: "p", name: id, color: "#000", role: "free" as const, mute: false, solo: false, notes: parseTrackText(id, { text }).notes, spelling: {}, mml: { text } });
-  const songOf = (a: string, b: string) => ({
+  const songOf = (a: string, b: string, c?: string) => ({
     ...emptySong({ title: "", author: "", profileId: "mobile" }),
     players: [{ id: "p", name: "피아노", instrument: { canonical: "piano" } }],
-    tracks: [make("a", a), make("b", b)],
-    tempo: [...parseTrackText("a", { text: a }).tempo, ...parseTrackText("b", { text: b }).tempo],
+    tracks: [make("a", a), make("b", b), ...(c === undefined ? [] : [make("c", c)])],
+    tempo: [...parseTrackText("a", { text: a }).tempo, ...parseTrackText("b", { text: b }).tempo, ...(c === undefined ? [] : parseTrackText("c", { text: c }).tempo)].sort((x, y) => x.at.n / x.at.d - y.at.n / y.at.d),
   });
   const written = (s: Song) => s.tracks.flatMap((t) => parseTrackText(t.id, t.mml!).tempo.map((e) => e.bpm));
 
@@ -156,12 +156,14 @@ describe("compactSong 잠근 트랙의 템포", () => {
     const ns = [5, 7, 11, 13, 17];
     const h = ns.map((n) => `r${n}`).join("");
     const q = ns.map((n) => `r${n}`.repeat(n - 1)).join("");
-    const song = songOf("t90" + h + "r19t90g", h + "t120" + q + "c");
+    // t120은 잠근 두 트랙의 t100(9/16)과 t80 사이 아주 좁은 틈에 있어, 정확히 쪼개 쓸 자리가 없다
+    const song = songOf("t90r2r16t100g", "t90r2r32r26t80g", h + "t120" + q + "c");
+    const locked = new Set(["a", "b"]);
     expect(scoresMissingTempo(song)).toEqual([]);
-    const r = compactResult(song, undefined, new Set(["a"]));
+    const r = compactResult(song, undefined, locked);
     expect(r.kept).toBe("tempo");
     expect(r.song).toBe(song);
-    expect(compactSong(undefined, undefined, new Set(["a"])).apply(song)).toBe(song);
+    expect(compactSong(undefined, undefined, locked).apply(song)).toBe(song);
   });
 
   it("잠근 트랙 글에 이미 있는 템포는 다른 트랙에 또 넣지 않는다", () => {

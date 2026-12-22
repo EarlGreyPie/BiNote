@@ -1,4 +1,4 @@
-import { expect, focusRoll, noteCount, openApp, test, trackTabs } from "./fixtures";
+import { expect, focusRoll, menu, noteCount, openApp, test, trackTabs } from "./fixtures";
 
 // 너무 짧은 조각이 생겨 막은 편집: 알림이 트랙·마디·박·조각 길이를 말하고, [그 자리 보기]가 그 자리 음을 고른다
 
@@ -26,4 +26,24 @@ test("짧은 쉼표가 새로 생기는 붙여넣기는 막고, 알림이 자리
   // 그 자리 보기: 편집을 하지 않았으니 그 자리(곡 끝 뒤)는 비어 있다. 누르면 알림은 그대로 두고 그 자리로 옮긴다
   await message.getByRole("button", { name: "그 자리 보기" }).click();
   await expect(message).toBeVisible();
+});
+
+test("128분음표가 든 곡은 MML로 내보내기 복사를 막고, 그 자리 보기로 창을 닫고 그 음을 고른다", async ({ page }) => {
+  await openApp(page);
+  await page.getByRole("button", { name: "MML@ 붙여넣기" }).first().click();
+  const paste = page.locator("dialog[open]");
+  await paste.locator("textarea").fill("MML@c4r128d4e4c128d128e128f128g4;");
+  await paste.getByRole("button", { name: "새 곡으로 열기" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(noteCount(page)).toHaveText("음 8개");
+  await menu(page, "파일", /MML로 내보내기/);
+  const dialog = page.locator("dialog[open]");
+  const blocked = dialog.locator(".blocked");
+  await expect(blocked).toContainText("고칠 곳: 5곳");
+  await expect(blocked).toContainText("온음표의 1/128 길이 쉼표");
+  await expect(dialog.getByRole("button", { name: "고른 트랙 복사" })).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath("blocked.png") });
+  await blocked.getByRole("button", { name: "그 자리 보기" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });

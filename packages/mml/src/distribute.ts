@@ -2,6 +2,7 @@ import { add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, t
 import { chordsPerScore, scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
 import { placeTempoByScore } from "./tempo-placement.js";
+import { mixKey } from "./mix-key.js";
 
 /**
  * 화음 분산 (설계 8장). 같은 연주자 안에서 글자 수가 넘치는 채널의 음 묶음을
@@ -122,7 +123,7 @@ export function soundGroups(song: Song, profile: GameProfile): Map<string, strin
   return new Map(
     song.tracks.map((t) => {
       const inst = trackInstrument(song, t);
-      return [t.id, `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${t.mix?.volume ?? ""}|${t.mix?.pan ?? ""}`];
+      return [t.id, `${scoreOf.get(t.id) ?? -1}|${t.playerId}|${inst.canonical}|${inst.program ?? ""}|${t.mute}|${t.solo}|${mixKey(t)}`];
     }),
   );
 }

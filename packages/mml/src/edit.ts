@@ -38,6 +38,7 @@ import {
 } from "@mmlce/core";
 import { parseMml, type ParseResult } from "./parser.js";
 import { optimizeMml } from "./optimizer.js";
+import { lengthsInRange } from "./unwritable.js";
 import { withComments } from "./comments.js";
 import { canWriteExactly, lengthPieces, restText } from "./printer.js";
 import { bpmBefore, padScore, scoreEnd, tempoBefore, textEnd, trackEnd } from "./score-end.js";
@@ -306,9 +307,9 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
     const shorter = source !== undefined && source.length < optimized.length ? shortestWriting(t.notes, tempo, [source]) : undefined;
     const mml: TrackText = { text: shorter ?? optimized };
     const notes = carryTabStrings(t.notes, parseTrackText(t.id, mml).notes);
-    // 출력기가 쓸 수 없는 길이(아주 짧은 셋잇단 등)는 버려지므로, 다시 읽은 음이 원래 음과 다르면
-    // 곡을 그대로 둔다 (글자 수를 줄이려다 음을 잃지 않게)
-    if (!sameSound(t.notes, notes)) return { song, kept: "notes" };
+    // 다시 읽은 음이 원래 음과 다르거나, 게임이 못 읽는 길이(아주 짧은 셋잇단 등)를 범위 밖 숫자로 적었으면
+    // 곡을 그대로 둔다 (글자 수를 줄이려다 음을 잃거나 게임이 못 읽는 글로 바꾸지 않게)
+    if (!sameSound(t.notes, notes) || !lengthsInRange(mml.text, songProfile.length)) return { song, kept: "notes" };
     tracks.push({ ...t, notes, mml });
   }
   // 원문 끝 쉼표가 사라져 악보가 짧아지지 않게 악보 길이를 지킨다 (score-end.ts). 쉼표와 그 자리 템포만 붙으므로 음은 그대로.
@@ -579,8 +580,12 @@ export function insertTime(at: Rat, length: Rat, label = "마디 넣기"): Comma
         markers: song.markers.map((m) => ({ ...m, at: shift(m.at) })),
         ...(song.keys ? { keys: song.keys.map((k) => (cmp(k.at, ZERO) === 0 ? k : { ...k, at: shift(k.at) })) } : {}),
         tracks: song.tracks.map((t) => {
-          if (!t.notes.some((n) => cmp(n.start, at) >= 0)) return keepText(t, t.mml && insertTextTime(t.mml, at, length, lengths));
           const { mml: _mml, ...rest } = t;
+          if (!t.notes.some((n) => cmp(n.start, at) >= 0)) {
+            const mml = t.mml && insertTextTime(t.mml, at, length, lengths);
+            // 원문을 고쳐 쓸 수 없으면 버리고 출력기로 다시 쓴다 (끝 쉼표와 t는 keepMovedEnd가 옮긴 자리에 적는다)
+            return mml === null ? rest : keepText(t, mml);
+          }
           const sorted = [...t.notes].sort((a, b) => cmp(a.start, b.start));
           const notes = sorted.map((n, i) => {
             const next = sorted[i + 1];
@@ -868,9 +873,11 @@ function restPieces(dur: Rat, lengths: LengthLimit): string | undefined {
  * 있으면 그 쉼표 뒤에 넣는 길이만큼 쉼표를 끼운다. 그러면 at 뒤의 t가 지도처럼 밀리고, 끝 쉼표로 지키던 길이도 함께 늘어난다.
  * 곡 처음(0)의 t는 지도처럼 제자리에 둔다. at에 걸친 음은 음처럼 그대로 두고(끝도 그대로),
  * 게임이 길이에서 빼는 맨 끝 쉼표 하나(score-end.ts)도 길이에 들지 않으므로 밀 것으로 보지 않는다.
+ * at에 걸친 긴 음은 원문에 `c1&c4`처럼 나눠 적혀 at 뒤에서 시작하는 조각이 있을 수 있다. 조각 앞에 끼우면 음이 끊기므로 늘 마지막 음 뒤에 끼운다.
+ * 밀 t가 그 조각 사이에 있으면(`c1t60&c4`) 쉼표만 끼워서는 옮길 수 없어 null을 돌려준다 (원문을 버리고 다시 쓴다).
  * 원문이 at 뒤에서 시작하면(offset) offset만 민다. 문법 오류가 있거나 쉼표로 정확히 쓸 수 없는 길이면 원문을 그대로 둔다
  */
-function insertTextTime(mml: TrackText, at: Rat, length: Rat, lengths: LengthLimit): TrackText {
+function insertTextTime(mml: TrackText, at: Rat, length: Rat, lengths: LengthLimit): TrackText | null {
   const offset = mml.offset ?? ZERO;
   if (cmp(offset, ZERO) > 0 && cmp(at, offset) <= 0) return { ...mml, offset: add(offset, length) };
   const source = surgicalSource(mml);
@@ -883,11 +890,12 @@ function insertTextTime(mml: TrackText, at: Rat, length: Rat, lengths: LengthLim
     ...parsed.notes.map((n) => ({ start: n.start, end: add(n.start, n.dur), span: n.span, rest: false })),
     ...parsed.rests.filter((r) => r !== trailing).map((r) => ({ start: r.start, end: add(r.start, r.dur), span: r.span, rest: true })),
   ].sort((a, b) => a.span[0] - b.span[0]);
+  // 이 트랙에는 at 뒤에서 시작하는 음이 없으므로, 원문에서 at 뒤에 시작하는 음은 at에 걸친 음의 & 조각이다
+  const lastNote = Math.max(-1, ...parsed.notes.map((n) => n.span[0]));
+  const laterTokens = tokens.filter((k) => cmp(k.at, at) >= 0 && cmp(k.at, ZERO) > 0);
+  if (laterTokens.some((k) => k.span[0] < lastNote)) return null;
   // at 뒤에서 시작하는 첫 쉼표·t 앞 (그 자리의 t도 함께 밀리게 t 앞에 끼운다)
-  const after = [
-    ...elements.filter((e) => cmp(e.start, local) >= 0).map((e) => e.span[0]),
-    ...tokens.filter((k) => cmp(k.at, at) >= 0 && cmp(k.at, ZERO) > 0).map((k) => k.span[0]),
-  ];
+  const after = [...elements.filter((e) => e.rest && cmp(e.start, local) >= 0).map((e) => e.span[0]), ...laterTokens.map((k) => k.span[0])];
   let where = after.length > 0 ? Math.min(...after) : undefined;
   if (where === undefined) {
     // 뒤에 아무것도 없고 마지막 쉼표가 at에 걸쳐 있으면 그 쉼표를 늘린다 (그 쉼표 뒤에 끼운다)
