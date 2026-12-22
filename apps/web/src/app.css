@@ -262,6 +262,27 @@
   --staff-line: #767a84;
   color-scheme: dark;
 }
+/*
+ * 밝은 화면 바탕 "연회색" (설정 → 화면, 처음 값은 흰색). 규격의 밝게 값은 그대로 두고 그 위에 바탕·선 값만 덮는다.
+ * 둘레(메뉴·옆 칸·바탕)는 연회색, 음을 찍는 판은 그보다 살짝 밝은 회색. 모던 미니멀 밝게일 때만 걸린다 (appearance.ts grayBackgroundOn).
+ * 트랙 색 짝은 scores.ts GRAY_COLORS
+ */
+:root[data-theme="modern-minimal-light"][data-light-bg="gray"] {
+  --bg-canvas: #e3e5e9;
+  --bg-sidebar: #dadce1;
+  --bg-panel: #f2f3f5;
+  --bg-raised: #e9ebee;
+  --bg-hover: #e2e4e8;
+  --bg-active: #d6d9de;
+  --line-faint: #e4e6ea;
+  --line-base: #d0d3d9;
+  --line-strong: #b7bbc3;
+  --text-tertiary: #62676f;
+  --scrim: rgb(227 229 233 / 0.6);
+  --track-5: #b98200;
+  --note-folded: #9da1a9;
+  --staff-line: #848992;
+}
 
 /* 차분하게 보기: 격자는 확대했을 때만 옅게, 마디선만 또렷하게, 고르지 않은 트랙은 흐린 그림자로 */
 :root[data-calm] {
@@ -293,6 +314,31 @@
 :root[data-calm][data-other-roll="outline"] {
   --roll-other-fill: 0.04;
   --roll-other-edge: 0.5;
+}
+/* 연회색 바탕의 피아노 롤: 판이 어두운 만큼 고르지 않은 트랙이 묻혀, 채움과 테두리를 흰 바탕보다 진하게 (고른 트랙 채움은 그대로 100%) */
+:root[data-light-bg="gray"] {
+  --roll-other-fill: 0.22;
+  --roll-other-edge: 0.75;
+}
+:root[data-light-bg="gray"][data-other-roll="strong"] {
+  --roll-other-fill: 0.34;
+  --roll-other-edge: 0.85;
+}
+:root[data-light-bg="gray"][data-other-roll="outline"] {
+  --roll-other-fill: 0.12;
+  --roll-other-edge: 0.75;
+}
+:root[data-light-bg="gray"][data-calm] {
+  --roll-other-fill: 0.16;
+  --roll-other-edge: 0.5;
+}
+:root[data-light-bg="gray"][data-calm][data-other-roll="strong"] {
+  --roll-other-fill: 0.2;
+  --roll-other-edge: 0.55;
+}
+:root[data-light-bg="gray"][data-calm][data-other-roll="outline"] {
+  --roll-other-fill: 0.1;
+  --roll-other-edge: 0.65;
 }
 :root[data-other-tab="strong"] {
   --tab-tint: 0.32;

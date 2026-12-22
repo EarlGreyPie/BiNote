@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_APPEARANCE, densityOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
+import { applyAppearance, DEFAULT_APPEARANCE, densityOf, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
 
 /** 공통 UI 규격 2판 1걸음 (설계_UI표준_바이노트_맞추기.md A1·A2·지킴이) */
 const src = new URL("../src/", import.meta.url);
@@ -276,5 +276,62 @@ describe("덧붙임 7 (1.1.0-beta.12)", () => {
 
   it("나중에 적용하는 값은 스위치가 아니라 체크 상자 (곡 교정 창)", () => {
     expect(readFileSync(new URL("lib/SongFixDialog.svelte", src), "utf8")).not.toContain("<Switch");
+  });
+});
+
+describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
+  const gray = { ...DEFAULT_APPEARANCE, lightBackground: "gray" as const };
+  /** applyAppearance가 단 data-light-bg */
+  const applied = (a: typeof DEFAULT_APPEARANCE, systemDark: boolean) => {
+    const root = { dataset: { lightBg: "gray" } as Record<string, string>, style: { setProperty: () => undefined } };
+    applyAppearance(a, root as unknown as HTMLElement, { systemDark });
+    return root.dataset.lightBg;
+  };
+
+  it("처음 값은 흰색, 저장한 gray만 연회색으로 읽는다", () => {
+    expect(DEFAULT_APPEARANCE.lightBackground).toBe("white");
+    expect(parseAppearance(null).lightBackground).toBe("white");
+    expect(parseAppearance(JSON.stringify({ lightBackground: "paper" })).lightBackground).toBe("white");
+    expect(parseAppearance(JSON.stringify(gray)).lightBackground).toBe("gray");
+  });
+
+  it("모던 미니멀이 밝게로 보일 때만 바탕과 트랙 색이 함께 바뀐다", () => {
+    for (const [a, systemDark, on] of [
+      [gray, false, true],
+      [{ ...gray, theme: "light" }, true, true],
+      [gray, true, false],
+      [{ ...gray, theme: "dark" }, false, false],
+      [{ ...gray, palette: "classic" }, false, false],
+      [DEFAULT_APPEARANCE, false, false],
+    ] as const) {
+      expect(applied(a, systemDark)).toBe(on ? "gray" : undefined);
+      expect(paletteThemeOf(a, systemDark) === "light-gray").toBe(on);
+    }
+    expect(paletteThemeOf(gray, true)).toBe("dark");
+    expect(paletteThemeOf(DEFAULT_APPEARANCE, false)).toBe("light");
+  });
+
+  it("바탕을 바꾸면 캔버스를 다시 그린다", () => {
+    expect(themeKeyOf(gray, false)).not.toBe(themeKeyOf(DEFAULT_APPEARANCE, false));
+  });
+
+  it("확정한 바탕 값이고, 피아노 롤의 고르지 않은 트랙은 흰 바탕보다 진하고 고른 트랙보다 옅다", () => {
+    const body = block(':root[data-theme="modern-minimal-light"][data-light-bg="gray"]');
+    for (const v of ["--bg-panel: #f2f3f5", "--bg-canvas: #e3e5e9", "--bg-sidebar: #dadce1"]) expect(body).toContain(v);
+    const num = (sel: string, name: string) => Number(new RegExp(`${name}: ([\\d.]+);`).exec(block(sel))?.[1]);
+    // [연회색 블록, 견줄 흰 바탕 블록]. 흰 바탕의 윤곽만은 차분하게 보기와 한 블록이다
+    for (const [tail, white] of [
+      ["", ""],
+      ['[data-other-roll="outline"]', '[data-calm][data-other-roll="outline"]'],
+      ["[data-calm]", "[data-calm]"],
+      ['[data-calm][data-other-roll="strong"]', '[data-calm][data-other-roll="strong"]'],
+      ['[data-calm][data-other-roll="outline"]', '[data-calm][data-other-roll="outline"]'],
+    ] as const) {
+      for (const name of ["--roll-other-fill", "--roll-other-edge"]) {
+        const on = num(`:root[data-light-bg="gray"]${tail}`, name);
+        expect(on, tail + name).toBeGreaterThan(num(`:root${white}`, name));
+        expect(on, tail + name).toBeLessThan(1);
+      }
+    }
   });
 });

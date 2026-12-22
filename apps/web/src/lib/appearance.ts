@@ -1,5 +1,6 @@
 /** 화면 모양 설정: 테마(밝게·어둡게·시스템), 차분하게 보기, 다른 트랙 진하기, 강조색, 피아노롤 음 모양, MML 편집기 글자, 화면 배율 */
 import { onAccent } from "@mmlce/ui/onAccent";
+import type { PaletteTheme } from "./scores";
 import { DEFAULT_UI_SCALE, REM_BASE, UI_SCALES } from "./uiScale";
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -10,6 +11,13 @@ export type ThemeMode = "system" | "light" | "dark";
  * (EarlGreyPie 2026-12-22). 설정 → 화면 → 색 묶음에서 직접 고른 값(palettePicked)은 그대로 지킨다
  */
 export type Palette = "classic" | "modern";
+
+/**
+ * 밝은 화면 바탕 (1.1.0-rc.2). white = 규격 밝게 값 그대로(처음 값), gray = 연회색: 둘레는 연회색, 음을 찍는 판은 살짝 밝은 회색.
+ * 색 묶음이 모던 미니멀이고 화면이 밝게일 때만 걸린다 (바탕 값은 app.css data-light-bg, 트랙 색은 scores.ts "light-gray")
+ */
+export type LightBackground = "white" | "gray";
+export const LIGHT_BACKGROUNDS: readonly LightBackground[] = ["white", "gray"];
 
 /** 강조색. 밝은 테마와 어두운 테마에서 읽기 좋게 두 가지 색을 짝으로 둔다 */
 export const ACCENTS = [
@@ -72,6 +80,8 @@ export interface Appearance {
    * (새 배치의 layoutPicked와 같은 규칙). 직접 고른 뒤에는 classic도 그대로 남는다
    */
   readonly palettePicked: boolean;
+  /** 밝은 화면 바탕 (세 보기와 창 모두에 하나) */
+  readonly lightBackground: LightBackground;
   /**
    * 차분하게 보기: 피아노롤·타브의 격자와 검은건반 줄을 옅게, 고르지 않은 트랙 음을 흐리게, 트랙 색 채도를 낮춘다.
    * 밝게·어둡게 어느 테마와도 함께 쓴다 (CSS는 data-calm, 트랙 색은 trackColors의 calm)
@@ -91,6 +101,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
   palette: "modern",
   palettePicked: false,
+  lightBackground: "white",
   calm: false,
   otherTracks: DEFAULT_OTHER_TRACKS,
   accent: "blue",
@@ -118,6 +129,7 @@ export function parseAppearance(raw: string | null): Appearance {
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : "system",
     palette: parsePalette(o.palette, o.palettePicked === true),
     palettePicked: o.palettePicked === true,
+    lightBackground: o.lightBackground === "gray" ? "gray" : "white",
     calm: o.calm === true,
     otherTracks: parseOtherTracks(o.otherTracks),
     accent: ACCENTS.some((a) => a.id === o.accent) ? (o.accent as AccentId) : DEFAULT_APPEARANCE.accent,
@@ -166,6 +178,17 @@ export function themeAttrOf(theme: ThemeMode, palette: Palette, systemDark: bool
   return dark ? "modern-minimal-dark" : "modern-minimal-light";
 }
 
+/** 연회색 바탕이 지금 걸리는가: 연회색을 골랐고, 모던 미니멀이 밝게로 보일 때만 */
+export function grayBackgroundOn(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): boolean {
+  return a.lightBackground === "gray" && themeAttrOf(a.theme, a.palette, systemDark) === "modern-minimal-light";
+}
+
+/** 트랙 색을 고를 바탕 (scores.ts trackColors·toneColor에 넘긴다) */
+export function paletteThemeOf(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): PaletteTheme {
+  if (a.theme === "dark" || (a.theme === "system" && systemDark)) return "dark";
+  return grayBackgroundOn(a, systemDark) ? "light-gray" : "light";
+}
+
 /** 화면 상황: 시스템 밝기 (모던 미니멀 이름을 정할 때 쓴다) */
 export interface AppearanceContext {
   readonly systemDark: boolean;
@@ -176,6 +199,8 @@ export function applyAppearance(a: Appearance, root: HTMLElement, ctx: Appearanc
   const theme = themeAttrOf(a.theme, a.palette, ctx.systemDark);
   if (theme === undefined) delete root.dataset.theme;
   else root.dataset.theme = theme;
+  if (grayBackgroundOn(a, ctx.systemDark)) root.dataset.lightBg = "gray";
+  else delete root.dataset.lightBg;
   if (a.calm) root.dataset.calm = "";
   else delete root.dataset.calm;
   // 다른 트랙 진하기: 보기마다 속성 하나 (app.css가 --roll-other-*·--tab-tint*·--staff-other-*를 바꾼다)
@@ -200,9 +225,9 @@ export function applyAppearance(a: Appearance, root: HTMLElement, ctx: Appearanc
  * 캔버스(피아노롤·타브·볼륨 레인·원곡 파형 띠)를 다시 그릴 열쇠. 캔버스는 그릴 때만 CSS 색을 읽으니,
  * 테마·강조색·차분하게 보기가 바뀌거나 "시스템" 테마에서 기기 밝기 모드가 바뀌면 이 값이 달라져 다시 그리게 한다
  */
-export function themeKeyOf(a: Pick<Appearance, "theme" | "accent" | "calm" | "palette"> & { readonly otherTracks?: OtherTracks }, systemDark: boolean): string {
+export function themeKeyOf(a: Pick<Appearance, "theme" | "accent" | "calm" | "palette" | "lightBackground"> & { readonly otherTracks?: OtherTracks }, systemDark: boolean): string {
   const other = a.otherTracks ? TONE_VIEWS.map((v) => a.otherTracks![v]).join(",") : "";
-  return `${a.theme}:${a.palette}:${a.accent}:${systemDark}:${a.calm ? "calm" : ""}:${other}`;
+  return `${a.theme}:${a.palette}:${a.lightBackground}:${a.accent}:${systemDark}:${a.calm ? "calm" : ""}:${other}`;
 }
 
 /**

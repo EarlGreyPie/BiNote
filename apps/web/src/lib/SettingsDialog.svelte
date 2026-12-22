@@ -40,7 +40,7 @@
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
-  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type EditorFont, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
+  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type EditorFont, type LightBackground, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
 
   /**
    * 설정 창: 사운드팩 · 재생 · 화면 · 입력 · 화음 · 저장 · 실험실 · 언어 · 단축키. 맨 아래에 판 정보.
@@ -346,6 +346,16 @@
             <select id="set-palette" value={appearance.palette} onchange={(e) => onappearance({ ...appearance, palette: e.currentTarget.value as Palette, palettePicked: true })}>
               <option value="modern">{t("ui.paletteModern")}</option>
               <option value="classic">{t("ui.paletteClassic")}</option>
+            </select>
+          </SettingRow>
+          <SettingRow label={t("ui.lightBg")} for="set-lightbg" help={t("ui.lightBgHelp")}>
+            <select
+              id="set-lightbg"
+              value={appearance.lightBackground}
+              disabled={appearance.palette !== "modern"}
+              onchange={(e) => onappearance({ ...appearance, lightBackground: e.currentTarget.value as LightBackground })}
+            >
+              {#each LIGHT_BACKGROUNDS as bg (bg)}<option value={bg}>{t(`ui.lightBg.${bg}`)}</option>{/each}
             </select>
           </SettingRow>
           <SettingRow label={t("ui.accent")}>

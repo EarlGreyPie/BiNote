@@ -2,6 +2,16 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.0-rc.2 (2026-12-23)
+
+The second release candidate (rc) of 1.1. It is released only on the beta page (beta.binote.pages.dev).
+
+### Light background: White / Light gray
+- Settings → Display now has **Light background**. **Light gray** turns the menus and side panels light gray and the note area a slightly brighter gray, which cuts the glare of the light screen. The default is still **White**, so nothing changes unless you pick it.
+- It applies to the piano roll, tab, staff, dialogs and the phone layout together. You can also switch it from Find command (Ctrl+K) under "Light background".
+- On light gray, the paler track colors are a little darker, and in the piano roll the fill and edges of notes on unselected tracks are drawn more clearly. The same goes for Calm view.
+- It applies only with the Modern minimal color set while the screen is light. The dark screen, the BiNote default colors, your song and its MML are not changed.
+
 ## 1.1.0-rc.1 (2026-12-22)
 
 The first release candidate (rc) of 1.1. It is released only on the beta page (beta.binote.pages.dev). There are no new features; if a few days of use turn up no major problems, this becomes the 1.1.0 release.

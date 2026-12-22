@@ -65,16 +65,20 @@ export function visibleTrackIds(song: Song, groups: readonly ScoreGroup[], view:
  * 어느 방식이든 사용자가 정한 색(colorPinned)이 있는 트랙은 그 색을 쓴다
  */
 export type ColorScheme = "position" | "score" | "stored";
-/** 트랙 색을 고를 바탕: 밝은 테마는 진한 색, 어두운 테마는 밝은 색 */
-export type PaletteTheme = "light" | "dark";
+/** 트랙 색을 고를 바탕: 밝은 테마는 진한 색, 어두운 테마는 밝은 색. light-gray = 밝은 화면 바탕 "연회색"(appearance.ts) */
+export type PaletteTheme = "light" | "dark" | "light-gray";
+/** 색을 따로 고른 바탕. 연회색은 밝은 바탕 색에서 대비가 모자란 색만 바꾼다 */
+type BaseTheme = "light" | "dark";
 
 /** 위치 방식 6색. 밝은 바탕·어두운 바탕에서 각각 또렷하게 따로 고른 짝 */
-const POSITION_COLORS: Record<PaletteTheme, readonly string[]> = {
+const POSITION_COLORS: Record<BaseTheme, readonly string[]> = {
   light: ["#2f6fe4", "#e0592f", "#1f9d5c", "#9146e0", "#c48a00", "#0094b3"],
   dark: ["#6ea2ff", "#ff8a66", "#4fcf8a", "#c08cff", "#f5c542", "#3fd0ec"],
 };
+/** 톤 하나의 색 수 */
+const HUES = 6;
 /** 차분하게 보기의 위치 방식 6색: 같은 색조를 채도만 낮춘 짝 (트랙끼리는 여전히 구분된다) */
-const CALM_POSITION_COLORS: Record<PaletteTheme, readonly string[]> = {
+const CALM_POSITION_COLORS: Record<BaseTheme, readonly string[]> = {
   light: ["#4a6fa8", "#b0705a", "#5a8a6e", "#7f6aa0", "#a08a4f", "#4f8a95"],
   dark: ["#8fa9d6", "#d4a08e", "#93bfa3", "#b3a3cf", "#cdbb88", "#8fbcc4"],
 };
@@ -85,7 +89,7 @@ const CREATED_COLORS = ["#4f8cff", "#ff7a59", "#2bb673", "#b061ff", "#f2b705", "
  * 악보마다 톤(24색, @mmlce/mml SCORE_TONE_COLORS)의 톤 1·2·3을 화면에 보일 색. 톤 0은 위의 위치 방식 6색 그대로.
  * 바탕과 대비 3:1 이상(밝은 테마는 흰 바탕, 어두운 테마는 #262c3a)이 되도록 고른 값 (scores.test.ts가 잰다)
  */
-const TONE_COLORS: Record<PaletteTheme, readonly (readonly string[])[]> = {
+const TONE_COLORS: Record<BaseTheme, readonly (readonly string[])[]> = {
   light: [
     ["#6991d7", "#cd7d65", "#639f78", "#a580da", "#af8d56", "#5f9aac"],
     ["#0943a7", "#a53001", "#046b3b", "#6318a4", "#8b6106", "#00647b"],
@@ -97,7 +101,7 @@ const TONE_COLORS: Record<PaletteTheme, readonly (readonly string[])[]> = {
     ["#8583e8", "#dd851c", "#0bb9aa", "#e165a4", "#a8c74e", "#51b4ed"],
   ],
 };
-const CALM_TONE_COLORS: Record<PaletteTheme, readonly (readonly string[])[]> = {
+const CALM_TONE_COLORS: Record<BaseTheme, readonly (readonly string[])[]> = {
   light: [
     ["#7b92b6", "#b0897b", "#7b9786", "#988bad", "#9e9170", "#75979d"],
     ["#254474", "#7d4735", "#345d46", "#53416f", "#715e2a", "#295d67"],
@@ -110,8 +114,30 @@ const CALM_TONE_COLORS: Record<PaletteTheme, readonly (readonly string[])[]> = {
   ],
 };
 
+/** 연회색 판(#f2f3f5)에서 3:1이 되게 2-6% 어둡게 맞춘 색: 기본 톤 노랑, 연한 톤 6색, 차분하게 보기의 연한 톤 6색. 나머지는 밝은 바탕 색 그대로 */
+const GRAY_COLORS: Readonly<Record<string, string>> = {
+  "#c48a00": "#b98200",
+  "#6991d7": "#668dd1",
+  "#cd7d65": "#c57861",
+  "#639f78": "#5f9973",
+  "#a580da": "#9f7cd2",
+  "#af8d56": "#a88753",
+  "#5f9aac": "#5c95a6",
+  // 차분하게 보기의 연한 톤
+  "#7b92b6": "#788eb1",
+  "#b0897b": "#aa8477",
+  "#7b9786": "#789383",
+  "#988bad": "#9387a8",
+  "#9e9170": "#988c6c",
+  "#75979d": "#719298",
+};
+
 /** 톤·색 칸의 화면 색 */
 export function toneColor(tone: number, hue: number, theme: PaletteTheme, calm = false): string {
+  if (theme === "light-gray") {
+    const color = toneColor(tone, hue, "light", calm);
+    return GRAY_COLORS[color] ?? color;
+  }
   if (tone === 0) return (calm ? CALM_POSITION_COLORS : POSITION_COLORS)[theme][hue]!;
   return (calm ? CALM_TONE_COLORS : TONE_COLORS)[theme][tone - 1]![hue]!;
 }
@@ -128,7 +154,6 @@ export const PICK_COLORS: readonly string[] = [
  */
 export function trackColors(song: Song, groups: readonly ScoreGroup[], scheme: ColorScheme, theme: PaletteTheme = "light", calm = false): Map<string, string> {
   const out = new Map<string, string>();
-  const palette = (calm ? CALM_POSITION_COLORS : POSITION_COLORS)[theme];
   for (const t of song.tracks) {
     // 저장 색이 24색 표에 있으면 테마에 맞는 짝 색으로 (실험실을 꺼도 늘: 켠 채 만든 곡을 끈 채 열어도 테마 색이 맞게)
     const slot = t.colorPinned ? undefined : toneSlot(t.color);
@@ -139,11 +164,11 @@ export function trackColors(song: Song, groups: readonly ScoreGroup[], scheme: C
   for (const g of groups) {
     g.trackIds.forEach((id, k) => {
       if (pinned.has(id)) return;
-      if (scheme === "position") out.set(id, palette[k % palette.length]!);
+      if (scheme === "position") out.set(id, toneColor(0, k % HUES, theme, calm));
       else {
         // 악보마다 톤: 악보 차례로 톤(기본·연한·진한·사이 색), 색 차례는 악보 차례만큼 밀어서 (악보마다 색 칠하기와 같은 모양)
         const n = g.number - 1;
-        out.set(id, toneColor(n % SCORE_TONES, (n + k) % palette.length, theme, calm));
+        out.set(id, toneColor(n % SCORE_TONES, (n + k) % HUES, theme, calm));
       }
     });
   }

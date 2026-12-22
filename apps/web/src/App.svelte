@@ -314,7 +314,7 @@
   import type { TrackActions } from "./lib/trackActions";
   import type { Peaks } from "./lib/waveform";
   import { noteClipboard } from "./lib/noteClipboard.svelte";
-  import { APPEARANCE_STORAGE, OTHER_TONES, applyAppearance, parseAppearance, sharedOtherTone, themeKeyOf, withOtherTone, type Appearance, type OtherTone, type ToneView } from "./lib/appearance";
+  import { APPEARANCE_STORAGE, LIGHT_BACKGROUNDS, OTHER_TONES, applyAppearance, paletteThemeOf, parseAppearance, sharedOtherTone, themeKeyOf, withOtherTone, type Appearance, type OtherTone, type ToneView } from "./lib/appearance";
   import { uiScaleNow } from "./lib/uiScaleNow.svelte";
   import VideoBar from "./lib/VideoBar.svelte";
   import VideoBarsBar from "./lib/VideoBarsBar.svelte";
@@ -1497,7 +1497,7 @@
     if (open.length > 0) commit(setTracksNotes(open, label));
   }
   // 트랙 색은 지금 보이는 테마(밝게·어둡게)에 맞춘 짝을 쓴다
-  const paletteTheme = $derived(appearance.theme === "system" ? (systemDark ? "dark" : "light") : appearance.theme);
+  const paletteTheme = $derived(paletteThemeOf(appearance, systemDark));
   const colors = $derived(song ? trackColors(song, groups, colorScheme, paletteTheme, appearance.calm) : new Map<string, string>());
   // 악보마다 톤 (1.1.0에 정식): 새 트랙·새 악보·다른 곡 더하기가 악보마다 톤으로 색을 받는다 (명령이 읽는 값이라 먼저 맞춘다)
   setScoreTones(true);
@@ -8557,6 +8557,12 @@
     items: OTHER_TONES.map((tone) => ({ label: t(`ui.otherTracks.${tone}`), checked: sharedOtherTone(appearance.otherTracks) === tone, run: () => setOtherTone(tone) })),
   });
 
+  /** 명령 찾기용: "밝은 화면 바탕" 흰색·연회색 (설정 → 화면과 같은 값) */
+  const lightBgMenu: MenuSub = $derived({
+    label: t("ui.lightBg"),
+    items: LIGHT_BACKGROUNDS.map((bg) => ({ label: t(`ui.lightBg.${bg}`), title: t("ui.lightBgHelp"), checked: appearance.lightBackground === bg, run: () => setAppearance({ ...appearance, lightBackground: bg }) })),
+  });
+
   /** 명령 찾기 목록. 창이 열려 있을 때만 만든다 (메뉴가 바뀌면 열린 창 목록도 따라 바뀐다) */
   const commandEntries: CommandEntry[] = $derived.by(() => {
     if (!commandFindOpen) return [];
@@ -8573,6 +8579,7 @@
         { label: t("ui.helpTitle"), items: helpMenu.filter((it) => !("run" in it) || it.run !== openCommandFind) },
         { label: "", items: foldedTail },
         { label: "", items: [otherTracksMenu, otherTracksAllMenu] },
+        { label: "", items: appearance.palette === "modern" ? [lightBgMenu] : [] },
       ],
       { locale: i18n.locale, reason: song ? undefined : t("ui.commandFindNoSong") },
     );
