@@ -177,7 +177,9 @@ export class Engine {
     // 앱으로 띄운 아이패드는 화면을 잠가도 가려짐 알림이 오지 않을 때가 있다. 1초마다 시계를 읽어
     // 타이머가 오래 멈췄으면(페이지가 얼었음) 잠금으로, 오디오 시계만 덜 갔으면 오디오가 멈췄던 것으로 본다
     setInterval(() => this.heartbeat(), 1000);
-    const media = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    // 아이패드·아이폰에서는 소리 장치 목록을 읽지도, 바뀜을 지켜보지도 않는다. 목록을 읽는 것이 시스템 소리 세션을 건드려
+    // 절전 뒤 소리가 늦어지는지 확인하는 중이다 (원인으로 확정한 것은 아님)
+    const media = typeof navigator !== "undefined" && !this.touchWebKit ? navigator.mediaDevices : undefined;
     if (media && typeof media.enumerateDevices === "function") {
       const read = () =>
         media.enumerateDevices().then(
