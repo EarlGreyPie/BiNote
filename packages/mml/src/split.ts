@@ -1,14 +1,16 @@
-import { add, cmp, DEFAULT_BPM, defaultLengthLimit, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent } from "@mmlce/core";
+import { bpmBefore, add, cmp, DEFAULT_BPM, structureMarkers, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, DEFAULT_PROFILE, gameTempo } from "@mmlce/core";
 import { blockedTracks, type BlockedTrack } from "./unwritable.js";
 import { scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
 import { printMml, restText, type PrintableNote } from "./printer.js";
 import { placeTempo, type TempoMove } from "./tempo-placement.js";
 import { parseMml } from "./parser.js";
-import { sameSound } from "./compare.js";
+import { textMatches } from "./compare.js";
 import { audibleTempo } from "./tempo-text.js";
-import { bpmBefore, padScore, scoreEnd } from "./score-end.js";
+import { padScore, scoreEnd } from "./score-end.js";
 import { pitchlessForOutput } from "./pitchless.js";
+import { widestLimit } from "./track-limits.js";
+import { measureTracks } from "./track-measure.js";
 
 /**
  * 악보책 나누기 (설계 8장). 채널 하나라도 글자 수 한도를 넘으면 곡을 여러 권으로 나눈다.
@@ -100,16 +102,26 @@ export interface SplitPart {
 
 export interface SplitResult {
   readonly parts: SplitPart[];
-  /** 한도를 넘는 채널이 있어 나눌 필요가 있었는지 */
+  /** 내보내기 글자 수가 한도를 넘는 채널이 있어 나눌 필요가 있었는지. 그대로 넣을 수 없는 트랙(stuck)만 넘으면 나눠도 한 권일 수 있다 */
   readonly needed: boolean;
   /** 쓰지 못한 고정 자리 (첫 음 앞, 마지막 음 끝 뒤, 나눌 필요가 없는 곡) */
   readonly ignored: readonly Rat[];
+  /**
+   * 게임에 그대로 넣을 수 없는 트랙 (곡 순서): length = 게임이 못 읽는 길이가 있음, other = 음 높이가 범위 밖인 음 등이 있어 화면의 글을 그대로 씀.
+   * 고치면 글자 수가 달라져 나누는 자리도 달라질 수 있으므로 나누기 창이 맨 위에서 먼저 알린다
+   */
+  readonly stuck: readonly StuckTrack[];
+}
+
+export interface StuckTrack {
+  readonly trackId: string;
+  readonly why: "length" | "other";
 }
 
 export function splitSong(song: Song, profile: GameProfile, options: SplitOptions = {}): SplitResult {
   // 높이와 상관없는 타악기(큰북·심벌즈)는 한 높이로 쓴다 (나눈 권은 게임에 넣을 글이다)
   song = pitchlessForOutput(song, profile);
-  const limit = profile.charLimitPerScore;
+  const limit = widestLimit(profile);
   const window = options.window ?? 0.25;
   const gapMs = options.gapMs === undefined ? profile.scoreBookGapMs : options.gapMs;
   const minCarry = options.minCarrySec ?? MIN_CARRY_SEC;
@@ -119,7 +131,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   const scores = scoreIndexes(song, options.maxChords ?? ((id) => maxChordsOf(profile, song.players.find((p) => p.id === id)?.instrument.canonical)));
 
   // 악보마다 길이 (원문 끝 쉼표 포함). 곡 끝은 가장 긴 악보 끝이다
-  const ends = scores.map((score) => scoreEnd(score.map((k) => song.tracks[k]!)));
+  const ends = scores.map((score) => scoreEnd(score.map((k) => song.tracks[k]!), undefined, profile.length));
   let lastNote: Rat = ZERO;
   for (const notes of tracks) for (const n of notes) lastNote = max(lastNote, add(n.start, n.dur));
   const songEnd = ends.reduce(max, lastNote);
@@ -127,9 +139,18 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   // 곡 자체에 있는 조각만 본다. 자르는 자리에서만 생기는 짧은 조각은 전처럼 버리고 lossy로 알린다
   const blockedIn = (from: Rat, to: Rat) => blockedTracks(song, song.tracks.map((t) => t.id), profile.length, { from, to });
 
-  const whole = render(song, scores, ends, tracks, tempo, ZERO, songEnd, false, false, true, 0, limit, profile.length);
-  if (whole.texts.every((t) => t.text.length <= limit)) {
-    return { parts: [{ start: ZERO, end: songEnd, texts: whole.texts, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, blocked: blockedIn(ZERO, songEnd), ...LAST }], needed: false, ignored: [...(options.fixed ?? [])] };
+  const whole = render(song, scores, ends, tracks, tempo, ZERO, songEnd, false, false, true, 0, limit, profile);
+  // 나눌 필요가 있는지는 내보내기 창과 같은 글(measureTracks)로 정한다. 그대로 넣을 수 있는 트랙은 여기서 쓴 글이 한도 안이면 그 글을 쓰면 된다
+  const measured = measureTracks(song, profile);
+  const lengthStuck = new Set(blockedIn(ZERO, songEnd).map((b) => b.trackId));
+  const stuck = song.tracks.flatMap((t): StuckTrack[] => (measured.get(t.id)?.writable === false ? [{ trackId: t.id, why: lengthStuck.has(t.id) ? "length" : "other" }] : []));
+  const fitting = whole.texts.map((t) => {
+    const m = measured.get(t.trackId);
+    if (t.text.length <= limit) return !m || m.writable || m.chars <= limit ? t : undefined;
+    return m && m.chars <= limit ? { trackId: t.trackId, text: m.text } : undefined;
+  });
+  if (fitting.every((t) => t !== undefined)) {
+    return { parts: [{ start: ZERO, end: songEnd, texts: fitting, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, blocked: blockedIn(ZERO, songEnd), ...LAST }], needed: false, ignored: [...(options.fixed ?? [])], stuck };
   }
 
   // 자를 수 있는 자리: 음의 시작·끝
@@ -154,13 +175,14 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   }
   // 마지막 음 끝에서는 자르지 않는다 (그 뒤는 끝 쉼표뿐이라 빈 권이 된다)
   const candidates = [...keys.values()].filter(usable).sort(cmp);
-  const markers = song.markers.map((m) => m.at);
+  // 구조 마커만 나눌 자리로 먼저 본다 (작업 메모는 곡 구조가 아니다)
+  const markers = structureMarkers(song.markers).map((m) => m.at);
 
   /** [start, end)를 한 권으로 쓴 결과. 끝이 곡 끝이 아니면 다음 권 지연만큼 앞당겨 끝내고, 그 길이를 끝 쉼표로 채운다 */
   const part = (start: Rat, end: Rat, quick = false, verify = false) => {
     const trim = cmp(end, songEnd) < 0 ? gapAt(tempo, end, gapMs, start) : ZERO;
     const until = sub(end, trim);
-    return { trim, until, ...render(song, scores, ends, tracks, tempo, start, until, quick, cmp(end, songEnd) < 0, verify, minCarry, limit, profile.length) };
+    return { trim, until, ...render(song, scores, ends, tracks, tempo, start, until, quick, cmp(end, songEnd) < 0, verify, minCarry, limit, profile) };
   };
   // 실제로 내보낼 글(앞당김·끝 쉼표 포함)로 한도를 검사한다. 단순 출력이 들어가면 최적화 출력도 들어간다.
   // 같은 구간을 여러 번 묻게 되므로(최소 권 수 계산 + 자리 고르기) 결과를 기억해 둔다
@@ -437,7 +459,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
       start = end;
     });
     step(1);
-    return { parts, needed: true, ignored };
+    return { parts, needed: true, ignored, stuck };
   }
 
   /**
@@ -505,7 +527,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
     }
   }
   report(songEnd);
-  return { parts, needed: true, ignored };
+  return { parts, needed: true, ignored, stuck };
 }
 
 /**
@@ -639,11 +661,12 @@ function render(
   minCarry = 0,
   /** 트랙당 글자 한도. 마지막 권 끝 채움을 붙인 뒤에도 한도 안인 글에 먼저 붙인다 */
   limit = Infinity,
-  /** 끝 쉼표를 쓸 음길이 한도 (곡 프로필) */
-  lengths: LengthLimit = defaultLengthLimit(),
+  /** 곡 프로필 (끝 쉼표와 글을 쓸 음길이·옥타브 한도) */
+  profile: GameProfile = DEFAULT_PROFILE,
 ): { texts: { trackId: string; text: string }[]; moved: number; lossy: string[] } {
   // 앞 권에서 넘어온 음의 남은 부분이 아주 짧으면 다시 치지 않는다 (곡 처음부터 쓰는 권은 넘어온 음이 없다).
   // 마지막 권(padEnd가 아님)은 버리지 않는다: 버리면 곡 길이가 줄고, 남은 것이 그것뿐이면 빈 권(t만)이 생긴다
+  const lengths = profile.length;
   const shortCarry = (n: PrintableNote, noteEnd: Rat) =>
     n.tie !== "next" && positionToSeconds(tempo, noteEnd) - positionToSeconds(tempo, start) < minCarry - 1e-9;
   const chunks = tracks.map((notes) => clip(notes, start, end, minCarry > 0 && padEnd && cmp(start, ZERO) > 0 ? shortCarry : undefined));
@@ -658,15 +681,11 @@ function render(
     // 이미 끝난 악보는 그때 템포 하나만 적는다 (지금까지처럼 빈 악보로 두지 않는다)
     const until = padEnd ? end : max(start, min(end, ends[s]!));
     const local = tempoIn(tempo, start, until);
-    const placed = placeTempo(
-      score.map((k) => chunks[k]!),
-      local,
-      moves,
-    );
+    const placed = placeTempo(score.map((k) => chunks[k]!), local, moves, undefined, undefined, lengths);
     placedBy[s] = placed;
-    const simple = score.map((k, i) => printMml(chunks[k]!, { tempo: placed[i] ?? [], leftover: "drop" }).text);
+    const simple = score.map((k, i) => printMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text);
     score.forEach((k, i) => {
-      out[k] = { trackId: song.tracks[k]!.id, text: quick ? simple[i]! : optimizeMml(chunks[k]!, { tempo: placed[i] ?? [], leftover: "drop" }).text };
+      out[k] = { trackId: song.tracks[k]!.id, text: quick ? simple[i]! : optimizeMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text };
     });
     const bookEnd = sub(until, start);
     if (!padEnd) {
@@ -708,19 +727,19 @@ function render(
    * 악보 길이도 본다: 게임 길이(맨 끝 쉼표 뺀)가 권 길이와 다르면 그 악보의 다음 권이나 곡 끝이 어긋난다
    */
   function check(score: readonly number[], placed: readonly (readonly TempoEvent[])[], bookEnd: Rat) {
-    const parsed = score.map((k) => parseMml(out[k]!.text));
+    const parsed = score.map((k) => parseMml(out[k]!.text, { lengths }));
     const gameEnd = parsed.reduce<Rat>((m, p) => max(m, p.gameEnd), ZERO);
     score.forEach((k, i) => {
-      if (!eq(gameEnd, bookEnd) || !writesExactly(parsed[i]!, chunks[k]!, placed[i] ?? [], bookEnd)) lossy.push(song.tracks[k]!.id);
+      if (!eq(gameEnd, bookEnd) || !writesExactly(parsed[i]!, chunks[k]!, placed[i] ?? [], bookEnd, lengths)) lossy.push(song.tracks[k]!.id);
     });
   }
 }
 
 /** 다시 읽은 글의 음과 템포(권 길이 앞, 끝을 지키려고 붙인 템포는 빼고)가 notes·tempo와 같은지 */
-function writesExactly(parsed: ReturnType<typeof parseMml>, notes: readonly PrintableNote[], tempo: readonly TempoEvent[], bookEnd: Rat): boolean {
-  if (!sameSound(parsed.notes, notes)) return false;
+function writesExactly(parsed: ReturnType<typeof parseMml>, notes: readonly PrintableNote[], tempo: readonly TempoEvent[], bookEnd: Rat, lengths: LengthLimit | undefined): boolean {
+  if (!textMatches(parsed.notes, notes, lengths)) return false;
   const a = normalizeTempo(parsed.tempo.filter((e) => cmp(e.at, bookEnd) < 0));
-  const b = normalizeTempo(tempo.filter((e) => cmp(e.at, bookEnd) < 0));
+  const b = normalizeTempo(gameTempo(tempo, lengths).filter((e) => cmp(e.at, bookEnd) < 0));
   return a.length === b.length && a.every((e, i) => e.bpm === b[i]!.bpm && eq(e.at, b[i]!.at));
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ListenVoiceFieldOf } from "./listenVoice";
   import type { Song, Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
   import type { Snippet } from "svelte";
@@ -26,7 +27,8 @@
     colors: ReadonlyMap<string, string>;
     activeTrackId: string | undefined;
     fileName: string;
-    charLimit: number;
+    /** 트랙마다 글자 수 한도 (게임이 붙여넣는 자리마다 한도가 다를 수 있다) */
+    charLimit: (trackId: string) => number;
     /** 트랙마다 내보낼 때 글자 수 (없거나 아직 안 셌으면 원문 글자 수를 보인다) */
     exportChars?: ReadonlyMap<string, number> | undefined;
     dock: "right" | "bottom";
@@ -38,6 +40,8 @@
     trackPack: (track: Track) => string | undefined;
     /** 지금 올린 사운드팩 파일 이름들 */
     packLabels: readonly string[];
+    /** 실험실 듣기 소리 칸 (트랙마다). 실험실이 꺼져 있으면 없음 */
+    voiceField?: ListenVoiceFieldOf | undefined;
     actions: TrackActions;
     reveal: { trackId: string; from: number; to: number; focus: boolean; nonce: number } | undefined;
     /** 재생 중 지금 울리는 음의 글 자리 (고른 트랙) */
@@ -52,6 +56,8 @@
     oncursor?: ((trackId: string, pos: number) => void) | undefined;
     /** 조표 맞춤 글 입력: 트랙 편집기에서 음 글자를 칠 때 붙일 올림·내림 (조표 맞춤을 켰을 때만) */
     accidental?: ((trackId: string, before: string, letter: string) => string) | undefined;
+    /** 주석 입력 돕기 (작업 메모) */
+    commentKeys?: boolean;
     /** 편집기 여러 개: 아래 편집기들에 연 트랙 (칸 순서대로, 비면 편집기 하나) */
     extraTrackIds?: readonly string[];
     /** 아래 편집기 트랙의 지금 울리는 음 글 자리 */
@@ -62,9 +68,13 @@
     top?: Snippet | undefined;
     /** 잠시 모든 편집기 글을 고칠 수 없게 (영상 속도를 직접 재는 동안) */
     hold?: boolean;
+    /** 아래 배치의 트랙 띠를 보일지 (새 배치에서 왼쪽 트랙 목록 칸이 붙어 있으면 같은 목록이 둘 보이지 않게 숨긴다) */
+    strip?: boolean;
+    /** 편집기들을 숨긴다 (새 배치 아래 칸을 접었거나 목록 탭일 때. 편집기는 다시 만들지 않고 숨기기만 한다) */
+    hideEditors?: boolean;
   }
 
-  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, trackInstrumentLabel, trackPack, packLabels, actions, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, extraTrackIds = [], playingOf, oncloseextra, top, hold = false }: Props = $props();
+  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, trackInstrumentLabel, trackPack, packLabels, voiceField, actions, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false }: Props = $props();
 
   let portraitView = $state<"structure" | "mml">("structure");
   // 세로 화면에서 롤의 음을 두 번 눌러(또는 검사로) 글 자리로 가라고 하면 편집기 쪽을 보여 준다
@@ -88,7 +98,7 @@
 <div class="track-pane" class:bottom={dock === "bottom" && !portrait}>
   {@render top?.()}
   {#if dock === "bottom" && !portrait}
-    <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />
+    {#if strip}<TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />{/if}
   {:else}
     <div class="pane-head">
       {#if portrait}
@@ -104,16 +114,16 @@
     </div>
     {#if showStructure}
       <div class="structure" class:full={portrait}>
-        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />
+        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />
       </div>
     {:else if portrait}
-      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />
+      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />
     {/if}
   {/if}
   {#if showEditor || (dock === "bottom" && !portrait)}
     {#if active}
       <!-- 편집기 여러 개: 위(고른 트랙)와 아래 칸들이 높이를 똑같이 나눈다. 칸이 너무 낮아지면 최소 높이를 두고 이 칸 안에서 굴린다 -->
-      <div class="editors" class:multi={extras.length > 0} style:--slot-min="{EDITOR_SLOT_MIN_EM}em">
+      <div class="editors" class:multi={extras.length > 0} class:hidden={hideEditors} style:--slot-min="{EDITOR_SLOT_MIN_EM}em">
         <div class="slot">
           <TrackEditor
             track={active.track}
@@ -126,7 +136,8 @@
             instrumentLabel={trackInstrumentLabel(active.track)}
             pack={trackPack(active.track)}
             {packLabels}
-            {charLimit}
+            voice={voiceField?.(active.track.id)}
+            charLimit={charLimit(active.track.id)}
             showListen={dock === "bottom" && !portrait}
             reveal={reveal?.trackId === active.track.id ? reveal : undefined}
             {playing}
@@ -141,6 +152,7 @@
             ongodiag={(from, to) => ongodiag(active.track.id, from, to)}
             oncursor={oncursor ? (pos) => oncursor(active.track.id, pos) : undefined}
             accidental={accidental ? (before, letter) => accidental(active.track.id, before, letter) : undefined}
+            {commentKeys}
             onrename={(name) => actions.renameTrack(active.track.id, name)}
             locked={actions.viewOf(active.track.id).locked === true}
             onlock={(on) => actions.view(active.track.id, { locked: on })}
@@ -160,7 +172,8 @@
               instrumentLabel={trackInstrumentLabel(extra.track)}
               pack={trackPack(extra.track)}
               {packLabels}
-              {charLimit}
+              voice={voiceField?.(extra.track.id)}
+              charLimit={charLimit(extra.track.id)}
               showListen={true}
               reveal={reveal?.trackId === extra.track.id ? reveal : undefined}
               playing={playingOf?.(extra.track.id)}
@@ -175,6 +188,7 @@
               ongodiag={(from, to) => ongodiag(extra.track.id, from, to)}
               oncursor={oncursor ? (pos) => oncursor(extra.track.id, pos) : undefined}
               accidental={accidental ? (before, letter) => accidental(extra.track.id, before, letter) : undefined}
+              {commentKeys}
               onrename={(name) => actions.renameTrack(extra.track.id, name)}
               locked={actions.viewOf(extra.track.id).locked === true}
               onlock={(on) => actions.view(extra.track.id, { locked: on })}
@@ -184,7 +198,7 @@
           </div>
         {/each}
       </div>
-    {:else}
+    {:else if !hideEditors}
       <p class="muted none">{t("ui.noTrackSelected")}</p>
     {/if}
   {/if}
@@ -199,6 +213,9 @@
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+  }
+  .editors.hidden {
+    display: none;
   }
   /* 칸마다 높이를 똑같이 나눈다 */
   .slot {
@@ -222,7 +239,7 @@
     min-width: 0;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     overflow: hidden;
     /* 글은 골라서 복사할 수 있게 */
     user-select: text;
@@ -234,6 +251,10 @@
     gap: 8px;
     flex: none;
     height: 36px;
+    /* 머리 줄(구조·MML 단추, 파일 이름)은 펜으로 길게 누르거나 그어도 글자가 골라져 복사 메뉴가 뜨지 않게 (아이패드 펜) */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
     padding: 0 8px;
     border-bottom: 1px solid var(--line);
     white-space: nowrap;

@@ -51,7 +51,23 @@ describe("planIncoming", () => {
   });
 
   it("빈 목록이면 할 일이 없다", () => {
-    expect(plan([])).toEqual({ packs: [], skipped: [] });
+    expect(plan([])).toEqual({ packs: [], moreMedia: [], skipped: [] });
+  });
+
+  it("실험실 원곡 다듬기를 쓸 수 있으면 둘째부터의 음원·영상을 건너뛰지 않고 따로 돌려준다 (악보는 여전히 하나)", () => {
+    const a = f("a.mml");
+    const b = f("b.mml");
+    const v1 = f("v1.mp4", "video/mp4");
+    const w2 = f("w2.wav");
+    const m3 = f("m3.mp3", "audio/mpeg");
+    const on = planIncoming([a, v1, b, w2, m3], (x) => x, { scores: SCORES, packs: PACKS, multiMedia: true });
+    expect(on.reference).toBe(v1);
+    expect(on.moreMedia).toEqual([w2, m3]);
+    expect(on.skipped).toEqual([b]);
+    // 꺼져 있으면 지금처럼 건너뛴다
+    const off = planIncoming([v1, w2], (x) => x, { scores: SCORES, packs: PACKS, multiMedia: false });
+    expect(off.moreMedia).toEqual([]);
+    expect(off.skipped).toEqual([w2]);
   });
 });
 

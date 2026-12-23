@@ -16,6 +16,31 @@ export function normalizeTempo(events: readonly TempoEvent[]): TempoEvent[] {
   return out;
 }
 
+/** 소수 자리(재생 위치 등)를 템포 자리와 견줄 때 봐주는 셈 오차 */
+const PLACE_SLACK = 1e-9;
+
+/**
+ * 템포 지도에서 한 자리의 빠르기를 찾는 함수는 둘뿐이다. 그 자리에 적힌 템포를 넣는지만 다르니 이름을 보고 고른다.
+ * 지도는 정렬되어 있지 않아도 되고, 같은 자리에 여럿이면 뒤에 적힌 것을 쓴다 (normalizeTempo와 같은 규칙).
+ * 그 자리까지 템포가 하나도 없으면 none (따로 주지 않으면 기본 빠르기)
+ */
+
+/** at부터 울리는 빠르기 (at에 적힌 템포를 넣는다). 파일 끝에 덧붙이는 t처럼 at의 템포를 덮을 수 있는 자리에는 이것을 쓴다. at은 화면 자리(소수)여도 된다 */
+export function bpmAt(tempo: readonly TempoEvent[], at: Rat | number, none: number = DEFAULT_BPM): number {
+  return lastBpm(tempo, none, typeof at === "number" ? (e) => toFloat(e) <= at + PLACE_SLACK : (e) => cmp(e, at) <= 0);
+}
+
+/** at 바로 앞까지 울리던 빠르기 (at에 적힌 템포는 넣지 않는다) */
+export function bpmBefore(tempo: readonly TempoEvent[], at: Rat, none: number = DEFAULT_BPM): number {
+  return lastBpm(tempo, none, (e) => cmp(e, at) < 0);
+}
+
+function lastBpm(tempo: readonly TempoEvent[], none: number, reached: (at: Rat) => boolean): number {
+  let last: TempoEvent | undefined;
+  for (const e of tempo) if (reached(e.at) && (!last || cmp(e.at, last.at) >= 0)) last = e;
+  return last?.bpm ?? none;
+}
+
 function wholeNoteSeconds(bpm: number): number {
   // bpm은 4분음표 기준이므로 온음표 = 4박.
   return (4 * 60) / bpm;

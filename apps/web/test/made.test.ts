@@ -9,6 +9,9 @@ import {
   planGrace,
   planSlides,
   planTrill,
+  planGate,
+  planBends,
+  bendMarks,
   pruneMade,
   rat,
   recordMade,
@@ -168,6 +171,38 @@ describe("원래대로 되돌리기", () => {
     expect(plain(h.song)).toEqual(plain(s));
   });
 
+  it("짧게 끊기(실험실): 줄인 음과 & 사슬에서 지운 토막까지 원래대로, .mme에 기록이 남는다", () => {
+    const tied: Note = { ...n("a", 0, 2, 60), tie: "next" };
+    const s = songOf([tied, n("a2", 2, 2, 60), n("b", 4, 2, 64)]);
+    const h = new History(s);
+    const picked = s.tracks[0]!.notes;
+    const r = planGate(s, picked, { length: { kind: "ratio", percent: 25 }, scope: "all", ghostSteps: 3, canWrite }, MOBILE_PROFILE);
+    expect(r.made).toBe(2);
+    h.run(madeCommand(setTracksNotes(r.changes, "짧게 끊기"), { tool: "gate", options: { choice: { mode: "ratio", percent: 25 } }, picked: picked.map((x) => x.id) }));
+    expect(h.song.made![0]!.tool).toBe("gate");
+    expect(shape(h.song, "t1")).toEqual(["a:60@0/1+1/8", "b:64@1/2+1/16"]);
+    const back = readProject(writeProject(h.song));
+    expect(back.song.made![0]!.tool).toBe("gate");
+    expect(back.song.made![0]!.options).toEqual({ choice: { mode: "ratio", percent: 25 } });
+    restore(h, ["mk1"]);
+    expect(plain(h.song)).toEqual(plain(s));
+  });
+
+  it("짧게 끊기 기록을 모르는 판(옛 판)처럼 모르는 도구 기록은 버리고 음은 보통 음으로 연다", () => {
+    const s = songOf([n("a", 0, 2, 60)]);
+    const h = new History(s);
+    const r = planGate(s, s.tracks[0]!.notes, { length: { kind: "ratio", percent: 50 }, scope: "all", canWrite }, MOBILE_PROFILE);
+    h.run(madeCommand(setTracksNotes(r.changes, "짧게 끊기"), { tool: "gate", options: {}, picked: ["a"] }));
+    // 옛 판이 보는 파일: 도구 이름만 모르는 값으로 바꿔 읽힌다
+    const text = writeProject(h.song).replace(/"tool":\s*"gate"/, '"tool": "someday"');
+    expect(text).toContain('"someday"');
+    const old = readProject(text).song;
+    expect(old.made ?? []).toEqual([]);
+    expect(old.tracks[0]!.notes.every((x) => x.made === undefined)).toBe(true);
+    // 줄인 길이는 그대로 (곡은 보통 MML과 같다)
+    expect(shape(old, "t1")).toEqual(["a:60@0/1+1/8"]);
+  });
+
   it("슬라이드(사이 음을 &로 잇기)도 원래대로", () => {
     const s = songOf([n("a", 0, 2, 60), n("b", 2, 2, 64)]);
     const h = new History(s);
@@ -177,6 +212,23 @@ describe("원래대로 되돌리기", () => {
     h.run(madeCommand(setTracksNotes(r.changes, "슬라이드"), { tool: "slide", options: {}, picked: picked.map((x) => x.id) }));
     restore(h, ["mk1"]);
     expect(plain(h.song)).toEqual(plain(s));
+  });
+
+  it("벤딩(실험실): 걸음 음까지 원래대로, .mme에 기록이 남고 다시 열어도 타브 벤딩 표시가 그대로", () => {
+    const s = songOf([n("a", 0, 4, 69), n("b", 4, 2, 64)]);
+    const h = new History(s);
+    const picked = [s.tracks[0]!.notes[0]!];
+    const r = planBends(s, picked, { shape: "up", semitones: 2, picked: "bent", speed: rat(1, 32), release: { fraction: rat(1, 2) }, zones: "keep", instrumentOf: () => "folk-guitar", canWrite }, MOBILE_PROFILE, (id) => `${id}.bd${++k}`);
+    expect(r.made).toBe(1);
+    h.run(madeCommand(setTracksNotes(r.changes, "벤딩"), { tool: "bend", options: { choice: { shape: "up" } }, picked: ["a"] }));
+    expect(h.song.made![0]!.tool).toBe("bend");
+    expect(bendMarks(h.song).get("a")?.ids).toHaveLength(3);
+    const back = readProject(writeProject(h.song));
+    expect(back.song.made![0]!.tool).toBe("bend");
+    expect(bendMarks(back.song).get("a")?.shape).toBe("up");
+    restore(h, ["mk1"]);
+    expect(plain(h.song)).toEqual(plain(s));
+    expect(bendMarks(h.song).size).toBe(0);
   });
 
   it("만든 음을 손댔으면 그 수를 세고, 손댄 음까지 지우고 되돌린다", () => {

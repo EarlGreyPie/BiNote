@@ -45,7 +45,7 @@ function chordMidi(): Buffer {
 test("MIDI 화음을 여러 트랙으로 가져와 나뉜 트랙을 고치고 되돌리고 내보낸다", async ({ page }) => {
   await openApp(page);
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "악보 열기", exact: true }).click();
+  await page.getByRole("button", { name: "불러오기", exact: true }).click();
   await (await chooser).setFiles({ name: "화음.mid", mimeType: "audio/midi", buffer: chordMidi() });
   const dialog = page.locator("dialog[open]").filter({ hasText: "MIDI 가져오기" });
   await expect(dialog).toBeVisible();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { barBeatAt, type Note, type Song, type Track } from "@mmlce/core";
+  import { barBeatAt, songProfile, usesTicks, type Note, type Song, type Track } from "@mmlce/core";
   import type { SongDiagnostic } from "@mmlce/mml";
   import { diag, t } from "./i18n.svelte";
 
@@ -16,11 +16,15 @@
     onbreaktimbre?: () => void;
     /** 접힘 검토 창 열기 */
     onfoldreview?: () => void;
-    /** 연주 누락음 고치기 창 열기 (실험실) */
+    /** 연주 누락음 고치기 창 열기 */
     onfastrun?: () => void;
+    /** 게임 밖 길이 창 (length-unwritable 줄의 단추) */
+    onloose?: () => void;
+    /** 곡 교정 창 열기 (실험실). 주면 목록 맨 아래에 단추 */
+    onsongfix?: (() => void) | undefined;
   }
 
-  let { song, diagnostics, ongo, onbreaktimbre, onfoldreview, onfastrun }: Props = $props();
+  let { song, diagnostics, ongo, onbreaktimbre, onfoldreview, onfastrun, onloose, onsongfix }: Props = $props();
 
   /** 한 트랙이 아니라 악보(연주자)의 여러 트랙에 걸친 진단: 악보 이름으로 묶어 보인다 (짚는 음은 가장 이른 착지 음) */
   const scoreWide = (d: SongDiagnostic) => d.code === "fast-run-drop";
@@ -89,11 +93,15 @@
           {#if g.code === "fast-run-drop" && onfastrun}
             <button class="small" title={t("ui.labNoteDropHelp")} onclick={onfastrun}>{t("ui.fastRunFix")}…</button>
           {/if}
+          {#if g.code === "length-unwritable" && onloose && !usesTicks(songProfile(song).length)}
+            <button class="small" title={t("ui.looseLengthHelp")} onclick={onloose}>{t("ui.looseLength")}…</button>
+          {/if}
           {#if g.code === "tie-across-boundary" && onbreaktimbre}
             <button class="small" title={t("ui.breakTimbreTiesHelp")} onclick={onbreaktimbre}>{t("ui.breakTimbreTiesAll", { n: timbreCount })}</button>
           {/if}
         </li>
       {/each}
     </ul>
+    {#if onsongfix}<p class="fix"><button class="small" title={t("ui.songFixHelp")} onclick={onsongfix}>{t("ui.songFix")}…</button></p>{/if}
   </div>
 {/if}

@@ -46,18 +46,9 @@
 <style>
   dialog {
     width: min(400px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: color-mix(in srgb, black 40%, transparent);
   }
   h2 {
     margin: 0 0 4px;
-    font-size: 1.05rem;
   }
   p {
     margin: 6px 0;

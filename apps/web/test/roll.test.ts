@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOBILE_PROFILE, rat } from "@mmlce/core";
+import { MOBILE_PROFILE, PC_PROFILE, rat } from "@mmlce/core";
 import { describeDiagnostic } from "@mmlce/i18n";
 import {
   lengthsFor,
@@ -470,7 +470,9 @@ describe("길이 고르기 목록을 게임 음길이 한도로 거르기", () =
     const now = lengthsFor(MOBILE_PROFILE.length);
     expect(now).toContain("32.");
     expect(now).toContain("64.");
-    expect(now).toEqual([...NOTE_LENGTHS]);
+    expect(now).toEqual(NOTE_LENGTHS.filter((l) => l !== "128"));
+    // 128은 가장 짧은 길이가 l128인 PC 곡에서만
+    expect(lengthsFor(PC_PROFILE.length)).toEqual([...NOTE_LENGTHS]);
     const narrow = lengthsFor({ min: 1, max: 32, dots: 0 });
     expect(narrow).not.toContain("64");
     expect(narrow).not.toContain("16.");

@@ -1,0 +1,157 @@
+/**
+ * 명령 찾기(commandFind, Ctrl+K)에 넘길 명령 목록.
+ *
+ * 따로 명령 표를 두지 않고 지금 화면의 메뉴(파일·편집·곡·보기·실험실·재생 선택·? 메뉴·설정)를 그대로 펼친다. 그래서
+ * - 실행은 메뉴를 누른 것과 같은 함수(run)를 부른다. 새 길이 없으니 곡을 바꾸는 명령은 메뉴와 똑같이 History를 지난다.
+ * - 흐림(disabled)·켜짐(✓)·단축키·숨김(실험실 끔, 보기에 없는 항목)도 메뉴와 늘 같다.
+ * 다른 언어 이름은 화면 글에서 문구 키를 되찾아(지금 언어로 같은 글인 키) 다섯 언어 글을 모은다. 글에 숫자 등을 끼운 항목은
+ * 되찾지 못해 지금 언어 이름으로만 찾는다.
+ */
+
+import { LOCALES, messageKeys, translate, type Locale, type MessageKey } from "@mmlce/i18n";
+import type { CommandEntry } from "@mmlce/ui/commandSearch";
+import type { MenuAction, MenuItem } from "./menuLayout";
+
+/** 메뉴 한 덩이: 맨 위 메뉴 이름(없으면 빈 글)과 항목 */
+export interface MenuSource {
+  readonly label: string;
+  readonly items: readonly MenuItem[];
+}
+
+const trimLabel = (s: string) => s.replace(/(…|\.\.\.)\s*$/, "").trim();
+
+/** 언어마다: 화면 글 → 그 글을 내는 문구 키들 (처음 찾을 때 한 번 만든다) */
+const byText = new Map<Locale, Map<string, MessageKey[]>>();
+
+function keysFor(locale: Locale, label: string): readonly MessageKey[] {
+  let map = byText.get(locale);
+  if (!map) {
+    map = new Map();
+    for (const key of messageKeys()) {
+      const text = trimLabel(translate(locale, key));
+      // 끼울 자리({n})가 남은 글이나 긴 풀이 글은 메뉴 이름이 아니다
+      if (!text || text.length > 60 || text.includes("{")) continue;
+      const list = map.get(text);
+      if (list) list.push(key);
+      else map.set(text, [key]);
+    }
+    byText.set(locale, map);
+  }
+  return map.get(trimLabel(label)) ?? [];
+}
+
+/**
+ * 이름을 바꾼 메뉴의 옛 이름 (옛 이름으로 쳐도 찾히게). 1.1.0-beta.5에서 입력 판 이름을 "입력기"로 바꿨다(EarlGreyPie 확정).
+ * 문구 키로도, 새 이름 글로도 건다: 이름을 바꾸며 키가 바뀌거나 그대로여도 걸리게
+ */
+const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
+  "ui.mmlPad": ["MML 키판", "키판"],
+  "ui.tabPad": ["타브 숫자판", "프렛 숫자판", "숫자판"],
+  "ui.fretPad": ["프렛 숫자판", "숫자판"],
+  "ui.fretPadOpen": ["숫자판"],
+  "ui.lengthPad": ["음표 입력판"],
+  "ui.menuWindows": ["창·판"],
+  "ui.menuInputs": ["창·판"],
+};
+const OLD_BY_TEXT: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/음 입력기/, ["MML 키판", "키판"]],
+  [/숫자 입력기/, ["타브 숫자판", "프렛 숫자판", "숫자판"]],
+  [/음표 입력기/, ["음표 입력판"]],
+  [/^(입력기|창)$/, ["창·판"]],
+];
+/**
+ * 1.1.0에서 공통 문서 표준에 맞춰 바꾼 낱말의 옛말 (긴 말부터 바꾼다). 이름 속 낱말을 옛말로 되돌린 이름으로도 찾히게:
+ * "선택한 음 지우기"는 "고른 음 지우기"로도, "전체 볼륨"은 "전체 음량"으로도
+ */
+const OLD_WORDS: readonly (readonly [RegExp, string])[] = [
+  [/선택한/g, "고른"],
+  [/선택해/g, "골라"],
+  [/선택/g, "고르기"],
+  [/볼륨/g, "음량"],
+  [/버전/g, "판"],
+  [/버튼/g, "단추"],
+  [/MML(@?) 코드/g, "MML$1 글"],
+];
+const oldWording = (name: string) => OLD_WORDS.reduce((s, [now, old]) => s.replace(now, old), name);
+
+/**
+ * 흔히 쓰는 비슷한 말 (1.1.0). 메뉴 이름과 글자가 겹치지 않아 찾지 못하던 말을 명령에 잇는다.
+ * 화면 언어와 상관없이 모두 건다 (다른 언어 이름으로 찾는 것과 같게)
+ */
+const KEY_WORDS = ["조옮김", "이조", "전조", "키 변경", "키 바꾸기", "change key", "key change", "キー変更", "升降調", "升降调"];
+const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
+  "ui.transpose": KEY_WORDS,
+  "ui.keyMode": KEY_WORDS,
+  "ui.addTrackMenu": ["트랙 추가", "new track"],
+  "ui.addScoreMenu": ["악보 추가", "new score"],
+  "ui.compact": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
+  "ui.menuFitChars": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
+  "ui.snapNotes": ["퀀타이즈", "quantize", "クオンタイズ", "量化"],
+  "ui.merge": ["화음 줄이기", "reduce chords", "和音を減らす", "減少和弦", "减少和弦"],
+  "ui.labTranscribe": ["채보"],
+  "ui.fastRunFix": ["음 씹힘", "dropped notes"],
+  "ui.tempoChange": ["템포 변경"],
+};
+
+/** 화면 글(지금 언어)의 다른 언어 이름, 옛 이름, 비슷한 말. 되찾지 못하면 빈 목록 */
+export function otherNames(label: string, locale: Locale): string[] {
+  const own = trimLabel(label);
+  const out = new Set<string>();
+  for (const key of keysFor(locale, label)) {
+    for (const l of LOCALES) {
+      const text = trimLabel(translate(l, key));
+      if (text && text !== own) out.add(text);
+    }
+    for (const old of OLD_BY_KEY[key] ?? []) out.add(old);
+    for (const word of SAME_MEANING[key] ?? []) out.add(word);
+  }
+  for (const name of [own, ...out]) for (const [now, old] of OLD_BY_TEXT) if (now.test(name)) for (const o of old) out.add(o);
+  for (const name of [own, ...out]) out.add(oldWording(name));
+  out.delete(own);
+  return [...out];
+}
+
+export interface CommandListOptions {
+  readonly locale: Locale;
+  /** 흐린 명령 줄 아래 쓸 까닭 (없으면 흐리게만) */
+  readonly reason?: string | undefined;
+}
+
+/** 메뉴 덩이들을 명령 목록으로 펼친다 (메뉴 차례 그대로) */
+export function menuCommands(sources: readonly MenuSource[], options: CommandListOptions): CommandEntry[] {
+  const out: CommandEntry[] = [];
+  const names = new Map<string, string[]>();
+  const aliases = (label: string) => {
+    let got = names.get(label);
+    if (!got) names.set(label, (got = otherNames(label, options.locale)));
+    return got;
+  };
+  const push = (action: MenuAction, path: readonly string[], parentDisabled: boolean) => {
+    const disabled = parentDisabled || !!action.disabled;
+    out.push({
+      id: `c${out.length}`,
+      label: action.label,
+      path,
+      hint: action.hint,
+      disabled,
+      reason: disabled ? options.reason : undefined,
+      checked: action.checked,
+      title: action.title,
+      keywords: aliases(action.label),
+      pathKeywords: path.flatMap(aliases),
+      run: action.run,
+    });
+  };
+  for (const source of sources) {
+    const top = source.label ? [source.label] : [];
+    for (const item of source.items) {
+      if ("separator" in item) continue;
+      if ("items" in item) {
+        for (const child of item.items) if (!("separator" in child)) push(child, [...top, item.label], !!item.disabled);
+        continue;
+      }
+      push(item, top, false);
+    }
+  }
+  return out;
+}

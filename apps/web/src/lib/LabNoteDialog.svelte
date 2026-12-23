@@ -1,18 +1,21 @@
 <script lang="ts">
-  import { optimizeMml } from "@mmlce/mml";
+  import { measureChanges } from "@mmlce/mml";
   import { planGhost, planHarmonic, planLabClear, volumeStepMax, type GameProfile, type HarmonicType, type LabResult, type Note, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { loadStored, parseJson, saveStored } from "./persist";
   import { parseLabChoice, LAB_CHOICE_KEY, type LabChoice } from "./labOptions";
+  import ToolTarget from "./ToolTarget.svelte";
 
   /**
-   * 실험실 창: 고른 음을 고스트 노트나 하모닉스로 바꾸거나, 실험실 표시를 풀어 처음 값으로 되돌린다.
+   * 고른 음을 고스트 노트나 하모닉스로 바꾸거나, 바꾼 음을 처음 값으로 되돌린다.
    * 결과는 보통 v·높이라 게임에서도 그대로 들린다. 고르기를 바꿀 때마다 바뀌는 음 수를 다시 센다
    */
   interface Props {
     kind: "ghost" | "harmonic";
     song: Song;
     picked: readonly Note[];
+    /** 창 위쪽에 적을 대상 (몇 음 몇 트랙인지) */
+    target?: readonly string[] | undefined;
     profile: GameProfile;
     locked: ReadonlySet<string>;
     /** 타브에서 열었으면 음이 놓인 줄·프렛과 그 줄 개방현 높이 (자연 하모닉스에 필요). 피아노롤이면 없음 */
@@ -21,7 +24,7 @@
     onclose: () => void;
   }
 
-  let { kind, song, picked, profile, locked, positionOf, onapply, onclose }: Props = $props();
+  let { kind, song, picked, target = [], profile, locked, positionOf, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let choice = $state<LabChoice>(loadStored(LAB_CHOICE_KEY, (raw) => parseLabChoice(parseJson(raw))));
@@ -60,20 +63,8 @@
     return list.slice(0, 4).map(([k, c]) => (c > 1 ? `${k} ×${c}` : k)).join(", ") + (list.length > 4 ? " …" : "");
   });
 
-  // 글자 수: 바뀐 트랙 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준. v가 늘면 글자도 는다)
-  const chars = $derived.by(() => {
-    if (result.changes.length === 0) return undefined;
-    let delta = 0;
-    let over = false;
-    for (const c of result.changes) {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) continue;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta += after - optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      if (after > profile.charLimitPerScore) over = true;
-    }
-    return { delta, over };
-  });
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이
+  const chars = $derived(result.changes.length === 0 ? undefined : measureChanges(song, result.changes, profile));
 
   const title = $derived(kind === "ghost" ? t("ui.labGhost") : t("ui.labHarmonic"));
   const s = $derived(result.skipped);
@@ -93,7 +84,8 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
-  <h2>{title} <small class="lab">{t("ui.labBadge")}</small></h2>
+  <h2>{title}</h2>
+  <ToolTarget lines={target} />
   <div class="grid">
     {#if kind === "ghost"}
       <span>{t("ui.labGhostSteps")}</span>
@@ -124,12 +116,12 @@
   <p class="muted">
     {t("ui.labMade", { n: result.made })}{#if volumes}{` · ${volumes}`}{/if}{#if chars}{` · ${t("ui.slideChars", { n: chars.delta })}`}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: profile.charLimitPerScore })}</p>{/if}
+  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
   {#if s.tied + s.locked + s.fret + s.range + s.same > 0}
     <p class="muted">{t("ui.labSkipped", { tied: s.tied, locked: s.locked, fret: s.fret, range: s.range, same: s.same })}</p>
   {/if}
   <p class="muted help">{t("ui.labPlainOutput")}</p>
-  <footer>
+  <footer class="actions">
     {#if clear}
       <button title={t("ui.labClearHelp")} disabled={clear.made === 0} onclick={unmark}>{t("ui.labClear")} ({clear.made})</button>
     {/if}
@@ -142,27 +134,9 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
-  }
-  .lab {
-    font-size: 0.75rem;
-    font-weight: normal;
-    color: var(--accent);
-    border: 1px solid var(--accent);
-    border-radius: 4px;
-    padding: 0 4px;
-    vertical-align: middle;
   }
   .grid {
     display: grid;
@@ -170,8 +144,7 @@
     align-items: center;
     gap: 6px 12px;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -193,6 +166,6 @@
     margin: 4px 0;
   }
   .help {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
 </style>

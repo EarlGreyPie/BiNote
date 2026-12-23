@@ -128,7 +128,7 @@
   }
   .help {
     margin: 2px 0 4px;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   ul {
     list-style: none;
@@ -137,7 +137,7 @@
     overflow: auto;
     max-height: 220px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   li {
     display: grid;

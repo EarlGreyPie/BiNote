@@ -1,5 +1,7 @@
 import { samePlayerTab, type PlayerTab, type Song } from "./model.js";
 import type { Rat } from "./rat.js";
+import { frozenByEdit } from "./game-view.js";
+import { settlePlayed } from "./played.js";
 
 /**
  * 모든 편집(타이핑, 마우스, MIDI 건반)은 명령 하나가 된다.
@@ -19,6 +21,49 @@ export interface Command {
   readonly moveTime?: (at: Rat) => Rat;
   apply(song: Song): Song;
   invert(before: Song): Command;
+  /**
+   * 이 명령이 지키겠다는 약속 (있을 때만). 만드는 코드와 따로 쓴 검사(@mmlce/mml keepsPromise)가 앞뒤 곡을 견주어 보고,
+   * 어기면 편집 검사(History의 guard)가 곡을 그대로 둔다. 감싸는 명령(원곡 위치 옮김, 만든 기록)은 이 값을 그대로 넘긴다
+   */
+  readonly promise?: EditPromise;
+  /**
+   * 사용자가 값을 직접 정한 편집 (편집 화면·정보 칸·타브·고른 음 격자에 맞추기·박자 칸 밖 음 고치기). 굳음 검사(frozenByEdit)를 건너뛴다:
+   * 틱 밖 값이 틱 자리로 옮겨져도 정확한 값을 잃은 것이 아니라 요청한 변경이다. 굳음 검사는 앱이 스스로 계산하는 편집
+   * (글자 수 줄이기·템포 자리·변환 도구 등)이 게임 모양 값을 곡에 잘못 되적는 것을 막는 그물이다. 감싸는 명령도 이 값을 그대로 넘긴다
+   */
+  readonly retime?: true;
+  /**
+   * 남겨 둔 곡을 그대로 되돌려 놓는 명령 (버전 되살리기). 결과 곡의 주석·줄바꿈·작업 메모가 곧 원본이라, 기록(History)의
+   * 다듬기(settle)가 바꾸기 전 곡의 것을 물려주지 않는다. 감싸는 명령도 이 값을 그대로 넘긴다
+   */
+  readonly asSaved?: true;
+}
+
+/** 명령에 "일부러 시간을 바꾼다" 표시를 붙인다 (굳음 검사를 건너뛴다) */
+export function retimed(command: Command): Command {
+  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), ...(command.promise ? { promise: command.promise } : {}), ...(command.asSaved ? { asSaved: true as const } : {}), retime: true };
+}
+
+/**
+ * 명령의 약속. 모든 자리는 뒤 곡 자리다. gap이 있으면 앞 곡의 gap.at 뒤(같은 자리 포함, 곡 처음 0은 빼고) 자리는 gap.length만큼 뒤로 옮겨 견준다 (마디 넣기와 같은 규칙).
+ * 늘 보는 것: 어느 트랙도 옮긴 자리보다 짧아지지 않고 악보 길이도 줄지 않는다. 앞 곡의 마커가 모두 옮긴 자리에 있다.
+ * 범위 메모는 끝이 시작보다 뒤다. 음 id가 겹치지 않고 바뀐 트랙의 음이 겹치지 않는다
+ */
+export interface EditPromise {
+  /** 끼워 넣은 시간 (앞 곡 자리 at에 length) */
+  readonly gap?: { readonly at: Rat; readonly length: Rat };
+  /**
+   * 소리를 바꿔도 되는 구간 [from, to)와 그 안에서 음을 바꾸는 트랙. 트랙마다 구간 밖에서 울리는 소리(높이·볼륨·시작 자리)가 옮긴 앞 곡과 같고,
+   * 고른 트랙이 아닌 트랙은 음 목록이 옮긴 앞 곡과 같아야 한다. 없으면 소리는 보지 않는다 (짧게 끊기처럼 음 길이를 바꾸는 명령)
+   */
+  readonly sound?: { readonly from: Rat; readonly to: Rat; readonly tracks: readonly string[] };
+  /** 템포·박자·조표를 바꿔도 되는 구간 [from, to). 없으면 곡 전체에서 옮긴 앞 곡과 같아야 한다 (곡 끝 뒤는 보지 않는다) */
+  readonly maps?: { readonly from: Rat; readonly to: Rat };
+}
+
+/** 명령에 약속을 붙인다 (명령은 그대로 쓰고 약속만 더한다) */
+export function withPromise(command: Command, promise: EditPromise): Command {
+  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), promise, ...(command.retime ? { retime: true as const } : {}), ...(command.asSaved ? { asSaved: true as const } : {}) };
 }
 
 interface Entry {
@@ -68,6 +113,26 @@ export type EditGuard = (before: Song, after: Song, command: Command) => boolean
  */
 export type EditSettle = (before: Song, after: Song, command: Command) => Song;
 
+/**
+ * 다듬기(settle)가 명령 결과를 더 바꾼 단계의 되돌리기. 명령의 되돌리기는 명령이 바꾼 것만 되돌리므로,
+ * 다듬기가 더 바꾼 트랙(그 트랙 전체)과 마커 목록은 앞 곡 것으로 함께 되돌린다 (트랙 메모처럼 다듬기가 마커를 고친 단계)
+ */
+function settledBackward(inner: Command, before: Song, raw: Song, settled: Song): Command {
+  const rawTracks = new Map(raw.tracks.map((t) => [t.id, t]));
+  const touched = new Set(settled.tracks.filter((t) => rawTracks.get(t.id) !== t).map((t) => t.id));
+  const old = new Map(before.tracks.map((t) => [t.id, t]));
+  const markers = settled.markers !== raw.markers;
+  return {
+    label: inner.label,
+    apply(song) {
+      const back = inner.apply(song);
+      const tracks = touched.size ? back.tracks.map((t) => (touched.has(t.id) && old.has(t.id) ? old.get(t.id)! : t)) : back.tracks;
+      return { ...back, tracks, ...(markers ? { markers: before.markers } : {}) };
+    },
+    invert: (b) => inner.invert(b),
+  };
+}
+
 /** 실행 취소·다시 실행 스택. 텍스트와 피아노롤이 같은 스택을 쓴다. */
 export class History {
   private undoStack: Entry[] = [];
@@ -83,8 +148,11 @@ export class History {
   private tabMarks = new Map<string, number>();
   private nextMark = 1;
 
-  /** 마지막 run을 거절한 까닭. guard: 검사가 거절, range: 계산 중 분수 값이 안전한 정수 범위를 넘음 */
-  private lastRefusal: "guard" | "range" | undefined;
+  /**
+   * 마지막 run을 거절한 까닭. guard: 검사가 거절, range: 계산 중 분수 값이 안전한 정수 범위를 넘음,
+   * frozen: 곡 값(정확한 분수)이 틱 값으로 바뀔 뻔했다 (굳음 검사. 검사를 건너뛰는 편집에도 돈다)
+   */
+  private lastRefusal: "guard" | "range" | "frozen" | undefined;
 
   constructor(
     private current: Song,
@@ -138,6 +206,16 @@ export class History {
     return this.undoStack[this.undoStack.length - 1]?.forward;
   }
 
+  /** 실행 취소할 수 있는 단계의 이름 (오래된 것부터). 되돌리기 기록 목록에 쓴다 */
+  get undoLabels(): readonly string[] {
+    return this.undoStack.map((e) => e.forward.label);
+  }
+
+  /** 다시 실행할 수 있는 단계의 이름 (바로 다음 것부터) */
+  get redoLabels(): readonly string[] {
+    return this.redoStack.map((e) => e.forward.label).reverse();
+  }
+
   /** 다시 실행하면 다시 할 단계의 명령 (run에 넣었던 그대로). 없으면 undefined */
   get redoCommand(): Command | undefined {
     return this.redoStack[this.redoStack.length - 1]?.forward;
@@ -149,7 +227,7 @@ export class History {
   }
 
   /** 마지막 run을 거절한 까닭 (거절하지 않았으면 undefined) */
-  get refusal(): "guard" | "range" | undefined {
+  get refusal(): "guard" | "range" | "frozen" | undefined {
     return this.lastRefusal;
   }
 
@@ -157,16 +235,21 @@ export class History {
    * 명령을 실행해 기록에 넣는다. 검사(guard)가 거절하면 곡도 기록도 그대로 두고 지금 곡을 돌려준다 (refused가 true).
    * 명령이 곡을 그대로 돌려주면 기록하지 않는다.
    * 명령이나 검사가 RangeError(분수 값이 안전한 정수 범위를 넘음)를 던지면 앱을 멈추지 않고 같은 식으로 거절한다 (refusal이 "range").
-   * unchecked: 검사를 일부러 건너뛰는 길 (MML 글 직접 입력처럼 쓴 글이 곧 출력인 편집)
+   * unchecked: 검사를 일부러 건너뛰는 길 (MML 글 직접 입력처럼 쓴 글이 곧 출력인 편집). 굳음 검사(frozenByEdit)는 건너뛰지 않는다 (refusal "frozen")
    */
   run(command: Command, options?: { readonly unchecked?: boolean }): Song {
     const before = this.current;
     let after: Song;
+    let raw: Song;
     try {
-      after = command.apply(before);
+      after = raw = command.apply(before);
+      // 연주 시각 약속 (played.ts): 새로 생긴 음이 연주 시각을 물려받지 않게 한다. 바꾸면 raw와 달라져 되돌리기가 다듬기 길로 간다
+      if (after !== before) after = settlePlayed(after);
       if (after !== before && this.settle) after = this.settle(before, after, command);
       this.lastRefusal =
         !options?.unchecked && after !== before && this.guard !== undefined && !this.guard(before, after, command) ? "guard" : undefined;
+      // 굳음 검사는 guard와 따로 늘 돈다 (MML 글 입력처럼 검사를 건너뛰는 편집에도). 틱 셈 게임 곡에서만 일이 있다
+      if (!this.lastRefusal && after !== before && !command.retime && frozenByEdit(before, after)) this.lastRefusal = "frozen";
     } catch (e) {
       // 분수 값이 안전한 정수 범위를 넘으면(서로 다른 불규칙 음길이가 아주 많이 쌓인 곡 등) 앱을 멈추지 않고 이 편집만 거절한다
       if (!(e instanceof RangeError)) throw e;
@@ -190,7 +273,7 @@ export class History {
     const removed = this.removedTabs(before, after);
     this.undoStack.push({
       forward: command,
-      backward: command.invert(before),
+      backward: after === raw ? command.invert(before) : settledBackward(command.invert(before), before, raw, after),
       ...(tabs ? { tabs, marks } : {}),
       ...(removed ? { removed } : {}),
     });
@@ -230,7 +313,8 @@ export class History {
     const second = this.undoStack[n - 1]!;
     for (const e of [first, second]) if (e.tabs || e.marks || e.removed || e.gone) return false;
     const label = second.forward.label;
-    const forward: Command = { label, apply: (song) => second.forward.apply(first.forward.apply(song)), invert: () => backward };
+    const step = (e: Entry, song: Song) => e.forward.apply(song);
+    const forward: Command = { label, apply: (song) => step(second, step(first, song)), invert: () => backward };
     const backward: Command = { label, apply: (song) => first.backward.apply(second.backward.apply(song)), invert: () => forward };
     this.undoStack.splice(n - 2, 2, { forward, backward });
     return true;
@@ -281,12 +365,11 @@ export class History {
     // 실행 취소한 뒤의 곡에서 이어 가면 실행 취소 전의 곡을 그대로 돌려놓는다. 그사이 바뀐 음소거·튜닝은 아래에서 다시 얹는다
     const memo = entry.undone?.from === this.current ? entry.undone.to : undefined;
     delete entry.undone;
-    let redone = memo;
-    if (!redone) {
-      redone = entry.forward.apply(this.current);
-      if (redone !== this.current && this.settle) redone = this.settle(this.current, redone, entry.forward);
-    }
-    const next = keepTabs(keepListening(this.current, redone, this.listening), this.tabs);
+    const again = (): Song => {
+      const redone = settlePlayed(entry.forward.apply(this.current));
+      return redone !== this.current && this.settle ? this.settle(this.current, redone, entry.forward) : redone;
+    };
+    const next = keepTabs(keepListening(this.current, memo ?? again(), this.listening), this.tabs);
     // 음소거·튜닝을 얹어 객체가 달라졌으면, 다음에 다시 실행할 단계도 이 곡에서 이어지게 한다
     if (memo && next !== memo) this.retarget(memo, next);
     const removed = this.removedTabs(this.current, next);
@@ -352,4 +435,9 @@ export function replaceSong(label: string, next: Song, moveTime?: (at: Rat) => R
     invert: (before) => replaceSong(label, before),
     ...(moveTime ? { moveTime } : {}),
   };
+}
+
+/** 남겨 둔 곡(버전)을 그대로 되살리는 명령: 곡 전체를 바꾸고, 지금 곡의 주석·줄바꿈·메모를 섞지 않는다 (Command.asSaved) */
+export function restoreSong(label: string, saved: Song): Command {
+  return { ...replaceSong(label, saved), asSaved: true };
 }

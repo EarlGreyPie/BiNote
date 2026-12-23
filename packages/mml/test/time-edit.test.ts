@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { add, emptySong, normalizeTempo, positionToSeconds, rat, type Rat, type Song, type TrackText } from "@mmlce/core";
-import { barSpans, checkDeleteBars, deleteBars, deleteTime, insertTime, parseTrackText, referenceShiftForDelete, referenceShiftForInsert, setTrackNotes, setTrackText, tempoMismatch, trackEnd, trackSource } from "../src/index.js";
+import { emptySong, normalizeTempo, positionToSeconds, rat, type Rat, type Song, type TrackText } from "@mmlce/core";
+import { barSpans, checkDeleteBars, deleteBars, deleteTime, insertTime, notesEnd, parseTrackText, referenceShiftForDelete, referenceShiftForInsert, setTrackNotes, setTrackText, tempoMismatch, trackEnd, trackSource } from "../src/index.js";
 
 function song(text: string): Song {
   const base = emptySong({ title: "", author: "", profileId: "mobile" });
@@ -233,10 +233,10 @@ describe("고른 마디 지우기 (deleteBars)", () => {
   it("마디에 걸친 음은 밖 부분만 남고, 미리 보기가 지울 음·잘릴 음을 센다", () => {
     // c2. (0~3/4) d4 (3/4~1) e1 (1~2) f2 (2~5/2): 2마디(e1)를 지우면 c·d는 그대로
     const base = song("c2.d4e1f2");
-    expect(checkDeleteBars(base, [[2, 2]])).toEqual({ bars: 1, removed: 1, cut: 0, made: 0 });
+    expect(checkDeleteBars(base, [[2, 2]])).toEqual({ bars: 1, removed: 1, cut: 0, made: 0, memos: 0 });
     // c1. (0~3/2)은 2마디에 걸쳐 잘린다
     const cross = song("c1.d2e1");
-    expect(checkDeleteBars(cross, [[2, 2]])).toEqual({ bars: 1, removed: 1, cut: 1, made: 0 });
+    expect(checkDeleteBars(cross, [[2, 2]])).toEqual({ bars: 1, removed: 1, cut: 1, made: 0, memos: 0 });
     expect(starts(deleteBars([[2, 2]]).apply(cross))).toEqual([[0, 1, 60], [1, 1, 64]]);
   });
 
@@ -377,10 +377,6 @@ describe("마디 넣기·빼기와 조표", () => {
 });
 
 describe("마디 넣기: & 조각으로 적힌 긴 음 가운데", () => {
-  const notesEnd = (notes: Song["tracks"][number]["notes"]) => {
-    const last = notes[notes.length - 1]!;
-    return add(last.start, last.dur);
-  };
   /** 끝 쉼표가 있는 원문의 마지막 긴 음(&로 이은 음을 하나로 합침)을 고친 곡. 다시 쓴 글에는 그 음이 `c1&c`처럼 나뉘어 적힌다 */
   const edited = (text: string): Song => {
     const base = songOf(text);

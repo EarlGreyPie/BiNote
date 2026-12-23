@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { add, MOBILE_PROFILE, emptySong, rat, ZERO, type Note, type Rat, type Song, type Track } from "@mmlce/core";
-import { canWriteExactly, gamePaste, gameScores, lengthsInRange, optimizeMml, outsidePieces, parseMml, parseTrackText, printMml, sameSound, setTrackNotes, setTrackText, splitSong, trackSource, unwritableSpots } from "../src/index.js";
+import { add, DEFAULT_PROFILE, emptySong, rat, ZERO, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { canWriteExactly, gamePaste, gameScores, lengthsInRange, mergeTies, optimizeMml, outsidePieces, parseMml, parseTrackText, printMml, sameSound, setTrackNotes, setTrackText, splitSong, trackSource, unwritableSpots } from "../src/index.js";
 
-const limit = MOBILE_PROFILE.length;
+const limit = DEFAULT_PROFILE.length;
 const songOf = (text: string): Song => {
   const { notes } = parseTrackText("a", { text });
   const track: Track = { id: "a", playerId: "p1", name: "a", color: "#000", role: "free", mute: false, solo: false, notes, mml: { text }, spelling: {} };
@@ -36,15 +36,15 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
     expect(spots.map((s) => s.kind)).toEqual(["r", "n", "n", "n", "n"]);
     expect(gameScores(edited, 6)[0]!.blocked).toEqual([{ trackId: "a", spots }]);
     expect(gamePaste(edited, ["a"], 6, 6, { tempo: true }).blocked).toEqual([{ trackId: "a", spots }]);
-    expect(splitSong(edited, MOBILE_PROFILE).parts[0]!.blocked).toEqual([{ trackId: "a", spots }]);
+    expect(splitSong(edited, DEFAULT_PROFILE).parts[0]!.blocked).toEqual([{ trackId: "a", spots }]);
     const fine = editLast(songOf("c4r64d4e4c64d64e64f64g4"));
     expect(gameScores(fine, 6)[0]!.blocked).toEqual([]);
-    expect(splitSong(fine, MOBILE_PROFILE).parts[0]!.blocked).toEqual([]);
+    expect(splitSong(fine, DEFAULT_PROFILE).parts[0]!.blocked).toEqual([]);
   });
 
   it("앞뒤와 합쳐 게임 길이가 되는 128은 막지 않고 게임 길이로 쓴다", () => {
     const tied = songOf("c64&c128r64r128d4");
-    const book = splitSong(tied, MOBILE_PROFILE).parts[0]!;
+    const book = splitSong(tied, DEFAULT_PROFILE).parts[0]!;
     expect(book.blocked).toEqual([]);
     expect(book.lossy).toEqual([]);
     expect(gamePaste(tied, ["a"], 6, 6, { tempo: true }).blocked).toEqual([]);
@@ -57,13 +57,13 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
   it("이은 음은 합친 길이로 쓰고, 합쳐도 못 쓰면 한 자리로 막는다", () => {
     const song = songOf("c4&c128d4");
     const only = songOf("c128&c256d4");
-    for (const text of [gameScores(song, 6)[0]!.texts[0]!.text, splitSong(song, MOBILE_PROFILE).parts[0]!.texts[0]!.text]) {
+    for (const text of [gameScores(song, 6)[0]!.texts[0]!.text, splitSong(song, DEFAULT_PROFILE).parts[0]!.texts[0]!.text]) {
       expect(lengthsInRange(text, limit), text).toBe(true);
       expect(sameSound(parseMml(text).notes, song.tracks[0]!.notes), text).toBe(true);
     }
     expect(gameScores(song, 6)[0]!.blocked).toEqual([]);
-    expect(splitSong(song, MOBILE_PROFILE).parts[0]!).toMatchObject({ blocked: [], lossy: [] });
-    for (const blocked of [gameScores(only, 6)[0]!.blocked, splitSong(only, MOBILE_PROFILE).parts[0]!.blocked]) expect(blocked).toEqual([{ trackId: "a", spots: [{ kind: "n", at: ZERO, len: rat(3, 256) }] }]);
+    expect(splitSong(song, DEFAULT_PROFILE).parts[0]!).toMatchObject({ blocked: [], lossy: [] });
+    for (const blocked of [gameScores(only, 6)[0]!.blocked, splitSong(only, DEFAULT_PROFILE).parts[0]!.blocked]) expect(blocked).toEqual([{ trackId: "a", spots: [{ kind: "n", at: ZERO, len: rat(3, 256) }] }]);
   });
 
   it("음 높이가 범위 밖이라 화면의 글을 그대로 쓰는 트랙도 못 읽는 길이가 있으면 막는다", () => {
@@ -76,13 +76,23 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
       const paste = gamePaste(song, ["a"], 6, 6, { tempo: true });
       expect(paste.blocked.length > 0, paste.text).toBe(!lengthsInRange(paste.text.slice(4, -1), limit));
     }
-    // 소리 없이 옥타브째 옮겨 쓰는 음과 못 읽는 길이가 함께 있을 때
-    const base = songOf("c64&c128r64r128d4");
-    const track = base.tracks[0]!;
-    const low: Song = { ...base, tracks: [{ ...rolled(track), notes: track.notes.map((n, k) => (k === 1 ? { ...n, pitch: n.pitch - 50 } : n)) }] };
-    expect(gameScores(low, 6)[0]!.asIs).toEqual(["a"]);
-    expect(gameScores(low, 6)[0]!.blocked).toHaveLength(1);
-    expect(gamePaste(low, ["a"], 6, 6, { tempo: true }).blocked).toHaveLength(1);
+  });
+
+  it("범위 밖 높이라 화면의 글을 쓰는데 그 글만 못 읽는 표기(점 둘, 끝 쉼표, 안 쓰는 l)면 게임 숫자로 다시 쓴다", () => {
+    for (const text of ["o0<c4..d4", "o0<c4r128", "l128o0<c4d8", "o0<c64&c128r64r128d4", "o0<c4&c128d4"]) {
+      const song = songOf(text);
+      for (const out of [gameScores(song, 6)[0]!, gamePaste(song, ["a"], 6, 6, { tempo: true }), gamePaste(song, ["a"], 6, 6, { tempo: false })]) {
+        expect(out.asIs, text).toEqual(["a"]);
+        expect(out.blocked, text).toEqual([]);
+        expect(lengthsInRange(out.texts[0]!.text, limit), `${text} → ${out.text}`).toBe(true);
+        const read = mergeTies(parseMml(out.texts[0]!.text).notes);
+        expect(read.map((n) => n.start), text).toEqual(mergeTies(song.tracks[0]!.notes).map((n) => n.start));
+      }
+    }
+    // 못 읽는 표기가 없으면 전처럼 화면의 글 그대로
+    expect(gameScores(songOf("o0<c4d4"), 6)[0]!.texts[0]!.text).toBe("o0<c4d4");
+    // 정말 못 쓰는 길이면 막는다
+    expect(gameScores(songOf("o0<c128r64.d4"), 6)[0]!.blocked).toHaveLength(1);
   });
 
   it("이은 조각·범위 밖 높이를 섞은 무작위 곡: 복사를 막는 것과 글에 못 읽는 숫자가 있는 것이 늘 같다", () => {
@@ -90,17 +100,18 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
     const seen = { blocked: 0, open: 0, asIs: 0 };
     for (let k = 0; k < 200; k++) {
-      const text = Array.from({ length: 6 }, () => pick(["c4", "d8", "r128", "c64&c128", "c4&c128", "c128&c128", "e128", "d64&d128&d16", "r64", "g4"])).join("");
+      const text = Array.from({ length: 6 }, () => pick(["c4", "d8", "r128", "c64&c128", "c4&c128", "c128&c128", "e128", "d64&d128&d16", "r64", "g4", "e4..", "l128f8"])).join("");
       const base = songOf(text);
       const track = base.tracks[0]!;
       const song: Song = k % 3 ? base : { ...base, tracks: [{ ...rolled(track), notes: track.notes.map((n, i) => (i === 1 ? { ...n, pitch: 0 } : n)) }] };
       const score = gameScores(song, 6)[0]!;
       const paste = gamePaste(song, ["a"], 6, 6, { tempo: true });
       for (const out of [score, paste]) expect(out.blocked.length > 0, `${text} → ${out.text}`).toBe(!lengthsInRange(out.texts[0]!.text, limit));
-      const book = splitSong(song, MOBILE_PROFILE).parts[0]!;
+      const book = splitSong(song, DEFAULT_PROFILE).parts[0]!;
       expect(lengthsInRange(book.texts[0]!.text, limit), text).toBe(true);
-      if (score.asIs.length === 0) expect(book.blocked, text).toEqual(score.blocked);
-      if (book.blocked.length === 0 && score.asIs.length === 0) expect(book.lossy, text).toEqual([]);
+      expect(book.blocked, text).toEqual(score.blocked);
+      // 끝에 남은 쉼표의 못 쓰는 나머지는 버리고 알린다 (뒤에 밀릴 음이 없다)
+      if (book.blocked.length === 0 && score.asIs.length === 0 && !/r\d+$/.test(text)) expect(book.lossy, text).toEqual([]);
       seen[score.asIs.length > 0 ? "asIs" : score.blocked.length > 0 ? "blocked" : "open"]++;
     }
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(5);

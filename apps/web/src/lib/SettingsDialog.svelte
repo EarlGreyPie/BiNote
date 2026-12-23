@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import { gainKey, type InstrumentGains, type SoundPackInfo } from "@mmlce/audio/browser";
   import { LOCALES, type Locale } from "@mmlce/i18n";
   import { i18n, instrumentName, LOCALE_LABELS, setLocale, t } from "./i18n.svelte";
@@ -22,6 +23,8 @@
   import { mmiPrefs, setMmiExportQuick, setMmiImportQuick } from "./mmiPrefs.svelte";
   import { canAskSave, canPickFolder, canShareFiles, pickSaveFolder, saveTarget, setSaveMode, setSaveShare } from "./saveTarget.svelte";
   import { LANE_MAX, LANE_MIN, saveVolumeLane, volumeLane, type LaneState } from "./volumeLane.svelte";
+  import PenProbe from "./PenProbe.svelte";
+  import { penMode, setPenFingers } from "./penMode.svelte";
   import { LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
 
   import Icon from "./Icon.svelte";
@@ -31,10 +34,13 @@
   import { SETTINGS_HELP, type SettingsHelp } from "./settingsHelp";
   import { setContext } from "svelte";
   import PackBar from "./PackBar.svelte";
+  import { basicSoundMB } from "./basicSound";
+  import TapSyncDialog from "./TapSyncDialog.svelte";
+  import type { TapEngine } from "./tapCalibration";
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
-  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, type Appearance, type EditorFont, type NoteLook, type ThemeMode } from "./appearance";
+  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type EditorFont, type LightBackground, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
 
   /**
    * 설정 창: 사운드팩 · 재생 · 화면 · 입력 · 화음 · 저장 · 실험실 · 언어 · 단축키. 맨 아래에 판 정보.
@@ -48,6 +54,11 @@
     onremovepack: (id: string) => void;
     onmovepack: (id: string, step: -1 | 1) => void;
     onaddpack: () => void;
+    /** 기본 소리 상태와 이 브라우저에 저장했는지 */
+    basic: { state: "none" | "getting" | "on" | "off" | "lost" | "failed"; stored: boolean };
+    ongetbasic: () => void;
+    onbasicon: (on: boolean) => void;
+    onremovebasic: () => void;
     masterVolume: number;
     onvolume: (v: number) => void;
     /** 악기별 음량 (dB). 키는 gainKey(팩 이름, 번호) */
@@ -55,6 +66,11 @@
     ongain: (key: string, db: number) => void;
     syncOffsetMs: number;
     onsync: (ms: number) => void;
+    /** 실험실 눌러서 맞추기: 엔진 쪽 (실험실을 켰을 때만 단추가 보인다). 시작 전에 onsyncbegin으로 재생·녹음을 멈춘다 */
+    tapEngine: TapEngine;
+    onsyncbegin: () => void;
+    /** 처음부터 눌러서 맞추기 창을 연다 (출력 바뀜 안내에서 열었을 때) */
+    initialTapSync?: boolean;
     /** 오디오 상태 칸: 재서 글로 돌려준다 / 오디오를 다시 만든다 */
     onaudioreport: () => Promise<string>;
     onaudiorebuild: () => Promise<void>;
@@ -74,6 +90,8 @@
     oneditormax: (n: number) => void;
     /** 처음 열 항목 (사운드팩 없음 표시를 눌러 열었으면 사운드팩) */
     initial?: Section;
+    /** 화면 칸의 "다른 트랙 진하기" 묶음으로 바로 내려간다 (보기 ⋯ 메뉴 "모든 보기에 같이…") */
+    initialOther?: boolean;
     onclose: () => void;
   }
 
@@ -86,12 +104,19 @@
     onremovepack,
     onmovepack,
     onaddpack,
+    basic,
+    ongetbasic,
+    onbasicon,
+    onremovebasic,
     masterVolume,
     onvolume,
     instrumentGains,
     ongain,
     syncOffsetMs,
     onsync,
+    tapEngine,
+    onsyncbegin,
+    initialTapSync = false,
     onaudioreport,
     onaudiorebuild,
     lightKeys,
@@ -107,14 +132,32 @@
     editorLimit,
     oneditormax,
     initial = "packs",
+    initialOther = false,
     onclose,
   }: Props = $props();
+
+  /** 다른 트랙 진하기: 보기 하나(view) 또는 세 보기 모두(view 없음, "모두 같이")를 바꾼다 */
+  function setOther(tone: OtherTone, view?: ToneView) {
+    onappearance({ ...appearance, otherTracks: withOtherTone(appearance.otherTracks, tone, view) });
+  }
+  const sharedOther = $derived(sharedOtherTone(appearance.otherTracks));
+  const VIEW_LABEL: Record<ToneView, "ui.otherTracksRoll" | "ui.otherTracksTab" | "ui.otherTracksStaff"> = { roll: "ui.otherTracksRoll", tab: "ui.otherTracksTab", staff: "ui.otherTracksStaff" };
+  /** 미리 보기 음 색: 고른 트랙 하나 + 다른 트랙 둘 */
+  const PREVIEW = ["#3b82f6", "#e0892b", "#2fa36b"] as const;
+  let otherGroup = $state<HTMLElement | undefined>(undefined);
+  $effect(() => {
+    if (initialOther && otherGroup) otherGroup.scrollIntoView({ block: "center" });
+  });
 
   /** 설명 펼침: 칸 위 "설명 모두 펼치기"가 줄마다 ⓘ 상태를 한꺼번에 맞춘다 */
   const help = $state<SettingsHelp>({ all: false });
   setContext(SETTINGS_HELP, help);
   /** 설명(ⓘ)이 있는 칸 */
   const HAS_HELP: ReadonlySet<Section> = new Set(["playback", "display", "input", "chords", "save", "labs"]);
+
+  /** 눌러서 맞추기 창 */
+  // svelte-ignore state_referenced_locally
+  let tapSync = $state(initialTapSync && labs.on);
 
   /** 오디오 상태 칸에 보여 줄 글 (재기 전에는 빈 글) */
   let audioReport = $state("");
@@ -141,6 +184,7 @@
   /** 악기별 음량 범위 (dB) */
   const GAIN_RANGE = 12;
   const dbText = (db: number) => (db > 0 ? `+${db}` : `${db}`) + " dB";
+  const basicPackInfo = $derived(packs.find((p) => p.basic));
   const packChanged = (pack: SoundPackInfo) => pack.instruments.filter((i) => instrumentGains[gainKey(pack.label, i.program)]).length;
 
   let dialog: HTMLDialogElement;
@@ -186,7 +230,31 @@
       {/if}
       {#if section === "packs"}
         <div class="packs-list">
-          <PackBar {packs} {stored} loading={loadingPack} onremove={onremovepack} onmove={onmovepack} />
+          <PackBar packs={packs.filter((p) => !p.basic)} {stored} loading={loadingPack} onremove={onremovepack} onmove={onmovepack} />
+        </div>
+        <!-- 기본 소리: 목록 맨 아래 고정 줄. 올린 팩이 늘 먼저이고, 팩에 없는 악기만 이 소리로 채운다 -->
+        <div class="basic-sound">
+          <div class="pack">
+            <strong>{t("ui.basicSoundName")}</strong>
+            {#if basicPackInfo}<span class="muted">{t("ui.packInstruments", { count: basicPackInfo.instruments.length })}</span>{/if}
+            {#if basic.stored}<span class="muted" title={t("ui.packsStoredHelp")}>{t("ui.packsStored")}</span>{/if}
+            {#if basic.state === "on" || basic.state === "off"}
+              <Switch id="set-basic" checked={basic.state === "on"} onchange={() => onbasicon(basic.state !== "on")} />
+              <label for="set-basic">{t("ui.basicSoundUse")}</label>
+            {:else}
+              <button onclick={ongetbasic} disabled={basic.state === "getting"}>{basic.state === "getting" ? t("ui.basicSoundGetting") : t("ui.basicSoundGet", { mb: basicSoundMB() })}</button>
+            {/if}
+            {#if basic.stored}<button class="small" onclick={onremovebasic}>{t("ui.basicSoundForget")}</button>{/if}
+          </div>
+          <p class="muted help">{t("ui.basicSoundNote")}</p>
+          <!-- 같은 소리를 파일로 따로 받기 (3MLE 등 다른 프로그램용, CC BY 4.0). 앱과 같은 사이트의 sounds/라 정식·베타 어디서나 상대 주소로 -->
+          <p class="muted help">
+            {t("ui.basicSoundFiles")}
+            <a href="./sounds/binote-basic.dls" download>{t("ui.basicSoundDls")}</a> ·
+            <a href="./sounds/binote-basic.sf3" download>{t("ui.basicSoundSf3")}</a> ·
+            <a href="./sounds/LICENSE.txt" target="_blank" rel="noopener">CC BY 4.0</a>
+          </p>
+          {#if basic.state === "failed"}<p class="error help">{t("ui.basicSoundFailed")}</p>{/if}
         </div>
         <button class="primary" onclick={onaddpack}>{t("ui.addPack")}…</button>
         <p class="muted help">{t("ui.packOrderHelp")}</p>
@@ -195,11 +263,12 @@
       {:else if section === "playback"}
         <SettingGroup title={t("ui.settingGroupSound")}>
           <SettingRow label={t("ui.masterVolume")} for="set-master">
-            <input id="set-master" class="ctl-range" type="range" min="0" max={MASTER_MAX} step="0.05" value={masterVolume} oninput={(e) => onvolume(Number(e.currentTarget.value))} />
+            <input id="set-master" class="ctl-range" type="range" use:rangeFill min="0" max={MASTER_MAX} step="0.05" value={masterVolume} oninput={(e) => onvolume(Number(e.currentTarget.value))} />
           </SettingRow>
           <SettingRow label={t("ui.syncOffset")} for="set-sync" help={t("ui.syncOffsetHelp")}>
             <input id="set-sync" class="num wide" type="number" step="10" min="-1000" max="1000" value={syncOffsetMs} onchange={(e) => onsync(Number(e.currentTarget.value) || 0)} />
             <span class="muted">ms</span>
+            {#if labs.on}<button class="small" onclick={() => (tapSync = true)}>{t("ui.syncTap")}…</button>{/if}
           </SettingRow>
         </SettingGroup>
         <SettingGroup title={t("ui.settingGroupKeyLights")}>
@@ -222,7 +291,7 @@
             {#each packs as pack (pack.id)}
               <details class="gains" open={packs.length === 1}>
                 <summary>
-                  <span class="pack-name">{pack.label}</span>
+                  <span class="pack-name">{pack.basic ? t("ui.basicSoundName") : pack.label}</span>
                   {#if packChanged(pack)}<span class="muted">{t("ui.instrumentGainsChanged", { count: packChanged(pack) })}</span>{/if}
                 </summary>
                 {#each pack.instruments as ins (ins.program)}
@@ -231,7 +300,7 @@
                   <div class="gain-row">
                     <span class="gain-name" title={ins.name}>{ins.canonical ? instrumentName(ins.canonical) : ins.name}</span>
                     <input
-                      type="range"
+                      type="range" use:rangeFill
                       min={-GAIN_RANGE}
                       max={GAIN_RANGE}
                       step="1"
@@ -273,6 +342,22 @@
               <option value="dark">{t("ui.themeDark")}</option>
             </select>
           </SettingRow>
+          <SettingRow label={t("ui.palette")} for="set-palette" help={t("ui.paletteHelp")}>
+            <select id="set-palette" value={appearance.palette} onchange={(e) => onappearance({ ...appearance, palette: e.currentTarget.value as Palette, palettePicked: true })}>
+              <option value="modern">{t("ui.paletteModern")}</option>
+              <option value="classic">{t("ui.paletteClassic")}</option>
+            </select>
+          </SettingRow>
+          <SettingRow label={t("ui.lightBg")} for="set-lightbg" help={t("ui.lightBgHelp")}>
+            <select
+              id="set-lightbg"
+              value={appearance.lightBackground}
+              disabled={appearance.palette !== "modern"}
+              onchange={(e) => onappearance({ ...appearance, lightBackground: e.currentTarget.value as LightBackground })}
+            >
+              {#each LIGHT_BACKGROUNDS as bg (bg)}<option value={bg}>{t(`ui.lightBg.${bg}`)}</option>{/each}
+            </select>
+          </SettingRow>
           <SettingRow label={t("ui.accent")}>
             <span class="swatches">
               {#each ACCENTS as a (a.id)}
@@ -293,6 +378,40 @@
             <Switch id="set-calm" checked={appearance.calm} onchange={(on) => onappearance({ ...appearance, calm: on })} />
           </SettingRow>
         </SettingGroup>
+        <!-- 다른 트랙 진하기 (설계_고른트랙_시인성 6장): "모두 같이" 줄 + 보기마다 한 줄. 모두 같이는 값을 따로 두지 않고 세 줄을 한꺼번에 바꾼다 -->
+        <div class="other-group" bind:this={otherGroup}>
+          <SettingGroup title={t("ui.otherTracks")}>
+            <SettingRow label={t("ui.otherTracksAll")} help={t("ui.otherTracksHelp")}>
+              <span class="chips" role="group" aria-label={`${t("ui.otherTracks")}: ${t("ui.otherTracksAll")}`}>
+                {#each OTHER_TONES as tone (tone)}
+                  <button class="chip" aria-pressed={sharedOther === tone} onclick={() => setOther(tone)}>{t(`ui.otherTracks.${tone}`)}</button>
+                {/each}
+              </span>
+            </SettingRow>
+            {#each TONE_VIEWS as view (view)}
+              <SettingRow label={t(VIEW_LABEL[view])}>
+                <span class="chips" role="group" aria-label={`${t("ui.otherTracks")}: ${t(VIEW_LABEL[view])}`}>
+                  {#each OTHER_TONES as tone (tone)}
+                    <button class="chip" aria-pressed={appearance.otherTracks[view] === tone} onclick={() => setOther(tone, view)}>{t(`ui.otherTracks.${tone}`)}</button>
+                  {/each}
+                  <!-- 미리 보기: 지금 이 보기에 걸린 값(app.css 값)으로 그린다. 왼쪽이 고른 트랙 -->
+                  <svg class="other-preview {view}" width="66" height="22" viewBox="0 0 66 22" aria-hidden="true">
+                    {#each PREVIEW as color, i (i)}
+                      {#if view === "roll"}
+                        <rect class={i === 0 ? "own" : "other"} x={2 + i * 21} y={6 + (i % 2) * 4} width="19" height="8" rx="2" style:--c={color} />
+                      {:else if view === "tab"}
+                        <rect class={i === 0 ? "own" : "other"} x={2 + i * 21} y="3" width="17" height="16" rx="2" style:--c={color} />
+                        <text class={i === 0 ? "own" : "other"} x={10.5 + i * 21} y="15.5" text-anchor="middle" font-size="11" font-weight={i === 0 && appearance.otherTracks.tab !== "strong" ? 600 : 400}>{i * 2 + 3}</text>
+                      {:else}
+                        <ellipse class={i === 0 ? "own" : "other"} cx={11 + i * 21} cy={13 - i * 2} rx="5" ry="3.6" transform={`rotate(-20 ${11 + i * 21} ${13 - i * 2})`} style:--c={color} />
+                      {/if}
+                    {/each}
+                  </svg>
+                </span>
+              </SettingRow>
+            {/each}
+          </SettingGroup>
+        </div>
         <SettingGroup title={t("ui.settingGroupRollTab")}>
           <SettingRow label={t("ui.colorScheme")} for="set-colors" help={t("ui.colorSchemeHelp")}>
             <select id="set-colors" value={colorScheme} onchange={(e) => oncolorscheme(e.currentTarget.value as ColorScheme)}>
@@ -345,7 +464,7 @@
             <input
               id="set-lanesize"
               class="ctl-range"
-              type="range"
+              type="range" use:rangeFill
               min={LANE_MIN}
               max={LANE_MAX}
               step="4"
@@ -460,7 +579,7 @@
       {:else if section === "labs"}
         <SettingGroup>
           <SettingRow label={t("ui.labsOn")} for="set-labs" help={t("ui.labsHelp")}>
-            <Switch id="set-labs" checked={labs.on} onchange={setLabs} />
+            <span data-guide="settings.labs" class="guide-wrap"><Switch id="set-labs" checked={labs.on} onchange={setLabs} /></span>
           </SettingRow>
         </SettingGroup>
         <SettingGroup title={t("ui.labsMenuFeatures")} dim={!labs.on}>
@@ -478,7 +597,22 @@
           <SettingRow label={t("ui.labLiveEdit")} for="set-lab-live" help={t("ui.labLiveEditHelp")}>
             <Switch id="set-lab-live" checked={labs.liveEdit} disabled={!labs.on} onchange={setLiveEdit} />
           </SettingRow>
+          <!-- 펜 입력: 글 칸 대신 고르기 (아이패드 손글씨 입력이 글 칸을 잡는다) -->
+          <SettingRow label={t("ui.penFingers")} for="set-lab-pen-fingers" help={t("ui.penFingersHelp")}>
+            <select id="set-lab-pen-fingers" value={penMode.fingers} disabled={!labs.on} onchange={(e) => setPenFingers(e.currentTarget.value === "edit" ? "edit" : "pan")}>
+              <option value="pan">{t("ui.penFingersPan")}</option>
+              <option value="edit">{t("ui.penFingersEdit")}</option>
+            </select>
+          </SettingRow>
         </SettingGroup>
+        {#if labs.on}
+          <!-- 펜 신호 확인: 애플펜슬·S펜이 보내는 신호를 기기에서 재 보는 칸 (곡은 바꾸지 않음) -->
+          <SettingGroup title={t("ui.penProbeTitle")}>
+            <SettingRow label={t("ui.penProbeTitle")} help={t("ui.penProbeHelp")}>
+              {#snippet below()}<PenProbe />{/snippet}
+            </SettingRow>
+          </SettingGroup>
+        {/if}
       {:else if section === "language"}
         <div class="langs" role="radiogroup" aria-label={t("ui.language")}>
           {#each LOCALES as l (l)}
@@ -507,15 +641,14 @@
   </p>
 </dialog>
 
+{#if tapSync && labs.on}
+  <TapSyncDialog engine={tapEngine} current={syncOffsetMs} onbegin={onsyncbegin} onapply={onsync} onclose={() => (tapSync = false)} />
+{/if}
+
 <style>
   dialog {
     width: min(720px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
   }
   dialog[open] {
     display: flex;
@@ -531,7 +664,7 @@
     gap: 8px;
     align-items: baseline;
     padding: 2px 0;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .pack-name {
     font-weight: 600;
@@ -544,7 +677,7 @@
     grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 4.5em;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--size-label);
     padding: 2px 0;
   }
   .gain-name {
@@ -556,15 +689,12 @@
     width: 100%;
   }
   .gain-value {
-    font-size: 11px;
+    font-size: var(--size-caption);
     padding: 1px 4px;
     font-variant-numeric: tabular-nums;
   }
   .gain-value.changed {
     color: var(--accent);
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   .head {
     display: flex;
@@ -573,7 +703,6 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.05rem;
   }
   .body {
     display: grid;
@@ -608,6 +737,18 @@
     display: grid;
     gap: 6px;
   }
+  .basic-sound {
+    display: grid;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .basic-sound .pack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
   .packs-list :global(.pack) {
     display: flex;
     flex-wrap: wrap;
@@ -641,15 +782,15 @@
     margin: 0;
     padding: 6px 8px;
     border: 1px solid var(--line);
-    border-radius: 4px;
-    font-size: 11px;
+    border-radius: var(--radius-check);
+    font-size: var(--size-caption);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
   }
   .help {
     margin: -4px 0 0;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .about a {
     color: var(--accent);
@@ -667,7 +808,7 @@
     margin: 12px 0 0;
     padding-top: 8px;
     border-top: 1px solid var(--line);
-    font-size: 11px;
+    font-size: var(--size-caption);
   }
   .spacer {
     flex: 1;
@@ -691,7 +832,7 @@
     }
   }
   .folder-name {
-    font-size: 12px;
+    font-size: var(--size-label);
     font-weight: 600;
     overflow-wrap: anywhere;
   }
@@ -703,15 +844,60 @@
     justify-content: flex-end;
   }
   .chip {
-    font-size: 12px;
+    font-size: var(--size-label);
     padding: 2px 10px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--panel);
   }
   .chip[aria-pressed="true"] {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 16%, var(--panel));
     font-weight: 600;
+  }
+  .other-group {
+    display: contents;
+  }
+  .other-preview {
+    flex: none;
+    align-self: center;
+    margin-left: 4px;
+    border-radius: var(--radius-check);
+    background: var(--panel);
+  }
+  .other-preview.roll .own {
+    fill: var(--c);
+    fill-opacity: var(--roll-own-fill);
+    stroke: color-mix(in srgb, var(--c) 60%, var(--text));
+  }
+  .other-preview.roll .other {
+    fill: var(--c);
+    fill-opacity: var(--roll-other-fill);
+    stroke: var(--c);
+    stroke-opacity: var(--roll-other-edge);
+  }
+  .other-preview.tab rect.own {
+    fill: var(--c);
+    fill-opacity: var(--tab-tint-own);
+  }
+  .other-preview.tab rect.other {
+    fill: var(--c);
+    fill-opacity: var(--tab-tint);
+  }
+  .other-preview.tab text {
+    font-family: "D2Coding", ui-monospace, monospace;
+  }
+  .other-preview.tab text.own {
+    fill: var(--text);
+  }
+  .other-preview.tab text.other {
+    fill: var(--muted);
+  }
+  .other-preview.staff .own {
+    fill: var(--c);
+  }
+  .other-preview.staff .other {
+    fill: color-mix(in srgb, var(--muted) calc(var(--staff-other-grey) * 100%), var(--c));
+    opacity: calc(1 - var(--staff-other-dim));
   }
   .chip[aria-pressed="true"]::before {
     content: "✓ ";
@@ -727,7 +913,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font-size: 12px;
+    font-size: var(--size-label);
     cursor: pointer;
   }
   .in-box {
@@ -750,11 +936,12 @@
     border: 2px solid var(--line);
     background: var(--sw-light);
   }
-  :global(:root[data-theme="dark"]) .swatch {
+  :global(:root[data-theme="dark"]) .swatch,
+  :global(:root[data-theme="modern-minimal-dark"]) .swatch {
     background: var(--sw-dark);
   }
   @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .swatch {
+    :global(:root:not([data-theme])) .swatch {
       background: var(--sw-dark);
     }
   }

@@ -41,19 +41,18 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("정리할 작업 고르기", () => {
-  it("최근 KEEP_WORKS개 밖과 30일 지난 것을 고르고, 지금 적은 작업은 남긴다", () => {
+  it("최근 KEEP_WORKS개 밖만 고르고, 지금 적은 작업은 남긴다. 오래된 것만으로는 고르지 않는다", () => {
     const now = 100 * DAY;
     const works = Array.from({ length: KEEP_WORKS + 2 }, (_, i) => ({ id: `w${i}`, savedAt: now - i * 1000 }));
-    expect(staleWorks(works, "w0", now)).toEqual([`w${KEEP_WORKS}`, `w${KEEP_WORKS + 1}`]);
+    expect(staleWorks(works, "w0")).toEqual([`w${KEEP_WORKS}`, `w${KEEP_WORKS + 1}`]);
     // 가장 오래된 것이 지금 적은 작업이면 남긴다
-    expect(staleWorks(works, `w${KEEP_WORKS + 1}`, now)).toEqual([`w${KEEP_WORKS}`]);
-    expect(staleWorks([{ id: "old", savedAt: now - 31 * DAY }, { id: "new", savedAt: now }], "new", now)).toEqual(["old"]);
+    expect(staleWorks(works, `w${KEEP_WORKS + 1}`)).toEqual([`w${KEEP_WORKS}`]);
+    expect(staleWorks([{ id: "old", savedAt: now - 99 * DAY }, { id: "new", savedAt: now }], "new")).toEqual([]);
   });
 
-  it("본문은 넘칠 때와 이 탭에서 처음 저장할 때만 읽는다", () => {
-    expect(needsSweep(1, false)).toBe(true);
-    expect(needsSweep(KEEP_WORKS, true)).toBe(false);
-    expect(needsSweep(KEEP_WORKS + 1, true)).toBe(true);
+  it("본문은 넘칠 때만 읽는다", () => {
+    expect(needsSweep(KEEP_WORKS)).toBe(false);
+    expect(needsSweep(KEEP_WORKS + 1)).toBe(true);
   });
 });
 
@@ -72,20 +71,20 @@ describe("workStore (자동 보존 저장소)", () => {
     expect(list.every((w) => !("project" in w))).toBe(true);
   });
 
-  it("남길 수를 넘으면 가장 오래된 것부터 지우고, 30일 지난 것은 처음 저장할 때 지운다", async () => {
+  it("남길 수를 넘으면 가장 오래된 것부터 지우고, 넘치지 않으면 몇 달 지난 것도 남긴다", async () => {
     const now = Date.now();
-    await seedBeta32([work("stale", now - 31 * DAY), ...Array.from({ length: KEEP_WORKS - 1 }, (_, i) => work(`w${i}`, now - (i + 1) * 1000))]);
+    await seedBeta32([work("stale", now - 200 * DAY), ...Array.from({ length: KEEP_WORKS - 2 }, (_, i) => work(`w${i}`, now - (i + 1) * 1000))]);
     const store = await freshStore();
     await store.saveWork(work("first", now));
     const ids = (await store.listWorks()).map((w) => w.id);
-    expect(ids).not.toContain("stale");
+    expect(ids).toContain("stale");
     expect(ids).toHaveLength(KEEP_WORKS);
     // 하나 더 적으면 넘쳐서 가장 오래된 것이 빠진다
     await store.saveWork(work("second", now + 1));
     const after = (await store.listWorks()).map((w) => w.id);
     expect(after).toHaveLength(KEEP_WORKS);
     expect(after[0]).toBe("second");
-    expect(after).not.toContain(`w${KEEP_WORKS - 2}`);
+    expect(after).not.toContain("stale");
   });
 
   it("넘치지 않으면 저장할 때 다른 작업 본문을 읽지 않는다", async () => {

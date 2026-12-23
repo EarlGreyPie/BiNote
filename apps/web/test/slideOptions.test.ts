@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { breakTimbreTies, defaultLengthLimit, History, MOBILE_PROFILE, planSlides, rat, type Note, type Song } from "@mmlce/core";
 import { addTrack, newSong, setTracksNotes } from "@mmlce/mml";
-import { DEFAULT_SLIDE, parseSlideChoice, parseSlideMade, tabSlidePick } from "../src/lib/slideOptions";
+import { DEFAULT_SLIDE, parseSlideChoice, parseSlideMade } from "../src/lib/slideOptions";
 import { pickedTracks as slideTracks, pickedWithout as slidePicked } from "../src/lib/pickLines";
 import { madeCommand } from "@mmlce/mml";
 import { newUnwritableTrack } from "../src/lib/writable";
@@ -19,17 +19,6 @@ describe("슬라이드 창 저장값", () => {
   it("예전 저장값(나가는 쪽·박 앞·끊기 없음)은 기본으로 채운다", () => {
     const old = parseSlideChoice({ kind: "out", path: "direct", direction: "up", semitones: 5, length: "32.", step: "64" });
     expect([old.kind, old.semitones, old.timing, old.breakAtZones, old.outSemitones]).toEqual(["out", 5, "on", true, 2]);
-  });
-});
-
-describe("타브에서 고른 음 없이 열 때 (커서 자리 화음 전체)", () => {
-  const n = (id: string, at: number, pitch: number): Note => ({ id, start: rat(at, 4), dur: rat(1, 4), pitch, vol: 10, tie: "none" });
-  const tr = (id: string, playerId: string, notes: Note[], mute = false) => ({ id, playerId, notes, mute });
-  const song = { tracks: [tr("t1", "p1", [n("a", 0, 60), n("b", 1, 62)]), tr("t2", "p1", [n("c", 0, 55)]), tr("t3", "p1", [n("d", 0, 50)], true), tr("t4", "p2", [n("e", 0, 40)])] } as unknown as Pick<Song, "tracks">;
-  it("같은 악보의 소리 나는 트랙에서 커서 자리에 시작하는 음 모두", () => {
-    expect(tabSlidePick(song, "t2", rat(0)).map((x) => x.id)).toEqual(["a", "c"]);
-    expect(tabSlidePick(song, "t1", rat(1, 4)).map((x) => x.id)).toEqual(["b"]);
-    expect(tabSlidePick(song, "t1", undefined)).toEqual([]);
   });
 });
 

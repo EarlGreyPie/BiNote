@@ -1,6 +1,6 @@
-import { add, cmp, eq, fromLength, sub, tempoClock, ZERO, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-import { optimizeMml } from "./optimizer.js";
+import { add, cmp, eq, noteLengthValue, sub, tempoClock, ZERO, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
 import { canWriteExactly } from "./printer.js";
+import { measureChanges } from "./track-measure.js";
 import { fastRunGapEnough, fastRunMoments, type FastRunMoment, type ValidateSongOptions } from "./validate.js";
 
 /**
@@ -75,9 +75,9 @@ export function delayLengths(profile: GameProfile): { readonly binary: readonly 
   for (let n = profile.length.min; n <= profile.length.max; n++) {
     let m = n;
     while (m % 2 === 0) m /= 2;
-    if (m === 1) for (let dots = 0; dots <= profile.length.dots; dots++) binary.push(fromLength(n, dots));
+    if (m === 1) for (let dots = 0; dots <= profile.length.dots; dots++) binary.push(noteLengthValue(n, dots, profile.length));
     // 점 붙은 셋잇단 길이는 2의 거듭제곱 칸 길이와 같다 (48. = 32)
-    else if (m === 3) triplet.push(fromLength(n));
+    else if (m === 3) triplet.push(noteLengthValue(n, 0, profile.length));
   }
   return { binary: binary.sort(cmp), triplet: triplet.sort(cmp) };
 }
@@ -99,16 +99,6 @@ export function delayChoices(profile: GameProfile, secondsAt: (pos: Rat) => numb
 /** at 자리에서 먼저 쓰는 늦출 길이 (2의 거듭제곱 칸에서 gapMs 이상인 가장 짧은 것). 없으면 undefined */
 export function delayFor(profile: GameProfile, secondsAt: (pos: Rat) => number, at: Rat): Rat | undefined {
   return delayChoices(profile, secondsAt, at)[0];
-}
-
-/** 트랙 음의 최적화 출력 글자 수 (고치기 전 글은 미리 보기마다 같으므로 음 목록마다 한 번만 센다) */
-const printedLength = new WeakMap<readonly Note[], { readonly lengths: GameProfile["length"]; readonly n: number }>();
-function optimizedLength(notes: readonly Note[], profile: GameProfile): number {
-  const hit = printedLength.get(notes);
-  if (hit && hit.lengths === profile.length) return hit.n;
-  const n = optimizeMml(notes, { lengths: profile.length }).text.length;
-  printedLength.set(notes, { lengths: profile.length, n });
-  return n;
 }
 
 /** 연주 누락음 위험 순간의 착지 음을 늦추는 계획 (곡은 바꾸지 않는다) */
@@ -172,14 +162,7 @@ export function planFastRunFix(song: Song, profile: GameProfile, options: FastRu
     return notes ? [{ trackId: t.id, notes }] : [];
   });
   if (options.quick) return { moments, changes, delays, skipped };
-  let delta = 0;
-  let over = false;
-  for (const c of changes) {
-    const before = song.tracks.find((t) => t.id === c.trackId)!;
-    const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-    delta += after - optimizedLength(before.notes, profile);
-    if (after > profile.charLimitPerScore) over = true;
-  }
+  const { delta, over } = measureChanges(song, changes, profile);
   const fixed = changes.length === 0 ? song : { ...song, tracks: song.tracks.map((t) => (edits.has(t.id) ? { ...t, notes: edits.get(t.id)! } : t)) };
   const left = changes.length === 0 ? all.length : fastRunMoments(fixed, profile, options).length;
   return { moments, changes, delays, skipped, chars: { delta, over }, left };

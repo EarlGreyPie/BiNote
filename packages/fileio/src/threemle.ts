@@ -1,8 +1,9 @@
-import { emptySong, getProfile, mul, PROFILES, rat, trackInstrument, ZERO, type Player, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { bpmAt, toGame, emptySong, mul, pickupOf, rat, trackInstrument, ZERO, type Player, type Rat, type Song, type TempoEvent, type Track, songProfile } from "@mmlce/core";
 import {
   audibleTempo,
-  bpmFrom,
+  limitOf,
   optimizeMml,
+  ownText,
   padScore,
   parseMml,
   placeTempoByScore,
@@ -13,11 +14,13 @@ import {
   scoreTrackIds,
   songChordsPerScore,
   trackComments,
+  trackLimits,
   withComments,
   type TempoMove,
 } from "@mmlce/mml";
 import { encodeCp949 } from "./cp949.js";
-import { channelToTrack, idMaker, instrumentFromProgram, mergeTempo, outsideLengthNotice, printedNotices, type ChannelTempo, type FileDiagnostic } from "./common.js";
+import { readBackNotice } from "./read-back.js";
+import { channelToTrack, idMaker, readProfile, type ReadGameOption, instrumentFromProgram, mergeTempo, type ChannelTempo, outsideLengthNotice, printedNotices, type FileDiagnostic } from "./common.js";
 
 /**
  * 3MLE .mml 파일. 공개된 파일 구조만 보고 독자 구현한다.
@@ -150,7 +153,7 @@ export interface ReadResult {
  * 3MLE 파일을 곡으로 읽는다. 채널 하나가 트랙 하나가 되고,
  * 3MLE에는 연주자 개념이 없으므로 같은 악기(Patch)의 채널을 한 연주자로 묶는다.
  */
-export interface Read3mleOptions {
+export interface Read3mleOptions extends ReadGameOption {
   /** 악보 하나에 담을 화음(트랙) 수. 기본 6 (모바일 프로필) */
   readonly chordsPerScore?: number;
   /** 악보(연주자) 이름. 앱이 화면 언어로 넘긴다 (기본 "악보 n") */
@@ -184,6 +187,7 @@ export function read3mle(text: string, options: Read3mleOptions = {}): ReadResul
 
   // 채널 순서대로 화음 수(기본 6)씩 끊어 악보 하나로 묶는다. 게임은 악보 하나에 연주자 여럿이 들어가고
   // 연주자마다 악기가 따로라, 악기(Patch)가 다른 채널도 같은 악보 안 트랙 악기로 둔다
+  const game = readProfile(options);
   const perScore = Math.max(1, options.chordsPerScore ?? 6);
   const channels = [...bodies.keys()].sort((a, b) => a - b);
   channels.forEach((num, index) => {
@@ -193,7 +197,7 @@ export function read3mle(text: string, options: Read3mleOptions = {}): ReadResul
     if (index % perScore === 0) players.push({ id: `p${players.length + 1}`, name: (options.scoreName ?? ((n) => `악보 ${n}`))(players.length + 1), instrument });
     const player = players[players.length - 1]!;
     const name = p?.get("Name") || `Channel${num}`;
-    const read = channelToTrack({ name, text: bodies.get(num)!, player }, index, nextNoteId, tempo, diagnostics);
+    const read = channelToTrack({ name, text: bodies.get(num)!, player, parse: { lengths: game.length } }, index, nextNoteId, tempo, diagnostics);
     const track = instrument.canonical === player.instrument.canonical && instrument.program === player.instrument.program ? read : { ...read, instrument };
     // 편집기가 쓰지 않는 채널 볼륨·팬도 저장할 때 돌려주도록 남긴다
     const volume = Number(p?.get("Volume"));
@@ -208,7 +212,7 @@ export function read3mle(text: string, options: Read3mleOptions = {}): ReadResul
   const nn = Number(settings.get("TimeSignatureNN"));
   const dd = Number(settings.get("TimeSignatureDD"));
   const memo = settings.get("Memo");
-  const base = emptySong({ title: settings.get("Title") ?? "", author: settings.get("Source") ?? "", profileId: "mobile", ...(memo ? { memo } : {}) });
+  const base = emptySong({ title: settings.get("Title") ?? "", author: settings.get("Source") ?? "", profileId: game.id, ...(memo ? { memo } : {}) });
   const song: Song = {
     ...base,
     tempo: mergeTempo(tempo),
@@ -231,7 +235,7 @@ export interface Write3mleOptions {
 /** 악보마다 곡 템포를 모두 넣을 자리, 곡 트랙 순서대로. 악보는 곡 프로필의 악기별 화음 수로 묶는다 (게임에 넣을 글과 같다) */
 function tempoByTrack(song: Song): { placed: TempoEvent[][]; moved: number } {
   const moved = new Map<string, TempoMove[]>();
-  const byScore = placeTempoByScore(song, songChordsPerScore(song), moved);
+  const byScore = placeTempoByScore(toGame(song), songChordsPerScore(song), moved);
   return { placed: song.tracks.map((t) => byScore.get(t.id) ?? []), moved: [...moved.values()].reduce((sum, list) => sum + list.length, 0) };
 }
 
@@ -253,14 +257,16 @@ function onThreeMleGrid(at: Rat): boolean {
 function screenTexts(song: Song): { texts: string[]; printed: boolean[]; diagnostics: FileDiagnostic[]; moved: number } | undefined {
   if (song.tracks.some((t) => t.mml?.offset)) return undefined;
   if (scoresMissingTempo(song).length > 0) return undefined;
+  const lengths = songProfile(song).length;
   const texts: string[] = [];
   const printed: boolean[] = [];
   const diagnostics: FileDiagnostic[] = [];
   const tempo: TempoEvent[] = [];
   let moved = 0;
   for (const track of song.tracks) {
-    if (track.mml) {
-      texts.push(track.mml.text);
+    // 지금 게임 셈으로 쓴 원문만 그대로 쓴다 (다른 셈 원문은 곡에서 쓴 글이 출력이다)
+    if (ownText(track, lengths)) {
+      texts.push(track.mml!.text);
       printed.push(false);
     } else {
       const out = printedTrackText(song, track);
@@ -269,7 +275,7 @@ function screenTexts(song: Song): { texts: string[]; printed: boolean[]; diagnos
       texts.push(out.text);
       printed.push(true);
     }
-    tempo.push(...parseMml(texts[texts.length - 1]!).tempo);
+    tempo.push(...parseMml(texts[texts.length - 1]!, { lengths }).tempo);
   }
   if (!sameTempo(audibleTempo(tempo), audibleTempo(song.tempo))) return undefined;
   return { texts, printed, diagnostics, moved };
@@ -288,7 +294,8 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
   const moved = screen ? screen.moved : (byScore?.moved ?? 0);
   if (moved > 0) diagnostics.push({ level: "warning", code: "tempo-moved", params: { count: moved }, span: [0, 0], where: "" });
   if (screen) diagnostics.push(...screen.diagnostics);
-  const sig = song.timeSig[0];
+  // 3MLE는 박자표 하나만 적는다. 못갖춘마디 곡은 본 박자표를 쓴다
+  const sig = pickupOf(song.timeSig)?.main ?? song.timeSig[0];
   // 이 파일에는 처음 박자표 하나만 적고 마커는 적지 않는다. 말없이 빠지지 않게 알린다
   if (song.timeSig.length > 1) diagnostics.push({ level: "warning", code: "3mle-meter-dropped", params: { count: song.timeSig.length - 1 }, span: [0, 0], where: "" });
   if (song.markers.length > 0) diagnostics.push({ level: "warning", code: "3mle-markers-dropped", params: { count: song.markers.length }, span: [0, 0], where: "" });
@@ -313,7 +320,7 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
   const bodies = song.tracks.map((track, index) => {
     if (screen) return screen.texts[index]!;
     // 모두 새로 쓸 때도 주석·줄바꿈은 원문(또는 담아 둔 것)에서 꺼내 제자리에 다시 적는다
-    const printed = optimizeMml(track.notes, { tempo: placed[index] ?? [] });
+    const printed = optimizeMml(track.notes, { tempo: placed[index] ?? [], profile: songProfile(song) });
     diagnostics.push(...printedNotices(printed.diagnostics, track.name));
     // 출력기 글은 곡 위치로 쓰고(앞 쉼표 포함) 주석 자리도 곡 위치라 원문 앞 자리를 빼지 않는다
     return withComments(printed.text, trackComments(track));
@@ -324,10 +331,11 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
   if (!editable || editable.some((e) => e)) {
     for (const ids of scoreTrackIds(song, songChordsPerScore(song))) {
       const ks = ids.map((id) => song.tracks.findIndex((t) => t.id === id)).filter((k) => k >= 0);
-      const end = scoreEnd(ks.map((k) => song.tracks[k]!));
-      const profile = PROFILES[song.meta.profileId] ?? getProfile("mobile");
+      const profile = songProfile(song);
+      const limits = trackLimits(song, profile);
+      const end = scoreEnd(ks.map((k) => song.tracks[k]!), undefined, profile.length);
       // 다른 악보가 이 자리에서 템포를 바꿀 수 있다. 파일을 읽을 때 채널 템포를 모두 모으므로 그 자리의 새 빠르기를 적는다
-      const padded = padScore(ks.map((k) => bodies[k]!), end, bpmFrom(song.tempo, end), profile.length, editable && ks.map((k) => editable[k]!), profile.charLimitPerScore);
+      const padded = padScore(ks.map((k) => bodies[k]!), end, bpmAt(song.tempo, end), profile.length, editable && ks.map((k) => editable[k]!), ks.map((k) => limitOf(limits, song.tracks[k]!.id, profile)));
       ks.forEach((k, j) => (bodies[k] = padded[j]!));
     }
   }
@@ -353,7 +361,9 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
       body,
     );
   });
-  return { text: lines.join("\r\n") + "\r\n", diagnostics };
+  const text = lines.join("\r\n") + "\r\n";
+  diagnostics.push(...readBackNotice(song, read3mle(text, { profileId: songProfile(song).id }).song, { tempoMoved: moved > 0 }));
+  return { text, diagnostics };
 }
 
 export interface Encode3mleResult {

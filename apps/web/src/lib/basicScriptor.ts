@@ -1,3 +1,5 @@
+import { currentIsBeta } from "./labsStart";
+
 /**
  * Basic Scriptor 연결: PC에서 따로 켜 둔 Basic Scriptor(음원 → MIDI 받아 적기 프로그램)의 로컬 서버와 주고받는다.
  * 규격은 dev docs/BASIC_SCRIPTOR_API.md. BiNote는 음원을 보내고 MIDI를 받아 MIDI 불러오기 창으로 넘긴다.
@@ -6,10 +8,12 @@
  */
 
 /**
- * Basic Scriptor 연결을 보일지. Basic Scriptor 프로그램이 아직 완성 전이라 rc 전에 꺼 두었다 (2026-11-02).
- * 끄면 받아 적기 창에 Basic Scriptor (PC) 쪽이 나오지 않고 브라우저 안 basic-pitch만 쓴다. 연결 코드(이 파일)와 문구(…Scriptor 키)는 그대로 남아 있어, 완성되면 true로 바꾸기만 하면 된다
+ * Basic Scriptor 연결을 보일지: 베타 페이지 판(-beta.N, -rc.N)에서만 보이고 정식판에서는 숨긴다.
+ * Basic Scriptor가 먼저 제한된 사용자로 시험하는 동안, 정식판을 쓰는 분이 없는 프로그램을 찾지 않게 하려는 것이다. 누구나 받을 수 있게 되면 true로 바꾼다.
+ * 끄면 받아 적기 창에 Basic Scriptor (PC) 쪽이 나오지 않고 브라우저 안 basic-pitch만 쓴다. 숨길 때 보이는 문구는 Basic Scriptor를 말하지 않는 키, 켤 때는 …Scriptor 키를 쓴다.
+ * Basic Scriptor가 만든 MIDI 파일을 읽는 것(BS:clip, 상태 글)은 이 값과 상관없이 늘 된다
  */
-export const BASIC_SCRIPTOR_ON = false;
+export const BASIC_SCRIPTOR_ON = currentIsBeta();
 
 export const BASIC_SCRIPTOR_API = 1;
 export const DEFAULT_BASIC_SCRIPTOR_PORT = 47811;

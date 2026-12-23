@@ -1,8 +1,22 @@
 import {
+  velocityToVolume,
   add,
+  charLimitAt,
+  fitTempos,
+  measureTempoFit,
+  meterMap,
+  tempoKeepPoints,
+  pickupOf,
+  playedEnd,
+  playedOf,
+  playedStart,
+  withPlayed,
   cmp,
+  holdsTone,
   sub,
   emptySong,
+  meterGrid,
+  mul,
   normalizeTempo,
   shortestLength,
   rat,
@@ -11,6 +25,8 @@ import {
   type GameProfile,
   type InstrumentRef,
   type LengthLimit,
+  type LossItem,
+  type KeyEvent,
   type Marker,
   type Note,
   type Player,
@@ -23,14 +39,15 @@ import {
 import { INSTRUMENTS } from "@mmlce/core";
 import { trackColor } from "@mmlce/fileio";
 import type { MidiAnalysis, MidiPart } from "./analyze.js";
-import { compressChords, type CompressPreset } from "./compress.js";
 import { fitGridNotes } from "./writable.js";
+import { compressChords, type CompressOptions, type CompressOrder, type CompressPreset } from "./compress.js";
 import { drumInstrument } from "./gm.js";
 import { prepareQuantize, tidy, type GridNote, type PreparedQuantize, type QuantizeOptions, type QuantizeResult } from "./quantize.js";
 import { assignVoices } from "./voices.js";
+import { prepareBeatQuantize, type BeatGridStats } from "./beatGrid.js";
 import { fillRests } from "./fill.js";
 import { attenuateChords, fillVolume } from "./attenuate.js";
-import { canWriteExactly, gameTimeline, gameTimelineOf, mergeVoices, timelineCovers, timelineText } from "@mmlce/mml";
+import { canWriteExactly, gameTimeline, gameTimelineOf, measureTracks, mergeVoices, outgrown, timelineCovers, timelineText } from "@mmlce/mml";
 
 /** 악기 지정 화면에서 정한 연주자 하나 */
 export interface PlayerPlan {
@@ -45,6 +62,8 @@ export interface PlayerPlan {
   readonly dropFirst?: "both" | "right" | "left";
   /** 빼지 않을 파트 (멜로디 보호) */
   readonly protect?: readonly string[];
+  /** 곡 전체 화음을 손실로 나눌 때(allocateByLoss) 0화음까지 줄여도 된다. 이 표시가 있고 chords가 0이면 그 연주자는 만들지 않는다 */
+  readonly droppable?: boolean;
 }
 
 export interface ImportPlan {
@@ -56,6 +75,114 @@ export interface ImportPlan {
   readonly merge?: boolean;
   /** 화음감쇠: 손마다 함께 치는 음 수만큼 v를 낮춘다 (기본 켬). 이미 감쇠한 v가 적힌 파일(BiNote가 쓴 MusicXML)은 끈다 */
   readonly attenuate?: boolean;
+  /**
+   * 서스테인 페달 (MIDI CC64, MusicXML 페달). 건반 녹음 줄의 "페달"과 같은 이름·뜻이다.
+   * - keep (끝까지 살리기, 기본): 페달로 늘인 길이를 그대로 쓴다 (1.1.0-beta.8까지의 가져오기)
+   * - trim (꼬리부터 줄이기): 화음 수가 넘치는 자리에서 새로 친 음을 빼기 전에 페달 꼬리(손을 뗀 뒤 부분)를 먼저 끊는다
+   * - ignore (무시): 손을 뗀 자리에서 끝낸다
+   */
+  readonly pedal?: PedalMode;
+  /** MIDI 채널 볼륨(CC7)·익스프레션(CC11)을 치는 순간 값으로 세기에 곱한다 (결정 6.3, 기본 켬). 끄면 세기만 */
+  readonly controllers?: boolean;
+  /**
+   * 템포 받는 방식 (실험실 beatGrid). 없으면 지금처럼 템포마다 반올림하고 아무것도 재지 않는다.
+   * - fit (오차 묶기): 지킬 자리(마디선·받은 템포 자리)가 허용 오차 안이 되게 정수 템포를 고른다 (@mmlce/core fitTempos)
+   * - round (하나씩 반올림): 지금과 같은 템포에 어긋남만 잰다
+   * 받은 템포가 모두 정수면 두 방식 결과가 같다 (반올림할 것이 없다)
+   */
+  readonly tempoFit?: { readonly mode: "fit" | "round"; readonly toleranceMs: number };
+  /** Basic Scriptor 상태 글(kind=·pedal=)이 마커로 왔으면 곡 마커로 옮기지 않는다 (실험실 beatGrid) */
+  readonly dropBsStatus?: boolean;
+  /**
+   * 연주 시각 남기기 (실험실 beatGrid, 설계 6장): 칸에 맞춘 음마다 받은 시작·끝을 Note.played(어긋난 양)로 남긴다.
+   * 칸에 맞추지 않는 가져오기(exact·keepTiming)와 Basic Scriptor 상태 글이 grid=beat인 파일(이미 격자에 붙음)은 남기지 않는다
+   */
+  readonly keepPlayed?: boolean;
+  /**
+   * 화음이 넘치는 자리에서 남기는 차례 (compress.ts, 기본 pitch). fresh(새 음 먼저)면 한 연주자에 모은 여러 MIDI 파트의 같은 음도 하나로 합치고,
+   * 두 손 구분은 같은 악기 번호의 두 파트(또는 악보의 큰보표)일 때만 파트로 한다
+   */
+  readonly order?: CompressOrder;
+  /** 여러 파트에 겹친 같은 음은 하나만: 같은 높이가 DOUBLE_SECONDS 안에 다른 파트에도 있으면 가장 센 음만 남긴다 (드럼 제외, 기본 끔) */
+  readonly dedupeAcrossParts?: boolean;
+}
+
+/** 템포 받기 결과 (ImportPlan.tempoFit이 있고 받은 템포에 소수가 있을 때) */
+export interface TempoFitReport {
+  readonly mode: "fit" | "round";
+  /** 받은 템포 수 */
+  readonly before: number;
+  /** 곡에 넣은 템포 수 */
+  readonly after: number;
+  /** 지킬 자리가 가장 많이 어긋난 양(ms) */
+  readonly maxErrorMs: number;
+  /** 허용 오차를 넘은 지킬 자리 (손실 목록 한 줄, 없으면 count 0) */
+  readonly over: LossItem;
+}
+
+/** 이 시간(초) 안에 시작한 같은 높이의 음은 파트가 달라도 같은 음으로 본다 (dedupeAcrossParts) */
+const DOUBLE_SECONDS = 0.05;
+
+/**
+ * 여러 파트가 함께 가진 같은 음(한 소리를 스템마다 받아 적은 것 등)을 하나만 남긴다: 가장 센 음, 세기가 같으면 음이 더 많은 파트의 음.
+ * 드럼은 그대로 둔다. 같은 파트 안의 되풀이는 지우지 않는다. ignore는 곡에 넣지 않을 파트 (거기 있는 음 때문에 다른 파트 음을 지우지 않게)
+ */
+export function dedupeParts(parts: readonly MidiPart[], ignore: ReadonlySet<string> = new Set()): { parts: MidiPart[]; removed: number } {
+  const byPitch = new Map<number, { readonly part: MidiPart; readonly note: MidiPart["notes"][number] }[]>();
+  for (const part of parts) {
+    if (part.drum || ignore.has(part.id)) continue;
+    for (const note of part.notes) {
+      const list = byPitch.get(note.pitch);
+      if (list) list.push({ part, note });
+      else byPitch.set(note.pitch, [{ part, note }]);
+    }
+  }
+  const drop = new Set<MidiPart["notes"][number]>();
+  for (const list of byPitch.values()) {
+    list.sort((a, b) => a.note.seconds - b.note.seconds);
+    for (let i = 0; i < list.length; ) {
+      let j = i + 1;
+      let best = list[i]!;
+      while (j < list.length && list[j]!.note.seconds - list[i]!.note.seconds <= DOUBLE_SECONDS + 1e-9) {
+        const x = list[j++]!;
+        const louder = x.note.velocity - best.note.velocity;
+        if (louder > 0 || (louder === 0 && x.part.notes.length > best.part.notes.length)) best = x;
+      }
+      for (const x of list.slice(i, j)) if (x.part !== best.part) drop.add(x.note);
+      i = j;
+    }
+  }
+  if (drop.size === 0) return { parts: [...parts], removed: 0 };
+  return { parts: parts.map((p) => (p.notes.some((n) => drop.has(n)) ? { ...p, notes: p.notes.filter((n) => !drop.has(n)) } : p)), removed: drop.size };
+}
+
+/** 채널 볼륨·익스프레션 배율(gain)을 세기에 곱한다. 끄면 그대로 */
+export function applyControllers(parts: readonly MidiPart[], on: boolean): MidiPart[] {
+  if (!on) return [...parts];
+  return parts.map((p) =>
+    p.notes.some((n) => n.gain !== undefined)
+      ? { ...p, notes: p.notes.map((n) => (n.gain === undefined ? n : { ...n, velocity: Math.max(1, Math.round(n.velocity * n.gain)) })) }
+      : p,
+  );
+}
+
+export type PedalMode = "trim" | "keep" | "ignore";
+
+/** 페달 설정대로 파트 음의 길이를 정한다. trim만 손 길이(hand)를 넘겨 화음 압축이 꼬리를 먼저 자르게 한다 */
+export function applyPedal(parts: readonly MidiPart[], mode: PedalMode): MidiPart[] {
+  if (mode === "trim") return [...parts];
+  return parts.map((p) =>
+    p.notes.some((n) => n.hand)
+      ? {
+          ...p,
+          notes: p.notes.map((n) => {
+            if (!n.hand) return n;
+            const { hand, ...rest } = n;
+            return mode === "ignore" ? { ...rest, dur: hand } : rest;
+          }),
+        }
+      : p,
+  );
 }
 
 export interface ImportResult {
@@ -67,29 +194,47 @@ export interface ImportResult {
    * 연주자 악기로 바꾼 뒤(드럼의 여러 높이를 타악기 한 높이로 등) 모인 음을 함께 센다
    */
   readonly merged: number;
-  /** 계획의 연주자(plan 순번)별로 압축에서 뺀 음 수와 끝을 자른 음 수 */
-  readonly compressed: readonly { readonly plan: number; readonly player: string; readonly dropped: number; readonly shortened: number; readonly filled: number; readonly merged: number }[];
+  /**
+   * 계획의 연주자(plan 순번)별로 압축에서 뺀 음 수와 끝을 자른 음 수. notes: 압축 전 음 수, lost: 그 가운데 끝까지 만든 곡에서
+   * 제자리에 치지 않는 음 수 (채우기가 제자리에 되살린 음은 빠진다). 0화음으로 뺀 연주자는 player가 빈 글이고 모두 lost다
+   */
+  readonly compressed: readonly { readonly plan: number; readonly player: string; readonly dropped: number; readonly shortened: number; readonly filled: number; readonly merged: number; readonly tailsTrimmed: number; readonly notes: number; readonly lost: number }[];
   /** 마비노기 타악기로 바꿀 수 없어 뺀 드럼 음 수 */
   readonly unmappedDrums: number;
+  /** 여러 파트에 겹쳐 지운 같은 음 수 (ImportPlan.dedupeAcrossParts) */
+  readonly doubled?: number;
   /** 칸 맞춤 없이(exact) 가져올 때 게임 길이로 적을 수 없어 자리·길이를 가장 가까운 적을 수 있는 값으로 맞춘 음 수 */
   readonly fitted?: number;
   /** exact로 가져올 때 프로필 옥타브 범위 밖이라 옥타브째 접어 넣은 음 수 */
   readonly folded?: number;
   /** exact로 가져올 때 소수라 반올림한 템포 수와 게임 범위 밖이라 범위 끝으로 맞춘 템포 수 */
   readonly tempoFixed?: { readonly rounded: number; readonly clamped: number };
+  /** 템포 받기 결과 (실험실 beatGrid, 받은 템포에 소수가 있을 때만) */
+  readonly tempoFit?: TempoFitReport;
+  /** 박마다 격자로 맞췄을 때 칸별 박 수와 음이 옮겨진 거리 */
+  readonly beatGrid?: BeatGridStats;
+}
+
+/** 곡에서 박자가 바뀌는 자리 (첫 박자표와 못갖춘마디 뒤 본 박자표는 빼고). 가져오기 뒤 손볼 자리 목록에 쓴다 */
+export function meterChanges(song: Pick<Song, "timeSig">): LossItem {
+  const sigs = [...song.timeSig].sort((a, b) => cmp(a.at, b.at));
+  const pickup = pickupOf(sigs);
+  const at = sigs.slice(1).filter((s) => !(pickup && cmp(s.at, pickup.length) === 0)).map((s) => s.at);
+  return { kind: "midi-meter-change", count: at.length, at };
 }
 
 /**
  * 기본 계획: 드럼이 아닌 파트는 GM 악기 번호와 추천 악기가 같으면 한 연주자로 묶고(MIDI 오른손·왼손 트랙 등),
  * MusicXML 파트(group)는 같은 파트의 보표끼리만 묶는다. 드럼은 큰북·심벌즈 연주자로 나눈다. 화음 수는 프로필의 연주자당 최대.
+ * mergeSameInstrument: GM 번호가 달라도 추천 악기가 같으면 한 연주자로 묶는다 (화음 자리를 나눠 갖지 않게)
  */
-export function suggestPlan(analysis: MidiAnalysis, profile: GameProfile): ImportPlan {
+export function suggestPlan(analysis: MidiAnalysis, profile: GameProfile, options: { readonly mergeSameInstrument?: boolean } = {}): ImportPlan {
   const players: PlayerPlan[] = [];
   // MIDI: 악기 번호와 추천 악기가 모두 같은 파트끼리. MusicXML: 같은 파트(큰보표 두 손)끼리만 (group)
   const byProgram = new Map<string, MidiPart[]>();
   for (const part of analysis.parts) {
     if (part.drum) continue;
-    const key = part.group !== undefined ? `g:${part.group}` : `${part.program}:${part.suggestion.canonical}`;
+    const key = part.group !== undefined ? `g:${part.group}` : `${options.mergeSameInstrument ? "" : part.program}:${part.suggestion.canonical}`;
     const list = byProgram.get(key) ?? [];
     list.push(part);
     byProgram.set(key, list);
@@ -117,40 +262,163 @@ export function instrumentRef(canonical: string): InstrumentRef {
   return info?.program !== undefined ? { canonical, program: info.program } : { canonical };
 }
 
-/** MIDI 세기 → v. 재생에 쓰는 v→음량 곡선의 역으로, 세기의 음량(DLS 기본 곡선)에 가장 가까운 v */
-export function velocityToVolume(velocity: number, profile: GameProfile): number {
-  const db = 40 * Math.log10(Math.max(1, velocity) / 127);
-  let best = profile.volume.max;
-  let gap = Infinity;
-  profile.volumeCurve.forEach((v, i) => {
-    const vol = i + profile.volume.min;
-    if (vol === 0) return;
-    const d = Math.abs(v - db);
-    if (d < gap) {
-      gap = d;
-      best = vol;
+/**
+ * 화음 병합 (mergeVoices). 옮길 때 센 글자 수에는 템포가 빠져 있으므로 게임 글자 수로 다시 재고,
+ * 한도를 새로 넘은 트랙은 받지 않게 하고 다시 병합한다 (곡 메뉴 화음 병합과 같다). 더 막을 트랙이 없으면 병합하지 않는다
+ */
+function mergeWithinLimit(voices: readonly Note[][], limit: readonly number[], tempo: readonly TempoEvent[], songOf: (list: readonly (readonly Note[])[]) => Song, profile: GameProfile): ReturnType<typeof mergeVoices> {
+  const before = measureTracks(songOf(voices), profile);
+  const closed = new Set<number>();
+  for (;;) {
+    const m = mergeVoices(voices, { limit, tempo: tempo.map((e) => e.at), profile, closed });
+    if (m.moved === 0) return m;
+    // 비운 트랙도 자리에 둔 채 잰다 (트랙 번호가 그대로 맞게)
+    const grown = outgrown(before, measureTracks(songOf(m.tracks), profile)).map((id) => Number(id.slice(1)) - 1);
+    if (grown.length === 0) return m;
+    const size = closed.size;
+    for (const k of grown) {
+      const had = new Set(voices[k]);
+      if (m.tracks[k]!.some((n) => !had.has(n))) closed.add(k);
     }
-  });
-  return best;
+    if (closed.size === size) return { tracks: voices.map((v) => [...v]), moved: 0 };
+  }
 }
 
 export function midiToSong(analysis: MidiAnalysis, plan: ImportPlan, profile: GameProfile, title = ""): ImportResult {
+  const bar = pickupBar(analysis);
+  return bar ? withPickup(analysis, bar, plan, profile, title) : midiToSongPlain(analysis, plan, profile, title);
+}
+
+/** 못갖춘마디 곡이면 그 첫 박자표와 본 박자표 */
+function pickupBar(analysis: MidiAnalysis): { first: TimeSigEvent; main: TimeSigEvent } | undefined {
+  const sigs = [...analysis.timeSig].sort((a, b) => cmp(a.at, b.at));
+  const first = sigs[0];
+  const main = sigs.find((s) => cmp(s.at, ZERO) > 0);
+  if (!analysis.pickup || !first || cmp(first.at, ZERO) !== 0 || !main) return undefined;
+  return { first, main };
+}
+
+/** 못갖춘마디를 본 박자 한 마디로 채운 분석 (withPickup의 앞 절반). pad = 앞에 넣은 빈자리 */
+function padPickup(analysis: MidiAnalysis, main: TimeSigEvent, plan: ImportPlan): { analysis: MidiAnalysis; pad: Rat } {
+  const length = main.at;
+  const measure = meterGrid(main).measure;
+  const shiftable = !plan.quantize?.exact && !analysis.keepTiming;
+  const bars = Math.ceil(toFloat(length) / toFloat(measure) - 1e-9);
+  const pad = shiftable ? sub(mul(measure, rat(Math.max(1, bars))), length) : ZERO;
+  if (pad.n === 0) return { analysis: { ...analysis, pickup: false }, pad };
+  const later = (at: Rat) => add(at, pad);
+  const shifted: MidiAnalysis = {
+    ...analysis,
+    pickup: false,
+    parts: analysis.parts.map((p) => ({ ...p, notes: p.notes.map((n) => ({ ...n, start: later(n.start) })) })),
+    tempo: analysis.tempo.map((t) => (cmp(t.at, ZERO) === 0 ? t : { ...t, at: later(t.at) })),
+    timeSig: [{ at: ZERO, beats: main.beats, unit: main.unit }, ...analysis.timeSig.filter((s) => cmp(s.at, ZERO) > 0).map((s) => ({ ...s, at: later(s.at) }))],
+    ...(analysis.markers ? { markers: analysis.markers.map((m) => ({ ...m, at: later(m.at) })) } : {}),
+    ...(analysis.keys ? { keys: analysis.keys.map((k) => (cmp(k.at, ZERO) === 0 ? k : { ...k, at: later(k.at) })) } : {}),
+  };
+  return { analysis: shifted, pad };
+}
+
+/**
+ * 못갖춘마디 곡 가져오기. 칸 맞춤은 0이 아니라 본 마디 시작(main.at)에 맞춰야 박이 칸에 맞는다(첫 마디가 59/64처럼 칸 수가
+ * 딱 떨어지지 않아도). 그래서 못갖춘마디를 본 박자 한 마디로 채우도록 앞에 빈자리(pad)를 넣어 가져온 뒤 그만큼 다시 당긴다.
+ * 곡의 박자표는 [0: 못갖춘마디 박자표(pickup), main.at: 본 박자표, 그 뒤 바뀜]이다. exact·keepTiming은 칸에 맞추지 않으니 당기지 않는다
+ */
+function withPickup(
+  analysis: MidiAnalysis,
+  { first, main }: { first: TimeSigEvent; main: TimeSigEvent },
+  plan: ImportPlan,
+  profile: GameProfile,
+  title: string,
+): ImportResult {
+  const length = main.at;
+  const { analysis: padded, pad } = padPickup(analysis, main, plan);
+  const result = midiToSongPlain(padded, plan, profile, title);
+  const song = result.song;
+  const back = (at: Rat) => (cmp(at, pad) <= 0 ? ZERO : sub(at, pad));
+  const tracks = song.tracks.map((t) => ({
+    ...t,
+    notes: t.notes.map((n) => {
+      const start = back(n.start);
+      const end = sub(add(n.start, n.dur), pad);
+      const moved = { ...n, start, dur: cmp(end, start) > 0 ? sub(end, start) : n.dur };
+      // 연주 시각도 같이 당긴다 (어긋난 양을 당긴 자리 기준으로 다시 적는다)
+      return playedOf(n) ? withPlayed(moved, sub(playedStart(n), pad), sub(playedEnd(n), pad)) : moved;
+    }),
+  }));
+  const tempo: TempoEvent[] = [];
+  for (const t of song.tempo) {
+    const at = back(t.at);
+    if (tempo.length > 0 && cmp(tempo.at(-1)!.at, at) === 0) tempo[tempo.length - 1] = { ...t, at };
+    else tempo.push({ ...t, at });
+  }
+  const timeSig: TimeSigEvent[] = [
+    { at: ZERO, beats: first.beats, unit: first.unit, pickup: true },
+    { at: length, beats: main.beats, unit: main.unit },
+    ...song.timeSig.map((s) => ({ ...s, at: back(s.at) })).filter((s) => cmp(s.at, length) > 0),
+  ];
+  const markers = song.markers.map((m) => ({ ...m, at: back(m.at) }));
+  const keys = song.keys?.map((k) => ({ ...k, at: back(k.at) }));
+  const fit = result.tempoFit;
+  const tempoFit = fit ? { ...fit, over: { ...fit.over, at: fit.over.at.map(back) } } : undefined;
+  return { ...result, ...(tempoFit ? { tempoFit } : {}), song: { ...song, tempo: normalizeTempo(tempo), timeSig, markers, ...(keys ? { keys } : {}), tracks } };
+}
+
+function midiToSongPlain(analysis: MidiAnalysis, plan: ImportPlan, profile: GameProfile, title: string): ImportResult {
+  const { parts, partOf, doubled } = planParts(analysis, plan);
+  const result = buildPlain(analysis, plan, profile, title, parts, partOf);
+  return doubled > 0 ? { ...result, doubled } : result;
+}
+
+/** 계획이 쓰는 파트를 페달·채널 볼륨·겹친 음 설정대로 고친 것. doubled: 겹쳐 지운 음 수 */
+function planParts(analysis: MidiAnalysis, plan: ImportPlan): { parts: MidiPart[]; partOf: Map<string, MidiPart>; doubled: number } {
   const used = new Set(plan.players.flatMap((p) => p.parts));
-  const parts = analysis.parts.filter((p) => used.has(p.id));
-  const partOf = new Map(parts.map((p) => [p.id, p]));
+  let parts = applyControllers(
+    applyPedal(
+      analysis.parts.filter((p) => used.has(p.id)),
+      plan.pedal ?? "keep",
+    ),
+    plan.controllers ?? true,
+  );
+  let doubled = 0;
+  if (plan.dedupeAcrossParts) {
+    const kept = new Set(plan.players.filter((p) => !isDropped(p)).flatMap((p) => p.parts));
+    const out = dedupeParts(parts, new Set([...used].filter((id) => !kept.has(id))));
+    parts = out.parts;
+    doubled = out.removed;
+  }
+  return { parts, partOf: new Map(parts.map((p) => [p.id, p])), doubled };
+}
+
+/** "빼도 됨" 표시가 있고 0화음이라 만들지 않는 연주자 */
+const isDropped = (pp: PlayerPlan) => !!pp.droppable && pp.chords < 1;
+
+/** 프로필 옥타브 밖 높이를 옥타브째 접은 파트들 (exact 가져오기). 드럼은 타악기 높이로 바뀌니 그대로 */
+function foldParts(parts: readonly MidiPart[], profile: GameProfile): { parts: MidiPart[]; folded: number } {
+  const low = (profile.octave.min + 1) * 12;
+  const high = Math.min(127, (profile.octave.max + 1) * 12 + 11);
+  let folded = 0;
+  const fold = (pitch: number) => {
+    let p = pitch;
+    while (p < low) p += 12;
+    while (p > high) p -= 12;
+    if (p !== pitch) folded++;
+    return p;
+  };
+  return { parts: parts.map((p) => (p.drum ? p : { ...p, notes: p.notes.map((n) => (n.pitch < low || n.pitch > high ? { ...n, pitch: fold(n.pitch) } : n)) })), folded };
+}
+
+function buildPlain(
+  analysis: MidiAnalysis,
+  plan: ImportPlan,
+  profile: GameProfile,
+  title: string,
+  parts: readonly MidiPart[],
+  partOf: ReadonlyMap<string, MidiPart>,
+): ImportResult {
   if (plan.quantize?.exact) {
     // 프로필 옥타브(o0~o9 등)로 적을 수 없는 높이는 옥타브째 접는다 (o-1로 잘못 쓰이거나 버려지지 않게). 드럼은 타악기 높이로 바뀌니 그대로
-    const low = (profile.octave.min + 1) * 12;
-    const high = Math.min(127, (profile.octave.max + 1) * 12 + 11);
-    let folded = 0;
-    const fold = (pitch: number) => {
-      let p = pitch;
-      while (p < low) p += 12;
-      while (p > high) p -= 12;
-      if (p !== pitch) folded++;
-      return p;
-    };
-    const inRange = parts.map((p) => (p.drum ? p : { ...p, notes: p.notes.map((n) => (n.pitch < low || n.pitch > high ? { ...n, pitch: fold(n.pitch) } : n)) }));
+    const { parts: inRange, folded } = foldParts(parts, profile);
     const exactPartOf = new Map(inRange.map((p) => [p.id, p]));
     const result = assemble(analysis, plan, profile, title, exactPartOf, exactPlace(inRange), true);
     let fitted = 0;
@@ -161,12 +429,40 @@ export function midiToSong(analysis: MidiAnalysis, plan: ImportPlan, profile: Ga
     });
     return { ...result, song: { ...result.song, tracks }, fitted, folded };
   }
+  const beat = beatQuantizer(analysis, parts, plan);
+  if (beat) {
+    const result = assemble(analysis, plan, profile, title, partOf, beat.place());
+    return { ...result, beatGrid: beat.stats() };
+  }
   const prepared = prepareQuantize(parts, analysis.tempo, plan.quantize);
   const build = (q: QuantizeResult) => assemble(analysis, plan, profile, title, partOf, q);
   const result = !plan.quantize?.straighten || prepared.suspect.length === 0 ? build(prepared.place()) : straighten(prepared, build);
   // 박마다 칸이 달라 한 트랙에서 이웃한 음 사이에 생긴, 게임에 없는 길이를 없앤다
-  const tracks = result.song.tracks.map((t) => ({ ...t, notes: (fitGridNotes(t.notes, profile.length) ?? fitWritable(t.notes, profile.length)).notes }));
+  const keep = keepsPlayed(analysis, plan);
+  const tracks = result.song.tracks.map((t) => {
+    const { notes } = fitGridNotes(t.notes, profile.length) ?? fitWritable(t.notes, profile.length);
+    if (!keep) return { ...t, notes };
+    // 연주 시각은 어긋난 양으로 적혀 있으니, 자리를 다듬은 음은 받은 시작·끝(절대 자리)으로 다시 적는다.
+    // 칸에 딱 맞아 적지 않았던 음도 다듬으며 옮겼으면 받은 자리가 남게 한다
+    const before = new Map(t.notes.map((n) => [n.id, n]));
+    return { ...t, notes: notes.map((n) => {
+      const was = before.get(n.id);
+      return !was || was === n ? n : withPlayed(n, playedStart(was), playedEnd(was));
+    }) };
+  });
   return { ...result, song: { ...result.song, tracks } };
+}
+
+/** 칸에 맞춘 음에 받은 시작·끝을 연주 시각으로 남기는 가져오기인가 (이미 격자에 붙은 파일은 남기지 않는다) */
+const keepsPlayed = (analysis: MidiAnalysis, plan: ImportPlan) => !!plan.keepPlayed && !analysis.keepTiming && analysis.bs?.grid !== "beat";
+
+/**
+ * 박마다 고르기로 가져오면 그 박 격자 (아니면 undefined). 가져오기(midiToSongPlain)와 화음 손실 어림(lossCurves)이 같이 부른다.
+ * 박은 곡에 넣을 박자표(32분 칸에 맞춘 것)의 마디선에서 센다. 박 길이는 받은 소수 템포로 잰다
+ */
+function beatQuantizer(analysis: MidiAnalysis, parts: readonly MidiPart[], plan: ImportPlan): ReturnType<typeof prepareBeatQuantize> | undefined {
+  if (plan.quantize?.grid !== "beat" || analysis.keepTiming) return undefined;
+  return prepareBeatQuantize(parts, analysis.tempo, songTimeSig(analysis.timeSig, (at) => rat(Math.round(toFloat(at) * 32), 32)), plan.quantize);
 }
 
 /**
@@ -184,11 +480,12 @@ function exactPlace(parts: readonly MidiPart[]): QuantizeResult {
         part: p.id,
         ...(n.string !== undefined ? { string: n.string } : {}),
         ...(n.voice !== undefined ? { voice: n.voice } : {}),
+        ...(n.hand !== undefined ? { hand: n.hand } : {}),
       }),
     ),
   );
   const out = tidy(notes);
-  return { notes: out, grid: 16, tripletBeats: 0, quintupletBeats: 0, merged: notes.length - out.length, suspect: [] };
+  return { notes: out, grid: 16, tripletBeats: 0, quintupletBeats: 0, septupletBeats: 0, nonupletBeats: 0, eighthQuintuplets: 0, barQuintuplets: 0, merged: notes.length - out.length, suspect: [] };
 }
 
 /**
@@ -338,8 +635,10 @@ const drumKindOf = (pp: PlayerPlan) => (pp.instrument.canonical === "bass-drum" 
  * 연주자에게 모을 음. 드럼 파트는 이 연주자의 타악기에 해당하는 음만 골라 정해진 높이로 친다.
  * merged: 그렇게 바꾼 뒤 같은 자리의 같은 음이 되어 하나로 합쳐진 음 수 (tidy는 같은 자리 음만 빼고, 겹친 음은 끝만 자른다)
  */
-function playerNotes(pp: PlayerPlan, byPart: ReadonlyMap<string, GridNote[]>, partOf: ReadonlyMap<string, MidiPart>, profile: GameProfile): { notes: GridNote[]; merged: number } {
+function playerNotes(pp: PlayerPlan, byPart: ReadonlyMap<string, GridNote[]>, partOf: ReadonlyMap<string, MidiPart>, profile: GameProfile, order?: CompressOrder): { notes: GridNote[]; merged: number } {
   const drumKind = drumKindOf(pp);
+  // 악보(MusicXML) 파트는 성부마다 이음이 따로라 합치지 않는다
+  const across = order === "fresh" && pp.parts.length > 1 && !pp.parts.some((id) => partOf.get(id)?.group !== undefined);
   const notes: GridNote[] = [];
   for (const id of pp.parts) {
     const list = byPart.get(id) ?? [];
@@ -349,13 +648,28 @@ function playerNotes(pp: PlayerPlan, byPart: ReadonlyMap<string, GridNote[]>, pa
       for (const n of list) if (drumInstrument(n.pitch) === drumKind) notes.push({ ...n, pitch: profile.percussionPitch });
     } else for (const n of list) notes.push(n);
   }
+  if (across && !drumKind) {
+    // 새 음 먼저: 파트가 달라도 한 악기의 같은 음이니 하나로 (같은 자리면 보호한 파트의 음으로 남긴다)
+    const guarded = new Set(pp.protect);
+    const one = tidy([...notes.filter((n) => guarded.has(n.part)), ...notes.filter((n) => !guarded.has(n.part))], () => "");
+    return { notes: one, merged: notes.length - one.length };
+  }
   const out = tidy(notes.map((n) => ({ ...n, part: drumKind ? "drum" : n.part })));
   return { notes: out, merged: notes.length - out.length };
 }
 
-function compressOptions(pp: PlayerPlan, partOf: ReadonlyMap<string, MidiPart>) {
-  const hands = handsOf(pp.parts.map((id) => partOf.get(id)).filter((p): p is MidiPart => !!p && !p.drum));
+/** 연주자의 파트로 두 손을 가를 수 있으면 파트 → 손 */
+function playerHands(pp: PlayerPlan, partOf: ReadonlyMap<string, MidiPart>, order: CompressOrder | undefined) {
+  const parts = pp.parts.map((id) => partOf.get(id)).filter((p): p is MidiPart => !!p && !p.drum);
+  // 새 음 먼저: 서로 다른 악기를 한 연주자에 모았으면 파트가 손이 아니다. 그 자리 화음의 틈으로 가른다
+  if (order === "fresh" && !(parts.length === 2 && parts[0]!.program === parts[1]!.program && parts[0]!.group === parts[1]!.group)) return undefined;
+  return handsOf(parts);
+}
+
+function compressOptions(pp: PlayerPlan, partOf: ReadonlyMap<string, MidiPart>, profile: GameProfile, order: CompressOrder | undefined): CompressOptions {
+  const hands = playerHands(pp, partOf, order);
   return {
+    ...(order ? { order, holds: holdsTone(profile, pp.instrument.canonical) } : {}),
     max: pp.chords,
     ...(pp.preset ? { preset: pp.preset } : {}),
     ...(pp.dropFirst ? { dropFirst: pp.dropFirst } : {}),
@@ -374,12 +688,24 @@ function assemble(
   exact = false,
 ): ImportResult {
   const byPart = groupByPart(q.notes);
+  // 연주 시각 남기기: 칸에 맞춘 가져오기에서만. grid=beat 상태 글 파일은 이미 BS 격자에 붙어 있어 연주 시각이 아니다 (설계 16장)
+  const keepPlayed = !exact && keepsPlayed(analysis, plan);
 
   // exact(MusicXML)·keepTiming(받아 적기, 곡에서 온 템포·박자)은 분수 위치를 그대로 둔다
   const snap = (at: Rat) => (exact || analysis.keepTiming ? at : rat(Math.round(toFloat(at) * q.grid), q.grid));
   const tempo: TempoEvent[] = [];
   const tempoFixed = { rounded: 0, clamped: 0 };
-  for (const t of analysis.tempo) {
+  // 템포 받기 (실험실 beatGrid): 받은 템포에 소수가 있을 때만 잰다. 지킬 자리는 받은 마디선(곡 끝까지)과 받은 템포 자리
+  const fitWanted = !!plan.tempoFit && !exact && !analysis.keepTiming && analysis.tempo.some((t) => !Number.isInteger(t.bpm));
+  let keep: Rat[] = [];
+  let received: readonly TempoEvent[] = analysis.tempo;
+  if (fitWanted) {
+    let end = ZERO;
+    for (const p of partOf.values()) for (const n of p.notes) if (cmp(add(n.start, n.dur), end) > 0) end = add(n.start, n.dur);
+    keep = tempoKeepPoints(meterMap(analysis.timeSig), analysis.tempo, end);
+    if (plan.tempoFit!.mode === "fit") received = fitTempos(analysis.tempo, keep, { tolerance: plan.tempoFit!.toleranceMs / 1000, range: profile.tempo }).tempo;
+  }
+  for (const t of received) {
     const at = snap(t.at);
     let bpm = analysis.keepTiming ? t.bpm : Math.round(t.bpm);
     if (exact) {
@@ -394,9 +720,22 @@ function assemble(
     else if (!prev || prev.bpm !== bpm) tempo.push({ at, bpm });
   }
   const songTempo = normalizeTempo(tempo);
+  let tempoFit: TempoFitReport | undefined;
+  if (fitWanted) {
+    // 곡에 실제로 넣은 템포(자리 맞춤까지 친 것)로 잰다
+    const measured = measureTempoFit(analysis.tempo, songTempo, keep, plan.tempoFit!.toleranceMs / 1000);
+    const overAt = [...new Map(measured.over.map((at) => snap(at)).map((at) => [`${at.n}/${at.d}`, at])).values()].sort(cmp);
+    tempoFit = {
+      mode: plan.tempoFit!.mode,
+      before: normalizeTempo(analysis.tempo).length,
+      after: songTempo.length,
+      maxErrorMs: measured.maxError * 1000,
+      over: { kind: "midi-tempo-over", count: measured.over.length, at: overAt },
+    };
+  }
   const players: Player[] = [];
   const tracks: Track[] = [];
-  const compressed: { plan: number; player: string; dropped: number; shortened: number; filled: number; merged: number }[] = [];
+  const compressed: { plan: number; player: string; dropped: number; shortened: number; filled: number; merged: number; tailsTrimmed: number; notes: number; lost: number }[] = [];
   let noteId = 0;
   let unmappedDrums = 0;
   const countedDrums = new Set<string>();
@@ -410,16 +749,20 @@ function assemble(
       countedDrums.add(id);
       unmappedDrums += (byPart.get(id) ?? []).filter((n) => drumInstrument(n.pitch) === undefined).length;
     }
-    const { notes, merged: mergedHere } = playerNotes(pp, byPart, partOf, profile);
+    const { notes, merged: mergedHere } = playerNotes(pp, byPart, partOf, profile, plan.order);
+    if (isDropped(pp)) {
+      if (notes.length > 0) compressed.push({ plan: planIndex, player: "", dropped: notes.length, shortened: 0, filled: 0, merged: 0, tailsTrimmed: 0, notes: notes.length, lost: notes.length });
+      return;
+    }
     instrumentMerged += mergedHere;
     if (notes.length === 0) return;
 
-    const hands = handsOf(pp.parts.map((id) => partOf.get(id)).filter((p): p is MidiPart => !!p && !p.drum));
-    const result = compressChords(notes, compressOptions(pp, partOf));
+    const hands = playerHands(pp, partOf, plan.order);
+    const result = compressChords(notes, compressOptions(pp, partOf, profile, plan.order));
     // 화음감쇠: 손마다 함께 치는 음 수만큼 v를 낮춘다
     const volumeOf = (n: GridNote) => velocityToVolume(n.velocity, profile);
     const volumes = drumKind || plan.attenuate === false ? undefined : attenuateChords(result.notes, volumeOf, profile, hands);
-    const toNote = (n: GridNote): Note => ({
+    const toNoteOnly = (n: GridNote): Note => ({
       id: `n${++noteId}`,
       start: n.start,
       dur: n.dur,
@@ -428,9 +771,13 @@ function assemble(
       tie: "none",
       ...(n.string !== undefined ? { tabString: n.string } : {}),
     });
+    const toNote = (n: GridNote): Note => {
+      const note = toNoteOnly(n);
+      return keepPlayed && n.received ? withPlayed(note, n.received.start, n.received.end) : note;
+    };
     let voices: Note[][] = assignVoices(result.notes, pp.chords).map((voice) => voice.map(toNote));
     /** 이 연주자의 트랙만 든 곡 (아래에서 실제로 만드는 것과 같게 maxChordsPerPlayer 트랙마다 연주자를 나눈다) */
-    const alone = (list: readonly Note[][]): Song => {
+    const alone = (list: readonly (readonly Note[])[]): Song => {
       const size = profile.maxChordsPerPlayer;
       const ps: Player[] = [];
       const ts: Track[] = [];
@@ -440,18 +787,24 @@ function assemble(
       });
       return { ...emptySong({ title: "", author: "", profileId: profile.id }), tempo: songTempo, players: ps, tracks: ts };
     };
+    /** 연주자 안 k번째 트랙 = 자리 k (악보당 트랙 수로 나눈 나머지). 자리마다 글자 수 한도가 다를 수 있다 */
+    const slotLimits = (count: number) => Array.from({ length: count }, (_, k) => charLimitAt(profile, k % Math.max(1, profile.maxChordsPerPlayer)));
     const fill = (list: Note[][]): { tracks: Note[][]; added: number } => {
       if (!(plan.fill ?? true) || drumKind || result.spare.length === 0) return { tracks: list, added: 0 };
       const minLength = later(rat(1, 16), rat(1, q.grid));
       const volumeAt = (n: GridNote, start: Rat, now: readonly (readonly Note[])[]) => fillVolume(volumeOf(n), n.pitch, start, now, profile);
-      return fillRests(list, result.spare, volumeAt, () => `n${++noteId}`, { minLength, charLimit: profile.charLimitPerScore });
+      const measure = (tracks: readonly (readonly Note[])[]) => {
+        const measured = measureTracks(alone(tracks), profile);
+        return tracks.map((_, k) => measured.get(`v${k + 1}`)?.chars ?? 0);
+      };
+      return fillRests(list, result.spare, volumeAt, () => `n${++noteId}`, { minLength, charLimit: slotLimits(list.length), measure });
     };
     // 화음 병합은 빈 채널 채우기보다 먼저: 드문 트랙을 비운 뒤 남은 트랙의 쉼을 채운다
     let merged = 0;
     let filled = 0;
     let done: Note[][] | undefined;
     if ((plan.merge ?? true) && voices.length > 1) {
-      const m = mergeVoices(voices, { limit: profile.charLimitPerScore, tempo: songTempo.map((e) => e.at) });
+      const m = mergeWithinLimit(voices, slotLimits(voices.length), songTempo, alone, profile);
       const next = m.tracks.filter((v) => v.length > 0);
       // 받아들이는 기준: 이 연주자만 든 곡을 게임 출력으로 다시 읽은 결과가 병합 전과 같아야 한다 (곡 메뉴 화음 병합과 같다)
       if (m.moved > 0) {
@@ -473,6 +826,9 @@ function assemble(
       filled = f.added;
     }
     voices = done;
+    const spot = (n: { readonly start: Rat; readonly pitch: number }) => `${n.start.n}/${n.start.d}:${n.pitch}`;
+    const played = new Set(voices.flatMap((v) => v.map(spot)));
+    const lost = notes.reduce((s, n) => s + (played.has(spot(n)) ? 0 : 1), 0);
 
     // 한 연주자는 maxChordsPerPlayer 트랙까지. 그보다 많이 주면 같은 악기 연주자를 더 만든다
     const size = profile.maxChordsPerPlayer;
@@ -487,7 +843,6 @@ function assemble(
           id: `t${tracks.length + 1}`,
           playerId: player.id,
           name: mine.length > 1 ? `${name} ${v + 1}` : name,
-          // 곡 전체 트랙 차례 색: 악보가 달라도 이웃 트랙끼리 색이 다르다
           color: trackColor(tracks.length),
           role: "free",
           mute: false,
@@ -496,30 +851,30 @@ function assemble(
           spelling: {},
         });
       });
-      if (g === 0) compressed.push({ plan: planIndex, player: player.id, dropped: result.dropped.length, shortened: result.shortened, filled, merged });
+      if (g === 0) compressed.push({ plan: planIndex, player: player.id, dropped: result.dropped.length, shortened: result.shortened, filled, merged, tailsTrimmed: result.tailsTrimmed, notes: notes.length, lost });
     }
   });
 
   // 박자 변화는 모두 남긴다: 보통은 격자에 맞추고, keepTiming·exact면 자리 그대로. 같은 자리면 나중 것, 맨 앞이 0이 아니면 0으로 당긴다
-  const timeSig: TimeSigEvent[] = [];
-  for (const sig of analysis.timeSig) {
-    const at = timeSig.length === 0 ? ZERO : snap(sig.at);
-    const prev = timeSig.at(-1);
-    if (prev && cmp(prev.at, at) === 0) timeSig[timeSig.length - 1] = { at, beats: sig.beats, unit: sig.unit };
-    else if (!prev || prev.beats !== sig.beats || prev.unit !== sig.unit) timeSig.push({ at, beats: sig.beats, unit: sig.unit });
+  const timeSig = songTimeSig(analysis.timeSig, snap);
+  // 마커는 템포·박자처럼 격자에 맞춰 둔다 (keepTiming·exact면 자리 그대로). Basic Scriptor 상태 글은 고르면 뺀다
+  const status = plan.dropBsStatus ? (analysis.bs?.markerLabels ?? []) : [];
+  const markers: Marker[] = (analysis.markers ?? []).filter((m) => !status.includes(m.label)).map((m, i) => ({ id: `m${i + 1}`, at: snap(m.at), label: m.label }));
+  // 조표도 같은 자리 맞춤. 같은 자리로 모이면 나중 것
+  const keys: KeyEvent[] = [];
+  for (const k of analysis.keys ?? []) {
+    const at = keys.length === 0 && cmp(k.at, ZERO) === 0 ? ZERO : snap(k.at);
+    if (keys.length > 0 && cmp(keys.at(-1)!.at, at) === 0) keys[keys.length - 1] = { at, fifths: k.fifths };
+    else keys.push({ at, fifths: k.fifths });
   }
-  // 마커는 템포·박자처럼 격자에 맞춰 둔다 (keepTiming·exact면 자리 그대로)
-  const markers: Marker[] = (analysis.markers ?? []).map((m, i) => ({ id: `m${i + 1}`, at: snap(m.at), label: m.label }));
   const song: Song = {
     ...emptySong({ title, author: "", profileId: profile.id }),
     tempo: songTempo,
     timeSig,
     markers,
+    ...(keys.length > 0 ? { keys } : {}),
     players,
     tracks,
-    // 트랙 색은 위에서 곡 전체 차례로 따로따로 줬다. 표시를 붙여 두어야 곡을 열 때 악보 안 위치 색으로 다시 맞추지 않는다
-    // (MIDI는 파트마다 악보가 따로라, 위치 색이면 모든 트랙이 첫 색 하나가 된다)
-    colorsKept: true,
   };
   return {
     song,
@@ -529,7 +884,20 @@ function assemble(
     compressed,
     unmappedDrums,
     ...(exact ? { tempoFixed } : {}),
+    ...(tempoFit ? { tempoFit } : {}),
   };
+}
+
+/** 받은 박자표를 곡 박자표로: 자리를 snap으로 맞추고, 같은 자리면 나중 것, 앞과 같은 박자는 빼고, 맨 앞은 0으로 당긴다 */
+function songTimeSig(sigs: readonly TimeSigEvent[], snap: (at: Rat) => Rat): TimeSigEvent[] {
+  const timeSig: TimeSigEvent[] = [];
+  for (const sig of sigs) {
+    const at = timeSig.length === 0 ? ZERO : snap(sig.at);
+    const prev = timeSig.at(-1);
+    if (prev && cmp(prev.at, at) === 0) timeSig[timeSig.length - 1] = { at, beats: sig.beats, unit: sig.unit };
+    else if (!prev || prev.beats !== sig.beats || prev.unit !== sig.unit) timeSig.push({ at, beats: sig.beats, unit: sig.unit });
+  }
+  return timeSig;
 }
 
 /** 파트가 둘 이상이면 평균 음높이가 가장 높은 파트를 오른손, 나머지를 왼손으로 본다 */
@@ -573,4 +941,143 @@ export function allocateChords(analysis: MidiAnalysis, plan: ImportPlan, total: 
     left--;
   }
   return { ...plan, players: plan.players.map((pp, k) => ({ ...pp, chords: given[k]! })) };
+}
+
+/** 연주자 하나의 손실 곡선. 자리 k = 그 연주자에게 k화음을 줄 때 (0 = 연주자를 뺌) */
+export interface LossCurve {
+  /** 압축 전 음 수 */
+  readonly notes: number;
+  /** 손실: 빠진 음마다 세기 비중(0-1), 끝이 잘린 음은 잘린 비율 × CUT_WEIGHT만큼 */
+  readonly loss: readonly number[];
+  /** 시작을 잃는 음 수 */
+  readonly lost: readonly number[];
+}
+
+/** 끝이 잘린 음은 통째로 빠진 음보다 이만큼만 아프다 (음은 치지만 여운이 짧다) */
+const CUT_WEIGHT = 0.4;
+const NOTHING = 1e-9;
+
+/**
+ * 연주자마다 화음 수에 따른 손실을 실제 압축으로 잰다 (성부 나누기·채우기는 하지 않는다). 손실이 없어지는 화음 수나
+ * 손으로 넣을 수 있는 최대(maxChordsPerPlayer의 두 배)까지. 타악기는 1화음까지. chords는 보지 않는다 ("빼도 됨"으로 0인 연주자만 겹친 음 지우기에서 뺀다)
+ */
+export function lossCurves(analysis: MidiAnalysis, plan: ImportPlan, profile: GameProfile): LossCurve[] {
+  const bar = pickupBar(analysis);
+  const base = bar ? padPickup(analysis, bar.main, plan).analysis : analysis;
+  const { parts, partOf } = planParts(base, plan);
+  // 칸 맞춤은 실제 가져오기와 같은 길로 (박마다 고르기면 박 격자)
+  const placed = plan.quantize?.exact ? exactPlace(foldParts(parts, profile).parts) : (beatQuantizer(base, parts, plan) ?? prepareQuantize(parts, base.tempo, plan.quantize)).place();
+  const byPart = groupByPart(placed.notes);
+  return plan.players.map((pp) => {
+    const { notes } = playerNotes(pp, byPart, partOf, profile, plan.order);
+    const loss = [notes.reduce((s, n) => s + n.velocity / 127, 0)];
+    const lost = [notes.length];
+    if (notes.length === 0) return { notes: 0, loss, lost };
+    const options = compressOptions(pp, partOf, profile, plan.order);
+    const most = drumKindOf(pp) ? 1 : profile.maxChordsPerPlayer * 2;
+    for (let max = 1; max <= most; max++) {
+      const r = compressChords(notes, { ...options, max });
+      loss.push(r.dropped.reduce((s, n) => s + n.velocity / 127, 0) + r.cuts.reduce((s, c) => s + (c.note.velocity / 127) * c.ratio * CUT_WEIGHT, 0));
+      lost.push(r.dropped.length);
+      if (loss[max]! < NOTHING) break;
+    }
+    return { notes: notes.length, loss, lost };
+  });
+}
+
+const at = (list: readonly number[], k: number) => list[Math.min(k, list.length - 1)]!;
+
+/**
+ * 곡 전체 화음을 손실이 가장 많이 주는 쪽에 한 칸씩 나눈다. 음이 있는 연주자는 모두 1부터("빼도 됨"은 0부터) 시작하고,
+ * 줄일 손실이 없으면 예산을 남긴다. 음이 없는 연주자는 1로 두고 예산에서 세지 않는다
+ */
+export function shareChords(curves: readonly LossCurve[], players: readonly Pick<PlayerPlan, "droppable">[], total: number): number[] {
+  const given: number[] = curves.map((c, k) => (c.notes > 0 && players[k]?.droppable ? 0 : 1));
+  let left = total - given.reduce((s, n, k) => s + (curves[k]!.notes > 0 ? n : 0), 0);
+  while (left > 0) {
+    let best = -1;
+    let gain = NOTHING;
+    let step = 1;
+    curves.forEach((c, k) => {
+      const now = given[k]!;
+      // 한 칸으로는 덜 줄지만 몇 칸이면 줄기도 한다: 한 칸당 가장 많이 주는 걸음을 본다
+      for (let n = 1; n <= left && now + n < c.loss.length; n++) {
+        const d = (c.loss[now]! - c.loss[now + n]!) / n;
+        if (d > gain + NOTHING) {
+          gain = d;
+          best = k;
+          step = n;
+        }
+      }
+    });
+    if (best < 0) break;
+    given[best]! += step;
+    left -= step;
+  }
+  return given;
+}
+
+/** 이 화음 수대로면 시작을 잃는 음 수 (곡 전체, 빈 채널 채우기 전) */
+export function lostNotes(curves: readonly LossCurve[], chords: readonly number[]): number {
+  return curves.reduce((s, c, k) => s + at(c.lost, chords[k] ?? 1), 0);
+}
+
+/** 곡 전체 음의 이 비율은 살아나야 악기를 빼라고 권한다 (몇 음 때문에 악기를 빼라고 하지 않게) */
+const SUGGEST_SHARE = 0.01;
+
+/**
+ * 빼면 좋은 악기 하나: 그 악기를 0화음으로 하고 다시 나누면 곡 전체 손실이 가장 많이 주는 것. 자동으로 빼지는 않는다.
+ * saved = 그만큼 덜 잃는 음 수 (뺀 악기의 음을 모두 잃는 것까지 친 값). 이미 "빼도 됨"인 연주자는 보지 않는다
+ */
+export function suggestDrop(
+  curves: readonly LossCurve[],
+  players: readonly Pick<PlayerPlan, "droppable">[],
+  chords: readonly number[],
+  total: number,
+): { readonly player: number; readonly saved: number } | undefined {
+  const sum = (given: readonly number[]) => curves.reduce((s, c, k) => s + at(c.loss, given[k] ?? 1), 0);
+  const now = sum(chords);
+  const lost = lostNotes(curves, chords);
+  const enough = Math.max(1, curves.reduce((s, c) => s + c.notes, 0) * SUGGEST_SHARE);
+  let best: { player: number; saved: number; gain: number } | undefined;
+  // 연주자가 하나뿐이면 뺄 것이 없다
+  if (curves.filter((c, k) => c.notes > 0 && (chords[k] ?? 1) > 0).length < 2) return undefined;
+  curves.forEach((c, k) => {
+    if (c.notes === 0 || players[k]?.droppable) return;
+    const given = shareChords(curves, players.map((p, i) => (i === k ? { droppable: true } : p)), total);
+    if (given[k] !== 0) return;
+    const gain = now - sum(given);
+    const saved = lost - lostNotes(curves, given);
+    if (gain > NOTHING && saved >= enough && (!best || gain > best.gain)) best = { player: k, saved, gain };
+  });
+  return best && { player: best.player, saved: best.saved };
+}
+
+export interface LossAllocation {
+  readonly plan: ImportPlan;
+  /** plan 그대로 잰 손실 곡선 (연주자 순서대로) */
+  readonly curves: readonly LossCurve[];
+}
+
+/**
+ * 곡 전체 화음 나누기의 새 방식 (실험실 midiBudget): 실제로 덜 빠지는 쪽에 한 칸씩 (lossCurves + shareChords).
+ * 겹친 음 지우기를 켠 채 악기가 빠지면 그 악기에 모였던 음이 다른 파트로 돌아오므로, 빠진 악기를 두고 한 번 더 재서 나눈다
+ */
+export function allocateByLoss(
+  analysis: MidiAnalysis,
+  plan: ImportPlan,
+  total: number,
+  profile: GameProfile,
+  /** 손실 곡선 재기. 이미 잰 곡선을 기억해 두고 다시 쓰려면 바꿔 준다 (가져오기 창) */
+  measure: (plan: ImportPlan) => readonly LossCurve[] = (p) => lossCurves(analysis, p, profile),
+): LossAllocation {
+  const start: ImportPlan = { ...plan, players: plan.players.map((p) => ({ ...p, chords: Math.max(1, p.chords) })) };
+  const curves = measure(start);
+  const chords = shareChords(curves, plan.players, total);
+  const first: ImportPlan = { ...plan, players: plan.players.map((p, k) => ({ ...p, chords: chords[k]! })) };
+  if (!plan.dedupeAcrossParts || !first.players.some(isDropped)) return { plan: first, curves };
+  const again = measure(first);
+  // 이미 뺀 악기는 뺀 채로 둔다
+  const rest = shareChords(again.map((c, k) => (isDropped(first.players[k]!) ? { ...c, notes: 0 } : c)), plan.players, total);
+  return { plan: { ...first, players: first.players.map((p, k) => (isDropped(p) ? p : { ...p, chords: rest[k]! })) }, curves: again };
 }

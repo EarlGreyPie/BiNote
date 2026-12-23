@@ -1,0 +1,371 @@
+{
+  "format": "mmlce",
+  "version": 1,
+  "minReader": 1,
+  "savedAt": "2026-12-05T00:00:00.000Z",
+  "song": {
+    "meta": {
+      "title": "lesson.odeToJoy.title",
+      "author": "",
+      "profileId": "mobile"
+    },
+    "tempo": [],
+    "timeSig": [
+      {
+        "at": {
+          "n": 0,
+          "d": 1
+        },
+        "beats": 4,
+        "unit": 4
+      }
+    ],
+    "markers": [
+      {
+        "id": "lesson1",
+        "kind": "memo",
+        "at": {
+          "n": 4,
+          "d": 1
+        },
+        "end": {
+          "n": 8,
+          "d": 1
+        },
+        "label": "lesson.odeToJoy.step1"
+      },
+      {
+        "id": "lesson2",
+        "kind": "memo",
+        "at": {
+          "n": 11,
+          "d": 1
+        },
+        "end": {
+          "n": 13,
+          "d": 1
+        },
+        "label": "lesson.odeToJoy.step2"
+      }
+    ],
+    "players": [
+      {
+        "id": "p1",
+        "name": "lesson.track.piano",
+        "instrument": {
+          "canonical": "piano",
+          "program": 21
+        }
+      }
+    ],
+    "tracks": [
+      {
+        "id": "t1",
+        "playerId": "p1",
+        "name": "lesson.track.melody",
+        "color": "#4f8cff",
+        "role": "free",
+        "mute": false,
+        "solo": false,
+        "notes": [
+          {"id":"m1","start":{"n":0,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m2","start":{"n":1,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m3","start":{"n":1,"d":2},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+          {"id":"m4","start":{"n":3,"d":4},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+          {"id":"m5","start":{"n":1,"d":1},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+          {"id":"m6","start":{"n":5,"d":4},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+          {"id":"m7","start":{"n":3,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m8","start":{"n":7,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m9","start":{"n":2,"d":1},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m10","start":{"n":9,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m11","start":{"n":5,"d":2},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m12","start":{"n":11,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m13","start":{"n":3,"d":1},"dur":{"n":3,"d":8},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m14","start":{"n":27,"d":8},"dur":{"n":1,"d":8},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m15","start":{"n":7,"d":2},"dur":{"n":1,"d":2},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m31","start":{"n":8,"d":1},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m32","start":{"n":33,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m33","start":{"n":17,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m34","start":{"n":35,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m35","start":{"n":9,"d":1},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m36","start":{"n":37,"d":4},"dur":{"n":1,"d":8},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m37","start":{"n":75,"d":8},"dur":{"n":1,"d":8},"pitch":65,"vol":10,"tie":"none"},
+          {"id":"m38","start":{"n":19,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m39","start":{"n":39,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m40","start":{"n":10,"d":1},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m41","start":{"n":41,"d":4},"dur":{"n":1,"d":8},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m42","start":{"n":83,"d":8},"dur":{"n":1,"d":8},"pitch":65,"vol":10,"tie":"none"},
+          {"id":"m43","start":{"n":21,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m44","start":{"n":43,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m45","start":{"n":11,"d":1},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m46","start":{"n":45,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m47","start":{"n":23,"d":2},"dur":{"n":1,"d":4},"pitch":55,"vol":10,"tie":"none"},
+          {"id":"m48","start":{"n":47,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m49","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m50","start":{"n":49,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m51","start":{"n":25,"d":2},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+          {"id":"m52","start":{"n":51,"d":4},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+          {"id":"m53","start":{"n":13,"d":1},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+          {"id":"m54","start":{"n":53,"d":4},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+          {"id":"m55","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m56","start":{"n":55,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m57","start":{"n":14,"d":1},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m58","start":{"n":57,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m59","start":{"n":29,"d":2},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m60","start":{"n":59,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+          {"id":"m61","start":{"n":15,"d":1},"dur":{"n":3,"d":8},"pitch":62,"vol":10,"tie":"none"},
+          {"id":"m62","start":{"n":123,"d":8},"dur":{"n":1,"d":8},"pitch":60,"vol":10,"tie":"none"},
+          {"id":"m63","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":60,"vol":10,"tie":"none"}
+        ],
+        "spelling": {},
+        "mml": {
+          "text": ""
+        }
+      }
+    ],
+    "sources": []
+  },
+  "snapshots": [
+    {
+      "id": "final",
+      "name": "lesson.final",
+      "savedAt": "2026-12-05T00:00:00.000Z",
+      "song": {
+        "meta": {
+          "title": "lesson.odeToJoy.title",
+          "author": "",
+          "profileId": "mobile"
+        },
+        "tempo": [],
+        "timeSig": [
+          {
+            "at": {
+              "n": 0,
+              "d": 1
+            },
+            "beats": 4,
+            "unit": 4
+          }
+        ],
+        "markers": [
+          {
+            "id": "lesson1",
+            "kind": "memo",
+            "at": {
+              "n": 4,
+              "d": 1
+            },
+            "end": {
+              "n": 8,
+              "d": 1
+            },
+            "label": "lesson.odeToJoy.step1"
+          },
+          {
+            "id": "lesson2",
+            "kind": "memo",
+            "at": {
+              "n": 11,
+              "d": 1
+            },
+            "end": {
+              "n": 13,
+              "d": 1
+            },
+            "label": "lesson.odeToJoy.step2"
+          }
+        ],
+        "players": [
+          {
+            "id": "p1",
+            "name": "lesson.track.piano",
+            "instrument": {
+              "canonical": "piano",
+              "program": 21
+            }
+          }
+        ],
+        "sources": []
+      },
+      "tracks": [
+        "t1j5yx7yl6zh",
+        "tdiqrn6nxzs",
+        "t130l6rjz0wo"
+      ]
+    }
+  ],
+  "snapshotTracks": {
+    "t1j5yx7yl6zh": {
+      "id": "t1",
+      "playerId": "p1",
+      "name": "lesson.track.melody",
+      "color": "#4f8cff",
+      "role": "free",
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {"id":"m1","start":{"n":0,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m2","start":{"n":1,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m3","start":{"n":1,"d":2},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m4","start":{"n":3,"d":4},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+        {"id":"m5","start":{"n":1,"d":1},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+        {"id":"m6","start":{"n":5,"d":4},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m7","start":{"n":3,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m8","start":{"n":7,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m9","start":{"n":2,"d":1},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m10","start":{"n":9,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m11","start":{"n":5,"d":2},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m12","start":{"n":11,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m13","start":{"n":3,"d":1},"dur":{"n":3,"d":8},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m14","start":{"n":27,"d":8},"dur":{"n":1,"d":8},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m15","start":{"n":7,"d":2},"dur":{"n":1,"d":2},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m16","start":{"n":4,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m17","start":{"n":17,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m18","start":{"n":9,"d":2},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m19","start":{"n":19,"d":4},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+        {"id":"m20","start":{"n":5,"d":1},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+        {"id":"m21","start":{"n":21,"d":4},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m22","start":{"n":11,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m23","start":{"n":23,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m24","start":{"n":6,"d":1},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m25","start":{"n":25,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m26","start":{"n":13,"d":2},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m27","start":{"n":27,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m28","start":{"n":7,"d":1},"dur":{"n":3,"d":8},"pitch":62,"vol":10,"tie":"next"},
+        {"id":"m29","start":{"n":59,"d":8},"dur":{"n":1,"d":8},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m30","start":{"n":15,"d":2},"dur":{"n":1,"d":2},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m31","start":{"n":8,"d":1},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m32","start":{"n":33,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m33","start":{"n":17,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m34","start":{"n":35,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m35","start":{"n":9,"d":1},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m36","start":{"n":37,"d":4},"dur":{"n":1,"d":8},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m37","start":{"n":75,"d":8},"dur":{"n":1,"d":8},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m38","start":{"n":19,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m39","start":{"n":39,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m40","start":{"n":10,"d":1},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m41","start":{"n":41,"d":4},"dur":{"n":1,"d":8},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m42","start":{"n":83,"d":8},"dur":{"n":1,"d":8},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m43","start":{"n":21,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m44","start":{"n":43,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m45","start":{"n":11,"d":1},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m46","start":{"n":45,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m47","start":{"n":23,"d":2},"dur":{"n":1,"d":4},"pitch":55,"vol":10,"tie":"none"},
+        {"id":"m48","start":{"n":47,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"next"},
+        {"id":"m49","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m50","start":{"n":49,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m51","start":{"n":25,"d":2},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m52","start":{"n":51,"d":4},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+        {"id":"m53","start":{"n":13,"d":1},"dur":{"n":1,"d":4},"pitch":67,"vol":10,"tie":"none"},
+        {"id":"m54","start":{"n":53,"d":4},"dur":{"n":1,"d":4},"pitch":65,"vol":10,"tie":"none"},
+        {"id":"m55","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m56","start":{"n":55,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m57","start":{"n":14,"d":1},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m58","start":{"n":57,"d":4},"dur":{"n":1,"d":4},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m59","start":{"n":29,"d":2},"dur":{"n":1,"d":4},"pitch":62,"vol":10,"tie":"none"},
+        {"id":"m60","start":{"n":59,"d":4},"dur":{"n":1,"d":4},"pitch":64,"vol":10,"tie":"none"},
+        {"id":"m61","start":{"n":15,"d":1},"dur":{"n":3,"d":8},"pitch":62,"vol":10,"tie":"next"},
+        {"id":"m62","start":{"n":123,"d":8},"dur":{"n":1,"d":8},"pitch":60,"vol":10,"tie":"none"},
+        {"id":"m63","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":60,"vol":10,"tie":"none"}
+      ],
+      "spelling": {},
+      "mml": {
+        "text": ""
+      }
+    },
+    "tdiqrn6nxzs": {
+      "id": "t2",
+      "playerId": "p1",
+      "name": "lesson.track.leftLow",
+      "color": "#ff7a59",
+      "role": "free",
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {"id":"l1","start":{"n":0,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l2","start":{"n":1,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l3","start":{"n":1,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l4","start":{"n":3,"d":2},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l5","start":{"n":2,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l6","start":{"n":5,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l7","start":{"n":3,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l8","start":{"n":7,"d":2},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l9","start":{"n":4,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l10","start":{"n":9,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l11","start":{"n":5,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l12","start":{"n":11,"d":2},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l13","start":{"n":6,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l14","start":{"n":13,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l15","start":{"n":7,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l16","start":{"n":15,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l17","start":{"n":8,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l18","start":{"n":17,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l19","start":{"n":9,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l20","start":{"n":19,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l21","start":{"n":10,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l22","start":{"n":21,"d":2},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l23","start":{"n":11,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l24","start":{"n":23,"d":2},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l25","start":{"n":12,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l26","start":{"n":25,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l27","start":{"n":13,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l28","start":{"n":27,"d":2},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l29","start":{"n":14,"d":1},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l30","start":{"n":29,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"},
+        {"id":"l31","start":{"n":15,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
+        {"id":"l32","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"}
+      ],
+      "spelling": {},
+      "mml": {
+        "text": ""
+      }
+    },
+    "t130l6rjz0wo": {
+      "id": "t3",
+      "playerId": "p1",
+      "name": "lesson.track.leftHigh",
+      "color": "#2bb673",
+      "role": "free",
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {"id":"h1","start":{"n":0,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h2","start":{"n":1,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h3","start":{"n":1,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h4","start":{"n":3,"d":2},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h5","start":{"n":2,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h6","start":{"n":5,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h7","start":{"n":3,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h8","start":{"n":7,"d":2},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h9","start":{"n":4,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h10","start":{"n":9,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h11","start":{"n":5,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h12","start":{"n":11,"d":2},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h13","start":{"n":6,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h14","start":{"n":13,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h15","start":{"n":7,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h16","start":{"n":15,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h17","start":{"n":8,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h18","start":{"n":17,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h19","start":{"n":9,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h20","start":{"n":19,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h21","start":{"n":10,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h22","start":{"n":21,"d":2},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h23","start":{"n":11,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h24","start":{"n":23,"d":2},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h25","start":{"n":12,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h26","start":{"n":25,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h27","start":{"n":13,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h28","start":{"n":27,"d":2},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h29","start":{"n":14,"d":1},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h30","start":{"n":29,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"},
+        {"id":"h31","start":{"n":15,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
+        {"id":"h32","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"}
+      ],
+      "spelling": {},
+      "mml": {
+        "text": ""
+      }
+    }
+  }
+}

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { INSTRUMENTS, type Song, type Track } from "@mmlce/core";
   import { instrumentName, t } from "./i18n.svelte";
+  import VoiceOptions from "./VoiceOptions.svelte";
+  import { applyVoicePick, showVoiceOptions, VOICE_CURRENT, type ListenVoiceFieldOf } from "./listenVoice";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
   import TrackMenu from "./TrackMenu.svelte";
@@ -8,6 +10,7 @@
   import { lastTrackOf } from "./addTrackPlan";
   import { movedTooFar } from "./longPress";
   import type { TrackActions } from "./trackActions";
+  import LooseMark from "./LooseMark.svelte";
   import { dragStarted, dropSpot, dropTargetAt, isDragExempt, scoreRowId, type DropSpot } from "./trackDrag";
 
   /**
@@ -23,25 +26,35 @@
     checks?: ReadonlyMap<string, number>;
     colors: ReadonlyMap<string, string>;
     activeTrackId: string | undefined;
-    charLimit: number;
+    /** 트랙마다 글자 수 한도 (게임이 붙여넣는 자리마다 한도가 다를 수 있다) */
+    charLimit: (trackId: string) => number;
     /** 트랙 악기 (악보 악기와 다르면 줄에 알약으로 보인다) */
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
+    /**
+     * 새 배치의 왼쪽 트랙 목록 칸 (newLayout): 악보를 모두 펼친 채 시작하고, 한 줄에 색 점·이름·M·S·글자 수 막대만 둔다
+     * (눈·잠금·악기는 줄 메뉴와 살펴보기 칸). 악보 머리 줄의 +로 그 악보에 트랙을 더한다
+     */
+    side?: boolean;
+    /** 실험실 듣기 소리 (트랙마다, 실험실이 꺼져 있으면 없음). 트랙 악기 목록 아래 묶음으로 보인다 */
+    voiceField?: ListenVoiceFieldOf | undefined;
   }
 
-  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions }: Props = $props();
+  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, side = false, voiceField }: Props = $props();
 
   // 접기·펼치기: 기본은 고른 트랙이 든 악보만 펼침. 눌러서 바꾼 것은 고른 트랙이 바뀌면 되돌린다
   let collapsed = $state<ReadonlySet<number>>(new Set());
   let opened = $state<ReadonlySet<number>>(new Set());
+  // 옆 칸은 모두 펼친 채로 두고 접은 것만 기억한다 (고른 트랙이 바뀌어도 되돌리지 않는다)
   $effect(() => {
     void activeTrackId;
+    if (side) return;
     collapsed = new Set();
     opened = new Set();
   });
 
   const activeGroup = $derived(groups.find((g) => activeTrackId !== undefined && g.trackIds.includes(activeTrackId))?.number);
-  const isOpen = (g: ScoreGroup) => (g.number === activeGroup ? !collapsed.has(g.number) : opened.has(g.number));
+  const isOpen = (g: ScoreGroup) => (side || g.number === activeGroup ? !collapsed.has(g.number) : opened.has(g.number));
 
   function toggle(g: ScoreGroup) {
     const flip = (s: ReadonlySet<number>) => {
@@ -49,7 +62,7 @@
       if (!next.delete(g.number)) next.add(g.number);
       return next;
     };
-    if (g.number === activeGroup) collapsed = flip(collapsed);
+    if (side || g.number === activeGroup) collapsed = flip(collapsed);
     else opened = flip(opened);
   }
 
@@ -58,7 +71,16 @@
   const scoreChars = (g: ScoreGroup) => g.trackIds.reduce((n, id) => n + (chars.get(id) ?? 0), 0);
 
   /** scoreLast: 메뉴를 연 줄이 든 악보의 마지막 트랙 ("이 악보에 트랙 더하기" 자리) */
-  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; scoreLast: string | undefined } | undefined>(undefined);
+  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; scoreLast: string | undefined; start?: "tone" | undefined } | undefined>(undefined);
+  /** 악보마다 톤(실험실): 악보 줄의 색 점과 왼쪽 띠. 띠 색은 그 악보 첫 트랙의 화면 색 */
+  const banded = $derived(!!actions.scoreTonesShown?.());
+  const bandOf = (g: ScoreGroup) => (g.trackIds[0] ? colors.get(g.trackIds[0]) : undefined);
+  /** 색 점: 그 악보의 톤 고르기 판을 바로 연다 */
+  function toneButton(e: MouseEvent, g: ScoreGroup) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: r.left, y: r.bottom, track: undefined, playerId: g.playerId, scoreLast: lastTrackOf(groups, g.number), start: "tone" };
+  }
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** 길게 눌러 메뉴를 연 직후 손을 떼며 들어오는 click은 먹는다 (안 그러면 고르기·접기가 같이 일어나 메뉴·팝오버가 닫힌다) */
@@ -176,10 +198,21 @@
   /** 끄는 동안 놓을 자리 표시와 막힌 자리 */
   const dropBlocked = (playerId: string) => !!drag && actions.moveTargets(drag.trackId).find((x) => x.playerId === playerId)?.reason;
 
-  /** 키보드: Enter·Space는 누르기, 메뉴 키·Shift+F10은 줄 메뉴 */
+  /** 위·아래 화살표: 악보 줄과 트랙 줄 사이로 초점만 옮긴다 (고르기는 Enter). 롤의 화살표 편집으로 새지 않게 막는다 */
+  function moveFocus(from: HTMLElement, step: 1 | -1) {
+    const rows = [...listEl.querySelectorAll<HTMLElement>(".score-row[tabindex], .track-row[tabindex]")].filter((r) => r.offsetParent !== null);
+    const i = rows.indexOf(from);
+    rows[i + step]?.focus();
+  }
+
+  /** 키보드: Enter·Space는 누르기, 위·아래는 줄 옮기기, 메뉴 키·Shift+F10은 줄 메뉴 (F2 이름 바꾸기는 앱 단축키가 맡는다) */
   function rowKey(e: KeyboardEvent, activate: () => void, track: Track | undefined, playerId: string, score?: number) {
     if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") {
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      moveFocus(e.currentTarget as HTMLElement, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       activate();
     } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
@@ -192,13 +225,15 @@
 
 <svelte:window onkeydowncapture={onwindowkeydown} />
 
-<div class="structure-list" class:dragging={!!drag} bind:this={listEl}>
+<div class="structure-list" class:side class:dragging={!!drag} bind:this={listEl}>
   {#each groups as g (g.number)}
     {@const player = playerOf(g.playerId)}
     {@const open = isOpen(g)}
     <div
       class="score-row"
       class:dim={!open}
+      class:banded
+      style:--score-color={banded ? bandOf(g) : undefined}
       data-drop="score"
       data-player={g.playerId}
       data-score={g.number}
@@ -216,8 +251,38 @@
       onpointermove={pressMove}
     >
       <span class="twist"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
+      {#if banded}
+        <button class="score-dot" title={t("ui.scoreToneMenu")} aria-label={t("ui.scoreToneMenu")} onclick={(e) => toneButton(e, g)}></button>
+      {/if}
       <strong>{t("ui.scoreN", { n: g.number })}</strong>
-      {#if player}
+      {#if player && side}
+        <!-- 악보 악기는 우클릭 메뉴 없이도 바로 고른다 (글처럼 보이되 누르면 목록) -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <select
+          class="side-inst"
+          title={t("ui.instrument")}
+          aria-label={t("ui.instrument")}
+          value={player.instrument.canonical}
+          onclick={(e) => e.stopPropagation()}
+          onkeydown={(e) => e.stopPropagation()}
+          onpointerdown={(e) => e.stopPropagation()}
+          onchange={(e) => actions.playerInstrument(player.id, e.currentTarget.value)}
+        >
+          {#if !INSTRUMENTS.some((i) => i.id === player.instrument.canonical)}
+            <option value={player.instrument.canonical}>{instrumentName(player.instrument.canonical)}</option>
+          {/if}
+          {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+        </select>
+        <span class="spacer"></span>
+        <span class="muted count">{t("ui.scoreTrackCount", { count: g.trackIds.length })}</span>
+        <!-- 그 악보 끝에 트랙 더하기 (다 찬 악보면 새 악보를 더할지 묻는다). 마우스는 줄에 올리면 보이고 터치는 늘 보인다 -->
+        <button
+          class="ms add-here"
+          title={t("ui.addTrackToScore")}
+          aria-label={t("ui.addTrackToScore")}
+          onclick={(e) => (e.stopPropagation(), actions.addTrack(g.playerId, lastTrackOf(groups, g.number)))}><Icon name="plus" size={13} /></button
+        >
+      {:else if player}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <select
           class="pill"
@@ -233,8 +298,10 @@
         </select>
         <span class="muted name"><InlineName value={player.name} title={t("ui.renameHelp")} onrename={(name) => actions.renamePlayer(player.id, name)} /></span>
       {/if}
-      <span class="spacer"></span>
-      <span class="muted">{t("ui.scoreSummary", { tracks: g.trackIds.length, chars: scoreChars(g) })}</span>
+      {#if !side}
+        <span class="spacer"></span>
+        <span class="muted">{t("ui.scoreSummary", { tracks: g.trackIds.length, chars: scoreChars(g) })}</span>
+      {/if}
     </div>
     {#if open}
       {#each g.trackIds as id, k (id)}
@@ -242,6 +309,8 @@
         {#if track}
           {@const count = chars.get(id) ?? 0}
           {@const own = trackInstrument(track)}
+          {@const voice = voiceField?.(id)}
+          {@const heard = voice?.value && voice.state !== "missing" && !voice.gameLike ? voice.value : undefined}
           {@const view = actions.viewOf(id)}
           <div
             class="track-row"
@@ -255,6 +324,8 @@
             data-player={g.playerId}
             data-track={id}
             style:--track-color={colors.get(id) ?? track.color}
+            class:banded
+            style:--score-color={banded ? bandOf(g) : undefined}
             role="button"
             tabindex="0"
             aria-pressed={id === activeTrackId}
@@ -280,13 +351,37 @@
             <span class="dot"></span>
             <span class="idx">{k + 1}</span>
             {#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if}
-            <span class="tname"><InlineName value={track.name} title={t("ui.renameHelp")} onrename={(name) => actions.renameTrack(id, name)} /></span>
+            <span class="tname"><InlineName value={track.name} title={t("ui.renameHelp")} onrename={(name) => actions.renameTrack(id, name)} trackId={id} /></span>
             <!-- 트랙 악기는 늘 보인다. 악보 악기와 다른 트랙만 강조색 테두리로 (악보 악기를 바꿔도 줄마다 무엇이 나는지 바로 보이게) -->
-            <span class="pill small-pill" class:own={!!player && own !== player.instrument.canonical} title={t("ui.trackInstrumentHelp")}>{instrumentName(own)}</span>
+            {#if !side}
+              <!-- 트랙 악기도 우클릭 메뉴 없이 바로 고른다. 악보 악기와 같게 고르면 악보 악기를 따른다 -->
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <select
+                class="pill small-pill"
+                class:own={!!player && own !== player.instrument.canonical}
+                title={t("ui.trackInstrumentHelp")}
+                aria-label={t("ui.trackInstrument")}
+                value={heard ? VOICE_CURRENT : own}
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}
+                onpointerdown={(e) => e.stopPropagation()}
+                onchange={(e) => {
+                  // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다 (목록은 지금 악기로 되돌린다)
+                  if (applyVoicePick(e.currentTarget.value, voice)) e.currentTarget.value = heard ? VOICE_CURRENT : own;
+                  else actions.trackInstrument(id, e.currentTarget.value);
+                }}
+              >
+                {#if heard}<option value={VOICE_CURRENT}>{instrumentName(own)} · {t("ui.listenVoiceTag", { name: heard.name })}</option>{/if}
+                {#if !INSTRUMENTS.some((i) => i.id === own)}<option value={own}>{instrumentName(own)}</option>{/if}
+                {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+                {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
+              </select>
+            {/if}
             {#if checks?.get(id)}
               <span class="checks" title={t("ui.editorChecks", { count: checks.get(id) ?? 0 })}><span class="alert-dot"></span>{checks.get(id)}</span>
             {/if}
             <span class="spacer"></span>
+            {#if !side}
             <button
               class="ms eye"
               class:off={view.hidden}
@@ -303,6 +398,9 @@
               aria-pressed={!!view.locked}
               onclick={(e) => (e.stopPropagation(), actions.view(id, { locked: !view.locked }))}><Icon name={view.locked ? "lock" : "lock-open"} size={13} /></button
             >
+            {:else if view.locked}
+              <span class="side-lock" title={t("ui.unlockTrack")}><Icon name="lock" size={12} /></span>
+            {/if}
             <button
               class="ms"
               class:lit={track.mute}
@@ -310,24 +408,32 @@
               onclick={(e) => (e.stopPropagation(), e.shiftKey ? actions.listenAll({ kind: track.mute ? "unmute" : "mute" }) : actions.listen(id, { mute: !track.mute }))}>{t("ui.muteShort")}</button
             >
             <button class="ms" class:lit={track.solo} title={t("ui.solo")} onclick={(e) => (e.stopPropagation(), actions.listen(id, { solo: !track.solo }))}>{t("ui.soloShort")}</button>
-            <span class="bar" class:over={count > charLimit} title={`${count} / ${charLimit}`}>
-              <span style:width="{Math.min(100, (count / charLimit) * 100)}%"></span>
+            <span class="bar" class:over={count > charLimit(id)} title={`${count} / ${charLimit(id)}`} role="img" aria-label={`${t("ui.inspectorChars")} ${count} / ${charLimit(id)}`}>
+              <span style:width="{Math.min(100, (count / charLimit(id)) * 100)}%"></span>
             </span>
-            <span class="count" class:over={count > charLimit}>{count}</span>
+            {#if side}
+              <!-- 넘침은 색만으로 알리지 않는다 -->
+              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="alert-triangle" size={13} /></span>{:else}<LooseMark trackId={id} />{/if}
+            {:else}
+              <span class="count" class:over={count > charLimit(id)}>{count}</span><LooseMark trackId={id} />
+            {/if}
             <button class="ms more" title={t("ui.trackMenu")} aria-label={t("ui.trackMenu")} onclick={(e) => menuButton(e, track, g.playerId)}
               ><Icon name="ellipsis" size={14} /></button
             >
           </div>
         {/if}
       {/each}
-      <!-- 펼친 악보마다 그 악보 마지막 트랙 아래에 더한다 (다 찬 악보면 새 악보를 더할지 묻는다) -->
+      <!-- 펼친 악보마다 그 악보 마지막 트랙 아래에 더한다 (다 찬 악보면 새 악보를 더할지 묻는다). 옆 칸은 악보 머리 줄의 + -->
+      {#if !side}
       <div class="add">
-        <button class="add-btn" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack(g.playerId, lastTrackOf(groups, g.number))}>{t("ui.addTrack")}</button>
+        <button class="add-btn" data-guide="track.add" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack(g.playerId, lastTrackOf(groups, g.number))}>{t("ui.addTrack")}</button>
       </div>
+      {/if}
     {/if}
   {/each}
   <div class="add end">
-    <button class="add-btn" title={t("ui.addPlayerHelp")} onclick={() => actions.addScore()}>{t("ui.addPlayer")}</button>
+    {#if side}<button class="add-btn" data-guide="track.add" title={t("ui.addTrackHelp")} onclick={() => actions.addTrack()}>{t("ui.addTrack")}</button>{/if}
+    <button class="add-btn" data-guide="score.add" title={t("ui.addPlayerHelp")} onclick={() => actions.addScore()}>{t("ui.addPlayer")}</button>
   </div>
 </div>
 
@@ -339,6 +445,7 @@
     playerId={menu.playerId}
     playerName={playerOf(menu.playerId)?.name ?? ""}
     scoreLast={menu.scoreLast}
+    start={menu.start}
     {actions}
     onclose={() => (menu = undefined)}
   />
@@ -346,7 +453,7 @@
 
 <style>
   .structure-list {
-    font-size: 13px;
+    font-size: var(--size-body);
     container-type: inline-size;
   }
   .score-row:focus-visible,
@@ -366,6 +473,27 @@
   }
   .score-row {
     border-top: 1px solid var(--line);
+  }
+  /* 악보마다 톤(실험실): 악보 줄과 그 트랙 줄 왼쪽에 악보 색 띠 (색만으로 악보를 가르지 않게 악보 줄은 그대로 둔다) */
+  .score-row.banded,
+  .track-row.banded {
+    border-left: 3px solid var(--score-color, transparent);
+  }
+  .score-dot {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+    background: var(--score-color);
+    cursor: pointer;
+  }
+  .score-dot:hover,
+  .score-dot:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .score-row:first-child {
     border-top: none;
@@ -429,7 +557,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 11px;
+    font-size: var(--size-caption);
     color: var(--danger);
     flex-shrink: 0;
   }
@@ -441,7 +569,7 @@
   }
   .melody {
     color: var(--track-color);
-    font-weight: 700;
+    font-weight: 600;
   }
   .dot {
     width: 10px;
@@ -460,11 +588,11 @@
     text-overflow: ellipsis;
   }
   .pill {
-    font-size: 12px;
+    font-size: var(--size-label);
     min-height: 0;
     height: 22px;
     padding: 0 4px;
-    border-radius: 11px;
+    border-radius: var(--radius-pill);
   }
   .small-pill {
     display: inline-flex;
@@ -473,6 +601,30 @@
     padding: 0 8px;
     border: 1px solid var(--line);
     color: var(--muted);
+  }
+  /* 옆 칸 악보 머리의 악기: 글처럼 보이는 고르기 칸 */
+  .side-inst {
+    min-width: 0;
+    max-width: 9em;
+    min-height: 0;
+    height: 22px;
+    padding: 0 2px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-inner);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--size-label);
+    text-overflow: ellipsis;
+  }
+  /* 좁은 옆 칸: 펼친 악보는 트랙이 바로 아래 보이므로 트랙 수를 빼서 악기 이름 자리를 만든다 (접은 악보는 그대로 보인다) */
+  @container (max-width: 300px) {
+    .score-row:not(.dim) .count {
+      display: none;
+    }
+  }
+  .side-inst:hover {
+    border-color: var(--line);
+    color: var(--text);
   }
   .small-pill.own {
     border-color: var(--accent);
@@ -483,7 +635,7 @@
     min-height: 0;
     height: 22px;
     padding: 0;
-    font-size: 11px;
+    font-size: var(--size-caption);
     font-weight: 600;
   }
   @media (pointer: coarse) {
@@ -503,14 +655,14 @@
     opacity: 0.55;
   }
   .ms.lit {
-    background: #f2c94c;
-    border-color: #d4a72c;
-    color: #1f2430;
+    background: var(--ms-lit-bg);
+    border-color: var(--ms-lit-line);
+    color: var(--ms-lit-text);
   }
   .bar {
     width: 56px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: var(--line);
     overflow: hidden;
     flex: none;
@@ -539,6 +691,86 @@
     .bar {
       display: none;
     }
+    /* 아이패드 가로 오른쪽 칸 등: 눈·자물쇠·M·S 단추에 밀려 트랙 이름이 사라지지 않게 사이를 좁히고 악기 칸을 줄인다 */
+    .track-row {
+      gap: 4px;
+    }
+    .small-pill {
+      flex: 0 1 auto;
+      min-width: 5em;
+      max-width: 6em;
+      text-overflow: ellipsis;
+    }
+    .count {
+      min-width: 2.2em;
+    }
+  }
+  /* 트랙 이름은 단추보다 먼저 줄지 않는다 ("연주자 1-2"쯤은 보이게) */
+  .track-row .tname {
+    flex: 0 1 auto;
+    min-width: min(4.5em, 35%);
+  }
+  /* 옆 칸 (새 배치): 줄 높이를 밀도 단계로, 막대는 48, 머리 줄의 +는 올리면 보인다 (터치는 늘) */
+  .side .track-row,
+  .side .score-row {
+    min-height: var(--row-regular);
+  }
+  .side .bar {
+    display: block;
+    width: 48px;
+  }
+  /* 옆 칸 터치 (아이패드 가로): 손잡이·M·S·막대를 조금 줄여 트랙 이름 자리를 낸다 */
+  @media (pointer: coarse) {
+    .side .grip {
+      width: 20px;
+    }
+    .side .ms {
+      min-width: 28px;
+    }
+    .side .bar {
+      width: 28px;
+    }
+  }
+  .side .track-row {
+    gap: var(--space-2);
+  }
+  /* 옆 칸은 좁아서 번호·⋯ 단추를 빼고(오른쪽 클릭·길게 눌러 메뉴), 마우스는 줄을 끌어 옮기므로 손잡이도 터치에서만 */
+  .side .idx,
+  .side .ms.more {
+    display: none;
+  }
+  @media (pointer: fine) {
+    .side .grip {
+      display: none;
+    }
+  }
+  .side .add-here {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    visibility: hidden;
+  }
+  .side .score-row:hover .add-here,
+  .side .score-row:focus-within .add-here {
+    visibility: visible;
+  }
+  @media (pointer: coarse) {
+    .side .add-here {
+      visibility: visible;
+    }
+  }
+  .side .over-mark,
+  .side .side-lock {
+    display: inline-flex;
+    color: var(--danger);
+    flex: none;
+  }
+  .side .side-lock {
+    color: var(--muted);
+  }
+  .side .add.end {
+    display: flex;
+    gap: var(--space-2);
   }
   .count.over {
     color: var(--danger);

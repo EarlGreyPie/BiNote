@@ -599,15 +599,6 @@ describe("녹음 흐름 (GPT 점검 R-01·R-02·R-03)", () => {
   });
 });
 
-describe("스텝 입력 커서 (R-04)", () => {
-  it("타브 보기면 타브 커서, 아니면 편집 커서를 쓴다", async () => {
-    const { stepCursorFor } = await import("../src/lib/midiInput");
-    expect(same(stepCursorFor("tab", r(1), r(0))!, r(1))).toBe(true);
-    expect(same(stepCursorFor("roll", r(1), r(0))!, r(0))).toBe(true);
-    expect(stepCursorFor("tab", undefined, r(0))).toBeUndefined();
-  });
-});
-
 describe("긴 녹음의 미리 보기 (누르고 있으면 건반이 늦게 나던 것)", () => {
   // 녹음 중 누르고 있는 동안 0.1초마다 처음부터 다시 나눈다. 예전에는 친 음마다 앞 음 전체를 훑어,
   // 곡 중간쯤 치면 한 번에 0.1초를 넘겨 건반 소리·입력이 밀렸다 (1250음에 165ms → 4ms)

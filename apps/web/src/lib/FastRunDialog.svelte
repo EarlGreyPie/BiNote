@@ -1,10 +1,10 @@
 <script lang="ts">
   import { barBeatAt, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { lengthPieces, type FastRunFitResult, type FastRunFixResult, type FastRunMoment } from "@mmlce/mml";
+  import { lengthPieces, type FastRunFitResult, type FastRunFixResult, type FastRunMoment, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
 
   /**
-   * 연주 누락음 고치기 창 (실험실, 곡 검사의 연주 누락음 위험 줄). 같은 샘플 구간에서 빠른 음 연속 뒤 같은 순간 착지해 게임에서 빠질 수 있는
+   * 연주 누락음 고치기 창 (곡 검사의 연주 누락음 위험 줄). 같은 샘플 구간에서 빠른 음 연속 뒤 같은 순간 착지해 게임에서 빠질 수 있는
    * 음을 자리마다 보이고, 그 음을 조금 늦춰 고친다(끝은 그대로). 자리마다 또는 모두 고칠 수 있고, 고칠 때마다 실행 취소 한 칸이다.
    * 기준은 실측 전(GameProfile.fastRunDrop, pending fastRunDrop)이라 그 안내를 함께 보인다. 곡을 볼 수 있게 화면을 막지 않는 창으로 띄운다.
    * 모두 고치기는 기본으로 글자 수 한도 안에서만 고친다 (fitFastRunFix: 넘치면 화음 분산, 그래도 넘치면 들어가는 만큼만, 악보책 곡은 권 수가 늘지 않는 만큼).
@@ -122,21 +122,21 @@
         </li>
       {/each}
     </ul>
-    <label class="choice"><input type="checkbox" bind:checked={limitOn} /> {t("ui.fastRunLimitOn", { limit: profile.charLimitPerScore })}</label>
+    <label class="choice"><input type="checkbox" bind:checked={limitOn} /> {t("ui.fastRunLimitOn", { limit: widestLimit(profile) })}</label>
     <label class="choice sub"><input type="checkbox" bind:checked={distributeOn} disabled={!limitOn} /> {t("ui.fastRunDistributeOn")}</label>
     {#if !current}
       <p class="muted">{t("ui.fastRunCounting")}</p>
     {:else}
       <p class="muted">
-        {t("ui.fastRunNotes", { n: current.plan.delays.length })} · {t("ui.fastRunFitChars", { n: signed(current.chars.delta), longest: current.chars.longest, limit: profile.charLimitPerScore })}{#if current.books}{` · ${t("ui.fastRunBooks", { from: current.books.from, to: current.books.to })}`}{/if}
+        {t("ui.fastRunNotes", { n: current.plan.delays.length })} · {t("ui.fastRunFitChars", { n: signed(current.chars.delta), longest: current.chars.longest, limit: widestLimit(profile) })}{#if current.books}{` · ${t("ui.fastRunBooks", { from: current.books.from, to: current.books.to })}`}{/if}
       </p>
       {#if current.moved > 0}<p class="muted">{t("ui.fastRunMoved", { n: current.moved })}</p>{/if}
       {#if limitOn && current.overLimit.length > 0}
         <p class="warn">{t("ui.fastRunOverLimit", { n: current.overLimit.length })}</p>
         {#if current.distributeKept}<p class="muted">{t("ui.fastRunNoDistribute")}</p>{/if}
-        {#if current.fullOver > 0}<p class="muted">{t("ui.fastRunFullOver", { n: current.fullOver, limit: profile.charLimitPerScore })}</p>{/if}
+        {#if current.fullOver > 0}<p class="muted">{t("ui.fastRunFullOver", { n: current.fullOver, limit: widestLimit(profile) })}</p>{/if}
       {/if}
-      {#if !limitOn && !current.books && current.chars.longest > profile.charLimitPerScore}<p class="warn">{t("ui.slideCharsOver", { limit: profile.charLimitPerScore })}</p>{/if}
+      {#if !limitOn && !current.books && (current.plan.chars?.over ?? current.chars.longest > widestLimit(profile))}<p class="warn">{t("ui.slideCharsOver", { limit: widestLimit(profile) })}</p>{/if}
     {/if}
     {#if skippedCount(all) > 0}<p class="muted">{skippedText(all)}</p>{/if}
     {#if all.changes.length > 0 && all.left}<p class="warn">{t("ui.fastRunLeft", { n: all.left })}</p>{/if}
@@ -163,29 +163,22 @@
     width: min(620px, calc(100vw - 32px));
     max-height: min(70vh, 640px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
   }
   h2 {
     margin: 0 0 6px;
-    font-size: 1.05rem;
   }
   p {
     margin: 4px 0;
   }
   .fine {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .pending {
     margin-left: 6px;
     padding: 0 5px;
     border: 1px solid var(--line);
-    border-radius: 4px;
-    font-size: 0.75rem;
+    border-radius: var(--radius-check);
+    font-size: var(--size-label);
     font-weight: normal;
     color: var(--muted);
     cursor: help;
@@ -214,12 +207,6 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-left: auto;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
   }
   .spacer {
     flex: 1;

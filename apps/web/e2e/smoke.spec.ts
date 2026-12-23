@@ -5,7 +5,7 @@ import { expect, openApp, test } from "./fixtures";
 test("첫 화면이 뜨고 위 띠 메뉴가 열린다", async ({ page }) => {
   await openApp(page);
   await expect(page.getByRole("heading", { name: "BINOTE" })).toBeVisible();
-  await expect(page.getByText(/악보가 없습니다/)).toBeVisible();
+  await expect(page.locator(".start")).toBeVisible();
   // 첫 방문이라 지난 작업 목록은 없다
   await expect(page.getByRole("heading", { name: "지난 작업" })).toHaveCount(0);
 
@@ -21,7 +21,7 @@ test("새 악보를 만들면 트랙 하나와 롤이 생긴다", async ({ page 
   await page.getByRole("button", { name: "새 악보", exact: true }).click();
   await expect(page.getByTestId("piano-roll")).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(1);
-  await expect(page.getByText(/악보가 없습니다/)).toHaveCount(0);
+  await expect(page.locator(".start")).toHaveCount(0);
 });
 
 test("설정 창의 스위치는 그림(동그라미 막대)을 눌러도 켜지고 꺼진다", async ({ page }) => {

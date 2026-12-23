@@ -56,12 +56,12 @@
     justify-content: center;
     min-height: 40px;
     font-family: "D2Coding", ui-monospace, monospace;
-    font-size: 16px;
+    font-size: var(--size-title);
   }
   .close {
     flex: 1.5 1 0;
     white-space: nowrap;
     font-family: inherit;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
 </style>

@@ -1,5 +1,6 @@
 import { add, cmp, div, mul, sub, type Rat } from "./rat.js";
 import type { Note } from "./model.js";
+import { carryPlayed, playedEnd, playedOf, playedStart, scalePlayed, withPlayed } from "./played.js";
 
 /**
  * 한 트랙 안의 음 편집. 트랙은 동시에 한 음만 내므로, 넣거나 옮긴 음과 겹치는 음은
@@ -214,7 +215,11 @@ export function scaleNotes(notes: readonly Note[], factor: Rat, from?: Rat): Not
   if (notes.length === 0) return [];
   // from: 기준 시작 (여러 트랙을 같이 바꿀 때 트랙마다 같은 기준을 써서 화음의 리듬이 어긋나지 않게)
   const origin = from ?? notes.reduce((m, n) => (cmp(n.start, m) < 0 ? n.start : m), notes[0]!.start);
-  return notes.map((n) => ({ ...n, start: add(origin, mul(sub(n.start, origin), factor)), dur: mul(n.dur, factor) }));
+  // 연주 시각(어긋난 양)도 같은 배율로: 리듬 모양과 함께 연주 시각의 자리도 같이 벌어지거나 좁혀진다
+  return notes.map((n) => {
+    const played = scalePlayed(n, factor);
+    return { ...n, start: add(origin, mul(sub(n.start, origin), factor)), dur: mul(n.dur, factor), ...(played ? { played } : {}) };
+  });
 }
 
 /**
@@ -412,7 +417,8 @@ export function clipOverlaps(clip: NoteClip): boolean {
 
 /** 복사한 음을 at 위치에 새 id로 놓을 음들. 만든 기록 표시는 떼어 보통 음으로 (되돌리기가 붙인 음까지 지우지 않게) */
 export function pasteClip(clip: NoteClip, at: Rat, newId: () => string): Note[] {
-  return clip.notes.map(({ made: _made, ...n }) => ({ ...n, id: newId(), start: add(at, n.start) }));
+  // 붙여넣은 음은 복사해 온 음의 연주 시각(어긋난 양)을 가져간다 (played.ts 규칙 3)
+  return clip.notes.map(({ made: _made, ...n }) => carryPlayed(n, { ...n, id: newId(), start: add(at, n.start) }));
 }
 
 /**
@@ -443,8 +449,11 @@ export function splitNote(notes: readonly Note[], id: string, at: Rat, newId: st
   const n = notes.find((x) => x.id === id);
   if (!n || cmp(at, n.start) <= 0 || cmp(at, end(n)) >= 0) return undefined;
   const chain = tieChains(notes).find((c) => c.some((x) => x.id === id));
-  const head: Note = { ...n, dur: sub(at, n.start), tie: "none" };
-  const tail: Note = { ...n, id: newId, start: at, dur: sub(end(n), at), vol: chain?.[0]?.vol ?? n.vol };
+  const cut: Note = { ...n, dur: sub(at, n.start), tie: "none" };
+  // 연주 시각: 앞 음은 연주 시작을 지키고 끝은 자른 자리. 뒤 음은 새 id라 주인이 달라 저절로 없다 (played.ts 규칙 1)
+  const head: Note = playedOf(n) ? withPlayed(cut, playedStart(n), at) : cut;
+  const { played: _played, ...rest } = n;
+  const tail: Note = { ...rest, id: newId, start: at, dur: sub(end(n), at), vol: chain?.[0]?.vol ?? n.vol };
   const out = notes.filter((x) => x.id !== id);
   return [tidy([...out, head, tail]), head, tail];
 }
@@ -461,7 +470,9 @@ export function glueNotes(notes: readonly Note[], ids: ReadonlySet<string>): [No
   for (const n of picked) {
     const last = merged[merged.length - 1];
     if (last && last.pitch === n.pitch && cmp(end(last), n.start) === 0) {
-      merged[merged.length - 1] = { ...last, dur: add(last.dur, n.dur), tie: n.tie };
+      const glued = { ...last, dur: add(last.dur, n.dur), tie: n.tie };
+      // 연주 시각: 앞 음의 연주 시작과 뒤 음의 연주 끝 (어긋난 양을 붙인 음 기준으로 다시 적는다)
+      merged[merged.length - 1] = playedOf(last) || playedOf(n) ? withPlayed(glued, playedStart(last), playedEnd(n)) : glued;
       changed = true;
     } else merged.push(n);
   }
@@ -479,12 +490,21 @@ export interface VolumeBar {
   readonly vol: number;
 }
 
-/** 이음 사슬마다 막대 하나. 시작 순 */
-export function volumeBars(notes: readonly Note[]): VolumeBar[] {
-  return tieChains(notes).map((chain) => {
+const volumeBarCache = new WeakMap<readonly Note[], readonly VolumeBar[]>();
+
+/**
+ * 이음 사슬마다 막대 하나. 시작 순. 재생 중에는 화면을 그릴 때마다 부르므로 음 목록마다 한 번만 셈한다
+ * (음 목록은 고치면 새 배열이 된다)
+ */
+export function volumeBars(notes: readonly Note[]): readonly VolumeBar[] {
+  const hit = volumeBarCache.get(notes);
+  if (hit) return hit;
+  const out = tieChains(notes).map((chain) => {
     const head = chain[0]!;
     return { head, ids: chain.map((n) => n.id), start: head.start, end: end(chain[chain.length - 1]!), vol: head.vol };
   });
+  volumeBarCache.set(notes, out);
+  return out;
 }
 
 /**

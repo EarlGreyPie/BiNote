@@ -1,4 +1,4 @@
-import { toFloat, type StaffBar, type StaffItem, type StaffTrack } from "@mmlce/core";
+import { staffSpell, toFloat, type StaffBar, type StaffClef, type StaffItem, type StaffTrack } from "@mmlce/core";
 
 /**
  * 오선보 보기 자리 잡기 (그리기 전 계산, VexFlow 없이). 마디 폭은 음표 수·모양으로 어림해 미리 정해 두고,
@@ -7,32 +7,199 @@ import { toFloat, type StaffBar, type StaffItem, type StaffTrack } from "@mmlce/
 
 /** 맨 앞 음자리표·트랙 이름 칸 폭 (스크롤해도 왼쪽에 붙어 있다) */
 export const STAFF_GUTTER = 84;
-/** 트랙 한 단의 높이 (덧줄·셈여림 자리 포함) */
-export const STAFF_ROW = 112;
-/** 맨 위 템포 표시 자리 */
+/** 맨 위 템포 표시 자리 (템포 글자 바닥선은 STAFF_TOP - 6) */
 export const STAFF_TOP = 26;
 /** 확대 배율 범위 */
 export const STAFF_ZOOM = { min: 0.6, max: 2.5, step: 1.2 } as const;
 
-/** 음표 모양마다 어림 폭 (px, 배율 1) */
-function itemWidth(item: StaffItem): number {
-  const base = item.base <= 1 ? 34 : item.base <= 2 ? 30 : item.base <= 4 ? 26 : 22;
-  return base + item.dots * 6 + (item.accidental ? 11 : 0) + (item.dynamic ? 4 : 0);
+/** VexFlow 단(Stave) y에서 첫 줄(맨 위 줄)까지 (기본 여백 4칸 × 10px) */
+export const STAVE_LINE0 = 40;
+/** 맨 앞 칸 이름: 맨 위 줄에서 가장 아래 이름 바닥선까지, 이름 한 줄 높이 (글자 11px. 한글은 글자 높이가 11px 가까이라 줄 사이를 4px 넘게 띄워야 겹치지 않는다) */
+export const LABEL_GAP = 14;
+export const LABEL_LINE = 16;
+
+/** 맨 앞 칸에 이름을 적는 단 (StaffRow의 이름 부분) */
+export interface StaffLabelRow {
+  readonly trackId: string;
+  readonly name: string;
+  readonly legend?: readonly { readonly trackId: string; readonly name: string }[];
 }
 
-/** 마디마다 폭 (px). 모든 트랙 가운데 가장 넓은 것 + 박자표·템포 자리 */
-export function barWidths(bars: readonly StaffBar[], tracks: readonly StaffTrack[], zoom: number): number[] {
+/**
+ * 맨 앞 칸에서 단 위에 적을 이름들 (위에서 아래 순서). trackId가 없으면 악보 이름(흐린 글자).
+ * 트랙 색을 켜면 큰보표는 악보 이름 밑에 그 단에 그린 트랙 이름을 쌓는다 (트랙대로 나눴으면 아래 단 트랙은 아래 단 위에)
+ */
+export function staffRowLabels(row: StaffLabelRow, trackColors: boolean): { readonly name: string; readonly trackId?: string }[] {
+  const legendMode = trackColors && row.legend !== undefined;
+  const out: { name: string; trackId?: string }[] = [];
+  if (row.name) out.push(legendMode ? { name: row.name } : { name: row.name, trackId: row.trackId });
+  if (legendMode) for (const t of row.legend!) out.push({ name: t.name, trackId: t.trackId });
+  return out;
+}
+/** 오선 다섯 줄의 높이 */
+const STAFF_LINES = 40;
+/** 음 높이 한 칸(줄↔칸)의 px */
+const STEP = 5;
+/** 기둥 길이 + 묶음 줄 */
+const STEM = 38;
+/** 단 위·아래 최소 여백 (첫 줄 위, 끝 줄 아래) */
+const MIN_ABOVE = 34;
+const MIN_BELOW = 28;
+/** 셈여림 줄: 가장 낮은 음(기둥) 밑으로 띄울 거리와 그 아래 여백 */
+const DYNAMIC_DROP = 14;
+const DYNAMIC_PAD = 8;
+/** 페달 줄: 위 칸(셈여림 줄·음) 아래로 내리는 만큼과 그 아래 여백 */
+const PEDAL_DROP = 10;
+const PEDAL_PAD = 8;
+
+/** 음자리표마다 맨 위 줄·맨 아래 줄의 온음 자리 (옥타브 × 7 + 글자 순서. 높은음자리표 F5·E4, 낮은음자리표 A3·G2) */
+const LINES: Readonly<Record<StaffClef, { readonly top: number; readonly bottom: number }>> = {
+  treble: { top: 38, bottom: 30 },
+  bass: { top: 26, bottom: 18 },
+  percussion: { top: 38, bottom: 30 },
+};
+const LETTER_STEP: Readonly<Record<string, number>> = { c: 0, d: 1, e: 2, f: 3, g: 4, a: 5, b: 6 };
+
+/** 오선 단 하나의 그리기 자리 */
+export interface StaffGeom {
+  /** 단마다 VexFlow Stave y (맨 위 줄은 y + 40) */
+  readonly staveY: readonly number[];
+  /** 단마다 셈여림 줄의 글자 바닥선 (셈여림이 없는 단은 undefined) */
+  readonly dynamicY: readonly (number | undefined)[];
+  /** 단마다 페달 줄(Ped. 글자 바닥선). 페달 표시가 없는 단은 undefined (페달 넣기 G-2) */
+  readonly pedalY: readonly (number | undefined)[];
+  /** 줄 하나의 높이 (템포 줄 + 모든 단, 줄 사이 여백 빼고) */
+  readonly height: number;
+}
+
+/**
+ * 단마다 높이: 곡 전체에서 그 단의 가장 높은·낮은 음(기둥 쪽이면 기둥 끝까지)을 보고 위아래 여백을 정한다.
+ * 줄(조각)마다 다르게 하지 않고 곡 전체에 한 값이라, 스크롤·줄 자리 셈이 그리기 전에 정해진다.
+ * 템포 줄은 맨 위 단 위 STAFF_TOP 안에 있고, 맨 위 단의 높은 음은 그 아래 여백 안에 든다
+ */
+export function staffGeom(
+  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[] } & Partial<StaffLabelRow>)[],
+  /** 트랙 색을 켰나 (켜면 큰보표 단 위에 트랙 이름을 쌓으므로 그만큼 비운다) */
+  trackColors = false,
+): StaffGeom {
+  const staveY: number[] = [];
+  const dynamicY: (number | undefined)[] = [];
+  const pedalY: (number | undefined)[] = [];
+  let y = STAFF_TOP;
+  for (const row of rows) {
+    const { top, bottom } = LINES[row.clef];
+    const middle = (top + bottom) / 2;
+    let above = 0;
+    let below = 0;
+    let dynamics = false;
+    const count = row.voices.length;
+    row.voices.forEach((view, v) => {
+      for (const m of view.measures) {
+        for (const it of m.items) {
+          if (it.dynamic) dynamics = true;
+          if (it.pitch === undefined || row.clef === "percussion") continue;
+          const steps = [it.pitch, ...(it.chord ?? []).map((c) => c.pitch)].map((p) => {
+            const sp = staffSpell(p, 0);
+            return sp.octave * 7 + LETTER_STEP[sp.letter]!;
+          });
+          const hi = Math.max(...steps);
+          const lo = Math.min(...steps);
+          // 기둥 방향: 두 성부면 첫째 위·둘째 아래, 한 성부면 가운데 줄보다 낮으면 위로 (어느 쪽이든 넉넉히)
+          const up = count > 1 ? v === 0 : (hi + lo) / 2 < middle;
+          const down = count > 1 ? v > 0 : !up;
+          above = Math.max(above, (hi - top) * STEP + (up ? STEM : STEP * 2));
+          below = Math.max(below, (bottom - lo) * STEP + (down ? STEM : STEP * 2));
+        }
+      }
+    });
+    // 맨 앞 칸 이름이 위 단 음자리표·줄에 겹치지 않게: 이름 줄 수만큼 위를 비운다
+    const labels = row.trackId === undefined ? 0 : staffRowLabels({ trackId: row.trackId, name: row.name ?? "", ...(row.legend ? { legend: row.legend } : {}) }, trackColors).length;
+    const labelRoom = labels === 0 ? 0 : LABEL_GAP + (labels - 1) * LABEL_LINE + 12;
+    above = Math.max(MIN_ABOVE, above + 4, labelRoom);
+    let under = Math.max(MIN_BELOW, below + 4);
+    const line0 = y + above;
+    staveY.push(line0 - STAVE_LINE0);
+    if (dynamics) {
+      const base = line0 + STAFF_LINES + Math.max(DYNAMIC_DROP + 4, below + DYNAMIC_DROP);
+      dynamicY.push(base);
+      under = Math.max(under, base - line0 - STAFF_LINES + DYNAMIC_PAD);
+    } else dynamicY.push(undefined);
+    // 페달 줄: 셈여림 줄 아래 (없으면 단 아래 음 밑). 페달 표시가 있는 단만 자리를 낸다
+    if (row.pedal && row.pedal.length > 0) {
+      const base = line0 + STAFF_LINES + under + PEDAL_DROP;
+      pedalY.push(base);
+      under = base - line0 - STAFF_LINES + PEDAL_PAD;
+    } else pedalY.push(undefined);
+    y = line0 + STAFF_LINES + under;
+  }
+  return { staveY, dynamicY, pedalY, height: y + 8 };
+}
+
+/** 칸 하나(같은 자리에서 시작하는 음들)의 음표 모양 폭 (px, 배율 1) */
+function shapeWidth(item: StaffItem): number {
+  const base = item.base <= 1 ? 34 : item.base <= 2 ? 30 : item.base <= 4 ? 26 : 22;
+  return base + item.dots * 6;
+}
+
+/**
+ * 임시표 하나가 차지하는 폭 (화음 머리마다 붙으면 옆으로 엇갈려 늘어선다).
+ * 칸 폭 = 모양 폭 × COLUMN_SCALE + COLUMN_PAD. 셋 다 무작위 곡 수백 마디를 VexFlow로 그려 잰 최소 폭(칸마다 음·임시표·점 폭의 합,
+ * getMinTotalWidth)보다 넓게, 가운데값으로 1.4배쯤 되게 맞춘 값이다 (화음 임시표는 엇갈려 늘어서 하나에 20px 넘게 먹는다)
+ */
+const ACCIDENTAL_WIDTH = 22;
+const COLUMN_SCALE = 1.1;
+const COLUMN_PAD = 6;
+
+const accidentalCount = (item: StaffItem): number => (item.accidental ? 1 : 0) + (item.chord ?? []).filter((c) => c.accidental).length;
+
+/**
+ * 조표 자리 (px, 배율 1이 아니어도 같다). shown이 아니면 0.
+ * 조표 하나에 올림·내림표 하나씩, 바뀐 마디는 지우는 제자리표도 (새 조표에 없는 앞 조표의 글자 수)
+ */
+/** 줄바꿈 배치에서 마디 i가 줄 첫 마디가 될 때 더 드는 조표 자리 (조표가 바뀐 마디는 이미 자리가 있다) */
+export function keyLead(bars: readonly Pick<StaffBar, "fifths" | "showKey" | "cancelKey">[]): (i: number) => number {
+  return (i) => {
+    const bar = bars[i];
+    return bar && !bar.showKey && bar.fifths !== 0 ? keyWidth(bar, true) : 0;
+  };
+}
+
+export function keyWidth(bar: Pick<StaffBar, "fifths" | "cancelKey">, shown: boolean): number {
+  if (!shown) return 0;
+  const cancel = bar.cancelKey === undefined ? 0 : Math.sign(bar.cancelKey) !== Math.sign(bar.fifths) ? Math.abs(bar.cancelKey) : Math.max(0, Math.abs(bar.cancelKey) - Math.abs(bar.fifths));
+  return 8 + (Math.abs(bar.fifths) + cancel) * 10;
+}
+
+/**
+ * 마디마다 폭 (px). 모든 단·성부의 음 시작 자리를 합친 "칸"마다 폭을 센다: 칸 폭 = 그 칸에서 가장 넓은 음표 모양 +
+ * 한 단에서 그 칸에 붙는 임시표 수(화음의 모든 머리, 성부 합)가 가장 많은 단의 임시표 자리. 둘째 성부 쉼표도 자리는 차지한다.
+ * 여기에 박자표·조표 자리, 그리고 템포 글자 자리(tempo: 마디마다 그 마디에 적을 글자 폭 합)를 견준다
+ */
+export function barWidths(bars: readonly StaffBar[], rows: readonly (readonly StaffTrack[])[], zoom: number, tempo: readonly number[] = []): number[] {
   return bars.map((bar, i) => {
-    let notes = 0;
-    for (const t of tracks) {
+    const notes = barColumns(rows, i).reduce((sum, c) => sum + c.shape * COLUMN_SCALE + COLUMN_PAD + c.acc * ACCIDENTAL_WIDTH, 0) + 7;
+    const fixed = 24 + (bar.showSig ? 26 : 0) + keyWidth(bar, bar.showKey);
+    return Math.round(Math.max(64 * zoom, notes * zoom, tempo[i] ?? 0) + fixed);
+  });
+}
+
+/** 마디 i의 칸들 (시간 순): 칸마다 가장 넓은 음표 모양 폭과, 임시표가 가장 많은 단의 임시표 수 */
+export function barColumns(rows: readonly (readonly StaffTrack[])[], i: number): { at: number; shape: number; acc: number }[] {
+  const cols = new Map<number, { shape: number; acc: number[] }>();
+  rows.forEach((voices, r) => {
+    for (const t of voices) {
       const m = t.measures[i];
       if (!m || m.fullRest) continue;
-      notes = Math.max(notes, m.items.reduce((s, it) => s + itemWidth(it), 0));
+      for (const it of m.items) {
+        const at = toFloat(it.start);
+        let col = cols.get(at);
+        if (!col) cols.set(at, (col = { shape: 0, acc: [] }));
+        col.shape = Math.max(col.shape, shapeWidth(it));
+        col.acc[r] = (col.acc[r] ?? 0) + accidentalCount(it);
+      }
     }
-    const fixed = 24 + (bar.showSig ? 26 : 0);
-    const tempo = bar.tempo.length * 60;
-    return Math.round(Math.max(64 * zoom, notes * zoom, tempo) + fixed);
   });
+  return [...cols.entries()].sort((a, b) => a[0] - b[0]).map(([at, c]) => ({ at, shape: c.shape, acc: c.acc.reduce((m, a) => Math.max(m, a ?? 0), 0) }));
 }
 
 /** 마디 왼쪽 끝 자리 (px, 그림 칸 기준. 길이 = 마디 수 + 1, 마지막은 전체 폭) */
@@ -40,6 +207,92 @@ export function barOffsets(widths: readonly number[]): number[] {
   const out = [0];
   for (const w of widths) out.push(out[out.length - 1]! + w);
   return out;
+}
+
+/**
+ * 마디마다 그릴 자리: 그림 칸 안 왼쪽 끝과 폭 (px). 한 줄로 이어 그리면 left = 마디 왼쪽 끝 자리(barOffsets),
+ * 줄바꿈 배치면 그 마디가 든 줄 안의 자리다
+ */
+export interface BarPlace {
+  readonly left: readonly number[];
+  readonly width: readonly number[];
+}
+
+/** 한 줄로 이어 그리는 자리 (가로 스크롤) */
+export function linePlace(widths: readonly number[]): BarPlace {
+  return { left: barOffsets(widths).slice(0, widths.length), width: widths };
+}
+
+/** 줄바꿈 배치의 한 줄: 마디 [first, last] */
+export interface StaffSystem {
+  readonly first: number;
+  readonly last: number;
+}
+
+export interface WrappedLayout extends BarPlace {
+  readonly systems: readonly StaffSystem[];
+  /** 마디 순서 → 줄 번호 */
+  readonly systemOf: readonly number[];
+  /** 가장 넓은 줄의 폭 (마디 하나가 줄 폭보다 넓으면 줄 폭보다 넓다) */
+  readonly lineWidth: number;
+}
+
+/** 줄 끝을 맞추려고 마디를 늘리는 최대 배율. 이보다 더 늘려야 하면(마디가 적은 줄) 늘리지 않는다 */
+const MAX_STRETCH = 1.8;
+
+/**
+ * 악보처럼 줄바꿈: 마디를 차례로 줄 폭(lineWidth)에 들어가는 만큼 한 줄에 넣는다. 한 마디가 줄 폭보다 넓으면 그 마디만 한 줄.
+ * 마지막 줄이 아닌 줄은 마디 폭을 같은 비율로 늘려 줄 끝을 맞춘다 (MAX_STRETCH까지)
+ */
+export function wrapBars(rawWidths: readonly number[], lineWidth: number, lead: (i: number) => number = () => 0): WrappedLayout {
+  const systems: StaffSystem[] = [];
+  let first = 0;
+  let sum = 0;
+  rawWidths.forEach((w, i) => {
+    // 줄 첫 마디가 되면 조표를 다시 그릴 자리(lead)가 붙는다
+    if (i > first && sum + w > lineWidth) {
+      systems.push({ first, last: i - 1 });
+      first = i;
+      sum = lead(i);
+    }
+    sum += w;
+  });
+  if (rawWidths.length > 0) systems.push({ first, last: rawWidths.length - 1 });
+  const starts = new Set(systems.map((sys) => sys.first));
+  const widths = rawWidths.map((w, i) => (starts.has(i) ? w + lead(i) : w));
+  const left: number[] = [];
+  const width: number[] = [];
+  const systemOf: number[] = [];
+  let widest = 0;
+  systems.forEach((sys, k) => {
+    const natural = widths.slice(sys.first, sys.last + 1);
+    const total = natural.reduce((a, b) => a + b, 0);
+    const lastLine = k === systems.length - 1;
+    const scale = !lastLine && total > 0 && total < lineWidth && lineWidth / total <= MAX_STRETCH ? lineWidth / total : 1;
+    let x = 0;
+    natural.forEach((w, j) => {
+      const i = sys.first + j;
+      // 늘린 폭은 정수로, 반올림 오차는 줄 끝 마디가 받는다
+      const end = j === natural.length - 1 && scale !== 1 ? lineWidth : Math.round(x + w * scale);
+      left[i] = x;
+      width[i] = end - x;
+      systemOf[i] = k;
+      x = end;
+    });
+    widest = Math.max(widest, x);
+  });
+  return { systems, left, width, systemOf, lineWidth: widest };
+}
+
+/**
+ * 줄바꿈 배치에서 재생선을 따라 넘길 세로 자리 (안 넘기면 undefined).
+ * 재생선이 다른 줄로 넘어가면(followed와 다르면) 그 줄이 (칸에 들어가면 다) 보이게, 같은 줄에 있는 동안은
+ * 그 줄이 화면에서 완전히 사라졌을 때만 넘긴다. 줄이 칸보다 높을 때 아래 단을 보려고 내린 스크롤을 되돌리지 않게
+ */
+export function followSystem(spot: { readonly system: number; readonly top: number }, height: number, scrollTop: number, viewHeight: number, followed: number): number | undefined {
+  const offscreen = spot.top + height <= scrollTop || spot.top >= scrollTop + viewHeight;
+  const partly = spot.top < scrollTop || spot.top + Math.min(height, viewHeight) > scrollTop + viewHeight;
+  return offscreen || (spot.system !== followed && partly) ? Math.max(0, spot.top - 4) : undefined;
 }
 
 /** 보이는 [left, left + width) 에 걸친 마디 [첫, 끝] (번호가 아니라 순서, 앞뒤 margin 마디 더). 마디가 없으면 undefined */
@@ -68,25 +321,37 @@ export function barIndexAt(bars: readonly StaffBar[], at: number): number {
 /** 그린 마디 안의 시간 → x 자리 (그린 음표 자리). 시간 순 */
 export type TimeAnchors = readonly { readonly at: number; readonly x: number }[];
 
-/** 마디 i 안의 (시간, x) 점들: 마디 시작(첫 음이 마디 시작에 있으면 그 음 자리)·그린 음 자리·마디 끝 */
-function anchorLine(bars: readonly StaffBar[], offsets: readonly number[], anchors: ReadonlyMap<number, TimeAnchors>, i: number): { at: number; x: number }[] {
+/**
+ * 마디 i 안의 (시간, x) 점들: 마디 시작(첫 음이 마디 시작에 있으면 그 음 자리)·그린 음 자리·마디 끝.
+ * x는 시간 순으로 줄지 않고 마디 안에 머물게 맞춘다. 박자 밖이라 그리기용으로 맞춘 음이나 여러 단·성부가 섞이면
+ * 늦은 음이 앞 음보다 왼쪽에 그려질 수 있어, 그대로 이으면 재생선이 뒤로 가고 누른 자리의 시간이 거꾸로 된다
+ */
+export function anchorLine(bars: readonly StaffBar[], place: BarPlace, anchors: ReadonlyMap<number, TimeAnchors>, i: number): { at: number; x: number }[] {
   const s = toFloat(bars[i]!.start);
+  const x0 = place.left[i]!;
+  const x1 = x0 + place.width[i]!;
   const inner = anchors.get(i) ?? [];
-  const head = inner[0] && Math.abs(inner[0].at - s) < 1e-9 ? [] : [{ at: s, x: offsets[i]! }];
-  return [...head, ...inner, { at: toFloat(bars[i]!.end), x: offsets[i + 1]! }];
+  const head = inner[0] && Math.abs(inner[0].at - s) < 1e-9 ? [] : [{ at: s, x: x0 }];
+  const pts = [...head, ...inner, { at: toFloat(bars[i]!.end), x: x1 }];
+  let prev = x0;
+  return pts.map((p) => {
+    const x = Math.min(x1, Math.max(prev, p.x));
+    prev = x;
+    return x === p.x ? p : { at: p.at, x };
+  });
 }
 
 /**
- * 곡 시간 → x (px, 그림 칸 기준). 그린 마디면 음표 자리 사이를 잇고, 아직 안 그린 마디면 마디 폭 안에서 고르게 나눈다
+ * 곡 시간 → x (px, 그림 칸 기준. 줄바꿈 배치면 그 마디가 든 줄 안의 x). 그린 마디면 음표 자리 사이를 잇고, 아직 안 그린 마디면 마디 폭 안에서 고르게 나눈다
  */
-export function timeToX(bars: readonly StaffBar[], offsets: readonly number[], anchors: ReadonlyMap<number, TimeAnchors>, at: number): number {
+export function timeToX(bars: readonly StaffBar[], place: BarPlace, anchors: ReadonlyMap<number, TimeAnchors>, at: number): number {
   if (bars.length === 0) return 0;
   const i = barIndexAt(bars, at);
   const bar = bars[i]!;
   const s = toFloat(bar.start);
   const e = toFloat(bar.end);
-  const right = offsets[i + 1]!;
-  const pts = anchorLine(bars, offsets, anchors, i);
+  const right = place.left[i]! + place.width[i]!;
+  const pts = anchorLine(bars, place, anchors, i);
   const t = Math.min(Math.max(at, s), e);
   for (let k = 0; k + 1 < pts.length; k++) {
     const a = pts[k]!;
@@ -96,13 +361,17 @@ export function timeToX(bars: readonly StaffBar[], offsets: readonly number[], a
   return right;
 }
 
-/** x (px, 그림 칸 기준) → 곡 시간. timeToX를 거꾸로 (빈 곳을 누르면 그 자리로 커서) */
-export function xToTime(bars: readonly StaffBar[], offsets: readonly number[], anchors: ReadonlyMap<number, TimeAnchors>, x: number): number {
+/**
+ * x (px, 그림 칸 기준) → 곡 시간. timeToX를 거꾸로 (빈 곳을 누르면 그 자리로 커서).
+ * range: 찾을 마디 [첫, 끝] (줄바꿈 배치에서 누른 줄의 마디). 없으면 모든 마디
+ */
+export function xToTime(bars: readonly StaffBar[], place: BarPlace, anchors: ReadonlyMap<number, TimeAnchors>, x: number, range?: readonly [number, number]): number {
   if (bars.length === 0) return 0;
-  let i = 0;
-  while (i < bars.length - 1 && offsets[i + 1]! <= x) i++;
+  const [from, to] = range ?? [0, bars.length - 1];
+  let i = from;
+  while (i < to && place.left[i]! + place.width[i]! <= x) i++;
   const bar = bars[i]!;
-  const pts = anchorLine(bars, offsets, anchors, i);
+  const pts = anchorLine(bars, place, anchors, i);
   const cx = Math.min(Math.max(x, pts[0]!.x), pts[pts.length - 1]!.x);
   for (let k = 0; k + 1 < pts.length; k++) {
     const a = pts[k]!;

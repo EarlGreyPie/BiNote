@@ -145,25 +145,18 @@
     width: min(520px, calc(100vw - 32px));
     max-height: min(70vh, 640px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
   }
   h2 {
     margin: 0 0 6px;
-    font-size: 1.05rem;
   }
   p {
     margin: 4px 0;
   }
   .listen {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .silent {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
     color: var(--danger);
   }
   ul {
@@ -193,7 +186,7 @@
     font-family: var(--mono, monospace);
   }
   .custom {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
     color: var(--muted);
   }
   .custom.bad {
@@ -204,12 +197,6 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-left: auto;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
   }
   .spacer {
     flex: 1;

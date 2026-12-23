@@ -111,31 +111,21 @@
   {:else if result.folded > 0}
     <p class="warn">{t("ui.transposeFolded", { count: result.folded })}</p>
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button disabled={semitones === 0 || result.invalid || result.count === 0} onclick={apply}>{t("ui.apply")}</button>
+    <button class="primary" disabled={semitones === 0 || result.invalid || result.count === 0} onclick={apply}>{t("ui.apply")}</button>
   </footer>
 </dialog>
 
 <style>
   dialog {
     width: min(460px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 8px 12px;

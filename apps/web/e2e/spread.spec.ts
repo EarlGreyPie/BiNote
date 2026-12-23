@@ -19,9 +19,9 @@ test("원문만 길고 게임 글자 수로는 한도 안이면 넘친다고 하
   const dialog = await openSpread(page, `MML@${"l8c".repeat(900)},o3c1;`);
   const source = dialog.getByRole("combobox").first();
   await expect(source.locator("option").first()).not.toContainText("⚠");
-  await expect(dialog.getByText(/게임 글자 수로는 이미 2400자 안이에요/)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "넘친 만큼 자동으로 고르기" })).toBeDisabled();
-  await expect(dialog.getByText(/트랙이 2400자를 넘어요/)).toHaveCount(0);
+  await expect(dialog.getByText(/게임 글자 수로는 이미 2400자 안입니다/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "초과한 만큼 자동으로 선택" })).toBeDisabled();
+  await expect(dialog.getByText(/트랙이 2400자를 넘습니다/)).toHaveCount(0);
 });
 
 test("게임 글자 수로 넘치면 자동으로 골라 한도 안에 넣는다", async ({ page }) => {
@@ -29,11 +29,11 @@ test("게임 글자 수로 넘치면 자동으로 골라 한도 안에 넣는다
   const dialog = await openSpread(page, `MML@o5l16${"cdef".repeat(650)},o3c1;`);
   const source = dialog.getByRole("combobox").first();
   await expect(source.locator("option").first()).toContainText("⚠");
-  await dialog.getByRole("button", { name: "넘친 만큼 자동으로 고르기" }).click();
+  await dialog.getByRole("button", { name: "초과한 만큼 자동으로 선택" }).click();
   await expect(dialog.locator("ul.spans input:checked").first()).toBeVisible();
   await expect(dialog.getByRole("table")).toBeVisible();
   // 전후 표에서 바꾼 뒤 한도를 넘는 칸이 없다
   await expect(dialog.locator("table td.full")).toHaveCount(1);
   await dialog.getByRole("button", { name: "적용" }).click();
-  await expect(dialog.getByText(/게임 글자 수로는 이미 2400자 안이에요/)).toBeVisible();
+  await expect(dialog.getByText(/게임 글자 수로는 이미 2400자 안입니다/)).toBeVisible();
 });

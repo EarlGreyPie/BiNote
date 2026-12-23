@@ -1,9 +1,10 @@
 import { add, normalizeTempo, trackInstrument, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { mergeTies } from "./compare.js";
-import { gameScores } from "./game-output.js";
+import { gameScores, withoutDefaultStart } from "./game-output.js";
 import { parseMml } from "./parser.js";
 import { audibleTempo } from "./tempo-text.js";
+import { widestLimit } from "./track-limits.js";
 import { mixKey } from "./mix-key.js";
 
 /** 게임 출력 시간표. 악보마다 템포·끝과, "악보 + 소리 묶음"마다 음 목록 */
@@ -35,12 +36,13 @@ export function gameTimelineOf(whole: Song, profile: GameProfile, player?: strin
   const scores: string[] = [];
   const events = new Map<string, string[]>();
   const count = new Map<string, number>();
-  for (const score of gameScores(song, chords, profile.maxChordsPerPlayer, profile.charLimitPerScore)) {
+  for (const score of gameScores(song, chords, profile.maxChordsPerPlayer, widestLimit(profile))) {
     const index = count.get(score.playerId) ?? 0;
     count.set(score.playerId, index + 1);
     const name = `${score.playerId}#${index}`;
-    const channels = score.text.replace(/^MML@/, "").replace(/;$/, "").split(",").map((text) => parseMml(text));
-    const tempo = audibleTempo(normalizeTempo(channels.flatMap((c) => c.tempo)));
+    const channels = score.text.replace(/^MML@/, "").replace(/;$/, "").split(",").map((text) => parseMml(text, { lengths: profile.length }));
+    // 처음 자리 t120은 적든 안 적든 같은 소리다 (화면의 글을 그대로 쓰는 트랙이 있으면 적혀 있을 수 있다)
+    const tempo = withoutDefaultStart(audibleTempo(normalizeTempo(channels.flatMap((c) => c.tempo))));
     const end = channels.reduce((m, c) => (c.gameEnd.n * m.d > m.n * c.gameEnd.d ? c.gameEnd : m), { n: 0, d: 1 } as Rat);
     scores.push(`${name} t=${tempo.map((e) => `${r(e.at)}:${e.bpm}`).join(";")} end=${r(end)}`);
     const size = Math.max(1, chords(score.playerId));

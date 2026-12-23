@@ -18,6 +18,11 @@ export interface TimeSigEvent {
   readonly at: Rat;
   readonly beats: number;
   readonly unit: number;
+  /**
+   * 못갖춘마디: 곡 처음(0)의 박자표에만 붙는다. 첫 마디는 이 박자표 길이의 짧은 마디(0번 마디)이고, 마디 번호는 다음 박자표부터 1이다.
+   * 화면에는 이 박자표를 쓰지 않고 다음(본) 박자표만 보인다. 뒤에 박자표가 없으면 쓰지 않는다 (meter.ts pickupOf)
+   */
+  readonly pickup?: boolean;
   readonly extras?: Extras;
 }
 
@@ -28,11 +33,64 @@ export interface KeyEvent {
   readonly extras?: Extras;
 }
 
+/**
+ * 마커. kind가 없으면 곡 구조 마커(A·B·후렴 등, 악보책 나누기·마비꼬·MIDI 내보내기가 읽는다).
+ * kind가 "memo"면 작업 메모(할 일 쪽지): 프로젝트 파일(.mme)에만 저장하고 어떤 내보내기에도 나가지 않는다.
+ * 옛 앱은 모르는 칸(kind·done·end)을 extras로 지켜 주므로 보통 마커로 보이고 다시 저장해도 사라지지 않는다
+ */
 export interface Marker {
   readonly id: string;
   readonly at: Rat;
   readonly label: string;
+  /** "memo" = 작업 메모. 없으면 구조 마커 */
+  readonly kind?: "memo";
+  /** 작업 메모를 끝냈는지 (메모에만) */
+  readonly done?: boolean;
+  /** 범위 메모의 끝 (at보다 뒤, 메모에만). 없으면 한 자리 메모 */
+  readonly end?: Rat;
+  /**
+   * 트랙 메모: 그 트랙 MML의 주석(/* *\/) 하나가 옮겨 온 작업 메모 (메모에만, 1.1 실험실 작업 메모). 이 트랙의 메모가 주석의 원본이고
+   * 글 속 주석은 메모를 글에 비춘 모습이다 (@mmlce/mml comment-memos). label은 주석 안 글 그대로(앞뒤 빈칸 포함)이고
+   * 머리의 [x]가 끝냄 표시다. 화면에는 memoText로 보인다. 트랙 메모는 범위가 없다
+   */
+  readonly trackId?: string;
   readonly extras?: Extras;
+}
+
+/** 주석 글 머리의 끝냄 표시 [x] (앞 빈칸 허용, 대소문자 무관) */
+const DONE_HEAD = /^(\s*)\[[xX]\]/;
+
+/** 주석 글이 끝냄 표시 [x]로 시작하는지 */
+export function doneHead(text: string): boolean {
+  return DONE_HEAD.test(text);
+}
+
+/** 주석 글에서 끝냄 표시 [x]와 그 뒤 빈칸 하나를 뗀다 (앞 빈칸은 둔다) */
+export function withoutDoneHead(text: string): string {
+  const m = DONE_HEAD.exec(text);
+  if (!m) return text;
+  const rest = text.slice(m[0].length);
+  return m[1] + (rest.startsWith(" ") ? rest.slice(1) : rest);
+}
+
+/** 화면에 보일 메모 글. 트랙 메모는 주석 글에서 끝냄 표시 [x]와 앞뒤 빈칸을 뺀 것 */
+export function memoText(m: Pick<Marker, "label" | "trackId">): string {
+  return m.trackId === undefined ? m.label : withoutDoneHead(m.label).trim();
+}
+
+/** 작업 메모인지 */
+export function isMemo(m: Pick<Marker, "kind">): boolean {
+  return m.kind === "memo";
+}
+
+/** 곡 구조 마커만 (작업 메모를 뺀다). 마커를 구간 이름·나눌 자리로 읽는 곳은 이것만 본다 */
+export function structureMarkers<M extends Pick<Marker, "kind">>(markers: readonly M[]): M[] {
+  return markers.filter((m) => !isMemo(m));
+}
+
+/** 작업 메모만 (자리순) */
+export function memoMarkers<M extends Pick<Marker, "kind">>(markers: readonly M[]): M[] {
+  return markers.filter(isMemo);
 }
 
 /**
@@ -97,7 +155,21 @@ export interface Note {
   readonly lab?: NoteLab;
   /** 아르페지오·꾸밈음·슬라이드·트릴 창이 만들거나 바꾼 음이면 그 만든 기록 id (Song.made, 프로젝트 파일에만 저장. 출력과는 상관없다) */
   readonly made?: string;
+  /**
+   * 연주 시각 (실험실 beatGrid): 격자에 붙이기 전 받은 시작·끝이 지금 자리에서 어긋난 양. 연주 시작 = start + dStart,
+   * 연주 끝 = start + dur + dEnd. 프로젝트 파일에만 저장하고 출력·재생과는 상관없다. 읽기는 played.ts의 playedOf로만 한다
+   * (주인 표시 of가 이 음의 id일 때만 유효하다)
+   */
+  readonly played?: NotePlayed;
   readonly extras?: Extras;
+}
+
+/** 연주 시각의 어긋난 양 (온음표 단위, 음수도 된다)과 주인 음 id. 파일에는 dStart·dEnd만 적고 읽을 때 그 음의 id로 of를 채운다 */
+export interface NotePlayed {
+  readonly dStart: Rat;
+  readonly dEnd: Rat;
+  /** 이 연주 시각의 주인 음 id. 음의 id와 다르면(복사해 새 id를 받은 음) 없는 것이다 */
+  readonly of: string;
 }
 
 /**
@@ -131,6 +203,12 @@ export interface TrackText {
   readonly text: string;
   /** 마비꼬 startDelta처럼 원문 앞에 붙는 시작 위치 */
   readonly offset?: Rat;
+  /**
+   * 이 글을 쓴 셈: 온음표 하나의 틱 수 (PC 마비노기·마비꼬 384). 없으면 정확한 분수 셈 (모바일).
+   * 원문은 늘 자기 셈으로 읽는다 (곡의 게임으로 읽지 않는다). 게임 바꾸기는 곡 이름표만 바꾸고 원문을 다시 쓰지 않으며,
+   * 지금 게임의 셈과 다른 원문은 화면·출력에 그대로 쓰지 않고 곡에서 쓴 글을 보여 준다 (원문은 그대로 남아 돌아오면 다시 보인다)
+   */
+  readonly count?: number;
 }
 
 /**
@@ -139,8 +217,11 @@ export interface TrackText {
  * 출력기가 글을 새로 쓸 때 그 자리에 다시 적는다 (@mmlce/mml withComments). 게임에 넣는 글에는 넣지 않는다
  */
 export type TrackComment =
-  /** 주석. text는 /* 와 *\/ 사이의 글 그대로 (빈칸·줄바꿈 포함) */
-  | { readonly kind: "comment"; readonly at: Rat; readonly text: string }
+  /**
+   * 주석. text는 /* 와 *\/ 사이의 글 그대로 (빈칸·줄바꿈 포함).
+   * memo는 이 주석과 짝인 트랙 작업 메모 id (1.1 실험실 작업 메모. 주석이 자리를 옮겨도 짝이 따라간다)
+   */
+  | { readonly kind: "comment"; readonly at: Rat; readonly text: string; readonly memo?: string }
   /** 줄바꿈. lines는 이어진 줄바꿈 수 (빈 줄 하나면 2) */
   | { readonly kind: "break"; readonly at: Rat; readonly lines: number };
 
@@ -167,6 +248,17 @@ export interface Track {
    * 실행 취소 기록(History)이 원문이 사라진 트랙마다 담고, 화면 글·.mml 저장이 출력기 글에 다시 적는다
    */
   readonly comments?: readonly TrackComment[];
+  /**
+   * 이 트랙의 주석을 작업 메모(Marker.trackId)로 옮겼는지 (1.1 실험실 작업 메모, 처음 한 번만). 옮긴 트랙은 메모가 주석의 원본이라
+   * 글 속 주석이 메모와 다르면 메모대로 다시 적는다. 사용자가 MML 칸에서 쓴 주석은 메모 고치기로 받는다 (@mmlce/mml comment-memos)
+   */
+  readonly commentMemos?: true;
+  /**
+   * 원문(mml) 글 속 메모 주석(닫혔고 빈칸 아닌 주석, 글 순서)마다 짝인 트랙 작업 메모 id ("" = 짝 없음).
+   * text는 이 목록을 만든 때의 원문 글: 원문 글이 그 뒤 바뀌었으면 이 목록은 쓰지 않는다 (글을 고친 명령이 목록을 몰라도 틀린 짝이 생기지 않게).
+   * 원문이 없는 트랙은 Track.comments의 주석마다 memo로 단다
+   */
+  readonly memoIds?: { readonly text: string; readonly ids: readonly string[] };
   /**
    * 이 트랙만 다른 악기로 연주할 때. 없으면 악보(연주자) 악기를 쓴다.
    * 게임은 악보 하나(최대 6트랙)에 연주자 여럿이 들어가고 연주자마다 악기가 따로다

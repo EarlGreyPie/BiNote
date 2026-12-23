@@ -1,6 +1,7 @@
 import { loadStored, saveStored } from "./persist";
 import { describeDiagnostic, LOCALES, matchLocale, translate, type Locale, type MessageKey, type Params } from "@mmlce/i18n";
 import { instrumentLabelIn, instrumentNameIn } from "./instrumentLabel";
+import { loadLocaleFont } from "./localeFont";
 
 const STORAGE_KEY = "mmlce.locale";
 
@@ -31,7 +32,10 @@ export const i18n = $state({ locale: initialLocale() });
 applyHtmlLang(i18n.locale);
 
 function applyHtmlLang(locale: Locale): void {
-  if (typeof document !== "undefined") document.documentElement.lang = HTML_LANG[locale];
+  if (typeof document === "undefined") return;
+  document.documentElement.lang = HTML_LANG[locale];
+  // 일본어·중국어는 그 언어 글꼴 선언을 이때 처음 불러온다 (localeFont.ts)
+  loadLocaleFont(locale);
 }
 
 export function setLocale(locale: Locale): void {
@@ -48,6 +52,8 @@ export function diag(d: { code: string; params?: Params }): string {
   // 악기는 공통 ID(folk-guitar)로 오므로 화면 이름(포크 기타)으로 바꿔 보여 준다
   const instrument = d.code === "instrument-no-program" ? d.params?.instrument : undefined;
   if (typeof instrument === "string") return describeDiagnostic(i18n.locale, { ...d, params: { ...d.params, instrument: instrumentNameIn(i18n.locale, instrument) } });
+  // 원문 글자 수가 한도를 넘었을 때 게임에 넣는 글의 글자 수도 알면 함께 적는다 (withGameChars)
+  if (d.code === "char-limit" && d.params?.game !== undefined) return t("ui.charLimitGame", d.params);
   return describeDiagnostic(i18n.locale, d);
 }
 

@@ -10,11 +10,12 @@ import {
   type SoundPackInfo,
   type Unresolved,
   type InstrumentGains,
+  type ListenVoiceRef,
   type SlotPatch,
   limiterWorkletSource,
   PeakLimiter,
 } from "@mmlce/audio/browser";
-import { getProfile, positionToSeconds, type GameProfile, type Rat, type Song } from "@mmlce/core";
+import { DEFAULT_PROFILE, positionToSeconds, songProfile, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import type { WorkletSynthesizer } from "spessasynth_lib";
 import processorUrl from "spessasynth_lib/dist/spessasynth_processor.min.js?url";
 import { computePeaks, type Peaks } from "./waveform";
@@ -24,9 +25,10 @@ import { previewPitch } from "./instrumentRange";
 import { PreviewVoices } from "./previewVoices";
 import { preparePlay } from "./playPlan";
 import type { WavRequest } from "./jobs";
+import { captureClock, type CaptureRun } from "./rollRecord";
 import { nextSynthLag, SynthClock, synthLagOf, type ClockPing } from "./synthClock";
 import { effectiveOutputDelay, OutputDelay, outputDelayOf } from "./outputDelay";
-import { audioLag, CLOCK_STOP_SLACK, LATENCY_JUMP, clockMoves, clockStats, FROZEN_MS, isTouchWebKit, needsRebuild, settlesWithin, staleAfterReturn, type ClockPair } from "./audioHealth";
+import { audioDeviceSignature, audioLag, CLOCK_STOP_SLACK, LATENCY_JUMP, clockMoves, clockStats, FROZEN_MS, isTouchWebKit, needsRebuild, settlesWithin, staleAfterReturn, type ClockPair } from "./audioHealth";
 
 /** CC 0 = 뱅크 선택(MSB) */
 const BANK_SELECT = 0;
@@ -115,6 +117,13 @@ export class Engine {
   private latencyBefore = 0;
   /** 오디오 상태 칸에 마지막으로 남긴 출력 지연(초) */
   private latencyNoted = 0;
+  /** 소리 장치 목록 지문 (바뀌었는지 보려고). 아직 못 읽었으면 undefined */
+  private deviceSignature: string | undefined;
+  /**
+   * 소리를 낸 뒤 소리 장치가 바뀌었을 때 (무선 헤드셋 켜고 끄기, 출력 지연이 크게 바뀜). 앱이 알림을 띄운다:
+   * 출력이 바뀌면 소리·원곡·영상 싱크가 밀릴 수 있다
+   */
+  onoutputchange: ((reason: string) => void) | undefined;
   /** 아이패드·아이폰인지 (화면 잠금 뒤 오디오를 새로 만들지 정할 때 쓴다) */
   private readonly touchWebKit = typeof navigator !== "undefined" && isTouchWebKit(navigator.userAgent, navigator.maxTouchPoints ?? 0);
   /** 마지막 심장 박동(1초마다 부르는 타이머)에서 읽은 시계. 오디오 시계가 멈췄었는지 보려고 */
@@ -168,6 +177,26 @@ export class Engine {
     // 앱으로 띄운 아이패드는 화면을 잠가도 가려짐 알림이 오지 않을 때가 있다. 1초마다 시계를 읽어
     // 타이머가 오래 멈췄으면(페이지가 얼었음) 잠금으로, 오디오 시계만 덜 갔으면 오디오가 멈췄던 것으로 본다
     setInterval(() => this.heartbeat(), 1000);
+    // 아이패드·아이폰에서는 소리 장치 목록을 읽지도, 바뀜을 지켜보지도 않는다. 이 코드가 있으면 절전 뒤 소리가
+    // 1-2초 늦고 오디오를 새로 만들어도 풀리지 않았고, 빼니 없어졌다 (2026-12-23 아이패드 실기기). 출력이 바뀐 것은 출력 지연으로만 알아본다
+    const media = typeof navigator !== "undefined" && !this.touchWebKit ? navigator.mediaDevices : undefined;
+    if (media && typeof media.enumerateDevices === "function") {
+      const read = () =>
+        media.enumerateDevices().then(
+          (list) => audioDeviceSignature(list),
+          () => undefined,
+        );
+      void read().then((sig) => (this.deviceSignature = sig));
+      media.addEventListener?.("devicechange", () => {
+        void read().then((sig) => {
+          const before = this.deviceSignature;
+          this.deviceSignature = sig;
+          if (sig === undefined || before === undefined || sig === before) return;
+          this.note("audio devices changed");
+          if (this.warmed) this.onoutputchange?.("devices");
+        });
+      });
+    }
     // 뒤로 가기 캐시에서 돌아온 페이지도 오디오가 멈춰 있을 수 있다
     window.addEventListener("pageshow", (e) => {
       if (!e.persisted) return;
@@ -206,6 +235,31 @@ export class Engine {
       this.channels++;
     }
     synth.reset();
+  }
+
+  /**
+   * 누른 그 순간에 부른다: 소리는 아직 내지 않고 오디오만 켜 둔다. 아이패드는 누른 순간에만 오디오를 켤 수 있어,
+   * 기본 소리를 다 받은 뒤 이어서 재생하려면 받기 단추를 누를 때 켜 두어야 한다. 이미 있으면 깨우기만 한다
+   */
+  unlock(): void {
+    if (this.context) {
+      void this.context.resume().catch(() => {});
+      return;
+    }
+    // 만드는 중이면 그것을 쓴다
+    if (this.starting || this.reviving) return;
+    try {
+      const made = new AudioContext();
+      void made.resume().catch(() => {});
+      this.ready(made).catch(() => void made.close().catch(() => {}));
+    } catch {
+      // 켜지 못하면 재생을 누를 때 다시 켠다
+    }
+  }
+
+  /** 누르지 않아도 지금 바로 소리를 낼 수 있는지 (오디오가 켜져 있고, 화면을 가렸다 온 뒤가 아님) */
+  get awake(): boolean {
+    return this.context?.state === "running" && !this.suspect && !this.broken && (typeof document === "undefined" || document.visibilityState === "visible");
   }
 
   private async create(made?: AudioContext): Promise<WorkletSynthesizer> {
@@ -252,6 +306,7 @@ export class Engine {
     const limiter = new AudioWorkletNode(context, LIMITER, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
     limiter.onprocessorerror = () => (this.broken = true);
     master.connect(limiter).connect(context.destination);
+    this.limiter = limiter;
     // 리미터는 다가올 봉우리를 미리 보려고 소리를 조금(3ms) 늦춘다. 재생선도 그만큼 늦춘다
     this.limiterLag = new PeakLimiter(context.sampleRate).latency / context.sampleRate;
     this.master = master;
@@ -370,6 +425,7 @@ export class Engine {
     if (Math.abs(latency - this.latencyNoted) > LATENCY_JUMP) {
       this.note(`latency ${(this.latencyNoted * 1000).toFixed(0)}ms -> ${(latency * 1000).toFixed(0)}ms`);
       this.latencyNoted = latency;
+      this.onoutputchange?.("latency");
     }
     const lag = audioLag(last, this.beat!);
     if (lag > CLOCK_STOP_SLACK) {
@@ -567,6 +623,13 @@ export class Engine {
     this.synth = undefined;
     this.master = undefined;
     this.referenceGain = undefined;
+    this.referenceTap = undefined;
+    this.limiter = undefined;
+    // 녹화 중이던 소리 갈래는 버리는 오디오와 함께 끊긴다: 녹화를 멈추게 알린다
+    if (this.capture) {
+      this.capture = undefined;
+      this.oncapturelost?.();
+    }
     this.starting = undefined;
     this.channels = 16;
     this.warmed = false;
@@ -584,6 +647,7 @@ export class Engine {
     this.preparedVoices.clear();
     this.previewKey = "";
     this.packVersion++;
+    this.generation++;
     // 버린 신스의 응답을 기다리던 작업을 풀어 준다
     this.lost.resolve();
     this.lost = Engine.lostSignal();
@@ -602,10 +666,15 @@ export class Engine {
   readonly canonicalOf = (instrument: string, program: number | undefined, pack?: string) =>
     this.registry.resolve(instrument, program, this.registry.idOfLabel(pack))?.canonical;
 
+  /** 이 악기가 지금 기본 소리로 들리는지 (트랙 이름 옆 표시·재생 안내). pack은 트랙에서 고른 팩 파일 이름 */
+  readonly playsBasic = (instrument: string, program: number | undefined, pack?: string) =>
+    this.registry.isBasic(this.registry.resolve(instrument, program, this.registry.idOfLabel(pack))?.packId);
+
   /** 올린 사운드팩 파일 (WAV 저장 때 워커에서 다시 읽는다) */
   private packFiles = new Map<string, { bank: number; file: File }>();
 
-  async addPack(file: File): Promise<SoundPackInfo> {
+  /** basic: BiNote 기본 소리 팩 (등록부가 늘 맨 끝에 두고 번호로는 찾지 않는다) */
+  async addPack(file: File, options: { basic?: boolean } = {}): Promise<SoundPackInfo> {
     this.packVersion++;
     let synth = await this.live();
     const id = `${file.name}#${this.registry.nextBank}`;
@@ -624,7 +693,7 @@ export class Engine {
     const presets = synth.presetList
       .filter((p) => p.bankMSB === bank)
       .map((p) => ({ program: p.program, bankMSB: 0, name: p.name }));
-    const info = this.registry.add(id, file.name, { presets });
+    const info = this.registry.add(id, file.name, { presets }, options);
     // 등록부에 실제로 들어간 뒤에도 한 번 더 (그사이 예열을 마친 재생이 새 팩 없이 시작하지 않게)
     this.packVersion++;
     return info;
@@ -679,8 +748,9 @@ export class Engine {
   /** loop: 반복할 길이(초). 주면 시작 자리부터 그 길이를 끊김 없이 되풀이한다. rate: 재생 속도 (원곡도 같은 속도로).
    * offset: from에서 이만큼(곡 초) 뒤부터 소리를 낸다 (반복 구간 가운데서 이어 재생).
    * lead: 예비박. leadIn초(오디오 시간)를 비우고 시작한다. endless면(MIDI 건반 녹음) 곡이 끝나도 정지할 때까지 멈추지 않는다.
-   * noReference: 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기처럼 지금 곡이 아닌 곡을 들을 때) */
-  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean }, noReference = false): Promise<Unresolved[]> {
+   * noReference: 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기처럼 지금 곡이 아닌 곡을 들을 때).
+   * gameSound: 듣기 소리를 쓰지 않는다 (곡 검사·고치기 창의 짧게 듣기는 늘 게임 악기 소리) */
+  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean }, noReference = false, gameSound = false): Promise<Unresolved[]> {
     const request = ++this.playRequest;
     await this.live();
     const context = this.context!;
@@ -697,7 +767,7 @@ export class Engine {
     let last: Unresolved[] = [];
     const ready = await preparePlay({
       plan: () => {
-        const schedule = buildSchedule(song, getProfile(song.meta.profileId), { ...(from ? { from } : {}), canonicalOf: this.canonicalOf });
+        const schedule = buildSchedule(song, songProfile(song), { ...(from ? { from } : {}), ...this.listenOptions(gameSound) });
         const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
         last = unresolved;
         this.ensureChannels(Math.max(-1, ...patches.map((p) => p.channel)));
@@ -725,7 +795,10 @@ export class Engine {
     this.player!.start(schedule, patches, { ...(loop ? { loop } : {}), ...(delay !== undefined ? { delay } : {}), ...(rate !== 1 ? { rate } : {}), ...(offset > 0 ? { offset } : {}) });
     this.fromSeconds = from ? positionToSeconds(song.tempo, from) : 0;
     this.runOrigin = this.player!.startTime ?? 0;
-    this.liveRun = { request, from, profileId: song.meta.profileId, tempo: JSON.stringify(song.tempo), tracks: audibleTrackIds(song).join("\n"), endless: !!lead?.endless };
+    // 녹화 갈래가 열려 있으면 이 재생이 녹화 시계의 기준이다. 녹화는 1배속·반복 없음·처음부터만 (아니면 시계를 두지 않는다)
+    // 시작 늦춤(lead, 롤 녹화의 "앞에 1초 여유")은 그대로 시계에 든다: 그동안 시계가 구간 처음보다 앞(앞머리)이다. 끝없는 재생(MIDI 녹음)만 뺀다
+    if (this.capture) this.capture.run = rate === 1 && !loop && !(offset > 0) && !lead?.endless ? { from: this.fromSeconds, origin: this.runOrigin } : undefined;
+    this.liveRun = { request, from, profileId: song.meta.profileId, tempo: JSON.stringify(song.tempo), tracks: audibleTrackIds(song).join("\n"), endless: !!lead?.endless, gameSound };
     this.noReference = noReference;
     if (noReference) this.stopReference();
     else this.startReference();
@@ -733,7 +806,7 @@ export class Engine {
   }
 
   /** 지금 재생을 시작한 곡의 조건. 재생 중에 고친 곡을 이어 붙일 수 있는지(update) 가린다 */
-  private liveRun: { request: number; from: Rat | undefined; profileId: string; tempo: string; tracks: string; endless: boolean } | undefined;
+  private liveRun: { request: number; from: Rat | undefined; profileId: string; tempo: string; tracks: string; endless: boolean; gameSound: boolean } | undefined;
 
   /**
    * 실험실 "재생 중 고친 것 바로 듣기": 재생을 멈추지 않고 고친 곡을 이어 붙인다 (LivePlayer.replace).
@@ -747,7 +820,7 @@ export class Engine {
     if (!run || !player?.playing || run.request !== this.playRequest || run.endless) return { result: "idle" };
     if (song.meta.profileId !== run.profileId || JSON.stringify(song.tempo) !== run.tempo || audibleTrackIds(song).join("\n") !== run.tracks) return { result: "restart" };
     const plan = () => {
-      const schedule = buildSchedule(song, getProfile(song.meta.profileId), { ...(run.from ? { from: run.from } : {}), canonicalOf: this.canonicalOf });
+      const schedule = buildSchedule(song, songProfile(song), { ...(run.from ? { from: run.from } : {}), ...this.listenOptions(run.gameSound) });
       return { schedule, ...assignPatches(schedule, this.registry, this.gains) };
     };
     const version = this.packVersion;
@@ -818,20 +891,42 @@ export class Engine {
    * WAV 저장 요청: 곡 처음부터 끝까지, 들리는 트랙(뮤트·솔로 반영)을 지금 사운드팩으로. 패치는 재생과 같은 규칙으로
    * 여기서 정하고, 그리기는 워커가 한다. 사운드팩이 없으면 undefined
    */
-  async wavRequest(song: Song): Promise<{ request: WavRequest; unresolved: Unresolved[] } | undefined> {
+  async wavRequest(song: Song, options: { gameSound?: boolean } = {}): Promise<{ request: WavRequest; unresolved: Unresolved[]; voiced: boolean } | undefined> {
     if (this.packFiles.size === 0) return undefined;
-    const schedule = buildSchedule(song, getProfile(song.meta.profileId), { canonicalOf: this.canonicalOf });
+    // 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 재생 볼륨은 WAV에 쓰지 않는다
+    const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf, ...(!options.gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}) });
     const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
     const used = new Set(patches.map((p) => p.packId));
     const packs = await Promise.all(
       [...this.packFiles].filter(([id]) => used.has(id)).map(async ([id, { bank, file }]) => ({ id, bank, bytes: await file.arrayBuffer() })),
     );
     // 재생과 같은 끝단(전체 음량 → 리미터)으로 그려, 들은 소리와 저장한 소리가 같게 한다
-    return { request: { schedule, patches, packs, volume: this.masterVolume }, unresolved };
+    return { request: { schedule, patches, packs, volume: this.masterVolume }, unresolved, voiced: schedule.slots.some((x) => x.voice) };
   }
 
   /** 악기별 음량(dB). 설정 창에서 바꾸면 재생 중인 소리에도 바로 적용한다 */
   private gains: InstrumentGains = {};
+  /** 실험실 재생 볼륨: 트랙마다 더할 dB (재생과 재생 중 바로 듣기에만, WAV 저장에는 쓰지 않는다) */
+  private listenDb: ReadonlyMap<string, number> = new Map();
+  setListenDb(map: ReadonlyMap<string, number>): void {
+    this.listenDb = map;
+  }
+  /**
+   * 실험실 듣기 소리: 트랙마다 게임 악기 대신 들려줄 프리셋 (재생·바로 듣기·건반 미리듣기·WAV 저장·롤 녹화에 쓴다).
+   * 음 길이·끊김은 게임 악기 기준 그대로이고 음색만 바뀐다
+   */
+  private listenVoice: ReadonlyMap<string, ListenVoiceRef> = new Map();
+  setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {
+    this.listenVoice = map;
+  }
+  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 재생 볼륨 + 듣기 소리). gameSound면 듣기 소리를 뺀다 */
+  private listenOptions(gameSound: boolean) {
+    return {
+      canonicalOf: this.canonicalOf,
+      ...(this.listenDb.size > 0 ? { trackDb: this.listenDb } : {}),
+      ...(!gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}),
+    };
+  }
   private playingPatches: readonly SlotPatch[] = [];
 
   setInstrumentGains(gains: InstrumentGains): void {
@@ -908,6 +1003,52 @@ export class Engine {
     this.stopClicks();
   }
 
+  /** 지금 오디오의 차례 번호. 오디오를 버리고 새로 만들면 는다 (눌러서 맞추기가 재는 도중 바뀌면 그 판을 버린다) */
+  private generation = 0;
+
+  /**
+   * 실험실 눌러서 맞추기를 시작할 때: 오디오를 켜고 시계가 돌기를 기다린다. 사운드팩이 없어도 딸깍은 난다.
+   * 지금 오디오의 차례 번호를 돌려준다 (못 켜면 undefined)
+   */
+  async tapStart(): Promise<number | undefined> {
+    try {
+      await this.live();
+    } catch {
+      return undefined;
+    }
+    const context = this.context;
+    if (!context) return undefined;
+    await settlesWithin(context.resume(), RESUME_TIMEOUT);
+    if (this.context !== context) return undefined;
+    await waitForClock(context);
+    if (this.context !== context) return undefined;
+    // 재생과 똑같이 "소리를 낸 뒤"로 친다: 처음 지연을 기억하고, 심장 박동이 실제 출력 지연(getOutputTimestamp)도 재게 한다.
+    // 그래야 재는 동안 빼는 자동 지연이 곡 재생 때와 같다 (안 그러면 잰 지연을 사용자 보정에 넣고, 재생 때 또 더하게 된다)
+    if (!this.warmed) this.latencyBefore = this.latencyNoted = reportedLatency(context);
+    this.warmed = true;
+    // 첫 누름 전에 몇 번 재 둔다 (잰 값은 세 번부터 쓴다)
+    for (let i = 0; i < 3 && this.context === context; i++) {
+      this.sampleOutputDelay(context);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    return this.context === context ? this.generation : undefined;
+  }
+
+  /**
+   * 눌러서 맞추기가 읽는 시계: 지금 오디오 시각, 그때의 performance.now(), 자동으로 쓰는 지연(브라우저가 알려 준 지연 +
+   * 리미터 지연, 사용자 보정은 뺌), 오디오 차례 번호. 오디오가 없으면 undefined
+   */
+  tapClock(): { audio: number; ms: number; auto: number; generation: number } | undefined {
+    const c = this.context;
+    if (!c || c.state !== "running") return undefined;
+    return { audio: c.currentTime, ms: performance.now(), auto: this.outputLag - this.syncOffset, generation: this.generation };
+  }
+
+  /** 눌러서 맞추기의 딸깍 하나를 오디오 시각 at에 (메트로놈과 같은 소리·같은 길). 그만둘 때는 clearClicks */
+  tapClick(at: number, accent: boolean): void {
+    this.clickAt(at, accent);
+  }
+
   /** 오디오 시각 at에 딸깍 하나 */
   private clickAt(at: number, accent: boolean): void {
     const context = this.context;
@@ -957,15 +1098,18 @@ export class Engine {
     program: number | undefined,
     pitch: number,
     velocity: number,
-    profile: GameProfile = getProfile("mobile"),
+    profile: GameProfile = DEFAULT_PROFILE,
     pack?: string,
+    voice?: ListenVoiceRef,
   ): Promise<void> {
     this.previewHeld.add(pitch);
     const synth = await this.live();
     await settlesWithin(this.context!.resume(), RESUME_TIMEOUT);
     if (this.synth !== synth) return;
     if (!this.previewHeld.has(pitch)) return;
-    const patch = this.registry.resolve(instrument, program, this.registry.idOfLabel(pack));
+    // 듣기 소리를 고른 트랙이면 그 프리셋 (음역 접기는 게임 악기 기준)
+    const game = this.registry.resolve(instrument, program, this.registry.idOfLabel(pack));
+    const patch = (voice ? this.registry.voice(voice.pack, voice.program) : undefined) ?? game;
     if (!patch) {
       // 사운드팩이 없거나 그 악기가 없으면 간단한 소리로 높이만 들려준다
       this.fallbackOn(pitch, velocity);
@@ -981,7 +1125,7 @@ export class Engine {
       this.previewKey = key;
     }
     // 재생과 같이 실제 악기 음역으로 옥타브째 접는다 (번호로만 아는 악기도 알아본 악기로)
-    const sent = previewPitch(profile, patch.canonical ?? instrument, pitch);
+    const sent = previewPitch(profile, game?.canonical ?? instrument, pitch);
     // 같은 건반이 아직 울리면(다른 악기로 다시 누름) 앞 음을 먼저 끈다
     for (const off of this.previewSent.press(pitch, sent)) synth.noteOff(ch, off);
     synth.noteOn(ch, sent, velocity);
@@ -1038,14 +1182,14 @@ export class Engine {
     return computePeaks(Array.from({ length: r.numberOfChannels }, (_, i) => r.getChannelData(i)), r.sampleRate);
   }
 
-  /** 불러온 원곡의 소리 세기 요약 (실험실 원곡 대조 셈여림). 디코딩해 둔 것을 다시 쓴다 */
+  /** 불러온 원곡의 소리 세기 요약 (원곡 대조 셈여림). 디코딩해 둔 것을 다시 쓴다 */
   referencePower(): ReferencePower | undefined {
     const r = this.reference;
     if (!r) return undefined;
     return computePower(Array.from({ length: r.numberOfChannels }, (_, i) => r.getChannelData(i)), r.sampleRate);
   }
 
-  /** 불러온 원곡의 크로마·온셋 (실험실 원곡 대조의 템포 자동 맞추기). 디코딩해 둔 것을 다시 쓴다 */
+  /** 불러온 원곡의 크로마·온셋 (원곡 대조의 템포 자동 맞추기). 디코딩해 둔 것을 다시 쓴다 */
   referenceAlignFeatures(): AlignFeatures | undefined {
     const r = this.reference;
     if (!r) return undefined;
@@ -1066,7 +1210,270 @@ export class Engine {
     this.reference = undefined;
   }
 
+  /** 지금 원곡의 푼 소리 (원곡 다듬기 창이 같은 소리를 다시 풀지 않고 쓴다). 없으면 undefined */
+  referenceBuffer(): AudioBuffer | undefined {
+    return this.reference;
+  }
+
+  /** 원곡 다듬기: 파일을 앱 오디오 출력의 샘플레이트로 푼다 (원곡으로 쓰지는 않는다) */
+  async decodeFile(file: Blob): Promise<AudioBuffer> {
+    await this.live();
+    return this.context!.decodeAudioData(await file.arrayBuffer());
+  }
+
+  /** 앱 오디오 출력의 샘플레이트 (오디오를 켜서 알아낸다) */
+  async outputRate(): Promise<number> {
+    await this.live();
+    return this.context!.sampleRate;
+  }
+
+  /** 실수 채널들로 듣기용 소리를 만든다 (이음매 듣기) */
+  makeBuffer(channels: readonly Float32Array[], rate: number): AudioBuffer | undefined {
+    const context = this.context;
+    if (!context || channels.length === 0 || channels[0]!.length === 0) return undefined;
+    const buffer = context.createBuffer(channels.length, channels[0]!.length, rate);
+    channels.forEach((ch, i) => buffer.copyToChannel(ch as Float32Array<ArrayBuffer>, i));
+    return buffer;
+  }
+
+  /** 원곡 다듬기 듣기 (곡 재생과 따로, 원곡 음량을 따른다) */
+  private audition: { source: AudioBufferSourceNode; startAt: number; from: number; to: number } | undefined;
+  /** 듣기 차례 번호. stopAudition이 늘려, 오디오를 켜는 동안 멈추거나 창을 닫은 듣기가 뒤늦게 소리를 내지 않게 한다 */
+  private auditionToken = 0;
+
+  /**
+   * buffer의 [from, to)초를 튼다. 원곡 길(원곡 음량)로 내보낸다. 끝나면 onend를 부른다 (멈춤으로 끝나도).
+   * 오디오를 켤 수 없으면 false
+   */
+  async playAudition(buffer: AudioBuffer, from: number, to: number, onend?: () => void): Promise<boolean> {
+    this.stopAudition();
+    const token = this.auditionToken;
+    await this.live();
+    // 오디오를 켜는 동안(기기를 깨운 뒤 다시 만들기 등) 멈춤·창 닫기·다른 듣기가 있었으면 틀지 않는다
+    if (token !== this.auditionToken) return false;
+    const context = this.context;
+    if (!context) return false;
+    const start = Math.max(0, Math.min(from, buffer.duration));
+    const end = Math.max(start, Math.min(to, buffer.duration));
+    if (end - start <= 0) return false;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.referenceOut(context));
+    const startAt = context.currentTime + 0.02;
+    source.start(startAt, start, end - start);
+    const mine = { source, startAt, from: start, to: end };
+    this.audition = mine;
+    source.onended = () => {
+      source.disconnect();
+      if (this.audition === mine) this.audition = undefined;
+      onend?.();
+    };
+    return true;
+  }
+
+  stopAudition(): void {
+    this.auditionToken++;
+    const a = this.audition;
+    this.audition = undefined;
+    if (!a) return;
+    try {
+      a.source.stop();
+    } catch {
+      // 이미 끝난 소스
+    }
+  }
+
+  /**
+   * 듣는 중이면 지금 들리는 자리(그 소리의 초), 아니면 undefined. 재생선(position)과 같이 출력 지연(outputLag, 리미터·싱크 보정 포함)을
+   * 빼서, 블루투스처럼 출력이 늦어도 들은 자리에서 "여기를 시작으로·끝으로"가 찍히게 한다
+   */
+  auditionAt(): number | undefined {
+    const a = this.audition;
+    const context = this.context;
+    if (!a || !context) return undefined;
+    return Math.min(a.to, a.from + Math.max(0, context.currentTime - this.outputLag - a.startAt));
+  }
+
   private master: GainNode | undefined;
+  /** 리미터 (스피커로 가는 합성음의 끝). 녹화 갈래를 여기서 뽑는다 */
+  private limiter: AudioWorkletNode | undefined;
+  /** 원곡 길의 끝 (리미터만큼 늦춘 뒤). 녹화 갈래를 여기서 뽑는다 */
+  private referenceTap: DelayNode | undefined;
+  /**
+   * 롤 녹화의 소리 갈래 (녹화 중에만 있다). run = 녹화 시계의 기준 (갈래를 연 뒤 1배속·반복 없이 시작한 재생, 그 전에는 undefined)
+   */
+  private capture:
+    | {
+        context: AudioContext;
+        mix: GainNode;
+        dest: MediaStreamAudioDestinationNode;
+        /** 녹음 갈래에만 있는 원곡 음량 (구간 끝 줄여 끄기). 원곡을 넣지 않으면 없다 */
+        reference: GainNode | undefined;
+        run: CaptureRun | undefined;
+        analyser?: AnalyserNode;
+        samples?: Float32Array<ArrayBuffer>;
+      }
+    | undefined;
+  /** 녹화 중 오디오를 새로 만들어(출력 기기 바뀜 등) 소리 갈래가 끊겼다 */
+  oncapturelost: (() => void) | undefined;
+
+  /**
+   * 롤 녹화: 스피커로 가는 소리를 한 갈래 더 뽑아 MediaStream으로 준다 (합성음은 리미터 뒤, 원곡은 원곡 길 끝).
+   * 소리는 늦추지 않는다. 그림은 이 갈래를 지나는 소리의 곡 시각(captureSeconds)으로 그린다.
+   * withReference가 false면 원곡은 넣지 않는다. analyse면 같은 갈래에 AnalyserNode를 물려 capturePeak로 소리 크기를 읽는다
+   * (녹화 꾸미기의 시각화). 오디오를 만들 수 없으면 undefined
+   */
+  async captureAudio(withReference: boolean, options: { readonly analyse?: boolean } = {}): Promise<MediaStream | undefined> {
+    this.releaseCapture();
+    await this.live();
+    const context = this.context;
+    if (!context || !this.limiter) return undefined;
+    const mix = context.createGain();
+    const dest = context.createMediaStreamDestination();
+    mix.connect(dest);
+    this.limiter.connect(mix);
+    // 기다리는 동안 다른 녹화가 갈래를 만들었으면 먼저 끊는다 (갈래는 늘 하나)
+    this.releaseCapture();
+    // 원곡은 이 갈래만의 음량을 거친다 (구간 끝에서 녹음 쪽만 줄여 끈다. 스피커로 듣는 소리는 그대로)
+    let reference: GainNode | undefined;
+    if (withReference) {
+      this.referenceOut(context);
+      reference = context.createGain();
+      reference.connect(mix);
+      this.referenceTap?.connect(reference);
+    }
+    const analyser = options.analyse ? context.createAnalyser() : undefined;
+    if (analyser) {
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0;
+      mix.connect(analyser);
+    }
+    this.capture = { context, mix, dest, reference, run: undefined, ...(analyser ? { analyser, samples: new Float32Array(analyser.fftSize) } : {}) };
+    return dest.stream;
+  }
+
+  /**
+   * 녹화 갈래를 지나는 소리의 크기 (선형 0-1, 분석 창 안 절댓값 최대 = peak, RMS 아님). 파일에 들어가는 소리와 같다.
+   * 분석을 켜지 않았거나 갈래가 없으면 null
+   */
+  capturePeak(): number | null {
+    const c = this.capture;
+    if (!c?.analyser || !c.samples || this.context !== c.context) return null;
+    c.analyser.getFloatTimeDomainData(c.samples);
+    let peak = 0;
+    for (const v of c.samples) {
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+    return Math.min(1, peak);
+  }
+
+  /**
+   * 녹화 시계: 지금 녹음 갈래를 지나는 소리의 곡 시각(초) (captureClock). 재생기가 끝나도 releaseCapture까지 계속 흐른다.
+   * 갈래가 없거나 녹화 재생이 아직 시작하지 않았으면 undefined. 화면 재생선(position)과 달리 출력 지연·싱크 보정을 쓰지 않는다
+   */
+  captureSeconds(): number | undefined {
+    const c = this.capture;
+    if (!c?.run || this.context !== c.context) return undefined;
+    return captureClock(c.run, c.context.currentTime, this.limiterLag);
+  }
+
+  /**
+   * 녹음 갈래의 원곡 소리를 곡 시각 until(초)까지 length초 동안 줄여 끈다 (롤 녹화: 구간이 곡 가운데서 끝날 때 뚝 끊기지 않게).
+   * 스피커로 듣는 원곡과 곡 자료는 건드리지 않는다. 녹화 재생이 시작한 뒤(시계 기준이 있을 때)에만 부른다
+   */
+  fadeCaptureReference(until: number, length: number): void {
+    const c = this.capture;
+    if (!c?.reference || !c.run || this.context !== c.context) return;
+    // 원곡은 리미터만큼 늦춘 뒤 이 갈래에 든다: 곡 시각 t의 원곡은 오디오 시각 origin + (t - from) + 리미터 지연에 지난다
+    const end = c.run.origin + (until - c.run.from) + this.limiterLag;
+    const begin = Math.max(c.context.currentTime, end - Math.max(0, length));
+    const gain = c.reference.gain;
+    gain.cancelScheduledValues(0);
+    gain.setValueAtTime(1, begin);
+    gain.linearRampToValueAtTime(0, Math.max(begin, end));
+  }
+
+  /**
+   * 녹화 갈래를 끊는다 (녹화가 끝났거나 그만둠). owner를 주면 그 녹화가 받은 갈래(captureAudio가 돌려준 스트림)일 때만 끊는다:
+   * 늦게 끝난 앞 녹화가 새 녹화의 갈래를 끊지 않게
+   */
+  releaseCapture(owner?: MediaStream): void {
+    const c = this.capture;
+    if (!c || (owner && c.dest.stream !== owner)) return;
+    this.capture = undefined;
+    try {
+      this.limiter?.disconnect(c.mix);
+    } catch {
+      // 이미 끊긴 노드
+    }
+    try {
+      if (c.reference) this.referenceTap?.disconnect(c.reference);
+    } catch {
+      // 이미 끊긴 노드
+    }
+    c.reference?.disconnect();
+    c.mix.disconnect();
+    c.analyser?.disconnect();
+    for (const t of c.dest.stream.getTracks()) t.stop();
+  }
+
+  /** 실험실 "꾸미기를 롤에도 보이기"의 소리 크기 읽기 (켠 동안만 있다). 스피커로 가는 합성음(리미터 뒤) + 원곡 길 끝 */
+  private monitor: { context: AudioContext; analyser: AnalyserNode; samples: Float32Array<ArrayBuffer>; tap: AudioNode | undefined } | undefined;
+
+  /**
+   * 편집 화면 롤의 시각화용 소리 크기 (선형 0-1, peak). 처음 부를 때 분석 노드를 물리고 stopMonitor까지 둔다.
+   * 오디오가 아직 없으면(재생 전) null. 소리를 바꾸지 않는다 (분석 노드는 끝이 없는 갈래)
+   */
+  monitorPeak(): number | null {
+    const context = this.context;
+    if (!context || !this.limiter) return null;
+    let m = this.monitor;
+    if (!m || m.context !== context) {
+      this.stopMonitor();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0;
+      this.limiter.connect(analyser);
+      m = this.monitor = { context, analyser, samples: new Float32Array(analyser.fftSize), tap: undefined };
+    }
+    // 원곡 길은 원곡을 처음 틀 때 생기므로 생긴 뒤에 잇는다
+    if (this.referenceTap && m.tap !== this.referenceTap) {
+      try {
+        m.tap?.disconnect(m.analyser);
+      } catch {
+        // 이미 끊긴 노드
+      }
+      this.referenceTap.connect(m.analyser);
+      m.tap = this.referenceTap;
+    }
+    m.analyser.getFloatTimeDomainData(m.samples);
+    let peak = 0;
+    for (const v of m.samples) {
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+    return Math.min(1, peak);
+  }
+
+  /** 편집 화면 롤의 소리 크기 읽기를 끊는다 (꾸미기를 롤에서 끄면) */
+  stopMonitor(): void {
+    const m = this.monitor;
+    if (!m) return;
+    this.monitor = undefined;
+    try {
+      this.limiter?.disconnect(m.analyser);
+    } catch {
+      // 이미 끊긴 노드
+    }
+    try {
+      m.tap?.disconnect(m.analyser);
+    } catch {
+      // 이미 끊긴 노드
+    }
+    m.analyser.disconnect();
+  }
+
   private masterVolume = 1;
 
   /** 전체 음량 (0~1.5). 오디오를 켜기 전에 정해도 켤 때 쓴다 */
@@ -1092,6 +1499,7 @@ export class Engine {
     delay.delayTime.value = this.limiterLag;
     gain.connect(delay).connect(context.destination);
     this.referenceGain = gain;
+    this.referenceTap = delay;
     return gain;
   }
 

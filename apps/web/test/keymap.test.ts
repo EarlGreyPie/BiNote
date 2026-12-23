@@ -6,6 +6,7 @@ import {
   conflicts,
   DEFAULT_SETTINGS,
   keyName,
+  keysIn,
   keysOf,
   parseSettings,
   PRESET_BINDINGS,
@@ -86,7 +87,7 @@ describe("키 설정", () => {
   });
 
   it("기본값으로 되돌린 명령은 덮어쓰기에서 지운다", () => {
-    const s = unbind(bind(DEFAULT_SETTINGS, "file.open", "F2"), "file.open", "F2");
+    const s = unbind(bind(DEFAULT_SETTINGS, "file.open", "F9"), "file.open", "F9");
     expect(s.overrides).toEqual({});
   });
 
@@ -168,7 +169,9 @@ describe("피아노롤 +/− 길이 키 (MMLCE 기본)", () => {
     expect(conflicts(mmlce)).toEqual([]);
     // 예전에 이 명령 키를 바꿔 둔 사람의 덮어쓰기는 그대로 따른다
     const custom = resolve({ preset: "mmlce", overrides: { "edit.lengthDouble": ["Ctrl+D"] } });
-    expect(keysOf(custom, "edit.lengthDouble")).toEqual(["Ctrl+D"]);
+    expect(keysIn(custom, "edit.lengthDouble", "common")).toEqual(["Ctrl+D"]);
+    // 타브 범위 키(+ =)는 공통 덮어쓰기와 상관없이 남는다 (beta.9 키 층)
+    expect(keysIn(custom, "edit.lengthDouble", "tab")).toEqual(["=", "Shift+=", "Num+"]);
     expect(conflicts(custom)).toEqual([]);
     // 새로 생긴 Ctrl+D 복제는 그 사람에게는 키 없이 (키 설정 창에서 다른 키를 걸 수 있다)
     expect(keysOf(custom, "edit.duplicate")).toEqual([]);
@@ -196,5 +199,19 @@ describe("MML 편집기 찾기·바꾸기 키", () => {
     for (const key of ["Ctrl+F", "Ctrl+H", "F3", "Shift+F3"]) expect(allowedWhileTyping(key)).toBe(true);
     expect(keyName(press("F3", { shift: true }))).toBe("Shift+F3");
     expect(keyName(press("KeyH", { meta: true }))).toBe("Ctrl+H");
+  });
+});
+
+describe("길이 맞추기·셋잇단 키 (실험실, beta.7)", () => {
+  it("두 키 설정 모두 Ctrl+\\ = 길이 맞추기, / = 셋잇단으로·풀기이고 다른 키와 겹치지 않는다", () => {
+    for (const p of PRESETS) {
+      const b = resolve({ preset: p, overrides: {} });
+      expect(commandFor(b, "Ctrl+\\")).toBe("edit.lengthSet");
+      expect(commandFor(b, "/")).toBe("edit.tripletToggle");
+      expect(commandFor(b, "Num/")).toBe("edit.tripletToggle");
+      expect(conflicts(b)).toEqual([]);
+    }
+    expect(keyName(press("Backslash", { ctrl: true }))).toBe("Ctrl+\\");
+    expect(keyName(press("Slash"))).toBe("/");
   });
 });

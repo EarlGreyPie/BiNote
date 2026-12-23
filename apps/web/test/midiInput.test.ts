@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cmp, emptySong, MOBILE_PROFILE, rat, type Note, type Song } from "@mmlce/core";
 import { setTracksNotesAddingTracks } from "@mmlce/mml";
-import { ChordCollector, notesEnd, placeChord, previousVolume, volumeForVelocity } from "../src/lib/midiInput";
+import { ChordCollector, notesEnd, placeChord, previousVolume, stackNote } from "../src/lib/midiInput";
 import { scoreGroups } from "../src/lib/scores";
 
 function song(n: number): Song {
@@ -14,11 +14,6 @@ function song(n: number): Song {
 }
 
 describe("MIDI 건반 입력", () => {
-  it("세기 → v: 127은 15, 재생 곡선의 역방향", () => {
-    expect(volumeForVelocity(MOBILE_PROFILE, 127)).toBe(15);
-    expect(volumeForVelocity(MOBILE_PROFILE, Math.round((127 * 8) / 15))).toBe(8);
-  });
-
   const vol = (n: readonly Note[], at: ReturnType<typeof rat>) => previousVolume(n, at);
 
   it("화음은 높은 음부터 고른 트랙과 같은 악보 다음 트랙에 하나씩, 한도에 걸리면 버린 수를 알린다", () => {
@@ -140,11 +135,47 @@ describe("커서 없이 넣는 자리: 마지막 음 뒤", () => {
 describe("MIDI 스텝 입력 숫자 키", () => {
   it("1~6은 온음표~32분, 7·8은 셋잇단, 0은 쉼표, 숫자판도 같게", async () => {
     const { midiStepLength } = await import("../src/lib/midiInput");
-    expect(["1", "2", "3", "4", "5", "6", "7", "8"].map(midiStepLength)).toEqual(["1", "2", "4", "8", "16", "32", "12", "24"]);
+    expect(["1", "2", "3", "4", "5", "6", "7", "8"].map((k) => midiStepLength(k))).toEqual(["1", "2", "4", "8", "16", "32", "12", "24"]);
     expect(midiStepLength("0")).toBe("rest");
     expect(midiStepLength("Num3")).toBe("4");
     expect(midiStepLength("9")).toBeUndefined();
     expect(midiStepLength("Ctrl+1")).toBeUndefined();
     expect(midiStepLength("A")).toBeUndefined();
+  });
+});
+
+describe("오선보 화음 쌓기 (Shift+A-G)", () => {
+  const note = (id: string, start: number, pitch: number): Note => ({ id, start: rat(start, 4), dur: rat(1, 4), pitch, vol: 10, tie: "none" });
+  const vol = (n: readonly Note[], at: ReturnType<typeof rat>) => previousVolume(n, at);
+  const filled = (n: number) => {
+    const s = song(n);
+    return { ...s, tracks: s.tracks.map((tr, k) => (k === 0 ? { ...tr, notes: [note("a", 0, 60)] } : tr)) };
+  };
+
+  it("같은 악보에서 그 자리가 빈 첫 트랙에 같은 시작·길이로 넣는다", () => {
+    const s = filled(3);
+    const base = s.tracks[0]!.notes[0]!;
+    const out = stackNote(s, scoreGroups(s, 3), "t0", base, 64, vol, 3);
+    expect(out.kind).toBe("track");
+    if (out.kind !== "track") return;
+    expect(out.trackId).toBe("t1");
+    expect([out.note.pitch, cmp(out.note.start, base.start), cmp(out.note.dur, base.dur)]).toEqual([64, 0, 0]);
+    expect(out.notes).toHaveLength(1);
+  });
+  it("그 자리에 음이 있는 트랙·잠근 트랙은 건너뛴다", () => {
+    const s0 = filled(3);
+    const s = { ...s0, tracks: s0.tracks.map((tr) => (tr.id === "t1" ? { ...tr, notes: [note("b", 0, 64)] } : tr)) };
+    const out = stackNote(s, scoreGroups(s, 3), "t0", s.tracks[0]!.notes[0]!, 67, vol, 3);
+    expect(out.kind === "track" && out.trackId).toBe("t2");
+    const locked = stackNote(s0, scoreGroups(s0, 3), "t0", s0.tracks[0]!.notes[0]!, 67, vol, 3, new Set(["t1"]));
+    expect(locked.kind === "track" && locked.trackId).toBe("t2");
+  });
+  it("빈 트랙이 없으면 한도까지 새 트랙, 한도에 차면 넣지 않는다", () => {
+    const s = filled(1);
+    const out = stackNote(s, scoreGroups(s, 3), "t0", s.tracks[0]!.notes[0]!, 64, vol, 3);
+    expect(out.kind).toBe("new");
+    const next = setTracksNotesAddingTracks("p1", [], [[out.kind === "new" ? out.note : s.tracks[0]!.notes[0]!]], (n) => `트랙 ${n}`, "화음 쌓기").apply(s);
+    expect(next.tracks.map((t) => t.notes.map((n) => n.pitch))).toEqual([[60], [64]]);
+    expect(stackNote(s, scoreGroups(s, 1), "t0", s.tracks[0]!.notes[0]!, 64, vol, 1).kind).toBe("dropped");
   });
 });

@@ -1,11 +1,16 @@
 <script lang="ts">
+  import { BASIC_SOUND_LABEL } from "./basicSound";
   import { INSTRUMENTS, type Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
+  import { withGameChars } from "./analysis";
   import { diag, instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
   import type { ListenAll } from "./listenAll";
   import MmlEditor from "./MmlEditor.svelte";
+  import VoiceOptions from "./VoiceOptions.svelte";
+  import LooseMark from "./LooseMark.svelte";
+  import { applyVoicePick, showVoiceOptions, type ListenVoiceField } from "./listenVoice";
 
   /** 편집기 하나: 머리 줄(이름·악기·음 수·글자 수·검사)과 고른 트랙의 MML 글 */
   interface Props {
@@ -31,6 +36,8 @@
     playing?: readonly [number, number] | undefined;
     follow?: boolean;
     oninstrument: (canonical: string) => void;
+    /** 실험실 듣기 소리 (실험실이 꺼져 있으면 없음). 악기 고르기 목록 아래 묶음으로 보인다 */
+    voice?: ListenVoiceField | undefined;
     /** 팩 고르기 (undefined면 자동) */
     onpack?: ((pack: string | undefined) => void) | undefined;
     onlisten: (change: { mute?: boolean; solo?: boolean }) => void;
@@ -46,6 +53,8 @@
     oncursor?: ((pos: number) => void) | undefined;
     /** 조표 맞춤 글 입력 (MmlEditor accidental) */
     accidental?: ((before: string, letter: string) => string) | undefined;
+    /** 주석 입력 돕기 (MmlEditor commentKeys, 작업 메모) */
+    commentKeys?: boolean;
     /** 머리 줄 이름을 두 번 눌러 바꾸기 */
     onrename: (name: string) => void;
     /** 잠근 트랙이면 글을 고칠 수 없다. 머리 줄 자물쇠로 풀고 잠근다 */
@@ -57,7 +66,8 @@
     onclose?: (() => void) | undefined;
   }
 
-  let { track, index, text, diagnostics, color, instrument, instrumentLabel, pack, packLabels = [], charLimit, exportCount, showListen, reveal, playing, follow = false, oninstrument, onpack, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, onrename, onclose, locked = false, onlock, hold = false }: Props = $props();
+  let { track, index, text, diagnostics: checks, color, instrument, instrumentLabel, pack, packLabels = [], voice, charLimit, exportCount, showListen, reveal, playing, follow = false, oninstrument, onpack, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, onrename, onclose, locked = false, onlock, hold = false }: Props = $props();
+  const diagnostics = $derived(withGameChars(checks, exportCount));
 
   const count = $derived(exportCount ?? text.length);
   const over = $derived(count > charLimit);
@@ -77,13 +87,17 @@
 <section class="editor" style:--track-color={color}>
   <div class="editor-head">
     <span class="dot"></span>
-    <span class="title">{index} <InlineName value={track.name} title={t("ui.renameHelp")} {onrename} /></span>
+    <span class="title">{index} <InlineName value={track.name} title={t("ui.renameHelp")} {onrename} trackId={track.id} /></span>
     <select class="track-instrument" class:own={!!track.instrument} title={t("ui.trackInstrumentHelp")} value={current !== undefined ? CURRENT : instrument} onchange={(e) => {
-      if (e.currentTarget.value !== CURRENT) oninstrument(e.currentTarget.value);
+      const raw = e.currentTarget.value;
+      // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다 (목록은 지금 악기로 되돌린다)
+      if (applyVoicePick(raw, voice)) e.currentTarget.value = current !== undefined ? CURRENT : instrument;
+      else if (raw !== CURRENT) oninstrument(raw);
     }}>
       {#if current !== undefined}<option value={CURRENT}>{current}</option>
       {:else if !INSTRUMENTS.some((i) => i.id === instrument)}<option value={instrument}>{instrumentName(instrument)}</option>{/if}
       {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+      {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
     </select>
     {#if showPack}
       <select
@@ -97,14 +111,14 @@
       >
         <option value={AUTO}>{t("ui.trackPackAuto")}</option>
         {#if packMissing && pack !== undefined}<option value={pack}>{pack} {t("ui.trackPackMissing")}</option>{/if}
-        {#each packLabels as label (label)}<option value={label}>{label}</option>{/each}
+        {#each packLabels as label (label)}<option value={label}>{label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label}</option>{/each}
       </select>
     {/if}
     <span class="muted">{t("ui.notes", { count: track.notes.length })}</span>
     {#if exportCount !== undefined && exportCount !== text.length}
       <span class="muted" title={t("ui.sourceCharsHelp")}>{t("ui.sourceChars", { count: text.length })}</span>
     {/if}
-    <span class={over ? "over" : "muted"} title={t("ui.exportCharsHelp")}>{count} / {charLimit}</span>
+    <span class={over ? "over" : "muted"} title={t("ui.exportCharsHelp")}>{count} / {charLimit}<LooseMark trackId={track.id} /></span>
     <span class="spacer"></span>
     {#if showListen}
       <button
@@ -138,7 +152,7 @@
     <div class="editor-body">
       <MmlEditor
         {text}
-        diagnostics={diagnostics.map((d) => ({ from: d.span[0], to: d.span[1], severity: d.level, message: diag(d) }))}
+        diagnostics={diagnostics.map((d) => ({ from: d.span[0], to: d.span[1], severity: d.level, message: diag(d), ...(d.code === "unknown-char" ? { markClass: "mml-unknown" } : {}) }))}
         owner={track.id}
         onedit={(value, owner) => onedit(owner ?? track.id, value)}
         {onundo}
@@ -149,6 +163,7 @@
         readonly={locked || hold}
         oncursor={oncursor ? (pos) => oncursor(pos) : undefined}
         {accidental}
+        {commentKeys}
       />
     </div>
   {/key}
@@ -187,7 +202,7 @@
     padding: 0;
   }
   .track-instrument {
-    font-size: 12px;
+    font-size: var(--size-label);
     min-height: 0;
     height: 24px;
     padding: 0 4px;
@@ -209,13 +224,13 @@
     min-height: 0;
     height: 24px;
     padding: 0;
-    font-size: 11px;
+    font-size: var(--size-caption);
     font-weight: 600;
   }
   .ms.lit {
-    background: #f2c94c;
-    border-color: #d4a72c;
-    color: #1f2430;
+    background: var(--ms-lit-bg);
+    border-color: var(--ms-lit-line);
+    color: var(--ms-lit-text);
   }
   .checks {
     min-height: 0;

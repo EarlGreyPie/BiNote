@@ -2,7 +2,7 @@
 
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [繁體中文](README.zh-TW.md) · 简体中文
 
-BiNote 是《玛奇 Mobile》用的 MML 乐谱编辑器，可以在钢琴卷帘或指法谱上写 MML。
+BiNote 是《玛奇 Mobile》用的 MML 乐谱编辑器，可以在钢琴卷帘、指法谱或五线谱上写 MML。
 每个和弦声部都是一条单独的音轨。可以用多个音色包试听，也能把 MML 优化、拆分，以符合游戏上限（每份乐谱的字数和和弦数）。
 
 **立即使用：[binote.pages.dev](https://binote.pages.dev)**
@@ -10,7 +10,7 @@ BiNote 是《玛奇 Mobile》用的 MML 乐谱编辑器，可以在钢琴卷帘�
 **《玛奇》**（PC 版）用的乐谱可能会有部分**兼容性问题**，请参考下方“兼容性”一节。
 
 - 形式：TypeScript 网页应用 + PWA（Windows、iPad、Android）
-- 输入：钢琴卷帘、指法谱
+- 输入：钢琴卷帘、指法谱、五线谱
 - 操作：键盘、鼠标、触屏
 - 制作：EarlGreyPie
 
@@ -18,7 +18,7 @@ BiNote 是《玛奇 Mobile》用的 MML 乐谱编辑器，可以在钢琴卷帘�
 
 ## 使用前须知
 
-- **音色包**：没有音色包也可以编辑乐谱。要听到声音，请自行获取玛奇的音色包（.dls）并在应用中加载。音色包属于 Nexon 的资产，BiNote 不包含，本仓库也不分发。
+- **音色包**：没有音色包也可以编辑乐谱。在应用中获取免费的基本音色 **BINOTE BASIC** 就能立即听到声音（与游戏声音不同）。要听到与游戏相同的声音，请自行获取玛奇的音色包（.dls）并在应用中加载。玛奇的音色包属于 Nexon 的资产，BiNote 不包含，本仓库也不分发。
 - **存储位置**：乐曲和音色包文件不会上传到任何服务器，只保存在你设备上的浏览器中。应用没有统计或广告脚本。浏览器清理数据时可能会删除它们，想保留的乐曲请保存为项目（.mme）文件。
 - **语言**：한국어、English、日本語、繁體中文、简体中文。
 - **翻译**：韩语以外的翻译尚未完全经过人工检查。部分名称是临时译名，例如在日本和台湾服务器找不到官方名称的乐器。如发现错误或不自然的文字，请在 [issues](../../issues/new/choose) 中用“翻译反馈”告诉我们。游戏内的官方名称对我们帮助很大。
@@ -73,4 +73,6 @@ BiNote 另设有测试新功能的测试版页面。
 BiNote 以 [GNU GPL v3](LICENSE)（GPL-3.0-only）发布。分发修改版时，必须以相同许可公开其源代码。
 
 - 内含库（SpessaSynth Apache-2.0，CodeMirror、Svelte、VexFlow MIT 等）的声明在 [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt)，字体声明（OFL）在 [`fonts.txt`](apps/web/public/licenses/fonts.txt)。
+- 只有两个包采用 MIT：界面组件包 [`packages/ui`](packages/ui)（[`LICENSE`](packages/ui/LICENSE)）与曲目文件（.mme）读取包 [`packages/mme`](packages/mme)（[`LICENSE`](packages/mme/LICENSE)），以便其他程序共用并读取 BiNote 曲目；BiNote 其余部分（包括写入曲目文件）仍为 GPL-3.0-only。.mme 格式本身不受任何许可约束，可以用自己写的代码读写。
+- 免费的基本音色 **BINOTE BASIC**（`binote-basic.sf3`，以及供 3MLE 等使用的 DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls)）与程序分开授权，采用 [CC BY 4.0](apps/web/public/sounds/LICENSE.txt)。注明出处即可在其他程序中使用。钢琴 Salamander Grand Piano（CC BY 3.0）、吉他 Martin HD28（CC0）、大笒和玄琴 韩国国立国乐院（국립국악원）“国乐器数字音源”（公共努里第1类型），其余为 BiNote 制作的合成音。
 - 《玛奇 Mobile》音色包、乐器名称等游戏资产的权利归 Nexon 所有，不包含在本仓库中。

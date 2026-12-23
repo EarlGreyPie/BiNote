@@ -1,17 +1,20 @@
+import { currentAppNames } from "./appName";
 import { DEFAULT_BASE_NAME } from "./saveName";
 import { isIpad } from "./windowControls";
 
-/** 곡이 없을 때(시작 화면)의 창 제목. index.html의 <title>과 같다 */
-export const APP_TITLE = "BiNote 바이노트";
+const NAMES = currentAppNames();
+
+/** 곡이 없을 때(시작 화면)의 창 제목. index.html의 <title>과 같다 (베타 판은 "베타"를 붙인다: appName.ts) */
+export const APP_TITLE = NAMES.title;
 
 /** 브라우저 탭 제목 뒤에 붙이는 짧은 앱 이름 */
-export const APP_SHORT_NAME = "BiNote";
+export const APP_SHORT_NAME = NAMES.short;
 
 /**
  * 설치한 앱의 이름: manifest의 name과 글자 하나까지 같아야 한다 (short_name이 아니다).
  * 크롬·엣지는 설치한 앱의 이름으로 manifest의 name을 쓰고, 창 제목이 그 이름으로 시작하는지 본다
  */
-export const APP_INSTALLED_NAME = "BiNote 바이노트";
+export const APP_INSTALLED_NAME = NAMES.installed;
 
 /** 저장 안 한 변경 표시 (이름 앞에 붙인다) */
 export const UNSAVED_MARK = "● ";

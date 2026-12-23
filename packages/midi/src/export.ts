@@ -1,12 +1,16 @@
-import { add, cmp, splitPackProgram, toFloat, trackInstrument, type InstrumentRef, type Note, type Song, type Track } from "@mmlce/core";
+import { add, cmp, LossCollector, pickupOf, splitPackProgram, structureMarkers, toFloat, trackInstrument, type InstrumentRef, type LossItem, type Note, type Song, type Track } from "@mmlce/core";
 import { GM_DRUM_KEY, gmProgramOf } from "./gm.js";
+import { PICKUP_MARKER } from "./analyze.js";
 import type { Smf, SmfEvent } from "./smf.js";
 
 /** MIDI 내보내기에서 그대로 옮기지 못한 것. 화면은 `diag.<code>` 문구로 보인다 */
 export interface SmfExportNotice {
   readonly level: "warning";
-  /** midi-pitch-folded: 0-127 밖이라 옥타브로 접은 음 / midi-overlap-shared: 채널이 모자라 같은 높이 겹침을 나누지 못한 음 */
-  readonly code: "midi-pitch-folded" | "midi-overlap-shared";
+  /**
+   * midi-pitch-folded: 0-127 밖이라 옥타브로 접은 음 / midi-overlap-shared: 채널이 모자라 같은 높이 겹침을 나누지 못한 음 /
+   * midi-short-notes: 반올림하면 0틱 이하라 1틱으로 늘린 음
+   */
+  readonly code: "midi-pitch-folded" | "midi-overlap-shared" | "midi-short-notes";
   readonly params: { readonly count: number };
   readonly span: readonly [number, number];
   /** MIDI 트랙 이름(연주자 이름) */
@@ -35,6 +39,7 @@ export interface SmfExportOptions {
  * 한 연주자(같은 악기) 안에서 겹치는 음은 다음 "목소리"(따로 MIDI 트랙)로 나누고, 겹치는 연주자·목소리는 다른 채널로 보낸다.
  * 채널이 모자라 함께 쓰게 된 겹침 음은 알림으로 센다. 시작과 끝, 높이가 모두 같은 음은 한 음으로 친다.
  * 음 높이는 악보에 적힌 그대로 쓰되, MIDI가 담을 수 없는 0-127 밖의 음만 옥타브로 접어 넣고 알림으로 센다.
+ * 반올림하면 끝이 시작보다 늦지 않은 아주 짧은 음은 1틱으로 둔다 (같은 tick에 끄기를 먼저 써서 음이 사라지지 않게). 그런 음 수를 알림으로 센다.
  */
 export function songToSmf(
   song: Song,
@@ -46,21 +51,29 @@ export function songToSmf(
   return songToSmfReport(song, ppq, volumeMax, programs, options).smf;
 }
 
-/** songToSmf와 같고, 그대로 옮기지 못한 것의 알림을 함께 돌려준다 */
+/** songToSmf와 같고, 그대로 옮기지 못한 것의 알림(트랙별 개수 notices, 자리가 있는 공통 손실 목록 losses)을 함께 돌려준다 */
 export function songToSmfReport(
   song: Song,
   ppq = 480,
   volumeMax = 15,
   programs: "gm" | "mabinogi" = "gm",
   options: SmfExportOptions = {},
-): { smf: Smf; notices: SmfExportNotice[] } {
+): { smf: Smf; notices: SmfExportNotice[]; losses: LossItem[] } {
+  if (!Number.isInteger(ppq) || ppq < 1 || ppq > 0x7fff) throw new RangeError(`MIDI 박 단위(PPQ)는 1-32767이어야 합니다: ${ppq}`);
   const notices: SmfExportNotice[] = [];
+  // 공통 손실 목록(자리 포함). 화면은 이것을 보이고, notices는 트랙 이름별 개수로 함께 남긴다
+  const losses = new LossCollector();
   const tick = (at: { n: number; d: number }) => Math.round(toFloat(at) * ppq * 4);
   const conductor: SmfEvent[] = song.tempo.map((t) => ({ tick: tick(t.at), type: "tempo", usPerQuarter: Math.round(60_000_000 / t.bpm) }));
   // 곡 중간 박자 변화도 함께 쓴다
   for (const sig of song.timeSig) conductor.push({ tick: tick(sig.at), type: "timeSig", beats: sig.beats, unit: sig.unit });
-  // 마커도 쓴다 (다시 가져오면 곡 마커로 돌아온다)
-  for (const m of song.markers) conductor.push({ tick: tick(m.at), type: "marker", text: m.label });
+  // 조표도 쓴다 (곡 조표가 있을 때만, 장조로. 곡 조표는 단조를 모른다)
+  for (const k of song.keys ?? []) conductor.push({ tick: tick(k.at), type: "keySig", fifths: k.fifths, minor: false });
+  // 마커도 쓴다 (다시 가져오면 곡 마커로 돌아온다). 작업 메모는 프로젝트 파일에만 둔다
+  // 이름이 못갖춘마디 약속 글자와 같은 마커는 쓰지 않는다 (다시 가져올 때 못갖춘마디로 잘못 읽히지 않게)
+  for (const m of structureMarkers(song.markers)) if (m.label.trim() !== PICKUP_MARKER) conductor.push({ tick: tick(m.at), type: "marker", text: m.label });
+  // 못갖춘마디는 Basic Scriptor와 같은 약속(0에 BS:pickup 마커)으로 적는다. 다시 가져오면 못갖춘마디로 돌아온다
+  if (pickupOf(song.timeSig)) conductor.push({ tick: 0, type: "marker", text: PICKUP_MARKER });
   const tracks = [{ events: conductor }];
   type Span = [number, number, number];
   // 연주자마다 악기와 낼 음. 같은 음 &는 볼륨이 달라도 첫 음 볼륨으로 이어지는 한 음이다 (게임·앱 재생과 같음)
@@ -86,14 +99,26 @@ export function songToSmfReport(
     const several = all.filter((u) => u.player === player).length > 1;
     const name = several ? `${player.name} (${canonical})` : player.name;
     let folded = 0;
+    let short = 0;
     const notes = own
       .flatMap((t) => soundNotes(t.notes))
       .map((n) => {
         const pitch = drumKey ?? foldPitch(n.pitch);
-        if (pitch !== n.pitch && drumKey === undefined) folded++;
-        return { pitch, on: tick(n.start), off: tick(add(n.start, n.dur)), vol: n.vol };
+        if (pitch !== n.pitch && drumKey === undefined) {
+          folded++;
+          losses.add("midi-pitch-folded", n.start);
+        }
+        const on = tick(n.start);
+        let off = tick(add(n.start, n.dur));
+        if (off <= on) {
+          off = on + 1;
+          short++;
+          losses.add("midi-short-note", n.start);
+        }
+        return { pitch, on, off, vol: n.vol, at: n.start };
       });
     if (folded > 0) notices.push({ level: "warning", code: "midi-pitch-folded", params: { count: folded }, span: [0, 0], where: name });
+    if (short > 0) notices.push({ level: "warning", code: "midi-short-notes", params: { count: short }, span: [0, 0], where: name });
     // 드럼은 모두 10번 채널이라 나눠도 소용이 없으므로 한 트랙 그대로 둔다
     const voices = drumKey === undefined ? splitVoices(notes) : [notes];
     return voices.map((voice, v) => ({
@@ -130,7 +155,9 @@ export function songToSmfReport(
         k = same >= 0 ? same : channels.length - 1;
         // 함께 쓰는 채널에서 같은 높이로 겹치는 음은 길이가 어긋날 수 있다
         const shared = channels[k]!.spans;
-        const count = plan.spans.filter((sp) => clash(shared, [sp])).length;
+        const hits = plan.notes.filter((_n, i) => clash(shared, [plan.spans[i]!]));
+        const count = hits.length;
+        for (const n of hits) losses.add("midi-overlap-shared", n.at);
         if (count > 0) notices.push({ level: "warning", code: "midi-overlap-shared", params: { count }, span: [0, 0], where: plan.name });
       }
       for (const sp of plan.spans) channels[k]!.spans.push(sp);
@@ -144,7 +171,7 @@ export function songToSmfReport(
     }
     tracks.push({ events });
   }
-  return { smf: { format: 1, ppq, tracks }, notices };
+  return { smf: { format: 1, ppq, tracks }, notices, losses: losses.items() };
 }
 
 /** MIDI 음 번호(0-127) 밖이면 옥타브 단위로 접어 넣는다 (게임도 음역 밖 음을 옥타브로 접는다). 7비트로 잘려 다른 음이 되지 않게 */

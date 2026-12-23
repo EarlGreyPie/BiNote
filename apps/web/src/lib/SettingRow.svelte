@@ -106,7 +106,7 @@
   .help {
     margin: 0;
     padding: 0 0 10px;
-    font-size: 12px;
+    font-size: var(--size-label);
     color: var(--muted);
   }
   .below {

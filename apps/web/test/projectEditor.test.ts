@@ -47,16 +47,23 @@ describe("parseEditorState", () => {
     expect(parseEditorState({ division: 20, noteLength: "20" }, song)).toEqual({ division: 20, noteLength: "20" });
     expect(parseEditorState({ division: 40, noteLength: "20." }, song)).toEqual({ division: 40, noteLength: "20." });
     // 칸 하나가 게임 최단 토막(1/64)보다 짧은 격자는 받지 않는다
-    expect(parseEditorState({ division: 128 }, song)).toEqual({});
+    // 게임 밖 길이를 허용하고 고른 1/128·1/96도 받는다 (못 쓰는 때면 App이 맞춘다)
+    expect(parseEditorState({ division: 128 }, song)).toEqual({ division: 128 });
+    expect(parseEditorState({ division: 96 }, song)).toEqual({ division: 96 });
+    expect(parseEditorState({ division: 192 }, song)).toEqual({});
     expect(parseEditorState({ division: 2.5, noteLength: "80" }, song)).toEqual({});
   });
 
   it("없는 트랙·모르는 격자·깨진 맞춤값은 버린다", () => {
     const state = parseEditorState(
-      { activeTrackId: "gone", division: 200, viewMode: "staff", tuning: "toString", capo: -1, reference: { name: "a" }, video: { name: "v", high: 1, low: 2 } },
+      { activeTrackId: "gone", division: 200, viewMode: "score", tuning: "toString", capo: -1, reference: { name: "a" }, video: { name: "v", high: 1, low: 2 } },
       song,
     );
     expect(state).toEqual({});
+  });
+
+  it("오선보 보기(실험실)도 읽는다", () => {
+    expect(parseEditorState({ viewMode: "staff" }, song)).toEqual({ viewMode: "staff" });
   });
 
   it("트랙 보기 상태는 있는 트랙의 숨김·잠금만 남긴다", () => {

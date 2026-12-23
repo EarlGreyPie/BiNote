@@ -1,0 +1,873 @@
+{
+  "format": "mmlce",
+  "version": 1,
+  "minReader": 1,
+  "savedAt": "2026-12-05T00:00:00.000Z",
+  "song": {
+    "meta": {
+      "title": "lesson.dannyBoy.title",
+      "author": "",
+      "profileId": "mobile"
+    },
+    "tempo": [
+      {
+        "at": {
+          "n": 0,
+          "d": 1
+        },
+        "bpm": 120
+      }
+    ],
+    "timeSig": [
+      {
+        "at": {
+          "n": 0,
+          "d": 1
+        },
+        "beats": 3,
+        "unit": 4,
+        "pickup": true
+      },
+      {
+        "at": {
+          "n": 3,
+          "d": 4
+        },
+        "beats": 4,
+        "unit": 4
+      }
+    ],
+    "markers": [
+      {
+        "id": "bend",
+        "kind": "memo",
+        "at": {
+          "n": 3,
+          "d": 4
+        },
+        "end": {
+          "n": 11,
+          "d": 4
+        },
+        "label": "lesson.dannyBoy.bend"
+      },
+      {
+        "id": "grace",
+        "kind": "memo",
+        "at": {
+          "n": 19,
+          "d": 4
+        },
+        "end": {
+          "n": 27,
+          "d": 4
+        },
+        "label": "lesson.dannyBoy.grace"
+      },
+      {
+        "id": "ghost",
+        "kind": "memo",
+        "at": {
+          "n": 27,
+          "d": 4
+        },
+        "end": {
+          "n": 35,
+          "d": 4
+        },
+        "label": "lesson.dannyBoy.ghost"
+      },
+      {
+        "id": "slide",
+        "kind": "memo",
+        "at": {
+          "n": 35,
+          "d": 4
+        },
+        "end": {
+          "n": 43,
+          "d": 4
+        },
+        "label": "lesson.dannyBoy.slide"
+      },
+      {
+        "id": "mute",
+        "kind": "memo",
+        "at": {
+          "n": 43,
+          "d": 4
+        },
+        "end": {
+          "n": 51,
+          "d": 4
+        },
+        "label": "lesson.dannyBoy.mute"
+      },
+      {
+        "id": "roll",
+        "kind": "memo",
+        "at": {
+          "n": 59,
+          "d": 4
+        },
+        "end": {
+          "n": 67,
+          "d": 4
+        },
+        "label": "lesson.dannyBoy.roll"
+      },
+      {
+        "id": "harmonics",
+        "kind": "memo",
+        "at": {
+          "n": 67,
+          "d": 4
+        },
+        "end": {
+          "n": 83,
+          "d": 4
+        },
+        "label": "lesson.dannyBoy.harmonics"
+      }
+    ],
+    "players": [
+      {
+        "id": "p1",
+        "name": "lesson.track.guitar",
+        "instrument": {
+          "canonical": "folk-guitar"
+        }
+      }
+    ],
+    "tracks": [
+      {
+        "id": "t1",
+        "playerId": "p1",
+        "name": "lesson.track.melody",
+        "color": "#4f8cff",
+        "role": "free",
+        "mute": false,
+        "solo": false,
+        "notes": [
+          {"id":"m1","start":{"n":0,"d":1},"dur":{"n":1,"d":4},"pitch":50,"vol":13,"tie":"none"},
+          {"id":"m2","start":{"n":1,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m3","start":{"n":1,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m4","start":{"n":3,"d":4},"dur":{"n":3,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m5","start":{"n":3,"d":2},"dur":{"n":1,"d":2},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m6","start":{"n":2,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":13,"tie":"none"},
+          {"id":"m7","start":{"n":9,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":13,"tie":"none"},
+          {"id":"m8","start":{"n":5,"d":2},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m9","start":{"n":11,"d":4},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m10","start":{"n":3,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m11","start":{"n":13,"d":4},"dur":{"n":3,"d":4},"pitch":52,"vol":13,"tie":"none"},
+          {"id":"m12","start":{"n":4,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m13","start":{"n":17,"d":4},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m14","start":{"n":9,"d":2},"dur":{"n":1,"d":4},"pitch":60,"vol":13,"tie":"none"},
+          {"id":"m15","start":{"n":19,"d":4},"dur":{"n":3,"d":4},"pitch":62,"vol":13,"tie":"none"},
+          {"id":"m16","start":{"n":11,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":13,"tie":"none"},
+          {"id":"m17","start":{"n":23,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":13,"tie":"none"},
+          {"id":"m18","start":{"n":6,"d":1},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m19","start":{"n":25,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m20","start":{"n":13,"d":2},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m21","start":{"n":27,"d":4},"dur":{"n":1,"d":1},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m22","start":{"n":8,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":13,"tie":"none"},
+          {"id":"m23","start":{"n":33,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m24","start":{"n":17,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m25","start":{"n":35,"d":4},"dur":{"n":3,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m26","start":{"n":19,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m27","start":{"n":39,"d":4},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m28","start":{"n":10,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":13,"tie":"none"},
+          {"id":"m29","start":{"n":41,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":13,"tie":"none"},
+          {"id":"m30","start":{"n":21,"d":2},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m31","start":{"n":43,"d":4},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m32","start":{"n":11,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m33","start":{"n":45,"d":4},"dur":{"n":3,"d":4},"pitch":52,"vol":13,"tie":"none"},
+          {"id":"m34","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":13,"tie":"none"},
+          {"id":"m35","start":{"n":49,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m36","start":{"n":25,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m37","start":{"n":51,"d":4},"dur":{"n":3,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m38","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":60,"vol":13,"tie":"none"},
+          {"id":"m39","start":{"n":55,"d":4},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+          {"id":"m40","start":{"n":14,"d":1},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+          {"id":"m41","start":{"n":57,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m42","start":{"n":29,"d":2},"dur":{"n":1,"d":4},"pitch":54,"vol":13,"tie":"none"},
+          {"id":"m43","start":{"n":59,"d":4},"dur":{"n":1,"d":1},"pitch":55,"vol":13,"tie":"next"},
+          {"id":"m44","start":{"n":63,"d":4},"dur":{"n":1,"d":1},"pitch":55,"vol":13,"tie":"none"},
+          {"id":"m45","start":{"n":71,"d":4},"dur":{"n":1,"d":1},"pitch":62,"vol":13,"tie":"none","tabString":2},
+          {"id":"m46","start":{"n":79,"d":4},"dur":{"n":1,"d":1},"pitch":59,"vol":13,"tie":"none","tabString":3}
+        ],
+        "spelling": {},
+        "mml": {
+          "text": ""
+        }
+      },
+      {
+        "id": "t2",
+        "playerId": "p1",
+        "name": "lesson.track.inner",
+        "color": "#ff7a59",
+        "role": "free",
+        "mute": false,
+        "solo": false,
+        "notes": [
+          {"id":"i85","start":{"n":1,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+          {"id":"i86","start":{"n":5,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+          {"id":"i87","start":{"n":2,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":12,"tie":"none"},
+          {"id":"i88","start":{"n":9,"d":4},"dur":{"n":1,"d":2},"pitch":47,"vol":12,"tie":"none"},
+          {"id":"i89","start":{"n":3,"d":1},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"i90","start":{"n":13,"d":4},"dur":{"n":1,"d":2},"pitch":60,"vol":12,"tie":"none"},
+          {"id":"i91","start":{"n":4,"d":1},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"i93","start":{"n":5,"d":1},"dur":{"n":1,"d":4},"pitch":59,"vol":12,"tie":"none"},
+          {"id":"i95","start":{"n":6,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+          {"id":"i96","start":{"n":25,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+          {"id":"i97","start":{"n":7,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":12,"tie":"none"},
+          {"id":"i98","start":{"n":29,"d":4},"dur":{"n":1,"d":2},"pitch":45,"vol":12,"tie":"none"},
+          {"id":"i99","start":{"n":8,"d":1},"dur":{"n":1,"d":4},"pitch":42,"vol":12,"tie":"none"},
+          {"id":"i101","start":{"n":9,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+          {"id":"i102","start":{"n":37,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+          {"id":"i103","start":{"n":10,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":12,"tie":"none"},
+          {"id":"i104","start":{"n":41,"d":4},"dur":{"n":1,"d":2},"pitch":47,"vol":12,"tie":"none"},
+          {"id":"i106","start":{"n":45,"d":4},"dur":{"n":1,"d":2},"pitch":60,"vol":12,"tie":"none"},
+          {"id":"i107","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":42,"vol":12,"tie":"none"},
+          {"id":"i109","start":{"n":13,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+          {"id":"i110","start":{"n":53,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+          {"id":"i111","start":{"n":14,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":12,"tie":"none"},
+          {"id":"i112","start":{"n":57,"d":4},"dur":{"n":1,"d":2},"pitch":60,"vol":12,"tie":"none"},
+          {"id":"i113","start":{"n":59,"d":4},"dur":{"n":1,"d":1},"pitch":59,"vol":12,"tie":"none"},
+          {"id":"i114","start":{"n":63,"d":4},"dur":{"n":1,"d":2},"pitch":59,"vol":12,"tie":"none"},
+          {"id":"i115","start":{"n":69,"d":4},"dur":{"n":3,"d":2},"pitch":57,"vol":12,"tie":"none","tabString":5},
+          {"id":"i116","start":{"n":77,"d":4},"dur":{"n":3,"d":2},"pitch":55,"vol":12,"tie":"none","tabString":4}
+        ],
+        "spelling": {},
+        "mml": {
+          "text": ""
+        }
+      },
+      {
+        "id": "t3",
+        "playerId": "p1",
+        "name": "lesson.track.bass",
+        "color": "#2bb673",
+        "role": "free",
+        "mute": false,
+        "solo": false,
+        "notes": [
+          {"id":"b47","start":{"n":3,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b48","start":{"n":5,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b49","start":{"n":7,"d":4},"dur":{"n":1,"d":1},"pitch":40,"vol":12,"tie":"none"},
+          {"id":"b50","start":{"n":11,"d":4},"dur":{"n":1,"d":2},"pitch":48,"vol":12,"tie":"none"},
+          {"id":"b51","start":{"n":13,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b52","start":{"n":15,"d":4},"dur":{"n":1,"d":2},"pitch":40,"vol":12,"tie":"none"},
+          {"id":"b53","start":{"n":17,"d":4},"dur":{"n":1,"d":2},"pitch":47,"vol":12,"tie":"none"},
+          {"id":"b54","start":{"n":19,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b55","start":{"n":21,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b56","start":{"n":11,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b57","start":{"n":23,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b58","start":{"n":25,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b59","start":{"n":13,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b60","start":{"n":27,"d":4},"dur":{"n":1,"d":1},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b61","start":{"n":31,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b62","start":{"n":33,"d":4},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"},
+          {"id":"b63","start":{"n":17,"d":2},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b64","start":{"n":35,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b65","start":{"n":37,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b66","start":{"n":39,"d":4},"dur":{"n":1,"d":1},"pitch":40,"vol":12,"tie":"none"},
+          {"id":"b67","start":{"n":43,"d":4},"dur":{"n":1,"d":4},"pitch":48,"vol":12,"tie":"none"},
+          {"id":"b68","start":{"n":11,"d":1},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b69","start":{"n":45,"d":4},"dur":{"n":1,"d":4},"pitch":48,"vol":12,"tie":"none"},
+          {"id":"b70","start":{"n":23,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b71","start":{"n":47,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b72","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"},
+          {"id":"b73","start":{"n":49,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b74","start":{"n":25,"d":2},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"},
+          {"id":"b75","start":{"n":51,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b76","start":{"n":53,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b77","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b78","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b79","start":{"n":57,"d":4},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"},
+          {"id":"b80","start":{"n":29,"d":2},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b81","start":{"n":59,"d":4},"dur":{"n":1,"d":1},"pitch":43,"vol":12,"tie":"none"},
+          {"id":"b82","start":{"n":63,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+          {"id":"b83","start":{"n":67,"d":4},"dur":{"n":1,"d":1},"pitch":62,"vol":12,"tie":"none","tabString":4},
+          {"id":"b84","start":{"n":75,"d":4},"dur":{"n":1,"d":1},"pitch":43,"vol":12,"tie":"none"}
+        ],
+        "spelling": {},
+        "mml": {
+          "text": ""
+        }
+      }
+    ],
+    "sources": [],
+    "keys": [
+      {
+        "at": {
+          "n": 0,
+          "d": 1
+        },
+        "fifths": 1
+      }
+    ]
+  },
+  "snapshots": [
+    {
+      "id": "final",
+      "name": "lesson.final",
+      "savedAt": "2026-12-05T00:00:00.000Z",
+      "song": {
+        "meta": {
+          "title": "lesson.dannyBoy.title",
+          "author": "",
+          "profileId": "mobile"
+        },
+        "tempo": [
+          {
+            "at": {
+              "n": 0,
+              "d": 1
+            },
+            "bpm": 120
+          }
+        ],
+        "timeSig": [
+          {
+            "at": {
+              "n": 0,
+              "d": 1
+            },
+            "beats": 3,
+            "unit": 4,
+            "pickup": true
+          },
+          {
+            "at": {
+              "n": 3,
+              "d": 4
+            },
+            "beats": 4,
+            "unit": 4
+          }
+        ],
+        "markers": [
+          {
+            "id": "bend",
+            "kind": "memo",
+            "at": {
+              "n": 3,
+              "d": 4
+            },
+            "end": {
+              "n": 11,
+              "d": 4
+            },
+            "label": "lesson.dannyBoy.bend"
+          },
+          {
+            "id": "grace",
+            "kind": "memo",
+            "at": {
+              "n": 19,
+              "d": 4
+            },
+            "end": {
+              "n": 27,
+              "d": 4
+            },
+            "label": "lesson.dannyBoy.grace"
+          },
+          {
+            "id": "ghost",
+            "kind": "memo",
+            "at": {
+              "n": 27,
+              "d": 4
+            },
+            "end": {
+              "n": 35,
+              "d": 4
+            },
+            "label": "lesson.dannyBoy.ghost"
+          },
+          {
+            "id": "slide",
+            "kind": "memo",
+            "at": {
+              "n": 35,
+              "d": 4
+            },
+            "end": {
+              "n": 43,
+              "d": 4
+            },
+            "label": "lesson.dannyBoy.slide"
+          },
+          {
+            "id": "mute",
+            "kind": "memo",
+            "at": {
+              "n": 43,
+              "d": 4
+            },
+            "end": {
+              "n": 51,
+              "d": 4
+            },
+            "label": "lesson.dannyBoy.mute"
+          },
+          {
+            "id": "roll",
+            "kind": "memo",
+            "at": {
+              "n": 59,
+              "d": 4
+            },
+            "end": {
+              "n": 67,
+              "d": 4
+            },
+            "label": "lesson.dannyBoy.roll"
+          },
+          {
+            "id": "harmonics",
+            "kind": "memo",
+            "at": {
+              "n": 67,
+              "d": 4
+            },
+            "end": {
+              "n": 83,
+              "d": 4
+            },
+            "label": "lesson.dannyBoy.harmonics"
+          }
+        ],
+        "players": [
+          {
+            "id": "p1",
+            "name": "lesson.track.guitar",
+            "instrument": {
+              "canonical": "folk-guitar"
+            }
+          }
+        ],
+        "sources": [],
+        "keys": [
+          {
+            "at": {
+              "n": 0,
+              "d": 1
+            },
+            "fifths": 1
+          }
+        ],
+        "made": [
+          {
+            "id": "mk1",
+            "tool": "bend",
+            "options": {
+              "choice": {
+                "shape": "up",
+                "semitones": 2,
+                "picked": "base",
+                "speed": "step",
+                "step": "32",
+                "delayed": true,
+                "hold": "4",
+                "releaseAt": "1/2",
+                "releaseLength": "8",
+                "zones": "keep"
+              },
+              "strings": [],
+              "excluded": []
+            },
+            "picked": [
+              "m5"
+            ],
+            "before": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"m5","start":{"n":3,"d":2},"dur":{"n":1,"d":2},"pitch":57,"vol":13,"tie":"none"}
+                ]
+              }
+            ],
+            "after": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"m5","start":{"n":3,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"next"},
+                  {"id":"t1.bd1","vol":13,"start":{"n":7,"d":4},"dur":{"n":1,"d":32},"pitch":58,"tie":"next"},
+                  {"id":"t1.bd2","vol":13,"start":{"n":57,"d":32},"dur":{"n":7,"d":32},"pitch":59,"tie":"none"}
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mk2",
+            "tool": "grace",
+            "options": {
+              "choice": {
+                "offsets": [
+                  -2
+                ],
+                "length": "16",
+                "timing": "on",
+                "tie": false
+              },
+              "strings": [],
+              "excluded": []
+            },
+            "picked": [
+              "m15"
+            ],
+            "before": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"m15","start":{"n":19,"d":4},"dur":{"n":3,"d":4},"pitch":62,"vol":13,"tie":"none"}
+                ]
+              },
+              {
+                "trackId": "t3",
+                "notes": [
+                  {"id":"b54","start":{"n":19,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"}
+                ]
+              }
+            ],
+            "after": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"gr1","start":{"n":19,"d":4},"dur":{"n":1,"d":16},"pitch":60,"vol":13,"tie":"none"},
+                  {"id":"m15","start":{"n":77,"d":16},"dur":{"n":11,"d":16},"pitch":62,"vol":13,"tie":"none"}
+                ]
+              },
+              {
+                "trackId": "t3",
+                "notes": [
+                  {"id":"b54","start":{"n":77,"d":16},"dur":{"n":7,"d":16},"pitch":43,"vol":12,"tie":"none"}
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mk3",
+            "tool": "slide",
+            "options": {
+              "choice": {
+                "kind": "between",
+                "path": "chromatic",
+                "direction": "down",
+                "semitones": 2,
+                "length": "32",
+                "outDirection": "down",
+                "outSemitones": 2,
+                "outLength": "16",
+                "timing": "on",
+                "breakAtZones": true,
+                "step": "64"
+              },
+              "strings": [],
+              "excluded": []
+            },
+            "picked": [
+              "m29",
+              "m30"
+            ],
+            "before": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"m29","start":{"n":41,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":13,"tie":"none"}
+                ]
+              }
+            ],
+            "after": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"m29","start":{"n":41,"d":4},"dur":{"n":7,"d":32},"pitch":62,"vol":13,"tie":"next"},
+                  {"id":"t1.sl1","start":{"n":335,"d":32},"dur":{"n":1,"d":64},"pitch":61,"vol":13,"tie":"next"},
+                  {"id":"t1.sl2","start":{"n":671,"d":64},"dur":{"n":1,"d":64},"pitch":60,"vol":13,"tie":"next"}
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mk4",
+            "tool": "gate",
+            "options": {
+              "choice": {
+                "mode": "ratio",
+                "percent": 50,
+                "fixed": "32",
+                "scope": "all",
+                "ghost": false,
+                "ghostSteps": 4
+              }
+            },
+            "picked": [
+              "b67",
+              "b68",
+              "b69",
+              "b70",
+              "b71",
+              "b72",
+              "b73",
+              "b74"
+            ],
+            "before": [
+              {
+                "trackId": "t3",
+                "notes": [
+                  {"id":"b67","start":{"n":43,"d":4},"dur":{"n":1,"d":4},"pitch":48,"vol":12,"tie":"none"},
+                  {"id":"b68","start":{"n":11,"d":1},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+                  {"id":"b69","start":{"n":45,"d":4},"dur":{"n":1,"d":4},"pitch":48,"vol":12,"tie":"none"},
+                  {"id":"b70","start":{"n":23,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+                  {"id":"b71","start":{"n":47,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+                  {"id":"b72","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"},
+                  {"id":"b73","start":{"n":49,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+                  {"id":"b74","start":{"n":25,"d":2},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"}
+                ]
+              }
+            ],
+            "after": [
+              {
+                "trackId": "t3",
+                "notes": [
+                  {"id":"b67","start":{"n":43,"d":4},"dur":{"n":1,"d":8},"pitch":48,"vol":12,"tie":"none"},
+                  {"id":"b68","start":{"n":11,"d":1},"dur":{"n":1,"d":8},"pitch":43,"vol":12,"tie":"none"},
+                  {"id":"b69","start":{"n":45,"d":4},"dur":{"n":1,"d":8},"pitch":48,"vol":12,"tie":"none"},
+                  {"id":"b70","start":{"n":23,"d":2},"dur":{"n":1,"d":8},"pitch":43,"vol":12,"tie":"none"},
+                  {"id":"b71","start":{"n":47,"d":4},"dur":{"n":1,"d":8},"pitch":50,"vol":12,"tie":"none"},
+                  {"id":"b72","start":{"n":12,"d":1},"dur":{"n":1,"d":8},"pitch":45,"vol":12,"tie":"none"},
+                  {"id":"b73","start":{"n":49,"d":4},"dur":{"n":1,"d":8},"pitch":50,"vol":12,"tie":"none"},
+                  {"id":"b74","start":{"n":25,"d":2},"dur":{"n":1,"d":8},"pitch":45,"vol":12,"tie":"none"}
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mk5",
+            "tool": "arpeggio",
+            "options": {
+              "choice": {
+                "source": "together",
+                "chord": "major",
+                "style": "roll",
+                "order": "up",
+                "length": "32",
+                "accent": "none",
+                "accentLength": "8",
+                "octaves": 1,
+                "repeat": true,
+                "clear": true,
+                "fold": 0
+              },
+              "excluded": []
+            },
+            "trackId": "t3",
+            "picked": [
+              "b81"
+            ],
+            "before": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"m43","start":{"n":59,"d":4},"dur":{"n":1,"d":1},"pitch":55,"vol":13,"tie":"next"}
+                ]
+              },
+              {
+                "trackId": "t2",
+                "notes": [
+                  {"id":"i113","start":{"n":59,"d":4},"dur":{"n":1,"d":1},"pitch":59,"vol":12,"tie":"none"}
+                ]
+              }
+            ],
+            "after": [
+              {
+                "trackId": "t1",
+                "notes": [
+                  {"id":"m43","start":{"n":473,"d":32},"dur":{"n":31,"d":32},"pitch":55,"vol":13,"tie":"next"}
+                ]
+              },
+              {
+                "trackId": "t2",
+                "notes": [
+                  {"id":"i113","start":{"n":237,"d":16},"dur":{"n":15,"d":16},"pitch":59,"vol":12,"tie":"none"}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "tracks": [
+        "t8yzndbmt5f",
+        "t1x8giuyhhok",
+        "tw4l1ii3y0v"
+      ]
+    }
+  ],
+  "snapshotTracks": {
+    "t8yzndbmt5f": {
+      "id": "t1",
+      "playerId": "p1",
+      "name": "lesson.track.melody",
+      "color": "#4f8cff",
+      "role": "free",
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {"id":"m1","start":{"n":0,"d":1},"dur":{"n":1,"d":4},"pitch":50,"vol":13,"tie":"none"},
+        {"id":"m2","start":{"n":1,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m3","start":{"n":1,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m4","start":{"n":3,"d":4},"dur":{"n":3,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m5","start":{"n":3,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"next","made":"mk1"},
+        {"id":"t1.bd1","vol":13,"start":{"n":7,"d":4},"dur":{"n":1,"d":32},"pitch":58,"tie":"next","made":"mk1"},
+        {"id":"t1.bd2","vol":13,"start":{"n":57,"d":32},"dur":{"n":7,"d":32},"pitch":59,"tie":"none","made":"mk1"},
+        {"id":"m6","start":{"n":2,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":13,"tie":"none"},
+        {"id":"m7","start":{"n":9,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":13,"tie":"none"},
+        {"id":"m8","start":{"n":5,"d":2},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m9","start":{"n":11,"d":4},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m10","start":{"n":3,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m11","start":{"n":13,"d":4},"dur":{"n":3,"d":4},"pitch":52,"vol":13,"tie":"none"},
+        {"id":"m12","start":{"n":4,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m13","start":{"n":17,"d":4},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m14","start":{"n":9,"d":2},"dur":{"n":1,"d":4},"pitch":60,"vol":13,"tie":"none"},
+        {"id":"gr1","start":{"n":19,"d":4},"dur":{"n":1,"d":16},"pitch":60,"vol":13,"tie":"none","made":"mk2"},
+        {"id":"m15","start":{"n":77,"d":16},"dur":{"n":11,"d":16},"pitch":62,"vol":13,"tie":"none","made":"mk2"},
+        {"id":"m16","start":{"n":11,"d":2},"dur":{"n":1,"d":4},"pitch":64,"vol":13,"tie":"none"},
+        {"id":"m17","start":{"n":23,"d":4},"dur":{"n":1,"d":4},"pitch":62,"vol":13,"tie":"none"},
+        {"id":"m18","start":{"n":6,"d":1},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m19","start":{"n":25,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m20","start":{"n":13,"d":2},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m21","start":{"n":27,"d":4},"dur":{"n":1,"d":1},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m22","start":{"n":8,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":13,"tie":"none"},
+        {"id":"m23","start":{"n":33,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m24","start":{"n":17,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m25","start":{"n":35,"d":4},"dur":{"n":3,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m26","start":{"n":19,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m27","start":{"n":39,"d":4},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m28","start":{"n":10,"d":1},"dur":{"n":1,"d":4},"pitch":64,"vol":13,"tie":"none"},
+        {"id":"m29","start":{"n":41,"d":4},"dur":{"n":7,"d":32},"pitch":62,"vol":13,"tie":"next","made":"mk3"},
+        {"id":"t1.sl1","start":{"n":335,"d":32},"dur":{"n":1,"d":64},"pitch":61,"vol":13,"tie":"next","made":"mk3"},
+        {"id":"t1.sl2","start":{"n":671,"d":64},"dur":{"n":1,"d":64},"pitch":60,"vol":13,"tie":"next","made":"mk3"},
+        {"id":"m30","start":{"n":21,"d":2},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m31","start":{"n":43,"d":4},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m32","start":{"n":11,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m33","start":{"n":45,"d":4},"dur":{"n":3,"d":4},"pitch":52,"vol":13,"tie":"none"},
+        {"id":"m34","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":13,"tie":"none"},
+        {"id":"m35","start":{"n":49,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m36","start":{"n":25,"d":2},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m37","start":{"n":51,"d":4},"dur":{"n":3,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m38","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":60,"vol":13,"tie":"none"},
+        {"id":"m39","start":{"n":55,"d":4},"dur":{"n":1,"d":4},"pitch":59,"vol":13,"tie":"none"},
+        {"id":"m40","start":{"n":14,"d":1},"dur":{"n":1,"d":4},"pitch":57,"vol":13,"tie":"none"},
+        {"id":"m41","start":{"n":57,"d":4},"dur":{"n":1,"d":4},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m42","start":{"n":29,"d":2},"dur":{"n":1,"d":4},"pitch":54,"vol":13,"tie":"none"},
+        {"id":"m43","start":{"n":473,"d":32},"dur":{"n":31,"d":32},"pitch":55,"vol":13,"tie":"next","made":"mk5"},
+        {"id":"m44","start":{"n":63,"d":4},"dur":{"n":1,"d":1},"pitch":55,"vol":13,"tie":"none"},
+        {"id":"m45","start":{"n":71,"d":4},"dur":{"n":1,"d":1},"pitch":74,"vol":11,"tie":"none","tabString":2,"lab":{"kind":"harmonic","type":"artificial","pitch":62,"vol":13,"string":2,"fret":3}},
+        {"id":"m46","start":{"n":79,"d":4},"dur":{"n":1,"d":1},"pitch":71,"vol":11,"tie":"none","tabString":3,"lab":{"kind":"harmonic","type":"artificial","pitch":59,"vol":13,"string":3,"fret":4}}
+      ],
+      "spelling": {},
+      "mml": {
+        "text": ""
+      }
+    },
+    "t1x8giuyhhok": {
+      "id": "t2",
+      "playerId": "p1",
+      "name": "lesson.track.inner",
+      "color": "#ff7a59",
+      "role": "free",
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {"id":"i85","start":{"n":1,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+        {"id":"i86","start":{"n":5,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+        {"id":"i87","start":{"n":2,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":12,"tie":"none"},
+        {"id":"i88","start":{"n":9,"d":4},"dur":{"n":1,"d":2},"pitch":47,"vol":12,"tie":"none"},
+        {"id":"i89","start":{"n":3,"d":1},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"i90","start":{"n":13,"d":4},"dur":{"n":1,"d":2},"pitch":60,"vol":12,"tie":"none"},
+        {"id":"i91","start":{"n":4,"d":1},"dur":{"n":1,"d":4},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"i93","start":{"n":5,"d":1},"dur":{"n":1,"d":4},"pitch":59,"vol":12,"tie":"none"},
+        {"id":"i95","start":{"n":6,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+        {"id":"i96","start":{"n":25,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+        {"id":"i97","start":{"n":7,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":12,"tie":"none"},
+        {"id":"i98","start":{"n":29,"d":4},"dur":{"n":1,"d":2},"pitch":45,"vol":12,"tie":"none"},
+        {"id":"i99","start":{"n":8,"d":1},"dur":{"n":1,"d":4},"pitch":42,"vol":12,"tie":"none"},
+        {"id":"i101","start":{"n":9,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+        {"id":"i102","start":{"n":37,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+        {"id":"i103","start":{"n":10,"d":1},"dur":{"n":1,"d":4},"pitch":55,"vol":12,"tie":"none"},
+        {"id":"i104","start":{"n":41,"d":4},"dur":{"n":1,"d":2},"pitch":47,"vol":12,"tie":"none"},
+        {"id":"i106","start":{"n":45,"d":4},"dur":{"n":1,"d":2},"pitch":60,"vol":12,"tie":"none"},
+        {"id":"i107","start":{"n":12,"d":1},"dur":{"n":1,"d":4},"pitch":42,"vol":12,"tie":"none"},
+        {"id":"i109","start":{"n":13,"d":1},"dur":{"n":1,"d":4},"pitch":47,"vol":12,"tie":"none"},
+        {"id":"i110","start":{"n":53,"d":4},"dur":{"n":1,"d":2},"pitch":62,"vol":12,"tie":"none"},
+        {"id":"i111","start":{"n":14,"d":1},"dur":{"n":1,"d":4},"pitch":54,"vol":12,"tie":"none"},
+        {"id":"i112","start":{"n":57,"d":4},"dur":{"n":1,"d":2},"pitch":60,"vol":12,"tie":"none"},
+        {"id":"i113","start":{"n":237,"d":16},"dur":{"n":15,"d":16},"pitch":59,"vol":12,"tie":"none","made":"mk5"},
+        {"id":"i114","start":{"n":63,"d":4},"dur":{"n":1,"d":2},"pitch":59,"vol":12,"tie":"none"},
+        {"id":"i115","start":{"n":69,"d":4},"dur":{"n":3,"d":2},"pitch":57,"vol":10,"tie":"none","tabString":5,"lab":{"kind":"harmonic","type":"natural","pitch":57,"vol":12,"string":5,"fret":12}},
+        {"id":"i116","start":{"n":77,"d":4},"dur":{"n":3,"d":2},"pitch":67,"vol":10,"tie":"none","tabString":4,"lab":{"kind":"harmonic","type":"artificial","pitch":55,"vol":12,"string":4,"fret":5}}
+      ],
+      "spelling": {},
+      "mml": {
+        "text": ""
+      }
+    },
+    "tw4l1ii3y0v": {
+      "id": "t3",
+      "playerId": "p1",
+      "name": "lesson.track.bass",
+      "color": "#2bb673",
+      "role": "free",
+      "mute": false,
+      "solo": false,
+      "notes": [
+        {"id":"b47","start":{"n":3,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"b48","start":{"n":5,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b49","start":{"n":7,"d":4},"dur":{"n":1,"d":1},"pitch":40,"vol":12,"tie":"none"},
+        {"id":"b50","start":{"n":11,"d":4},"dur":{"n":1,"d":2},"pitch":48,"vol":12,"tie":"none"},
+        {"id":"b51","start":{"n":13,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"b52","start":{"n":15,"d":4},"dur":{"n":1,"d":2},"pitch":40,"vol":12,"tie":"none"},
+        {"id":"b53","start":{"n":17,"d":4},"dur":{"n":1,"d":2},"pitch":47,"vol":12,"tie":"none"},
+        {"id":"b54","start":{"n":77,"d":16},"dur":{"n":7,"d":16},"pitch":43,"vol":12,"tie":"none","made":"mk2"},
+        {"id":"b55","start":{"n":21,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b56","start":{"n":11,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":7,"tie":"none","lab":{"kind":"ghost","vol":12}},
+        {"id":"b57","start":{"n":23,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"b58","start":{"n":25,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b59","start":{"n":13,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":7,"tie":"none","lab":{"kind":"ghost","vol":12}},
+        {"id":"b60","start":{"n":27,"d":4},"dur":{"n":1,"d":1},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b61","start":{"n":31,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b62","start":{"n":33,"d":4},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"},
+        {"id":"b63","start":{"n":17,"d":2},"dur":{"n":1,"d":4},"pitch":50,"vol":7,"tie":"none","lab":{"kind":"ghost","vol":12}},
+        {"id":"b64","start":{"n":35,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"b65","start":{"n":37,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b66","start":{"n":39,"d":4},"dur":{"n":1,"d":1},"pitch":40,"vol":12,"tie":"none"},
+        {"id":"b67","start":{"n":43,"d":4},"dur":{"n":1,"d":8},"pitch":48,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b68","start":{"n":11,"d":1},"dur":{"n":1,"d":8},"pitch":43,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b69","start":{"n":45,"d":4},"dur":{"n":1,"d":8},"pitch":48,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b70","start":{"n":23,"d":2},"dur":{"n":1,"d":8},"pitch":43,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b71","start":{"n":47,"d":4},"dur":{"n":1,"d":8},"pitch":50,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b72","start":{"n":12,"d":1},"dur":{"n":1,"d":8},"pitch":45,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b73","start":{"n":49,"d":4},"dur":{"n":1,"d":8},"pitch":50,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b74","start":{"n":25,"d":2},"dur":{"n":1,"d":8},"pitch":45,"vol":12,"tie":"none","made":"mk4"},
+        {"id":"b75","start":{"n":51,"d":4},"dur":{"n":1,"d":2},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"b76","start":{"n":53,"d":4},"dur":{"n":1,"d":4},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b77","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":43,"vol":7,"tie":"none","lab":{"kind":"ghost","vol":12}},
+        {"id":"b78","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b79","start":{"n":57,"d":4},"dur":{"n":1,"d":4},"pitch":45,"vol":12,"tie":"none"},
+        {"id":"b80","start":{"n":29,"d":2},"dur":{"n":1,"d":4},"pitch":50,"vol":7,"tie":"none","lab":{"kind":"ghost","vol":12}},
+        {"id":"b81","start":{"n":59,"d":4},"dur":{"n":1,"d":1},"pitch":43,"vol":12,"tie":"none"},
+        {"id":"b82","start":{"n":63,"d":4},"dur":{"n":1,"d":2},"pitch":50,"vol":12,"tie":"none"},
+        {"id":"b83","start":{"n":67,"d":4},"dur":{"n":1,"d":1},"pitch":62,"vol":10,"tie":"none","tabString":4,"lab":{"kind":"harmonic","type":"natural","pitch":62,"vol":12,"string":4,"fret":12}},
+        {"id":"b84","start":{"n":75,"d":4},"dur":{"n":1,"d":1},"pitch":43,"vol":12,"tie":"none"}
+      ],
+      "spelling": {},
+      "mml": {
+        "text": ""
+      }
+    }
+  }
+}

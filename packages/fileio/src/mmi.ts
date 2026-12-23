@@ -1,11 +1,26 @@
 import {
+  add,
   cmp,
+  countOf,
+  sameCount,
+  textLimit,
+  gameAt,
+  DEFAULT_BPM,
   emptySong,
+  gameNotes,
+  usesTicks,
+  withTicks,
+  type LengthLimit,
   mul,
+  normalizeTempo,
+  PROFILES,
   rat,
+  structureMarkers,
   sub,
+  toFloat,
   trackInstrument,
   ZERO,
+  songProfile,
   type Marker,
   type Player,
   type Rat,
@@ -14,8 +29,9 @@ import {
   type TimeSigEvent,
   type Track,
 } from "@mmlce/core";
-import { audibleTempo, localAt, optimizeMml, sameTempo, spliceText, surgicalSource, tempoInsertOffset, tempoTokens } from "@mmlce/mml";
-import { channelToTrack, idMaker, instrumentFromProgram, mergeTempo, outsideLengthNotice, printedNotices, type ChannelTempo, type FileDiagnostic } from "./common.js";
+import { audibleTempo, localAt, optimizeMml, padScore, parseMml, restText, sameTempo, spliceText, surgicalSource, tempoInsertOffset, tempoTokens, textEnd, textMatches } from "@mmlce/mml";
+import { readBackNotice } from "./read-back.js";
+import { outsideLengthNotice, printedNotices, channelToTrack, idMaker, readProfile, type ReadGameOption, instrumentFromProgram, mergeTempo, type ChannelTempo, type FileDiagnostic } from "./common.js";
 import type { ReadResult } from "./threemle.js";
 
 /**
@@ -59,7 +75,9 @@ function ratToTick(at: Rat): { tick: number; exact: boolean } {
  * .mmi를 곡으로 읽는다. mml-track 하나가 연주자 하나이고,
  * 그 안의 멜로디·화음1·화음2(·노래)를 각각 화음별 트랙으로 푼다.
  */
-export function readMmi(text: string, names: MmiNames = KO_NAMES): ReadResult {
+/** options.profileId: 어느 게임의 글로 읽을지 (마비꼬는 PC 게임용 도구라 길이 셈이 PC와 같다고 본다. 앱이 고르게 한다) */
+export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadGameOption = {}): ReadResult {
+  const game = readProfile(options);
   const score = new Map<string, string>();
   const raws: RawTrack[] = [];
   const markers: Marker[] = [];
@@ -156,6 +174,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES): ReadResult {
           name: `${baseName} ${names.parts[partIndex] ?? partIndex + 1}`,
           text: partText,
           player: owner,
+          parse: { lengths: game.length },
           ...(delta ? { offset: tickToRat(delta) } : {}),
         },
         tracks.length,
@@ -167,7 +186,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES): ReadResult {
     });
   });
 
-  const base = emptySong({ title: score.get("title") ?? "", author: score.get("author") ?? "", profileId: "mobile" });
+  const base = emptySong({ title: score.get("title") ?? "", author: score.get("author") ?? "", profileId: game.id });
   const song: Song = {
     ...base,
     tempo: mergeTempo(tempo),
@@ -311,20 +330,42 @@ function fitsMmi(track: Track): track is Track & { readonly mml: NonNullable<Tra
 }
 
 /**
+ * 틱 셈으로 쓸 때 원문을 그대로 둬도 되는지: 마비꼬 셈(tickLimit)으로 읽은 음이 곡 셈으로 읽은 음의 게임 모양과 같고,
+ * 원문 속 템포 자리와 원문 길이(끝 쉼표 포함)도 tempo= 줄·곡처럼 가장 가까운 틱과 같아야 한다.
+ * (마지막 음 뒤 l5 같은 쉼표가 이어지면 음은 같아도 뒤 템포·길이가 틱 셈에서 밀린다)
+ */
+function tickReadMatches(mml: NonNullable<Track["mml"]>, lengths: LengthLimit, tickLimit: LengthLimit): boolean {
+  const asTicks = parseMml(mml.text, { lengths: tickLimit });
+  const asSong = parseMml(mml.text, { lengths });
+  if (!textMatches(asTicks.notes, asSong.notes, tickLimit)) return false;
+  const tick = (at: Rat) => ratToTick(at).tick;
+  const tTicks = tempoTokens(mml, asTicks, tickLimit);
+  const tSong = tempoTokens(mml, asSong, lengths);
+  if (tTicks.length !== tSong.length || tTicks.some((e, k) => e.bpm !== tSong[k]!.bpm || tick(e.at) !== tick(tSong[k]!.at))) return false;
+  return tick(textEnd(mml, asTicks, tickLimit)) === tick(textEnd(mml, asSong, lengths));
+}
+
+/**
  * 모든 트랙에 사용자가 쓴 원문이 있고, 한 mml-track의 멜로디·화음 칸이 같은 시작 자리(startDelta)를 쓰고,
  * 원문 속 템포를 모으면 곡 템포 지도와 같으면(들리는 템포로 비교) 트랙 id마다 원문을 준다 (3MLE의 verbatimTexts처럼).
  * 원문에 템포가 하나도 없으면(tempo= 줄에만 적힌 곡) 첫 파트 원문의 음 경계에 곡 템포를 끼워 본다.
  * 이때는 다시 출력하지 않고 원문을 그대로 저장해서 쓴 사람의 표기(l·o·v 습관, 주석)를 지킨다.
  * 하나라도 아니면 undefined (출력기로 새로 쓴다).
  */
-function mmiVerbatim(song: Song, entries: readonly MmiEntry[]): Map<string, string> | undefined {
+function mmiVerbatim(song: Song, entries: readonly MmiEntry[], tickLimit?: LengthLimit): Map<string, string> | undefined {
   const texts = new Map<string, string>();
   const tempo: TempoEvent[] = [];
+  const lengths = songProfile(song).length;
   for (const entry of entries) {
     for (const track of entry.song ? [...entry.parts, entry.song] : entry.parts) {
       if (!fitsMmi(track)) return undefined;
+      // 원문은 쓸 셈과 같은 셈으로 쓰였을 때만 그대로 둔다 (원문 셈 표시 TrackText.count).
+      // 마비꼬 틱 셈으로 쓸 때 분수 셈 원문은 틱 셈으로 읽어도 같은 소리일 때만 그대로 쓴다 (l5ccccc 같은 원문은 다시 쓴다)
+      if (!sameCount(track.mml, tickLimit ?? lengths)) {
+        if (!tickLimit || countOf(textLimit(track.mml, lengths)) !== undefined || !tickReadMatches(track.mml, textLimit(track.mml, lengths), tickLimit)) return undefined;
+      }
       texts.set(track.id, track.mml.text);
-      tempo.push(...tempoTokens(track.mml));
+      tempo.push(...tempoTokens(track.mml, undefined, lengths));
     }
     const start = entry.parts[0]?.mml?.offset ?? ZERO;
     if (entry.parts.some((t) => cmp(t.mml?.offset ?? ZERO, start) !== 0)) return undefined;
@@ -335,7 +376,7 @@ function mmiVerbatim(song: Song, entries: readonly MmiEntry[]): Map<string, stri
   // 출력기와 같이 곡 템포는 첫 파트(노래 칸만 쓴 mml-track이면 노래 칸)에 넣는다. 음 가운데라 끼울 자리가 없으면 출력기로
   const first = entries[0]?.parts[0] ?? entries[0]?.song;
   if (!first?.mml) return undefined;
-  const source = surgicalSource(first.mml);
+  const source = surgicalSource(first.mml, lengths);
   if (!source) return undefined;
   const edits: { span: [number, number]; text: string }[] = [];
   for (const e of want) {
@@ -345,7 +386,7 @@ function mmiVerbatim(song: Song, entries: readonly MmiEntry[]): Map<string, stri
     edits.push({ span: [at, at], text: `t${e.bpm}` });
   }
   const text = spliceText(first.mml.text, edits);
-  if (!sameTempo(audibleTempo(tempoTokens({ ...first.mml, text })), want)) return undefined;
+  if (!sameTempo(audibleTempo(tempoTokens({ ...first.mml, text }, undefined, lengths)), want)) return undefined;
   texts.set(first.id, text);
   return texts;
 }
@@ -358,6 +399,20 @@ export interface WriteMmiOptions {
    * 칸이 3개를 넘거나 곡에 없는 트랙은 빼고, 트랙이 하나도 없는 mml-track은 쓰지 않는다
    */
   readonly layout?: readonly MmiLayoutEntry[];
+  /**
+   * 마비꼬 틱 셈으로 쓰기: 곡의 길이 한도에 마비꼬 틱 규칙(온음표 384틱, 나머지 버림)을 더한 한도로 글을 쓴다 (gameView).
+   * 5·7잇단음이나 l5 같은 길이가 마비꼬에서 박에 맞게 끝난다. 곡은 바뀌지 않는다. 곡이 이미 틱 셈 게임(PC)이면 아무 일도 하지 않는다
+   */
+  readonly ticks?: boolean;
+}
+
+/** 마비꼬 틱 셈으로 쓰기를 처음에 켜 둘지 (저장 창의 선택지 기본값). EarlGreyPie 확인 전이라 이 한 줄로 바꾼다 */
+export const MMI_TICKS_DEFAULT = true;
+
+/** 이 곡을 .mmi로 쓸 때 따로 넘길 틱 셈 한도. 곡이 이미 틱 셈이거나 선택지를 껐으면 undefined (곡 한도 그대로) */
+export function mmiTickLimit(song: Song, ticks: boolean | undefined): LengthLimit | undefined {
+  const limit = songProfile(song).length;
+  return ticks && !usesTicks(limit) ? withTicks(limit, WHOLE_TICKS) : undefined;
 }
 
 /**
@@ -406,6 +461,20 @@ export function mmiLayout(song: Song, trackIds?: readonly string[]): MmiLayoutEn
 }
 
 /**
+ * 글 자리 at에서 울리는 빠르기 (그 자리에 있는 템포도 넣는다). 끝 쉼표를 길이에 넣으려고 글에 덧붙이는 t의 값이다.
+ * .mmi에서는 이 t 뒤에 쉼표가 더 올 수 있고, 다시 읽을 때 같은 자리의 t가 tempo= 줄보다 앞서므로,
+ * 바로 앞 빠르기(bpmBefore)를 적으면 그 자리에서 바뀐 템포가 사라진다.
+ * tempo= 줄과 startDelta는 틱으로 맞춰 적으므로, 틱으로 맞춘 뒤 이 자리에 오는 템포도 넣는다.
+ */
+function bpmAtFilePlace(tempo: readonly TempoEvent[], at: Rat, lead: Rat): number {
+  const place = add(at, lead);
+  const filePlace = add(at, tickToRat(ratToTick(lead).tick));
+  let bpm = DEFAULT_BPM;
+  for (const e of normalizeTempo(tempo)) if (cmp(e.at, place) <= 0 || cmp(tickToRat(ratToTick(e.at).tick), filePlace) <= 0) bpm = e.bpm;
+  return bpm;
+}
+
+/**
  * 곡을 .mmi 문자열로 쓴다. 연주자마다 트랙을 3개씩 묶어 멜로디·화음1·화음2에 넣고, 노래 칸에서 읽은 트랙은 노래 칸에 넣는다.
  * 연주자 트랙이 3개를 넘으면 mml-track을 더 만든다.
  * 모든 트랙에 원문이 있으면 원문을 그대로 쓰고(startDelta도 원문 시작 자리로), 아니면 출력기로 새로 쓴다.
@@ -414,10 +483,13 @@ export function mmiLayout(song: Song, trackIds?: readonly string[]): MmiLayoutEn
 export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: string; diagnostics: FileDiagnostic[] } {
   const song = pickTracks(whole, options.trackIds);
   const diagnostics: FileDiagnostic[] = [];
+  // 마비꼬 틱 셈으로 쓸 한도 (선택지를 켰고 곡이 틱 셈이 아닐 때만). 출력기 들머리가 이 한도로 게임 모양을 계산한다
+  const tickLimit = mmiTickLimit(song, options.ticks);
   const tempoItems: string[] = [];
   for (const t of song.tempo) {
     const { tick, exact } = ratToTick(t.at);
-    if (!exact) {
+    // 틱 셈으로 쓰면 템포 자리도 글에서 가장 가까운 틱으로 가므로 따로 알리지 않는다
+    if (!exact && !tickLimit) {
       diagnostics.push({
         level: "warning",
         code: "tick-rounded",
@@ -467,7 +539,8 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
       if (odd.length > 0) diagnostics.push({ level: "warning", code: "mmi-mixed-track", params: { count: odd.length }, span: [0, 0], where: entry.name });
     }
   }
-  const verbatim = mmiVerbatim(song, entries);
+  // 틱 셈으로 쓸 때 원문은 마비꼬 셈으로 읽어도 같은 소리일 때만 그대로 쓴다 (l5ccccc 같은 원문은 다시 쓴다)
+  const verbatim = mmiVerbatim(song, entries, tickLimit);
 
   let tempoWritten = false;
   /** 출력기로 새로 쓴 칸 글. 곡 시작보다 앞선 음은 lead만큼 뒤로 민 다음 startDelta로 당긴다 */
@@ -475,8 +548,24 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
     const shift = (at: Rat) => sub(at, lead);
     const notes = lead === ZERO ? track.notes : track.notes.map((n) => ({ ...n, start: shift(n.start) }));
     const tempo = tempoWritten ? [] : lead === ZERO ? song.tempo : song.tempo.map((t) => ({ ...t, at: shift(t.at) }));
-    const printed = optimizeMml(notes, { tempo });
+    const printed = optimizeMml(notes, { tempo, profile: songProfile(song), ...(tickLimit ? { lengths: tickLimit } : {}) });
     tempoWritten = true;
+    // 원문 끝 쉼표까지의 트랙 길이(원문을 그대로 쓰면 남는 길이)는 다시 쓴 글에도 지킨다 (틱 셈으로 쓰면 가장 가까운 틱 자리까지)
+    const songLengths = songProfile(song).length;
+    const written = tickLimit ?? songLengths;
+    let text = printed.text;
+    if (track.mml) {
+      // 원문과 같은 모양으로 끝낸다: 게임 길이(맨 끝 쉼표 하나는 게임이 길이에서 뺀다)까지는 쉼표와 템포로 채우고,
+      // 그 뒤 원문의 맨 끝 쉼표는 템포 없이 쉼표로만 덧붙인다 (마비꼬에서는 길이에 들고 게임에서는 전처럼 빠진다)
+      const read = parseMml(track.mml.text, { lengths: textLimit(track.mml, songLengths) });
+      // 원문 끝(자기 셈으로 읽은 값)을 쓸 셈의 게임 모양으로 (다른 셈 원문도 같은 자리에서 끝나게)
+      const at = (r: Rat) => gameAt(shift(track.mml!.offset ? add(track.mml!.offset, r) : r), written);
+      const gameEnd = at(read.gameEnd);
+      const fullEnd = at(read.end);
+      text = padScore([text], gameEnd, bpmAtFilePlace(song.tempo, gameEnd, lead), written)[0]!;
+      const now = parseMml(text, { lengths: written }).end;
+      if (cmp(fullEnd, now) > 0) text += restText(sub(fullEnd, now), written);
+    }
     // 같은 알림(옥타브째 옮긴 음 등)은 트랙마다 한 번만
     const seen = new Set<string>();
     for (const d of printedNotices(printed.diagnostics, track.name)) {
@@ -485,7 +574,7 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
       seen.add(key);
       diagnostics.push(d);
     }
-    return printed.text;
+    return text;
   };
   /** 곡 시작보다 앞선 음(읽을 때 음수 startDelta로 당겨진 음)이 있으면 그 자리. 출력기는 음수 위치의 음을 쓸 수 없다 */
   const leadOf = (tracks: readonly Track[]) => {
@@ -498,7 +587,12 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
       // 4분음표 96칸 격자 밖의 음(9·7분음표 등). 마비꼬 1.5.12에서 이런 파일도 열리는 것은 확인했고, 위치는 격자로 맞춰질 수 있다
       // (원문을 그대로 써도 마비꼬가 격자로 맞추므로 알린다)
       const offGrid = track.notes.filter((n) => !ratToTick(n.start).exact || !ratToTick(n.dur).exact).length;
-      if (offGrid > 0) {
+      if (tickLimit) {
+        // 틱 셈으로 쓰면 어긋나지 않는다. 틱에 맞춰 적은 음 수와 가장 짧은 길이보다 짧아진 음·틈 수를 알린다
+        const issues = gameNotes(track.notes, tickLimit).issues.filter((i) => i.kind !== "crowded").length;
+        if (offGrid > 0) diagnostics.push({ level: "info", code: "mmi-ticked", params: { count: offGrid }, span: [0, 0], where: track.name });
+        if (issues > 0) diagnostics.push({ level: "warning", code: "mmi-tick-short", params: { count: issues }, span: [0, 0], where: track.name });
+      } else if (offGrid > 0) {
         diagnostics.push({
           level: "warning",
           code: "mmi-off-grid",
@@ -528,8 +622,11 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
         songText = print(entry.song, songStart);
       }
     }
-    entry.parts.forEach((track, k) => diagnostics.push(...outsideLengthNotice(song, track, texts[k]!)));
-    if (entry.song) diagnostics.push(...outsideLengthNotice(song, entry.song, songText!));
+    // 틱 셈으로 쓸 때는 위의 mmi-tick-short가 알린다
+    if (!tickLimit) {
+      entry.parts.forEach((track, k) => diagnostics.push(...outsideLengthNotice(song, track, texts[k]!)));
+      if (entry.song) diagnostics.push(...outsideLengthNotice(song, entry.song, songText!));
+    }
     while (texts.length < 3) texts.push("");
     if (songText !== undefined) texts.push(songText);
     // 노래 칸만 쓴 mml-track은 연주자 악기 번호로 (번호가 없는 모바일 전용 악기는 0으로 쓰고 알린다)
@@ -558,9 +655,17 @@ export function writeMmi(whole: Song, options: WriteMmiOptions = {}): { text: st
     lines.push("[time-signature]");
     for (const t of song.timeSig.slice(1)) lines.push(`${ratToTick(t.at).tick}=${t.beats}/${t.unit}`);
   }
-  if (song.markers.length > 0) {
+  // 작업 메모는 프로젝트 파일에만 둔다 (마비꼬로는 구조 마커만)
+  const markers = structureMarkers(song.markers);
+  if (markers.length > 0) {
     lines.push("[marker]");
-    for (const m of song.markers) lines.push(`${ratToTick(m.at).tick}=${m.label}`);
+    for (const m of markers) lines.push(`${ratToTick(m.at).tick}=${m.label}`);
   }
-  return { text: lines.join("\n") + "\n", diagnostics };
+  const text = lines.join("\n") + "\n";
+  // 파일에 적은 트랙 순서로 견준다. startDelta와 tempo= 줄은 틱으로 맞춰 적으므로 한 틱까지, 틱 셈으로 쓴 글은 음 양끝이 한 틱씩 움직일 수 있어 두 틱까지 봐준다
+  const written = { ...song, tracks: entries.flatMap((e) => (e.song ? [...e.parts, e.song] : e.parts)) };
+  const tick = toFloat(tickToRat(1));
+  const reader = tickLimit ? Object.values(PROFILES).find((p) => usesTicks(p.length))?.id : songProfile(song).id;
+  diagnostics.push(...readBackNotice(written, readMmi(text, KO_NAMES, { profileId: reader }).song, { slack: tickLimit ? 2 * tick : tick }));
+  return { text, diagnostics };
 }

@@ -1,8 +1,7 @@
-import { add, cmp, eq, rat, sub, trackInstrument, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { add, cmp, DEFAULT_PROFILE, eq, rat, sub, trackInstrument, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { chordsPerScore, scoreChunks } from "./clipboard.js";
-import { optimizeMml } from "./optimizer.js";
-import { parseMml } from "./parser.js";
-import { sameSound } from "./compare.js";
+import { limitOf, trackLimits } from "./track-limits.js";
+import { writtenLength } from "./written-length.js";
 import { canPlaceTempoAt } from "./tempo-placement.js";
 import { audibleTempo } from "./tempo-text.js";
 import { mixKey } from "./mix-key.js";
@@ -21,7 +20,7 @@ import { mixKey } from "./mix-key.js";
  * - 받는 트랙이 한도를 새로 넘거나, 일부만 옮기는데 글자 수 합이 늘면 옮기지 않는다 (mergeVoices).
  * - 음을 모두 보낸 트랙은 지운다. 처음부터 비어 있던 트랙은 그대로 둔다.
  *
- * 위 규칙은 빠르게 거르는 것일 뿐이다. 병합을 받아들일지는 mergeResult(곡 메뉴)·midiToSong(MIDI 가져오기)이
+ * 위 규칙은 빠르게 거르는 것일 뿐이다. 병합을 받아들일지는 settleMove(곡 메뉴)·midiToSong(MIDI 가져오기)이
  * 게임에 붙여넣을 최종 출력을 악보마다 다시 읽어(gameTimeline) 병합 전과 같은지로만 정한다.
  * 악보 나뉨·악보마다의 끝이 바뀌어도 받아들이지 않는다.
  */
@@ -33,6 +32,12 @@ export interface MergeResult {
   readonly removed: string[];
 }
 
+/** mergeChords 결과 (글을 마무리하기 전) */
+export interface MergedChords extends MergeResult {
+  /** 다른 트랙의 음을 받은 트랙 id */
+  readonly received: readonly string[];
+}
+
 export interface MergeOptions {
   /** 잠근 트랙 id: 음을 빼지도 넣지도 않는다 */
   readonly locked?: ReadonlySet<string>;
@@ -40,9 +45,11 @@ export interface MergeOptions {
   readonly players?: ReadonlySet<string>;
   /** 음을 모두 보낸 트랙도 빈 트랙으로 남긴다 (지우면 뒤 트랙이 앞 악보로 당겨질 때) */
   readonly keepEmpty?: boolean;
+  /** 음을 받지 않을 트랙 id (보내는 것은 된다). 게임 글자 수로 재 보니 한도를 넘는 트랙 */
+  readonly closed?: ReadonlySet<string>;
 }
 
-export function mergeChords(song: Song, profile: GameProfile, options: MergeOptions = {}): MergeResult {
+export function mergeChords(song: Song, profile: GameProfile, options: MergeOptions = {}): MergedChords {
   const groups = new Map<string, number[]>();
   // 음은 같은 게임 악보 안에서만 옮긴다 (악보마다 따로 연주되므로)
   const scoreOf = new Map<string, number>();
@@ -58,15 +65,20 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
   const notes = song.tracks.map((t) => [...t.notes].sort((a, b) => cmp(a.start, b.start)));
   const tempo = audibleTempo(song.tempo).map((e) => e.at);
   let moved = 0;
+  // 받는 트랙마다 그 자리 한도 (자리마다 한도가 다를 수 있다)
+  const limits = trackLimits(song, profile);
   for (const mine of groups.values()) {
     if (mine.length < 2) continue;
-    const r = mergeVoices(mine.map((k) => notes[k]!), { limit: profile.charLimitPerScore, tempo });
+    const limit = mine.map((k) => limitOf(limits, song.tracks[k]!.id, profile));
+    const closed = new Set(mine.flatMap((k, j) => (options.closed?.has(song.tracks[k]!.id) ? [j] : [])));
+    const r = mergeVoices(mine.map((k) => notes[k]!), { limit, tempo, profile, closed });
     mine.forEach((k, j) => (notes[k] = r.tracks[j]!));
     moved += r.moved;
   }
-  if (moved === 0) return { song, moved: 0, removed: [] };
+  if (moved === 0) return { song, moved: 0, removed: [], received: [] };
 
   const removed: string[] = [];
+  const received: string[] = [];
   const tracks: Track[] = [];
   song.tracks.forEach((t, k) => {
     const next = notes[k]!;
@@ -77,6 +89,7 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
       tracks.push(t);
       return;
     }
+    if (next.some((n) => !before.has(n))) received.push(t.id);
     if (next.length === 0 && !options.keepEmpty) {
       removed.push(t.id);
       return;
@@ -85,12 +98,15 @@ export function mergeChords(song: Song, profile: GameProfile, options: MergeOpti
     const { mml: _mml, ...rest } = t;
     tracks.push({ ...rest, notes: next });
   });
-  return { song: { ...song, tracks }, moved, removed };
+  return { song: { ...song, tracks }, moved, removed, received };
 }
 
 export interface MergeVoiceOptions {
-  /** 채널 글자 수 한도 (게임 악보 한 권). 받는 트랙이 이 한도를 새로 넘거나 악보책 권 수가 늘 만큼 길어지면 옮기지 않는다 */
-  readonly limit: number;
+  /**
+   * 채널 글자 수 한도 (게임 악보 한 권). 받는 트랙이 이 한도를 새로 넘거나 악보책 권 수가 늘 만큼 길어지면 옮기지 않는다.
+   * 목록이면 트랙(tracks와 같은 차례)마다 그 자리 한도
+   */
+  readonly limit: number | readonly number[];
   /**
    * 곡 템포 자리. 옮기기 전에 그 자리에 템포를 정확히 쓸 수 있던 트랙은 옮긴 뒤에도 쓸 수 있어야 한다
    * (못 쓰면 출력기가 템포를 뒤 음 경계로 미뤄 게임에서 빠르기가 바뀌는 자리가 달라진다)
@@ -98,6 +114,10 @@ export interface MergeVoiceOptions {
   readonly tempo?: readonly Rat[];
   /** 채널 글자 수. 생략하면 최적화 출력기 글자 수. 출력기가 그대로 쓰지 못하면(다시 읽은 음이 다르면) undefined */
   readonly length?: (notes: readonly Note[]) => number | undefined;
+  /** 곡의 게임 프로필 (글자 수를 셀 때 길이·옥타브 한도). 생략하면 기본 프로필 */
+  readonly profile?: GameProfile;
+  /** 음을 받지 않을 트랙 (tracks 안 번호) */
+  readonly closed?: ReadonlySet<number>;
 }
 
 /** 받는 트랙의 앞뒤 음과 이보다 멀면(반음) 넣지 않는다: 완전5도. 선율이 튀고 옥타브 명령이 붙는다 */
@@ -114,8 +134,9 @@ const NEAR = rat(1, 1);
  * 한꺼번에 안 되면 받는 트랙마다 따로 따져 된 것만 옮긴다.
  */
 export function mergeVoices(tracks: readonly (readonly Note[])[], options: MergeVoiceOptions): { tracks: Note[][]; moved: number } {
-  const length = options.length ?? printedLength;
-  const limit = options.limit;
+  const length = options.length ?? ((notes: readonly Note[]) => writtenLength(notes, options.profile));
+  const lengths = (options.profile ?? DEFAULT_PROFILE).length;
+  const limitAt = (k: number) => (typeof options.limit === "number" ? options.limit : (options.limit[k] ?? Infinity));
   const tempo = options.tempo ?? [];
   const out = tracks.map((t) => [...t].sort((a, b) => cmp(a.start, b.start)));
   const count = out.map((t) => t.length);
@@ -127,13 +148,13 @@ export function mergeVoices(tracks: readonly (readonly Note[])[], options: Merge
   };
   // 음이 적은 트랙부터 보낸다. 같으면 아래 트랙부터 (위 트랙이 이어받게)
   const order = out.map((_, k) => k).filter((k) => count[k]! > 0).sort((a, b) => count[a]! - count[b]! || b - a);
-  const books = (n: number) => Math.max(1, Math.ceil(n / limit));
-  const roomy = (before: number, after: number) => after <= limit || books(after) <= books(before);
+  const books = (k: number, n: number) => Math.max(1, Math.ceil(n / limitAt(k)));
+  const roomy = (k: number, before: number, after: number) => after <= limitAt(k) || books(k, after) <= books(k, before);
   let moved = 0;
 
   order.forEach((from, rank) => {
     // 받는 트랙: 순서상 뒤에 있고(되돌려 보내지 않게) 음이 더 많은 트랙
-    const targets = order.slice(rank + 1).filter((to) => count[to]! > count[from]!);
+    const targets = order.slice(rank + 1).filter((to) => count[to]! > count[from]! && !options.closed?.has(to));
     if (targets.length === 0) return;
     // 묶음마다 받을 트랙을 정한다 (아직 옮기지 않음. 앞서 정한 묶음도 받는 트랙의 자리를 차지한다)
     const planned = new Map<number, Note[]>(targets.map((to) => [to, [...out[to]!]]));
@@ -173,7 +194,7 @@ export function mergeVoices(tracks: readonly (readonly Note[])[], options: Merge
         // 옮긴 뒤 출력기가 쓰지 못하는 길이(예: 1/96 쉼)가 생기면 옮기지 않는다
         if (grown === undefined) return false;
         const was = size(to) ?? Infinity;
-        if (!roomy(was, grown)) return false;
+        if (!roomy(to, was, grown)) return false;
         nextSizes.set(to, grown);
         before += was;
         after += grown;
@@ -194,9 +215,9 @@ export function mergeVoices(tracks: readonly (readonly Note[])[], options: Merge
     /** 템포를 정확히 쓸 수 있던 트랙은 옮긴 뒤에도 쓸 수 있다. 보내는 트랙이 비면 그 몫은 같은 악기 다른 트랙이 맡아야 한다 */
     function keepsTempo(source: readonly Note[], next: ReadonlyMap<number, Note[]>): boolean {
       for (const at of tempo) {
-        for (const [to, notes] of next) if (canPlaceTempoAt(out[to]!, at) && !canPlaceTempoAt(notes, at)) return false;
-        if (!canPlaceTempoAt(out[from]!, at)) continue;
-        if (source.length > 0 ? !canPlaceTempoAt(source, at) : !out.some((t, k) => k !== from && t.length > 0 && canPlaceTempoAt(next.get(k) ?? t, at))) return false;
+        for (const [to, notes] of next) if (canPlaceTempoAt(out[to]!, at, lengths) && !canPlaceTempoAt(notes, at, lengths)) return false;
+        if (!canPlaceTempoAt(out[from]!, at, lengths)) continue;
+        if (source.length > 0 ? !canPlaceTempoAt(source, at, lengths) : !out.some((t, k) => k !== from && t.length > 0 && canPlaceTempoAt(next.get(k) ?? t, at, lengths))) return false;
       }
       return true;
     }
@@ -204,13 +225,6 @@ export function mergeVoices(tracks: readonly (readonly Note[])[], options: Merge
     for (const to of targets) attempt(plan.filter((m) => m.to === to));
   });
   return { tracks: out, moved };
-}
-
-/** 최적화 출력기 글자 수. 다시 읽은 음이 원래 음과 다르면(쓸 수 없는 길이) undefined */
-function printedLength(notes: readonly Note[]): number | undefined {
-  if (notes.length === 0) return 0;
-  const text = optimizeMml(notes).text;
-  return sameSound(notes, parseMml(text).notes) ? text.length : undefined;
 }
 
 function insert(track: readonly Note[], unit: readonly Note[]): Note[] {

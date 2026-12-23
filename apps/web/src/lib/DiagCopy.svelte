@@ -36,18 +36,18 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   p {
     margin: 6px 0 0;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .diag-text {
     display: block;
     box-sizing: border-box;
     width: 100%;
     margin-top: 4px;
-    font: 11px/1.4 "D2Coding", monospace;
+    font: var(--size-caption)/1.4 "D2Coding", monospace;
     -webkit-user-select: text;
     user-select: text;
   }

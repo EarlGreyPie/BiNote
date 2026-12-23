@@ -2,7 +2,7 @@
   import { t } from "./i18n.svelte";
 
   /**
-   * MIDI 건반 녹음 줄 (실험실). 커서가 있는 마디부터 한 마디 예비박 뒤 곡을 재생하며 친 건반을 모으고,
+   * MIDI 건반 녹음 줄. 커서가 있는 마디부터 한 마디 예비박 뒤 곡을 재생하며 친 건반을 모으고,
    * 치는 동안 들어갈 모양을 롤·타브에 보이다가, 멈추면 그대로 넣는다 (실행 취소 한 번).
    * 녹음할 트랙은 고른 트랙이 든 악보 안에서 고른다 (화음은 높은 음부터 이 트랙 순서로).
    * 버튼은 눌렀을 때 초점을 가져가지 않는다 (Space로 재생·정지가 계속 먹게)
@@ -39,6 +39,14 @@
     /** 덧녹음 / 바꿔 녹음 (친 마디의 녹음할 트랙 음을 비우고 넣기) */
     mode: "overdub" | "replace";
     onmode: (mode: "overdub" | "replace") => void;
+    /** 서스테인 페달: 꼬리부터 줄이기 / 끝까지 살리기 / 무시 */
+    pedal: "trim" | "keep" | "ignore";
+    onpedal: (pedal: "trim" | "keep" | "ignore") => void;
+    /** 지금 앱이 보는 페달 상태 (밟았으면 표시한다. 밟지 않았는데 켜져 있으면 방향이 반대인 페달) */
+    pedalDown: boolean;
+    /** 페달 방향 뒤집기 */
+    pedalInvert: boolean;
+    onpedalinvert: (invert: boolean) => void;
     /** 마지막 녹음 결과 */
     result: string;
     onrecord: () => void;
@@ -47,7 +55,7 @@
     onclose: () => void;
   }
 
-  let { recording, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, result, onrecord, onstop, onconnect, onclose }: Props = $props();
+  let { recording, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, pedal, onpedal, pedalDown, pedalInvert, onpedalinvert, result, onrecord, onstop, onconnect, onclose }: Props = $props();
 
   const gridLabel = (n: number) => (n % 3 === 0 ? t("ui.midiRecordGridTuplet", { n: (n / 3) * 2 }) : t("ui.midiRecordGridNote", { n }));
   const keep = (e: Event) => e.preventDefault();
@@ -57,16 +65,16 @@
   <strong>{t("ui.labMidiRecord")}</strong>
   {#if !connected}
     <span class="muted">{t("ui.midiRecordNotConnected")}</span>
-    <button class="small primary" onpointerdown={keep} onclick={onconnect}>{t("ui.midiKeysConnect")}</button>
+    <button class="small primary" data-guide="record.connect" onpointerdown={keep} onclick={onconnect}>{t("ui.midiKeysConnect")}</button>
   {:else if recording !== undefined}
     <span class="rec">● {t("ui.midiRecordCount", { n: recording })}</span>
-    <button class="small primary" onpointerdown={keep} onclick={onstop}>{t("ui.midiRecordStop")}</button>
+    <button class="small primary" data-guide="record.stop" onpointerdown={keep} onclick={onstop}>{t("ui.midiRecordStop")}</button>
   {:else}
     <span class="muted">{t("ui.midiRecordHint")}</span>
     {#if silent}<span class="muted">{t("ui.midiRecordSilent")}</span>{/if}
-    <button class="small primary" disabled={!canRecord} onpointerdown={keep} onclick={onrecord}>● {t("ui.midiRecordStart")}</button>
+    <button class="small primary" data-guide="record.start" disabled={!canRecord} onpointerdown={keep} onclick={onrecord}>● {t("ui.midiRecordStart")}</button>
   {/if}
-  <span class="targets" title={t("ui.midiRecordTracksHelp")}>
+  <span class="targets" data-guide="record.targets" title={t("ui.midiRecordTracksHelp")}>
     {t("ui.midiRecordTracks")}
     {#each targets as target (target.id)}
       <button
@@ -79,14 +87,14 @@
         onclick={() => ontarget(target.id)}>{target.label}</button>
     {/each}
   </span>
-  <label title={canAdd ? t("ui.midiRecordAddTracksHelp") : t("ui.midiRecordCannotAdd")}>
+  <label data-guide="record.addTracks" title={canAdd ? t("ui.midiRecordAddTracksHelp") : t("ui.midiRecordCannotAdd")}>
     <input type="checkbox" checked={addTracks && canAdd} disabled={recording !== undefined || !canAdd || overflow === "spill"} onchange={(e) => {
         onaddtracks(e.currentTarget.checked);
         e.currentTarget.blur();
       }} />
     {t("ui.midiRecordAddTracks")}
   </label>
-  <label title={t("ui.midiRecordOverflowHelp")}>
+  <label data-guide="record.overflow" title={t("ui.midiRecordOverflowHelp")}>
     {t("ui.midiRecordOverflow")}
     <select value={overflow} disabled={recording !== undefined} onchange={(e) => {
         onoverflow(e.currentTarget.value === "spill" ? "spill" : "middle");
@@ -96,7 +104,7 @@
       <option value="spill">{t("ui.midiRecordOverflowSpill")}</option>
     </select>
   </label>
-  <label title={t("ui.midiRecordModeHelp")}>
+  <label data-guide="record.mode" title={t("ui.midiRecordModeHelp")}>
     <select value={mode} disabled={recording !== undefined} onchange={(e) => {
         onmode(e.currentTarget.value === "replace" ? "replace" : "overdub");
         e.currentTarget.blur();
@@ -105,7 +113,29 @@
       <option value="replace">{t("ui.midiRecordReplace")}</option>
     </select>
   </label>
-  <label title={t("ui.midiRecordGridHelp")}>
+  <label data-guide="record.pedal" title={t("ui.midiRecordPedalHelp")}>
+    {t("ui.midiRecordPedal")}
+    <select value={pedal} disabled={recording !== undefined} onchange={(e) => {
+        const v = e.currentTarget.value;
+        onpedal(v === "keep" || v === "ignore" ? v : "trim");
+        e.currentTarget.blur();
+      }}>
+      <option value="trim">{t("ui.midiRecordPedalTrim")}</option>
+      <option value="keep">{t("ui.midiRecordPedalKeep")}</option>
+      <option value="ignore">{t("ui.midiRecordPedalIgnore")}</option>
+    </select>
+  </label>
+  {#if connected}
+    <span class="pedal" data-guide="record.pedalState" class:on={pedalDown} title={t("ui.midiRecordPedalStateHelp")}>{pedalDown ? t("ui.midiRecordPedalDown") : t("ui.midiRecordPedalUp")}</span>
+  {/if}
+  <label data-guide="record.pedalInvert" title={t("ui.midiRecordPedalInvertHelp")}>
+    <input type="checkbox" checked={pedalInvert} disabled={recording !== undefined} onchange={(e) => {
+        onpedalinvert(e.currentTarget.checked);
+        e.currentTarget.blur();
+      }} />
+    {t("ui.midiRecordPedalInvert")}
+  </label>
+  <label data-guide="record.grid" title={t("ui.midiRecordGridHelp")}>
     {t("ui.midiRecordGrid")}
     <select value={grid} disabled={recording !== undefined} onchange={(e) => {
         ongrid(Number(e.currentTarget.value));
@@ -114,7 +144,7 @@
       {#each grids as n (n)}<option value={n}>{gridLabel(n)}</option>{/each}
     </select>
   </label>
-  <label title={t("ui.midiRecordSpeedHelp")}>
+  <label data-guide="record.speed" title={t("ui.midiRecordSpeedHelp")}>
     {t("ui.tapSpeed")}
     <select value={speed} disabled={recording !== undefined} onchange={(e) => {
         onspeed(Number(e.currentTarget.value));
@@ -130,7 +160,7 @@
       }} />
     {t("ui.midiRecordMetronome")}
   </label>
-  {#if result}<span class="muted">{result}</span>{/if}
+  {#if result}<span class="muted" data-guide="record.result">{result}</span>{/if}
   <button class="small" onclick={onclose}>{t("ui.close")}</button>
 </div>
 
@@ -142,12 +172,21 @@
   }
   /* 녹음할 트랙: 켜면 녹음 색 */
   .arm.on {
-    border-color: var(--danger, #d03030);
-    color: var(--danger, #d03030);
+    border-color: var(--danger);
+    color: var(--danger);
+    font-weight: 600;
+  }
+  /* 페달 상태: 밟으면 강조 */
+  .pedal {
+    color: var(--muted);
+    font-size: var(--size-label);
+  }
+  .pedal.on {
+    color: var(--accent);
     font-weight: 600;
   }
   .rec {
-    color: var(--danger, #d03030);
+    color: var(--danger);
     font-variant-numeric: tabular-nums;
   }
 </style>

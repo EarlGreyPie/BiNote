@@ -86,17 +86,9 @@
     max-height: calc(100dvh - 48px);
     display: flex;
     flex-direction: column;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 20px 16px;
   }
   dialog:not([open]) {
     display: none;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   .head {
     display: flex;
@@ -106,11 +98,10 @@
   h2 {
     flex: 1;
     margin: 0;
-    font-size: 1.05rem;
   }
   .body {
     overflow: auto;
-    font-size: 13px;
+    font-size: var(--size-body);
     line-height: 1.55;
     word-break: keep-all;
     overflow-wrap: anywhere;
@@ -119,7 +110,7 @@
   .body :global(h3),
   .body :global(h4),
   .body :global(h5) {
-    font-size: 13px;
+    font-size: var(--size-body);
     margin: 12px 0 4px;
   }
   .body :global(ul) {
@@ -131,7 +122,7 @@
   }
   .body :global(code) {
     font-family: "D2Coding", monospace;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .body :global(a),
   .links a {
@@ -143,6 +134,6 @@
     justify-content: flex-end;
     gap: 4px 12px;
     margin: 12px 0 0;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
 </style>

@@ -1,4 +1,4 @@
-import { add, cmp, rat, shortestLength, sub, toFloat, ZERO, type LengthLimit, type Note, type Rat } from "@mmlce/core";
+import { add, cmp, rat, shortestLength, sub, toFloat, usesTicks, ZERO, type LengthLimit, type Note, type Rat } from "@mmlce/core";
 import { canWriteExactly } from "@mmlce/mml";
 
 /**
@@ -14,6 +14,8 @@ import { canWriteExactly } from "@mmlce/mml";
  * 자리를 찾지 못하면(아주 짧은 음이 한 칸에 몰린 경우) undefined. 그때는 fitWritable이 순서대로 민다
  */
 export function fitGridNotes(notes: readonly Note[], limit: LengthLimit): { notes: Note[]; moved: number } | undefined {
+  // 틱 셈 게임은 어느 자리든 가장 가까운 틱으로 쓴다
+  if (usesTicks(limit)) return { notes: [...notes], moved: 0 };
   const sorted = [...notes].sort((a, b) => cmp(a.start, b.start));
   const starts = placeStarts(sorted, limit);
   if (!starts) return undefined;

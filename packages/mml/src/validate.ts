@@ -1,9 +1,11 @@
-import { INSTRUMENTS, add, chainFadeEnd, chainSampleEnd, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { type Diagnostic, type ParseResult } from "./parser.js";
-import { mmlPitchRange } from "./printer.js";
+import { canWriteExactly, mmlPitchRange } from "./printer.js";
 import { scoreTrackIds } from "./tempo-placement.js";
 import { tempoMismatch } from "./tempo-text.js";
+import { widestLimit } from "./track-limits.js";
+import { unwritableSpots, type UnwritableSpot } from "./unwritable.js";
 
 const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 
@@ -15,13 +17,26 @@ function noteName(midi: number): string {
 /**
  * 채널 하나를 프로필 한도로 검사한다. 문법 오류는 파서가 이미 냈으므로 여기서는
  * 게임 한도(글자 수, 값 범위, MML로 쓸 수 있는 음 높이)만 본다. 범위 밖 값은 편집기 안에서는 쓸 수 있으므로 경고다.
+ * limit: 이 트랙 자리의 글자 수 한도 (부르는 쪽이 trackLimits에서 넘긴다. 생략하면 가장 큰 자리 한도)
  */
-export function validateChannel(text: string, parsed: ParseResult, profile: GameProfile): Diagnostic[] {
+export function validateChannel(text: string, parsed: ParseResult, profile: GameProfile, limit = widestLimit(profile)): Diagnostic[] {
   const out: Diagnostic[] = [];
-  const limit = profile.charLimitPerScore;
   if (text.length > limit) {
     out.push({ level: "error", code: "char-limit", params: { count: text.length, limit }, span: [limit, text.length] });
   }
+
+  /**
+   * 게임 범위 밖 길이 숫자·점이라도 그 음(빈틈)이 앞뒤 토막과 합쳐 게임 길이가 되면(c64&c128, r64r128, c4..) 내보낼 때 게임 길이로 적힌다.
+   * l 명령처럼 여러 음에 걸린 숫자는 글 전체에 게임 밖 길이가 없을 때만 그렇다
+   */
+  let spots: UnwritableSpot[] | undefined;
+  const mergesInto = (span: readonly [number, number]): boolean => {
+    spots ??= unwritableSpots(parsed.notes, profile.length);
+    const inside = (p: { readonly span: readonly [number, number] }) => p.span[0] <= span[0] && p.span[1] >= span[1];
+    const host = parsed.notes.find(inside) ?? parsed.rests.find(inside);
+    if (!host) return spots.length === 0;
+    return !spots.some((s) => cmp(s.at, end(host)) < 0 && cmp(add(s.at, s.len), host.start) > 0);
+  };
 
   for (const v of parsed.values) {
     const range =
@@ -37,6 +52,10 @@ export function validateChannel(text: string, parsed: ParseResult, profile: Game
     // 길이 0은 파서가 오류로 냈다
     if (v.kind === "length" && v.value < 1) continue;
     if (v.value < range.min || v.value > range.max) {
+      if ((v.kind === "length" || v.kind === "dots") && !usesTicks(profile.length) && mergesInto(v.span)) {
+        out.push({ level: "info", code: "length-merged", span: v.span });
+        continue;
+      }
       out.push({
         level: "warning",
         code: `${v.kind}-range`,
@@ -66,7 +85,7 @@ export interface SongDiagnostic {
   readonly noteId?: string;
 }
 
-function end(n: Note): Rat {
+function end(n: Pick<Note, "start" | "dur">): Rat {
   return add(n.start, n.dur);
 }
 
@@ -128,6 +147,11 @@ export interface ValidateSongOptions {
   readonly fadeDb?: number;
   /** true면 실험실 "연주 누락음 검사"(fast-run-drop)을 본다. 기준은 profile.fastRunDrop (실측 전, pending fastRunDrop) */
   readonly fastRunDrop?: boolean;
+  /**
+   * true면 실험실 "범위 밖 템포를 길이로 풀기": 게임 템포 끝값(profile.tempo의 min·max)과 같은 템포를 정보로 알린다 (tempo-at-limit).
+   * 탭 템포 등이 범위 밖 값을 끝값으로 막아 실제 값이 사라진 자리일 수 있어 찾기 쉽게 한다 (곡 끝 뒤 템포는 세지 않는다)
+   */
+  readonly tempoAtLimit?: boolean;
 }
 
 /** 트랙이 실제로 소리 내는 악기 (재생과 같이 트랙에서 고른 팩의 실제 악기) */
@@ -328,27 +352,23 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
     const chainsByTrack = new Map(tracks.map((track) => [track.id, chainsOf(song, track, rangeOf(track), profile.tieBendLimit)]));
     for (const track of tracks) {
       for (const { first, steps, startAt, length } of chainsByTrack.get(track.id)!) {
-        const soundEnd = chainSampleEnd(profile, instrumentOf(track), steps);
-        const heard = soundEnd - startAt;
-        if (Number.isFinite(heard) && length > heard + 0.05) {
+        const tail = chainTail(profile, instrumentOf(track), steps, startAt, length, options.fadeDb !== undefined ? { db: options.fadeDb } : undefined);
+        if (tail?.kind === "cut") {
           out.push({
             level: "info",
             code: "sample-cut",
-            params: { seconds: Math.round(heard * 10) / 10, length: Math.round(length * 10) / 10 },
+            params: { seconds: Math.round(tail.heard * 10) / 10, length: Math.round(length * 10) / 10 },
             trackId: track.id,
             noteId: first.id,
           });
-        } else if (options.fadeDb !== undefined) {
-          const faded = chainFadeEnd(profile, instrumentOf(track), steps, options.fadeDb) - startAt;
-          if (faded < heard && length > faded + 0.05) {
-            out.push({
-              level: "info",
-              code: "sample-faded",
-              params: { seconds: Math.round(faded * 10) / 10, length: Math.round(length * 10) / 10, db: options.fadeDb },
-              trackId: track.id,
-              noteId: first.id,
-            });
-          }
+        } else if (tail?.kind === "faded") {
+          out.push({
+            level: "info",
+            code: "sample-faded",
+            params: { seconds: Math.round(tail.heard * 10) / 10, length: Math.round(length * 10) / 10, db: options.fadeDb! },
+            trackId: track.id,
+            noteId: first.id,
+          });
         }
       }
     }
@@ -442,9 +462,37 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
       });
     }
   }
+  if (options.tempoAtLimit) {
+    const last = song.tracks.reduce<Rat | undefined>((e, t) => t.notes.reduce((m, n) => (m === undefined || cmp(end(n), m) > 0 ? end(n) : m), e), undefined);
+    const hits = normalizeTempo(song.tempo).filter((e) => (e.bpm === profile.tempo.min || e.bpm === profile.tempo.max) && last !== undefined && cmp(e.at, last) < 0);
+    if (hits.length > 0) {
+      const bars = [...new Set(hits.map((e) => barAt(song.timeSig, e.at)))];
+      const shown = bars.slice(0, 8).join(", ") + (bars.length > 8 ? ", …" : "");
+      out.push({ level: "info", code: "tempo-at-limit", params: { count: hits.length, min: profile.tempo.min, max: profile.tempo.max, bars: shown } });
+    }
+  }
   // 원문의 t와 곡 템포가 어긋나면 3MLE 저장 때 원문 대신 다시 쓴 글이 나간다
   if (tempoMismatch(song)) out.push({ level: "warning", code: "tempo-mismatch" });
 
+  // 정확한 분수로 연주하는 게임(모바일)인데 틱 칸에서 온 길이(19/384 등)라 출력기가 정확히 쓸 수 없는 음: 잇단음 되살리기로 고친다
+  for (const track of song.tracks) {
+    for (const n of unwritableNotes(track, profile.length)) out.push({ level: "warning", code: "length-unwritable", trackId: track.id, noteId: n.id });
+  }
+  // 틱 셈 게임(PC)에 넣을 모양으로 옮기면 생기는 문제: 가장 짧은 길이보다 짧은 음·틈, 한 틱에 모여 민 음 (곡은 그대로 두고 알린다)
+  out.push(...gameIssues(song, profile.length));
+  return out;
+}
+
+/** 곡 검사에 보일 게임 모양 문제 (gameNotes의 issues). 틱이 없는 게임이면 없다 */
+export function gameIssues(song: Song, limit: LengthLimit): SongDiagnostic[] {
+  if (!usesTicks(limit)) return [];
+  const out: SongDiagnostic[] = [];
+  for (const track of song.tracks) {
+    for (const issue of gameNotes(track.notes, limit).issues) {
+      const note = track.notes[issue.index];
+      if (note) out.push({ level: "warning", code: `game-${issue.kind}`, params: { min: limit.max }, trackId: track.id, noteId: note.id });
+    }
+  }
   return out;
 }
 
@@ -465,3 +513,13 @@ function sameNoteOverlaps(aNotes: readonly Note[], bNotes: readonly Note[]): Not
   }
   return hits;
 }
+
+/** 이 트랙에서 곡의 길이 셈으로 정확히 쓸 수 없는 음 (길이나 앞 쉼표를 쓸 수 없음). 판정은 unwritableSpots 하나다 */
+export function unwritableNotes(track: Track, limit: LengthLimit): Note[] {
+  const spots = unwritableSpots(track.notes, limit);
+  if (spots.length === 0) return [];
+  const at = new Set(spots.map((s) => ratKey(s.kind === "n" ? s.at : add(s.at, s.len))));
+  return [...track.notes].sort((a, b) => cmp(a.start, b.start)).filter((n) => at.has(ratKey(n.start)));
+}
+
+const ratKey = (r: Rat) => `${r.n}/${r.d}`;

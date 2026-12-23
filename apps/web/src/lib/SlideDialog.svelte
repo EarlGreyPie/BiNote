@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cmp, planSlides, toFloat, type GameProfile, type Note, type Rat, type SlidesResult, type Song } from "@mmlce/core";
-  import { canWriteExactly, optimizeMml } from "@mmlce/mml";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf, type NoteLength } from "./roll";
@@ -8,6 +8,7 @@
   import { excludedOf, pickedTracks, pickedWithout } from "./pickLines";
   import LinePicker from "./LinePicker.svelte";
   import { loadStored, parseJson, saveStored } from "./persist";
+  import ToolTarget from "./ToolTarget.svelte";
 
   /**
    * 슬라이드 창 (편집 메뉴, 피아노롤·타브): 고른 음 사이를 반음씩 잇는 사이 음을 채우거나(두 음 사이),
@@ -17,6 +18,8 @@
   interface Props {
     song: Song;
     picked: readonly Note[];
+    /** 창 위쪽에 적을 대상 (몇 음 몇 트랙인지) */
+    target?: readonly string[] | undefined;
     profile: GameProfile;
     /** 트랙이 실제로 소리 내는 악기 (음역 접기·샘플 길이·음색 경계) */
     instrumentOf: (trackId: string) => string | undefined;
@@ -38,7 +41,7 @@
     onclose: () => void;
   }
 
-  let { song, picked, profile, instrumentOf, stringOf, locked, colors, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
+  let { song, picked, target = [], profile, instrumentOf, stringOf, locked, colors, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -104,19 +107,11 @@
     );
   });
 
-  // 글자 수: 바뀐 트랙마다 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준). 가장 많이 는 트랙을 보인다
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이. 가장 많이 는 트랙을 보인다
   const chars = $derived.by(() => {
-    let delta: number | undefined;
-    let over = false;
-    for (const c of result.changes) {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) continue;
-      const before = optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta = Math.max(delta ?? -Infinity, after - before);
-      if (after > profile.charLimitPerScore) over = true;
-    }
-    return delta === undefined ? undefined : { delta, over };
+    if (result.changes.length === 0) return undefined;
+    const { tracks, over, limit } = measureChanges(song, result.changes, profile);
+    return { delta: Math.max(...tracks.map((c) => c.after - c.before)), over, limit };
   });
 
   // 미리 보기: 고른 음 구간(박 앞 들어가기는 앞으로 늘어난 자리까지)의 결과 음을 작은 롤로. 만든 사슬은 강조,
@@ -163,6 +158,7 @@
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{title ?? t("ui.slide")}</h2>
+  <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.slideKind")}</span>
     <span class="row">
@@ -246,7 +242,7 @@
     {t("ui.slideMade", { n: result.made })}{#if chars}
       · {t("ui.slideChars", { n: chars.delta })}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: profile.charLimitPerScore })}</p>{/if}
+  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
   {#if s.gap + s.same + s.short + s.tied + s.unsplittable > 0}
     <p class="muted">
       {t("ui.slideSkipped", { gap: s.gap, same: s.same, short: s.short, tied: s.tied, unsplittable: s.unsplittable })}
@@ -259,7 +255,7 @@
   {#if result.shortened > 0}<p class="muted">{t("ui.slideShortened", { n: result.shortened })}</p>{/if}
   {#if result.skippedSemitones > 0}<p class="muted">{t("ui.slideSkippedSemitones", { n: result.skippedSemitones })}</p>{/if}
   {#if result.sampleCut > 0}<p class="warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</p>{/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
       <button
@@ -278,18 +274,9 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .grid {
     display: grid;
@@ -300,8 +287,7 @@
   .grid > select {
     justify-self: start;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -314,7 +300,7 @@
     height: 110px;
     margin-top: 8px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .preview rect {
     fill: var(--muted);

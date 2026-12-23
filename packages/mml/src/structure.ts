@@ -1,6 +1,6 @@
-import { add, clampFifths, cmp, type KeyEvent, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole } from "@mmlce/core";
-import { keepTextEnd, setTracksNotes } from "./edit.js";
-import { newTrackColor } from "./track-color.js";
+import { add, carryPlayed, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
+import { keepTextEnd, restoreSong, setTracksNotes } from "./edit.js";
+import { newTrackColor, paintByScore, paintSixColors, withScoreTone } from "./track-color.js";
 
 
 /** 지금 곡에 없는 id (prefix + 지금 가장 큰 번호 + 1). 지운 트랙의 음소거 등은 History가 새 트랙에 물려주지 않는다 */
@@ -52,7 +52,7 @@ function withProgram(ref: InstrumentRef, programFor: ProgramForPack | undefined)
   return program === undefined ? rest : { ...rest, program };
 }
 
-function blankTrack(song: Pick<Song, "tracks">, id: string, playerId: string, name: string): Track {
+function blankTrack(song: Pick<Song, "tracks"> & Partial<Pick<Song, "players">>, id: string, playerId: string, name: string): Track {
   return {
     id,
     playerId,
@@ -69,7 +69,7 @@ function blankTrack(song: Pick<Song, "tracks">, id: string, playerId: string, na
 
 /** 빈 악보: 연주자 하나(기본 피아노)와 빈 트랙 하나, 기본 템포(t120), 4/4 */
 export function newSong(options: { title?: string; playerName: string; trackName: string; canonical?: string; profileId?: string }): Song {
-  const base = emptySong({ title: options.title ?? "", author: "", profileId: options.profileId ?? "mobile" });
+  const base = emptySong({ title: options.title ?? "", author: "", profileId: options.profileId ?? DEFAULT_PROFILE.id });
   const player: Player = { id: "p1", name: options.playerName, instrument: instrumentRef(options.canonical ?? "piano") };
   return {
     ...base,
@@ -329,6 +329,57 @@ export function setNotesAndAddTracks(
   });
 }
 
+/** 화음 반주 넣기가 더할 트랙 하나 */
+export interface AccompTrackSpec {
+  readonly name: string;
+  readonly role: TrackRole;
+  readonly notes: readonly Note[];
+}
+
+/**
+ * 화음 반주 넣기 (실험실 accomp): 반주 트랙을 더한다 (실행 취소 한 칸, 있는 트랙은 건드리지 않는다).
+ * target.playerId면 그 악보(연주자) 끝에, target.player면 그 악기로 새 악보를 만들어 넣는다.
+ * instrument: 같은 악보에 더할 때 새 트랙에 줄 악기 (멜로디 트랙만 악기를 따로 정한 경우)
+ */
+export function addAccompTracks(
+  target: { readonly playerId: string } | { readonly player: { readonly canonical: string; readonly name: string; readonly instrument?: InstrumentRef } },
+  specs: readonly AccompTrackSpec[],
+  label: string,
+  instrument?: InstrumentRef,
+): Command {
+  return replaceWith(label, (song) => {
+    if (specs.length === 0) return song;
+    let next = song;
+    let playerId: string;
+    let rest = specs;
+    if ("player" in target) {
+      next = addPlayer(target.player.canonical, target.player.name, specs[0]!.name, label, target.player.instrument).apply(next);
+      const fresh = next.tracks.find((t) => !song.tracks.some((o) => o.id === t.id))!;
+      playerId = fresh.playerId;
+      const first = specs[0]!;
+      next = {
+        ...next,
+        tracks: next.tracks.map((t) => {
+          if (t.id !== fresh.id) return t;
+          const { mml: _mml, ...plain } = t;
+          return { ...plain, role: first.role, notes: [...first.notes] };
+        }),
+      };
+      rest = specs.slice(1);
+    } else {
+      playerId = target.playerId;
+      if (!song.players.some((p) => p.id === playerId)) return song;
+    }
+    for (const spec of rest) {
+      const before = next;
+      next = addTrackWithNotes(playerId, spec.name, spec.notes, label, "player" in target ? undefined : instrument).apply(next);
+      const fresh = next.tracks.find((t) => !before.tracks.some((o) => o.id === t.id));
+      if (fresh) next = { ...next, tracks: next.tracks.map((t) => (t.id === fresh.id ? { ...t, role: spec.role } : t)) };
+    }
+    return next;
+  });
+}
+
 /** 트랙을 지운다. 연주자에게 남은 트랙이 없으면 연주자도 지운다 (곡 템포는 그대로) */
 export function removeTrack(trackId: string, label = "트랙 지우기"): Command {
   return replaceWith(label, (song) => {
@@ -419,7 +470,8 @@ export function duplicateTrack(trackId: string, name: string, label = "트랙 �
       while (used.has(noteId));
       // 복사한 트랙의 음은 만든 기록 표시를 떼어 보통 음으로
       const { made: _made, ...plain } = n;
-      return { ...plain, id: noteId };
+      // 복제한 음은 원본의 연주 시각을 가져간다 (played.ts 규칙 3)
+      return carryPlayed(n, { ...plain, id: noteId });
     });
     // 복제본은 색 고정을 물려받지 않는다 (원본과 같은 색이면 둘을 구분하지 못해서)
     const { colorPinned: _pin, ...base } = track;
@@ -457,16 +509,21 @@ export function duplicateTrackToNewPlayer(trackId: string, name: string, playerN
 /**
  * 박자표를 at 자리부터 바꾼다 (at은 마디 시작이어야 한다). 앞 박자와 같아지면 그 바뀜을 지운다.
  * 박자표가 없던 곡은 0 자리에 넣는다.
+ * 못갖춘마디로 시작하는 곡에서 0 자리(0번 마디)를 바꾸면 못갖춘마디는 두고 본 박자표(1마디)를 바꾼다.
+ * 못갖춘마디 길이를 바꾸거나 없애는 것은 setPickup이다
  */
 export function setMeter(at: Rat, beats: number, unit: number, label = "박자 바꾸기"): Command {
   return replaceWith(label, (song) => {
+    const pickup = pickupOf(song.timeSig);
+    if (pickup && cmp(at, ZERO) === 0) at = pickup.main.at;
     // 박자표가 없던 곡은 처음을 4/4로 둔다 (중간 바뀜만 있으면 저장할 때 첫 박자로 읽힌다)
     const base = song.timeSig.some((s) => cmp(s.at, ZERO) === 0) ? song.timeSig : [{ at: ZERO, beats: 4, unit: 4 }, ...song.timeSig];
     const timeSig = [...base.filter((s) => cmp(s.at, at) !== 0), { at, beats, unit }].sort((a, b) => cmp(a.at, b.at));
-    // 앞 박자와 같아진 바뀜은 지운다. 다만 그 자리가 앞 박자의 마디 경계일 때만 (아니면 마디 시작이 달라진다)
+    // 앞 박자와 같아진 바뀜은 지운다. 다만 그 자리가 앞 박자의 마디 경계일 때만 (아니면 마디 시작이 달라진다).
+    // 못갖춘마디 바로 뒤 본 박자표는 지우지 않는다 (지우면 못갖춘마디 박자가 곡 박자가 된다)
     const merged = timeSig.filter((s, i) => {
       const prev = timeSig[i - 1];
-      if (!prev || s.beats !== prev.beats || s.unit !== prev.unit) return true;
+      if (!prev || prev.pickup || s.beats !== prev.beats || s.unit !== prev.unit) return true;
       const bars = div(sub(s.at, prev.at), meterGrid(prev).measure);
       return bars.d !== 1;
     });
@@ -474,32 +531,132 @@ export function setMeter(at: Rat, beats: number, unit: number, label = "박자 �
   });
 }
 
-/** 박자 바뀜을 지운다. 곡 처음 박자는 지우지 않는다 (지울 것이 없으면 그대로) */
+/**
+ * 박자 바뀜을 지운다. 곡 처음 박자는 지우지 않는다 (지울 것이 없으면 그대로).
+ * 못갖춘마디 뒤 본 박자표도 지우지 않는다 (못갖춘마디를 없애는 것은 setPickup)
+ */
 export function removeMeter(at: Rat, label = "박자 지우기"): Command {
-  return replaceWith(label, (song) =>
-    cmp(at, ZERO) === 0 || !song.timeSig.some((s) => cmp(s.at, at) === 0) ? song : { ...song, timeSig: song.timeSig.filter((s) => cmp(s.at, at) !== 0) },
-  );
+  return replaceWith(label, (song) => {
+    if (cmp(at, ZERO) === 0 || !song.timeSig.some((s) => cmp(s.at, at) === 0)) return song;
+    const pickup = pickupOf(song.timeSig);
+    if (pickup && cmp(pickup.main.at, at) === 0) return song;
+    return { ...song, timeSig: song.timeSig.filter((s) => cmp(s.at, at) !== 0) };
+  });
 }
 
-/** 마커를 넣거나(id 없음) 이름·위치를 고친다. 빈 이름은 무시 */
+/** 못갖춘마디 길이: unit분음표 beats개 (3/8이면 8분음표 세 개) */
+export interface PickupLength {
+  readonly beats: number;
+  readonly unit: number;
+}
+
+/**
+ * 못갖춘마디를 켜거나(길이) 끈다(undefined). 음·템포·마커는 옮기지 않고 마디 줄만 바뀐다:
+ * 켜면 곡 처음에 그 길이의 0번 마디가 생기고 본 박자표가 그 뒤(1마디)부터 시작한다. 끄면 본 박자표가 곡 처음으로 돌아온다.
+ * 길이는 0보다 길고 본 박자 한 마디보다 짧아야 한다. 그 길이 안(0 뒤)에 다른 박자 바뀜이 있으면 바꾸지 않는다
+ */
+export function setPickup(length: PickupLength | undefined, label = "못갖춘마디"): Command {
+  return replaceWith(label, (song) => {
+    const current = pickupOf(song.timeSig);
+    const main = current?.main ?? meterAt(song.timeSig, ZERO);
+    const { at: _at, pickup: _pickup, ...mainRest } = main;
+    const later = song.timeSig.filter((s) => cmp(s.at, ZERO) > 0 && s !== current?.main);
+    if (!length) {
+      if (!current) return song;
+      return { ...song, timeSig: [{ ...mainRest, at: ZERO }, ...later] };
+    }
+    if (!Number.isInteger(length.beats) || length.beats < 1 || !Number.isInteger(length.unit) || length.unit < 1) return song;
+    const size = rat(length.beats, length.unit);
+    if (cmp(size, meterGrid(main).measure) >= 0) return song;
+    if (later.some((s) => cmp(s.at, size) <= 0)) return song;
+    const first = song.timeSig.find((s) => s.pickup && cmp(s.at, ZERO) === 0);
+    if (current && first?.beats === length.beats && first.unit === length.unit) return song;
+    return {
+      ...song,
+      timeSig: [{ at: ZERO, beats: length.beats, unit: length.unit, pickup: true }, { ...mainRest, at: size }, ...later],
+    };
+  });
+}
+
+/** 마커를 넣거나(id 없음) 이름·위치를 고친다. 빈 이름은 무시. 고칠 때 메모 표시(kind·done)는 그대로 둔다 */
 export function setMarker(id: string | undefined, at: Rat, text: string, label = "마커"): Command {
   return replaceWith(label, (song) => {
     const name = text.trim();
     if (!name) return song;
     const markers = id && song.markers.some((m) => m.id === id)
-      ? song.markers.map((m) => (m.id === id ? { ...m, at, label: name } : m))
+      ? song.markers.map((m) => (m.id === id ? withEnd({ ...m, at, label: name }, m.end) : m))
       : [...song.markers, { id: nextId("m", song.markers.map((m) => m.id)), at, label: name }];
     return { ...song, markers: [...markers].sort((a, b) => cmp(a.at, b.at)) };
   });
 }
 
-/** 마커를 옮긴다 */
+/** 범위 끝을 붙인다. 끝이 시작보다 뒤가 아니면 끝을 떼어 한 자리 메모로 */
+function withEnd(m: Marker, end: Rat | undefined): Marker {
+  const { end: _old, ...rest } = m;
+  return end && cmp(end, m.at) > 0 ? { ...rest, end } : rest;
+}
+
+/** 마커를 옮긴다 (범위 메모는 끝도 같은 만큼 옮겨 길이를 지킨다) */
 export function moveMarker(id: string, to: Rat, label = "마커 옮기기"): Command {
   return replaceWith(label, (song) => {
     const marker = song.markers.find((m) => m.id === id);
     if (!marker || cmp(marker.at, to) === 0) return song;
-    return { ...song, markers: song.markers.map((m) => (m.id === id ? { ...m, at: to } : m)).sort((a, b) => cmp(a.at, b.at)) };
+    const move = (m: Marker): Marker => ({ ...m, at: to, ...(m.end ? { end: add(m.end, sub(to, m.at)) } : {}) });
+    return { ...song, markers: song.markers.map((m) => (m.id === id ? move(m) : m)).sort((a, b) => cmp(a.at, b.at)) };
   });
+}
+
+/** 작업 메모에 적는 것. end가 있으면 범위 메모 [at, end) */
+export interface MemoInput {
+  readonly at: Rat;
+  readonly end?: Rat | undefined;
+  readonly text: string;
+  readonly done?: boolean | undefined;
+}
+
+/**
+ * 작업 메모를 넣거나(id 없음) 고친다 (글·자리·범위·끝냄). 빈 글은 무시.
+ * 작업 메모는 프로젝트 파일에만 저장하고 내보내기(MML·마비꼬·3MLE·MIDI)와 악보책 나누기는 보지 않는다
+ */
+export function setMemo(id: string | undefined, input: MemoInput, label = "작업 메모"): Command {
+  return replaceWith(label, (song) => {
+    const text = input.text.trim();
+    if (!text || cmp(input.at, ZERO) < 0) return song;
+    const old = id ? song.markers.find((m) => m.id === id) : undefined;
+    // 고칠 때는 id와 모르는 칸(extras)을 지키고, 메모 칸(kind·done·end)은 새로 적는다 (끝냄을 끄면 done 칸을 뗀다)
+    const { kind: _k, done: _d, end: _e, ...base } = old ?? { id: nextId("m", song.markers.map((m) => m.id)), at: input.at, label: text };
+    const done = input.done ?? old?.done ?? false;
+    const memo = withEnd({ ...base, at: input.at, label: text, kind: "memo", ...(done ? { done: true } : {}) }, input.end);
+    if (old && sameMarker(old, memo)) return song;
+    const markers = old ? song.markers.map((m) => (m.id === old.id ? memo : m)) : [...song.markers, memo];
+    return { ...song, markers: [...markers].sort((a, b) => cmp(a.at, b.at)) };
+  });
+}
+
+/** 작업 메모를 끝냄 / 안 끝냄으로 */
+export function setMemoDone(id: string, done: boolean, label = "작업 메모 끝냄"): Command {
+  return replaceWith(label, (song) => {
+    const memo = song.markers.find((m) => m.id === id);
+    if (!memo || memo.kind !== "memo" || !!memo.done === done) return song;
+    return { ...song, markers: song.markers.map((m) => (m.id === id ? (done ? { ...m, done: true } : (({ done: _d, ...rest }) => rest)(m)) : m)) };
+  });
+}
+
+/**
+ * 구조 마커를 작업 메모로(memo = true), 작업 메모를 구조 마커로(memo = false) 바꾼다.
+ * 마커로 되돌리면 끝냄·범위 끝은 뗀다 (구조 마커는 한 자리 이름이다)
+ */
+export function setMarkerMemo(id: string, memo: boolean, label = memo ? "마커를 메모로" : "메모를 마커로"): Command {
+  return replaceWith(label, (song) => {
+    const marker = song.markers.find((m) => m.id === id);
+    if (!marker || (marker.kind === "memo") === memo) return song;
+    const { kind: _k, done: _d, end: _e, ...rest } = marker;
+    return { ...song, markers: song.markers.map((m) => (m.id === id ? (memo ? { ...rest, kind: "memo" as const } : rest) : m)) };
+  });
+}
+
+function sameMarker(a: Marker, b: Marker): boolean {
+  return a.label === b.label && cmp(a.at, b.at) === 0 && !!a.done === !!b.done && a.kind === b.kind && (a.end && b.end ? cmp(a.end, b.end) === 0 : !a.end && !b.end);
 }
 
 /** 마커를 지운다 */
@@ -531,6 +688,22 @@ export function moveKey(from: Rat, to: Rat, label = "조표 옮기기"): Command
     if (!key || cmp(from, to) === 0) return song;
     return withKeys(song, [...(song.keys ?? []).filter((k) => cmp(k.at, from) !== 0 && cmp(k.at, to) !== 0), { ...key, at: to }]);
   });
+}
+
+/**
+ * 여러 트랙의 음과 곡 조표를 한 번에 바꾸는 명령 (조성 변환). keys가 undefined면 조표는 그대로 둔다.
+ * 음과 조표가 실행 취소 한 칸으로 함께 돌아가야 해서 한 명령으로 묶는다 (음만 돌아가고 조표가 남는 중간 상태가 없게)
+ */
+export function setNotesAndKeys(changes: readonly { trackId: string; notes: readonly Note[] }[], keys: readonly KeyEvent[] | undefined, label = "조성 변환"): Command {
+  const notes = setTracksNotes(changes, label);
+  return {
+    label,
+    apply(song) {
+      const next = changes.length > 0 ? notes.apply(song) : song;
+      return keys ? withKeys(next, keys) : next;
+    },
+    invert: (before) => restoreSong(before),
+  };
 }
 
 /** 조표 목록을 위치 순으로 정리해 넣는다: 앞 조표와 같은 값(곡 처음 다장조 포함)은 뺀다. 비면 필드를 지운다 */
@@ -574,6 +747,26 @@ export function setTrackColor(trackId: string, color: string | undefined, label 
     }
     return { ...song, tracks: song.tracks.map((t) => (t.id === trackId ? next : t)) };
   });
+}
+
+/** 바뀐 트랙 색이 없으면 곡을 그대로 돌려준다 (실행 취소에 빈 칸이 생기지 않게) */
+function sameColors(before: Song, after: Song): Song {
+  return after.tracks.every((t, i) => t.color === before.tracks[i]?.color) && after.colorsKept === before.colorsKept ? before : after;
+}
+
+/** 악보마다 색 칠하기 (악보마다 톤, 실험실 scoreColors): 고정 안 한 트랙 전부. 실행 취소 한 칸 */
+export function paintScoreColors(label = "악보마다 색 칠하기"): Command {
+  return replaceWith(label, (song) => sameColors(song, paintByScore(song)));
+}
+
+/** 6색으로 다시 칠하기: 고정 안 한 트랙을 악보마다 기본 6색 차례로. 실행 취소 한 칸 */
+export function paintSixTrackColors(label = "6색으로 다시 칠하기"): Command {
+  return replaceWith(label, (song) => sameColors(song, paintSixColors(song)));
+}
+
+/** 악보(연주자)의 톤 바꾸기: 고정 안 한 트랙의 색은 그대로, 톤만 바꾼다. 실행 취소 한 칸 */
+export function setScoreTone(playerId: string, tone: number, label = "악보 색 톤"): Command {
+  return replaceWith(label, (song) => sameColors(song, withScoreTone(song, playerId, tone)));
 }
 
 /** 트랙 역할 (멜로디 표시 등). 음은 그대로 */

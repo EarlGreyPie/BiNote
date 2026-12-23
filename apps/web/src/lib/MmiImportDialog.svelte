@@ -139,22 +139,13 @@
   dialog {
     width: min(520px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 4px;
-    font-size: 1.05rem;
   }
   h3 {
     margin: 12px 0 4px;
-    font-size: 0.95rem;
+    font-size: var(--size-body);
   }
   ol,
   ul {
@@ -178,7 +169,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 2px 10px;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   .small {
     padding: 2px 8px;
@@ -196,19 +187,13 @@
   }
   .offgrid {
     font-weight: normal;
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .warn {
     color: var(--warn, #b7791f);
   }
   p.warn {
     margin: 4px 0 0;
-    font-size: 0.85em;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
+    font-size: var(--size-caption);
   }
 </style>

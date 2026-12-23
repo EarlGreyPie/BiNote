@@ -25,11 +25,13 @@
     /** 지금 / 바꾼 뒤 v [최소, 최대] */
     readonly before: readonly [number, number] | undefined;
     readonly after: readonly [number, number] | undefined;
+    /** 세기 흩뜨리기: 바뀌는 트랙들의 게임 글자 수 합 (지금 → 뒤)와 한도를 넘게 되는 트랙 수 */
+    readonly chars?: { readonly before: number; readonly after: number; readonly over: number } | undefined;
   }
 </script>
 
 <script lang="ts">
-  import { dbOfVolume, parseBarList, volumeForDb, type GameProfile } from "@mmlce/core";
+  import { dbOfVolume, parseBarList, SCATTER_MAX, volumeForDb, type GameProfile } from "@mmlce/core";
   import { t } from "./i18n.svelte";
 
   interface Props {
@@ -46,13 +48,15 @@
     initialChange?: VolumeChange | undefined;
     /** 실험실 소리 줄어듦을 켰으면 긴 음 맞추기를 보인다 */
     held?: boolean;
+    /** 세기 흩뜨리기를 보인다 */
+    scatter?: boolean;
     /** bars: 바꿀 마디 범위나 한 칸 (undefined면 모든 마디). 고른 음 범위에는 쓰지 않는다 */
     check: (scope: TransposeScope, change: VolumeChange, bars: VolumeWhere | undefined) => VolumeCheck;
     onapply: (scope: TransposeScope, change: VolumeChange, bars: VolumeWhere | undefined) => void;
     onclose: () => void;
   }
 
-  let { scopes, initialScope, profile, initialVol, loopBars, cell, initialChange, held = false, check, onapply, onclose }: Props = $props();
+  let { scopes, initialScope, profile, initialVol, loopBars, cell, initialChange, held = false, scatter = false, check, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -65,10 +69,21 @@
   let by = $state(initialChange?.kind === "shift" ? initialChange.by : 0);
   let db = $state(-6);
   let maxUp = $state(3);
+  // 세기 흩뜨리기: ±단계와 섞는 씨앗 (다시 섞기로 바꾼다)
+  let range = $state(1);
+  let seed = $state(Math.floor(Math.random() * 0x7fffffff));
   const min = $derived(profile.volume.min);
   const max = $derived(profile.volume.max);
   const change = $derived<VolumeChange>(
-    mode === "set" ? { kind: "set", vol } : mode === "shift" ? { kind: "shift", by } : mode === "held" ? { kind: "held", maxUp } : { kind: "db", db },
+    mode === "set"
+      ? { kind: "set", vol }
+      : mode === "shift"
+        ? { kind: "shift", by }
+        : mode === "held"
+          ? { kind: "held", maxUp }
+          : mode === "scatter"
+            ? { kind: "scatter", range, seed }
+            : { kind: "db", db },
   );
   // 마디: 모든 마디 / 선택 마디(반복 구간) / 적은 마디 / 원곡 대조 셈여림에서 연 한 칸
   // svelte-ignore state_referenced_locally
@@ -143,6 +158,9 @@
     <label><input type="radio" name="mode" value="set" bind:group={mode} /> {t("ui.volumeSet")}</label>
     <label><input type="radio" name="mode" value="shift" bind:group={mode} /> {t("ui.volumeShift")}</label>
     <label><input type="radio" name="mode" value="db" bind:group={mode} /> {t("ui.volumeDb")}</label>
+    {#if scatter}
+      <label><input type="radio" name="mode" value="scatter" bind:group={mode} /> {t("ui.volumeScatter")}</label>
+    {/if}
     {#if held}
       <label><input type="radio" name="mode" value="held" bind:group={mode} /> {t("ui.volumeHeld")} <span class="badge">{t("ui.labBadge")}</span></label>
     {/if}
@@ -179,6 +197,15 @@
         {t("ui.volumeSteps")}
       </label>
       <button onclick={() => (by = Math.min(max - min, by + 1))}>+1</button>
+    {:else if mode === "scatter"}
+      <label>
+        ±
+        <select bind:value={range} aria-label={t("ui.volumeScatterRange")}>
+          {#each Array.from({ length: SCATTER_MAX }, (_, k) => k + 1) as n (n)}<option value={n}>{n}</option>{/each}
+        </select>
+        {t("ui.volumeSteps")}
+      </label>
+      <button onclick={() => (seed = (seed + 0x9e3779b1) >>> 0)}>{t("ui.volumeScatterReroll")}</button>
     {:else if mode === "held"}
       <label>
         {t("ui.volumeHeldMax")}
@@ -216,6 +243,14 @@
     <p class="muted small">{t("ui.volumeDbHelp")}</p>
   {:else if mode === "held"}
     <p class="muted small">{t("ui.volumeHeldHelp")}</p>
+  {:else if mode === "scatter"}
+    <p class="muted small">{t("ui.volumeScatterHelp")}</p>
+    {#if result.chars}
+      <p class={result.chars.over > 0 ? "warn" : "muted"}>
+        {t("ui.volumeScatterChars", { before: result.chars.before, after: result.chars.after })}{#if result.chars.over > 0}
+          {" "}{t("ui.volumeScatterOver", { n: result.chars.over })}{/if}
+      </p>
+    {/if}
   {/if}
   <p class="muted">{t("ui.volumeCount", { count: result.count, changed: result.changed })}</p>
   {#if result.count > 0}
@@ -230,31 +265,21 @@
   {#if result.viaTie > 0}
     <p class="muted small">{t("ui.volumeTiedOnly", { count: result.viaTie })}</p>
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button disabled={result.changed === 0} onclick={apply}>{t("ui.apply")}</button>
+    <button class="primary" disabled={result.changed === 0} onclick={apply}>{t("ui.apply")}</button>
   </footer>
 </dialog>
 
 <style>
   dialog {
     width: min(460px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 8px 12px;
@@ -275,17 +300,17 @@
     margin: 4px 0;
   }
   .small {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
   .warn {
     color: var(--danger);
     margin: 4px 0;
   }
   .badge {
-    font-size: 0.75rem;
+    font-size: var(--size-label);
     padding: 0 4px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     color: var(--muted);
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PROJECT_EXTENSION } from "@mmlce/fileio";
   import { i18n, t } from "./i18n.svelte";
+  import { mayClearUnused } from "./storageSpace";
   import { KEEP_WORKS, type WorkSummary } from "./workStore";
 
   /** 자동 보존해 둔 지난 작업 목록. 곡이 없는 첫 화면과 "지난 작업 되살리기" 창에서 쓴다 */
@@ -17,6 +18,11 @@
   function when(ms: number): string {
     return new Date(ms).toLocaleString(i18n.locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
+
+  /** Safari 탭에서만: 며칠 쓰지 않으면 저장 자료가 지워질 수 있다는 안내 */
+  const clearsUnused =
+    typeof navigator !== "undefined" &&
+    mayClearUnused(navigator.userAgent, navigator.maxTouchPoints ?? 0, typeof matchMedia !== "undefined" && matchMedia("(display-mode: standalone)").matches);
 </script>
 
 <section class="recover">
@@ -31,40 +37,47 @@
             <strong>{w.title || w.fileName || t("ui.recoverUntitled")}</strong>
             {#if w.title && w.fileName}<span class="muted">{w.fileName}</span>{/if}
             <span class="muted small">{t("ui.recoverMeta", { tracks: w.trackCount, notes: w.noteCount, time: when(w.savedAt) })}</span>
-            {#if elsewhere?.has(w.id)}<span class="small elsewhere" title={t("ui.recoverOpenElsewhereHelp")}>{t("ui.recoverOpenElsewhere")}</span>{/if}
+            {#if elsewhere?.has(w.id)}<span class="muted small" title={t("ui.recoverOpenElsewhereHelp")}>{t("ui.recoverOpenElsewhere")}</span>{/if}
           </div>
-          <button class="primary small" title={elsewhere?.has(w.id) ? t("ui.recoverOpenElsewhereHelp") : undefined} onclick={() => onrestore(w.id)}>{t("ui.recoverRestore")}</button>
-          <button class="small" onclick={() => onforget(w.id)}>{t("ui.recoverForget")}</button>
+          <button class="small" title={elsewhere?.has(w.id) ? t("ui.recoverOpenElsewhereHelp") : undefined} onclick={() => onrestore(w.id)}>{t("ui.recoverRestore")}</button>
+          <button class="small text" onclick={() => onforget(w.id)}>{t("ui.recoverForget")}</button>
         </li>
       {/each}
     </ul>
   {/if}
   <p class="muted small">{t("ui.recoverHelp", { count: KEEP_WORKS, ext: PROJECT_EXTENSION })}</p>
+  {#if clearsUnused}<p class="muted small">{t("ui.recoverSafariHelp", { ext: PROJECT_EXTENSION })}</p>{/if}
 </section>
 
 <style>
+  /* 공통 UI 규격 2판: 제목은 카드 밖 라벨, 목록은 카드(모서리 12·옅은 그림자), 줄은 두 줄 높이 44 이상.
+     주 동작 색은 쓰지 않는다(시작 화면의 주 동작은 "새 악보" 하나) */
   .recover {
     width: min(520px, 100%);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1rem;
+    color: var(--muted);
+    font-size: var(--size-label);
+    font-weight: 600;
   }
   ul {
     list-style: none;
     margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 6px;
+    padding: 4px 12px;
+    border-radius: var(--radius-card);
+    background: var(--panel);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 12%, transparent);
   }
   li {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
+    min-height: 44px;
+    padding: 8px 0;
+  }
+  li + li {
+    border-top: 1px solid var(--line);
   }
   .info {
     flex: 1;
@@ -79,10 +92,12 @@
     white-space: nowrap;
   }
   .small {
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
-  .elsewhere {
-    color: var(--danger);
+  .text {
+    border-color: transparent;
+    background: none;
+    color: var(--muted);
   }
   p {
     margin: 8px 0 0;

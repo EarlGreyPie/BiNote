@@ -1,5 +1,4 @@
 import { add, cmp, rat, sub, type Note, type Rat } from "@mmlce/core";
-import { optimizeMml } from "@mmlce/mml";
 import type { GridNote } from "./quantize.js";
 
 /**
@@ -15,8 +14,10 @@ import type { GridNote } from "./quantize.js";
 export interface FillOptions {
   /** 이보다 짧은 조각은 넣지 않는다 (글자 수만 늘고 소리 보강은 작다) */
   readonly minLength: Rat;
-  /** 채널 글자 수 한도 */
-  readonly charLimit: number;
+  /** 채널 글자 수 한도. 목록이면 채널(트랙 차례)마다 그 자리 한도 */
+  readonly charLimit: number | readonly number[];
+  /** 채널마다 게임에 넣는 글의 글자 수 (템포까지 든 수. 템포는 채널끼리 나눠 실으므로 모든 채널을 함께 잰다) */
+  readonly measure: (tracks: readonly (readonly Note[])[]) => readonly number[];
 }
 
 export interface FillResult {
@@ -82,27 +83,35 @@ export function fillRests(
   });
 
   // 글자 수 한도: 넘친 채널은 넣은 음을 뒤에서부터 덜어 낸다 (이분 탐색으로 남길 개수를 찾는다)
-  let total = 0;
-  out.forEach((track, k) => {
-    const mine = added[k]!;
-    const length = (notes: readonly Note[]) => optimizeMml(notes).text.length;
-    if (mine.length > 0 && length(track) > options.charLimit) {
-      const without = (keep: number) => {
-        const drop = new Set(mine.slice(keep).map((n) => n.id));
-        return track.filter((n) => !drop.has(n.id));
-      };
+  const limitAt = (k: number) => (typeof options.charLimit === "number" ? options.charLimit : (options.charLimit[k] ?? Infinity));
+  /** k번 채널에 넣은 음을 앞에서부터 keep개만 남긴 음 목록 */
+  const trimmed = (k: number, keep: number) => {
+    const drop = new Set(added[k]!.slice(keep));
+    return out[k]!.filter((n) => !drop.has(n));
+  };
+  const kept = added.map((mine) => mine.length);
+  if (kept.some((n) => n > 0)) {
+    // 한 채널에서 덜어 내면 템포가 다른 채널로 옮겨 가 그 채널이 넘칠 수 있으므로, 넘치는 채널이 없을 때까지 다시 잰다.
+    // 돌 때마다 남길 음이 줄어드니 끝난다
+    const current = out.map((_, k) => trimmed(k, kept[k]!));
+    for (;;) {
+      const sizes = options.measure(current);
+      const k = current.findIndex((_, i) => kept[i]! > 0 && sizes[i]! > limitAt(i));
+      if (k < 0) break;
       let lo = 0;
-      let hi = mine.length;
+      let hi = kept[k]! - 1;
       while (lo < hi) {
         const mid = (lo + hi + 1) >> 1;
-        if (length(without(mid)) <= options.charLimit) lo = mid;
+        const size = options.measure(current.map((t, i) => (i === k ? trimmed(k, mid) : t)))[k]!;
+        if (size <= limitAt(k)) lo = mid;
         else hi = mid - 1;
       }
-      out[k] = without(lo);
-      total += lo;
-    } else total += mine.length;
-  });
-  return { tracks: out, added: total };
+      kept[k] = lo;
+      current[k] = trimmed(k, lo);
+    }
+    current.forEach((t, k) => (out[k] = t));
+  }
+  return { tracks: out, added: kept.reduce((a, b) => a + b, 0) };
 }
 
 const later = (a: Rat, b: Rat) => (cmp(a, b) >= 0 ? a : b);

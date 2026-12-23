@@ -68,6 +68,11 @@ describe("칸이 섞인 트랙을 적을 수 있게 (fitGridNotes)", () => {
     }
     expect(checked).toBeGreaterThan(140);
   });
+
+  it("틱으로 세는 게임은 그대로 둔다", () => {
+    const notes = [n(rat(0), rat(1, 5)), n(rat(13, 64), rat(1, 4))];
+    expect(fitGridNotes(notes, { ...L, ticks: { perWhole: 384, rounding: "floor" } })!.notes).toEqual(notes);
+  });
 });
 
 describe("순서대로 밀기 (fitWritable)", () => {

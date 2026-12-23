@@ -34,7 +34,7 @@
   i {
     width: 38px;
     height: 22px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--muted) 45%, var(--line));
     position: relative;
     transition: background 0.15s;

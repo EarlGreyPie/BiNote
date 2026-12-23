@@ -1,8 +1,13 @@
+import { parseListenVoice, type ListenVoice, type ListenVoices } from "./listenVoice";
+import { clampListenDb } from "./listenMix";
 import { defaultLengthLimit, type Extras, type Song } from "@mmlce/core";
-import type { ProjectEditor, ProjectWriteOptions } from "@mmlce/fileio";
+import { isViewMode, type ViewMode } from "./viewRules";
+import type { ProjectEditor, ProjectSnapshot, ProjectWriteOptions } from "@mmlce/fileio";
 import { isTuningName, type ScoreTuning, type TuningName } from "./tunings";
 import { NOTE_LENGTHS, type BackgroundVideo, type NoteLength } from "./roll";
+import { editLimit } from "./looseLength";
 import { isGameLengthName, isGridDivision } from "./tuplet";
+import { parseRecordScene, type RecordSceneFit } from "./recordScene";
 
 /**
  * 프로젝트 파일과 자동 보존에 함께 남기는 편집 화면 상태.
@@ -100,7 +105,8 @@ export interface EditorState {
   readonly division?: number;
   /** 새 음 길이 (격자와 따로 고를 때) */
   readonly noteLength?: NoteLength;
-  readonly viewMode?: "roll" | "tab";
+  /** 편집 칸 보기. "staff"(오선보)는 옛 판이 모르는 값이라 버리고 기본 보기(피아노롤)로 연다 */
+  readonly viewMode?: ViewMode;
   readonly tuning?: TuningName;
   readonly capo?: number;
   /** 악보(연주자) id → 그 악보의 타브 튜닝. 1.0.0-beta.8 파일만 적었다 (읽기만 한다. 지금은 곡의 Player.tab에 적는다) */
@@ -109,6 +115,14 @@ export interface EditorState {
   readonly video?: VideoFit;
   /** 트랙 id → 보기 상태 (숨기거나 잠근 트랙만) */
   readonly trackView?: Readonly<Record<string, TrackViewState>>;
+  /** 재생 볼륨: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  readonly listenDb?: Readonly<Record<string, number>>;
+  /** 게임처럼 듣기 (재생 볼륨과 듣기 소리를 잠시 끔) */
+  readonly listenGame?: true;
+  /** 듣기 소리 (1.1.0-beta.10): 트랙 id → 게임 악기 대신 들려줄 프리셋 (팩 파일 이름·번호·프리셋 이름). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  readonly listenVoice?: ListenVoices;
+  /** 녹화 꾸미기: 손잡이 값과 고른 배경 이미지의 파일 이름뿐 (이미지는 이 기기에만 두고 여기 넣지 않는다) */
+  readonly recordScene?: RecordSceneFit;
 }
 
 /** 화면 상태의 아는 칸 이름. EditorState에 칸을 더하면 여기에도 더해야 타입 검사를 지난다 */
@@ -124,6 +138,10 @@ const EDITOR_KEYS: ReadonlySet<string> = new Set(
     reference: true,
     video: true,
     trackView: true,
+    listenDb: true,
+    listenGame: true,
+    listenVoice: true,
+    recordScene: true,
   } satisfies Record<keyof EditorState, true>),
 );
 
@@ -140,8 +158,8 @@ export function keptFields(result: { readonly editor?: ProjectEditor; readonly e
 }
 
 /** 프로젝트로 쓸 때의 설정: 지금 화면 상태에 연 파일의 모르는 칸을 더한다 (열고 저장만 해도 사라지지 않게) */
-export function projectWriteOptions(editor: EditorState, kept: KeptFields, app: string): ProjectWriteOptions {
-  return { editor: { ...kept.editor, ...editor }, app, ...(kept.file ? { extras: kept.file } : {}) };
+export function projectWriteOptions(editor: EditorState, kept: KeptFields, app: string, snapshots: readonly ProjectSnapshot[] = []): ProjectWriteOptions {
+  return { editor: { ...kept.editor, ...editor }, app, ...(kept.file ? { extras: kept.file } : {}), ...(snapshots.length > 0 ? { snapshots } : {}) };
 }
 
 type Obj = Record<string, unknown>;
@@ -156,11 +174,12 @@ const validCapo = (v: unknown): v is number => Number.isInteger(v) && (v as numb
 export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
   const out: { -readonly [K in keyof EditorState]: EditorState[K] } = {};
   if (typeof raw.activeTrackId === "string" && song.tracks.some((tr) => tr.id === raw.activeTrackId)) out.activeTrackId = raw.activeTrackId;
-  // 격자: 목록 칸(1/16 등) 말고도 잇단음 칸(1/20 등)일 수 있다. 게임이 받는 길이 숫자면 받는다
-  if (isGridDivision(raw.division, defaultLengthLimit())) out.division = raw.division;
+  // 격자: 목록 칸(1/16 등) 말고도 잇단음 칸(1/20 등)일 수 있다. 게임이 받는 길이 숫자와, 게임 밖 길이를 허용하고 고른 1/128·1/96이면 받는다
+  // (실험실이 꺼져 있으면 App이 쓸 수 있는 칸으로 맞춘다)
+  if (isGridDivision(raw.division, editLimit(defaultLengthLimit(), true))) out.division = raw.division;
   // 새 음 길이: 목록 길이, 또는 게임이 받는 한 토막 (잇단음 "20"·"20." 등)
   if ((NOTE_LENGTHS as readonly unknown[]).includes(raw.noteLength) || isGameLengthName(raw.noteLength, defaultLengthLimit())) out.noteLength = raw.noteLength as NoteLength;
-  if (raw.viewMode === "roll" || raw.viewMode === "tab") out.viewMode = raw.viewMode;
+  if (isViewMode(raw.viewMode)) out.viewMode = raw.viewMode;
   if (validTuning(raw.tuning)) out.tuning = raw.tuning;
   if (validCapo(raw.capo)) out.capo = raw.capo;
   if (isObject(raw.scoreTunings)) {
@@ -212,6 +231,26 @@ export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
     }
     if (Object.keys(views).length > 0) out.trackView = views;
   }
+  if (isObject(raw.listenDb)) {
+    const map: Record<string, number> = {};
+    for (const tr of song.tracks) {
+      const db = clampListenDb(raw.listenDb[tr.id]);
+      if (db) map[tr.id] = db;
+    }
+    if (Object.keys(map).length > 0) out.listenDb = map;
+  }
+  if (raw.listenGame === true) out.listenGame = true;
+  if (isObject(raw.listenVoice)) {
+    // 팩이 이 기기에 없어도 값은 지우지 않는다 (게임 악기 소리로 들리고, 팩을 다시 올리면 돌아온다)
+    const map: Record<string, ListenVoice> = {};
+    for (const tr of song.tracks) {
+      const v = parseListenVoice(raw.listenVoice[tr.id]);
+      if (v) map[tr.id] = v;
+    }
+    if (Object.keys(map).length > 0) out.listenVoice = map;
+  }
+  const scene = parseRecordScene(raw.recordScene);
+  if (scene) out.recordScene = scene;
   return out;
 }
 

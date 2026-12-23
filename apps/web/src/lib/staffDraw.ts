@@ -1,5 +1,7 @@
-import { staffPitch, toFloat, type StaffBar, type StaffItem, type StaffTrack } from "@mmlce/core";
-import { STAFF_ROW, STAFF_TOP, type TimeAnchors } from "./staffLayout";
+import { staffSpell, staffTempoRuns, toFloat, type StaffAccidental, type StaffBar, type StaffClef, type StaffItem, type StaffTempoRun, type StaffTrack } from "@mmlce/core";
+import { LABEL_GAP, LABEL_LINE, STAFF_TOP, STAVE_LINE0, staffGeom, staffRowLabels, type BarPlace, type StaffGeom, type TimeAnchors } from "./staffLayout";
+import { BAR_NUMBER_FONT, estimateTextWidth, placeTexts, runContinued, TEMPO_FONT, tempoTexts, TEXT_GAP, type StaffTempoMode, type TempoText } from "./staffTempo";
+import { dimColor } from "./staffColor";
 
 /**
  * 오선보 그리기 (VexFlow, MIT). VexFlow는 오선보 보기를 처음 켤 때만 불러온다 (번들 따로, 꺼 두면 받지 않는다).
@@ -21,11 +23,38 @@ export function loadVexFlow(): Promise<VexFlowModule> {
   return loading;
 }
 
+/** 오선 한 단 (트랙 하나, 또는 큰보표의 위·아래 단) */
 export interface StaffRow {
+  /** 이름·색을 가져온 트랙 (큰보표는 악보의 첫 트랙) */
   readonly trackId: string;
+  /** 단 이름 (큰보표 아래 단은 비운다) */
   readonly name: string;
   readonly color: string;
-  readonly view: StaffTrack;
+  readonly clef: StaffClef;
+  /** 성부 (둘이면 첫째는 기둥 위, 둘째는 아래) */
+  readonly voices: readonly StaffTrack[];
+  /** 큰보표 위 단: 다음 단과 중괄호로 묶는다 */
+  readonly braceDown?: boolean;
+  /**
+   * 음자리표 옥타브 표시. "8vb": 적은 음보다 한 옥타브 낮게 소리 난다 (기타. 음은 한 옥타브 높여 적었다),
+   * "8va": 한 옥타브 높게 소리 난다 (실로폰·오르골. 음은 MML 높이 그대로)
+   */
+  readonly octave?: "8va" | "8vb";
+  /** 큰보표: 이 단에 그린 트랙들 (트랙 색을 켜면 맨 앞 칸에 이름을 각자 색으로 적는다. 가온 도로 나눴으면 모두 위 단에) */
+  readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly color: string }[];
+  /** 큰보표 위 단: 단을 트랙마다 정했는지(track), 가온 도로 나눴는지(pitch). 음 넣기가 커서를 그릴 단을 고를 때 쓴다 */
+  readonly split?: "track" | "pitch";
+  /** 페달 넣기로 밟은 구간 (곡 시간, 온음표 단위). 이 단 아래에 Ped.와 뗌 꺾쇠를 그린다. dim이면 손댄 기록이라 흐리게 */
+  readonly pedal?: readonly StaffPedal[];
+}
+
+/** 오선보 페달 구간 하나 [from, to) */
+export interface StaffPedal {
+  readonly from: number;
+  readonly to: number;
+  readonly dim: boolean;
+  /** 타브에서 넣은 울리게 두기: Ped. 대신 "let ring" */
+  readonly ring?: boolean;
 }
 
 export interface StaffInk {
@@ -33,8 +62,52 @@ export interface StaffInk {
   readonly muted: string;
   /** 박자 밖이라 그리기용으로 맞춘 음 */
   readonly approx: string;
+  /** 오선·마디선. 음표보다 옅게 그려 어두운 화면에서도 음표가 줄에 묻히지 않게 */
+  readonly line: string;
+  /** 바탕 (흐린 음은 이 색 쪽으로 섞는다) */
+  readonly bg: string;
 }
 
+/** 그리기 선택 */
+export interface StaffDrawOptions {
+  /** 줄바꿈 배치: 줄 첫 마디에 조표를 다시 그린다 (다장조가 아니면) */
+  readonly repeatKey?: boolean;
+  /** 음 id → 트랙 id (누른 음의 트랙. 큰보표는 트랙을 합쳐 그린다) */
+  readonly trackOf?: ReadonlyMap<string, string>;
+  /**
+   * 트랙 색: 음 id → 그 음을 그릴 색 (바탕에서 보이게 다듬은 트랙 색). 있으면 음 머리마다 트랙 색으로 그리고,
+   * 박자 밖 음은 다른 색 대신 흐리게 그린다. 없으면 모두 글자색
+   */
+  readonly noteColor?: (noteId: string) => string | undefined;
+  /**
+   * 다른 트랙 흐리게: 트랙 id와 그릴 색 → 실제 색 (고른 트랙은 그대로). 트랙 색을 꺼도 쓴다.
+   * 음표 머리·기둥·꼬리·덧줄·빔·붙임줄·이음줄·쉼표(트랙 하나인 단)에 걸린다
+   */
+  readonly fade?: ((trackId: string, color: string) => string) | undefined;
+  /** 경고 색으로 그릴 음 머리 (화음 병합에서 빠질 음). 트랙 색·흐리게보다 먼저다. 기둥·꼬리는 그대로 */
+  readonly alert?: ((noteId: string) => string | undefined) | undefined;
+  /** 단마다 자리 (staffGeom(rows)). 없으면 여기서 센다 */
+  readonly geom?: StaffGeom;
+  /**
+   * 템포 보기: mode(처음 값 all), runs(곡 전체 묶음, 없으면 여기서 센다), texts(곡 전체 템포 글자, 없으면 여기서 센다).
+   * 조각마다 다시 세지 않게 StaffView가 한 번 세어 넘긴다
+   */
+  readonly tempo?: { readonly mode: StaffTempoMode; readonly runs?: readonly StaffTempoRun[]; readonly texts?: readonly TempoText[] };
+}
+
+/**
+ * 음표 하나의 모든 부분(머리·기둥·꼬리·덧줄)에 같은 색을 준다.
+ * VexFlow는 기둥·덧줄을 따로 그리며 기본색(검정)을 써서, 어두운 화면에서 기둥이 사라지고 덧줄이 안 보였다
+ */
+function inkNote(note: { setStyle(s: object): unknown; setStemStyle(s: object): unknown; setFlagStyle(s: object): unknown; setLedgerLineStyle(s: object): unknown }, color: string): void {
+  const style = { fillStyle: color, strokeStyle: color };
+  note.setStyle(style);
+  note.setStemStyle(style);
+  note.setFlagStyle(style);
+  note.setLedgerLineStyle(style);
+}
+
+/** 누를 자리. 화음은 머리마다 하나씩 (겹치면 가운데가 가장 가까운 것) */
 export interface StaffHit {
   readonly x0: number;
   readonly x1: number;
@@ -44,46 +117,185 @@ export interface StaffHit {
   readonly noteId: string;
 }
 
+/** 그린 글자 상자 (그림 칸 자리) */
+export interface StaffTextBox {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+}
+
+/** 템포 묶음 표시를 누를 자리 (그림 칸 자리). run = 곡 전체 묶음 순서 */
+export interface StaffRunHit extends StaffTextBox {
+  readonly run: number;
+}
+
 export interface StaffDrawn {
   /** 마디 순서 → 그 마디 음표 자리 (그림 칸 x) */
   readonly anchors: Map<number, TimeAnchors>;
   readonly hits: StaffHit[];
+  /** 템포 묶음 표시 (누르면 템포 목록) */
+  readonly runHits: StaffRunHit[];
+  /** 그린 템포·마디 번호·셈여림 글자 상자 (겹침 검사용). line = 같은 줄끼리 (템포 줄은 -1, 셈여림은 단 순서) */
+  readonly texts: (StaffTextBox & { readonly line: number; readonly text: string })[];
+  /** 어림한 폭이 VexFlow 최소 폭보다 좁았던 마디 순서 (점검용) */
+  readonly tight: number[];
 }
+
+let measurer: CanvasRenderingContext2D | null | undefined;
+/** 글자 폭 (px). size는 VexFlow setFont처럼 pt 단위. 캔버스로 잰다 (없으면 어림) */
+function textWidth(text: string, size: number, weight = "bold", style = "normal", family = "sans-serif"): number {
+  if (measurer === undefined) measurer = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  if (!measurer) return estimateTextWidth(text, size);
+  measurer.font = `${style} ${weight} ${size}pt ${family}`;
+  return Math.ceil(measurer.measureText(text).width);
+}
+
+/** 템포 글자 바닥선 (맨 위 단 위) */
+const TEMPO_BASE = STAFF_TOP - 6;
 
 const DURATION: Record<number, string> = { 1: "w", 2: "h", 4: "q", 8: "8", 16: "16", 32: "32", 64: "64" };
 
-/** 쉼표를 둘 줄 (오선 가운데) */
-const restKey = (clef: "treble" | "bass") => (clef === "bass" ? "d/3" : "b/4");
-
-function keyOf(item: StaffItem, clef: "treble" | "bass"): string {
-  if (item.pitch === undefined) return restKey(clef);
-  const p = staffPitch(item.pitch);
-  return `${p.letter}${p.sharp ? "#" : ""}/${p.octave}`;
+/** 쉼표를 둘 줄: 오선 가운데, 성부가 둘이면 첫째는 위·둘째는 아래로 비켜 둔다 */
+function restKey(clef: StaffClef, voice = 0, count = 1): string {
+  if (count > 1) return clef === "bass" ? (voice === 0 ? "f/3" : "a/2") : voice === 0 ? "d/5" : "f/4";
+  return clef === "bass" ? "d/3" : "b/4";
 }
 
-/** 오선 한 단의 위 끝 (트랙 순서 r) */
-export const rowY = (r: number) => STAFF_TOP + r * STAFF_ROW;
+function pitchKey(pitch: number, clef: StaffClef, fifths: number): string {
+  // 타악기 단은 음높이 없이 가운데 줄에
+  if (clef === "percussion") return "b/4";
+  const p = staffSpell(pitch, fifths);
+  return `${p.letter}${p.alter === 1 ? "#" : p.alter === -1 ? "b" : ""}/${p.octave}`;
+}
+
+/** 조표 → VexFlow 조 이름 (장조) */
+const KEY_NAMES: Readonly<Record<number, string>> = { [-7]: "Cb", [-6]: "Gb", [-5]: "Db", [-4]: "Ab", [-3]: "Eb", [-2]: "Bb", [-1]: "F", 0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B", 6: "F#", 7: "C#" };
+
+export function keyName(fifths: number): string {
+  return KEY_NAMES[fifths] ?? "C";
+}
+
+/** 음표 머리들 (낮은 음부터). 화음이면 여러 개, 임시표·음 id는 같은 순서로. 머리 자리는 마디의 조표로 적은 글자 */
+function headsOf(item: StaffItem, clef: StaffClef, voice: number, count: number, fifths: number): { keys: string[]; accidentals: (StaffAccidental | undefined)[]; ids: (string | undefined)[] } {
+  if (item.pitch === undefined) return { keys: [restKey(clef, voice, count)], accidentals: [undefined], ids: [undefined] };
+  if (clef === "percussion") return { keys: ["b/4"], accidentals: [undefined], ids: [item.noteId] };
+  const heads = [{ pitch: item.pitch, accidental: item.accidental, id: item.noteId }, ...(item.chord ?? []).map((c) => ({ pitch: c.pitch, accidental: c.accidental, id: c.noteId }))].sort((a, b) => a.pitch - b.pitch);
+  return { keys: heads.map((h) => pitchKey(h.pitch, clef, fifths)), accidentals: heads.map((h) => h.accidental), ids: heads.map((h) => h.id) };
+}
+
+/** 모두 같은 색이면 그 색, 섞이면 undefined */
+const sameColor = (colors: readonly string[]): string | undefined => (colors.length > 0 && colors.every((c) => c === colors[0]) ? colors[0] : undefined);
+
+/** VexFlow 음표 중 이음줄 끝 자리를 셀 때 쓰는 부분 */
+interface SlurNote {
+  getStemDirection(): number;
+  getStemExtents(): { topY: number; baseY: number };
+  getNoteHeadBeginX(): number;
+  getNoteHeadEndX(): number;
+  checkStave(): { getTieStartX(): number; getTieEndX(): number };
+}
 
 /**
- * [first, last] 마디를 host 안에 그린다 (host는 offsets[first] 자리에 놓인 칸). 앞 그림은 지운다.
- * offsets·widths는 staffLayout에서 정한 마디 자리·폭
+ * 이음줄 곡선 하나 (first 음부터 last 음까지). side 1 = 음 아래, -1 = 음 위.
+ * 한쪽이 이어지면(fromX·toX) 그 x까지 반쪽으로 늘인다 (그린 범위·줄 끝, 또는 다른 단·성부로 넘어가는 곳)
+ */
+function drawSlur(
+  ctx: { beginPath(): unknown; moveTo(x: number, y: number): unknown; bezierCurveTo(a: number, b: number, c: number, d: number, e: number, f: number): unknown; closePath(): unknown; fill(): unknown; save(): unknown; restore(): unknown; setFillStyle(s: string): unknown; setStrokeStyle(s: string): unknown },
+  first: SlurNote,
+  last: SlurNote,
+  ends: { readonly fromX: number | undefined; readonly toX: number | undefined },
+  side: 1 | -1,
+  color: string,
+): void {
+  // 끝마다 y: 기둥 반대쪽(머리 쪽)이면 머리 바로 밖, 기둥 쪽이면 기둥 끝 밖
+  const end = (n: SlurNote) => {
+    const ext = n.getStemExtents();
+    const headSide = n.getStemDirection() === side;
+    return { x: (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2, y: headSide ? ext.baseY + side * 7 : ext.topY + side * 4 };
+  };
+  const a = end(first);
+  const b = end(last);
+  const x0 = ends.fromX ?? a.x;
+  const x1 = ends.toX ?? b.x;
+  if (x1 - x0 < 4) return;
+  const y0 = a.y;
+  const y1 = b.y;
+  // 길수록 조금 더 휘게 (끝없이 높아지지 않게)
+  const h = Math.min(22, 6 + (x1 - x0) * 0.08);
+  const dx = (x1 - x0) / 4;
+  ctx.save();
+  ctx.setFillStyle(color);
+  ctx.setStrokeStyle(color);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(x0 + dx, y0 + side * h, x1 - dx, y1 + side * h, x1, y1);
+  // 가운데가 두툼한 초승달 모양으로 되돌아온다
+  ctx.bezierCurveTo(x1 - dx, y1 + side * (h - 2), x0 + dx, y0 + side * (h - 2), x0, y0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 음표 머리 높이 (headsOf와 같은 차례: 낮은 음부터). 타악기 단은 머리 하나 */
+function headPitches(item: StaffItem, clef: StaffClef): number[] {
+  if (item.pitch === undefined) return [];
+  if (clef === "percussion") return [item.pitch];
+  return [item.pitch, ...(item.chord ?? []).map((c) => c.pitch)].sort((a, b) => a - b);
+}
+
+/**
+ * 붙임줄로 이을 머리 번호 (앞 음표·뒤 음표, 같은 수). 같은 높이 머리끼리만 잇는다.
+ * 타악기 단은 머리가 하나씩이라 그대로 잇는다. 같은 높이가 하나도 없으면 undefined (반쪽만 그린다)
+ */
+export function tieIndexes(a: StaffItem, b: StaffItem, clef: StaffClef): { first: number[]; last: number[] } | undefined {
+  const pa = headPitches(a, clef);
+  const pb = headPitches(b, clef);
+  if (clef === "percussion") return pa.length > 0 && pb.length > 0 ? { first: [0], last: [0] } : undefined;
+  const first: number[] = [];
+  const last: number[] = [];
+  pa.forEach((p, k) => {
+    const j = pb.indexOf(p);
+    if (j >= 0 && !last.includes(j)) {
+      first.push(k);
+      last.push(j);
+    }
+  });
+  return first.length > 0 ? { first, last } : undefined;
+}
+
+/**
+ * 이 마디 앞에 조표를 그리는가. 조표가 바뀐 마디(다장조로 바뀌면 제자리표만), 곡 첫 마디(다장조가 아니면),
+ * 줄바꿈 배치의 줄 첫 마디(다장조가 아니면)
+ */
+export function keyShown(bar: Pick<StaffBar, "fifths" | "showKey">, lineStart: boolean): boolean {
+  return bar.showKey || (lineStart && bar.fifths !== 0);
+}
+
+/**
+ * [first, last] 마디를 host 안에 그린다 (host는 place.left[first] 자리에 놓인 칸). 앞 그림은 지운다.
+ * place는 staffLayout에서 정한 마디 자리·폭 (한 줄 또는 줄바꿈한 줄 안). 돌려주는 자리도 place 기준
  */
 export function drawStaff(
   vf: VexFlowModule,
   host: HTMLElement,
   bars: readonly StaffBar[],
-  offsets: readonly number[],
-  widths: readonly number[],
+  place: BarPlace,
   rows: readonly StaffRow[],
   range: readonly [number, number],
   ink: StaffInk,
+  options: StaffDrawOptions = {},
 ): StaffDrawn {
-  const { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, StaveTie, Accidental, Dot, Annotation, Fraction } = vf;
+  const { Renderer, Stave, StaveNote, Voice, Formatter, Beam, Tuplet, StaveTie, Accidental, Dot, Fraction } = vf;
+  const { repeatKey = false, trackOf, noteColor, fade, alert } = options;
+  const geom = options.geom ?? staffGeom(rows, options.noteColor !== undefined);
+  /** 음 머리 색 (트랙 색을 끄면 글자색) */
+  const headColor = (id: string | undefined) => (noteColor && id !== undefined ? noteColor(id) : undefined) ?? ink.text;
   host.replaceChildren();
   const [first, last] = range;
-  const left = offsets[first]!;
-  const width = offsets[last + 1]! - left + 2;
-  const height = rowY(rows.length) + 8;
+  const left = place.left[first]!;
+  const width = place.left[last]! + place.width[last]! - left + 2;
+  const height = geom.height;
   const renderer = new Renderer(host as HTMLDivElement, Renderer.Backends.SVG);
   renderer.resize(width, height);
   const ctx = renderer.getContext();
@@ -92,34 +304,95 @@ export function drawStaff(
 
   const anchors = new Map<number, TimeAnchors>();
   const hits: StaffHit[] = [];
-  // 트랙마다 그린 음 (붙임줄을 마디 너머로 잇는다)
-  const drawn = rows.map(() => new Map<StaffItem, InstanceType<typeof StaveNote>>());
+  const runHits: StaffRunHit[] = [];
+  const tight: number[] = [];
+  const texts: (StaffTextBox & { line: number; text: string })[] = [];
+  /** 셈여림 (단마다 한 줄에 모아 겹치지 않게 놓는다): 원래 x(그림 칸), 글자, 마디 */
+  const dynamics = rows.map(() => [] as { x: number; text: string; bar: number }[]);
+  // 단마다 성부마다 (붙임줄을 마디 너머로 잇는다)
+  const lanes = rows.flatMap((row, r) => row.voices.map((view, v) => ({ r, v, count: row.voices.length, view, clef: row.clef, trackId: row.trackId })));
+  const drawn = lanes.map(() => new Map<StaffItem, InstanceType<typeof StaveNote>>());
+  /** 음표마다 기둥·꼬리·붙임줄 색 (머리가 모두 한 트랙이면 그 색, 섞이면 글자색) */
+  const bodyColor = new Map<object, string>();
 
   for (let i = first; i <= last; i++) {
     const bar = bars[i]!;
-    const x = offsets[i]! - left;
-    const w = widths[i]!;
+    const x = place.left[i]! - left;
+    const w = place.width[i]!;
     const voices: InstanceType<typeof Voice>[] = [];
     const staves: InstanceType<typeof Stave>[] = [];
-    const perRow: { notes: InstanceType<typeof StaveNote>[]; items: readonly StaffItem[]; tuplets: InstanceType<typeof Tuplet>[] }[] = [];
+    const perLane: { lane: number; voice: InstanceType<typeof Voice>; notes: InstanceType<typeof StaveNote>[]; items: readonly StaffItem[]; tuplets: InstanceType<typeof Tuplet>[]; count: number }[] = [];
     const beat = bar.unit === 8 && bar.beats > 3 && bar.beats % 3 === 0 ? new Fraction(3, 8) : new Fraction(1, bar.unit);
-    rows.forEach((row, r) => {
-      const stave = new Stave(x, rowY(r), w);
-      if (bar.showSig) stave.addTimeSignature(`${bar.beats}/${bar.unit}`);
-      stave.setContext(ctx).draw();
+    rows.forEach((_row, r) => {
+      const stave = new Stave(x, geom.staveY[r]!, w);
+      // 타악기 단은 음높이가 없어 조표를 그리지 않는다
+      if (rows[r]!.clef !== "percussion" && keyShown(bar, repeatKey && i === first)) {
+        stave.addKeySignature(keyName(bar.fifths), bar.showKey && bar.cancelKey !== undefined ? keyName(bar.cancelKey) : undefined);
+      }
+      if (bar.showSig) stave.addTimeSignature(`${(bar.shownSig ?? bar).beats}/${(bar.shownSig ?? bar).unit}`);
+      // 줄은 옅게, 조표·박자표는 음표 색으로
+      stave.setStyle({ strokeStyle: ink.line, fillStyle: ink.line });
+      for (const category of [vf.TimeSignature.CATEGORY, vf.KeySignature.CATEGORY]) {
+        for (const mod of stave.getModifiers(vf.StaveModifierPosition.BEGIN, category)) mod.setStyle({ fillStyle: ink.text, strokeStyle: ink.text });
+      }
+      stave.setContext(ctx).drawWithStyle();
       staves.push(stave);
-      const m = row.view.measures[i];
-      const clef = row.view.clef;
+    });
+    /** 단마다 이 마디에 소리가 있는 성부 수 */
+    const sounding = rows.map(() => 0);
+    for (const lane of lanes) {
+      const m = lane.view.measures[i];
+      if (m && !m.fullRest && m.items.length > 0) sounding[lane.r]!++;
+    }
+    lanes.forEach((lane, li) => {
+      const stave = staves[lane.r]!;
+      const m = lane.view.measures[i];
+      const { clef, v } = lane;
+      const vexClef = clef === "percussion" ? "percussion" : clef;
       const items = m && !m.fullRest ? m.items : [];
+      // 이 마디에서 소리 나는 성부가 하나면 그 성부를 한 성부처럼 (기둥 자동, 쉼표 가운데). 둘이면 첫째 기둥 위·둘째 아래
+      const count = sounding[lane.r]! > 1 ? lane.count : 1;
+      // 쉬는 성부는 그리지 않는다. 단 전체가 쉬면 첫 성부만 온쉼표 (다른 성부 음과 겹치지 않게)
+      if (items.length === 0 && (v > 0 || sounding[lane.r]! > 0)) return;
+      const stem = count > 1 ? { stemDirection: v === 0 ? 1 : -1 } : { autoStem: true };
       const notes = items.map((item) => {
-        const note = new StaveNote({ keys: [keyOf(item, clef)], duration: DURATION[item.base] + (item.rest ? "r" : ""), dots: item.dots, clef, autoStem: true });
+        const heads = headsOf(item, clef, v, count, bar.fifths);
+        const note = new StaveNote({ keys: heads.keys, duration: DURATION[item.base] + (item.rest ? "r" : ""), dots: item.dots, clef: vexClef, ...stem });
         // 점은 하나씩 붙는다 (겹점음표는 두 번)
         for (let d = 0; d < item.dots; d++) Dot.buildAndAttach([note], { all: true });
-        if (item.accidental) note.addModifier(new Accidental(item.accidental), 0);
-        if (item.dynamic) note.addModifier(new Annotation(item.dynamic).setFont("Academico", 13, "bold", "italic").setVerticalJustification(Annotation.VerticalJustify.BOTTOM), 0);
-        if (item.approx) note.setStyle({ fillStyle: ink.approx, strokeStyle: ink.approx });
+        heads.accidentals.forEach((acc, k) => {
+          if (acc) note.addModifier(new Accidental(acc), k);
+        });
+        /** 이 단이 트랙 하나면 그 트랙으로 흐리게 (큰보표는 쉼표가 어느 트랙 것인지 모르므로 그대로) */
+        const restInk = (c: string) => (fade && !rows[lane.r]?.legend ? fade(lane.trackId, c) : c);
+        if (item.rest && count > 1 && v > 0) {
+          // 둘째 성부 쉼표는 그리지 않고 자리만 차지한다 (피아노 악보 관례)
+          inkNote(note, "none");
+          note.setStave(stave);
+          drawn[li]!.set(item, note);
+          return note;
+        }
+        if ((noteColor || fade || alert) && !item.rest) {
+          // 트랙 색: 머리마다 그 음의 트랙 색. 박자 밖 음은 색 대신 흐리게 (트랙 색과 겹치지 않게). 트랙 색을 끄면 먹색(박자 밖은 그 색)
+          const shade = (c: string) => (item.approx ? (noteColor ? dimColor(c, ink.bg) : ink.approx) : c);
+          // 다른 트랙 흐리게: 그 음의 트랙으로
+          const faded = (id: string | undefined, c: string) => (fade ? fade((id !== undefined ? trackOf?.get(id) : undefined) ?? lane.trackId, c) : c);
+          const heads2 = heads.ids.map((id) => faded(id, shade(headColor(id))));
+          const body = sameColor(heads2) ?? shade(ink.text);
+          inkNote(note, body);
+          heads2.forEach((own, k) => {
+            const id = heads.ids[k];
+            const c = (id !== undefined ? alert?.(id) : undefined) ?? own;
+            note.setKeyStyle(k, { fillStyle: c, strokeStyle: c });
+          });
+          bodyColor.set(note, body);
+        } else {
+          const c = restInk(item.approx ? ink.approx : ink.text);
+          inkNote(note, c);
+          if (c !== ink.text) bodyColor.set(note, c);
+        }
         note.setStave(stave);
-        drawn[r]!.set(item, note);
+        drawn[li]!.set(item, note);
         return note;
       });
       // 잇단음표 묶음 (박자 계산이 바뀌므로 성부에 넣기 전에)
@@ -133,107 +406,379 @@ export function drawStaff(
       const tuplets = [...groups.values()].map((g) => new Tuplet(g.notes, { numNotes: g.num, notesOccupied: g.occupied, bracketed: true, ratioed: false }));
       const voice = new Voice({ numBeats: bar.beats, beatValue: bar.unit }).setMode(Voice.Mode.SOFT);
       if (items.length === 0) {
-        const rest = new StaveNote({ keys: [restKey(clef)], duration: "wr", clef, alignCenter: true });
+        const rest = new StaveNote({ keys: [restKey(clef)], duration: "wr", clef: vexClef, alignCenter: true });
+        inkNote(rest, fade && !rows[lane.r]?.legend ? fade(lane.trackId, ink.text) : ink.text);
         rest.setStave(stave);
         voice.addTickables([rest]);
       } else voice.addTickables(notes);
       voices.push(voice);
-      perRow.push({ notes, items, tuplets });
+      perLane.push({ lane: li, voice, notes, items, tuplets, count });
     });
     const noteStart = Math.max(...staves.map((s) => s.getNoteStartX())) - x;
-    // 트랙들을 함께 맞춰 같은 시간의 음이 위아래로 줄 서게 한다
+    // 단들을 함께 맞춰 같은 시간의 음이 위아래로 줄 서게 한다
     // joinVoices: 임시표·점·셈여림 자리(ModifierContext)를 만든다 (format만으로는 만들지 않는다)
-    new Formatter().joinVoices(voices).format(voices, Math.max(20, w - noteStart - 12));
+    const formatter = new Formatter().joinVoices(voices);
+    const room = Math.max(20, w - noteStart - 12);
+    // 어림한 마디 폭이 VexFlow가 음을 겹치지 않게 놓는 데 드는 폭(칸마다 음·임시표·점 폭의 합)보다 좁으면 적어 둔다 (점검용).
+    // preCalculateMinTotalWidth가 돌려주는 값에는 보기 좋게 띄우는 덧여백이 더 들어 있어 getMinTotalWidth와 견준다
+    formatter.preCalculateMinTotalWidth(voices);
+    const need = formatter.getMinTotalWidth();
+    if (need > room + 0.5) tight.push(i);
+    formatter.format(voices, room);
     const beams: InstanceType<typeof Beam>[] = [];
-    voices.forEach((voice, r) => {
-      const notes = perRow[r]!.notes;
-      if (notes.length > 0) beams.push(...Beam.generateBeams(notes, { groups: [beat] }));
-      voice.draw(ctx, staves[r]!);
-    });
+    for (const pl of perLane) {
+      const lane = lanes[pl.lane]!;
+      // 성부가 둘이면 묶음 기둥 방향을 성부에 맞춘다
+      if (pl.notes.length > 0)
+        beams.push(
+          ...Beam.generateBeams(pl.notes, { groups: [beat], ...(pl.count > 1 ? { stemDirection: lane.v === 0 ? 1 : -1 } : {}) }).map((b) => {
+            // 묶음 줄: 묶인 음이 모두 한 트랙 색이면 그 색
+            const c = sameColor(b.getNotes().map((n) => bodyColor.get(n) ?? ink.text)) ?? ink.text;
+            return b.setStyle({ fillStyle: c, strokeStyle: c }), b;
+          }),
+        );
+      pl.voice.draw(ctx, staves[lane.r]!);
+    }
     for (const b of beams) b.setContext(ctx).draw();
-    for (const row of perRow) for (const tp of row.tuplets) tp.setContext(ctx).draw();
-    // 시간 → x (모든 트랙 음 자리, 시간 순으로 하나씩)
+    for (const pl of perLane) for (const tp of pl.tuplets) tp.setStyle({ fillStyle: ink.text, strokeStyle: ink.text }).setContext(ctx).draw();
+    // 시간 → x (모든 단 음 자리, 시간 순으로 하나씩)
     const pts = new Map<number, number>();
-    perRow.forEach(({ notes, items }, r) => {
+    for (const { lane, notes, items } of perLane) {
       items.forEach((item, k) => {
         const note = notes[k]!;
         const at = toFloat(item.start);
         const nx = note.getAbsoluteX() + left;
         if (!pts.has(at)) pts.set(at, nx);
+        if (item.dynamic) dynamics[lanes[lane]!.r]!.push({ x: note.getAbsoluteX() - 2, text: item.dynamic, bar: i });
         if (item.noteId) {
           const box = note.getBoundingBox();
-          hits.push({ x0: box.getX() + left - 2, x1: box.getX() + box.getW() + left + 2, y0: box.getY() - 2, y1: box.getY() + box.getH() + 2, trackId: rows[r]!.trackId, noteId: item.noteId });
+          const x0 = box.getX() + left - 2;
+          const x1 = box.getX() + box.getW() + left + 2;
+          const track = (id: string) => trackOf?.get(id) ?? lanes[lane]!.trackId;
+          // 화음은 머리마다 누를 자리 (그 음의 트랙으로 간다). 머리 높이 둘레 반 칸씩
+          if (item.chord?.length && lanes[lane]!.clef !== "percussion") {
+            const ids = headsOf(item, lanes[lane]!.clef, lanes[lane]!.v, lanes[lane]!.count, bar.fifths).ids;
+            note.getYs().forEach((y, k) => {
+              const id = ids[k];
+              if (id !== undefined) hits.push({ x0, x1, y0: y - 6, y1: y + 6, trackId: track(id), noteId: id });
+            });
+          }
+          // 기둥·꼬리 쪽을 누르면 대표 음
+          hits.push({ x0, x1, y0: box.getY() - 2, y1: box.getY() + box.getH() + 2, trackId: track(item.noteId), noteId: item.noteId });
         }
       });
-    });
+    }
     anchors.set(
       i,
       [...pts.entries()].sort((a, b) => a[0] - b[0]).map(([at, nx]) => ({ at, x: nx })),
     );
-    // 마디 번호
-    ctx.save();
-    ctx.setFont("sans-serif", 10);
-    ctx.setFillStyle(ink.muted);
-    ctx.fillText(String(bar.number), x + 3, rowY(0) + 30);
-    ctx.restore();
   }
 
-  // 붙임줄 (그린 범위 밖으로 이어지면 반쪽만)
-  rows.forEach((row, r) => {
+  // 붙임줄 (그린 범위 밖으로 이어지면 반쪽만). 화음은 모든 머리를 잇는다
+  lanes.forEach((lane, li) => {
     const seq: StaffItem[] = [];
     for (let i = first; i <= last; i++) {
-      const m = row.view.measures[i];
+      const m = lane.view.measures[i];
       if (m && !m.fullRest) seq.push(...m.items);
     }
-    const before = first > 0 ? row.view.measures[first - 1] : undefined;
+    const before = first > 0 ? lane.view.measures[first - 1] : undefined;
     const tiedIn = !!before && !before.fullRest && before.items.at(-1)?.tie === true;
-    const map = drawn[r]!;
-    if (tiedIn && seq[0]) new StaveTie({ lastNote: map.get(seq[0])!, lastIndexes: [0] }).setContext(ctx).draw();
+    const map = drawn[li]!;
+    // 반쪽 붙임줄도 앞뒤 번호 수가 같아야 한다 (VexFlow는 빈 쪽을 [0]으로 채워, 화음이면 수가 달라 멈췄다)
+    const idx = (item: StaffItem) => Array.from({ length: Math.max(1, headPitches(item, lane.clef).length) }, (_, k) => k);
+    // 붙임줄은 음표 기둥과 같은 색 (트랙 색이 섞인 화음이면 글자색)
+    const style = (note: object) => {
+      const c = bodyColor.get(note) ?? ink.text;
+      return { fillStyle: c, strokeStyle: c };
+    };
+    if (tiedIn && seq[0] && map.get(seq[0])) new StaveTie({ lastNote: map.get(seq[0])!, firstIndexes: idx(seq[0]), lastIndexes: idx(seq[0]) }).setStyle(style(map.get(seq[0])!)).setContext(ctx).draw();
     seq.forEach((item, k) => {
-      if (!item.tie) return;
+      if (!item.tie || !map.get(item)) return;
       const next = seq[k + 1];
       const nextNote = next ? map.get(next) : undefined;
       // 다음 조각이 이어지지 않으면(빈 마디가 끼었거나 범위 밖) 반쪽만
       const joined = next && !next.rest && Math.abs(toFloat(next.start) - (toFloat(item.start) + toFloat(item.dur))) < 1e-9;
-      new StaveTie(joined && nextNote ? { firstNote: map.get(item)!, lastNote: nextNote, firstIndexes: [0], lastIndexes: [0] } : { firstNote: map.get(item)!, firstIndexes: [0] })
+      // 양쪽 머리 수가 다른 화음(c·e·g&c·e 등)이면 같은 높이 머리끼리만 잇는다 (VexFlow는 수가 다르면 그리지 못하고 멈춘다)
+      const pair = joined && nextNote ? tieIndexes(item, next, lane.clef) : undefined;
+      new StaveTie(pair && nextNote ? { firstNote: map.get(item)!, lastNote: nextNote, firstIndexes: pair.first, lastIndexes: pair.last } : { firstNote: map.get(item)!, firstIndexes: idx(item), lastIndexes: idx(item) })
+        .setStyle(style(map.get(item)!))
         .setContext(ctx)
         .draw();
     });
+    // 이음줄 (높이가 다른 음을 &로 이은 사슬마다 곡선 하나). 그린 범위 처음·끝에서 이어지면 반쪽, 다른 단으로 넘어가면 반쪽
+    if (lane.clef === "percussion") return;
+    /** 다른 단·성부로 넘어가는 반쪽 곡선의 길이 */
+    const HALF = 26;
+    let open: number | undefined;
+    const close = (lastAt: number) => {
+      if (open === undefined) return;
+      const group = seq.slice(open, lastAt + 1).filter((x) => map.get(x));
+      open = undefined;
+      const firstItem = group[0];
+      const lastItem = group.at(-1);
+      if (!firstItem || !lastItem) return;
+      const first = map.get(firstItem)!;
+      const last = map.get(lastItem)!;
+      const fromOpen = firstItem.slur!.head !== "edge";
+      const toOpen = lastItem.slur!.tail !== "edge";
+      if (first === last && !fromOpen && !toOpen) return;
+      // 곡선 자리: 성부가 둘이면 첫째는 위·둘째는 아래, 한 성부면 기둥 반대쪽 (기둥이 엇갈리면 위)
+      const stems = group.map((x) => map.get(x)!.getStemDirection());
+      const side: 1 | -1 = lane.count > 1 ? (lane.v === 0 ? -1 : 1) : stems.every((d) => d === stems[0]) ? (stems[0]! > 0 ? 1 : -1) : -1;
+      const mid = (n: SlurNote) => (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2;
+      // 그린 범위 처음·끝에서 이어지는 곡선은 마디 처음·끝까지, 다른 단으로 넘어가는 곡선은 음 앞뒤 조금만
+      const fromX = !fromOpen ? undefined : firstItem === seq[0] && firstItem.slur!.head === "through" ? first.checkStave().getTieStartX() : mid(first) - HALF;
+      const toX = !toOpen ? undefined : lastItem === seq.at(-1) && lastItem.slur!.tail === "through" ? last.checkStave().getTieEndX() : mid(last) + HALF;
+      drawSlur(ctx, first, last, { fromX, toX }, side, bodyColor.get(first) ?? ink.text);
+    };
+    seq.forEach((item, k) => {
+      const slur = item.slur;
+      if (!slur) return close(k - 1);
+      if (open !== undefined && slur.head !== "through") close(k - 1);
+      open ??= k;
+      if (slur.tail !== "through") close(k);
+    });
+    close(seq.length - 1);
   });
 
-  // 템포 (맨 위 단 위)
-  ctx.save();
-  ctx.setFont("sans-serif", 12, "bold");
-  for (let i = first; i <= last; i++) {
-    for (const mark of bars[i]!.tempo) {
-      const at = toFloat(mark.at);
-      const pts = anchors.get(i) ?? [];
-      const hit = pts.find((p) => Math.abs(p.at - at) < 1e-9);
-      const tx = (hit ? hit.x : offsets[i]! + ((at - toFloat(bars[i]!.start)) / (toFloat(bars[i]!.end) - toFloat(bars[i]!.start))) * widths[i]!) - left;
-      ctx.fillText(`♩ = ${Math.round(mark.bpm * 100) / 100}`, Math.max(2, tx), STAFF_TOP - 6);
+  /** 마디 i의 그림 칸 왼쪽·오른쪽 끝 */
+  const barLeft = (i: number) => place.left[i]! - left;
+  const barRight = (i: number) => place.left[i]! + place.width[i]! - left;
+
+  // 셈여림: 단마다 오선 아래 한 줄 (그 단에서 가장 낮은 음 밑). 음표에 붙이지 않아 다른 성부·덧줄을 피한다
+  dynamics.forEach((list, r) => {
+    const y = geom.dynamicY[r];
+    if (y === undefined || list.length === 0) return;
+    const ws = list.map((d) => textWidth(d.text, 13, "bold", "italic", "Academico"));
+    const xs = placeTexts(list.map((d, k) => ({ x: d.x, w: ws[k]!, bar: d.bar })), barLeft, barRight, 4);
+    ctx.save();
+    ctx.setFont("Academico", 13, "bold", "italic");
+    ctx.setFillStyle(ink.text);
+    list.forEach((d, k) => {
+      ctx.fillText(d.text, xs[k]!, y);
+      texts.push({ x0: xs[k]! + left, x1: xs[k]! + ws[k]! + left, y0: y - 11, y1: y + 3, line: r, text: d.text });
+    });
+    ctx.restore();
+  });
+
+  // 페달 (페달 넣기 G-2): 단 아래 페달 줄에 "Ped."와 뗌 꺾쇠. 바로 이어 밟으면 ∧ 모양으로 바꿈을 그린다.
+  // 그린 범위 앞에서 밟았으면 줄 처음에 "(Ped.)", 범위 뒤에서 떼면 끝 꺾쇠 없이 마디 끝까지
+  /** 곡 시간 → 그림 칸 x. 마디 경계의 끝 자리(뗌)는 앞 마디 끝에 그린다 */
+  const barOfTime = (at: number, isEnd: boolean) => {
+    for (let i = first; i <= last; i++) {
+      const s0 = toFloat(bars[i]!.start);
+      const e0 = toFloat(bars[i]!.end);
+      if (at >= s0 - 1e-9 && (at < e0 - 1e-9 || (isEnd && at <= e0 + 1e-9))) return i;
     }
+    return undefined;
+  };
+  const timeX = (at: number, isEnd: boolean): number | undefined => {
+    const i = barOfTime(at, isEnd);
+    if (i === undefined) return undefined;
+    const s0 = toFloat(bars[i]!.start);
+    const e0 = toFloat(bars[i]!.end);
+    if (isEnd && Math.abs(at - e0) < 1e-9) return barRight(i) - 3;
+    const hit = (anchors.get(i) ?? []).find((p) => Math.abs(p.at - at) < 1e-9);
+    if (hit) return hit.x - left;
+    return barLeft(i) + ((at - s0) / (e0 - s0)) * place.width[i]!;
+  };
+  const drawnFrom = toFloat(bars[first]!.start);
+  const drawnTo = toFloat(bars[last]!.end);
+  rows.forEach((row, r) => {
+    const y = geom.pedalY[r];
+    if (y === undefined || !row.pedal) return;
+    const spans = [...row.pedal].filter((p) => p.to > drawnFrom + 1e-9 && p.from < drawnTo - 1e-9).sort((a, b) => a.from - b.from);
+    ctx.save();
+    ctx.setFont("Academico", 12, "normal", "italic");
+    spans.forEach((p, k) => {
+      const color = p.dim ? ink.muted : ink.text;
+      ctx.setFillStyle(color);
+      ctx.setStrokeStyle(color);
+      const prev = spans[k - 1];
+      const next = spans[k + 1];
+      const joinedIn = !!prev && Math.abs(prev.to - p.from) < 1e-9;
+      const joinedOut = !!next && Math.abs(p.to - next.from) < 1e-9;
+      const startsHere = p.from >= drawnFrom - 1e-9;
+      const endsHere = p.to <= drawnTo + 1e-9;
+      let x0 = startsHere ? (timeX(p.from, false) ?? barLeft(first)) : barLeft(first) + 2;
+      const x1 = endsHere ? (timeX(p.to, true) ?? barRight(last)) : barRight(last);
+      if (!joinedIn) {
+        const name = p.ring ? "let ring" : "Ped.";
+        const label = startsHere ? name : `(${name})`;
+        const tw = textWidth(label, 12, "normal", "italic", "Academico");
+        ctx.fillText(label, x0, y);
+        texts.push({ x0: x0 + left, x1: x0 + tw + left, y0: y - 10, y1: y + 3, line: r, text: label });
+        x0 += tw + 3;
+      }
+      const lineY = y - 2;
+      ctx.beginPath();
+      // 이어 밟은 자리: 앞 구간 끝 꺾쇠가 ∧로 이어지게 아래에서 올라온 선부터
+      if (joinedIn) {
+        ctx.moveTo(x0, lineY - 8);
+        ctx.lineTo(x0 + 4, lineY);
+        x0 += 4;
+      } else ctx.moveTo(x0, lineY);
+      if (endsHere && joinedOut) {
+        ctx.lineTo(x1 - 4, lineY);
+        ctx.lineTo(x1, lineY - 8);
+      } else {
+        ctx.lineTo(x1, lineY);
+        if (endsHere) ctx.lineTo(x1, lineY - 8);
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  });
+
+  // 템포 줄 (맨 위 단 위): 마디 번호(마디 왼쪽 끝, 옮기지 않음) + 템포 글자. 글자 폭을 재서 겹치지 않게 민다
+  const mode = options.tempo?.mode ?? "all";
+  const runs = options.tempo?.runs ?? (mode === "brief" ? staffTempoRuns(bars) : []);
+  const allTexts = options.tempo?.texts ?? tempoTexts(bars, runs, mode);
+  /** 곡 시간 → 그림 칸 x (그린 음 자리, 없으면 마디 안 비율) */
+  const xAt = (i: number, at: number) => {
+    const hit = (anchors.get(i) ?? []).find((p) => Math.abs(p.at - at) < 1e-9);
+    if (hit) return hit.x - left;
+    const s0 = toFloat(bars[i]!.start);
+    return barLeft(i) + ((at - s0) / (toFloat(bars[i]!.end) - s0)) * place.width[i]!;
+  };
+  type LineText = { x: number; w: number; bar: number; fixed?: boolean; text: string; run?: number; number?: boolean; cont?: boolean };
+  const line: LineText[] = [];
+  for (let i = first; i <= last; i++) {
+    const num = String(bars[i]!.number);
+    line.push({ x: barLeft(i) + 2, w: textWidth(num, BAR_NUMBER_FONT, "normal"), bar: i, fixed: true, text: num, number: true });
+  }
+  const shown = allTexts.filter((t) => t.bar >= first && t.bar <= last);
+  // 줄바꿈 배치의 줄 처음: 앞 줄에서 시작한 묶음이 이어지면 "(rubato)"를 다시 적는다
+  if (mode === "brief" && repeatKey) {
+    runs.forEach((run, r) => {
+      if (run.firstBar < first && run.lastBar >= first) line.push({ x: barLeft(first) + 2, w: textWidth(runContinued(run), TEMPO_FONT, "bold", "italic"), bar: first, text: runContinued(run), run: r, cont: true });
+    });
+  }
+  for (const t of shown) line.push({ x: xAt(t.bar, t.at), w: textWidth(t.text, TEMPO_FONT, "bold", t.run === undefined ? "normal" : "italic"), bar: t.bar, text: t.text, ...(t.run === undefined ? {} : { run: t.run }) });
+  const xs = placeTexts(line, barLeft, barRight);
+  ctx.save();
+  line.forEach((t, k) => {
+    const tx = xs[k]!;
+    if (t.number) {
+      ctx.setFont("sans-serif", BAR_NUMBER_FONT);
+      ctx.setFillStyle(ink.muted);
+    } else {
+      ctx.setFont("sans-serif", TEMPO_FONT, "bold", t.run === undefined ? "normal" : "italic");
+      ctx.setFillStyle(ink.text);
+    }
+    ctx.fillText(t.text, tx, TEMPO_BASE);
+    const box = { x0: tx + left, x1: tx + t.w + left, y0: TEMPO_BASE - (t.number ? 9 : 11), y1: TEMPO_BASE + 3 };
+    texts.push({ ...box, line: -1, text: t.text });
+    if (t.run !== undefined) runHits.push({ ...box, y0: box.y0 - 3, y1: box.y1 + 3, run: t.run });
+    // 밀린 글자는 원래 음 자리와 짧은 눈금으로 잇는다
+    if (!t.number && !t.cont && Math.abs(tx - t.x) > 1) {
+      ctx.setStrokeStyle(ink.muted);
+      ctx.beginPath();
+      ctx.moveTo(t.x, TEMPO_BASE + 8);
+      ctx.lineTo(t.x, TEMPO_BASE + 4);
+      ctx.lineTo(tx + 2, TEMPO_BASE + 4);
+      ctx.stroke();
+    }
+  });
+  // 묶음 점선: 이름 표시 끝(또는 그린 범위 처음)부터 묶음 마지막 표시(또는 그린 범위 끝)까지. 글자는 건너뛴다
+  if (mode === "brief") {
+    const lineY = TEMPO_BASE - 4;
+    const placed = line.map((t, k) => ({ x0: xs[k]! - 2, x1: xs[k]! + t.w + 2 }));
+    runs.forEach((run) => {
+      if (run.lastBar < first || run.firstBar > last) return;
+      const startAt = toFloat(run.marks[0]!.at);
+      const endMark = run.marks[run.marks.length - 1]!;
+      const from = run.firstBar >= first ? xAt(run.firstBar, startAt) : barLeft(first);
+      const to = run.lastBar <= last ? xAt(run.lastBar, toFloat(endMark.at)) : barRight(last);
+      // 글자(이름 표시·마디 번호·끝 템포)를 피해 조각으로 나눈다
+      const cuts = placed.filter((p) => p.x1 > from && p.x0 < to + 40).sort((a, b) => a.x0 - b.x0);
+      const segs: [number, number][] = [];
+      let x = from;
+      for (const c of cuts) {
+        if (c.x0 > x) segs.push([x, Math.min(c.x0, to)]);
+        x = Math.max(x, c.x1);
+        if (x >= to) break;
+      }
+      if (x < to) segs.push([x, to]);
+      ctx.setStrokeStyle(ink.line);
+      for (const [a, b] of segs) {
+        for (let d = a; d + 2 <= b; d += 6) {
+          ctx.beginPath();
+          ctx.moveTo(d, lineY);
+          ctx.lineTo(Math.min(b, d + 3), lineY);
+          ctx.stroke();
+        }
+      }
+    });
   }
   ctx.restore();
-  return { anchors, hits };
+  return { anchors, hits, runHits, texts, tight };
 }
 
-/** 맨 앞 칸: 트랙 이름(트랙 색)과 음자리표. 스크롤해도 왼쪽에 붙어 있는 칸에 그린다 */
-export function drawGutter(vf: VexFlowModule, host: HTMLElement, rows: readonly StaffRow[], width: number, ink: StaffInk): void {
-  const { Renderer, Stave, BarlineType } = vf;
+/**
+ * 맨 앞 칸: 트랙 이름(트랙 색)과 음자리표. 스크롤해도 왼쪽에 붙어 있는 칸에 그린다.
+ * trackColor가 있으면(트랙 색 켬) 큰보표는 악보 이름 밑에 묶인 트랙 이름을 각자 색으로 적어 범례로 쓴다
+ */
+export function drawGutter(
+  vf: VexFlowModule,
+  host: HTMLElement,
+  rows: readonly StaffRow[],
+  width: number,
+  ink: StaffInk,
+  trackColor?: (trackId: string) => string,
+  geom: StaffGeom = staffGeom(rows, trackColor !== undefined),
+  fade?: (trackId: string, color: string) => string,
+): void {
+  const rowY = (r: number) => geom.staveY[r]!;
+  const { Renderer, Stave, BarlineType, StaveConnector } = vf;
   host.replaceChildren();
   const renderer = new Renderer(host as HTMLDivElement, Renderer.Backends.SVG);
-  renderer.resize(width, rowY(rows.length) + 8);
+  renderer.resize(width, geom.height);
   const ctx = renderer.getContext();
   ctx.setFillStyle(ink.text);
   ctx.setStrokeStyle(ink.text);
-  rows.forEach((row, r) => {
-    const stave = new Stave(0, rowY(r), width);
-    stave.setBegBarType(BarlineType.SINGLE).setEndBarType(BarlineType.NONE).addClef(row.view.clef);
-    stave.setContext(ctx).draw();
+  // 큰보표 중괄호 자리 (단 왼쪽 바깥에 그려진다)
+  const pad = rows.some((row) => row.braceDown) ? 14 : 0;
+  const staves = rows.map((row, r) => {
+    const stave = new Stave(pad, rowY(r), width - pad);
+    stave.setBegBarType(BarlineType.SINGLE).setEndBarType(BarlineType.NONE).addClef(row.clef, "default", row.octave);
+    // 줄은 옅게, 음자리표는 음표 색으로 (본문 조각과 같은 규칙)
+    stave.setStyle({ strokeStyle: ink.line, fillStyle: ink.line });
+    for (const mod of stave.getModifiers(vf.StaveModifierPosition.BEGIN, vf.Clef.CATEGORY)) mod.setStyle({ fillStyle: ink.text, strokeStyle: ink.text });
+    stave.setContext(ctx).drawWithStyle();
     ctx.save();
     ctx.setFont("sans-serif", 11, "bold");
-    ctx.setFillStyle(row.color);
-    ctx.fillText(row.name.length > 10 ? row.name.slice(0, 9) + "…" : row.name, 4, rowY(r) + 26);
+    // 칸 폭에 맞게 줄인다. 트랙 이름은 끝(번호)이 서로 달라서 가운데를 줄인다: "연주자 1-6" → "연주…1-6"
+    const fit = (name: string, room: number): string => {
+      if (ctx.measureText(name).width <= room) return name;
+      const chars = [...name];
+      const tail = chars.slice(-3).join("");
+      for (let head = chars.length - 4; head > 0; head--) {
+        const t = chars.slice(0, head).join("") + "…" + tail;
+        if (ctx.measureText(t).width <= room) return t;
+      }
+      return "…" + tail;
+    };
+    // 이름은 단 맨 위 줄 바로 위에서부터 위로 쌓는다 (자리는 staffGeom이 labelLines만큼 비워 둔다)
+    const lines = staffRowLabels(row, !!trackColor);
+    const line0 = rowY(r) + STAVE_LINE0;
+    // 큰보표 아래 단 이름은 중괄호 안쪽(위·아래 단 사이)에 들어가므로 중괄호 오른쪽에 적는다
+    const x = rows[r - 1]?.braceDown ? pad + 4 : 4;
+    lines.forEach((label, k) => {
+      const y = line0 - LABEL_GAP - (lines.length - 1 - k) * LABEL_LINE;
+      const color = label.trackId === undefined ? ink.muted : trackColor ? trackColor(label.trackId) : row.color;
+      // 다른 트랙 이름표도 음표와 같이 흐리게
+      ctx.setFillStyle(label.trackId !== undefined && fade ? fade(label.trackId, color) : color);
+      ctx.fillText(fit(label.name, width - x - 2), x, y);
+    });
     ctx.restore();
+    return stave;
+  });
+  rows.forEach((row, r) => {
+    const below = staves[r + 1];
+    if (!row.braceDown || !below) return;
+    for (const type of ["brace", "singleLeft"] as const) {
+      new StaveConnector(staves[r]!, below).setType(type).setStyle({ fillStyle: ink.text, strokeStyle: ink.line }).setContext(ctx).drawWithStyle();
+    }
   });
 }

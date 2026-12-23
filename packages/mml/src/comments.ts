@@ -1,4 +1,4 @@
-import { add, cmp, div, eq, mul, sub, ZERO, type Command, type Note, type Rat, type Song, type Track, type TrackComment, type TrackText } from "@mmlce/core";
+import { add, cmp, div, eq, mul, sub, textLimit, ZERO, type Command, type LengthLimit, type Note, type Rat, type Song, type Track, type TrackComment, type TrackText } from "@mmlce/core";
 import { parseMml, type ParsedComment } from "./parser.js";
 import { sameSound } from "./compare.js";
 
@@ -13,7 +13,9 @@ import { sameSound } from "./compare.js";
 /** 원문에서 주석·줄바꿈을 곡 위치(원문 앞 자리 offset 포함)와 함께 글 순서대로 꺼낸다 */
 export function textComments(source: TrackText): TrackComment[] {
   if (!mayHaveComments(source.text)) return [];
-  return parseMml(source.text).comments.map((c) => fromParsed(c, source.offset));
+  // 원문은 늘 자기 셈으로 읽는다 (PC 틱 셈 원문은 그 셈으로 읽어야 주석 자리가 음 자리와 맞다)
+  const lengths = textLimit(source, undefined);
+  return parseMml(source.text, lengths ? { lengths } : {}).comments.map((c) => fromParsed(c, source.offset));
 }
 
 /** 트랙의 주석·줄바꿈: 원문이 있으면 원문에서, 없으면 담아 둔 것 */
@@ -40,11 +42,12 @@ function commentText(c: TrackComment): string {
  * 출력기가 쓴 글(주석·줄바꿈 없음)에 주석·줄바꿈을 자리에 맞게 다시 적는다. 음·쉼표·템포는 그대로다.
  * 주석은 그 자리를 품은 음·쉼표 앞에 (음 한가운데 자리면 그 음 앞), 줄바꿈은 그 자리나 그 뒤 첫 음·쉼표 앞에 적는다.
  * 앞 음과의 사이에 낀 o·v·l·t·<·>보다 앞, 앞 음의 &보다 뒤다. 뒤에 음·쉼표가 없으면 글 끝에 적는다.
- * 같은 자리에 적는 것은 받은 순서대로. offset은 글의 시작 자리 (주석 자리는 곡 위치)
+ * 같은 자리에 적는 것은 받은 순서대로. offset은 글의 시작 자리 (주석 자리는 곡 위치).
+ * lengths는 글을 읽을 셈 (원문에 적을 때는 그 원문의 셈 textLimit. 없으면 정확한 분수)
  */
-export function withComments(text: string, comments: readonly TrackComment[], offset?: Rat): string {
+export function withComments(text: string, comments: readonly TrackComment[], offset?: Rat, lengths?: LengthLimit): string {
   if (comments.length === 0) return text;
-  const parsed = parseMml(text);
+  const parsed = parseMml(text, lengths ? { lengths } : {});
   const items = [...parsed.notes, ...parsed.rests].sort((a, b) => a.span[0] - b.span[0]);
   /** k번째 음·쉼표 앞에 적을 글 자리: 앞 음·쉼표 끝(그 뒤 &까지) */
   const before = (k: number): number => {
@@ -135,7 +138,7 @@ function sameComments(a: readonly TrackComment[] | undefined, b: readonly TrackC
     x.every((c, i) => {
       const d = y[i]!;
       if (c.kind !== d.kind || !eq(c.at, d.at)) return false;
-      return c.kind === "comment" ? c.text === (d as typeof c).text : c.lines === (d as typeof c).lines;
+      return c.kind === "comment" ? c.text === (d as typeof c).text && c.memo === (d as typeof c).memo : c.lines === (d as typeof c).lines;
     })
   );
 }
@@ -146,14 +149,55 @@ function withoutComments(track: Track): Track {
   return rest;
 }
 
+/** 메모가 되는 주석: 닫혔고 빈칸 아닌 글이 있다 (1.1 작업 메모) */
+export function isMemoComment(c: TrackComment): c is Extract<TrackComment, { kind: "comment" }> {
+  return c.kind === "comment" && c.text.trim() !== "";
+}
+
+/**
+ * 원문 글 속 메모 주석마다 짝인 메모 id (글 순서, "" = 짝 없음). Track.memoIds가 지금 원문 글의 것일 때만 (아니면 undefined)
+ */
+export function textMemoIds(track: Pick<Track, "mml" | "memoIds">): readonly string[] | undefined {
+  if (!track.mml || !track.memoIds || track.memoIds.text !== track.mml.text) return undefined;
+  return track.memoIds.ids;
+}
+
+/** 원문에서 꺼낸 주석에 메모 id를 단다 (원문 글의 memoIds가 맞을 때. 주석 자리를 옮겨도 짝이 따라가게) */
+function tagged(track: Track, comments: readonly TrackComment[]): TrackComment[] {
+  const ids = textMemoIds(track);
+  if (!ids) return [...comments];
+  let k = 0;
+  const out = comments.map((c) => {
+    if (!isMemoComment(c)) return c;
+    const id = ids[k++];
+    return id ? { ...c, memo: id } : c;
+  });
+  return k === ids.length ? out : [...comments];
+}
+
+function withoutMemoIds(track: Track): Track {
+  if (track.memoIds === undefined) return track;
+  const { memoIds: _m, ...rest } = track;
+  return rest;
+}
+
+/** 원문 글에 주석을 다시 적은 트랙: 적은 주석의 메모 id를 글 순서대로 Track.memoIds에 (같은 자리 순서를 지키므로 받은 순서 = 글 순서) */
+function withTextIds(track: Track, written: readonly TrackComment[]): Track {
+  const memo = written.filter(isMemoComment);
+  if (!track.mml || !memo.some((c) => c.memo)) return withoutMemoIds(track);
+  return { ...track, memoIds: { text: track.mml.text, ids: memo.map((c) => c.memo ?? "") } };
+}
+
 /**
  * 실행 취소 기록이 명령마다 부르는 다듬기 (History의 settle). 앞 곡에서 주석·줄바꿈이 있던 트랙이
  * - 원문을 잃었으면: 그 주석·줄바꿈을 음이 옮긴 만큼 옮겨 Track.comments에 담는다 (화면 글·.mml 저장이 다시 적는다)
  * - 출력기가 새로 쓴 원문(주석·줄바꿈이 하나도 없음)을 받았으면: 그 글에 바로 다시 적는다
  * - 사용자가 MML 칸에 쓴 글(typed)이나 주석이 든 원문을 받았으면: 글이 원문이므로 담아 둔 것을 비운다
+ * - 남겨 둔 곡을 되살리는 명령(asSaved)이면 아무것도 하지 않는다: 되살린 곡의 주석·줄바꿈이 곧 원본이다
  * 주석·줄바꿈이 없던 곡은 그대로 돌려준다 (출력 글이 한 글자도 바뀌지 않게)
  */
-export function keepTrackComments(before: Song, after: Song, command?: Pick<Command, "typed" | "moveTime">): Song {
+export function keepTrackComments(before: Song, after: Song, command?: Pick<Command, "typed" | "moveTime" | "asSaved">): Song {
+  if (command?.asSaved) return after;
   const old = new Map(before.tracks.map((t) => [t.id, t]));
   let changed = false;
   const tracks = after.tracks.map((t) => {
@@ -178,15 +222,19 @@ function settleTrack(b: Track, a: Track, typed: boolean, moveTime: ((at: Rat) =>
   // 명령이 곡 위치를 옮긴 방법을 주면 그대로, 아니면 둘레 음으로 짐작한다
   const move = (kept: readonly TrackComment[]) => (moveTime ? movedBy(kept, moveTime) : moveComments(kept, b.notes, a.notes));
   // 사용자가 쓴 글은 그대로 원문 (지운 주석을 되살리지 않는다)
+  // (메모 id 목록 memoIds는 원문 글이 바뀌면 저절로 쓰지 않게 된다: 메모 맞추기가 글로 다시 짝짓는다)
   if (a.mml && (typed || a.mml.text === b.mml?.text)) return withoutComments(a);
-  const kept = trackComments(b);
+  // 원문 글의 주석에는 그 글의 메모 id를 달아 옮긴다 (자리순으로 다시 늘어서도 짝이 따라가게)
+  const kept = b.mml ? tagged(b, trackComments(b)) : trackComments(b);
   if (kept.length === 0) return a.mml ? withoutComments(a) : a;
   if (a.mml) {
     // 주석이 든 원문(원문을 고친 글, 화면 글에서 이어 쓴 글)은 그 글이 원문이다
     if (textComments(a.mml).length > 0) return withoutComments(a);
     const moved = move(kept);
-    return { ...withoutComments(a), mml: { ...a.mml, text: withComments(a.mml.text, moved, a.mml.offset) } };
+    const mml = { ...a.mml, text: withComments(a.mml.text, moved, a.mml.offset, textLimit(a.mml, undefined)) };
+    return withTextIds({ ...withoutComments(a), mml }, moved);
   }
   const moved = move(kept);
-  return sameComments(moved, a.comments) ? a : { ...a, comments: moved };
+  const next = withoutMemoIds(a);
+  return sameComments(moved, next.comments) && next === a ? a : { ...next, comments: moved };
 }

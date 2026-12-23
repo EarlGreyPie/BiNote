@@ -1,4 +1,4 @@
-import { cmp, type Note, type Rat, type SlideKind, type Song } from "@mmlce/core";
+import { type SlideKind } from "@mmlce/core";
 import { NOTE_LENGTHS, type NoteLength } from "./roll";
 import { parseStrings } from "./graceOptions";
 import { parseExcluded } from "./pickLines";
@@ -40,7 +40,8 @@ export const DEFAULT_SLIDE: SlideChoice = {
   step: "auto",
 };
 
-const LENGTHS = NOTE_LENGTHS.filter((l): l is Exclude<(typeof NOTE_LENGTHS)[number], "grid"> => l !== "grid");
+// 슬라이드 창은 게임 한도로 거르지 않으므로 PC 전용 128은 두지 않는다
+const LENGTHS = NOTE_LENGTHS.filter((l): l is Exclude<(typeof NOTE_LENGTHS)[number], "grid" | "128"> => l !== "grid" && l !== "128");
 
 /** 저장해 둔 값을 읽는다. 모르는 값은 기본으로 */
 export function parseSlideChoice(raw: unknown): SlideChoice {
@@ -60,16 +61,6 @@ export function parseSlideChoice(raw: unknown): SlideChoice {
     breakAtZones: typeof v.breakAtZones === "boolean" ? v.breakAtZones : DEFAULT_SLIDE.breakAtZones,
     step: pick(v.step, [...LENGTHS, "auto"] as const, DEFAULT_SLIDE.step),
   };
-}
-
-/**
- * 타브에서 고른 음 없이 슬라이드를 열 때 쓸 음: 커서 자리에서 시작하는 화음 전체 (지금 트랙과 같은 악보의 소리 나는 트랙마다).
- * 빈 자리에서 화음 전체로 "/" 들어가기를 한 번에 하려고 (줄마다 자기 트랙에서 미끄러진다)
- */
-export function tabSlidePick(song: Pick<Song, "tracks">, activeTrackId: string | undefined, at: Rat | undefined): Note[] {
-  const active = song.tracks.find((t) => t.id === activeTrackId);
-  if (!active || !at) return [];
-  return song.tracks.filter((t) => t.playerId === active.playerId && !t.mute).flatMap((t) => t.notes.filter((n) => cmp(n.start, at) === 0));
 }
 
 /** 만든 기록에 남기는 슬라이드 설정: 고른 것과 사이 음을 놓은 타브 줄 (고른 음 id → 줄), 미끄러지지 않게 뺀 트랙 */

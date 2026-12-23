@@ -67,14 +67,14 @@
     z-index: 1000;
     width: min(420px, calc(100vw - 32px));
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     box-shadow: 0 8px 32px rgb(0 0 0 / 0.3);
   }
   p {
     margin: 0;
   }
   .reason {
-    font-size: 12px;
+    font-size: var(--size-label);
     word-break: break-word;
   }
   .actions {

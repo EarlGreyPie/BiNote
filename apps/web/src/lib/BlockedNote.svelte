@@ -10,8 +10,10 @@
     /** 게임이 읽는 가장 짧은 음길이 숫자 (GameProfile.length.max) */
     max: number;
     ongo: (trackId: string, spot: UnwritableSpot) => void;
+    /** 게임 밖 길이 창에서 고치고 이어서 내보내기 (단추를 다른 곳에 두면 없음) */
+    onfix?: (() => void) | undefined;
   }
-  let { song, blocked, max, ongo }: Props = $props();
+  let { song, blocked, max, ongo, onfix }: Props = $props();
 
   const first = $derived(blocked[0]);
   const spot = $derived(first?.spots[0]);
@@ -36,6 +38,7 @@
       <button class="small" onclick={() => ongo(first.trackId, spot)}>{t("ui.unwritableGo")}</button>
       {where}
     </p>
+    {#if onfix}<p><button class="primary" onclick={onfix}>{t("ui.looseFixThen", { count })}</button></p>{/if}
   </div>
 {/if}
 

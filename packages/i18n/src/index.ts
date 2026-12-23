@@ -71,3 +71,8 @@ export function rawMessage(locale: Locale, key: MessageKey): string | undefined 
 export function hasKey(key: string): key is MessageKey {
   return key in ko;
 }
+
+/** 모든 문구 키 (명령 찾기가 화면 글에서 다른 언어 이름을 되찾을 때 쓴다) */
+export function messageKeys(): readonly MessageKey[] {
+  return Object.keys(ko) as MessageKey[];
+}

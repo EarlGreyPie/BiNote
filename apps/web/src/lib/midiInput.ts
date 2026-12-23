@@ -1,26 +1,11 @@
-import { add, cmp, noteBefore, placeNote, rat, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+import { PRESET_BINDINGS, scopedCommand, STEP_LENGTHS, type Bindings, type CommandId, type StepLength } from "./keymap";
+import { add, cmp, noteBefore, placeNote, rat, type Note, type Rat, type Song } from "@mmlce/core";
 import type { ScoreGroup } from "./scores";
 
 /**
  * MIDI 건반으로 음 넣기(스텝 입력). 동시에 누른 건반은 화음 하나로 모아,
  * 높은 음부터 고른 트랙과 같은 악보의 다음 트랙들에 하나씩 넣는다(트랙은 한 번에 한 음, 모자라면 트랙을 더한다).
  */
-
-/** 건반 세기(1~127) → v. 재생에 쓰는 v→세기 곡선의 역방향으로 가장 가까운 v */
-export function volumeForVelocity(profile: GameProfile, velocity: number): number {
-  let best = profile.volume.max;
-  let bestDiff = Infinity;
-  for (let v = Math.max(1, profile.volume.min); v <= profile.volume.max; v++) {
-    const db = profile.volumeCurve[v - profile.volume.min] ?? 0;
-    const vel = 127 * 10 ** (db / 40);
-    const diff = Math.abs(vel - velocity);
-    if (diff < bestDiff) {
-      best = v;
-      bestDiff = diff;
-    }
-  }
-  return best;
-}
 
 export interface ChordInput {
   readonly pitches: readonly number[];
@@ -85,6 +70,46 @@ export function placeChord(
   return { changes, newTracks, dropped };
 }
 
+/** 화음 한 음 더하기(오선보 Shift+A-G)를 어디에 넣을지. 넣을 곳이 없으면(트랙 한도) dropped */
+export type StackPlan =
+  | { readonly kind: "track"; readonly trackId: string; readonly notes: Note[]; readonly note: Note }
+  | { readonly kind: "new"; readonly note: Note }
+  | { readonly kind: "dropped" };
+
+/**
+ * 화음 한 음 더하기 (오선보 음 넣기의 Shift+A-G, 입력 5단계). base와 같은 자리·길이로 pitch 음을 더한다.
+ * 같은 악보의 트랙 가운데(악보 순서, 잠긴 트랙 건너뜀) 그 자리가 비어 있는 첫 트랙에 넣고, 없으면 악보 트랙이 maxTracks보다 적은 동안
+ * 새 트랙에 넣는다 (그 연주자의 마지막 악보일 때만, placeChord와 같은 규칙). 있던 음을 다른 트랙으로 옮기지 않는다
+ */
+export function stackNote(
+  song: Song,
+  groups: readonly ScoreGroup[],
+  baseTrackId: string,
+  base: Note,
+  pitch: number,
+  volumeOf: (track: readonly Note[], at: Rat) => number,
+  maxTracks = Infinity,
+  locked: ReadonlySet<string> = new Set(),
+): StackPlan {
+  const group = groups.find((g) => g.trackIds.includes(baseTrackId));
+  const order = (group?.trackIds ?? [baseTrackId]).filter((id) => !locked.has(id));
+  const end = add(base.start, base.dur);
+  const stamp = Date.now().toString(36);
+  for (const id of order) {
+    const track = song.tracks.find((t) => t.id === id);
+    if (!track) continue;
+    const busy = track.notes.some((n) => cmp(n.start, end) < 0 && cmp(base.start, add(n.start, n.dur)) < 0);
+    if (busy) continue;
+    const note: Note = { id: `${id}.h${stamp}`, start: base.start, dur: base.dur, pitch, vol: volumeOf(track.notes, base.start), tie: "none" };
+    return { kind: "track", trackId: id, notes: placeNote(track.notes, note), note };
+  }
+  const lastOfPlayer = !group || groups.filter((g) => g.playerId === group.playerId).at(-1) === group;
+  const room = lastOfPlayer ? maxTracks - (group?.trackIds.length ?? 1) : 0;
+  if (room <= 0) return { kind: "dropped" };
+  const active = song.tracks.find((t) => t.id === baseTrackId);
+  return { kind: "new", note: { id: `${active?.playerId ?? "p"}.h${stamp}`, start: base.start, dur: base.dur, pitch, vol: base.vol, tie: "none" } };
+}
+
 /**
  * 동시에 누른 건반을 화음 하나로 모은다. 첫 건반부터 화음을 열고, 화음의 건반 하나를 떼는 순간 닫는다.
  * 그래서 건반을 조금씩 어긋나게 눌러도 다 누른 채로 떼면 화음 하나가 되고, 떼고 누르는 단음은 하나씩 들어간다.
@@ -114,20 +139,19 @@ export class ChordCollector {
   }
 }
 
-/** MIDI 건반 스텝 입력에서 숫자 키가 고르는 새 음 길이 (키 표기 "1"·"Num1" 등). 0은 쉼표, 다른 키는 undefined */
-const STEP_LENGTHS: Readonly<Record<string, "1" | "2" | "4" | "8" | "16" | "32" | "12" | "24">> = { 1: "1", 2: "2", 3: "4", 4: "8", 5: "16", 6: "32", 7: "12", 8: "24" };
-export function midiStepLength(key: string): (typeof STEP_LENGTHS)[string] | "rest" | undefined {
-  const m = /^(?:Num)?(\d)$/.exec(key);
-  if (!m) return undefined;
-  return m[1] === "0" ? "rest" : STEP_LENGTHS[m[1]!];
+/**
+ * 스텝 입력(MIDI 건반을 켰을 때, 오선보 음 넣기)에서 키가 고르는 새 음 길이. "rest"는 쉼표, 다른 키는 undefined.
+ * 키는 단축키 표의 스텝 입력 범위를 따른다 (기본 1 온, 2 2분, 3 4분, 4 8분, 5 16분, 6 32분, 7 12분, 8 24분, 0 쉼표)
+ */
+export function midiStepLength(key: string, bindings: Bindings = PRESET_BINDINGS.mmlce): StepLength | "rest" | undefined {
+  return stepLengthOf(scopedCommand(bindings, "step", key));
 }
 
-/**
- * MIDI 건반 스텝 입력 자리: 타브 보기면 타브 커서, 아니면 편집(롤) 커서. 타브에서 롤 커서를 쓰면 보이지 않는 자리에 들어간다.
- * 타브 커서가 없으면 undefined (고른 트랙 끝에 넣는다)
- */
-export function stepCursorFor(view: "roll" | "tab", tabCursor: Rat | undefined, editCursor: Rat | undefined): Rat | undefined {
-  return view === "tab" ? tabCursor : editCursor;
+/** 스텝 입력 명령 → 새 음 길이 ("rest"는 쉼표) */
+export function stepLengthOf(command: CommandId | undefined): StepLength | "rest" | undefined {
+  if (command === "step.rest") return "rest";
+  const m = /^step\.(\d+)$/.exec(command ?? "");
+  return m && (STEP_LENGTHS as readonly string[]).includes(m[1]!) ? (m[1] as StepLength) : undefined;
 }
 
 /** 이 트랙에서 넣을 자리의 기본 v (세기를 쓰지 않을 때): 앞 음 v, 없으면 8 */
@@ -153,10 +177,25 @@ export function advance(at: Rat, dur: Rat): Rat {
   return add(at, dur);
 }
 
+/** 서스테인 페달(CC64)을 밟음으로 보는 값 (MIDI 파일 가져오기와 같은 기준) */
+export const PEDAL_DOWN = 64;
+/**
+ * 밟은 뒤 이 값 아래로 내려가야 뗀 것으로 본다. 연속 값을 보내는 페달이 64 근처에서 떨려도 꼬리가 잘게 끊기지 않게.
+ * 정해 둔 값이 아니라 제안이다 (실제 페달로 확인 필요)
+ */
+export const PEDAL_UP = 48;
+
+/** 페달 값(0~127)이 들어온 뒤 밟은 상태. 하프 페달도 밟음·뗌 둘로만 본다 (게임에 반쯤 밟은 소리가 없다) */
+export function pedalAfter(down: boolean, value: number): boolean {
+  return down ? value >= PEDAL_UP : value >= PEDAL_DOWN;
+}
+
 /** Web MIDI 연결. 건반 이벤트를 넘기고, 끊을 함수를 돌려준다 */
 export async function connectMidi(handlers: {
   onNoteOn: (pitch: number, velocity: number) => void;
   onNoteOff: (pitch: number) => void;
+  /** 서스테인 페달(CC64) 값. 채널은 가리지 않는다 (건반 한 대). 소스테누토·소프트 페달은 받지 않는다 */
+  onPedal?: (value: number) => void;
   onDevices: (names: string[]) => void;
 }): Promise<() => void> {
   const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
@@ -168,6 +207,7 @@ export async function connectMidi(handlers: {
     const kind = data[0]! & 0xf0;
     if (kind === 0x90 && data[2]! > 0) handlers.onNoteOn(data[1]!, data[2]!);
     else if (kind === 0x80 || (kind === 0x90 && data[2] === 0)) handlers.onNoteOff(data[1]!);
+    else if (kind === 0xb0 && data[1] === 64) handlers.onPedal?.(data[2]!);
   };
   const attach = () => {
     const names: string[] = [];

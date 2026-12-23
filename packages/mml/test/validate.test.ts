@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptySong, MOBILE_PROFILE, type Player, type Song, type Track } from "@mmlce/core";
+import { emptySong, INSTRUMENTS, MOBILE_PROFILE, soundingRangeOf, timbreBoundaries, type Player, type Song, type Track } from "@mmlce/core";
 import { parseMml, parseTrackText, validateChannel, validateSong } from "../src/index.js";
 
 const codes = (text: string) => validateChannel(text, parseMml(text), MOBILE_PROFILE).map((d) => d.code);
@@ -30,12 +30,29 @@ describe("채널 검사", () => {
   });
 
   it("값 범위 밖은 경고, 위치를 짚는다", () => {
-    const text = "t300 c128 v20 c..";
+    const text = "t300 c128 v20 c64..";
     const out = validateChannel(text, parseMml(text), MOBILE_PROFILE);
     expect(out.map((d) => d.code)).toEqual(["tempo-range", "length-range", "volume-range", "dots-range"]);
     expect(out.every((d) => d.level === "warning")).toBe(true);
     expect(text.slice(...out[0]!.span)).toBe("t300");
     expect(text.slice(...out[1]!.span)).toBe("c128");
+  });
+
+  it("앞뒤와 합쳐 게임 길이가 되는 숫자는 경고 대신 알림", () => {
+    const codes = (text: string) => validateChannel(text, parseMml(text), MOBILE_PROFILE).map((d) => [d.level, d.code, text.slice(...d.span)]);
+    expect(codes("c64&c128 r64r128 c..")).toEqual([
+      ["info", "length-merged", "c128"],
+      ["info", "length-merged", "r128"],
+      ["info", "length-merged", "c.."],
+    ]);
+    // 한 자리만 게임 밖이면 그 자리만 경고
+    expect(codes("c64&c128 d4 e128 f4")).toEqual([
+      ["info", "length-merged", "c128"],
+      ["warning", "length-range", "e128"],
+    ]);
+    // l 명령은 여러 음에 걸리므로 글 전체를 본다
+    expect(codes("l128c&c")).toEqual([["info", "length-merged", "l128"]]);
+    expect(codes("l128cd")).toEqual([["warning", "length-range", "l128"]]);
   });
 
   it("글자 수 한도를 넘으면 오류, 넘친 부분을 짚는다", () => {
@@ -98,6 +115,27 @@ describe("곡 검사", () => {
       expect(ties(`${mml(b)}&${mml(b + 1)}`), `${canonical} ${b}`).toBe(0);
       expect(ties(`${mml(b - 2)}&${mml(b - 1)}`), `${canonical} ${b}`).toBe(0);
     }
+  });
+
+  it("모든 악기의 프로필 경계(음역 안)에서 같은 규칙 (INSTRUMENTS에서 읽어 악기를 더하면 저절로 시험한다)", () => {
+    const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+    const mml = (m: number) => `o${Math.floor(m / 12) - 1}${NAMES[m % 12]}`;
+    let checked = 0;
+    for (const { id: canonical, percussion } of INSTRUMENTS) {
+      if (percussion) continue;
+      const range = soundingRangeOf(MOBILE_PROFILE, canonical);
+      const cuts = timbreBoundaries(MOBILE_PROFILE, canonical);
+      for (const b of cuts) {
+        if (b - 2 < range.low || b + 1 > range.high) continue;
+        const ties = (text: string) =>
+          validateSong(song([{ ...track("t1", text), instrument: { canonical } }]), MOBILE_PROFILE).filter((d) => d.code === "tie-across-boundary").length;
+        expect(ties(`${mml(b - 1)}&${mml(b)}`), `${canonical} ${b}`).toBe(1);
+        if (!cuts.includes(b + 1)) expect(ties(`${mml(b)}&${mml(b + 1)}`), `${canonical} ${b}`).toBe(0);
+        if (!cuts.includes(b - 1)) expect(ties(`${mml(b - 2)}&${mml(b - 1)}`), `${canonical} ${b}`).toBe(0);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 
   it("악기 범위 밖 음은 접혀 나는 높이를 알려 준다 (정보)", () => {

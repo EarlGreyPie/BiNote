@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossesTimbre, MOBILE_PROFILE, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
+import { crossesTimbre, INSTRUMENTS, MOBILE_PROFILE, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
 import { zoneIndex, zoneRows } from "../src/lib/timbreZones";
 
 describe("음색 구간 줄", () => {
@@ -36,7 +36,8 @@ describe("음색 구간 줄", () => {
   });
 
   it("& 경고와 같은 규칙: 구간 번호가 다르면 경계를 넘는다", () => {
-    for (const inst of ["piano", "flute", "violin", "cat-harmonica", "chalumeau"]) {
+    // 음 높이가 있는 모든 악기 (INSTRUMENTS에서 읽어 악기를 더하면 저절로 시험한다)
+    for (const inst of INSTRUMENTS.filter((i) => !i.percussion).map((i) => i.id)) {
       const b = timbreBoundaries(MOBILE_PROFILE, inst);
       const r = soundingRangeOf(MOBILE_PROFILE, inst);
       for (let a = 20; a <= 110; a += 3) {

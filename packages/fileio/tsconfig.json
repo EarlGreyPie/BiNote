@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": ".", "outDir": "dist" },
   "include": ["src", "test"],
-  "references": [{ "path": "../core" }, { "path": "../mml" }]
+  "references": [{ "path": "../core" }, { "path": "../mml" }, { "path": "../mme" }]
 }

@@ -1,14 +1,15 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { canWriteExactly, optimizeMml } from "@mmlce/mml";
-  import { add, cmp, planTrill, positionToSeconds, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
+  import { add, cmp, planTrill, positionToSeconds, TIE_END_PARTS, TIE_RESTRIKES, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TieEndPart, type TieRestrike, type TieShape, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf } from "./roll";
-  import { DEFAULT_TRILL, formatTrillInput, parseTrillChoice, parseTrillInput, TRILL_KEY, TRILL_LENGTHS, type TrillChoice, type TrillLength } from "./trillOptions";
+  import { DEFAULT_TRILL, formatTrillInput, freshTrillChoice, shownTieShapes, parseTrillChoice, parseTrillInput, TRILL_KEY, TRILL_LENGTHS, type TrillChoice, type TrillLength } from "./trillOptions";
   import { loadStored, parseJson, saveStored } from "./persist";
   import { excludedOf, mainNoteOf, pickedTracks, pickedWithout } from "./pickLines";
   import LinePicker from "./LinePicker.svelte";
+  import ToolTarget from "./ToolTarget.svelte";
 
   /**
    * 트릴·트레몰로 창 (편집 메뉴): 고른 음을 같은 길이의 짧은 음 여러 개로 나눈다. 트릴은 상대 음을 타브에서는 본음 줄의 프렛 번호,
@@ -17,6 +18,8 @@
   interface Props {
     song: Song;
     picked: readonly Note[];
+    /** 창 위쪽에 적을 대상 (몇 음 몇 트랙인지) */
+    target?: readonly string[] | undefined;
     profile: GameProfile;
     locked: ReadonlySet<string>;
     /** 타브에서 열었으면 기준 본음(첫 본음)의 프렛과 그 줄 (상대 음을 프렛 번호로 받는다). 없으면 반음 수 */
@@ -43,7 +46,7 @@
     onclose: () => void;
   }
 
-  let { song, picked, profile, locked, tab, tabOf, colors, stringOf, instrumentOf, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
+  let { song, picked, target = [], profile, locked, tab, tabOf, colors, stringOf, instrumentOf, initial, initialExcluded, title, onrestore, onapply, onclose }: Props = $props();
 
   /** 고른 음이 든 트랙 (둘 이상이면 쓸 줄을 체크로 고른다) */
   const lines = $derived(pickedTracks(song, picked));
@@ -67,7 +70,10 @@
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
-  let choice = $state<TrillChoice>(initial ?? loadStored(TRILL_KEY, (raw) => parseTrillChoice(parseJson(raw))));
+  let choice = $state<TrillChoice>(initial ?? freshTrillChoice(loadStored(TRILL_KEY, (raw) => parseTrillChoice(parseJson(raw)))));
+  /** 아래에서 올라오기·올렸다 돌아오기는 벤딩 도구로 옮겨 숨긴다. 옛 기록을 다시 고칠 때만 목록에 남는다 */
+  // svelte-ignore state_referenced_locally
+  const shapes = shownTieShapes(initial?.shape);
   function set(change: Partial<TrillChoice>) {
     choice = { ...choice, ...change };
     saveStored(TRILL_KEY, JSON.stringify(choice));
@@ -99,6 +105,11 @@
   const unit = $derived(noteLengthOf(length, 1));
   const canWrite = (r: Rat) => canWriteExactly(r, profile.length);
 
+  // 실험실 "이음줄 떨기 모양": &로 이을 때만 모양·다시 치기 섞기를 쓴다. 실험실을 끄면 예전 트릴 창 그대로 (번갈아, 다시 치기 안 함)
+  const shapeLab = $derived(choice.kind === "trill" && choice.tie && !choice.staccato);
+  const shape = $derived<TieShape>(shapeLab ? choice.shape : "alternate");
+  const restrike = $derived<TieRestrike | 0>(shapeLab ? choice.restrike : 0);
+
   const result = $derived.by(() => {
     const used = new Set(song.tracks.flatMap((tr) => tr.notes.map((n) => n.id)));
     let k = 0;
@@ -120,6 +131,7 @@
         endOnMain: choice.endOnMain,
         tie: choice.tie,
         staccato: choice.staccato,
+        ...(shapeLab ? { shape, endPart: choice.endPart, skipTimbre: true, ...(restrike !== 0 ? { restrike } : {}) } : {}),
         ...(choice.volumePattern !== "same" || choice.volumeLower !== 0 ? { volume: { pattern: choice.volumePattern, depth: choice.volumeDepth, lower: choice.volumeLower } } : {}),
         canWrite,
         locked,
@@ -151,20 +163,8 @@
     return { n: Math.round(10 / sec) / 10, bpm: Math.round((toFloat(unit) * 240) / sec) };
   });
 
-  // 글자 수: 바뀐 트랙 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준)
-  const chars = $derived.by(() => {
-    if (result.changes.length === 0) return undefined;
-    let delta = 0;
-    let over = false;
-    for (const c of result.changes) {
-      const track = song.tracks.find((tr) => tr.id === c.trackId);
-      if (!track) continue;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta += after - optimizeMml(track.notes, { lengths: profile.length }).text.length;
-      if (after > profile.charLimitPerScore) over = true;
-    }
-    return { delta, over };
-  });
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이
+  const chars = $derived(result.changes.length === 0 ? undefined : measureChanges(song, result.changes, profile));
 
   // 미리 보기: 고른 음 구간의 바뀐 트랙 음을 작은 롤로 (나눈 음은 강조)
   const W = 400;
@@ -192,7 +192,7 @@
   const ok = $derived(offset !== undefined && result.made > 0);
   function apply() {
     if (!ok) return;
-    onapply(result, { ...choice, length, ...(offset !== undefined && choice.kind === "trill" ? { offset } : {}) }, { excluded: excludedOf(song, picked, excluded), tab: tabRef });
+    onapply(result, { ...choice, length, shape, restrike, ...(offset !== undefined && choice.kind === "trill" ? { offset } : {}) }, { excluded: excludedOf(song, picked, excluded), tab: tabRef });
     dialog.close();
   }
   const s = $derived(result.skipped);
@@ -210,10 +210,20 @@
   const trill = $derived(choice.kind === "trill");
   // &로 잇기는 트릴에서만, 끊어 치기와는 함께 쓰지 않는다 (planTrill과 같은 조건)
   const tieOn = $derived(trill && choice.tie && !choice.staccato);
+  /** v 모양을 쓸 수 없음: &로 이으면 첫 음 v만 먹는다 (다시 치기 섞기면 다시 치는 음에 쓴다) */
+  const volOff = $derived(tieOn && restrike === 0);
+  const SHAPE_KEY = {
+    alternate: "ui.trillShapeAlternate",
+    bendUp: "ui.trillShapeBendUp",
+    upAndBack: "ui.trillShapeUpAndBack",
+    endTrill: "ui.trillShapeEndTrill",
+    endDroop: "ui.trillShapeEndDroop",
+  } as const satisfies Record<TieShape, string>;
 </script>
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{title ?? t("ui.trill")}</h2>
+  <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.trillKind")}</span>
     <span class="row">
@@ -246,10 +256,10 @@
     {/if}
     <span>{t("ui.trillVolume")}</span>
     <span class="row">
-      <select value={choice.volumePattern} disabled={tieOn} title={tieOn ? t("ui.trillVolTie") : undefined} onchange={(e) => set({ volumePattern: e.currentTarget.value as TrillVolumePattern })}>
+      <select value={choice.volumePattern} disabled={volOff} title={volOff ? t("ui.trillVolTie") : undefined} onchange={(e) => set({ volumePattern: e.currentTarget.value as TrillVolumePattern })}>
         {#each TRILL_VOLUME_PATTERNS as p (p)}<option value={p}>{t(PATTERN_KEY[p])}</option>{/each}
       </select>
-      {#if choice.volumePattern !== "same" && !tieOn}
+      {#if choice.volumePattern !== "same" && !volOff}
         <label>{t("ui.trillVolDepth")} <input class="num" type="number" min="0" max={volumeStepMax(profile)} value={choice.volumeDepth} onchange={(e) => set({ volumeDepth: steps(e.currentTarget.value) })} /></label>
       {/if}
       <span class="row" title={t("ui.trillVolLowerHelp")}>
@@ -263,20 +273,54 @@
         {/if}
       </span>
     </span>
-    {#if tieOn && choice.volumePattern !== "same"}
+    {#if volOff && choice.volumePattern !== "same"}
       <span></span>
       <small class="muted">{t("ui.trillVolTie")}</small>
+    {:else if tieOn && restrike !== 0 && choice.volumePattern !== "same"}
+      <span></span>
+      <small class="muted">{t("ui.trillVolRestrike")}</small>
     {/if}
     <span></span>
     <label title={t("ui.trillStaccatoHelp")}><input type="checkbox" checked={choice.staccato} onchange={(e) => set({ staccato: e.currentTarget.checked })} /> {t("ui.trillStaccato")}</label>
     {#if trill}
       <span></span>
       <span class="row">
-        <label><input type="checkbox" checked={choice.startOther} onchange={(e) => set({ startOther: e.currentTarget.checked })} /> {t("ui.trillStartOther")}</label>
-        <label><input type="checkbox" checked={choice.endOnMain} onchange={(e) => set({ endOnMain: e.currentTarget.checked })} /> {t("ui.trillEndOnMain")}</label>
+        <label><input type="checkbox" checked={choice.startOther} disabled={shape !== "alternate"} onchange={(e) => set({ startOther: e.currentTarget.checked })} /> {t("ui.trillStartOther")}</label>
+        <label><input type="checkbox" checked={choice.endOnMain} disabled={shape !== "alternate" && shape !== "endTrill"} onchange={(e) => set({ endOnMain: e.currentTarget.checked })} /> {t("ui.trillEndOnMain")}</label>
       </span>
       <span></span>
       <label><input type="checkbox" checked={choice.tie} disabled={choice.staccato} onchange={(e) => set({ tie: e.currentTarget.checked })} /> {t("ui.trillTie")}</label>
+      {#if shapeLab}
+        <span>{t("ui.trillShape")}</span>
+        <span class="row" title={t("ui.trillShapeHelp")}>
+          <select aria-label={t("ui.trillShape")} value={choice.shape} onchange={(e) => set({ shape: e.currentTarget.value as TieShape })}>
+            {#each shapes as p (p)}<option value={p}>{t(SHAPE_KEY[p])}</option>{/each}
+          </select>
+          {#if choice.shape === "endTrill"}
+            <label
+              >{t("ui.trillEndPart")}
+              <select value={choice.endPart} onchange={(e) => set({ endPart: Number(e.currentTarget.value) as TieEndPart })}>
+                {#each TIE_END_PARTS as n (n)}<option value={n}>{t("ui.trillEndPartOf", { n })}</option>{/each}
+              </select></label
+            >
+          {/if}
+          {#if choice.shape !== "alternate"}<small class="muted">{t("ui.trillShapeHelp")}</small>{/if}
+        </span>
+        <span>{t("ui.trillRestrike")}</span>
+        <span class="row" title={t("ui.trillRestrikeHelp")}>
+          <select
+            aria-label={t("ui.trillRestrike")}
+            value={String(choice.restrike)}
+            onchange={(e) => {
+              const v = e.currentTarget.value;
+              set({ restrike: v === "beat" ? "beat" : (Number(v) as TieRestrike | 0) });
+            }}
+          >
+            <option value="0">{t("ui.trillRestrikeOff")}</option>
+            {#each TIE_RESTRIKES as r (r)}<option value={String(r)}>{r === "beat" ? t("ui.trillRestrikeBeat") : t("ui.trillRestrikeEvery", { n: r })}</option>{/each}
+          </select>
+        </span>
+      {/if}
     {/if}
   </div>
   {#if lines.length > 1}
@@ -297,13 +341,14 @@
     {:else}
       <p class="warn">{t("ui.trillNone")}</p>
     {/if}
-    {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: profile.charLimitPerScore })}</p>{/if}
+    {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
     {#if s.tied + s.short + s.unwritable + s.locked + s.range > 0}
       <p class="muted">{t("ui.trillSkipped", { tied: s.tied, short: s.short, unwritable: s.unwritable, locked: s.locked, range: s.range })}</p>
     {/if}
     {#if s.bend > 0}<p class="warn">{t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit })}</p>{/if}
+    {#if s.timbre > 0}<p class="warn">{t("ui.trillTimbre", { n: s.timbre })}</p>{/if}
   {/if}
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
       <button
@@ -322,18 +367,9 @@
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   .grid {
     display: grid;
@@ -341,8 +377,7 @@
     align-items: center;
     gap: 6px 12px;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -364,7 +399,7 @@
     height: 110px;
     margin-top: 8px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .preview rect {
     fill: var(--muted);

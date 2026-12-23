@@ -3,6 +3,9 @@ import { expect, test as base, type BrowserContext, type Locator, type Page } fr
 /**
  * 화면 연기 시험이 함께 쓰는 준비와 손동작.
  * - 시험마다 새 브라우저 문맥이라 자동 보존·설정이 비어 있는 첫 방문으로 시작한다.
+ *   다만 실험실은 꺼 둔 채로 시작한다: 베타 판은 실험실 처음 값이 켬이라, 판 번호에 따라 시험이 달라지지 않게
+ *   mmlce.labs가 비어 있으면 "0"을 넣는다. 실험실이 필요한 시험은 "1"을 넣는다
+ *   (처음 값을 보는 시험은 이 준비 없이 새 문맥을 만든다). 배치도 같은 까닭으로 mmlce.shell이 비어 있으면 이전 배치를 넣는다.
  * - 콘솔 오류와 잡히지 않은 예외를 모아, 시험이 끝날 때 하나라도 있으면 실패로 친다.
  * - 클립보드 쓰기는 가로채 적어 둔다. 내보내기 창은 MML@ 글을 화면에 보이지 않고 클립보드로만 보내기 때문이다
  *   (운영체제 클립보드는 병렬로 도는 시험끼리 섞일 수 있어 쓰지 않는다).
@@ -20,8 +23,16 @@ declare global {
 /** 시험에 쓰는 짧은 MML@ 글: 연주자 하나, 트랙 둘 (가락 + 화음) */
 export const SAMPLE_MML = "MML@t120l8cdefgab>c,o3l2ceg;";
 
-/** 앱 문서가 뜨기 전에 넣는 준비: 바깥 창 함수 지우기, 클립보드 가로채기 */
+/** 앱 문서가 뜨기 전에 넣는 준비: 실험실 기본 끔, 바깥 창 함수 지우기, 클립보드 가로채기 */
 function prepareWindow(): void {
+  try {
+    if (localStorage.getItem("mmlce.labs") === null) localStorage.setItem("mmlce.labs", "0");
+    // 1.1.0-beta.12부터 처음 값은 새 배치다. 그 전에 쓴 시험(트랙 띠·패널 자리를 보는 것)은 이전 배치를 직접 고른 채로 시작한다.
+    // 새 배치 시험은 mmlce.shell을 넣고, 처음 값을 보는 시험은 이 준비 없는 새 문맥을 만든다
+    if (localStorage.getItem("mmlce.shell") === null) localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "classic", layoutPicked: true }));
+  } catch {
+    // 저장소가 막힌 문맥은 그대로 둔다
+  }
   const w = window as unknown as Record<string, unknown>;
   delete w.showSaveFilePicker;
   delete w.showOpenFilePicker;
@@ -102,10 +113,13 @@ export function noteCount(page: Page): Locator {
   return page.getByText(/^음 \d+개$/).first();
 }
 
-/** 위 띠 메뉴(파일·편집…)를 열고 항목을 누른다 */
-export async function menu(page: Page, top: string, item: string | RegExp): Promise<void> {
+/**
+ * 위 띠 메뉴(파일·편집…)를 열고 항목을 누른다. 하위 메뉴(▸) 안 항목은 묶음 이름부터 차례로 적는다
+ * (예: menu(page, "곡", "마디·박자", /^마디 지우기/))
+ */
+export async function menu(page: Page, top: string, ...path: (string | RegExp)[]): Promise<void> {
   await page.getByRole("button", { name: top, exact: true }).click();
-  await page.getByRole("menuitem", { name: item }).click();
+  for (const item of path) await page.getByRole("menuitem", { name: item }).click();
 }
 
 /**
@@ -120,14 +134,28 @@ export async function exportMml(page: Page): Promise<string> {
   const scores = dialog.getByRole("checkbox", { name: /^악보\d+$/ });
   await expect(scores.first()).toBeVisible();
   for (const box of await scores.all()) await box.check();
-  await dialog.getByRole("button", { name: "고른 트랙 복사" }).click();
+  await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.length)).toBe(before + 1);
+  // 닫힌 창은 dialog[open]에서 바로 빠지지만, 앱은 close 이벤트를 받고서야(10여 ms 뒤) 단축키를 다시 받는다.
+  // 그래서 창이 문서에서 사라질 때까지 기다린다 (바로 단축키를 누르는 시험이 가끔 실패했다)
+  const box = await dialog.elementHandle();
   await dialog.getByRole("button", { name: "닫기" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => box!.evaluate((el) => el.isConnected)).toBe(false);
   return page.evaluate(() => window.__copied.at(-1)!);
 }
 
 /** 글 칸·단추에서 초점을 빼, 단축키가 롤로 가게 한다 (단추에 초점이 있으면 앱이 단축키를 받지 않는다) */
 export async function focusRoll(page: Page): Promise<void> {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // 창을 닫으면 브라우저가 초점을 여는 단추(메뉴)로 늦게 돌려줄 수 있다: 두 프레임 동안 초점이 body에 머물 때까지 뺀다
+  await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    for (let calm = 0, i = 0; calm < 2 && i < 20; i++) {
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el !== document.body) {
+        el.blur();
+        calm = 0;
+      } else calm++;
+      await frame();
+    }
+  });
 }

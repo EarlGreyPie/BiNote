@@ -10,9 +10,8 @@ import { isQuotaError } from "./storageSpace";
 
 const DB_NAME = "mmlce-work";
 const STORE = "works";
-/** 남겨 두는 작업 수와 기간 */
+/** 남겨 두는 작업 수. 오래됐다는 까닭으로는 지우지 않는다 (알리지 않고 곡을 잃지 않게, 1.1.0) */
 export const KEEP_WORKS = 10;
-const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface WorkSummary {
   /** 곡을 열거나 새로 만들 때마다 새로 붙는 id. 같은 작업을 이어 고치면 같은 기록을 덮어쓴다 */
@@ -62,29 +61,25 @@ export function newWorkId(): string {
 }
 
 let askedPersist = false;
-/** 이 탭에서 기간 지난 작업까지 한 번 훑었는지. 처음 저장할 때 한 번만 본문까지 읽어 정리한다 */
-let sweptOnce = false;
-
 /** 작업 저장 결과. quota: 저장 공간이 꽉 참, failed: 그 밖의 까닭(사생활 보호 창, 저장소 막힘 등) */
 export type WorkSaveResult = "saved" | "quota" | "failed";
 
 /**
- * 정리할 작업 id: 지금 적은 작업은 남기고, 최근 KEEP_WORKS개 밖이거나 KEEP_MS보다 오래된 것.
+ * 정리할 작업 id: 지금 적은 작업은 남기고, 최근 KEEP_WORKS개 밖인 것. 며칠 지났는지는 보지 않는다.
  * works는 순서 상관없음
  */
-export function staleWorks(works: readonly Pick<WorkSummary, "id" | "savedAt">[], keep: string, now: number): string[] {
+export function staleWorks(works: readonly Pick<WorkSummary, "id" | "savedAt">[], keep: string): string[] {
   return [...works]
     .sort((a, b) => b.savedAt - a.savedAt)
-    .filter((w, i) => w.id !== keep && (i >= KEEP_WORKS || now - w.savedAt > KEEP_MS))
+    .filter((w, i) => w.id !== keep && i >= KEEP_WORKS)
     .map((w) => w.id);
 }
 
 /**
- * 정리하려고 본문까지 다 읽어야 하나. 평소에는 id만 세어 보고(본문을 읽지 않는다),
- * 남길 수보다 많아졌거나 이 탭에서 아직 기간 지난 것을 훑지 않았을 때만 읽는다
+ * 정리하려고 본문까지 다 읽어야 하나. 평소에는 id만 세어 보고(본문을 읽지 않는다), 남길 수보다 많아졌을 때만 읽는다
  */
-export function needsSweep(keyCount: number, swept: boolean): boolean {
-  return !swept || keyCount > KEEP_WORKS;
+export function needsSweep(keyCount: number): boolean {
+  return keyCount > KEEP_WORKS;
 }
 
 /** 작업을 적는다. 오래된 것은 같이 정리한다. 실패해도 편집에는 지장 없고, 까닭을 돌려준다 */
@@ -95,21 +90,18 @@ export async function saveWork(record: WorkRecord): Promise<WorkSaveResult> {
       // 공간이 모자랄 때 브라우저가 먼저 지우지 않도록 요청한다 (거절돼도 저장은 된다)
       void navigator.storage?.persist?.().catch(() => {});
     }
-    let swept = false;
     await run("readwrite", (s) => {
       s.put(record);
       // 같은 트랜잭션에서 남길 것만 남긴다. 먼저 id만 세고, 넘칠 때만 본문까지 읽는다
       const keys = s.getAllKeys();
       keys.onsuccess = () => {
-        if (!needsSweep(keys.result.length, sweptOnce)) return;
+        if (!needsSweep(keys.result.length)) return;
         const all = s.getAll() as IDBRequest<WorkRecord[]>;
         all.onsuccess = () => {
-          for (const id of staleWorks(all.result, record.id, Date.now())) s.delete(id);
-          swept = true;
+          for (const id of staleWorks(all.result, record.id)) s.delete(id);
         };
       };
     });
-    if (swept) sweptOnce = true;
     dropStash(record.id, record.savedAt);
     return "saved";
   } catch (e) {

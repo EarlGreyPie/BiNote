@@ -1,4 +1,4 @@
-import { add, cmp, eq } from "@mmlce/core";
+import { add, cmp, eq, gameNotes, type LengthLimit } from "@mmlce/core";
 import type { PrintableNote } from "./printer.js";
 
 /** prev가 &로 n과 맞닿아 이어지는지 (n은 & 뒤 음) */
@@ -62,4 +62,13 @@ export function sameSound(a: readonly PrintableNote[], b: readonly PrintableNote
       return eq(n.start, m.start) && eq(n.dur, m.dur) && n.pitch === m.pitch && n.vol === m.vol && n.tie === m.tie;
     })
   );
+}
+
+/**
+ * 글을 다시 읽은 음(read, 그 게임의 셈으로 읽은 것)이 트랙 음(notes)의 게임 모양(gameNotes)과 소리로 같은지.
+ * "이 글을 다시 읽으면 이 음이 나오는가"를 보는 곳은 모두 이것을 쓴다 (sameSound를 직접 부르지 않는다).
+ * 틱이 없는 한도(모바일)에서는 sameSound와 같다. limit: 글을 쓰고 읽은 길이 한도
+ */
+export function textMatches(read: readonly PrintableNote[], notes: readonly PrintableNote[], limit: LengthLimit | undefined): boolean {
+  return sameSound(read, gameNotes(notes, limit).notes);
 }

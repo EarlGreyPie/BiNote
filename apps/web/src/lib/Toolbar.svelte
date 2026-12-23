@@ -2,14 +2,13 @@
   /** 롤에 그릴 트랙: 고른 트랙만 / 고른 트랙의 악보 / 곡 전체 */
   export type RollLayer = "track" | "score" | "all";
 
-  /** 카포 0~24 (파일에 적을 수 있는 범위와 같다) */
-  const CAPOS = Array.from({ length: 25 }, (_, c) => c);
   /** 박자표 위 숫자로 고를 수 있는 값 (박자 넣기 창·changeMeter와 같은 1-32) */
   const METER_BEATS = Array.from({ length: 32 }, (_, b) => b + 1);
 
   /** 새 음 길이 이름 (타브 숫자판도 쓴다) */
   export function lengthLabel(l: LengthName): string {
     if (l === "grid") return t("ui.noteLengthGrid");
+    if (looseView.outside(l)) return `l${l} · ${t("ui.looseOutside")}`;
     if (["3", "6", "12", "24", "48"].includes(l)) return t("ui.noteLengthTriplet", { n: l });
     // 2의 거듭제곱이 아닌 길이 숫자는 잇단음. 정해 둔 잇단음이면 몇 분 몇 잇단인지 붙인다
     const p = lengthNumber(l);
@@ -26,6 +25,8 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import { flushSync } from "svelte";
   import { KEY_FIFTHS, METER_UNITS } from "@mmlce/core";
   import { keyOptionLabel } from "./keyLabel";
   import { t } from "./i18n.svelte";
@@ -36,16 +37,18 @@
   import Menu, { type MenuItem } from "./Menu.svelte";
   import VolumeBox from "./VolumeBox.svelte";
   import { lengthNumber, tupletName, TUPLET_PICK } from "./tuplet";
+  import { looseView } from "./looseView.svelte";
   import { tupletPrefs } from "./tupletPrefs.svelte";
-  import { CUSTOM_TUNING, TUNINGS, type TuningChoice, type TuningName } from "./tunings";
+  import { CUSTOM_TUNING, stringsLetters, TUNINGS, type TuningChoice, type TuningName } from "./tunings";
+  import TuningDialog from "./TuningDialog.svelte";
   import { type LengthName, type NoteLength, type Orientation, type RollTool } from "./roll";
-  import { coarsePointer } from "./mmlPad.svelte";
-  import { nextTabAlign, TAB_ALIGN_ICON, TAB_ALIGN_LABEL, type TabAlign } from "./tabAlign";
+  import type { ViewMode } from "./viewRules";
+  import type { StaffTap, StaffTools } from "./staffSelect";
 
   /** 보기별 도구줄: 피아노롤이면 입력 도구·박자·격자·줌·마디·레이어, 타브면 튜닝·카포·격자 */
   interface Props {
-    viewMode: "roll" | "tab";
-    onview: (mode: "roll" | "tab") => void;
+    viewMode: ViewMode;
+    onview: (mode: ViewMode) => void;
     /** 단축키 안내 (툴팁에 붙인다) */
     tabHint: string;
     tool: RollTool;
@@ -72,24 +75,26 @@
     inputVolume: number | undefined;
     volumeMin: number;
     volumeMax: number;
-    selectedVolume: number | null | undefined;
+    /** 고른 음 v의 [가장 작은 값, 가장 큰 값] (같으면 둘이 같다). 고른 음이 없으면 undefined */
+    selectedVolume: readonly [number, number] | undefined;
+    /** 고른 음을 모두 한 값으로 (목록) */
     onselectedvolume: (vol: number) => void;
+    /** 고른 음을 음마다 ±by (−/+ 단추, 차이를 지킨다) */
+    onselectedvolumestep: (by: number) => void;
     /** 마디 넣기·빼기 단축키 (메뉴 옆에 보이고 단추 풀이에 붙인다). 키가 없으면 undefined */
     barKeys: { readonly insert: string | undefined; readonly delete: string | undefined };
     /** 마디 넣기·빼기. 커서가 없으면 앱이 곡 처음에서 한다 (곡이 열려 있으면 늘 켜져 있다) */
     onbar: (kind: "insert" | "delete") => void;
-    /** 전체 보기 (피아노롤·타브 모두. 앱이 보기에 맞게 부른다) */
+    /** 전체 보기 (피아노롤 기본 배치. 타브 확대는 타브 아래 띠에 있다) */
     onfit: () => void;
-    /** 확대·축소 (타브는 시간만) */
+    /** 확대·축소 (피아노롤 기본 배치) */
     onzoom: (axis: "time" | "pitch", factor: number) => void;
-    /** 타브 지판 위치와 바꾸기, 타브 크기 한 단계 (PC에서만 위 도구줄에 둔다. 터치는 타브 아래 도구 띠) */
-    tabAlign: TabAlign;
-    ontabalign: () => void;
-    ontabsize: (step: 1 | -1) => void;
     layer: RollLayer;
-    /** 좁은 화면(세로·1700px 이하): 도구줄을 한 줄로 쓰려고 일부를 ⋯ 메뉴로 넘긴다 */
+    /** 좁은 화면(세로·1700px 이하): 피아노롤 기본 배치의 높이 확대 단추를 ⋯ 메뉴로 넘긴다 (단추 자리·모양은 바꾸지 않는다) */
     compact: boolean;
     tuningName: TuningChoice;
+    /** 지금 튜닝의 줄 높이 (튜닝 칩 줄임 표기 "EADGBE") */
+    strings: readonly number[];
     /** 직접 입력 튜닝의 줄임 표기 (지금 튜닝이 직접 입력일 때) */
     customLabel?: string | undefined;
     capo: number;
@@ -117,10 +122,39 @@
     dock: "right" | "bottom";
     canDock: boolean;
     ondock: (dock: "right" | "bottom") => void;
+    /**
+     * 고른 배치 (설계_창배치_새로짜기 15-2). 있으면 배치 단추가 [가로 | 세로 | 새 배치] 세 칸이 된다 (1.1.0-beta.12부터 늘 넘긴다).
+     * 없으면 두 칸만
+     */
+    layoutChoice?: "classic" | "new" | undefined;
+    onlayout?: ((layout: "classic" | "new") => void) | undefined;
     ontoggleside: () => void;
+    /** 새 배치: 박자는 위 띠 숫자판으로, 확대는 롤 안 단추만 (도구 줄을 덜어낸다) */
+    newLayout?: boolean;
+    /** 보기 전환을 도구 줄에 둘지 (새 배치는 위 띠로 올리고, 위 띠가 좁아 접히면 여기로 내린다) */
+    viewSwitch?: boolean;
+    /** 도구 줄 맨 앞에 둘 것 (새 배치: 접힌 트랙 목록 칸을 펴는 › 단추. 칸 바로 옆 자리) */
+    lead?: Snippet | undefined;
+    /** 도구 줄 맨 끝(⋯ 오른쪽)에 둘 것 (새 배치: 접힌 살펴보기 칸을 펴는 ‹ 단추) */
+    trail?: Snippet | undefined;
+    /** 타브 도구 묶음 (숫자판의 고르기·화음·잇기와 같은 값·함수) */
+    tabSelecting?: boolean;
+    ontabselect?: ((on: boolean) => void) | undefined;
+    tabChord?: boolean;
+    ontabchord?: ((on: boolean) => void) | undefined;
+    ontabtie?: (() => void) | undefined;
+    /** 오선보 편집 도구 상태 (오선보 탭이 알린 값). 없거나 편집이 아니면 도구 묶음을 그리지 않는다 */
+    staffTools?: StaffTools | undefined;
+    onstafftool?: ((kind: "select" | "entry" | "repitch" | "add" | "pad") => void) | undefined;
+    onstafftap?: ((tap: StaffTap) => void) | undefined;
+    /** ⋯ 메뉴의 "다른 트랙 진하기 ▸" (지금 보기 값만 바꾼다. 앱이 만들어 넘긴다) */
+    otherTracksMenu?: MenuItem | undefined;
   }
 
   let {
+    otherTracksMenu,
+    lead,
+    trail,
     viewMode,
     onview,
     tabHint,
@@ -143,16 +177,15 @@
     volumeMax,
     selectedVolume,
     onselectedvolume,
+    onselectedvolumestep,
     barKeys,
     onbar,
     onfit,
     onzoom,
-    tabAlign,
-    ontabalign,
-    ontabsize,
     layer,
     compact,
     tuningName,
+    strings,
     capo,
     showEvents,
     orientation,
@@ -175,7 +208,19 @@
     dock,
     canDock,
     ondock,
+    layoutChoice,
+    onlayout,
     ontoggleside,
+    newLayout = false,
+    viewSwitch = true,
+    tabSelecting = false,
+    ontabselect,
+    tabChord = false,
+    ontabchord,
+    ontabtie,
+    staffTools,
+    onstafftool,
+    onstafftap,
   }: Props = $props();
 
   /** 새 음 길이 고르기. 잇단음…이면 창을 열고 고르기 칸은 지금 길이로 되돌린다 */
@@ -189,6 +234,16 @@
   let referenceInput: HTMLInputElement;
   let videoInput: HTMLInputElement;
 
+  /** 원곡 고르기 창을 연다 (원곡을 아직 안 불러온 곡의 원곡 줄 단추가 쓴다) */
+  export function pickReference(): void {
+    referenceInput.click();
+  }
+
+  /** 배경 영상 고르기 창을 연다 (파일 → 가져오기 ▸ 가 쓴다. 피아노롤에서만) */
+  export function pickVideo(): void {
+    videoInput.click();
+  }
+
   /** 단추 풀이 뒤에 붙이는 단축키 (" (Alt+I)"). 키가 없으면 빈 글 */
   const keyNote = (key: string | undefined) => (key ? ` (${key})` : "");
   const LAYERS: readonly RollLayer[] = ["track", "score", "all"];
@@ -196,21 +251,204 @@
 
   /** 실험실: 아이콘 단추에 올리면 이름표 */
   const names = $derived(buttonNamesOn());
-  const alignText = $derived(t("ui.tabAlign", { now: t(TAB_ALIGN_LABEL[tabAlign]), next: t(TAB_ALIGN_LABEL[nextTabAlign(tabAlign)]) }));
+
+  /** 튜닝·카포 창 (튜닝 칩이나 ⋯ 메뉴가 연다) */
+  let tuningOpen = $state(false);
+  /** 튜닝 칩 글: 넓으면 "표준 (EADGBE) · 카포 0", 좁으면(tight) "EADGBE · 카포 0" */
+  const tuningChip = $derived.by(() => {
+    const letters = stringsLetters(strings);
+    const name = tight ? letters : tuningName === CUSTOM_TUNING ? `${t("ui.tuningCustom")} (${letters})` : t(TUNINGS[tuningName].key);
+    return `${name} · ${t("ui.capoN", { n: capo })}`;
+  });
+
+  /**
+   * 도구줄이 한 줄에 안 들어가면 실제로 넘치는지 재서 정한 차례대로 접는다 (폭 숫자로 정하지 않는다).
+   * 단추 자리는 접어도 바뀌지 않고 모양만 줄거나 ⋯ 메뉴로 간다 (설계_타브_상단_배치 3장 "자리는 하나"):
+   * 1. 마디 넣기·빼기 글 떼기(barIcons) 2. 칸 이름 떼고 고르기 칸 줄이기(tight) 3. 가로·세로 전환 → ⋯(dockFolded)
+   * 4. 피아노롤·오선보 레이어 / 타브 튜닝 칩 → ⋯(layerFolded / tuningFolded) 5. 피아노롤 기본 배치 확대 묶음 → ⋯(zoomFolded)
+   * 6. 조표 맞춤 → ⋯(keyLockFolded) 7. 마디 넣기·빼기 → ⋯(barsFolded) 8. 오선보 더해 선택·입력판 → ⋯(staffExtrasFolded)
+   * 9. 볼륨 −/+ → ⋯(volumeStepsFolded) 10. 선택 칸 폭 더 줄이기(narrow). 6부터는 아이패드 세로처럼 트랙 목록까지 연 좁은 화면에서 버튼이 ⋯ 밑에 깔리지 않게 하는 마지막 단계다
+   */
+  let bar = $state<HTMLDivElement | undefined>(undefined);
+  let barIcons = $state(false);
+  let tight = $state(false);
+  let dockFolded = $state(false);
+  let layerFolded = $state(false);
+  let tuningFolded = $state(false);
+  let zoomFolded = $state(false);
+  /** 타브 화음·잇기 단추를 뺀다 (⋯ 메뉴로 가고, 숫자판에도 같은 단추가 있다). 좁은 터치 화면에서 입력 칸이 ⋯ 밑에 깔리지 않게 */
+  let tabExtrasFolded = $state(false);
+  let keyLockFolded = $state(false);
+  let barsFolded = $state(false);
+  let staffExtrasFolded = $state(false);
+  let volumeStepsFolded = $state(false);
+  /** 선택 칸 폭을 한 번 더 줄인다 */
+  let narrow = $state(false);
+  function fitBar() {
+    const el = bar;
+    if (!el) return;
+    barIcons = false;
+    tight = false;
+    dockFolded = false;
+    layerFolded = false;
+    tuningFolded = false;
+    zoomFolded = false;
+    tabExtrasFolded = false;
+    keyLockFolded = false;
+    barsFolded = false;
+    staffExtrasFolded = false;
+    volumeStepsFolded = false;
+    narrow = false;
+    flushSync();
+    const over = () => el.scrollWidth > el.clientWidth + 1;
+    const steps: (() => void)[] = [
+      () => (barIcons = true),
+      () => (tight = true),
+      () => (dockFolded = true),
+      () => {
+        if (viewMode === "tab") tuningFolded = true;
+        else layerFolded = true;
+      },
+      () => {
+        if (viewMode === "tab") tabExtrasFolded = true;
+        else zoomFolded = true;
+      },
+    ];
+    // 폰 폭은 더 접어도 한 줄에 다 들어가지 않아 지금처럼 옆으로 민다. 그보다 넓으면 남은 버튼까지 접어 한 줄에 맞춘다
+    if (el.clientWidth >= 600)
+      steps.push(
+        () => (keyLockFolded = true),
+        () => (barsFolded = true),
+        () => (staffExtrasFolded = true),
+        () => (volumeStepsFolded = true),
+        () => (narrow = true),
+      );
+    for (const step of steps) {
+      if (!over()) return;
+      step();
+      flushSync();
+    }
+  }
+  $effect(() => {
+    const el = bar;
+    if (!el) return;
+    const observer = new ResizeObserver(() => fitBar());
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+  // 도구줄 내용이 바뀌면 다시 잰다 (보기, 좁은 도구줄, 실험실, 언어, 도구, 조표 맞춤 칸)
+  $effect(() => {
+    void [viewMode, compact, staffTools?.editing, labs.on, canDock, layoutChoice, t("ui.dockSide"), tuningName, capo, newLayout, viewSwitch, tool, keyLock, selectedVolume !== undefined, !!lead, !!trail];
+    queueMicrotask(fitBar);
+  });
+
+  /** 새 배치를 골라 둔 채 가로·세로를 누르면 기본 배치로 돌아가 그 자리로 둔다 */
+  const inNew = $derived(layoutChoice === "new");
+  function pickDock(d: "right" | "bottom") {
+    if (inNew) onlayout?.("classic");
+    ondock(d);
+  }
+  /**
+   * ⋯ 메뉴 맨 위의 배치 항목. 이전 배치에서 도구 줄이 좁아 배치 단추를 접었을 때는 "배치 ▸" 묶음(가로 · 세로 · 새 배치).
+   * 새 배치(1.1.0-beta.12부터 처음 값, 배치 단추를 도구 줄에서 뺌)에서는 거꾸로 "이전 배치로 바꾸기" 한 줄을 둔다.
+   * 다른 길은 보기 → 화면 배치 ▸ 와 명령 찾기다
+   */
+  const layoutGroup: MenuItem[] = $derived(
+    newLayout
+      ? [{ label: t("ui.layoutToClassic"), title: t("ui.layoutClassicHelp"), run: () => onlayout?.("classic") }, { separator: true } as const]
+      : canDock && dockFolded
+      ? [
+          {
+            label: t("ui.menuShellLayout"),
+            title: t("ui.dockSwitchHelp"),
+            items: [
+              { label: t("ui.dockSide"), title: t("ui.dockSideHelp"), checked: !inNew && dock === "right", run: () => pickDock("right") },
+              { label: t("ui.dockStack"), title: t("ui.dockStackHelp"), checked: !inNew && dock === "bottom", run: () => pickDock("bottom") },
+              ...(layoutChoice !== undefined ? [{ label: t("ui.layoutNew"), title: t("ui.layoutNewSegHelp"), checked: inNew, run: () => onlayout?.("new") }] : []),
+            ],
+          },
+          { separator: true } as const,
+        ]
+      : [],
+  );
+
+  /** 이 보기의 도구 줄에 입력 칸(조표 맞춤 등)이 있는지. 편집을 끈 오선보에는 없다 */
+  const hasInputs = $derived(viewMode !== "staff" || !!staffTools?.editing);
+  /** 볼륨 −/+ 한 번: 선택한 음이 있으면 음마다 ±1, 없으면 새 음의 v (VolumeBox와 같다) */
+  function stepVolume(by: number) {
+    if (selectedVolume) return onselectedvolumestep(by);
+    inputVolume = Math.min(volumeMax, Math.max(volumeMin, (inputVolume ?? Math.round((volumeMin + volumeMax) / 2)) + by));
+  }
+  /** 좁아서 도구 줄에서 뺀 마디·입력 버튼 (도구 줄 차례대로) */
+  const foldedInputs: MenuItem[] = $derived.by(() => {
+    const items: MenuItem[] = [];
+    if (staffExtrasFolded && viewMode === "staff" && staffTools?.editing && onstafftool) {
+      const st = staffTools;
+      items.push(
+        { label: t("ui.staffAddPick"), title: t("ui.staffAddPickHelp"), checked: st.add, run: () => onstafftool("add") },
+        { label: t("ui.staffPad"), title: st.padUsable ? t("ui.staffPadHelp") : t("ui.staffPadOffHelp"), checked: st.pad && st.padUsable, disabled: !st.padUsable, run: () => onstafftool("pad") },
+      );
+    }
+    if (barsFolded)
+      items.push(
+        { label: t("ui.insertBar"), title: t("ui.barHelp") + keyNote(barKeys.insert), run: () => onbar("insert") },
+        { label: t("ui.deleteBar"), title: t("ui.barHelp") + keyNote(barKeys.delete), run: () => onbar("delete") },
+      );
+    if (volumeStepsFolded && hasInputs && (viewMode !== "staff" || selectedVolume)) {
+      const name = t(selectedVolume ? "ui.volumeSelected" : "ui.volumeInput");
+      items.push({ label: `${name} +1`, run: () => stepVolume(1) }, { label: `${name} −1`, run: () => stepVolume(-1) });
+    }
+    if (keyLockFolded && hasInputs) {
+      items.push({ label: t("ui.keyLock"), title: t("ui.keyLockHelp"), checked: keyLock, run: () => onkeylock(!keyLock) });
+      if (keyLock) items.push({ label: t("ui.event.key"), items: KEY_FIFTHS.map((f) => ({ label: keyOptionLabel(f), checked: keyFifths === f, run: () => onkeyfifths(f) })) });
+    }
+    return items.length > 0 ? [...items, { separator: true } as const] : [];
+  });
+  /** 접은 레이어 (피아노롤·오선보) */
+  const layerItems = $derived(LAYERS.map((l) => ({ label: `${t("ui.layer")}: ${layerLabel(l)}`, checked: layer === l, run: () => onlayer(l) })));
 
   const moreMenu: MenuItem[] = $derived([
+    ...layoutGroup,
+    ...foldedInputs,
+    ...(viewMode === "tab" && tabExtrasFolded
+      ? [
+          { label: t("ui.fretPadChord"), title: t("ui.fretPadChordHelp"), checked: tabChord, run: () => ontabchord?.(!tabChord) },
+          { label: t("ui.fretPadTie"), title: t("ui.fretPadTieHelp"), run: () => ontabtie?.() },
+        ]
+      : []),
+    ...(viewMode === "tab" && tuningFolded
+      ? [{ label: t("ui.tuningCapoMenu") + "…", title: t("ui.tuningChipHelp"), run: () => (tuningOpen = true) }, { separator: true } as const]
+      : []),
+    ...(viewMode === "staff" && staffTools?.editing && onstafftap
+      ? [
+          ...(["select", "roll"] as const).map((tap) => ({
+            label: `${t("ui.staffTap")}: ${t(tap === "select" ? "ui.staffTapSelect" : "ui.staffTapRoll")}`,
+            title: t("ui.staffTapHelp"),
+            checked: staffTools.tap === tap,
+            run: () => onstafftap(tap),
+          })),
+          { separator: true } as const,
+        ]
+      : []),
     ...(viewMode === "roll"
       ? [
           { label: t("ui.events"), title: t("ui.eventsHelp"), checked: showEvents, run: ontoggleevents },
           { label: t("ui.verticalRoll"), title: t("ui.verticalRollHelp"), checked: orientation === "vertical", run: ontoggleorientation },
           { label: t("ui.sideBySide"), title: t("ui.sideBySideHelp"), checked: canSide && sideBySide, disabled: !canSide, run: ontoggleside },
-          ...(compact
+          ...(layerFolded
+            ? [{ separator: true } as const, ...layerItems]
+            : []),
+          ...(zoomFolded && !newLayout
             ? [
                 { separator: true } as const,
-                ...LAYERS.map((l) => ({ label: `${t("ui.layer")}: ${layerLabel(l)}`, checked: layer === l, run: () => onlayer(l) })),
+                { label: t("ui.fitAll"), title: t("ui.fitAllHelp"), run: onfit },
+                { label: t("ui.zoomOutTime"), run: () => onzoom("time", 1 / 1.25) },
+                { label: t("ui.zoomInTime"), run: () => onzoom("time", 1.25) },
+              ]
+            : []),
+          ...(compact || (zoomFolded && !newLayout)
+            ? [
                 { separator: true } as const,
-                { label: t("ui.insertBar"), title: t("ui.barHelp"), hint: barKeys.insert, run: () => onbar("insert") },
-                { label: t("ui.deleteBar"), title: t("ui.barHelp"), hint: barKeys.delete, run: () => onbar("delete") },
                 { label: t("ui.zoomPitchIn"), run: () => onzoom("pitch", 1.25) },
                 { label: t("ui.zoomPitchOut"), run: () => onzoom("pitch", 1 / 1.25) },
               ]
@@ -218,29 +456,33 @@
           { separator: true } as const,
         ]
       : []),
-    // PC 타브: 좁은 도구줄에서는 덜 쓰는 타브 크기·지판 위치를 메뉴로 (가로 −/+와 전체 보기는 도구줄에 남는다)
-    ...(viewMode === "tab" && compact && !coarsePointer
-      ? [
-          { label: t("ui.tabSmaller"), run: () => ontabsize(-1) },
-          { label: t("ui.tabBigger"), run: () => ontabsize(1) },
-          { label: alignText, run: ontabalign },
-          { separator: true } as const,
-        ]
-      : []),
+    ...(viewMode === "staff" && layerFolded ? [...layerItems, { separator: true } as const] : []),
+    // 다른 트랙 진하기: 세 보기 같은 자리 (설계_고른트랙_시인성 6장)
+    ...(otherTracksMenu ? [otherTracksMenu, { separator: true } as const] : []),
     { label: loadingReference ? t("ui.referenceLoading") : t("ui.reference") + "…", title: t("ui.referenceHelp"), run: () => referenceInput.click() },
     ...(viewMode === "roll" ? [{ label: t("ui.video") + "…", run: () => videoInput.click() }] : []),
   ]);
 </script>
 
 {#snippet dockSwitch()}
-  {#if canDock}
-    <span class="seg dock" role="group" title={t("ui.dockSwitchHelp")} aria-label={t("ui.dockSwitch")}>
-      <button class:on={dock === "right"} aria-pressed={dock === "right"} title={t("ui.dockSideHelp")} onclick={() => ondock("right")}>
-        <Icon name="panel-right" size={14} />{t("ui.dockSide")}
-      </button>
-      <button class:on={dock === "bottom"} aria-pressed={dock === "bottom"} title={t("ui.dockStackHelp")} onclick={() => ondock("bottom")}>
-        <Icon name="panel-bottom" size={14} />{t("ui.dockStack")}
-      </button>
+  {#if canDock && !dockFolded}
+    <!-- 배치 단추 (설계_창배치_새로짜기 15-2): "배치" 이름표 + 칸마다 배치 그림. 새 배치가 셋째 칸 (1.1.0-beta.12부터 실험실 없이 늘) -->
+    <span class="field dock-field" title={t("ui.dockSwitchHelp")}>
+      <!-- 이 이름표는 좁아져도 떼지 않고, 대신 칸 글을 떼고 배치 그림만 남긴다 (무슨 단추인지 알리는 것이 15-2의 목적). 더 좁으면 단추째 ⋯ → 배치 ▸ 로 간다 -->
+      <span class="muted" aria-hidden="true">{t("ui.menuShellLayout")}</span>
+      <span class="seg dock" role="group" aria-label={t("ui.menuShellLayout")}>
+        <button class:on={!inNew && dock === "right"} aria-pressed={!inNew && dock === "right"} aria-label={t("ui.dockSide")} title={t("ui.dockSideHelp")} onclick={() => pickDock("right")}>
+          <Icon name="panel-right" size={14} />{#if !tight}{t("ui.dockSide")}{/if}
+        </button>
+        <button class:on={!inNew && dock === "bottom"} aria-pressed={!inNew && dock === "bottom"} aria-label={t("ui.dockStack")} title={t("ui.dockStackHelp")} onclick={() => pickDock("bottom")}>
+          <Icon name="panel-bottom" size={14} />{#if !tight}{t("ui.dockStack")}{/if}
+        </button>
+        {#if layoutChoice !== undefined}
+          <button class:on={inNew} aria-pressed={inNew} aria-label={t("ui.layoutNew")} title={t("ui.layoutNewSegHelp")} onclick={() => onlayout?.("new")}>
+            <Icon name="panel-sides" size={14} />{#if !tight}{t("ui.layoutNew")}{/if}
+          </button>
+        {/if}
+      </span>
     </span>
   {/if}
 {/snippet}
@@ -273,18 +515,86 @@
   </span>
 {/snippet}
 
-<div class="toolbar" class:compact role="toolbar">
-  <span class="seg">
-    <button class:on={viewMode === "roll"} onclick={() => onview("roll")}>{t("ui.pianoRoll")}</button>
-    <button class:on={viewMode === "tab"} title={t("ui.tabView") + tabHint} onclick={() => onview("tab")}>{t("ui.tabView")}</button>
+<!-- 마디 넣기·빼기: 세 보기 모두 같은 자리(도구 묶음 바로 뒤) 하나. 넘치면 글만 떼고 아이콘으로(이름 보기 설정이면 이름표) -->
+{#snippet barButtons()}
+  <span class="group bar-buttons">
+    <button class="icon" title={names && barIcons ? undefined : t("ui.insertBar") + ": " + t("ui.barHelp") + keyNote(barKeys.insert)} aria-label={t("ui.insertBar")} use:buttonName={{ on: names && barIcons, name: t("ui.insertBar") }} onclick={() => onbar("insert")}>
+      <Icon name="bar-plus" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.insertBar")}{/if}
+    </button>
+    <button class="icon" title={names && barIcons ? undefined : t("ui.deleteBar") + ": " + t("ui.barHelp") + keyNote(barKeys.delete)} aria-label={t("ui.deleteBar")} use:buttonName={{ on: names && barIcons, name: t("ui.deleteBar") }} onclick={() => onbar("delete")}>
+      <Icon name="bar-minus" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.deleteBar")}{/if}
+    </button>
   </span>
   <span class="sep"></span>
+{/snippet}
 
+<!-- 입력 칸: 피아노롤·타브가 같은 차례 (격자 → 새 음 → 입력 v → 조표 맞춤). 조표 맞춤은 켜면 칸이 하나 늘어 끝에 둔다 -->
+{#snippet inputFields(selectedVol: readonly [number, number] | undefined, staffOnly = false)}
+  {#if !staffOnly}
+  <label class="field">
+    <span class="muted">{t("ui.grid")}</span>
+    <select value={division} class:grouped={divisions.some((d) => looseView.outside(d))} onchange={(e) => ondivision(Number(e.currentTarget.value))}>
+      {#each divisions.filter((d) => !looseView.outside(d)) as d (d)}<option value={d}>1/{d}</option>{/each}
+      {#if divisions.some((d) => looseView.outside(d))}
+        <!-- 이름 뒤에 붙이면 고르기 칸이 넓어져 도구 줄이 넘친다: 묶음 제목으로 두고, 묶음 들여쓰기만큼 넓어지는 것도 막는다 (.grouped) -->
+        <optgroup label={t("ui.looseOutside")}>
+          {#each divisions.filter((d) => looseView.outside(d)) as d (d)}<option value={d}>1/{d}</option>{/each}
+        </optgroup>
+      {/if}
+    </select>
+  </label>
+  {/if}
+  <label class="field" title={t("ui.noteLengthHelp")}>
+    <span class="muted">{t("ui.noteLength")}</span>
+    <select value={noteLength} data-guide="toolbar.noteLength" onchange={pickLength}>
+      {#each noteLengths.filter((l) => !looseView.outside(l)) as l (l)}<option value={l}>{lengthLabel(l)}</option>{/each}
+      {#if noteLengths.some((l) => looseView.outside(l))}
+        <optgroup label={t("ui.looseOutside")}>
+          {#each noteLengths.filter((l) => looseView.outside(l)) as l (l)}<option value={l}>l{l}</option>{/each}
+        </optgroup>
+      {/if}
+      <option value={TUPLET_PICK}>{t("ui.noteLengthTupletPick")}</option>
+    </select>
+  </label>
+  {#if selectedVol}
+    <!-- 고른 음 v: 세 보기 같음. 목록 = 한 값으로, −/+ = 음마다 ±1 (차이를 지킨다) -->
+    <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={selectedVol} steps={!volumeStepsFolded} onselected={onselectedvolume} onstep={onselectedvolumestep} />
+  {:else if staffOnly}
+    <!-- 오선보: 새 음 · 조표 맞춤만 (입력 v는 오선보 입력이 쓰지 않는다) -->
+  {:else}
+    <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={undefined} steps={!volumeStepsFolded} />
+  {/if}
+  {#if !keyLockFolded}{@render keyLockField()}{/if}
+{/snippet}
+
+{#snippet layerField()}
+  <span class="field layer" title={t("ui.layerHelp")}>
+    <span class="muted">{t("ui.layer")}</span>
+    <span class="seg">
+      {#each LAYERS as l (l)}
+        <button class:on={layer === l} onclick={() => onlayer(l)}>{layerLabel(l)}</button>
+      {/each}
+    </span>
+  </span>
+{/snippet}
+
+<div class="toolbar" class:tight class:narrow role="toolbar" bind:this={bar}>
+  {@render lead?.()}
+  {#if viewSwitch}
+  <span class="seg">
+    <button class:on={viewMode === "roll"} aria-pressed={viewMode === "roll"} onclick={() => onview("roll")}>{t("ui.pianoRoll")}</button>
+    <button class:on={viewMode === "tab"} aria-pressed={viewMode === "tab"} title={t("ui.tabView") + tabHint} onclick={() => onview("tab")}>{t("ui.tabView")}</button>
+    <button class:on={viewMode === "staff"} aria-pressed={viewMode === "staff"} title={t("ui.staffTabHelp")} onclick={() => onview("staff")}>{t("ui.staffView")}</button>
+  </span>
+  <span class="sep"></span>
+  {/if}
+
+  <!-- ① 도구 (보기마다 내용만 다르다) -->
   {#if viewMode === "roll"}
     <button class="icon" class:on={tool === "pen"} title={names ? undefined : t("ui.toolPenHelp")} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") }} aria-pressed={tool === "pen"} onclick={() => ontool("pen")}>
       <Icon name="pencil" />
     </button>
-    <button class="icon" class:on={tool === "select"} title={names ? undefined : t("ui.toolSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} aria-pressed={tool === "select"} onclick={() => ontool("select")}>
+    <button class="icon" data-guide="toolbar.select" class:on={tool === "select"} title={names ? undefined : t("ui.toolSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} aria-pressed={tool === "select"} onclick={() => ontool("select")}>
       <Icon name="pointer" />
     </button>
     {#if tool === "select"}
@@ -311,22 +621,50 @@
       </button>
     {/if}
     <span class="sep"></span>
-    {@render meterField()}
-    <label class="field">
-      <span class="muted">{t("ui.grid")}</span>
-      <select value={division} onchange={(e) => ondivision(Number(e.currentTarget.value))}>
-        {#each divisions as d (d)}<option value={d}>1/{d}</option>{/each}
-      </select>
-    </label>
-    {@render keyLockField()}
-    <label class="field" title={t("ui.noteLengthHelp")}>
-      <span class="muted">{t("ui.noteLength")}</span>
-      <select value={noteLength} onchange={pickLength}>
-        {#each noteLengths as l (l)}<option value={l}>{lengthLabel(l)}</option>{/each}
-        <option value={TUPLET_PICK}>{t("ui.noteLengthTupletPick")}</option>
-      </select>
-    </label>
-    <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={selectedVolume} onselected={onselectedvolume} />
+  {:else if viewMode === "tab" && ontabselect}
+    <!-- 타브: 넣기·고르기(숫자판 고르기와 같은 값) · 화음 · 잇기 -->
+    <span class="seg tab-tools">
+      <button class="icon" class:on={!tabSelecting} aria-pressed={!tabSelecting} title={names ? undefined : t("ui.tabToolPenHelp")} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") }} onclick={() => ontabselect(false)}>
+        <Icon name="pencil" />
+      </button>
+      <button class="icon" data-guide="toolbar.tabSelect" class:on={tabSelecting} aria-pressed={tabSelecting} title={names ? undefined : t("ui.fretPadSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} onclick={() => ontabselect(true)}>
+        <Icon name="pointer" />
+      </button>
+    </span>
+    {#if !tabExtrasFolded}
+      <span class="seg flow" role="group" aria-label={t("ui.inputFlow")}><button class:on={!(tabChord)} aria-pressed={!(tabChord)} title={t("ui.inputNextHelp")} onclick={() => ontabchord?.(false)}>{t("ui.inputNext")}</button><button class:on={tabChord} aria-pressed={tabChord} title={t("ui.fretPadChordHelp")} onclick={() => ontabchord?.(true)}>{t("ui.fretPadChord")}</button></span>
+      <button data-guide="toolbar.tabTie" title={t("ui.fretPadTieHelp")} aria-label={t("ui.fretPadTie")} onclick={() => ontabtie?.()}>&amp;</button>
+    {/if}
+    <span class="sep"></span>
+  {:else if viewMode === "staff" && staffTools?.editing && onstafftool}
+    {@const st = staffTools}
+    <!-- 오선보: 고르기 · 음 넣기 · 높이만 다시 넣기는 셋 중 하나 (서로 끄는 사이), 더해 고르기, 입력판(늘 같은 자리, 못 쓰면 흐리게) -->
+    <span class="seg staff-tools">
+      <button class="icon" class:on={!st.entry && !st.repitch} aria-pressed={!st.entry && !st.repitch} title={t("ui.staffToolSelectHelp")} aria-label={t("ui.toolSelect")} onclick={() => onstafftool("select")}>
+        <Icon name="pointer" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.toolSelect")}{/if}
+      </button>
+      <button class="icon" data-guide="toolbar.staffEntry" class:on={st.entry} aria-pressed={st.entry} title={t("ui.staffInputHelp")} aria-label={t("ui.staffInput")} onclick={() => onstafftool("entry")}>
+        <Icon name="pencil" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.staffInput")}{/if}
+      </button>
+      <button class="icon" class:on={st.repitch} aria-pressed={st.repitch} title={t("ui.staffRepitchHelp")} aria-label={t("ui.staffRepitch")} onclick={() => onstafftool("repitch")}>
+        <Icon name="arrows-v" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.staffRepitch")}{/if}
+      </button>
+    </span>
+    {#if !staffExtrasFolded}
+    <button class:on={st.add} aria-pressed={st.add} title={t("ui.staffAddPickHelp")} onclick={() => onstafftool("add")}>{t("ui.staffAddPick")}</button>
+    <button class:on={st.pad && st.padUsable} aria-pressed={st.pad} disabled={!st.padUsable} title={st.padUsable ? t("ui.staffPadHelp") : t("ui.staffPadOffHelp")} onclick={() => onstafftool("pad")}>{t("ui.staffPad")}</button>
+    {/if}
+    <span class="sep"></span>
+  {/if}
+
+  <!-- ② 마디 -->
+  {#if !barsFolded}{@render barButtons()}{/if}
+
+  <!-- ③ 입력 칸 (박자는 기본 배치만. 새 배치는 위 띠 숫자판) -->
+  {#if !newLayout}{@render meterField()}{/if}
+  {#if viewMode === "roll"}
+    {@render inputFields(selectedVolume)}
+    {#if !newLayout && !zoomFolded}
     <span class="sep"></span>
     <span class="group" title={t("ui.zoomHelp")}>
       <button class="icon" title={names ? undefined : t("ui.fitAllHelp")} aria-label={t("ui.fitAll")} use:buttonName={{ on: names, name: t("ui.fitAll") }} onclick={onfit}><Icon name="maximize" /></button>
@@ -345,101 +683,34 @@
         </button>
       {/if}
     </span>
-    {#if !compact}
-      <span class="sep"></span>
-      <span class="group">
-        <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.insert)} aria-label={t("ui.insertBar")} onclick={() => onbar("insert")}>
-          <Icon name="plus" size={14} />{t("ui.insertBar")}
-        </button>
-        <button class="icon" title={t("ui.barHelp") + keyNote(barKeys.delete)} aria-label={t("ui.deleteBar")} onclick={() => onbar("delete")}>
-          <Icon name="minus" size={14} />{t("ui.deleteBar")}
-        </button>
-      </span>
     {/if}
-    <span class="spacer"></span>
-    {@render dockSwitch()}
-    {#if !compact}
-      <span class="field" title={t("ui.layerHelp")}>
-        <span class="muted">{t("ui.layer")}</span>
-        <span class="seg">
-          {#each LAYERS as l (l)}
-            <button class:on={layer === l} onclick={() => onlayer(l)}>{layerLabel(l)}</button>
-          {/each}
-        </span>
-      </span>
-    {/if}
-  {:else}
-    <label class="field" title={t("ui.tuningHelp")}>
-      <span class="muted">{t("ui.tuning")}</span>
-      <select
-        class="tuning"
-        value={tuningName}
-        onchange={(e) => {
-          const v = e.currentTarget.value;
-          if (v !== CUSTOM_TUNING) return ontuning(v as TuningName);
-          // 직접 입력은 창에서 고른다. 창을 닫으면 지금 튜닝이 그대로 보이게 칸을 되돌린다
-          e.currentTarget.value = tuningName;
-          oncustomtuning?.();
-        }}
-      >
-        {#each Object.entries(TUNINGS) as [name, info] (name)}<option value={name}>{t(info.key)}</option>{/each}
-        {#if tuningName === CUSTOM_TUNING}
-          <option value={CUSTOM_TUNING}>{t("ui.tuningCustomNamed", { names: customLabel ?? "" })}</option>
-        {:else if oncustomtuning}
-          <option value={CUSTOM_TUNING}>{t("ui.tuningCustomMenu")}</option>
-        {/if}
-      </select>
-    </label>
-    {#if tuningName === CUSTOM_TUNING && oncustomtuning}
-      <button title={t("ui.tuningCustomHelp")} onclick={oncustomtuning}>{t("ui.tuningCustomEdit")}…</button>
-    {/if}
-    <label class="field">
-      <span class="muted">{t("ui.capo")}</span>
-      <select value={capo} onchange={(e) => oncapo(Number(e.currentTarget.value))}>
-        {#each CAPOS as c (c)}<option value={c}>{c}</option>{/each}
-      </select>
-    </label>
-    {#if onretune}
-      <button title={`${t("ui.retune")}: ${t("ui.retuneHelp")}`} onclick={onretune}>{t("ui.retuneButton")}…</button>
-    {/if}
-    {@render meterField()}
-    {@render keyLockField()}
-    <label class="field">
-      <span class="muted">{t("ui.grid")}</span>
-      <select value={division} onchange={(e) => ondivision(Number(e.currentTarget.value))}>
-        {#each divisions as d (d)}<option value={d}>1/{d}</option>{/each}
-      </select>
-    </label>
-    <label class="field" title={t("ui.noteLengthHelp")}>
-      <span class="muted">{t("ui.noteLength")}</span>
-      <select value={noteLength} onchange={pickLength}>
-        {#each noteLengths as l (l)}<option value={l}>{lengthLabel(l)}</option>{/each}
-        <option value={TUPLET_PICK}>{t("ui.noteLengthTupletPick")}</option>
-      </select>
-    </label>
-    <VolumeBox bind:value={inputVolume} min={volumeMin} max={volumeMax} selected={undefined} />
-    {#if !coarsePointer}
-      <!-- PC: 피아노롤처럼 확대 묶음을 위 도구줄에 (터치는 타브 아래 도구 띠에 그대로) -->
-      <span class="sep"></span>
-      <span class="group">
-        <button class="icon" title={names ? undefined : t("ui.tabFitAllHelp")} aria-label={t("ui.fitAll")} use:buttonName={{ on: names, name: t("ui.fitAll") }} onclick={onfit}><Icon name="maximize" /></button>
-        <button class="icon" title={names ? undefined : t("ui.zoomOutTime")} aria-label={t("ui.zoomOutTime")} use:buttonName={{ on: names, name: t("ui.zoomOutTime") }} onclick={() => onzoom("time", 1 / 1.25)}>
-          <Icon name="arrows-h" size={14} /><Icon name="minus" size={12} />
-        </button>
-        <button class="icon" title={names ? undefined : t("ui.zoomInTime")} aria-label={t("ui.zoomInTime")} use:buttonName={{ on: names, name: t("ui.zoomInTime") }} onclick={() => onzoom("time", 1.25)}>
-          <Icon name="arrows-h" size={14} /><Icon name="plus" size={12} />
-        </button>
-        {#if !compact}
-          <button class="icon" title={names ? undefined : t("ui.tabSmaller")} aria-label={t("ui.tabSmaller")} use:buttonName={{ on: names, name: t("ui.tabSmaller") }} onclick={() => ontabsize(-1)}>A−</button>
-          <button class="icon" title={names ? undefined : t("ui.tabBigger")} aria-label={t("ui.tabBigger")} use:buttonName={{ on: names, name: t("ui.tabBigger") }} onclick={() => ontabsize(1)}>A+</button>
-          <button class="icon" title={names ? undefined : alignText} aria-label={alignText} use:buttonName={{ on: names, name: alignText }} onclick={ontabalign}>{TAB_ALIGN_ICON[tabAlign]}</button>
-        {/if}
-      </span>
-    {/if}
-    <span class="spacer"></span>
-    {@render dockSwitch()}
+  {:else if viewMode === "tab"}
+    {@render inputFields(selectedVolume)}
+  {:else if viewMode === "staff" && staffTools?.editing}
+    {@render inputFields(selectedVolume, true)}
   {/if}
-  <Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreMenu} />
+
+  <span class="spacer"></span>
+
+  <!-- ④ 이 보기만의 설정 (오른쪽) -->
+  {#if viewMode === "tab"}
+    {#if !tuningFolded}
+      <!-- 튜닝 칩: 튜닝·카포를 늘 한눈에. 표준이 아니면 강조색 테두리 (드롭 D로 둔 채 잊는 실수 막기) -->
+      <button class="tuning-chip" class:custom={tuningName !== "standard"} title={t("ui.tuningChipHelp")} aria-haspopup="dialog" onclick={() => (tuningOpen = true)}>
+        {tuningChip} <span aria-hidden="true">▾</span>
+      </button>
+    {/if}
+    {@render dockSwitch()}
+  {:else}
+    {@render dockSwitch()}
+    {#if !layerFolded}{@render layerField()}{/if}
+  {/if}
+  <!-- ⋯ 메뉴는 도구줄이 넘쳐 옆으로 밀려도 오른쪽 끝에 남는다 -->
+  <span class="more-end"><Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreMenu} />{@render trail?.()}</span>
   <input type="file" accept={mediaAccept("audio/*,video/*")} onchange={onreference} hidden bind:this={referenceInput} />
   <input type="file" accept={mediaAccept("video/*")} onchange={onvideo} hidden bind:this={videoInput} />
 </div>
+
+{#if tuningOpen}
+  <TuningDialog {tuningName} {customLabel} {capo} {ontuning} {oncustomtuning} {oncapo} {onretune} onclose={() => (tuningOpen = false)} />
+{/if}

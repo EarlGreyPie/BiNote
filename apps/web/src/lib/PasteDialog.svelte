@@ -2,6 +2,7 @@
   import type { Song } from "@mmlce/core";
   import { readMmlAt } from "@mmlce/fileio";
   import { diag, instrumentName, t } from "./i18n.svelte";
+  import { importGameId } from "./labs.svelte";
   import { PASTE_CHOICES as CHOICES, pasteInstrumentNames, pasteInstrumentRef as refOf, replaceSources } from "./pasteOptions";
 
   interface Props {
@@ -9,20 +10,24 @@
     initial?: string;
     /** 지금 열린 곡이 있으면 "지금 곡에 더하기"를 보인다 */
     canAppend: boolean;
-    limit: number;
+    /** 붙여넣는 자리(채널 차례)마다 글자 수 한도 */
+    limit: (slot: number) => number;
     maxChords: number;
     /** 권으로 이을 때 권 사이 틈(ms, 프로필 값. 모르면 null) */
     gapMs: number | null;
     /** 덮어쓸 수 있는 지금 트랙 이름. 없으면(곡이 없거나 잠긴 트랙) "지금 트랙 덮어쓰기"를 보이지 않는다 */
     replaceTarget?: string | undefined;
-    onopen: (song: Song) => void;
+    /** false를 돌려주면 창을 닫지 않는다 (곡 바꾸기를 묻는 창에서 그만둘 때) */
+    onopen: (song: Song) => boolean | void;
     onappend: (song: Song) => void;
+    /** 실험실 다른 곡 이어 붙이기 창으로 넘긴다 (실험실을 켜고 곡이 열려 있을 때만 준다) */
+    onpasteat?: ((song: Song) => void) | undefined;
     /** 지금 트랙의 MML 원문을 이 글로 바꾼다 */
     onreplace?: ((text: string) => void) | undefined;
     onclose: () => void;
   }
 
-  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, onopen, onappend, onreplace, onclose }: Props = $props();
+  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -48,7 +53,7 @@
   });
 
   const read = $derived(
-    readMmlAt(text, { instrument: refOf(instrumentId), playerName: t("ui.pastePlayer"), mode, gapMs, instrumentNames: NAMES }),
+    readMmlAt(text, { instrument: refOf(instrumentId), playerName: t("ui.pastePlayer"), mode, gapMs, instrumentNames: NAMES, profileId: importGameId() }),
   );
   const result = $derived({
     ...read,
@@ -58,8 +63,8 @@
   const errors = $derived(result.diagnostics.filter((d) => d.level === "error" && d.code !== "mmlat-not-found"));
   const sources = $derived(replaceSources(read.blocks));
 
-  function finish(action: (song: Song) => void) {
-    action(result.song);
+  function finish(action: (song: Song) => boolean | void) {
+    if (action(result.song) === false) return;
     dialog.close();
   }
 
@@ -126,7 +131,7 @@
           {#each books as b, v (b)}
             {#if v > 0}<span class="muted">/</span>{/if}
             {#each read.blocks[b]!.parts as part, i (i)}
-              <span class={part.length > limit ? "warn" : "muted"}>{t("ui.chars", { count: part.length })}</span>
+              <span class={part.length > limit(i) ? "warn" : "muted"}>{t("ui.chars", { count: part.length })}</span>
             {/each}
           {/each}
         </li>
@@ -140,7 +145,7 @@
       </ul>
     {/if}
   {/if}
-  <footer>
+  <footer class="actions">
     {#if replaceTarget !== undefined && onreplace && sources.length > 0}
       {#if sources.length > 1}
         <select aria-label={t("ui.pasteReplace")} bind:value={source}>
@@ -151,6 +156,9 @@
       {/if}
       <button onclick={replace} title={t("ui.pasteReplaceHint", { track: replaceTarget })}>{t("ui.pasteReplace")}</button>
       <span class="spacer"></span>
+    {/if}
+    {#if canAppend && onpasteat}
+      <button onclick={() => finish(onpasteat)} disabled={!ok} title={t("ui.labPasteAtHelp")}>{t("ui.pasteAtFromPaste")}</button>
     {/if}
     {#if canAppend}
       <button onclick={() => finish(onappend)} disabled={!ok}>{t("ui.pasteAppend")}</button>
@@ -163,17 +171,8 @@
   dialog {
     width: min(640px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
   }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
-  }
-  header,
-  footer {
+  header {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -185,7 +184,6 @@
   }
   h2 {
     margin: 0;
-    font-size: 1.05rem;
   }
   .spacer {
     flex: 1;
@@ -208,7 +206,7 @@
     background: var(--bg);
     color: var(--text);
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     padding: 6px;
     margin-bottom: 6px;
   }

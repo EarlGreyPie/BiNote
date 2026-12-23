@@ -5,7 +5,9 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
+import { appNames, BETA_ICON_FILES, isBetaVersion } from "./src/lib/appName";
 import { changelogSection } from "./src/lib/releaseNotes";
+import { isLocaleFontSource, woff2Only } from "./src/lib/localeFontFiles";
 import { pxToRemPlugin } from "./src/lib/uiScale";
 
 /**
@@ -26,6 +28,8 @@ function precacheList(info: { version: string }, notes: string, notesI18n: Recor
       const lab = (f: string) => {
         const item = bundle[f]!;
         if (f.includes("pitch.worker")) return true;
+        // 일본어·중국어 글꼴(조각 수십 MB와 그 선언 CSS)은 그 언어로 처음 볼 때 쓰는 것만 받는다 (src/lib/localeFont.ts)
+        if (item.type === "asset" && item.originalFileNames.some(isLocaleFontSource)) return true;
         // 받아 적기 조각 = basic-pitch를 담은 조각 (텐서플로도 함께 든다). 앱 첫 화면 조각에는 들지 않는다
         return item.type === "chunk" && !item.isEntry && item.moduleIds.some((id) => id.includes("@spotify/basic-pitch"));
       };
@@ -76,6 +80,51 @@ function basicPitchModel(): Plugin {
     writeBundle() {
       mkdirSync(join(outDir, "basic-pitch"), { recursive: true });
       for (const f of files) copyFileSync(join(dir, f), join(outDir, "basic-pitch", f));
+    },
+  };
+}
+
+/**
+ * 베타 페이지 판(판 번호 -beta.N, -rc.N)이면 설치한 앱이 정식판과 구별되게 한다: 앱 이름에 "베타"(manifest name·short_name,
+ * 창 제목, 아이폰·아이패드 홈 화면 이름)를 붙이고, 아이콘을 BETA 표시를 붙인 것(beta-icons/)으로 바꾼다.
+ * 정식판은 아무것도 바꾸지 않는다
+ */
+function betaApp(version: string): Plugin {
+  const beta = isBetaVersion(version);
+  const names = appNames(beta);
+  const stable = appNames(false);
+  let outDir = "dist";
+  return {
+    name: "mmlce-beta-app",
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    transformIndexHtml(html) {
+      if (!beta) return html;
+      const from = `<title>${stable.title}</title>`;
+      if (!html.includes(from)) throw new Error(`index.html에 ${from}이 없습니다`);
+      return html.replace(from, () => `<title>${names.title}</title>\n    <meta name="apple-mobile-web-app-title" content="${names.short}" />`);
+    },
+    writeBundle() {
+      if (!beta) return;
+      const path = join(outDir, "manifest.webmanifest");
+      const manifest = JSON.parse(readFileSync(path, "utf8")) as { name: string; short_name: string };
+      manifest.name = names.installed;
+      manifest.short_name = names.short;
+      writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+      for (const f of BETA_ICON_FILES) copyFileSync(new URL(`./beta-icons/${f}`, import.meta.url), join(outDir, f));
+    },
+  };
+}
+
+/** 언어별 글꼴 선언(pretendard-jp, @fontsource/noto-sans-*)에서 woff 대체 파일을 빼, 쓰지 않을 파일을 배포하지 않는다 */
+function localeFontWoff2Only(): Plugin {
+  return {
+    name: "mmlce-locale-font-woff2",
+    enforce: "pre",
+    transform(code, id) {
+      if (!isLocaleFontSource(id) || !id.split("?")[0]!.endsWith(".css")) return null;
+      return { code: woff2Only(code), map: null };
     },
   };
 }
@@ -145,7 +194,7 @@ export default defineConfig({
   define: { __MMLCE_BUILD__: JSON.stringify(build), __MMLCE_NOTES__: JSON.stringify(notes), __MMLCE_NOTES_I18N__: JSON.stringify(notesI18n) },
   // GitHub Pages 등 하위 경로에 올려도 되도록 상대 경로로 만든다
   base: "./",
-  plugins: [svelte(), precacheList(build, notes, notesI18n), basicPitchModel()],
+  plugins: [svelte(), localeFontWoff2Only(), precacheList(build, notes, notesI18n), basicPitchModel(), betaApp(build.version)],
   // basic-pitch는 tfjs 전체를 부르지만 쓰는 것은 계산·모델 읽기뿐이다 (src/lib/tfjs.ts)
   // basic-pitch의 MIDI 파일 쓰기(@tonejs/midi)는 쓰지 않아 빈 자리로 둔다 (src/lib/tonejsStub.ts)
   resolve: {

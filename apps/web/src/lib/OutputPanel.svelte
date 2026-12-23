@@ -1,11 +1,13 @@
 <script lang="ts">
   import { isSoloInstrument, type GameProfile, type Rat, type Song, type TempoEvent } from "@mmlce/core";
-  import { gamePaste, pasteTempoChoices, type UnwritableSpot } from "@mmlce/mml";
-  import BlockedNote from "./BlockedNote.svelte";
+  import { gamePaste, pasteTempoChoices, slotLimitsDiffer, widestLimit, type UnwritableSpot } from "@mmlce/mml";
+  import type { MessageKey } from "@mmlce/i18n";
   import { instrumentName, t } from "./i18n.svelte";
+  import BlockedNote from "./BlockedNote.svelte";
   import Icon from "./Icon.svelte";
-  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, songOrdered, trackStamp, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
-  import { tick } from "svelte";
+  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, trackStamp, type ExportResume, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
+  import { looseCounts, sumOf } from "./looseLength";
+  import { tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { scaleText, tempoConvertNotice, tempoConvertPlan, type TempoConvertOutcome } from "./tempoConvert";
 
@@ -44,11 +46,16 @@
     onchecks: () => void;
     /** 게임 길이로 쓸 수 없는 조각 자리로 (창을 닫고 그 음을 고른다) */
     onspot: (trackId: string, spot: UnwritableSpot) => void;
+    /** 막힌 트랙의 게임 밖 길이를 고치러 간다 (이 창은 닫힌다). 고치면 resume으로 다시 열려 하려던 복사를 이어서 한다 */
+    onfixlengths: (trackIds: readonly string[], resume: ExportResume) => void;
+    resume?: ExportResume | undefined;
     onclose: () => void;
   }
 
-  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onclose }: Props = $props();
-  const limit = $derived(profile.charLimitPerScore);
+  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, onclose }: Props = $props();
+  const limit = $derived(widestLimit(profile));
+  /** 자리마다 한도가 다른 게임(PC)은 붙이는 순서 = 자리라서 순서를 바꾸면 한도가 달라진다. 늘 곡 순서로만 붙인다 */
+  const fixedOrder = $derived(slotLimitsDiffer(profile));
   const tempoRange = $derived(profile.tempo);
   /** 붙여넣기 한 번에 넣을 수 있는 트랙 수 */
   const pickLimit = $derived(profile.maxChordsPerPlayer);
@@ -72,11 +79,11 @@
    * (규칙은 output.ts의 pasteOrder*)
    */
   // svelte-ignore state_referenced_locally
-  let picked = $state.raw<PasteOrder>({ ids: nextExportPick(rows.map((r) => ({ trackIds: trackIdsOf(r) })), done, profile.maxChordsPerPlayer), custom: false });
+  let picked = $state.raw<PasteOrder>(resume?.picked ?? { ids: nextExportPick(rows.map((r) => ({ trackIds: trackIdsOf(r) })), done, profile.maxChordsPerPlayer), custom: false });
   /** 곡이 바뀌어 없어진 트랙은 고른 것에서 빼고, 곡 순서일 때는 지금 곡 순서로 세운다 */
   const order = $derived(
     pasteOrderOf(
-      { ids: picked.ids.filter((id) => song.tracks.some((tr) => tr.id === id)), custom: picked.custom },
+      { ids: picked.ids.filter((id) => song.tracks.some((tr) => tr.id === id)), custom: picked.custom && !fixedOrder },
       songIds,
     ),
   );
@@ -108,17 +115,20 @@
   }
 
   // 템포 넣기 (기본 켬). 고른 악보끼리 원문 템포가 다르면 넣을 템포를 고르고, 이 창에서는 다음 복사에도 그 템포를 쓴다
-  let withTempo = $state(true);
-  let tempoKey = $state<string | undefined>(undefined);
+  // svelte-ignore state_referenced_locally
+  let withTempo = $state(resume?.withTempo ?? true);
+  // svelte-ignore state_referenced_locally
+  let tempoKey = $state<string | undefined>(resume?.tempoKey);
   const choices = $derived(withTempo && chosen.length > 0 ? pasteTempoChoices(song, chosen, chordsOf) : []);
   const tempoPick = $derived(choices.find((c) => c.key === tempoKey) ?? choices[0]);
   /** 섞인 악보를 복사할 때 쓴 템포. 남은 트랙이 한 악보뿐이라 고를 거리가 없어져도 창을 닫을 때까지 이 템포로 넣는다 */
-  let keptTempo = $state<readonly TempoEvent[] | undefined>(undefined);
+  // svelte-ignore state_referenced_locally
+  let keptTempo = $state.raw<readonly TempoEvent[] | undefined>(resume?.keptTempo);
   const tempoMap = $derived(tempoPick?.tempo ?? keptTempo);
 
   /** 붙여넣는 글 안의 칸 차례 (곡 구조는 그대로). 곡 순서가 기본이고 목록에서 직접 옮기면 그 순서 */
   const pasteOrder = $derived(chosen);
-  const reordered = $derived(order.custom);
+  const reordered = $derived(!fixedOrder && order.custom);
   /** 트랙이 든 악보 번호 (순서 목록에 같은 이름 트랙을 가리려고) */
   const scoreNumberOf = (id: string) => rows.find((r) => r.tracks.some((tr) => tr.trackId === id))?.number;
   let orderList = $state<HTMLOListElement>();
@@ -153,6 +163,7 @@
   }
   $effect(() => () => clearTimeout(landedTimer));
   async function shiftOrder(id: string, step: -1 | 1) {
+    if (fixedOrder) return;
     const before = picked;
     picked = pasteOrderShift(order, id, step, songIds);
     if (picked !== before) {
@@ -214,10 +225,45 @@
     chosen.length > 0 ? gamePaste(song, chosen, chordsOf, pickLimit, { tempo: withTempo, tempoMap, charLimit: limit, order: pasteOrder }) : undefined,
   );
   const pastedCount = (id: string) => paste?.written.get(id)?.length;
-  const pasteOver = $derived(paste ? [...paste.written.values()].some((text) => text.length > limit) : false);
+  /** 붙여넣는 글 안 그 트랙 자리의 글자 수 한도 (게임이 자리마다 한도가 다를 수 있다) */
+  const pastedLimit = (id: string) => paste?.limits.get(id) ?? limit;
+  const pasteOver = $derived(paste ? [...paste.written].some(([id, text]) => text.length > pastedLimit(id)) : false);
+  /**
+   * 게임 칸 목록 (1.1.0에 실험실에서 정식으로): 순서 목록에 소리 없는 트랙·빈 칸까지 실제로 붙는 칸을 모두 보이고, 줄을 끌어 옮기며,
+   * 넓은 화면에서는 고르는 목록 오른쪽에 게임 칸 1-6을 나란히 둔다. 늘 켜져 있다 (false 쪽 갈래는 rc.4 모양 목록으로, 되돌릴 때를 위해 남겨 둔다)
+   */
+  const slotsLab = true;
+  let wide = $state(false);
+  $effect(() => {
+    const media = window.matchMedia("(min-width: 1000px)");
+    wide = media.matches;
+    const changed = () => (wide = media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  });
+  const twoCol = $derived(slotsLab && wide);
+  type Line = ReturnType<typeof pasteSlots>[number] | { readonly kind: "free" };
+  /** 순서 목록 줄. 실험실이면 실제 붙는 칸 모두 (두 단이면 남은 게임 칸도 흐리게), 아니면 고른 트랙만 */
+  const lines = $derived.by((): Line[] => {
+    if (!slotsLab) return pasteOrder.map((id, pick) => ({ kind: "track", id, pick }));
+    const list: Line[] = paste ? pasteSlots(paste.pasted, chosen) : [];
+    if (twoCol) while (list.length < pickLimit) list.push({ kind: "free" });
+    return list;
+  });
+  const showOrder = $derived(slotsLab ? chosen.length > 0 && (twoCol || lines.length > 1) : pasteOrder.length > 1);
+  /** 고르는 목록의 칸 번호: 실험실이면 실제 붙는 칸, 아니면 고른 트랙 사이 차례 */
+  const slotOf = (id: string) => (slotsLab && paste ? paste.pasted.indexOf(id) : pasteOrder.indexOf(id)) + 1;
+  const soloSize = $derived(Math.min(...song.players.filter((p) => isSoloInstrument(profile, p.instrument.canonical)).map((p) => chordsOf(p.id))));
+  /** 오르골·축음기가 든 붙여넣기에서 소리가 나는 앞 칸 수 (그 뒤에 선을 긋는다) */
+  const soundEnd = $derived(
+    slotsLab && paste && paste.trackIds.some((id) => isSoloInstrument(profile, song.players.find((p) => p.id === song.tracks.find((tr) => tr.id === id)?.playerId)?.instrument.canonical))
+      ? soloSize
+      : undefined,
+  );
+
   const silent = $derived(paste ? paste.pasted.filter((id): id is string => id !== null && !paste.trackIds.includes(id)) : []);
   const nameOf = (id: string) => song.tracks.find((tr) => tr.id === id)?.name ?? id;
-  const silentOver = $derived(silent.filter((id) => (pastedCount(id) ?? 0) > limit).map(nameOf));
+  const silentOver = $derived(silent.filter((id) => (pastedCount(id) ?? 0) > pastedLimit(id)).map(nameOf));
   /** 오르골·축음기 트랙이 붙여넣는 글의 소리 칸(앞 화음 수만큼) 밖에 놓였다 */
   const soloMuted = $derived(
     paste
@@ -231,7 +277,6 @@
           .map(({ id }) => nameOf(id!))
       : [],
   );
-  const soloSize = $derived(Math.min(...song.players.filter((p) => isSoloInstrument(profile, p.instrument.canonical)).map((p) => chordsOf(p.id))));
 
   const tempoText = (list: readonly TempoEvent[]) => (list.length === 0 ? "t120" : list.length === 1 ? `t${list[0]!.bpm}` : `t${list[0]!.bpm} → …`);
   const scoreList = (scores: readonly number[]) => scores.map((k) => rows[k]?.number ?? k + 1).join("·");
@@ -264,6 +309,19 @@
     justCopied = sent.trackIds.length;
   }
 
+  // 게임 밖 길이를 고치고 돌아왔으면 하려던 복사를 이어서 한다 (브라우저가 막으면 고른 것이 그대로 남아 단추로 복사한다)
+  $effect(() => {
+    if (untrack(() => resume)) void untrack(copy);
+  });
+  /** 게임 밖 길이 창에서 고칠 수 있는 곳 수. 높이가 범위 밖이라 화면의 글을 그대로 쓰는 트랙(c64&c128)은 막혀도 고칠 길이가 없다: 그때는 단추를 두지 않는다 */
+  const looseFixable = $derived(paste ? sumOf(looseCounts(song, profile.length), new Set(paste.blocked.map((b) => b.trackId))) : 0);
+  function fixLengths() {
+    if (!paste || paste.blocked.length === 0) return;
+    const ids = paste.blocked.map((b) => b.trackId);
+    const back: ExportResume = { picked: { ids: chosen, custom: order.custom }, withTempo, tempoKey: tempoPick?.key ?? tempoKey, keptTempo };
+    closeThen(() => onfixlengths(ids, back));
+  }
+
   /**
    * 실제 시간 유지 템포 변환을 누른 결과. 거절은 그 줄 아래에(곡이 그대로인 동안), 바꾼 알림은 안내 맨 위에
    * (그 줄은 범위 안이 되어 사라지므로. 실행 취소 등으로 곡이 바뀌면 지운다) 보인다
@@ -286,7 +344,86 @@
   const allCopied = $derived(rows.length > 0 && rows.every((r) => trackIdsOf(r).every(done)));
 </script>
 
-<dialog class="output" bind:this={dialog} {onclose}>
+{#snippet orderPanel()}
+  {#if showOrder && fixedOrder}
+    <p class="muted note">{t("ui.exportOrderFixed")}</p>
+  {:else if showOrder}
+    <div class="paste-order">
+      <div class="order-head">
+        <span class="muted" title={t("ui.exportOrderHelp")}>{t("ui.exportOrder")}</span>
+        {#if reordered}
+          <span class="badge warn">{t("ui.exportOrderCustom")}</span>
+          <button class="small" onclick={() => (picked = { ids: chosen, custom: false })}>{t("ui.exportOrderReset")}</button>
+        {/if}
+      </div>
+      <ol bind:this={orderList} aria-label={t("ui.exportOrder")}>
+        {#if !slotsLab}
+          <!-- 실험실을 끄면 1.0.1과 같은 목록: 고른 트랙만, 옮긴 줄은 새 칸으로 미끄러져 간다 (flip은 each 바로 아래 한 요소에만 붙는다) -->
+          {#each pasteOrder as id, k (id)}
+            {@const score = scoreNumberOf(id)}
+            {@const moved = movedLine(id)}
+            <li
+              data-id={id}
+              class:dragging={dragging === id}
+              class:moved
+              class:landed={landed === id}
+              title={moved ? t("ui.exportOrderMovedLine", { from: (songSlot.get(id) ?? k) + 1, to: k + 1 }) : undefined}
+              animate:flip={{ duration: slideMs }}>
+              <span class="grip" title={t("ui.exportOrderDrag")} aria-hidden="true" onpointerdown={(e) => gripDown(e, id)}>⠿</span>
+              <span class="slot">{k + 1}</span>
+              <span class="dot" style:background={colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--line)"}></span>
+              {#if score !== undefined}<span class="muted">{t("ui.scoreN", { n: score })}</span>{/if}
+              <span class="order-name">{nameOf(id)}</span>
+              <button class="move up" disabled={k === 0} title={t("ui.exportOrderEarlier")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderEarlier")}`} onclick={() => shiftOrder(id, -1)}>▲</button>
+              <button class="move down" disabled={k === pasteOrder.length - 1} title={t("ui.exportOrderLater")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderLater")}`} onclick={() => shiftOrder(id, 1)}>▼</button>
+            </li>
+          {/each}
+        {:else}
+        {#each lines as line, k (line.kind === "track" || line.kind === "silent" ? `${line.kind}:${line.id}` : `${line.kind}:${k}`)}
+          {#if soundEnd !== undefined && k === soundEnd && k < (paste?.pasted.length ?? 0)}
+            <li class="mute-line" role="separator"><span>{t("ui.exportSlotsMuted")}</span></li>
+          {/if}
+          {#if line.kind === "track"}
+            {@const id = line.id}
+            {@const score = scoreNumberOf(id)}
+            {@const moved = movedLine(id)}
+            <!-- 실험실 게임 칸 목록: 칸 사이에 구분선·빈 칸이 끼어 미끄러짐(flip)은 못 쓰고, 옮긴 줄 색과 반짝임만 -->
+            <li
+              data-id={id}
+              class:dragging={dragging === id}
+              class:moved
+              class:landed={landed === id}
+              title={moved ? t("ui.exportOrderMovedLine", { from: (songSlot.get(id) ?? line.pick) + 1, to: line.pick + 1 }) : undefined}>
+              <span class="grip" title={t("ui.exportOrderDrag")} aria-hidden="true" onpointerdown={(e) => gripDown(e, id)}>⠿</span>
+              <span class="slot">{k + 1}</span>
+              <span class="dot" style:background={colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--line)"}></span>
+              {#if score !== undefined}<span class="muted">{t("ui.scoreN", { n: score })}</span>{/if}
+              <span class="order-name">{nameOf(id)}</span>
+              <button class="move up" disabled={line.pick === 0} title={t("ui.exportOrderEarlier")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderEarlier")}`} onclick={() => shiftOrder(id, -1)}>▲</button>
+              <button class="move down" disabled={line.pick === pasteOrder.length - 1} title={t("ui.exportOrderLater")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderLater")}`} onclick={() => shiftOrder(id, 1)}>▼</button>
+            </li>
+          {:else if line.kind === "silent"}
+            {@const score = scoreNumberOf(line.id)}
+            <li class="ghost" title={t("ui.pasteSilentHint")}>
+              <span class="slot">{k + 1}</span>
+              <span class="dot" style:background={colors?.get(line.id) ?? "var(--line)"}></span>
+              {#if score !== undefined}<span>{t("ui.scoreN", { n: score })}</span>{/if}
+              <span class="order-name">{nameOf(line.id)}</span>
+              <span class="tag">{t("ui.exportSlotSilent")}</span>
+            </li>
+          {:else if line.kind === "empty"}
+            <li class="ghost"><span class="slot">{k + 1}</span><span class="order-name">{t("ui.exportSlotEmpty")}</span></li>
+          {:else}
+            <li class="ghost free"><span class="slot">{k + 1}</span><span class="order-name">—</span></li>
+          {/if}
+        {/each}
+        {/if}
+      </ol>
+    </div>
+  {/if}
+{/snippet}
+
+<dialog class="output" class:wide={twoCol} bind:this={dialog} {onclose}>
   <header>
     <h2>{t("ui.outputTitle")}</h2>
     <span class="muted">
@@ -296,6 +433,7 @@
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
   <p class="muted help">{t("ui.outputHelp", { max: pickLimit })}</p>
+  {#if profile.exportNotice}<p class="note warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
 
   {#if tempo.length > 0 || overCount > 0 || (shownNote && !shownNote.key)}
     <ul class="advice">
@@ -327,6 +465,7 @@
     </ul>
   {/if}
 
+  <div class="body" class:two={twoCol}>
   <ul class="rows">
     {#each rows as row (rowKey(row))}
       {@const ids = trackIdsOf(row)}
@@ -354,18 +493,19 @@
             {#each row.tracks as tr (tr.trackId)}
               {@const on = chosen.includes(tr.trackId)}
               {@const count = on ? (pastedCount(tr.trackId) ?? tr.count) : tr.count}
+              {@const cap = on ? pastedLimit(tr.trackId) : tr.limit}
               {@const was = copied?.has(tr.trackId) ?? false}
-              <div class="track" class:full={count > limit}>
+              <div class="track" class:full={count > cap}>
                 <label class="pick" title={!on && full ? t("ui.exportLimit", { max: pickLimit }) : undefined}>
                   <input type="checkbox" checked={on} disabled={!on && full} onchange={() => toggleTrack(tr.trackId)} />
                 </label>
                 <button class="name" onclick={() => closeThen(() => ontrack(tr.trackId))} title={t("ui.outputTrackGo")}>{tr.name}</button>
-                {#if on && pasteOrder.length > 1}
-                  {@const slot = pasteOrder.indexOf(tr.trackId) + 1}
+                {#if on && showOrder}
+                  {@const slot = slotOf(tr.trackId)}
                   <span class="slot" class:moved={movedLine(tr.trackId)} title={t("ui.exportOrderSlot", { n: slot })} aria-label={t("ui.exportOrderSlot", { n: slot })}>{slot}</span>
                 {/if}
-                <span class="bar"><span style:width="{Math.min(100, (count / limit) * 100)}%"></span></span>
-                <span class="count">{count}/{limit}</span>
+                <span class="bar"><span style:width="{Math.min(100, (count / cap) * 100)}%"></span></span>
+                <span class="count">{count}/{cap}</span>
                 {#if done(tr.trackId)}<span class="badge ok">{t("ui.exportCopiedMark")}</span>{:else if was}<span class="badge warn">{t("ui.exportChangedMark")}</span>{/if}
               </div>
             {/each}
@@ -376,6 +516,8 @@
       </li>
     {/each}
   </ul>
+  {#if twoCol}<aside class="slots">{@render orderPanel()}</aside>{/if}
+  </div>
 
   <footer>
     <label class="pick">
@@ -397,39 +539,8 @@
     {:else if keptTempo}
       <p class="muted note">{t("ui.exportTempoKept", { tempo: tempoText(keptTempo) })}</p>
     {/if}
-    {#if pasteOrder.length > 1}
-      <div class="paste-order">
-        <div class="order-head">
-          <span class="muted" title={t("ui.exportOrderHelp")}>{t("ui.exportOrder")}</span>
-          {#if reordered}
-            <span class="badge warn">{t("ui.exportOrderCustom")}</span>
-            <button class="small" onclick={() => (picked = { ids: chosen, custom: false })}>{t("ui.exportOrderReset")}</button>
-          {/if}
-        </div>
-        <ol bind:this={orderList} aria-label={t("ui.exportOrder")}>
-          {#each pasteOrder as id, k (id)}
-            {@const score = scoreNumberOf(id)}
-            {@const moved = movedLine(id)}
-            <li
-              data-id={id}
-              class:dragging={dragging === id}
-              class:moved
-              class:landed={landed === id}
-              title={moved ? t("ui.exportOrderMovedLine", { from: (songSlot.get(id) ?? k) + 1, to: k + 1 }) : undefined}
-              animate:flip={{ duration: slideMs }}>
-              <span class="grip" title={t("ui.exportOrderDrag")} aria-hidden="true" onpointerdown={(e) => gripDown(e, id)}>⠿</span>
-              <span class="slot">{k + 1}</span>
-              <span class="dot" style:background={colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--line)"}></span>
-              {#if score !== undefined}<span class="muted">{t("ui.scoreN", { n: score })}</span>{/if}
-              <span class="order-name">{nameOf(id)}</span>
-              <button class="move up" disabled={k === 0} title={t("ui.exportOrderEarlier")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderEarlier")}`} onclick={() => shiftOrder(id, -1)}>▲</button>
-              <button class="move down" disabled={k === pasteOrder.length - 1} title={t("ui.exportOrderLater")} aria-label={`${nameOf(id)}: ${t("ui.exportOrderLater")}`} onclick={() => shiftOrder(id, 1)}>▼</button>
-            </li>
-          {/each}
-        </ol>
-      </div>
-    {/if}
-    {#if silent.length > 0}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
+    {#if !twoCol}{@render orderPanel()}{/if}
+    {#if silent.length > 0 && !slotsLab}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
     {#if silentOver.length > 0}<p class="note bad">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
     {#if soloMuted.length > 0}<p class="note warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
     {#if paste}<BlockedNote {song} blocked={paste.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
@@ -439,7 +550,10 @@
       <span class="muted">{chosen.length === 0 && allCopied ? t("ui.exportAllCopied") : t("ui.exportPicked", { count: chosen.length, max: pickLimit })}</span>
       {#if justCopied > 0}<span class="badge ok">{t("ui.exportDone", { count: justCopied })}</span>{/if}
       <span class="spacer"></span>
-      <button class="primary" disabled={!paste || paste.blocked.length > 0} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
+      {#if looseFixable > 0}
+        <button class="primary" onclick={fixLengths}>{t("ui.looseFixThen", { count: looseFixable })}</button>
+      {/if}
+      <button class:primary={looseFixable === 0} data-guide="output.copy" disabled={!paste || paste.blocked.length > 0} onclick={copy} title={chosen.length === 0 ? t("ui.exportNone") : undefined}>
         {pasteOver ? t("ui.exportCopyOver") : t("ui.exportCopy")}
       </button>
     </div>
@@ -453,11 +567,11 @@
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     padding: 12px 16px;
   }
   .output::backdrop {
-    background: rgb(0 0 0 / 0.4);
+    background: var(--scrim);
   }
   header,
   .head {
@@ -504,10 +618,48 @@
     padding: 6px 0;
   }
   .badge {
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
   .paste-order {
     margin: 6px 0 4px;
+  }
+  .output.wide {
+    width: min(1080px, calc(100vw - 32px));
+  }
+  .body.two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+    align-items: start;
+  }
+  .slots {
+    position: sticky;
+    top: 0;
+    border-left: 1px solid var(--line);
+    padding-left: 12px;
+  }
+  .slots .paste-order ol {
+    max-height: none;
+  }
+  .paste-order li.ghost {
+    color: var(--muted, #888);
+    opacity: 0.75;
+  }
+  .paste-order li.free {
+    opacity: 0.4;
+  }
+  .paste-order li.mute-line {
+    border-top: 1px dashed var(--ev-marker);
+    margin: 4px 0 2px;
+    padding-top: 2px;
+    font-size: var(--size-caption);
+    color: var(--ev-marker);
+  }
+  .tag {
+    font-size: var(--size-caption);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-check);
+    padding: 0 3px;
   }
   .order-head {
     display: flex;
@@ -519,7 +671,7 @@
   }
   .paste-order li {
     border-left: 3px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     transition: background-color 0.4s;
   }
   /* 손으로 옮긴 줄 (끌어 놓거나 ▲ ▼를 누른 줄) */
@@ -598,9 +750,9 @@
     display: inline-block;
     min-width: 1.4em;
     padding: 0 3px;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: var(--line);
-    font-size: 0.85em;
+    font-size: var(--size-caption);
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -638,7 +790,7 @@
     font: inherit;
     color: inherit;
     cursor: pointer;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
   }
   .fold {
     display: inline-flex;
@@ -687,7 +839,7 @@
     display: inline-block;
     width: 56px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-check);
     background: var(--line);
     overflow: hidden;
   }
@@ -704,10 +856,10 @@
   }
   .count {
     font-variant-numeric: tabular-nums;
-    font-size: 0.9em;
+    font-size: var(--size-label);
   }
   .note {
     margin: 2px 0 0;
-    font-size: 0.85em;
+    font-size: var(--size-caption);
   }
 </style>

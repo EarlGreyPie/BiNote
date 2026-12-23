@@ -1,10 +1,14 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { scoreChunks, type BookPlan, type BookProgress, type FewerBooks, type UnwritableSpot } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type DroppedNote, type FewerBooks, type TrimmedUnit, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
+  import LooseMark from "./LooseMark.svelte";
+  import { looseView } from "./looseView.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import SpreadDialog from "./SpreadDialog.svelte";
   import SplitPanel from "./SplitPanel.svelte";
+  import ScrollPanel from "./ScrollPanel.svelte";
+  import SlotSwapNote from "./SlotSwapNote.svelte";
   import type { FitTab } from "./splitView";
 
   /**
@@ -38,7 +42,7 @@
     /** 나누기에 실패했으면 그 알림 */
     splitError?: string | undefined;
     fewer: FewerBooks | "checking" | undefined;
-    onfewer: (limit: number) => void;
+    onfewer: (fit: BookFit | undefined) => void;
     spreadOn: boolean;
     thoroughOn: boolean;
     onspread: (on: boolean) => void;
@@ -56,8 +60,15 @@
     listening?: boolean;
     onlisten?: (song: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean }) => Promise<boolean>;
     onstoplisten?: () => void;
+    /** 1.1 mergeListen: 병합 칸 강조 단추·띠 재생선·롤 표시 */
+    mergeLab?: boolean;
+    /** 미리 듣는 곡 자리 (온음표) */
+    listenAt?: number | undefined;
     /** 게임 길이로 쓸 수 없는 조각 자리로 (창을 닫고 그 음을 고른다) */
     onspot: (trackId: string, spot: UnwritableSpot) => void;
+    /** 게임 밖 길이 창으로 (이 창은 닫는다). 나누기 칸에서 막혔으면 고친 뒤 그 칸으로 돌아온다 */
+    onfixlengths: (trackIds: readonly string[] | undefined, back: boolean) => void;
+    ondropped?: (dropped: readonly DroppedNote[], trimmed: readonly TrimmedUnit[]) => void;
   }
 
   let p: Props = $props();
@@ -67,13 +78,21 @@
     dialog.showModal();
   });
 
-  const limit = $derived(p.profile.charLimitPerScore);
+  /** 안내 문구의 한도 (가장 큰 자리 한도). 트랙마다 막대·넘침은 그 트랙 자리 한도로 본다 */
+  const limit = $derived(widestLimit(p.profile));
+  const limits = $derived(trackLimits(p.song, p.profile));
+  const limitFor = (id: string) => limitOf(limits, id, p.profile);
   /** 악보마다 트랙 (게임에 붙여넣는 단위) */
   const scores = $derived(scoreChunks(p.song, p.chordsOf));
   const nameOf = (id: string) => p.song.tracks.find((tr) => tr.id === id)?.name ?? id;
   const color = (id: string) => p.colors?.get(id) ?? p.song.tracks.find((tr) => tr.id === id)?.color ?? "var(--muted)";
-  const over = $derived(p.chars ? [...p.chars.values()].filter((n) => n > limit).length : 0);
-  const books = $derived(p.split?.result.needed ? p.split.result.parts.length : undefined);
+  const over = $derived(p.chars ? [...p.chars].filter(([id, n]) => n > limitFor(id)).length : 0);
+  /** 파트마다 이어 읽는 악보책(PC)이면 장 수, 아니면 나눈 권 수 */
+  const perPart = $derived(p.profile.scoreBook.perPart);
+  const scrolls = $derived(perPart ? splitParts(p.song, p.profile).scrolls : 0);
+  const books = $derived(perPart ? (scrolls > 1 ? scrolls : undefined) : p.split?.result.needed ? p.split.result.parts.length : undefined);
+  /** 자리 맞추기로 넘침이 줄면 바꿀 자리 (자리마다 한도가 다른 게임만) */
+  const slotFit = $derived(slotLimitsDiffer(p.profile) ? fitSlots(p.song, p.profile, p.locked) : undefined);
   const tabs = [
     { id: "spread", label: "ui.distribute" },
     { id: "merge", label: "ui.merge" },
@@ -99,8 +118,14 @@
       {:else}
         <span>{t("ui.fitAllIn", { limit })}</span>
       {/if}
-      {#if books !== undefined}<span class="muted">· {t("ui.splitCount", { count: books })}</span>{/if}
+      {#if books !== undefined}<span class="muted">· {t(perPart ? "ui.scrollCount" : "ui.splitCount", { count: books })}</span>{/if}
     </div>
+    {#if slotFit && slotFit.swaps.length > 0}
+      <div class="slot-fit">
+        <button class="small" title={t("ui.slotFitHelp")} onclick={() => p.onapply(fitSlotsSong(p.profile, p.locked, t("ui.slotFit")))}>{t("ui.slotFit")}</button>
+        <SlotSwapNote profile={p.profile} swaps={slotFit.swaps} name={nameOf} />
+      </div>
+    {/if}
     <div class="scores">
       {#each scores as score (`${score.playerId}:${score.index}`)}
         <div class="score">
@@ -108,14 +133,26 @@
             {@const n = p.chars?.get(id)}
             <div class="bar-row" title={`${p.where(id)} ${nameOf(id)}`}>
               <span class="name"><span class="dot" style:background={color(id)}></span>{p.where(id)} {nameOf(id)}</span>
-              <span class="bar"><span class="fill" class:full={(n ?? 0) > limit} style:width={`${Math.min(100, ((n ?? 0) / limit) * 100)}%`}></span></span>
-              <span class="num" class:warn={(n ?? 0) > limit}>{n ?? "…"}</span>
+              <span class="bar"><span class="fill" class:full={(n ?? 0) > limitFor(id)} style:width={`${Math.min(100, ((n ?? 0) / limitFor(id)) * 100)}%`}></span></span>
+              <span class="num" class:warn={(n ?? 0) > limitFor(id)}>{n ?? "…"}<LooseMark trackId={id} /></span>
             </div>
           {/each}
         </div>
       {/each}
     </div>
   </section>
+
+  {#if looseView.total > 0 && p.tab !== "split"}
+    <p class="loose">
+      {t("ui.looseFitNote", { count: looseView.total })}
+      <button
+        class="small"
+        onclick={() => {
+          dialog.close();
+          p.onfixlengths(undefined, false);
+        }}>{t("ui.looseFitFix")}</button>
+    </p>
+  {/if}
 
   <div class="tabs" role="tablist">
     {#each tabs as tab (tab.id)}
@@ -160,12 +197,17 @@
           listening={p.listening ?? false}
           {...p.onlisten ? { onlisten: p.onlisten } : {}}
           {...p.onstoplisten ? { onstoplisten: p.onstoplisten } : {}}
+          lab={p.mergeLab ?? false}
+          listenAt={p.listenAt}
+          {...p.ondropped ? { ondropped: p.ondropped } : {}}
           where={p.where}
           onseek={p.onseek}
           onapply={p.onapply}
           onclose={() => {}}
         />
       {/key}
+    {:else if perPart}
+      <ScrollPanel song={p.song} profile={p.profile} locked={p.locked} onfewer={p.onfewer} />
     {:else if p.splitProgress}
       <p class="muted" role="status">
         {p.progressLabel(p.splitProgress)} {Math.round(p.splitProgress.fraction * 100)}%
@@ -188,12 +230,17 @@
         cursor={p.cursor}
         onfix={p.onfix}
         onunfixall={p.onunfixall}
-        onseek={p.onseek}
         maxLength={p.profile.length.max}
         onspot={(id, spot) => {
           dialog.close();
           p.onspot(id, spot);
         }}
+        onfixlengths={(ids) => {
+          dialog.close();
+          p.onfixlengths(ids, true);
+        }}
+        onseek={p.onseek}
+        maxBooks={p.profile.scoreBook.maxScores}
       />
     {:else if p.splitError}
       <p class="warn">{p.splitError}</p>
@@ -207,14 +254,6 @@
   dialog {
     width: min(760px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   header,
   .tabs,
@@ -232,7 +271,7 @@
   }
   .summary {
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius-inner);
     padding: 6px 10px;
     margin: 8px 0;
   }
@@ -253,7 +292,7 @@
     grid-template-columns: minmax(0, 14em) 1fr 4em;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .name {
     overflow: hidden;
@@ -270,7 +309,7 @@
   }
   .bar {
     height: 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     background: color-mix(in srgb, var(--line) 60%, transparent);
     overflow: hidden;
   }
@@ -306,7 +345,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 13px;
+    font-size: var(--size-body);
   }
   .pane {
     padding-top: 6px;
@@ -318,5 +357,9 @@
     .bar-row {
       grid-template-columns: minmax(0, 8em) 1fr 3.5em;
     }
+  }
+  .loose {
+    margin: 4px 0;
+    color: var(--loose);
   }
 </style>

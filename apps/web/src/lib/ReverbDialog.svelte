@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { canWriteExactly, optimizeMml } from "@mmlce/mml";
+  import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { add, cmp, planReverbBatch, rat, REVERB_LEVELS_MAX, type GameProfile, type Note, type Rat, type ReverbResult, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { parseLevels, REVERB_LENGTHS } from "./labOptions";
@@ -59,20 +59,8 @@
     return planReverbBatch(song, targets, batchOptions(choice), profile, { locked, canWrite, newId });
   });
 
-  // 글자 수: 바뀐 트랙 글을 적용 전후로 출력해 잰 차이 (최적화 출력 기준)
-  const chars = $derived.by(() => {
-    if (result.changes.length === 0) return undefined;
-    let delta = 0;
-    let over = false;
-    for (const c of result.changes) {
-      const tr = song.tracks.find((x) => x.id === c.trackId);
-      if (!tr) continue;
-      const after = optimizeMml(c.notes, { lengths: profile.length }).text.length;
-      delta += after - optimizeMml(tr.notes, { lengths: profile.length }).text.length;
-      if (after > profile.charLimitPerScore) over = true;
-    }
-    return { delta, over };
-  });
+  // 글자 수: 게임에 넣는 글(내보내기와 같은 글)로 적용 전후를 잰 차이
+  const chars = $derived(result.changes.length === 0 ? undefined : measureChanges(song, result.changes, profile));
 
   const lengths = $derived(REVERB_LENGTHS.filter((n) => n >= profile.length.min && n <= profile.length.max));
   const s = $derived(result.skipped);
@@ -136,12 +124,12 @@
   <p class="muted">
     {t("ui.labReverbMade", { tails: result.tails, fills: result.fills, added: result.added })}{#if chars}{` · ${t("ui.slideChars", { n: chars.delta })}`}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: profile.charLimitPerScore })}</p>{/if}
+  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
   {#if s.tied + s.locked + s.unwritable + s.silent > 0}
     <p class="muted">{t("ui.labReverbSkipped", { tied: s.tied, locked: s.locked, unwritable: s.unwritable, silent: s.silent })}</p>
   {/if}
   <p class="muted help">{t("ui.labReverbCredit")}</p>
-  <footer>
+  <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={changedCount === 0 || !levelsOk} onclick={apply}>{t("ui.apply")}</button>
@@ -153,29 +141,20 @@
     width: min(600px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 1.05rem;
   }
   h3 {
     margin: 12px 0 4px;
-    font-size: 0.95rem;
+    font-size: var(--size-body);
   }
   .lab {
-    font-size: 0.75rem;
+    font-size: var(--size-label);
     font-weight: normal;
     color: var(--accent);
     border: 1px solid var(--accent);
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     padding: 0 4px;
     vertical-align: middle;
   }
@@ -185,8 +164,7 @@
     align-items: center;
     gap: 6px 12px;
   }
-  .row,
-  footer {
+  .row {
     display: flex;
     align-items: center;
     gap: 6px 12px;
@@ -214,6 +192,6 @@
     margin: 4px 0;
   }
   .help {
-    font-size: 0.85rem;
+    font-size: var(--size-label);
   }
 </style>

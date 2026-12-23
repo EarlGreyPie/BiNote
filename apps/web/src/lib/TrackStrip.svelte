@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Song, Track } from "@mmlce/core";
+  import type { ListenVoiceFieldOf } from "./listenVoice";
   import { instrumentLabel, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
@@ -9,21 +10,25 @@
   import type { ScoreGroup } from "./scores";
   import type { TrackActions } from "./trackActions";
   import { movedTooFar } from "./longPress";
+  import LooseMark from "./LooseMark.svelte";
   import { dragStarted, dropSpot, dropTargetAt, scoreRowId, type DropSpot } from "./trackDrag";
 
   /** 패널을 롤 아래에 둘 때(3MLE식) 편집기 위에 오는 32px 트랙 띠. 오른쪽 ▾로 구조 목록 전체를 팝오버로 */
   interface Props {
+    /** 듣기 소리 (펼친 트랙 목록의 악기 목록에 넘긴다) */
+    voiceField?: ListenVoiceFieldOf | undefined;
     song: Song;
     groups: readonly ScoreGroup[];
     chars: ReadonlyMap<string, number>;
     colors: ReadonlyMap<string, string>;
     activeTrackId: string | undefined;
-    charLimit: number;
+    /** 트랙마다 글자 수 한도 (게임이 붙여넣는 자리마다 한도가 다를 수 있다) */
+    charLimit: (trackId: string) => number;
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
   }
 
-  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions }: Props = $props();
+  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions, voiceField }: Props = $props();
 
   let popover = $state(false);
   let root: HTMLDivElement;
@@ -43,12 +48,20 @@
     }
     popover = !popover;
   }
-  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string } | undefined>(undefined);
+  let menu = $state<{ x: number; y: number; track: Track | undefined; playerId: string; start?: "tone" | undefined } | undefined>(undefined);
+  /** 악보마다 톤(실험실): 악보 이름표 왼쪽 띠와 색 점 (누르면 그 악보 톤 고르기) */
+  const banded = $derived(!!actions.scoreTonesShown?.());
+  const bandOf = (g: ScoreGroup) => (g.trackIds[0] ? colors.get(g.trackIds[0]) : undefined);
+  function toneButton(e: MouseEvent, playerId: string) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: r.left, y: r.bottom, track: undefined, playerId, start: "tone" };
+  }
 
   /** 띠 끝 `+` 단추의 작은 메뉴: 트랙 더하기(고른 트랙의 악보 끝) · 악보 더하기… */
   const addItems: MenuItem[] = $derived([
-    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), run: () => actions.addTrack() },
-    { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), run: () => actions.addScore() },
+    { label: t("ui.addTrackMenu"), title: t("ui.addTrackHelp"), run: () => actions.addTrack(), guide: "track.add" },
+    { label: t("ui.addScoreMenu"), title: t("ui.addPlayerHelp"), run: () => actions.addScore(), guide: "score.add" },
   ]);
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -174,7 +187,8 @@
     {#each groups as g (g.number)}
       {@const player = playerOf(g.playerId)}
       {#if g.number === activeGroup}
-        <span class="chip on">{t("ui.scoreN", { n: g.number })} {player ? instrumentLabel(player.instrument) : ""}</span>
+        <span class="chip on" class:banded style:--score-color={banded ? bandOf(g) : undefined}
+          >{#if banded}<button class="score-dot" title={t("ui.scoreToneMenu")} aria-label={t("ui.scoreToneMenu")} onclick={(e) => toneButton(e, g.playerId)}></button>{/if}{t("ui.scoreN", { n: g.number })} {player ? instrumentLabel(player.instrument) : ""}</span>
         {#each g.trackIds as id, k (id)}
           {@const track = trackOf(id)}
           {#if track}
@@ -203,13 +217,15 @@
               <span class="dot"></span>{k + 1}{#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if} {track.name}
               {#if actions.viewOf(id).hidden}<span class="flag" title={t("ui.showTrack")}><Icon name="eye-off" size={12} /></span>{/if}
               {#if actions.viewOf(id).locked}<span class="flag" title={t("ui.unlockTrack")}><Icon name="lock" size={12} /></span>{/if}
-              <span class="count" class:over={count > charLimit}>{count}</span>
+              <span class="count" class:over={count > charLimit(id)}>{count}<LooseMark trackId={id} /></span>
             </button>
           {/if}
         {/each}
       {:else}
         <button
           class="chip folded"
+          class:banded
+          style:--score-color={banded ? bandOf(g) : undefined}
           class:drop-after={drag?.over?.rowId === scoreRowId(g.number) && !dropBlocked(g.playerId)}
           class:drop-blocked={drag?.over?.rowId === scoreRowId(g.number) && !!dropBlocked(g.playerId)}
           data-drop="score"
@@ -221,7 +237,7 @@
       {/if}
     {/each}
     <!-- 마지막 트랙 단추 바로 뒤: 트랙·악보 더하기 (PC 기본 화면에서 더하기가 늘 보이게) -->
-    <span class="add"><Menu icon="plus" title={t("ui.addTrackOrScore")} items={addItems} /></span>
+    <span class="add"><Menu icon="plus" guide="track.addMenu" title={t("ui.addTrackOrScore")} items={addItems} /></span>
     <span class="spacer"></span>
   </div>
   <button class="more" class:on={popover} title={t("ui.stripMore")} aria-label={t("ui.stripMore")} onclick={togglePopover}>
@@ -238,7 +254,7 @@
       style:bottom={pop.bottom === undefined ? "auto" : `${pop.bottom}px`}
       style:max-height="{pop.maxHeight}px"
     >
-      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} />
+      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} {voiceField} />
     </div>
   {/if}
 </div>
@@ -250,13 +266,30 @@
     track={menu.track}
     playerId={menu.playerId}
     playerName={playerOf(menu.playerId)?.name ?? ""}
-    scoreLast={menu.track ? scoreLastOf(menu.track.id) : undefined}
+    scoreLast={menu.track ? scoreLastOf(menu.track.id) : menu.start ? lastTrackOf(groups, groups.find((g) => g.playerId === menu!.playerId)?.number ?? 0) : undefined}
+    start={menu.start}
     {actions}
     onclose={() => (menu = undefined)}
   />
 {/if}
 
 <style>
+  .chip.banded {
+    border-left: 3px solid var(--score-color, transparent);
+  }
+  .score-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    min-height: 0;
+    padding: 0;
+    margin-right: 4px;
+    vertical-align: middle;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+    background: var(--score-color);
+    cursor: pointer;
+  }
   .add {
     display: inline-flex;
     flex: none;
@@ -266,7 +299,7 @@
     height: 24px;
     min-width: 24px;
     padding: 0 4px;
-    border-radius: 12px;
+    border-radius: var(--radius-pill);
   }
   @media (pointer: coarse) {
     .add :global(.menu-button) {
@@ -308,8 +341,8 @@
     min-height: 0;
     height: 24px;
     padding: 0 8px;
-    border-radius: 12px;
-    font-size: 12px;
+    border-radius: var(--radius-card);
+    font-size: var(--size-label);
     font-weight: 600;
   }
   .strip.dragging,
@@ -348,8 +381,8 @@
     min-height: 0;
     height: 24px;
     padding: 0 8px;
-    border-radius: 12px;
-    font-size: 12px;
+    border-radius: var(--radius-card);
+    font-size: var(--size-label);
   }
   /* 음량 레인에 같이 그리는 트랙 */
   .pill.lane {
@@ -357,7 +390,7 @@
   }
   .melody {
     color: var(--track-color);
-    font-weight: 700;
+    font-weight: 600;
   }
   .pill.on {
     border-color: var(--track-color);
@@ -393,7 +426,7 @@
     overflow: auto;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 0 0 8px 8px;
+    border-radius: 0 0 var(--radius-control) var(--radius-control);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
 </style>

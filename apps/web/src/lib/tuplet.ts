@@ -103,11 +103,25 @@ function lengthValue(l: string): number {
   return dotted ? 3 / (2 * n) : 1 / n;
 }
 
-/** 격자 목록에 잇단음 칸과 지금 격자를 끼워 작은 수부터 (격자로 쓸 수 없는 수는 뺀다) */
+/**
+ * 격자 목록에 잇단음 칸과 지금 격자를 끼워 작은 수부터 (격자로 쓸 수 없는 수는 뺀다).
+ * 목록 칸도 거른다: 1/96·1/128은 가장 짧은 길이가 l128인 게임에서만 남는다
+ */
 export function gridDivisions(base: readonly number[], extra: readonly number[], limit: LengthLimit): number[] {
-  const out = new Set(base);
-  for (const d of extra) if (isGridDivision(d, limit)) out.add(d);
+  const out = new Set<number>();
+  for (const d of [...base, ...extra]) if (isGridDivision(d, limit)) out.add(d);
   return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * 곡 프로필이 바뀌어(PC → 모바일) 지금 격자를 쓸 수 없게 되면 쓸 수 있는 가장 촘촘한 같은 갈래 칸으로 (1/128 → 1/64, 1/96 → 1/48).
+ * 쓸 수 있으면 그대로
+ */
+export function fitGridDivision(division: number, limit: LengthLimit): number {
+  const fits = (d: number): boolean => isGridDivision(d, limit);
+  let d = division;
+  while (!fits(d) && d > 1 && Number.isInteger(d / 2)) d /= 2;
+  return fits(d) ? d : 16;
 }
 
 /**

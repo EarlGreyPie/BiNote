@@ -1,4 +1,4 @@
-import { add, cmp, meterGrid, mul, rat, sub, trackInstrument, ZERO, type InstrumentRef, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { add, clampFifths, cmp, meterGrid, mul, pedalMarks, rat, sub, trackInstrument, ZERO, type InstrumentRef, type PedalSpan, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { soundNotes, type SmfExportOptions } from "./export.js";
 import { GM_DRUM_KEY, gmProgramOf } from "./gm.js";
 import { escapeXml } from "./xml.js";
@@ -11,6 +11,8 @@ import { escapeXml } from "./xml.js";
  * - v는 음마다 dynamics 속성(세기 = v×127/최대, MIDI 내보내기와 같음)으로, 성부 1에는 셈여림 기호(pp~ff)도 바뀔 때마다 적는다
  * - v0 음은 소리가 나지 않으니 쉼표로 쓴다. 템포는 첫 파트에 metronome + sound tempo
  * - 타브 줄(Note.tabString)은 technical/string으로 적는다. 프렛·튜닝은 쓰지 않는다
+ * - 페달 넣기(만든 기록 pedal)로 밟은 구간은 그 트랙이 든 파트에 pedal start/stop 표시로 적는다 (1.1.0-beta.9).
+ *   음 길이는 이미 구운 그대로라 sound damper-pedal은 쓰지 않는다. BiNote가 다시 읽을 때는 페달을 다시 굽지 않는다
  */
 export interface MusicXmlExportOptions extends SmfExportOptions {
   /** v 최댓값 (프로필) */
@@ -136,6 +138,8 @@ interface Unit {
   readonly program: number;
   /** 트랙마다 소리 나는 음 (같은 높이 & 합침, v0 뺌) */
   readonly voices: readonly Note[][];
+  /** 성부마다 트랙 id (페달 기록이 어느 파트인지) */
+  readonly trackIds: readonly string[];
 }
 
 /** 한 마디 한 성부 안의 조각 */
@@ -172,6 +176,7 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
         ...(drumKey !== undefined ? { drumKey } : {}),
         program: gmProgramOf(canonical),
         voices: tracks.map((t) => soundNotes(t.notes)),
+        trackIds: tracks.map((t) => t.id),
       };
     });
   });
@@ -180,6 +185,23 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
   let end: Rat = ZERO;
   for (const u of units) for (const v of u.voices) for (const n of v) if (cmp(add(n.start, n.dur), end) > 0) end = add(n.start, n.dur);
   for (const t of tempo) if (cmp(t.at, end) >= 0) end = add(t.at, rat(1, 4));
+  // 파트마다 밟은 구간 (그 파트 트랙에 음이 있는 페달 기록). 같은 구간은 하나로, 시작 순
+  const marks = pedalMarks(song);
+  const pedalsOf = units.map((u): PedalSpan[] => {
+    if (u.drumKey !== undefined) return [];
+    const ids = new Set(u.trackIds);
+    const list = marks.filter((m) => m.trackIds.some((id) => ids.has(id))).flatMap((m) => m.spans);
+    const seen = new Set<string>();
+    return list
+      .filter((sp) => {
+        const key = `${sp.down.n}/${sp.down.d}-${sp.up.n}/${sp.up.d}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => cmp(a.down, b.down) || cmp(a.up, b.up));
+  });
+  for (const list of pedalsOf) for (const sp of list) if (cmp(sp.up, end) > 0) end = sp.up;
   const measures = measuresOf(song, end);
 
   // 마디·성부마다 조각
@@ -223,6 +245,7 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
   };
   for (const m of measures) need(m.start);
   for (const t of tempo) need(t.at);
+  for (const list of pedalsOf) for (const sp of list) (need(sp.down), need(sp.up));
   for (const byMeasure of pieces) for (const byVoice of byMeasure) for (const list of byVoice) for (const p of list) for (const s of shapesOf(sub(p.end, p.start))) need(s.dur);
   const divs = (x: Rat) => {
     const q = mul(x, rat(divisions * 4));
@@ -268,6 +291,14 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
     return best[1];
   };
 
+  /** 그 자리에서 쓰는 곡 조표 (없으면 다장조) */
+  const keys = [...(song.keys ?? [])].sort((a, b) => cmp(a.at, b.at));
+  const keyAt = (at: Rat) => {
+    let f = 0;
+    for (const k of keys) if (cmp(k.at, at) <= 0) f = clampFifths(k.fifths);
+    return f;
+  };
+
   units.forEach((u, k) => {
     const id = `P${k + 1}`;
     w(`  <part id="${id}">`);
@@ -279,15 +310,20 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
       w(`    <measure number="${mi + 1}">`);
       const prev = measures[mi - 1];
       const timeChanged = !prev || prev.beats !== m.beats || prev.unit !== m.unit;
+      // 조표는 마디 시작에서 쓰는 조 (마디 중간에 바뀐 조는 다음 마디 첫머리에 적힌다)
+      const fifths = keyAt(m.start);
+      const keyChanged = !prev || keyAt(prev.start) !== fifths;
       if (mi === 0) {
         w("      <attributes>");
         w(`        <divisions>${divisions}</divisions>`);
-        w("        <key><fifths>0</fifths></key>");
+        w(`        <key><fifths>${fifths}</fifths></key>`);
         w(`        <time><beats>${m.beats}</beats><beat-type>${m.unit}</beat-type></time>`);
         w(`        <clef>${clef}</clef>`);
         w("      </attributes>");
-      } else if (timeChanged) {
-        w(`      <attributes><time><beats>${m.beats}</beats><beat-type>${m.unit}</beat-type></time></attributes>`);
+      } else if (timeChanged || keyChanged) {
+        const key = keyChanged ? `<key><fifths>${fifths}</fifths></key>` : "";
+        const time = timeChanged ? `<time><beats>${m.beats}</beats><beat-type>${m.unit}</beat-type></time>` : "";
+        w(`      <attributes>${key}${time}</attributes>`);
       }
       // 템포: 첫 파트에만, 마디 안 자리는 offset으로
       if (k === 0) {
@@ -302,6 +338,18 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
           w(`        <sound tempo="${bpm}"/>`);
           w("      </direction>");
         }
+      }
+      // 페달: 이 마디 안에서 밟고 떼는 자리 (떼는 자리가 곡 끝이면 마지막 마디 끝에)
+      const lastMeasure = mi === measures.length - 1;
+      const inMeasure = (at: Rat) => cmp(at, m.start) >= 0 && (cmp(at, m.end) < 0 || (lastMeasure && cmp(at, m.end) === 0));
+      const pedalHere = pedalsOf[k]!.flatMap((sp) => [
+        ...(inMeasure(sp.up) ? [{ at: sp.up, type: "stop" as const }] : []),
+        ...(inMeasure(sp.down) ? [{ at: sp.down, type: "start" as const }] : []),
+      ]);
+      pedalHere.sort((a, b) => cmp(a.at, b.at) || (a.type === b.type ? 0 : a.type === "stop" ? -1 : 1));
+      for (const pe of pedalHere) {
+        const offset = divs(sub(pe.at, m.start));
+        w(`      <direction placement="below"><direction-type><pedal type="${pe.type}" line="yes"/></direction-type>${offset > 0 ? `<offset>${offset}</offset>` : ""}</direction>`);
       }
       const voices = pieces[k]![mi]!;
       const written = voices.map((list, v) => ({ list, v })).filter(({ list, v }) => v === 0 || list.some((p) => p.note));

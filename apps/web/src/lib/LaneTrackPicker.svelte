@@ -115,19 +115,19 @@
     width: 220px;
     overflow: auto;
     padding: 6px;
-    font-size: 13px;
+    font-size: var(--size-body);
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
   .head {
     margin-bottom: 4px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .score {
     margin-top: 6px;
-    font-size: 11px;
+    font-size: var(--size-caption);
     color: var(--muted, inherit);
     opacity: 0.8;
   }
@@ -138,7 +138,7 @@
     gap: 6px;
     min-height: 32px;
     padding: 0 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-check);
     cursor: pointer;
   }
   label.active {
@@ -151,7 +151,7 @@
     white-space: nowrap;
   }
   .muted {
-    font-size: 11px;
+    font-size: var(--size-caption);
     opacity: 0.7;
   }
   .clear {

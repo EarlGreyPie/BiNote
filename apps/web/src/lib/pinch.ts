@@ -46,7 +46,12 @@ export class Pinch {
   }
 
   up(e: PointerEvent): void {
-    this.touches.delete(e.pointerId);
+    this.forget(e.pointerId);
+  }
+
+  /** 이 손가락을 더 세지 않는다 (떼기 전에 버린 손가락) */
+  forget(pointerId: number): void {
+    this.touches.delete(pointerId);
     if (this.touches.size < 2) this.start = undefined;
     if (this.touches.size === 0) this.active = false;
   }

@@ -108,6 +108,8 @@
     <DiagCopy />
   </div>
   <p class="muted small center">{t("ui.aboutCredit")}</p>
+  <!-- 기본 소리의 라이선스(파일 전체 CC BY 4.0, 프로그램 GPL과 따로)와 재료 출처 (CC BY 3.0 피아노는 만든 사람을 적어야 한다). 누르면 sounds/LICENSE.txt -->
+  <p class="muted small center"><a href="./sounds/LICENSE.txt" target="_blank" rel="noopener">{t("ui.basicSoundCredit")}</a></p>
   <p class="muted small center">{t("ui.aboutUnofficial")}</p>
 </dialog>
 
@@ -116,14 +118,6 @@
     width: min(420px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
     overflow: auto;
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 20px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   .head {
     display: flex;
@@ -138,20 +132,20 @@
     gap: 14px;
   }
   .brand img {
-    border-radius: 12px;
+    border-radius: var(--radius-card);
     flex: none;
   }
   h2 {
     margin: 0;
-    font-size: 1.3rem;
+    font-size: var(--size-title-large);
   }
   h2 .ko {
     font-weight: 500;
-    font-size: 0.95rem;
+    font-size: var(--size-body);
   }
   .brand p {
     margin: 2px 0 0;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .version {
     display: flex;
@@ -164,7 +158,7 @@
     margin: 6px 0 0;
   }
   .small {
-    font-size: 11px;
+    font-size: var(--size-caption);
     text-align: center;
   }
   .status {
@@ -173,7 +167,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--size-label);
     text-align: center;
   }
   .links {
@@ -182,14 +176,14 @@
     justify-content: center;
     gap: 4px 12px;
     margin-top: 16px;
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .links a {
     color: var(--accent);
   }
   .other {
     margin-top: 14px;
-    font-size: 12px;
+    font-size: var(--size-label);
     text-align: center;
   }
   .other a {

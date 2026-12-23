@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, rat, type Song, type Track } from "@mmlce/core";
 import { parseTrackText } from "@mmlce/mml";
 import { analyzeSong } from "../src/lib/analysis";
-import { isCopied, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, previewRows, songOrdered, tempoAdvice, trackStamp, type PasteOrder } from "../src/lib/output";
+import { isCopied, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, pasteSlots, previewRows, songOrdered, tempoAdvice, trackStamp, type PasteOrder } from "../src/lib/output";
 
 function track(id: string, playerId: string, text: string): Track {
   return { id, playerId, name: id, color: "", role: "free", mute: false, solo: false, notes: parseTrackText(id, { text }).notes, spelling: {} };
@@ -78,7 +78,7 @@ describe("previewRows", () => {
     const before = song([track("a", "p1", "c4 c4 c4"), track("b", "p1", "d1"), track("c", "p1", "e1e1e1e1e1")]);
     // 첫 트랙 원문에도 템포를 적어 다른 트랙 글은 그대로 (원문에 템포가 없으면 원문 없는 다음 트랙이 템포를 받는다)
     const after: Song = { ...before, tracks: before.tracks.map((t) => (t.id === "a" ? { ...t, mml: { text: "t120ccc" } } : t)) };
-    const rows = previewRows(before, after, 3);
+    const rows = previewRows(before, after, { ...MOBILE_PROFILE, charLimitPerScore: 3 });
     expect(rows.map((r) => [r.trackId, r.after])).toEqual([
       ["a", 7],
       ["c", rows.find((r) => r.trackId === "c")!.before],
@@ -90,7 +90,7 @@ describe("previewRows", () => {
     const before = song([track("a", "p1", "c4 c4 c4"), track("b", "p1", "d1")]);
     const after: Song = { ...before, tracks: before.tracks.map((t) => (t.id === "a" ? { ...t, notes: t.notes.slice(1) } : t)) };
     const count = (s: Song) => (id: string) => (s === before ? 10 : id === "a" ? 6 : 10);
-    expect(previewRows(before, after, 100, count).map((r) => [r.trackId, r.before, r.after])).toEqual([["a", 10, 6]]);
+    expect(previewRows(before, after, { ...MOBILE_PROFILE, charLimitPerScore: 100 }, count).map((r) => [r.trackId, r.before, r.after])).toEqual([["a", 10, 6]]);
   });
 });
 
@@ -199,14 +199,22 @@ describe("붙여넣는 순서", () => {
   });
 });
 
-describe("붙여넣는 순서 끌어 옮기기", () => {
+describe("붙여넣는 순서 끌어 옮기기·칸 목록 (1.1)", () => {
   const songIds = ["a", "b", "c", "d"];
-  it("끌어 놓은 칸으로 한 번에 옮기고, 곡 순서가 되면 직접 정한 순서를 푼다", () => {
+  it("끌어 놓은 칸으로 옮기고, 곡 순서가 되면 직접 정한 순서를 푼다", () => {
     const o: PasteOrder = { ids: ["a", "b", "c"], custom: false };
     expect(pasteOrderMove(o, "c", 0, songIds)).toEqual({ ids: ["c", "a", "b"], custom: true });
     expect(pasteOrderMove(o, "a", 9, songIds)).toEqual({ ids: ["b", "c", "a"], custom: true });
     expect(pasteOrderMove(o, "b", 1, songIds)).toBe(o);
     expect(pasteOrderMove({ ids: ["c", "a", "b"], custom: true }, "c", 2, songIds)).toEqual({ ids: ["a", "b", "c"], custom: false });
     expect(pasteOrderMove(o, "x", 0, songIds)).toBe(o);
+  });
+  it("소리 없는 트랙과 빈 칸을 줄로 보이고, 고른 트랙에만 차례를 매긴다", () => {
+    expect(pasteSlots(["b", "a", "c", null], ["a", "b"])).toEqual([
+      { kind: "track", id: "b", pick: 0 },
+      { kind: "track", id: "a", pick: 1 },
+      { kind: "silent", id: "c" },
+      { kind: "empty" },
+    ]);
   });
 });

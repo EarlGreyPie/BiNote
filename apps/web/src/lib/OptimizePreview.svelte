@@ -28,7 +28,7 @@
   });
 
   const total = $derived(rows.reduce((sum, r) => ({ before: sum.before + r.before, after: sum.after + r.after }), { before: 0, after: 0 }));
-  const stillOver = $derived(rows.filter((r) => r.after > limit).length);
+  const stillOver = $derived(rows.filter((r) => r.after > r.limit).length);
 
   function apply() {
     if (blocked) return;
@@ -49,8 +49,8 @@
         {#each rows as r (r.trackId)}
           <tr>
             <td><span class="muted">{where(r.trackId)}</span> {r.name}</td>
-            <td class="num" class:full={r.before > limit}>{r.before}</td>
-            <td class="num" class:full={r.after > limit}>{r.after} <span class="muted">({r.after - r.before >= 0 ? "+" : ""}{r.after - r.before})</span></td>
+            <td class="num" class:full={r.before > r.limit}>{r.before}</td>
+            <td class="num" class:full={r.after > r.limit}>{r.after} <span class="muted">({r.after - r.before >= 0 ? "+" : ""}{r.after - r.before})</span></td>
           </tr>
         {/each}
       </tbody>
@@ -72,14 +72,6 @@
   dialog {
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 12px 16px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
   }
   h2 {
     margin: 0 0 6px;
@@ -109,11 +101,5 @@
   .full,
   .warn {
     color: var(--danger);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 12px;
   }
 </style>

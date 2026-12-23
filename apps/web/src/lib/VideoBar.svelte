@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeFill } from "@mmlce/ui/rangeFill";
   import { t } from "./i18n.svelte";
   import type { BackgroundVideo, KeyShape } from "./roll";
 
@@ -54,7 +55,7 @@
 </script>
 
 <div class="video-bar">
-  <label>{t("ui.videoOpacity")} <input type="range" min="0.1" max="1" step="0.05" bind:value={video.opacity} /></label>
+  <label>{t("ui.videoOpacity")} <input type="range" use:rangeFill min="0.1" max="1" step="0.05" bind:value={video.opacity} /></label>
   <label>{t("ui.videoOffset")} <input type="number" step="0.05" bind:value={video.offset} /></label>
   <label><input type="checkbox" bind:checked={video.sound} /> {t("ui.videoSound")}</label>
   <button class="small" onclick={() => (playing = !playing)} title={t("ui.videoPlayHint")}>{t(playing ? "ui.videoPause" : "ui.videoPlay")}</button>
@@ -84,7 +85,7 @@
     </label>
     <label title={t("ui.videoHandlesHint")}><input type="checkbox" checked={!!video.handles} onchange={(e) => (video = { ...video, handles: e.currentTarget.checked })} /> {t("ui.videoHandles")}</label>
     <button class="small" onclick={onfitroll} title={t("ui.videoFitRollHint")}>{t("ui.videoFitRoll")}</button>
-    <label>{t("ui.videoKeyLine")} <input type="range" min="0" max="1" step="0.005" bind:value={video.keyLine} /></label>
+    <label>{t("ui.videoKeyLine")} <input type="range" use:rangeFill min="0" max="1" step="0.005" bind:value={video.keyLine} /></label>
     <label title={t("ui.videoFillHint")}><input type="checkbox" checked={fill} onchange={(e) => (video = { ...video, fill: e.currentTarget.checked })} /> {t("ui.videoFill")}</label>
     <!-- 화면 채우기를 켜면 계산한 값을 보이기만 한다 -->
     <label title={fill ? t("ui.videoFillHint") : undefined}>
@@ -115,7 +116,7 @@
 <style>
   .note {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--size-label);
   }
   .note.warn {
     color: var(--ev-marker);
