@@ -1,6 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { contrastWithWhite } from "@mmlce/ui/onAccent";
 import { describe, expect, it } from "vitest";
-import { applyAppearance, DEFAULT_APPEARANCE, densityOf, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
+import { accentOnGray, ACCENTS, applyAppearance, DARKER_PANELS, DEFAULT_APPEARANCE, densityOf, LIGHT_BACKGROUNDS, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
+
+/** 밝은 판 위 어두운 색의 대비 */
+const contrast = (ink: string, panel: string) => contrastWithWhite(ink) / contrastWithWhite(panel);
 
 /** 공통 UI 규격 2판 1걸음 (설계_UI표준_바이노트_맞추기.md A1·A2·지킴이) */
 const src = new URL("../src/", import.meta.url);
@@ -309,6 +313,53 @@ describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
     }
     expect(paletteThemeOf(gray, true)).toBe("dark");
     expect(paletteThemeOf(DEFAULT_APPEARANCE, false)).toBe("light");
+  });
+
+  it("회색·짙은 회색도 저장되고, 모던 미니멀이 밝게로 보일 때만 걸린다", () => {
+    expect(LIGHT_BACKGROUNDS).toEqual(["white", "gray", "midgray", "darkgray"]);
+    for (const bg of ["midgray", "darkgray"] as const) {
+      const a = { ...DEFAULT_APPEARANCE, lightBackground: bg };
+      expect(parseAppearance(JSON.stringify(a)).lightBackground).toBe(bg);
+      expect(applied(a, false)).toBe(bg);
+      expect(paletteThemeOf(a, false)).toBe(`light-${bg}`);
+      expect(applied(a, true)).toBeUndefined();
+      expect(paletteThemeOf(a, true)).toBe("dark");
+      expect(applied({ ...a, palette: "classic" }, false)).toBeUndefined();
+    }
+  });
+
+  it("회색·짙은 회색: 글자와 표시 색이 판에서 읽히고, 고르지 않은 트랙은 바탕이 어두울수록 진하다", () => {
+    const value = (body: string, name: string) => new RegExp(`${name}: ([^;]+);`).exec(body)?.[1] ?? "";
+    const num = (bg: string, tail: string, name: string) => Number(value(block(`:root[data-light-bg="${bg}"]${tail}`), name));
+    for (const bg of ["midgray", "darkgray"] as const) {
+      const body = block(`:root[data-theme="modern-minimal-light"][data-light-bg="${bg}"]`);
+      const panel = value(body, "--bg-panel");
+      for (const n of ["--text-primary", "--text-secondary", "--text-tertiary", "--state-live", "--state-stale", "--state-error", "--mml-octave", "--mml-length", "--mml-volume", "--mml-tie"]) expect(contrast(value(body, n), panel), `${bg} ${n}`).toBeGreaterThanOrEqual(4.5);
+      for (const n of ["--event-tempo", "--event-meter", "--event-key", "--event-marker", "--event-memo", "--staff-line", "--state-idle", ...[1, 2, 3, 5, 6, 7, 8].map((k) => `--track-${k}`)]) expect(contrast(value(body, n), panel), `${bg} ${n}`).toBeGreaterThanOrEqual(3);
+      expect(DARKER_PANELS[bg]).toBe(panel);
+    }
+    for (const tail of ["", '[data-other-roll="outline"]', "[data-calm]", '[data-calm][data-other-roll="strong"]', '[data-calm][data-other-roll="outline"]', '[data-other-roll="strong"]']) {
+      for (const n of tail === '[data-other-roll="strong"]' ? ["--roll-other-edge"] : ["--roll-other-fill", "--roll-other-edge"]) {
+        const [a, b, c] = ["gray", "midgray", "darkgray"].map((bg) => num(bg, tail, n)) as [number, number, number];
+        expect(b, tail + n).toBeGreaterThan(a);
+        expect(c, tail + n).toBeGreaterThan(b);
+        expect(c, tail + n).toBeLessThan(1);
+      }
+    }
+    // 타브 숫자 칸은 진하게, 오선보 음표는 바탕 쪽으로 덜 섞는다
+    expect(num("midgray", "", "--tab-tint")).toBeGreaterThan(0.16);
+    expect(num("darkgray", "", "--tab-tint")).toBeGreaterThan(num("midgray", "", "--tab-tint"));
+    expect(num("midgray", "", "--staff-other-dim")).toBeLessThan(0.5);
+    expect(num("darkgray", "", "--staff-other-dim")).toBeLessThan(num("midgray", "", "--staff-other-dim"));
+  });
+
+  it("회색·짙은 회색의 강조색은 판에서 4.5 : 1이 되게 어둡고, 흰색·연회색은 고른 색 그대로다", () => {
+    for (const a of ACCENTS) {
+      expect(accentOnGray(a.light, undefined)).toBe(a.light);
+      expect(accentOnGray(a.light, "gray")).toBe(a.light);
+      expect(contrast(accentOnGray(a.light, "midgray"), DARKER_PANELS.midgray), a.id).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(accentOnGray(a.light, "darkgray"), DARKER_PANELS.darkgray), a.id).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("바탕을 바꾸면 캔버스를 다시 그린다", () => {

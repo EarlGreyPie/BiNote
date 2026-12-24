@@ -46,6 +46,9 @@
   --roll-unit-line: rgba(127, 127, 127, 0.18);
   --roll-beat-line: rgba(127, 127, 127, 0.32);
   --roll-sub-min-px: 6;
+  /* 피아노롤 건반 띠의 흰건반과 그 사이 선 (회색 바탕에서는 함께 낮춘다) */
+  --roll-white-key: #f4f5f7;
+  --roll-key-line: #b9bec7;
   /* 다른 트랙 진하기 "보통"(처음 값, 설계_고른트랙_시인성 4장). 진하게·윤곽만·차분하게 보기는 아래 data-other-* 블록이 덮는다.
      규격 값(--note-dim-fill 0.28 / --note-dim-stroke 0.7, tokens.css)은 "진하게"에서 그대로 쓴다 */
   --roll-other-fill: 0.14;
@@ -264,7 +267,7 @@
 }
 /*
  * 밝은 화면 바탕 "연회색" (설정 → 화면, 처음 값은 흰색). 규격의 밝게 값은 그대로 두고 그 위에 바탕·선 값만 덮는다.
- * 둘레(메뉴·옆 칸·바탕)는 연회색, 음을 찍는 판은 그보다 살짝 밝은 회색. 모던 미니멀 밝게일 때만 걸린다 (appearance.ts grayBackgroundOn).
+ * 둘레(메뉴·옆 칸·바탕)는 연회색, 음을 찍는 판은 그보다 살짝 밝은 회색. 모던 미니멀 밝게일 때만 걸린다 (appearance.ts grayBackgroundOf).
  * 트랙 색 짝은 scores.ts GRAY_COLORS
  */
 :root[data-theme="modern-minimal-light"][data-light-bg="gray"] {
@@ -282,6 +285,93 @@
   --track-5: #b98200;
   --note-folded: #9da1a9;
   --staff-line: #848992;
+}
+
+/*
+ * 밝은 화면 바탕 "회색"·"짙은 회색" (1.1.2). 연회색도 눈부신 사람을 위한 더 어두운 두 단계.
+ * 글자는 판에서 5.7 : 1, 상태·이벤트 색과 MML 편집기 글자는 4.5 : 1 근처, 트랙 색은 3 : 1을 넘게 바탕과 함께 어둡게 했다. 강조색은 appearance.ts accentOnGray
+ */
+:root[data-theme="modern-minimal-light"][data-light-bg="midgray"] {
+  --bg-canvas: #cfd2d8;
+  --bg-sidebar: #c6c9d0;
+  --bg-panel: #dfe1e5;
+  --bg-raised: #d6d9de;
+  --bg-hover: #ced1d7;
+  --bg-active: #c1c5cc;
+  --line-faint: #d0d3d9;
+  --line-base: #babec6;
+  --line-strong: #9ea3ad;
+  --text-primary: #17181b;
+  --text-secondary: #454952;
+  --text-tertiary: #50555d;
+  --state-live: #127247;
+  --state-stale: #8a5a00;
+  --state-error: #c0252e;
+  --state-idle: #768190;
+  --scrim: rgb(207 210 216 / 0.6);
+  --track-1: #2f6fe4;
+  --track-2: #d9562e;
+  --track-3: #1d9256;
+  --track-5: #a97700;
+  --track-6: #008ca9;
+  --track-7: #d64a8a;
+  --track-8: #6b7785;
+  --event-tempo: #7843d1;
+  --event-meter: #287551;
+  --event-key: #1a6b8e;
+  --event-marker: #8b690f;
+  --event-memo: #af346f;
+  --note-dim-fill: 0.36;
+  --note-dim-stroke: 0.88;
+  --note-folded: #858a93;
+  --staff-line: #6e737c;
+  --roll-white-key: #eceef1;
+  --mml-octave: #1b7248;
+  --mml-length: #2c61b8;
+  --mml-volume: #74613f;
+  --mml-tie: #55657f;
+  --roll-key-line: #aeb3bc;
+}
+:root[data-theme="modern-minimal-light"][data-light-bg="darkgray"] {
+  --bg-canvas: #babec5;
+  --bg-sidebar: #b0b4bc;
+  --bg-panel: #cbced4;
+  --bg-raised: #c1c5cc;
+  --bg-hover: #b9bdc5;
+  --bg-active: #acb1ba;
+  --line-faint: #bcc0c7;
+  --line-base: #a4a9b2;
+  --line-strong: #878d98;
+  --text-primary: #111214;
+  --text-secondary: #3a3e46;
+  --text-tertiary: #454a52;
+  --state-live: #10653f;
+  --state-stale: #794f00;
+  --state-error: #aa2129;
+  --state-idle: #6a7381;
+  --scrim: rgb(186 190 197 / 0.6);
+  --track-1: #2e6de1;
+  --track-2: #c34d29;
+  --track-3: #1a834d;
+  --track-5: #986b00;
+  --track-6: #007e98;
+  --track-7: #c3437e;
+  --track-8: #687482;
+  --event-tempo: #6a3bb8;
+  --event-meter: #236747;
+  --event-key: #175e7c;
+  --event-marker: #7c5e0e;
+  --event-memo: #9a2e62;
+  --note-dim-fill: 0.38;
+  --note-dim-stroke: 0.92;
+  --note-folded: #737882;
+  --staff-line: #5c616a;
+  --roll-white-key: #dfe2e7;
+  --mml-octave: #18643f;
+  --mml-length: #2756a4;
+  --mml-volume: #665538;
+  --mml-tie: #4a586f;
+  --roll-key-line: #9da3ad;
 }
 
 /* 차분하게 보기: 격자는 확대했을 때만 옅게, 마디선만 또렷하게, 고르지 않은 트랙은 흐린 그림자로 */
@@ -339,6 +429,89 @@
 :root[data-light-bg="gray"][data-calm][data-other-roll="outline"] {
   --roll-other-fill: 0.1;
   --roll-other-edge: 0.65;
+}
+/*
+ * 회색·짙은 회색 바탕의 세 보기: 격자는 바탕과 섞여 사라지는 가운데 회색 대신 짙은 색 반투명으로 긋고,
+ * 고르지 않은 트랙은 롤 테두리, 타브 숫자 칸, 오선보 음표를 모두 연회색보다 진하게 한다 (바탕이 어두울수록 트랙 색과 가까워진다)
+ */
+:root[data-light-bg="midgray"] {
+  --roll-black-row: rgba(40, 44, 52, 0.09);
+  --roll-off-key: rgba(40, 44, 52, 0.14);
+  --roll-sub-line: rgba(40, 44, 52, 0.1);
+  --roll-unit-line: rgba(40, 44, 52, 0.16);
+  --roll-beat-line: rgba(40, 44, 52, 0.3);
+  --roll-other-fill: 0.24;
+  --roll-other-edge: 0.8;
+  --tab-tint: 0.2;
+  --staff-other-dim: 0.35;
+}
+:root[data-light-bg="midgray"][data-other-roll="strong"] {
+  --roll-other-fill: 0.36;
+  --roll-other-edge: 0.88;
+}
+:root[data-light-bg="midgray"][data-other-roll="outline"] {
+  --roll-other-fill: 0.14;
+  --roll-other-edge: 0.8;
+}
+:root[data-light-bg="midgray"][data-calm] {
+  --roll-black-row: rgba(40, 44, 52, 0.05);
+  --roll-off-key: rgba(40, 44, 52, 0.09);
+  --roll-sub-line: rgba(40, 44, 52, 0.05);
+  --roll-unit-line: rgba(40, 44, 52, 0.08);
+  --roll-beat-line: rgba(40, 44, 52, 0.16);
+  --roll-other-fill: 0.18;
+  --roll-other-edge: 0.55;
+  --tab-tint: 0.15;
+}
+:root[data-light-bg="midgray"][data-calm][data-other-roll="strong"] {
+  --roll-other-fill: 0.22;
+  --roll-other-edge: 0.6;
+}
+:root[data-light-bg="midgray"][data-calm][data-other-roll="outline"] {
+  --roll-other-fill: 0.12;
+  --roll-other-edge: 0.7;
+}
+:root[data-light-bg="darkgray"] {
+  --roll-black-row: rgba(40, 44, 52, 0.09);
+  --roll-off-key: rgba(40, 44, 52, 0.14);
+  --roll-sub-line: rgba(40, 44, 52, 0.1);
+  --roll-unit-line: rgba(40, 44, 52, 0.16);
+  --roll-beat-line: rgba(40, 44, 52, 0.3);
+  --roll-other-fill: 0.26;
+  --roll-other-edge: 0.85;
+  --tab-tint: 0.24;
+  --staff-other-dim: 0.3;
+}
+:root[data-light-bg="darkgray"][data-other-roll="strong"] {
+  --roll-other-fill: 0.38;
+  --roll-other-edge: 0.92;
+}
+:root[data-light-bg="darkgray"][data-other-roll="outline"] {
+  --roll-other-fill: 0.16;
+  --roll-other-edge: 0.85;
+}
+:root[data-light-bg="darkgray"][data-calm] {
+  --roll-black-row: rgba(40, 44, 52, 0.05);
+  --roll-off-key: rgba(40, 44, 52, 0.09);
+  --roll-sub-line: rgba(40, 44, 52, 0.05);
+  --roll-unit-line: rgba(40, 44, 52, 0.08);
+  --roll-beat-line: rgba(40, 44, 52, 0.16);
+  --roll-other-fill: 0.2;
+  --roll-other-edge: 0.62;
+  --tab-tint: 0.18;
+}
+:root[data-light-bg="darkgray"][data-calm][data-other-roll="strong"] {
+  --roll-other-fill: 0.24;
+  --roll-other-edge: 0.67;
+}
+:root[data-light-bg="darkgray"][data-calm][data-other-roll="outline"] {
+  --roll-other-fill: 0.14;
+  --roll-other-edge: 0.77;
+}
+/* 피아노롤·타브의 스크롤 막대 길은 브라우저가 거의 흰색으로 그려 어두운 판에서 튀므로 판 색에 곱해 가라앉힌다 */
+:root[data-light-bg="midgray"] input.scroll,
+:root[data-light-bg="darkgray"] input.scroll {
+  mix-blend-mode: multiply;
 }
 :root[data-other-tab="strong"] {
   --tab-tint: 0.32;

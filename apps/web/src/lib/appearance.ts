@@ -1,6 +1,6 @@
 /** 화면 모양 설정: 테마(밝게·어둡게·시스템), 차분하게 보기, 다른 트랙 진하기, 강조색, 피아노롤 음 모양, MML 편집기 글자, 화면 배율 */
-import { onAccent } from "@mmlce/ui/onAccent";
-import type { PaletteTheme } from "./scores";
+import { contrastWithWhite, onAccent } from "@mmlce/ui/onAccent";
+import type { GrayBackground, PaletteTheme } from "./scores";
 import { DEFAULT_UI_SCALE, REM_BASE, UI_SCALES } from "./uiScale";
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -13,11 +13,11 @@ export type ThemeMode = "system" | "light" | "dark";
 export type Palette = "classic" | "modern";
 
 /**
- * 밝은 화면 바탕 (1.1.0-rc.2). white = 규격 밝게 값 그대로(처음 값), gray = 연회색: 둘레는 연회색, 음을 찍는 판은 살짝 밝은 회색.
- * 색 묶음이 모던 미니멀이고 화면이 밝게일 때만 걸린다 (바탕 값은 app.css data-light-bg, 트랙 색은 scores.ts "light-gray")
+ * 밝은 화면 바탕 (1.1.0-rc.2, 회색·짙은 회색은 1.1.2). white = 규격 밝게 값 그대로(처음 값), gray = 연회색, midgray = 회색, darkgray = 짙은 회색.
+ * 색 묶음이 모던 미니멀이고 화면이 밝게일 때만 걸린다. 바탕 값은 app.css의 data-light-bg 블록이고, 트랙 색은 scores.ts GRAY_COLORS
  */
-export type LightBackground = "white" | "gray";
-export const LIGHT_BACKGROUNDS: readonly LightBackground[] = ["white", "gray"];
+export type LightBackground = "white" | GrayBackground;
+export const LIGHT_BACKGROUNDS: readonly LightBackground[] = ["white", "gray", "midgray", "darkgray"];
 
 /** 강조색. 밝은 테마와 어두운 테마에서 읽기 좋게 두 가지 색을 짝으로 둔다 */
 export const ACCENTS = [
@@ -129,7 +129,7 @@ export function parseAppearance(raw: string | null): Appearance {
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : "system",
     palette: parsePalette(o.palette, o.palettePicked === true),
     palettePicked: o.palettePicked === true,
-    lightBackground: o.lightBackground === "gray" ? "gray" : "white",
+    lightBackground: (LIGHT_BACKGROUNDS as readonly unknown[]).includes(o.lightBackground) ? (o.lightBackground as LightBackground) : DEFAULT_APPEARANCE.lightBackground,
     calm: o.calm === true,
     otherTracks: parseOtherTracks(o.otherTracks),
     accent: ACCENTS.some((a) => a.id === o.accent) ? (o.accent as AccentId) : DEFAULT_APPEARANCE.accent,
@@ -178,15 +178,34 @@ export function themeAttrOf(theme: ThemeMode, palette: Palette, systemDark: bool
   return dark ? "modern-minimal-dark" : "modern-minimal-light";
 }
 
-/** 연회색 바탕이 지금 걸리는가: 연회색을 골랐고, 모던 미니멀이 밝게로 보일 때만 */
-export function grayBackgroundOn(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): boolean {
-  return a.lightBackground === "gray" && themeAttrOf(a.theme, a.palette, systemDark) === "modern-minimal-light";
+/** 지금 걸리는 회색 바탕(연회색·회색·짙은 회색). 흰색이거나, 모던 미니멀이 밝게로 보이지 않으면 없음 */
+export function grayBackgroundOf(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): GrayBackground | undefined {
+  if (a.lightBackground === "white" || themeAttrOf(a.theme, a.palette, systemDark) !== "modern-minimal-light") return undefined;
+  return a.lightBackground;
+}
+
+/** 강조색을 맞출 판 색 (app.css --bg-panel과 같다. uiStandard.test.ts가 본다) */
+export const DARKER_PANELS = { midgray: "#dfe1e5", darkgray: "#cbced4" } as const;
+
+/**
+ * 회색·짙은 회색 바탕에서 쓸 강조색: 고른 색 그대로는 판과 대비가 3 : 1 아래로 떨어져, 4.5 : 1이 될 때까지 0.5%씩 어둡게 한다.
+ * 흰색·연회색은 고른 색 그대로
+ */
+export function accentOnGray(color: string, gray: GrayBackground | undefined): string {
+  if (gray === undefined || gray === "gray") return color;
+  const panel = contrastWithWhite(DARKER_PANELS[gray]);
+  let out = color;
+  for (let k = 1; k > 0 && contrastWithWhite(out) / panel < 4.5; k -= 0.005) {
+    out = `#${[1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("")}`;
+  }
+  return out;
 }
 
 /** 트랙 색을 고를 바탕 (scores.ts trackColors·toneColor에 넘긴다) */
 export function paletteThemeOf(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): PaletteTheme {
   if (a.theme === "dark" || (a.theme === "system" && systemDark)) return "dark";
-  return grayBackgroundOn(a, systemDark) ? "light-gray" : "light";
+  const gray = grayBackgroundOf(a, systemDark);
+  return gray ? `light-${gray}` : "light";
 }
 
 /** 화면 상황: 시스템 밝기 (모던 미니멀 이름을 정할 때 쓴다) */
@@ -199,7 +218,8 @@ export function applyAppearance(a: Appearance, root: HTMLElement, ctx: Appearanc
   const theme = themeAttrOf(a.theme, a.palette, ctx.systemDark);
   if (theme === undefined) delete root.dataset.theme;
   else root.dataset.theme = theme;
-  if (grayBackgroundOn(a, ctx.systemDark)) root.dataset.lightBg = "gray";
+  const gray = grayBackgroundOf(a, ctx.systemDark);
+  if (gray) root.dataset.lightBg = gray;
   else delete root.dataset.lightBg;
   if (a.calm) root.dataset.calm = "";
   else delete root.dataset.calm;
@@ -208,11 +228,12 @@ export function applyAppearance(a: Appearance, root: HTMLElement, ctx: Appearanc
   root.dataset.otherTab = a.otherTracks.tab;
   root.dataset.otherStaff = a.otherTracks.staff;
   const accent = ACCENTS.find((x) => x.id === a.accent) ?? ACCENTS[0];
-  root.style.setProperty("--accent-light", accent.light);
+  const accentLight = accentOnGray(accent.light, gray);
+  root.style.setProperty("--accent-light", accentLight);
   root.style.setProperty("--accent-dark", accent.dark);
   // 주 동작 단추 글 색 (공통 UI 규격 2판): 채움은 강조색 그대로, 글은 흰 글 대비 4.5 : 1 이상이면 흰 글 아니면 짙은 글.
   // 밝은·어두운 테마의 강조색이 달라 따로 고른다 (다음 단추 통일 때 읽는다)
-  root.style.setProperty("--on-accent-light", onAccent(accent.light));
+  root.style.setProperty("--on-accent-light", onAccent(accentLight));
   root.style.setProperty("--on-accent-dark", onAccent(accent.dark));
   // MML 편집기 글자 (mml-highlight의 편집기 테마가 읽는다)
   root.style.setProperty("--mml-font", EDITOR_FONTS[a.editorFont]);

@@ -1,9 +1,10 @@
-import { bpmBefore, bpmAt, toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
+import { foldPitch, soundingRangeOf, trackInstrument, bpmBefore, bpmAt, toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
 import { mmlAt, pasteTrackIds, scoreChunks, type ScoreChunk } from "./clipboard.js";
-import { textMatches } from "./compare.js";
+import { mergeTies, textMatches } from "./compare.js";
 import { ownText, trackSource } from "./edit.js";
 import { optimizeMml } from "./optimizer.js";
 import { parseMml } from "./parser.js";
+import { type PrintableNote } from "./printer.js";
 import { placeTempo, placeTempoByScore, type TempoMove } from "./tempo-placement.js";
 import { padScore, scoreEnd, tempoBefore } from "./score-end.js";
 import { blockedTracks, lengthsInRange, type BlockedTrack } from "./unwritable.js";
@@ -34,15 +35,34 @@ function rewritten(track: Track, tempo: readonly TempoEvent[], profile: GameProf
 }
 
 /**
- * 다시 쓸 수 없는 트랙(음 높이가 범위 밖 등)의 글: 화면의 글(screen) 그대로.
+ * 다시 쓸 수 없는 트랙(음 높이가 범위 밖이거나 음이 겹침 등)의 글: 화면의 글(screen) 그대로, 이 트랙에 맡긴 템포(tempo)만 넣는다.
  * 그 글에 게임이 못 읽는 길이 표기(c4.., 끝의 r128 등)가 있는데 출력기로는 게임 숫자로 쓸 수 있으면 출력기 글을 쓴다 (범위 밖 높이는 옥타브째 옮긴다).
  * 그래서 한도 밖 숫자가 남는 글은 곡에 정말 못 쓰는 길이가 있을 때뿐이고, 막을 자리(blockedTracks)를 늘 짚을 수 있다
  */
-function unrewritten(track: Track, screen: string, tempo: readonly TempoEvent[], profile: GameProfile): string {
-  const text = gameReadyText(screen);
-  if (usesTicks(profile.length) || lengthsInRange(text, profile.length)) return text;
+function unrewritten(song: Song, track: Track, screen: TrackText, tempo: readonly TempoEvent[], profile: GameProfile): string {
+  const text = gameReadyText(screen.text);
+  const inRange = usesTicks(profile.length) || lengthsInRange(text, profile.length);
+  if (inRange && tempo.length === 0) return text;
   const printed = optimizeMml(track.notes, { tempo, profile }).text;
-  return lengthsInRange(printed, profile.length) ? printed : text;
+  if (!inRange) return lengthsInRange(printed, profile.length) ? printed : text;
+  return withAssignedTempo(song, track, text, [gameSource(screen, tempo, profile), printed], tempo, profile) ?? text;
+}
+
+/**
+ * 화면의 글(text)과 게임에서 같은 소리로 나고 맡긴 템포가 모두 든 첫 후보 글. 악보의 다른 트랙은 이 템포를 적지 않으므로 여기서 빠지면 그 악보 빠르기가 틀린다.
+ * 높이는 게임에서 나는 높이(foldPitch)로 견준다: 출력기는 적을 수 없는 높이를 옥타브째 옮겨 쓴다
+ */
+function withAssignedTempo(song: Song, track: Track, text: string, candidates: readonly (string | undefined)[], tempo: readonly TempoEvent[], profile: GameProfile): string | undefined {
+  const lengths = profile.length;
+  const range = soundingRangeOf(profile, trackInstrument(song, track).canonical);
+  const heard = (parsed: readonly PrintableNote[]) => mergeTies(parsed).map((n) => ({ ...n, pitch: foldPitch(n.pitch, range) }));
+  const screen = heard(parseMml(text, { lengths }).notes);
+  const expected = audibleTempo(gameTempo(tempo, lengths));
+  return candidates.find((candidate) => {
+    if (candidate === undefined || !(usesTicks(lengths) || lengthsInRange(candidate, lengths))) return false;
+    const parsed = parseMml(candidate, { lengths });
+    return textMatches(heard(parsed.notes), screen, lengths) && sameTempo(audibleTempo(parsed.tempo), expected);
+  });
 }
 
 /**
@@ -104,7 +124,7 @@ export function gameScores(
   for (const id of chunks.flatMap((c) => c.trackIds)) {
     const t = song.tracks.find((x) => x.id === id)!;
     const text = rewritten(t, placed.get(t.id) ?? [], profile);
-    const out = text ?? unrewritten(t, trackSource(song, t).text, placed.get(t.id) ?? [], profile);
+    const out = text ?? unrewritten(song, t, trackSource(song, t), placed.get(t.id) ?? [], profile);
     if (!lengthsInRange(out, lengths)) outside.add(id);
     written.set(id, { text: out, asIs: text === undefined || (usesTicks(lengths) && outside.has(id)) });
   }
@@ -244,8 +264,8 @@ export function gamePaste(
   const outside = new Set<string>();
   tracks.forEach((t, k) => {
     const text = rewritten(t, placed[k] ?? [], profile);
-    const screen = () => (options.tempo ? trackSource(song, t).text : withoutTempo(trackSource(song, t), lengths));
-    const out = text ?? unrewritten(t, screen(), placed[k] ?? [], profile);
+    const screen = () => (options.tempo ? trackSource(song, t) : { ...trackSource(song, t), text: withoutTempo(trackSource(song, t), lengths) });
+    const out = text ?? unrewritten(song, t, screen(), placed[k] ?? [], profile);
     written.set(t.id, out);
     if (!lengthsInRange(out, lengths)) outside.add(t.id);
     if (text === undefined || (usesTicks(lengths) && outside.has(t.id))) asIs.push(t.id);

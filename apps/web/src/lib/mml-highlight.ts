@@ -66,12 +66,12 @@ export const mmlTheme = EditorView.theme({
   ".cm-picked-note": { background: "color-mix(in srgb, var(--accent) 30%, transparent)", borderRadius: "2px" },
   ".mml-note": { color: "var(--text)" },
   ".mml-rest": { color: "var(--muted)" },
-  ".mml-octave": { color: "#2bb673", fontWeight: "600" },
-  ".mml-length": { color: "#3b82f6", fontWeight: "600" },
+  ".mml-octave": { color: "var(--mml-octave, #2bb673)", fontWeight: "600" },
+  ".mml-length": { color: "var(--mml-length, #3b82f6)", fontWeight: "600" },
   // v·&는 자주 나와서 눈이 덜 피곤한 색으로 (굵게 하지 않음)
-  ".mml-volume": { color: "#c9a96e" },
+  ".mml-volume": { color: "var(--mml-volume, #c9a96e)" },
   ".mml-tempo": { color: "var(--ev-tempo)", fontWeight: "600" },
-  ".mml-tie": { color: "#8fa9d6" },
+  ".mml-tie": { color: "var(--mml-tie, #8fa9d6)" },
   ".mml-comment": { color: "var(--muted)", fontStyle: "italic" },
   // 게임이 건너뛰는 알 수 없는 글자 (q!x 등): 흐린 물결 밑줄만으로는 놓치기 쉬워 빨간 밑줄 + 옅은 바탕으로 또렷이
   ".cm-lintRange.mml-unknown": {

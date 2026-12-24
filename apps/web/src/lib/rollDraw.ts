@@ -834,7 +834,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   const k = v.pxPerKey;
   const along = (u: number) => (horizontal ? (v.edgePitch + 1 - u) * k : (u - v.edgePitch) * k);
   const strip = horizontal ? { x: 0, y: 0, w: v.keyboard, h: v.height } : { x: 0, y: v.height - v.keyboard, w: v.width, h: v.keyboard };
-  g.fillStyle = "#f4f5f7";
+  g.fillStyle = o.css("--roll-white-key") || "#f4f5f7";
   g.fillRect(strip.x, strip.y, strip.w, strip.h);
   // 재생 중 울리는 건반: 높이 → 트랙 색 (음소거 트랙 제외)
   const lit = new Map<number, string>(o.heldKeys);
@@ -858,7 +858,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     if (horizontal) g.fillRect(0, Math.min(a, b), v.keyboard, Math.abs(b - a));
     else g.fillRect(Math.min(a, b), strip.y, Math.abs(b - a), v.keyboard);
   }
-  g.fillStyle = "#b9bec7";
+  g.fillStyle = o.css("--roll-key-line") || "#b9bec7";
   for (const u of whiteKeyEdges(low - 1, high)) {
     const a = along(u);
     if (horizontal) g.fillRect(0, a, v.keyboard, 1);

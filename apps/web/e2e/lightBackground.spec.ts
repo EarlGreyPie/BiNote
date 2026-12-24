@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
 
-// 밝은 화면 바탕 (설정 → 화면, 명령 찾기): 흰색(처음 값)·연회색. 피아노 롤·타브·오선보가 같은 바탕을 쓴다
+// 밝은 화면 바탕 (설정 → 화면, 명령 찾기): 흰색(처음 값)·연회색·회색·짙은 회색. 피아노 롤·타브·오선보가 같은 바탕을 쓴다
 
 const panel = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--panel").trim());
 
@@ -44,6 +44,32 @@ test("설정에서 연회색을 고르면 롤이 바로 바뀌고, 다시 열어
   await page.reload();
   await expect.poll(() => panel(page)).toBe("#f2f3f5");
 });
+
+for (const [value, name, hex, rgb] of [
+  ["midgray", "회색", "#dfe1e5", "223,225,229"],
+  ["darkgray", "짙은 회색", "#cbced4", "203,206,212"],
+] as const) {
+  test(`${name}: 피아노 롤, 타브, 오선보가 같은 바탕이고 다시 열어도 남는다`, async ({ page }) => {
+    await openApp(page);
+    await pasteAsNewSong(page, SAMPLE_MML);
+    await page.getByRole("button", { name: "설정", exact: true }).first().click();
+    const dialog = page.locator("dialog[open]");
+    await dialog.getByRole("button", { name: "화면", exact: true }).click();
+    await dialog.getByLabel("밝은 화면 바탕", { exact: true }).selectOption({ label: name });
+    await expect(page.locator("html")).toHaveAttribute("data-light-bg", value);
+    await expect.poll(() => canvasBg(page, "canvas[data-testid=piano-roll]")).toBe(rgb);
+    await page.keyboard.press("Escape");
+    const views = page.locator(".toolbar .seg").first();
+    await views.getByRole("button", { name: "타브" }).click();
+    await expect.poll(() => canvasBg(page, ".tab canvas, canvas")).toBe(rgb);
+    await views.getByRole("button", { name: "오선보" }).click();
+    const staff = page.locator("section.staff.full");
+    await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
+    expect(await staff.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(`rgb(${rgb.replaceAll(",", ", ")})`);
+    await page.reload();
+    await expect.poll(() => panel(page)).toBe(hex);
+  });
+}
 
 test("명령 찾기에서 바꾸고, 타브와 오선보도 같은 바탕이다", async ({ page }) => {
   await openApp(page);

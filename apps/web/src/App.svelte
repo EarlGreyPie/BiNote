@@ -8613,7 +8613,7 @@
     items: OTHER_TONES.map((tone) => ({ label: t(`ui.otherTracks.${tone}`), checked: sharedOtherTone(appearance.otherTracks) === tone, run: () => setOtherTone(tone) })),
   });
 
-  /** 명령 찾기용: "밝은 화면 바탕" 흰색·연회색 (설정 → 화면과 같은 값) */
+  /** 명령 찾기용: "밝은 화면 바탕" 흰색·연회색·회색·짙은 회색 (설정 → 화면과 같은 값) */
   const lightBgMenu: MenuSub = $derived({
     label: t("ui.lightBg"),
     items: LIGHT_BACKGROUNDS.map((bg) => ({ label: t(`ui.lightBg.${bg}`), title: t("ui.lightBgHelp"), checked: appearance.lightBackground === bg, run: () => setAppearance({ ...appearance, lightBackground: bg }) })),

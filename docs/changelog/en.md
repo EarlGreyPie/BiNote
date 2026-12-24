@@ -2,6 +2,13 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.2 (2026-12-25)
+
+Adds two darker backgrounds and fixes tempo that could go missing from the code for the game.
+
+- Fixed some tempo changes going missing from the code copied from **Export MML** when a track has notes too low or too high for MML, or overlapping notes. From that point on, the score played at a different speed from the other scores. If this affects your song, update and send it to the game again. Your saved song files don't need any changes.
+- **Light background** — added **Gray** and **Dark gray**, both darker than Light gray. If Light gray is still too bright, choose one in **Settings → Display → Light background**. It applies to the piano roll, tab, staff and dialogs together, and text, track colors and grid lines get darker to match. The default is still **White**.
+
 ## 1.1.1 (2026-12-24)
 
 This version polishes the new layout and fixes the example songs.

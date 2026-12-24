@@ -202,7 +202,7 @@ describe("악보마다 톤 (24색)", () => {
 
   it("모든 톤·테마·차분하게 보기의 화면 색은 바탕과 3:1 이상, 한 톤 안 6색은 서로 다르다", () => {
     for (const calm of [false, true]) {
-      for (const [theme, bg] of [["light", "#ffffff"], ["dark", "#262c3a"], ["light-gray", "#f2f3f5"]] as const) {
+      for (const [theme, bg] of [["light", "#ffffff"], ["dark", "#262c3a"], ["light-gray", "#f2f3f5"], ["light-midgray", "#dfe1e5"], ["light-darkgray", "#cbced4"]] as const) {
         for (let tone = 0; tone < 4; tone++) {
           const row = Array.from({ length: 6 }, (_, hue) => toneColor(tone, hue, theme, calm));
           expect(new Set(row).size).toBe(6);
