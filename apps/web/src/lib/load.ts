@@ -12,6 +12,7 @@ import {
   type ProjectSnapshot,
   type ProjectTemplateMark,
   type ReadResult,
+  type RecordTakeGroup,
 } from "@mmlce/fileio";
 import { t } from "./i18n.svelte";
 import { importGameId } from "./labs.svelte";
@@ -22,6 +23,8 @@ export type OpenResult = ReadResult & {
   readonly extras?: Extras;
   /** 곡 스냅샷 (프로젝트 파일만) */
   readonly snapshots?: readonly ProjectSnapshot[];
+  /** 건반 녹음 묶음 (프로젝트 파일만) */
+  readonly recordTakes?: readonly RecordTakeGroup[];
   /** 서식 파일 표시 (프로젝트 파일만) */
   readonly template?: ProjectTemplateMark;
 };

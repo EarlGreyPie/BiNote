@@ -7,7 +7,7 @@
   import Icon from "./Icon.svelte";
   import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, trackStamp, type ExportResume, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
   import { looseCounts, sumOf } from "./looseLength";
-  import { tick, untrack } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { flip } from "svelte/animate";
   import { scaleText, tempoConvertNotice, tempoConvertPlan, type TempoConvertOutcome } from "./tempoConvert";
 
@@ -38,7 +38,7 @@
      * 범위 밖 템포 안내 한 줄을 실제 시간 유지 템포 변환으로 고친다 (실행 취소 한 칸). 결과를 돌려주고,
      * 잠근 트랙 확인에서 그만두면 undefined
      */
-    onconvert: (advice: TempoAdvice) => TempoConvertOutcome | undefined;
+    onconvert: (advice: TempoAdvice) => Promise<TempoConvertOutcome | undefined>;
     /** 화음 분산 창 열기 (처음 고를 보내는 트랙 = 한도를 넘는 첫 트랙) */
     ondistribute: (source?: string) => void;
     onsplit: () => void;
@@ -49,10 +49,12 @@
     /** 막힌 트랙의 게임 밖 길이를 고치러 간다 (이 창은 닫힌다). 고치면 resume으로 다시 열려 하려던 복사를 이어서 한다 */
     onfixlengths: (trackIds: readonly string[], resume: ExportResume) => void;
     resume?: ExportResume | undefined;
+    /** 창 맨 위의 합주 안내 띠 (실험실 ensembleCard). 창을 닫고 할 일을 넘길 길을 받는다 */
+    ensemble?: Snippet<[(run: () => void) => void]> | undefined;
     onclose: () => void;
   }
 
-  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, onclose }: Props = $props();
+  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, ensemble, onclose }: Props = $props();
   const limit = $derived(widestLimit(profile));
   /** 자리마다 한도가 다른 게임(PC)은 붙이는 순서 = 자리라서 순서를 바꾸면 한도가 달라진다. 늘 곡 순서로만 붙인다 */
   const fixedOrder = $derived(slotLimitsDiffer(profile));
@@ -329,9 +331,9 @@
   let convertNote = $state.raw<{ song: Song; key?: string; text: string; bad: boolean } | undefined>(undefined);
   const adviceKey = (a: TempoAdvice) => `${a.at.n}/${a.at.d}`;
   const shownNote = $derived(convertNote?.song === song ? convertNote : undefined);
-  function convert(a: TempoAdvice) {
+  async function convert(a: TempoAdvice) {
     const before = song;
-    const outcome = onconvert(a);
+    const outcome = await onconvert(a);
     if (!outcome) return;
     const note = tempoConvertNotice(before, a, outcome, profile.length.max, t);
     convertNote = outcome.kind === "done" ? { song: outcome.song, text: note.text, bad: false } : { song: before, key: adviceKey(a), text: note.text, bad: note.bad };
@@ -433,6 +435,7 @@
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
   <p class="muted help">{t("ui.outputHelp", { max: pickLimit })}</p>
+  {@render ensemble?.(closeThen)}
   {#if profile.exportNotice}<p class="note warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
 
   {#if tempo.length > 0 || overCount > 0 || (shownNote && !shownNote.key)}
@@ -603,7 +606,7 @@
     margin-left: 6px;
   }
   .advice .ok {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .advice .warn,
   .badge.warn {
@@ -652,7 +655,7 @@
     border-top: 1px dashed var(--ev-marker);
     margin: 4px 0 2px;
     padding-top: 2px;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     color: var(--ev-marker);
   }
   .tag {
@@ -676,8 +679,8 @@
   }
   /* 손으로 옮긴 줄 (끌어 놓거나 ▲ ▼를 누른 줄) */
   .paste-order li.moved {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-    border-left-color: var(--accent);
+    background: var(--accent-soft);
+    border-left-color: var(--accent-focus);
   }
   .slot.moved {
     background: var(--accent);
@@ -807,7 +810,7 @@
     cursor: pointer;
   }
   .badge.ok {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .note.warn {
     color: var(--ev-marker);
@@ -860,6 +863,6 @@
   }
   .note {
     margin: 2px 0 0;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
 </style>

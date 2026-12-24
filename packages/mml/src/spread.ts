@@ -1,7 +1,7 @@
 import { toGame, add, cmp, meterGrid, sub, ZERO, type Command, type GameProfile, type Note, type Rat, type Song, type Track, type TimeSigEvent } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { limitOf, trackLimits } from "./track-limits.js";
-import { soundGroups } from "./distribute.js";
+import { frontTracks, soundGroups } from "./distribute.js";
 import { restoreSong } from "./edit.js";
 import { settleMove } from "./settle.js";
 import { type SlotSwap } from "./slot-fit.js";
@@ -231,7 +231,9 @@ export function spreadSong(profile: GameProfile, sourceId: string, spans: readon
  * 음 하나당 글자 수를 보내는 트랙 평균으로 어림해, 넘친 만큼을 한 번에 채우는 구간 중 받는 트랙이 비어 있는(맞바꿀 음이
  * 적은) 가장 작은 구간, 없으면 가장 많이 덜어 내는 구간부터 넣어 본다 (작은 빈자리를 여럿 쓰기보다 구절째 옮긴다).
  * 넣을 때마다 템포 자리까지 정해 출력기로 다시 세고, 받는 트랙이 한도를 넘거나 보내는 트랙이 줄지 않으면 그 구간은 뺀다.
- * 보내는 트랙이 한도 안에 들면 멈춘다
+ * 보내는 트랙이 한도 안에 들면 멈춘다.
+ * 보내는 트랙이 악보의 앞자리(frontSeats, 혼자 쳐도 소리 나는 트랙)면 앞자리 트랙으로 가는 구간부터 고르고, 모자랄 때만 뒤 자리를 쓴다
+ * (화음 분산 distributeChords와 같은 순서). 그래서 한도에 못 맞추면 자리를 가리지 않고도 골라 본다. frontOnly면 뒤 자리는 쓰지 않는다
  */
 export function autoSpreadSpans(
   song: Song,
@@ -240,7 +242,47 @@ export function autoSpreadSpans(
   spans: readonly SpreadSpan[],
   locked?: ReadonlySet<string>,
   keep: readonly SpreadSpan[] = [],
+  frontOnly = false,
 ): SpreadSpan[] {
+  const front = frontTracks(song, profile);
+  const near = spans.filter((s) => front.has(s.targetId));
+  if (!front.has(sourceId) || near.length === spans.length) return pickSpans(song, profile, sourceId, spans, locked, keep).picked;
+  const first = pickNear(song, profile, sourceId, near, locked, keep);
+  if (frontOnly || first.fits) return first.picked;
+  const careful = pickSpans(song, profile, sourceId, spans, locked, first.picked);
+  // 앞자리에서 더 고른 것이 없으면 자리를 가리지 않고 고른 것과 같다
+  if (careful.fits || first.picked.length === keep.length) return careful.picked;
+  const free = pickSpans(song, profile, sourceId, spans, locked, keep);
+  return free.fits ? free.picked : careful.picked;
+}
+
+interface Picked {
+  readonly picked: SpreadSpan[];
+  /** 보내는 트랙이 한도 안에 드는지 */
+  readonly fits: boolean;
+}
+
+/** 앞자리 구간만으로 고른 마지막 결과. 한 권에 넣어 보기(fitOneBook)는 앞자리만으로 해 본 뒤 같은 곡을 다시 묻는다 */
+let lastNear: { readonly song: Song; readonly profile: GameProfile; readonly key: string; readonly result: Picked } | undefined;
+
+function pickNear(song: Song, profile: GameProfile, sourceId: string, near: readonly SpreadSpan[], locked: ReadonlySet<string> | undefined, keep: readonly SpreadSpan[]): Picked {
+  const ids = (list: readonly SpreadSpan[]) => list.map((s) => `${s.id}-${s.to.n}/${s.to.d}`);
+  const key = JSON.stringify([sourceId, ids(near), [...(locked ?? [])].sort(), ids(keep)]);
+  if (lastNear && lastNear.song === song && lastNear.profile === profile && lastNear.key === key) return lastNear.result;
+  const result = pickSpans(song, profile, sourceId, near, locked, keep);
+  lastNear = { song, profile, key, result };
+  return result;
+}
+
+/** 이미 고른 구간(keep)에 이어, 보내는 트랙이 한도 안에 들 때까지 구간을 하나씩 더 넣어 본다 */
+function pickSpans(
+  song: Song,
+  profile: GameProfile,
+  sourceId: string,
+  spans: readonly SpreadSpan[],
+  locked: ReadonlySet<string> | undefined,
+  keep: readonly SpreadSpan[],
+): Picked {
   // 보내는 트랙과 받는 트랙의 한도를 따로 읽는다 (자리마다 한도가 다를 수 있다)
   const limits = trackLimits(song, profile);
   const limit = (id: string) => limitOf(limits, id, profile);
@@ -258,7 +300,7 @@ export function autoSpreadSpans(
     }
     return out;
   };
-  if ((song.tracks.find((t) => t.id === sourceId)?.notes.length ?? 0) === 0) return picked;
+  if ((song.tracks.find((t) => t.id === sourceId)?.notes.length ?? 0) === 0) return { picked, fits: true };
   let current = swapSpans(song, sourceId, picked).song;
   let now = sizes(current, [sourceId, ...new Set(spans.map((s) => s.targetId))]);
   for (let step = 0; step < 24; step++) {
@@ -281,7 +323,7 @@ export function autoSpreadSpans(
     current = next;
     now = after;
   }
-  return picked;
+  return { picked, fits: (now.get(sourceId) ?? 0) <= limit(sourceId) };
 }
 
 /** 구간의 길이 (온음표) */

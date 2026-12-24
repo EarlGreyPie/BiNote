@@ -9,10 +9,23 @@ const toWhole = (r: Rat) => r.n / r.d;
 /** 재생 중 고친 것을 이어 붙이는 가장 짧은 간격(밀리초). 드래그 중에도 이보다 자주 일정을 다시 만들지 않는다 */
 const FOLLOW_MS = 120;
 
+/**
+ * 건반 녹음 재생. 자리는 분수 그대로 받는다: 반복 구간을 1/960 칸으로 맞추면 바퀴마다 조금씩 어긋나 열 바퀴쯤에서는
+ * 첫 음이 앞 바퀴로 갈 수 있다
+ */
+export interface RecordRun {
+  /** 재생을 시작할 자리 (구간만 녹음하면 구간 한 마디 앞) */
+  readonly from: Rat;
+  /** 되풀이할 구간. 처음 한 번은 from부터 듣는다 */
+  readonly loop?: readonly [Rat, Rat] | undefined;
+  /** 딸깍 예비박 한 마디를 두는지 (앞 마디부터 곡 소리로 들으면 두지 않는다) */
+  readonly countIn: boolean;
+}
+
 /** 재생 하나의 덧붙임 */
 export interface PlayOptions {
   /** MIDI 건반 녹음: 한 마디 예비박만큼 비우고 시작하고, 곡이 끝나도 정지할 때까지 돈다. 딸깍은 녹음이 따로 울린다 */
-  readonly record?: boolean;
+  readonly record?: boolean | RecordRun;
   /** 시작 앞 한 마디 예비박 (딸깍) */
   readonly countIn?: boolean;
   /** 메트로놈을 울리지 않는다 (고친 자리 짧게 듣기) */
@@ -116,15 +129,19 @@ export class Playback {
     // 앞 재생의 박은 더 예약하지 않는다 (이미 예약한 것은 엔진이 새 재생을 시작할 때 끈다)
     this.metronome.end();
     this.clickRun = undefined;
+    const run = typeof options.record === "object" ? options.record : undefined;
     const begin = loop ? loop[0] : start;
-    const from = begin !== undefined && begin > 0 ? asRat(begin) : undefined;
+    const from = run ? (run.from.n > 0 ? run.from : undefined) : begin !== undefined && begin > 0 ? asRat(begin) : undefined;
     const fromSeconds = from ? positionToSeconds(song.tempo, from) : 0;
-    const loopSeconds = loop ? positionToSeconds(song.tempo, asRat(loop[1])) - fromSeconds : undefined;
+    const loopSeconds = run ? run.loop && positionToSeconds(song.tempo, run.loop[1]) - fromSeconds : loop ? positionToSeconds(song.tempo, asRat(loop[1])) - fromSeconds : undefined;
+    const loopFrom = run?.loop ? positionToSeconds(song.tempo, run.loop[0]) - fromSeconds : 0;
     const offset = loopSeconds && at !== undefined && at > fromSeconds && at < fromSeconds + loopSeconds ? at - fromSeconds : 0;
     // 예비박 한 마디만큼 비우고 시작한다. 반복 구간 가운데서 이어 재생하면(offset) 예비박을 두지 않는다
-    const counting = options.record || (options.countIn && offset === 0);
+    const counting = run ? run.countIn : options.record || (options.countIn && offset === 0);
     const lead = counting
-      ? { leadIn: countIn(song, from ?? ZERO).seconds / rate, endless: !!options.record }
+      ? { leadIn: countIn(song, from ?? ZERO).seconds / rate, endless: !!options.record, ...(loopFrom > 0 ? { loopFrom } : {}) }
+      : run
+        ? { leadIn: 0, endless: true, ...(loopFrom > 0 ? { loopFrom } : {}) }
       : options.silentLead && options.silentLead > 0 && offset === 0
         ? { leadIn: options.silentLead / rate }
         : undefined;
@@ -140,9 +157,9 @@ export class Playback {
     this.playing = true;
     this.runs++;
     if (!options.record && !options.noClicks && this.engine.playing) {
-      const run = { song, from: from ?? ZERO, loop: loopSeconds && loopSeconds > 0 ? loopSeconds : undefined };
-      this.clickRun = run;
-      if (this.clicking || counting) this.metronome.begin({ ...run, countIn: !!counting, beats: this.clicking });
+      const clicks = { song, from: from ?? ZERO, loop: loopSeconds && loopSeconds > 0 ? loopSeconds : undefined };
+      this.clickRun = clicks;
+      if (this.clicking || counting) this.metronome.begin({ ...clicks, countIn: !!counting, beats: this.clicking });
     }
     const frame = () => {
       if (generation !== this.generation) return;
@@ -203,7 +220,7 @@ export class Playback {
   }
 
   /**
-   * 듣기 음량: 트랙마다 더할 dB를 바꾼다. 재생 중이면 멈추지 않고 들리는 곡을 다시 넣어 바로 듣게 한다
+   * 재생 볼륨: 트랙마다 더할 dB를 바꾼다. 재생 중이면 멈추지 않고 들리는 곡을 다시 넣어 바로 듣게 한다
    * (넣지 못하면 다음 재생부터). 곡·MML·WAV는 바뀌지 않는다
    */
   setListenDb(map: ReadonlyMap<string, number>): void {
@@ -212,7 +229,7 @@ export class Playback {
   }
 
   /**
-   * 듣기 소리: 트랙마다 들려줄 프리셋을 바꾼다. 재생 중이면 멈추지 않고 다시 넣어 바로 듣게 한다 (듣기 음량과 같은 길).
+   * 듣기 소리: 트랙마다 들려줄 프리셋을 바꾼다. 재생 중이면 멈추지 않고 다시 넣어 바로 듣게 한다 (재생 볼륨과 같은 길).
    * 곡·MML은 바뀌지 않는다
    */
   setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {

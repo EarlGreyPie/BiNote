@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { flushSync, untrack, type Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import LooseMark from "./LooseMark.svelte";
@@ -24,6 +24,8 @@
     textCursor?: string | undefined;
     /** 타브에서 칠 수 없는 음 수 (0이면 숨김) */
     unplayable: number;
+    /** 칠 수 없는 음 단추를 눌렀다: 다음 칠 수 없는 음으로 */
+    onunplayable?: () => void;
     /** 연주 시각이 있는 음 수 (실험실 beatGrid, 0이면 숨김). 세 보기 모두 같은 글 */
     played?: number;
     checkCount: number;
@@ -32,7 +34,7 @@
     packCount: number;
     /** 기본 소리를 올렸는지 (게임 소리와 다름을 상태줄에도 보인다) */
     basicOn?: boolean;
-    /** 듣기 음량이 소리를 바꾸고 있으면 그 배지 글 (게임 소리와 다름). 누르면 듣기 음량 패널 */
+    /** 재생 볼륨이 소리를 바꾸고 있으면 그 배지 글 (게임 소리와 다름). 누르면 재생 볼륨 패널 */
     listen?: string | undefined;
     onlisten?: (() => void) | undefined;
     /** 듣기 소리를 쓰는 트랙이 있으면 그 배지 글 (게임 소리와 다름). 누르면 onlisten과 같은 곳 (게임처럼 듣기 단추가 있는 곳) */
@@ -61,9 +63,29 @@
     help?: Snippet | undefined;
   }
 
-  let { track, polyphony, chars, charsTrack, textCursor, unplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help }: Props = $props();
+  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
+
+  /** 알림 한 줄이 상태줄에서 잘리는지. 잘리면 상태줄 위에 따로 한 줄로 보인다 */
+  let flashEl = $state<HTMLElement | undefined>(undefined);
+  let flashLifted = $state(false);
+  let footer: HTMLElement;
+  /** 상태줄 위 패널 높이. 토스트가 패널의 버튼을 가리지 않게 그 위에 뜬다 (ToastHost) */
+  let panelsHeight = $state(0);
+  $effect(() => {
+    document.documentElement.style.setProperty("--status-panels-h", `${panelsHeight}px`);
+  });
+  $effect(() => {
+    void flash;
+    // 새 알림마다 먼저 상태줄 안에 놓아 보고 잰다 (화면에 그리기 전이라 깜박이지 않는다)
+    untrack(() => {
+      flashLifted = false;
+      flushSync();
+      if (!flashEl) return;
+      flashLifted = flashEl.scrollWidth > flashEl.clientWidth + 1 || footer.scrollWidth > footer.clientWidth + 1;
+    });
+  });
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Escape" && panel) {
@@ -79,12 +101,13 @@
 
 <svelte:window {onkeydown} />
 
-<footer class="statusbar">
-  <div class="status-panels">
+<footer class="statusbar" bind:this={footer}>
+  <div class="status-panels" bind:offsetHeight={panelsHeight}>
     {#if messages}<div class="status-panel messages">{@render messages()}</div>{/if}
     {#if panel === "checks" && checks}<div class="status-panel checks-panel">{@render checks()}</div>{/if}
     {#if panel === "sound" && sound}<div class="status-panel sound-panel">{@render sound()}</div>{/if}
     {#if panel === "help" && help}<div class="status-panel help-panel">{@render help()}</div>{/if}
+    {#if flash && flashLifted}<div class="status-panel flash-line" role="status">{flash}</div>{/if}
   </div>
   <span class="item track"><span class="muted">{t("ui.statusTrack")}</span> {track || "-"}</span>
   <span class="item poly" title={t("ui.polyphonyHelp")}>{polyphony}</span>
@@ -96,9 +119,9 @@
   {#if textCursor}<span class="item" title={t("ui.statusTextCursorHelp")}>{t("ui.statusTextCursor", { at: textCursor })}</span>{/if}
   {#if scope}<span class="item scope" data-scope>{scope}</span>{/if}
   {#if selection}{@render selection()}{/if}
-  {#if unplayable > 0}<span class="item over">{t("ui.statusUnplayable", { count: unplayable })}</span>{/if}
+  {#if unplayable > 0}<button class="status-btn unplayable" title={t("ui.statusUnplayableHelp")} onclick={() => onunplayable?.()}>{t("ui.statusUnplayable", { count: unplayable })}</button>{/if}
   {#if played > 0}<span class="item" title={t("ui.statusPlayedHelp")} data-testid="status-played">{t("ui.statusPlayed", { count: played })}</span>{/if}
-  {#if flash}<span class="item muted">{flash}</span>{/if}
+  {#if flash && !flashLifted}<span class="item muted" bind:this={flashEl}>{flash}</span>{/if}
   {#if unsaved}
     <span class="item unsaved" role="alert">
       <span class="pill" title={unsaved}><Icon name="alert-triangle" size={14} />{t("ui.autosaveFailed")}</span>

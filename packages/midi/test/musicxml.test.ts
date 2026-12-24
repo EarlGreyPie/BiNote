@@ -276,7 +276,9 @@ describe("MusicXML 쓰기", () => {
     const xml = songToMusicXml(song, { volumeMax: 15, date: "2026-10-27" });
     expect(xml).toContain("<work-title>왕복 &lt;곡&gt;</work-title>");
     expect(xml).toContain('<time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes></time-modification>');
-    expect(xml).toContain('<slide type="start" line-type="solid"/>');
+    // 다른 높이 &는 이음줄로 (slide는 슬라이드·벤딩 창으로 만든 것만)
+    expect(xml).toContain('<slur number="1" type="start"/>');
+    expect(xml).not.toContain("<slide");
     expect(xml).toContain("<technical><string>5</string></technical>");
     const { analysis, report } = readMusicXml(xml);
     expect(report.fromBiNote).toBe(true);

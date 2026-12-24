@@ -2,7 +2,7 @@ import type { CommandId } from "./keymap";
 
 /**
  * 편집 칸 보기: 피아노롤 · 타브 · 오선보.
- * 오선보 탭도 고르기·편집·주법·꾸밈을 피아노 롤과 똑같이 받고(1.1.0-beta.13), 녹음만 받지 않는다. 그 규칙을 이 파일 한 곳에 둔다
+ * 오선보 탭도 고르기·편집·주법·꾸밈을 피아노 롤과 똑같이 받고(1.1.0-beta.13), 녹음은 실험실을 켰을 때만 받는다. 그 규칙을 이 파일 한 곳에 둔다
  * (App의 run 입구와 메뉴 회색 처리, MIDI 건반 입력이 모두 여기를 묻는다).
  */
 export type ViewMode = "roll" | "tab" | "staff";
@@ -23,6 +23,7 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "file.saveMmi",
   "file.saveProject",
   "file.saveProjectAs",
+  "file.saveStems",
   "edit.undo",
   "edit.redo",
   "edit.find",
@@ -61,6 +62,8 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   // 악기 바꾸기는 트랙 단위 (음의 자리·길이와 상관없음)
   "track.instrumentPrev",
   "track.instrumentNext",
+  "track.volumeUp",
+  "track.volumeDown",
   // 트랙·악보 더하기는 곡 구성만 바꾼다 (음의 자리·길이와 상관없음)
   "track.add",
   "score.add",
@@ -74,6 +77,11 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "view.trackPane",
   "view.inspector",
   "view.bottomFold",
+  "view.minimap",
+  "view.chordRow",
+  // 곡 단위 도구라 세 보기에서 같다
+  "song.timeScale",
+  "view.noteSymbols",
   "help.guide",
   // 오선보 고르기(1단계)
   "edit.selectAll",
@@ -89,6 +97,14 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "staff.repitch",
   // 음 넣기(3-나): 편집 커서 자리에 음 이름·건반으로 한 음씩 넣는다. 피아노롤·타브에서는 할 일이 없다
   "staff.input",
+  // 건반 녹음 여러 번 해서 선택하기 (1.1.5): 녹음 시작은 viewTakesRecording이 다시 본다
+  "record.toggle",
+  "record.again",
+  "record.takePrev",
+  "record.takeNext",
+  "record.takeBase",
+  "record.takesDone",
+  "play.loopBars",
   // 길이·자리 편집(3-가): 고른 트랙 안에서 피아노 롤과 같은 셈으로 (selectionEdit.ts). 붙여넣기·복제는 한 트랙 묶음만
   "edit.lengthDouble",
   "edit.lengthHalf",
@@ -117,10 +133,10 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * 오선보에서 막는 명령: 녹음 (오선보에는 녹음 줄이 없다).
+ * 오선보에서 막는 명령. 지금은 없다: 녹음은 실험실을 켰을 때만 받으므로 viewTakesRecording이 정한다.
  * 새 명령을 더하면 위나 여기 둘 중 한 곳에 넣어야 테스트(viewRules.test.ts)를 지난다
  */
-export const STAFF_BLOCKED: ReadonlySet<string> = new Set(["record.toggle"]);
+export const STAFF_BLOCKED: ReadonlySet<string> = new Set();
 
 /**
  * 보기 키 명령 (beta.9 키 층): 그 보기·입력 방식이 스스로 받는 키라, 받는 보기가 할 일을 정한다
@@ -142,12 +158,16 @@ export function staffRuleKnown(command: CommandId): boolean {
 }
 
 /**
- * MIDI 건반으로 음을 넣는 입력(스텝 입력·녹음)을 받는 보기인지. 오선보는 "음 넣기"가 켜져 있을 때만(entering) 스텝 입력을 받는다.
- * 녹음은 entering을 늘 false로 묻는다 (오선보에는 녹음 줄이 없다).
+ * MIDI 건반 스텝 입력을 받는 보기인지. 오선보는 "음 넣기"가 켜져 있을 때만(entering) 받는다 (녹음은 viewTakesRecording).
  * 오선보에서 높이만 다시 넣기가 켜져 있으면(repitching) 건반은 새 음이 아니라 높이 바꾸기로만 간다 (그 길은 repitchTakesMidi)
  */
 export function viewTakesNoteInput(view: ViewMode, entering: boolean): boolean {
   return view !== "staff" || entering;
+}
+
+/** MIDI 건반 녹음을 받는 보기인지. 오선보는 실험실을 켰을 때만 (치는 동안 음을 그리지 않고 재생선과 음 수만 보인다) */
+export function viewTakesRecording(view: ViewMode, lab: boolean): boolean {
+  return view !== "staff" || lab;
 }
 
 /** MIDI 건반을 높이만 다시 넣기로 보내는지: 오선보 탭에서 그 방식이 켜져 있을 때만. 녹음은 계속 막는다 */

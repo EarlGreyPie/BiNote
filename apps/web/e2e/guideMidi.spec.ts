@@ -83,7 +83,7 @@ for (const width of [1440, 390]) {
 
     // 7 듣기 (읽기) → 끝
     await bar.getByRole("button", { name: /다음/ }).click();
-    await expect(bar).toContainText("다 했어요");
+    await expect(bar).toContainText("다 했습니다");
 
     // 걸음 줄이 떠 있어도 실행 취소가 그대로 먹는다 (녹음 통째로)
     await page.keyboard.press("Control+z");

@@ -101,7 +101,7 @@
     height: 16px;
   }
   .info.on {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .help {
     margin: 0;

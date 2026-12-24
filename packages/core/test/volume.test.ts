@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeVolumes, dbOfVolume, headsInSpan, MOBILE_PROFILE, rat, volumeForDb, volumeSpan, type Note } from "../src/index.js";
+import { changeVolumes, dbOfVolume, headsInSpan, MOBILE_PROFILE, quietestVolume, rat, volumeForDb, volumeSpan, type Note } from "../src/index.js";
 
 const note = (id: string, start: number, vol: number, tie: Note["tie"] = "none"): Note => ({ id, start: rat(start, 4), dur: rat(1, 4), pitch: 60, vol, tie });
 const vols = (notes: readonly Note[]) => notes.map((n) => `${n.id}${n.vol}`).join(" ");
@@ -38,6 +38,17 @@ describe("볼륨 일괄 조정", () => {
     expect(vols(back.notes)).toBe("a14 b14 c10");
     // v0(소리 없음)도 +1이면 v1
     expect(vols(changeVolumes([note("z", 0, 0)], { kind: "shift", by: 1 }, MOBILE_PROFILE).notes)).toBe("z1");
+  });
+
+  it("트랙 볼륨 −/+ (keepSilent): v0은 그대로 두고, 내릴 때 소리 나는 가장 작은 v에서 멈춘다", () => {
+    const notes = [note("z", 0, 0), note("a", 1, 1), note("b", 2, 2), note("c", 3, 15)];
+    const up = changeVolumes(notes, { kind: "shift", by: 1, keepSilent: true }, MOBILE_PROFILE);
+    expect(vols(up.notes)).toBe("z0 a2 b3 c15");
+    expect([up.count, up.changed, up.clamped]).toEqual([4, 2, 1]);
+    const down = changeVolumes(notes, { kind: "shift", by: -1, keepSilent: true }, MOBILE_PROFILE);
+    expect(vols(down.notes)).toBe("z0 a1 b1 c14");
+    expect([down.changed, down.clamped]).toEqual([2, 1]);
+    expect(quietestVolume(MOBILE_PROFILE)).toBe(1);
   });
 
   it("긴 음 맞추기: 잃은 dB만큼 올리기만 하고, maxUp·v최대에서 멈춘 수를 따로 센다", () => {

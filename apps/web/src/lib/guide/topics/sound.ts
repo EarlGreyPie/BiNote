@@ -28,7 +28,7 @@ export const SOUND_TOPIC: GuideTopic = {
           more: "guide.sound.getMore",
           target: ["start.basicSound", "status.sound"],
           command: "sound.getBasic",
-          // 이미 소리가 있으면 들어서자마자 "이미 되어 있어요"로 지나간다
+          // 이미 소리가 있으면 들어서자마자 "이미 되어 있습니다"로 지나간다
           done: (now) => hasSound(now),
           when: (f) => f.env.online || hasSound(f) || f.sound.basicGetting,
         },

@@ -261,10 +261,10 @@
     font-size: var(--size-label);
   }
   .row.here {
-    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+    background: var(--bg-hover);
   }
   .row.picked {
-    background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+    background: var(--accent-soft);
   }
   .where {
     width: 4.6em;

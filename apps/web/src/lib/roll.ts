@@ -36,6 +36,8 @@ export interface RollView {
    * 메모 줄이 있으면 작업 메모는 메모 줄에만 그리고 이벤트 줄(eventLabels)에서는 뺀다
    */
   readonly memoRow?: number;
+  /** 화음 이름 줄 두께 (실험실 chordRow, 없거나 0이면 줄 없음). 눈금 줄의 맨 끝, 음 바로 앞. 가로 롤은 높이, 세로 롤은 폭 */
+  readonly chordRow?: number;
 }
 
 export interface Rect {
@@ -657,6 +659,18 @@ export function eventRowSize(v: RollView): number {
 /** 이벤트 줄 글자 크기 (칸보다 3px 작게) */
 export function eventFontSize(v: RollView): number {
   return eventRowSize(v) - 3;
+}
+
+/** 화음 이름 줄 두께 (없으면 0) */
+export function chordRowSize(v: RollView): number {
+  return Math.max(0, v.chordRow ?? 0);
+}
+
+/** 화면 점이 화음 이름 줄 안인지 (건반 띠 쪽은 빼고). ruler = 눈금 줄 전체 두께 (줄은 그 끝에 있다) */
+export function inChordRow(v: RollView, x: number, y: number, ruler: number): boolean {
+  const size = chordRowSize(v);
+  if (size <= 0) return false;
+  return v.orientation === "horizontal" ? y >= ruler - size && y < ruler && x >= v.keyboard : x >= ruler - size && x < ruler && y <= v.height - v.keyboard;
 }
 
 /** 메모 줄 + 마디 번호 줄 + 이벤트 줄 두 칸 두께 */

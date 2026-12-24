@@ -92,7 +92,7 @@ test.describe("실험실 켬", () => {
     const was = await lost(dialog);
     await suggest.getByRole("button", { name: "빼기" }).click();
     expect((await chords(dialog))[2]).toBe(0);
-    await expect(dialog.getByText("뺐어요")).toBeVisible();
+    await expect(dialog.getByText("뺐습니다")).toBeVisible();
     expect(await lost(dialog)).toBeLessThan(was);
     await expect(suggest).toHaveCount(0);
 
@@ -127,7 +127,7 @@ test.describe("실험실 켬", () => {
     await openApp(page);
     const dialog = await openMidi(page, true);
     await expect(dialog.getByTestId("midi-dedupe")).toBeChecked();
-    await expect(dialog.getByTestId("midi-doubled")).toContainText(/겹친 같은 음 \d+개를 지웠어요/);
+    await expect(dialog.getByTestId("midi-doubled")).toContainText(/겹친 같은 음 \d+개를 지웠습니다/);
     await dialog.getByTestId("midi-dedupe").uncheck();
     await expect(dialog.getByTestId("midi-doubled")).toHaveCount(0);
   });

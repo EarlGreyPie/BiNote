@@ -425,10 +425,12 @@ export interface RecordMarks {
   /** 작업 메모(메모 줄·이벤트 줄 메모와 그 선)를 넣을지 */
   readonly memos: boolean;
   readonly events: RecordEvents;
+  /** 화음 이름 줄을 넣을지 (화면에서 켰을 때만) */
+  readonly chords: boolean;
 }
 
 /** 처음 값: 영상에는 작업 메모를 빼고, 템포 등은 위 줄에만 */
-export const DEFAULT_MARKS: RecordMarks = { memos: false, events: "row" };
+export const DEFAULT_MARKS: RecordMarks = { memos: false, events: "row", chords: false };
 
 /** 기억해 둔 표시 값을 읽는다. 깨졌거나 없으면 처음 값 */
 export function parseRecordMarks(raw: string | null): RecordMarks {
@@ -439,6 +441,7 @@ export function parseRecordMarks(raw: string | null): RecordMarks {
     return {
       memos: typeof o.memos === "boolean" ? o.memos : DEFAULT_MARKS.memos,
       events: RECORD_EVENTS.includes(o.events as RecordEvents) ? (o.events as RecordEvents) : DEFAULT_MARKS.events,
+      chords: typeof o.chords === "boolean" ? o.chords : DEFAULT_MARKS.chords,
     };
   } catch {
     return DEFAULT_MARKS;

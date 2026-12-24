@@ -31,6 +31,14 @@ import { DEFAULT_TRILL, type TrillChoice, type TrillMade } from "../../src/lib/t
  * 걸음 글에 적힌 설정 = 이 파일에 넘기는 값. 도구 동작이 바뀌면 예제 파일 검사(examples.test.ts)가 알린다
  */
 
+/**
+ * 트랙마다 원문을 뺀 곡. newSong·addTrack이 만드는 빈 트랙에는 빈 원문(mml.text "")이 있어, 음을 바로 넣으면
+ * "음은 있는데 원문은 빈" 트랙이 된다. 그러면 MML 칸이 비고 .mmi·.mml에도 빈 글이 나간다. 원문이 없으면 음에서 코드를 쓴다
+ */
+export function withoutSource(song: Song): Song {
+  return { ...song, tracks: song.tracks.map(({ mml: _mml, ...t }) => t) };
+}
+
 const profileOf = (song: Song) => songProfile(song);
 const canWrite = (song: Song) => (r: Parameters<typeof canWriteExactly>[0]) => canWriteExactly(r, profileOf(song).length);
 const instrumentOf = (song: Song) => (trackId: string) => {

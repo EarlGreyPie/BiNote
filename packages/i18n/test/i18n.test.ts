@@ -47,6 +47,13 @@ describe("번역 범위", () => {
   });
 });
 
+describe("한국어 말투", () => {
+  it("화면 문구에 해요체를 쓰지 않는다 (합니다체로 통일. 요청 '~하세요', 질문 '~할까요?'·'~나요?'는 둔다)", () => {
+    const left = (Object.keys(ko) as MessageKey[]).filter((key) => /(?<![세까나필개중주])요(?![가-힣])/.test(ko[key]));
+    expect(left).toEqual([]);
+  });
+});
+
 describe("브라우저 언어", () => {
   it("중국어는 문자 체계와 지역으로 간체·번체를 가른다", () => {
     expect(matchLocale("zh-TW")).toBe("zh-TW");

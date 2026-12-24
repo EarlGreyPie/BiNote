@@ -189,7 +189,7 @@ describe("buildSchedule: 템포가 많은 긴 곡 (점검 S35)", () => {
   });
 });
 
-describe("듣기 음량 (trackDb, 1.1.0-beta.6)", () => {
+describe("재생 볼륨 (trackDb, 1.1.0-beta.6)", () => {
   it("트랙마다 더한 dB만큼 세기가 바뀌고, 다른 트랙과 127 위로는 그대로", () => {
     const s = song([{ notes: [n("a", [0, 1], [1, 4], 60)] }, { notes: [n("b", [0, 1], [1, 4], 64, { vol: 15 })] }]);
     const plain = buildSchedule(s, MOBILE_PROFILE);

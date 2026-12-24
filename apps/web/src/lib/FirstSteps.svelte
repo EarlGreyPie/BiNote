@@ -230,10 +230,8 @@
     box-sizing: border-box;
     container-type: inline-size;
   }
-  @media (pointer: coarse) {
-    .first-steps {
-      --tap: 44px;
-    }
+  :global([data-density="roomy"]) .first-steps {
+    --tap: 44px;
   }
   /* 창: 넉넉하면 두 기둥이 되게 넓힌다 */
   .first-steps.wide {
@@ -278,7 +276,7 @@
   }
   .sub {
     color: var(--muted);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     font-weight: 400;
   }
   .lead {
@@ -336,14 +334,14 @@
   .row.resume {
     width: 100%;
     margin-bottom: 4px;
-    border-color: var(--accent);
+    border-color: var(--accent-focus);
   }
   .name {
     font-weight: 600;
   }
   .about {
     color: var(--muted);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     font-weight: 400;
   }
   /* 보기 단추: 줄 오른쪽 (좁으면 줄 아래로) */
@@ -372,7 +370,7 @@
     min-height: var(--tap);
     text-align: start;
     padding: 0 10px;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--size-label);
   }
   .rows .off {
@@ -385,7 +383,7 @@
     margin: 12px 0 0;
   }
   .foot .link {
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: underline;
   }
   .link.inline {

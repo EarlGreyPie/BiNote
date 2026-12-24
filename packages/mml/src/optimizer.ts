@@ -439,13 +439,42 @@ const decompCache = new WeakMap<readonly Piece[], Map<string, Piece[][] | null>>
 /**
  * 길이 dur을 쓰는 토막 조합 후보. 2온음표를 넘는 부분은 l1 토막으로 채우고,
  * 나머지는 토막 3개까지의 정확한 조합을 모두 모은다. 하나도 없으면 단순 출력기의 나누기를 쓴다.
+ * 온음표 둘을 넘는 길이는 점온음표(l1.)를 되풀이하는 조합도 함께 낸다: 여섯 마디 쉼표가 l1rrrrrr 대신 l1.rrrr가 된다.
  * 정확히 쓸 수 없는 길이면, outside를 받았을 때는 남는 조각을 한도 밖 숫자로 적은 조합 하나,
  * 받지 않았으면 null (호출한 쪽이 단순 출력기로 넘긴다).
  */
 function decompositions(dur: Rat, table: readonly Piece[], outside?: LengthLimit): readonly Piece[][] | null {
-  const exact = exactDecompositions(dur, table);
+  const exact = longDecompositions(dur, table);
   if (exact || !outside) return exact;
   return [fullPieces(dur, table, outside)];
+}
+
+const longCache = new WeakMap<readonly Piece[], Map<string, readonly Piece[][] | null>>();
+
+/** exactDecompositions에, 긴 길이면 점온음표를 되풀이하는 조합을 더한 것. 앞의 조합은 모두 남으므로 글이 전보다 길어지지 않는다 */
+function longDecompositions(dur: Rat, table: readonly Piece[]): readonly Piece[][] | null {
+  const plain = exactDecompositions(dur, table);
+  const whole = table.find((p) => p.length === 1 && p.dots === 0);
+  const dotted = table.find((p) => p.length === 1 && p.dots === 1);
+  if (!whole || !dotted || cmp(dur, add(whole.value, whole.value)) <= 0) return plain;
+  let cache = longCache.get(table);
+  if (!cache) longCache.set(table, (cache = new Map()));
+  const key = ratKey(dur);
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
+  // 점온음표를 넣을 수 있는 만큼 넣고, 남는 길이는 토막이 가장 적은 조합만 (후보를 더 늘려도 글자는 거의 안 줄고 악보책 나누기가 몇 배 느려진다)
+  const prefix: Piece[] = [];
+  let left = dur;
+  while (cmp(left, dotted.value) >= 0) {
+    prefix.push(dotted);
+    left = sub(left, dotted.value);
+  }
+  const rests = left.n === 0 ? [[]] : (exactDecompositions(left, table) ?? []);
+  const fewest = Math.min(...rests.map((c) => c.length));
+  const kept = rests.filter((c) => c.length === fewest).map((c) => [...prefix, ...c]);
+  const out = plain ? [...plain, ...kept] : kept.length > 0 ? kept : null;
+  cache.set(key, out);
+  return out;
 }
 
 function exactDecompositions(dur: Rat, table: readonly Piece[]): Piece[][] | null {

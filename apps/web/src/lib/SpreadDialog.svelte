@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { autoSpreadSpans, findSpreadSpans, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadSong, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
+  import { autoSpreadSpans, findSpreadSpans, frontSeats, movedToBack, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadSong, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { previewRows } from "./output";
@@ -28,13 +28,15 @@
     /** 보내는 트랙과 같은 악보에 빈 트랙을 더한다 (실행 취소 한 칸, 창은 그대로) */
     onaddtrack: (playerId: string) => void;
     onsplit: () => void;
+    /** 글자 수 조정하기 칸으로 (실험실 fitTrim. 없으면 링크를 두지 않는다) */
+    ontrim?: (() => void) | undefined;
     onapply: (command: Command) => void;
     onclose: () => void;
     /** 글자 수 맞추기 창의 한 칸으로 넣는다: 따로 창을 띄우지 않고, 적용해도 닫지 않는다 (취소 단추 없음) */
     embedded?: boolean;
   }
 
-  let { song, colors, profile, locked, initialSource, where, newScoreOnAdd, onseek, onaddtrack, onsplit, onapply, onclose, embedded = false }: Props = $props();
+  let { song, colors, profile, locked, initialSource, where, newScoreOnAdd, onseek, onaddtrack, onsplit, ontrim, onapply, onclose, embedded = false }: Props = $props();
 
   let dialog: HTMLElement;
   /** 창을 닫는다 (글자 수 맞추기 창 안이면 닫지 않는다: 곡이 바뀌면 그 창이 이 칸을 새로 만든다) */
@@ -107,6 +109,8 @@
   });
   const rows = $derived(result && result.moved > 0 ? previewRows(song, result.song, profile, (s) => (s === song ? chars : gameCharsOf(s, profile))) : []);
   const sourceChars = $derived(source ? chars(source) : 0);
+  /** 앞자리에서 4번 이후 트랙으로 간 음 수 (혼자 치면 들리지 않는다) */
+  const toBack = $derived(result && result.moved > 0 ? movedToBack(song, result.song, profile) : 0);
   const stillOver = $derived(result && result.moved > 0 ? rows.filter((r) => r.after > r.limit).length : sourceChars > limit ? 1 : 0);
 
   let picking = $state(false);
@@ -242,6 +246,7 @@
     <p class="warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
   {:else if result && result.moved > 0}
     <p>{t("ui.spreadSummary", { moved: result.moved })}</p>
+    {#if toBack > 0}<p class="warn small" role="status">{t("ui.spreadToBack", { count: toBack, seat: frontSeats(profile) + 1 })}</p>{/if}
     <SlotSwapNote {profile} swaps={result.swaps} name={(id) => song.tracks.find((tr) => tr.id === id)?.name ?? id} bind:on={slots} />
     <table>
       <thead>
@@ -262,6 +267,7 @@
     <p class="warn">
       {t("ui.previewStillOver", { count: stillOver, limit: source ? limitFor(source) : widestLimit(profile) })}
       <button class="small" onclick={onsplit}>{t("ui.split")}…</button>
+      {#if ontrim}<button class="small" onclick={ontrim}>{t("ui.trimGo")}</button>{/if}
     </p>
   {/if}
 
@@ -360,7 +366,7 @@
     color: var(--danger);
   }
   .small {
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   footer {
     display: flex;

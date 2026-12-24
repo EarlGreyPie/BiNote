@@ -115,6 +115,12 @@ export interface GameProfile {
    */
   readonly fastRunDrop: FastRunDropRule | null;
   /**
+   * 악보 하나에 연주자가 들어가는 방법: 첫 연주자(악보 악기)가 1~firstMax트랙, 그다음 연주자(트랙 악기)는 한 명이 othersEach트랙씩.
+   * 합주 안내의 인원 계산이 읽는다 (@mmlce/mml ensemble.ts). 모르는 게임이면 null이고, 그때는 악보 하나를 한 명으로 센다 (pending ensembleSeats).
+   * 다른 연주자가 있으면 첫 연주자는 firstMax트랙까지다 (4+1+1은 안 됨, EarlGreyPie 확인 2026-12-24). 혼자 치는 악보에는 이 한도를 대지 않는다
+   */
+  readonly ensembleSeats: { readonly firstMax: number; readonly othersEach: number } | null;
+  /**
    * 아직 인게임 실측으로 확인하지 못한 항목. 그 항목에 걸린 값·동작은 임시 가정이다.
    * 검사기·창은 isPending·pendingItem으로 읽는다 (실측하면 목록에서 지우고 주석에 잰 날과 결과를 적는다)
    */
@@ -168,7 +174,6 @@ export interface PitchRange {
 /** 실측 전 항목 이름. 실측을 마친 항목은 여기서도 지운다 (남겨 두면 검사기가 아직 모르는 것으로 읽는다) */
 export type PendingKey =
   | "playerChannelSeparation"
-  | "fourthTrackSound"
   | "mobileInstrumentPrograms"
   | "sampleDecay"
   | "tieBendLimit"
@@ -184,7 +189,8 @@ export type PendingKey =
   | "scoreBookParts"
   | "tieSplit"
   | "shortestLength"
-  | "newInstrumentValues";
+  | "newInstrumentValues"
+  | "ensembleSeats";
 
 /**
  * 실측 전 항목이 걸린 곳.
@@ -225,7 +231,7 @@ const E_BOUNDARIES = [52, 64, 77];
  * - 화음(c·e·g, 3화음 악기 9종): 같은 v에서 3음 화음은 단음 c보다 류트 4.3·만돌린 5.4·하모니카 4.1·플루트 4.7·
  *   바이올린 4.3·샬루모 4.7dB 커서 음 에너지의 단순 합(4.8dB)과 맞는다 → 2배마다 3dB.
  *   피아노 2.5·하프 2.7·포크 기타 7.0dB은 음마다 샘플 크기가 달라서다 (피아노 o4e~o5e는 다른 음보다 4~5dB 작다).
- *   1화음 악기(그냥 "피아노")는 첫 트랙만 소리 나고, 3화음 악기는 4트랙 악보에서도 ChannelCount 3 (4번째 트랙이 나는지는 미확인, pending fourthTrackSound).
+ *   1화음 악기(그냥 "피아노")는 첫 트랙만 소리 나고, 3화음 악기는 4트랙 악보에서도 ChannelCount가 3이고, 혼자 치면 4번째 트랙부터 소리가 나지 않는다 (2026-12-24 게임에서 확인).
  * - 악보책: 2초짜리 악보가 3.01초마다 반복(14회, ±20ms) → 지연 1010ms. 악보 하나 반복은 틈 없음.
  * - 옥타브: o0~o9 모두 오류 없음(o0c도 소리 남). 범위 밖 음은 옥타브째 접혀 범위 안에서 난다.
  *   보유 악기 33종을 흰건반으로 훑음(경계 ±1반음): 피아노·류트·하프·기타 o1e~o7e, 만돌린 o1f~, 플루트·샬루모 o2f~,
@@ -417,18 +423,14 @@ export const MOBILE_PROFILE: GameProfile = {
   // 큰북은 트랙 셋 × 빠른 음 2개 뒤 착지도 났다 → 타악기는 세지 않는다 (검사기 fastRunMoments)
   fastRunDrop: { minTracks: 2, maxStarts: 5, maxNoteMs: 150, minRun: 1, gapMs: 40 },
   // 실측으로 확인한 볼륨 곡선·악기별 음역·트레몰로 빠르기는 넣지 않는다 (위 주석에 잰 날과 결과)
+  // 되는 나눔 3+1+1+1, 2+1+1+1+1, 1×6 / 안 되는 나눔 2+2+2, 3+3, 4+1+1 (게임에서 확인, 가이드북 "게임 규칙". 4+1+1은 2026-12-24)
+  ensembleSeats: { firstMax: 3, othersEach: 1 },
   pending: [
     {
       key: "playerChannelSeparation",
       scope: "sound",
       note: "연주자(악보)마다 소리 채널이 따로인지. 여러 연주자가 같은 악기로 같은 음을 함께 쳐도 서로 끊지 않는다고 본다",
       since: "2026-10-31",
-    },
-    {
-      key: "fourthTrackSound",
-      scope: "sound",
-      note: "3화음 악기로 4트랙 이상인 악보를 칠 때 4번째 트랙부터 소리가 나는지 (ChannelCount는 3). 지금은 나는 것으로 본다",
-      since: "2026-10-14",
     },
     {
       key: "mobileInstrumentPrograms",
@@ -522,10 +524,18 @@ export const PC_PROFILE: GameProfile = {
   scoreBook: { perPart: true, maxScores: 10, choices: [5, 10] },
   maxChordsPerPlayer: 3,
   ensembleChordHint: [3, 6, 9, 12],
+  // 한 악보를 여러 명이 나눠 맡는 방법을 모른다 (pending ensembleSeats)
+  ensembleSeats: null,
   // 가장 짧은 길이 l128 (모바일은 l64, l96부터 오류). 공개 강좌(마비컴포즈 MML 강좌)와 EarlGreyPie가 전한 말을 따른 값 (pending shortestLength)
   length: { ...MOBILE_PROFILE.length, max: 128, ticks: { perWhole: 384, rounding: "floor" } },
   pending: [
     ...MOBILE_PROFILE.pending,
+    {
+      key: "ensembleSeats",
+      scope: "syntax",
+      note: "악보 하나를 여러 명이 나눠 맡는 방법. 모르므로 합주 안내는 악보 하나를 한 명으로 센다",
+      since: "2026-12-24",
+    },
     {
       key: "shortestLength",
       scope: "syntax",

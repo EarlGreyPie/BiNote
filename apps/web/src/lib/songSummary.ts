@@ -1,12 +1,13 @@
-import { add, barAt, cmp, DEFAULT_BPM, eq, firstBarNumber, measureStart, normalizeTempo, pickupOf, shownMeters, ZERO, type Rat, type Song } from "@mmlce/core";
+import { cmp, pickupOf, shownMeters, ZERO, type Song } from "@mmlce/core";
+import { songSpan } from "@mmlce/mml";
 
 /**
  * 새 배치 살펴보기 칸의 "곡" 묶음 값 (고른 음이 없을 때). 곡 전체 값이라 재생 자리와 상관없다.
- * 시간은 Rat 그대로 세고, 템포 범위는 곡 처음에 t가 없으면 기본 t120을 넣어 잰다 (게임과 같음)
+ * 길이와 템포 범위는 합주 안내와 같은 계산(songSpan)을 쓴다
  */
 export interface SongSummary {
-  /** 곡 끝 (가장 늦게 끝나는 음) */
-  readonly end: Rat;
+  /** 곡 길이 (초, 가장 긴 악보의 게임 길이) */
+  readonly seconds: number;
   /** 마디 수 (곡 끝이 든 마디까지. 음이 없으면 0) */
   readonly bars: number;
   readonly tempoMin: number;
@@ -22,36 +23,23 @@ export interface SongSummary {
 }
 
 export function songSummary(song: Song): SongSummary {
-  let end = ZERO;
-  let notes = 0;
-  for (const tr of song.tracks) {
-    notes += tr.notes.length;
-    for (const n of tr.notes) {
-      const e = add(n.start, n.dur);
-      if (cmp(e, end) > 0) end = e;
-    }
-  }
-  const tempo = normalizeTempo(song.tempo);
-  const bpms = tempo.map((e) => e.bpm);
-  if (tempo.length === 0 || cmp(tempo[0]!.at, ZERO) > 0) bpms.push(DEFAULT_BPM);
+  const span = songSpan(song);
   // 못갖춘마디의 박자표(0의 pickup)는 길이만 나타내므로 빼고, 본 박자표를 곡 처음 박자로 본다 (롤·타브 표시와 같음)
   // 곡 처음(0)에 박자표가 없으면 처음은 기본 4/4이고, 첫 박자표는 곡 중간의 바뀜이다 (meterAt·격자와 같음)
   const shown = [...shownMeters(song.timeSig)].sort((x, y) => cmp(x.at, y.at));
   const meters = !pickupOf(song.timeSig) && (shown.length === 0 || cmp(shown[0]!.at, ZERO) > 0) ? [{ at: ZERO, beats: 4, unit: 4 }, ...shown] : shown;
   const first = meters[0]!;
-  // 마디 수: 끝 음이 든 마디까지. 끝이 마디 경계에 딱 걸리면 그 앞 마디까지 (못갖춘마디가 있으면 0마디부터 센다)
-  const lastBar = cmp(end, ZERO) <= 0 ? undefined : barAt(song.timeSig, end) - (eq(measureStart(song.timeSig, end), end) ? 1 : 0);
   return {
-    end,
-    bars: notes === 0 || lastBar === undefined ? 0 : lastBar - firstBarNumber(song.timeSig) + 1,
-    tempoMin: Math.min(...bpms),
-    tempoMax: Math.max(...bpms),
+    seconds: span.seconds,
+    bars: span.bars,
+    tempoMin: span.tempo.min,
+    tempoMax: span.tempo.max,
     meter: { beats: first.beats, unit: first.unit },
     meterChanges: Math.max(0, meters.length - 1),
     keyChanges: (song.keys ?? []).filter((e) => cmp(e.at, ZERO) > 0).length,
     scores: song.players.length,
     tracks: song.tracks.length,
-    notes,
+    notes: song.tracks.reduce((n, tr) => n + tr.notes.length, 0),
   };
 }
 

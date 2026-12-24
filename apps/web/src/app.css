@@ -26,6 +26,13 @@
   --accent: var(--accent-light, #3b6fd8);
   /* 주 동작 단추 (규격 2판): 채움 --accent-fill은 tokens.css에서 --accent를 따른다. 글 색은 고른 강조색마다 appearance.ts가 단다 */
   --on-accent: var(--on-accent-light, #ffffff);
+  /*
+   * 강조색에서 계산하는 세 값 (공통 표준 4.3절): 켜짐·선택의 옅은 바탕, 강조색 글자(4.5 : 1), 포커스와 켜짐 테두리(3 : 1).
+   * 글자와 테두리 값은 고른 강조색과 바탕마다 appearance.ts가 계산해 단다. tokens.css의 값은 모비캣 강조색이라 덮는다
+   */
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg-panel));
+  --accent-text: var(--accent-text-light, #3564c2);
+  --accent-focus: var(--accent-focus-light, #3b6fd8);
   /* 악기 범위 밖이라 게임에서 옥타브째 접혀 나는 음 */
   --note-folded: #a3a9b4;
   /* 템포·박자·조·마커·메모 표시: 값은 테마 블록의 규격 이름(--event-*)에 둔다. 어두운 테마는 밝기는 높이고 채도는 낮춰 눈부심 없이 */
@@ -46,6 +53,9 @@
   --roll-unit-line: rgba(127, 127, 127, 0.18);
   --roll-beat-line: rgba(127, 127, 127, 0.32);
   --roll-sub-min-px: 6;
+  /* 피아노롤 건반 띠의 흰건반과 그 사이 선 (회색 바탕에서는 함께 낮춘다) */
+  --roll-white-key: #f4f5f7;
+  --roll-key-line: #b9bec7;
   /* 다른 트랙 진하기 "보통"(처음 값, 설계_고른트랙_시인성 4장). 진하게·윤곽만·차분하게 보기는 아래 data-other-* 블록이 덮는다.
      규격 값(--note-dim-fill 0.28 / --note-dim-stroke 0.7, tokens.css)은 "진하게"에서 그대로 쓴다 */
   --roll-other-fill: 0.14;
@@ -66,7 +76,7 @@
   --staff-other-dim: 0.5;
   --staff-other-grey: 0;
   color-scheme: light;
-  /* 셸 띠 높이와 컨트롤 높이 (터치 기기에서는 아래에서 키운다) */
+  /* 셸 띠 높이와 컨트롤 높이 (화면 간격이 넓게면 아래에서 키운다) */
   --bar-h: 44px;
   --tool-h: 40px;
   /* 상태줄: 글자 13px가 한눈에 읽히는 높이 (예전 26px는 너무 얇았다) */
@@ -79,13 +89,11 @@
 :root:lang(zh-Hant) {
   --font-body: var(--ui-font);
 }
-@media (pointer: coarse) {
-  :root {
-    --bar-h: 48px;
-    --tool-h: 46px;
-    --status-h: 40px;
-    --ctl-h: 36px;
-  }
+:root[data-density="roomy"] {
+  --bar-h: 48px;
+  --tool-h: 46px;
+  --status-h: 40px;
+  --ctl-h: 36px;
 }
 /* 바이노트 색 밝게 (처음 값). 앞 다섯 줄이 1.1.0-beta.3까지의 --bg·--panel·--text·--muted·--line, 그 밖은 새 역할 */
 :root:not([data-theme^="modern-minimal"]) {
@@ -101,6 +109,7 @@
   --bg-active: #e2e5ea;
   --line-faint: #e8ebef;
   --line-strong: #bfc5cf;
+  --line-control-strong: #85898f;
   --text-tertiary: #7d8390;
   --state-live: #1f9d6b;
   --state-stale: #b7791f;
@@ -150,6 +159,7 @@
     --bg-active: #333b4d;
     --line-faint: #272d3a;
     --line-strong: #4a5366;
+    --line-control-strong: #757c8a;
     --text-tertiary: #7a8496;
     --state-live: #5fd6a2;
     --state-stale: #e2c374;
@@ -174,6 +184,9 @@
     --track-8: #a8b4c4;
     --accent: var(--accent-dark, #7fb4ff);
     --on-accent: var(--on-accent-dark, #121212);
+    --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+    --accent-text: var(--accent-text-dark, #7fb4ff);
+    --accent-focus: var(--accent-focus-dark, #7fb4ff);
     --primary-hover-mix: white;
     --primary-hover-amount: 12%;
     --primary-press-amount: 10%;
@@ -202,6 +215,7 @@
   --bg-active: #333b4d;
   --line-faint: #272d3a;
   --line-strong: #4a5366;
+  --line-control-strong: #757c8a;
   --text-tertiary: #7a8496;
   --state-live: #5fd6a2;
   --state-stale: #e2c374;
@@ -226,6 +240,9 @@
   --track-8: #a8b4c4;
   --accent: var(--accent-dark, #7fb4ff);
   --on-accent: var(--on-accent-dark, #121212);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+  --accent-text: var(--accent-text-dark, #7fb4ff);
+  --accent-focus: var(--accent-focus-dark, #7fb4ff);
   --primary-hover-mix: white;
   --primary-hover-amount: 12%;
   --primary-press-amount: 10%;
@@ -254,6 +271,9 @@
   --warn: var(--state-stale);
   --accent: var(--accent-dark, #7fb4ff);
   --on-accent: var(--on-accent-dark, #121212);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+  --accent-text: var(--accent-text-dark, #7fb4ff);
+  --accent-focus: var(--accent-focus-dark, #7fb4ff);
   --primary-hover-mix: white;
   --primary-hover-amount: 12%;
   --primary-press-amount: 10%;
@@ -263,25 +283,102 @@
   color-scheme: dark;
 }
 /*
- * 밝은 화면 바탕 "연회색" (설정 → 화면, 처음 값은 흰색). 규격의 밝게 값은 그대로 두고 그 위에 바탕·선 값만 덮는다.
- * 둘레(메뉴·옆 칸·바탕)는 연회색, 음을 찍는 판은 그보다 살짝 밝은 회색. 모던 미니멀 밝게일 때만 걸린다 (appearance.ts grayBackgroundOn).
+ * 밝은 화면 바탕 "연회색" (설정 → 화면, 처음 값은 흰색). 바탕·선·글자 값은 tokens.css가 data-light-bg="gray"에 정하고,
+ * 여기서는 표준에 없는 접힌 음과 오선 색만 맞춘다. 모던 미니멀 밝게일 때만 걸린다 (appearance.ts grayBackgroundOf).
  * 트랙 색 짝은 scores.ts GRAY_COLORS
  */
 :root[data-theme="modern-minimal-light"][data-light-bg="gray"] {
-  --bg-canvas: #e3e5e9;
-  --bg-sidebar: #dadce1;
-  --bg-panel: #f2f3f5;
-  --bg-raised: #e9ebee;
-  --bg-hover: #e2e4e8;
-  --bg-active: #d6d9de;
-  --line-faint: #e4e6ea;
-  --line-base: #d0d3d9;
-  --line-strong: #b7bbc3;
-  --text-tertiary: #62676f;
-  --scrim: rgb(227 229 233 / 0.6);
-  --track-5: #b98200;
   --note-folded: #9da1a9;
   --staff-line: #848992;
+}
+
+/*
+ * 밝은 화면 바탕 "회색"·"짙은 회색" (1.1.2, 바이노트에만 있는 선택지라 tokens.css에 없다). 연회색도 눈부신 사람을 위한 더 어두운 두 단계.
+ * 글자는 판에서 5.7 : 1, 상태·이벤트 색과 MML 편집기 글자는 4.5 : 1 근처, 트랙 색은 3 : 1을 넘게 바탕과 함께 어둡게 했다. 강조색은 appearance.ts accentOnGray
+ */
+:root[data-theme="modern-minimal-light"][data-light-bg="midgray"] {
+  --bg-canvas: #cfd2d8;
+  --bg-sidebar: #c6c9d0;
+  --bg-panel: #dfe1e5;
+  --bg-raised: #d6d9de;
+  --bg-hover: #ced1d7;
+  --bg-active: #c1c5cc;
+  --line-faint: #d0d3d9;
+  --line-base: #babec6;
+  --line-strong: #9ea3ad;
+  --line-control-strong: #74767a;
+  --text-primary: #17181b;
+  --text-secondary: #454952;
+  --text-tertiary: #50555d;
+  --state-live: #127247;
+  --state-stale: #8a5a00;
+  --state-error: #c0252e;
+  --state-idle: #768190;
+  --scrim: rgb(207 210 216 / 0.6);
+  --track-1: #2f6fe4;
+  --track-2: #d9562e;
+  --track-3: #1d9256;
+  --track-5: #a97700;
+  --track-6: #008ca9;
+  --track-7: #d64a8a;
+  --track-8: #6b7785;
+  --event-tempo: #7843d1;
+  --event-meter: #287551;
+  --event-key: #1a6b8e;
+  --event-marker: #8b690f;
+  --event-memo: #af346f;
+  --note-dim-fill: 0.36;
+  --note-dim-stroke: 0.88;
+  --note-folded: #858a93;
+  --staff-line: #6e737c;
+  --roll-white-key: #eceef1;
+  --mml-octave: #1b7248;
+  --mml-length: #2c61b8;
+  --mml-volume: #74613f;
+  --mml-tie: #55657f;
+  --roll-key-line: #aeb3bc;
+}
+:root[data-theme="modern-minimal-light"][data-light-bg="darkgray"] {
+  --bg-canvas: #babec5;
+  --bg-sidebar: #b0b4bc;
+  --bg-panel: #cbced4;
+  --bg-raised: #c1c5cc;
+  --bg-hover: #b9bdc5;
+  --bg-active: #acb1ba;
+  --line-faint: #bcc0c7;
+  --line-base: #a4a9b2;
+  --line-strong: #878d98;
+  --line-control-strong: #66676a;
+  --text-primary: #111214;
+  --text-secondary: #3a3e46;
+  --text-tertiary: #454a52;
+  --state-live: #10653f;
+  --state-stale: #794f00;
+  --state-error: #aa2129;
+  --state-idle: #6a7381;
+  --scrim: rgb(186 190 197 / 0.6);
+  --track-1: #2e6de1;
+  --track-2: #c34d29;
+  --track-3: #1a834d;
+  --track-5: #986b00;
+  --track-6: #007e98;
+  --track-7: #c3437e;
+  --track-8: #687482;
+  --event-tempo: #6a3bb8;
+  --event-meter: #236747;
+  --event-key: #175e7c;
+  --event-marker: #7c5e0e;
+  --event-memo: #9a2e62;
+  --note-dim-fill: 0.38;
+  --note-dim-stroke: 0.92;
+  --note-folded: #737882;
+  --staff-line: #5c616a;
+  --roll-white-key: #dfe2e7;
+  --mml-octave: #18643f;
+  --mml-length: #2756a4;
+  --mml-volume: #665538;
+  --mml-tie: #4a586f;
+  --roll-key-line: #9da3ad;
 }
 
 /* 차분하게 보기: 격자는 확대했을 때만 옅게, 마디선만 또렷하게, 고르지 않은 트랙은 흐린 그림자로 */
@@ -315,7 +412,7 @@
   --roll-other-fill: 0.04;
   --roll-other-edge: 0.5;
 }
-/* 연회색 바탕의 피아노 롤: 판이 어두운 만큼 고르지 않은 트랙이 묻혀, 채움과 테두리를 흰 바탕보다 진하게 (고른 트랙 채움은 그대로 100%) */
+/* 연회색 바탕의 피아노롤: 판이 어두운 만큼 고르지 않은 트랙이 묻혀, 채움과 테두리를 흰 바탕보다 진하게 (고른 트랙 채움은 그대로 100%) */
 :root[data-light-bg="gray"] {
   --roll-other-fill: 0.22;
   --roll-other-edge: 0.75;
@@ -339,6 +436,89 @@
 :root[data-light-bg="gray"][data-calm][data-other-roll="outline"] {
   --roll-other-fill: 0.1;
   --roll-other-edge: 0.65;
+}
+/*
+ * 회색·짙은 회색 바탕의 세 보기: 격자는 바탕과 섞여 사라지는 가운데 회색 대신 짙은 색 반투명으로 긋고,
+ * 고르지 않은 트랙은 롤 테두리, 타브 숫자 칸, 오선보 음표를 모두 연회색보다 진하게 한다 (바탕이 어두울수록 트랙 색과 가까워진다)
+ */
+:root[data-light-bg="midgray"] {
+  --roll-black-row: rgba(40, 44, 52, 0.09);
+  --roll-off-key: rgba(40, 44, 52, 0.14);
+  --roll-sub-line: rgba(40, 44, 52, 0.1);
+  --roll-unit-line: rgba(40, 44, 52, 0.16);
+  --roll-beat-line: rgba(40, 44, 52, 0.3);
+  --roll-other-fill: 0.24;
+  --roll-other-edge: 0.8;
+  --tab-tint: 0.2;
+  --staff-other-dim: 0.35;
+}
+:root[data-light-bg="midgray"][data-other-roll="strong"] {
+  --roll-other-fill: 0.36;
+  --roll-other-edge: 0.88;
+}
+:root[data-light-bg="midgray"][data-other-roll="outline"] {
+  --roll-other-fill: 0.14;
+  --roll-other-edge: 0.8;
+}
+:root[data-light-bg="midgray"][data-calm] {
+  --roll-black-row: rgba(40, 44, 52, 0.05);
+  --roll-off-key: rgba(40, 44, 52, 0.09);
+  --roll-sub-line: rgba(40, 44, 52, 0.05);
+  --roll-unit-line: rgba(40, 44, 52, 0.08);
+  --roll-beat-line: rgba(40, 44, 52, 0.16);
+  --roll-other-fill: 0.18;
+  --roll-other-edge: 0.55;
+  --tab-tint: 0.15;
+}
+:root[data-light-bg="midgray"][data-calm][data-other-roll="strong"] {
+  --roll-other-fill: 0.22;
+  --roll-other-edge: 0.6;
+}
+:root[data-light-bg="midgray"][data-calm][data-other-roll="outline"] {
+  --roll-other-fill: 0.12;
+  --roll-other-edge: 0.7;
+}
+:root[data-light-bg="darkgray"] {
+  --roll-black-row: rgba(40, 44, 52, 0.09);
+  --roll-off-key: rgba(40, 44, 52, 0.14);
+  --roll-sub-line: rgba(40, 44, 52, 0.1);
+  --roll-unit-line: rgba(40, 44, 52, 0.16);
+  --roll-beat-line: rgba(40, 44, 52, 0.3);
+  --roll-other-fill: 0.26;
+  --roll-other-edge: 0.85;
+  --tab-tint: 0.24;
+  --staff-other-dim: 0.3;
+}
+:root[data-light-bg="darkgray"][data-other-roll="strong"] {
+  --roll-other-fill: 0.38;
+  --roll-other-edge: 0.92;
+}
+:root[data-light-bg="darkgray"][data-other-roll="outline"] {
+  --roll-other-fill: 0.16;
+  --roll-other-edge: 0.85;
+}
+:root[data-light-bg="darkgray"][data-calm] {
+  --roll-black-row: rgba(40, 44, 52, 0.05);
+  --roll-off-key: rgba(40, 44, 52, 0.09);
+  --roll-sub-line: rgba(40, 44, 52, 0.05);
+  --roll-unit-line: rgba(40, 44, 52, 0.08);
+  --roll-beat-line: rgba(40, 44, 52, 0.16);
+  --roll-other-fill: 0.2;
+  --roll-other-edge: 0.62;
+  --tab-tint: 0.18;
+}
+:root[data-light-bg="darkgray"][data-calm][data-other-roll="strong"] {
+  --roll-other-fill: 0.24;
+  --roll-other-edge: 0.67;
+}
+:root[data-light-bg="darkgray"][data-calm][data-other-roll="outline"] {
+  --roll-other-fill: 0.14;
+  --roll-other-edge: 0.77;
+}
+/* 피아노롤·타브의 스크롤 막대 길은 브라우저가 거의 흰색으로 그려 어두운 판에서 튀므로 판 색에 곱해 가라앉힌다 */
+:root[data-light-bg="midgray"] input.scroll,
+:root[data-light-bg="darkgray"] input.scroll {
+  mix-blend-mode: multiply;
 }
 :root[data-other-tab="strong"] {
   --tab-tint: 0.32;
@@ -377,7 +557,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  /* 본문 글자: 마우스 기기 13, 손가락 기기 14 (규격 밀도, main.ts가 data-density를 단다) */
+  /* 본문 글자: 좁은 간격 13, 넓은 간격 14 (appearance.ts가 data-density를 단다) */
   font: var(--size-body)/1.5 var(--ui-font);
 }
 /*
@@ -429,7 +609,7 @@ select {
   font: inherit;
   color: inherit;
   background: var(--button-face);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   padding: var(--space-2) var(--space-4);
   cursor: pointer;
@@ -469,11 +649,25 @@ button.small {
   display: inline-flex;
   align-items: center;
 }
+/* 검사 점: 가장 무거운 단계에 따라 (살펴보기 칸 곡 검사와 같은 색). lv-*는 부모에 단다 */
+.alert-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+.lv-warning > .alert-dot {
+  background: var(--state-stale);
+}
+.lv-error > .alert-dot {
+  background: var(--danger);
+}
 /* 켜짐 표시 (규격: 강조색은 주 동작과 켜짐·고름에만) */
 button.on,
 button.on:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 22%, var(--button-face));
-  border-color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-focus);
 }
 button.small {
   padding: 0 var(--space-3);
@@ -590,7 +784,7 @@ button.small {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-inner);
   padding: 3px 6px;
 }
@@ -603,8 +797,14 @@ button {
   min-height: var(--ctl-h);
 }
 input[type="checkbox"],
+input[type="radio"],
 input[type="range"] {
   min-height: 0;
+}
+/* 라디오: 동그라미는 표준 크기(16) 그대로 두고, 줄 높이(누르는 자리)는 위아래 여백으로 지킨다 */
+input:where([type="radio"]) {
+  margin-block: calc((var(--ctl-h) - var(--space-6)) / 2);
+  vertical-align: middle;
 }
 .sep {
   width: 1px;
@@ -616,7 +816,12 @@ input[type="range"] {
 
 /* 상단바 */
 .topbar {
-  position: relative;
+  /*
+   * 아이패드·아이폰(iPadOS·iOS 26~) 홈 화면 앱은 화면 맨 위에 유리(Liquid Glass) 흐림을 덮는다. WebKit은 맨 위 가운데가
+   * 화면 폭을 채우는 sticky·fixed 칸이고 배경이 불투명한 한 색이면 흐림 대신 그 색을 쓴다 (LocalFrameView::fixedContainerEdges).
+   * relative로 되돌리거나 배경을 비치게 하면 위 띠가 다시 흐려진다 (e2e/topEdge.spec.ts). 페이지는 스크롤하지 않아 놓이는 자리는 relative와 같다
+   */
+  position: sticky;
   /* 위 띠는 쌓임 맥락을 만든다. 메뉴 판(fixed)이 상태줄 위 패널(30)·도움말보다 위에 오도록 그보다 높게 */
   z-index: 40;
   flex-wrap: nowrap;
@@ -660,6 +865,10 @@ input[type="range"] {
   display: flex;
   margin: 0 var(--space-2) 0 0;
 }
+/* 폭 360 폰: 손가락 크기 단추가 다 들어가게 아이콘 자리를 비운다 (되돌리기·다시를 남기려고) */
+.topbar .brand-icon.gone {
+  display: none;
+}
 .topbar .brand-icon img {
   display: block;
   width: 24px;
@@ -681,6 +890,26 @@ input[type="range"] {
   flex: 1;
   min-width: 0;
 }
+/* 폰 폭 위 띠: 되돌리기·다시와 음량 아이콘이 좁은 폰(360)에도 들어가게 사이를 줄인다 */
+.topbar.phone {
+  gap: var(--space-1);
+  padding: 0 var(--space-4);
+}
+.topbar.phone .playgroup {
+  gap: var(--space-1);
+  padding: 2px var(--space-2) 2px 2px;
+}
+/* 접힌 위 띠의 음량 아이콘을 누르면 뜨는 막대 (폰은 손가락으로 밀 만큼 넓게) */
+.volume-pop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: min(240px, 70vw);
+}
+.volume-pop input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
 .topbar .bar-end {
   position: sticky;
   right: 0;
@@ -699,7 +928,7 @@ input[type="range"] {
   flex: none;
 }
 .topbar .menu-button.on {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: var(--accent-soft);
 }
 .playgroup {
   display: flex;
@@ -719,9 +948,34 @@ input[type="range"] {
   min-width: var(--control-large);
   min-height: var(--control-large);
 }
+/* 터치: 버튼 높이 44에 묶음 여백·테두리를 더하면 위 띠(48)를 넘어 위아래 테두리가 잘린다. 보이는 높이는 옆 버튼과 맞추고 누르는 높이 44는 그대로 둔다 */
+[data-density="roomy"] .playgroup button.go {
+  position: relative;
+  min-height: var(--ctl-h);
+}
+[data-density="roomy"] .playgroup button.go::after {
+  content: "";
+  position: absolute;
+  /* 테두리 1px 안쪽부터 재므로 1px 더 넓힌다 */
+  inset: calc((var(--ctl-h) - var(--control-large)) / 2 - 1px) 0;
+}
+/*
+ * 좁은 간격을 골랐어도 터치 입력이 있으면 띠 안 단추의 누르는 높이를 --hit-target(36)까지 넓힌다 (공통 표준 3.2절).
+ * 보이는 크기는 그대로 두고, 옆 단추와 겹치지 않게 위아래로만 넓힌다. 띠에서 펼친 메뉴·패널 안 단추는 위아래로 붙어 있어 뺀다
+ */
+@media (any-pointer: coarse) {
+  :where([data-density="compact"] :is(.topbar, .toolbar, .statusbar) button:not(.go, .menu-panel *, .status-panels *, .volume-pop *, dialog *)) {
+    position: relative;
+  }
+  :where([data-density="compact"] :is(.topbar, .toolbar, .statusbar)) button:not(.go, .menu-panel *, .status-panels *, .volume-pop *, dialog *)::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - var(--hit-target)) / 2)) 0;
+  }
+}
 .playgroup button.go.on {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 /* 위 띠 MML로 내보내기 (주 동작). 접히면 글을 떼고 아이콘만 남는다 (채움은 그대로) */
 .topbar .export {
@@ -819,7 +1073,8 @@ input[type="range"] {
 .work.bottom-folded .list-pane > .track-pane {
   flex: none;
 }
-.bottom-head {
+.bottom-head,
+.bottom-second {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -831,38 +1086,46 @@ input[type="range"] {
   -webkit-user-select: none;
   user-select: none;
 }
-.bottom-head .bh-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--track-color);
-  flex: none;
-}
-.bottom-head .bh-name,
-.bottom-head .bh-summary {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.bottom-head .bh-summary {
-  flex-shrink: 2;
-}
-.bottom-head .bh-chars {
-  font-variant-numeric: tabular-nums;
-  padding: 1px var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--bg);
-}
-.bottom-head .bh-chars.over {
-  background: var(--danger);
-  color: var(--panel);
-  font-weight: 600;
+/* 트랙 띠가 탭 줄에 있을 때 편집기 위 둘째 줄: 선택한 트랙의 줄 */
+.bottom-second {
+  padding-left: 0;
 }
 .bottom-list {
   flex: 1 1 0;
   min-height: 0;
   overflow: auto;
   padding: var(--space-2) var(--space-3);
+}
+/* 목록 탭: 스크롤바는 음 목록 하나만 */
+.bottom-list.notes {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 보기 오른쪽 아래 확대 버튼 묶음 (피아노롤·타브·오선보 공통). 자리는 처음 값이고, 볼륨 칸을 피할 때는 보기가 따로 준다 */
+.zoom-corner {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  opacity: 0.55;
+}
+.zoom-corner:hover,
+.zoom-corner:focus-within {
+  opacity: 1;
+}
+.zoom-corner button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  gap: 1px;
+}
+/* 실험실 단추 이름 펼치기: 이름표가 떠 있는 동안은 모서리 단추 묶음도 또렷하게 (이름표는 .btn-name-float) */
+.zoom-corner.named:has(.show-name) {
+  opacity: 1;
 }
 
 /* 도구줄 (보기마다 다르다) */
@@ -892,11 +1155,27 @@ input[type="range"] {
   display: flex;
   flex: none;
   background: var(--panel);
+  /* 도구 줄 오른쪽 여백까지 덮는다: 그래도 넘칠 때 ⋯ 오른쪽으로 밀려 나온 글자 조각이 보이지 않게 */
+  box-shadow: 12px 0 0 var(--panel);
+}
+/* 옆으로 미는 도구 줄(폰): ⋯ 앞을 흐리게 이어, 반쯤 가려진 칸이 깨진 것이 아니라 더 밀면 나오는 것으로 보이게 */
+.toolbar.scrolls .more-end {
+  margin-left: 12px;
+}
+.toolbar.scrolls .more-end::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 24px;
+  background: linear-gradient(to right, transparent, var(--panel));
+  pointer-events: none;
 }
 /* 타브 튜닝 칩 (도구 줄 오른쪽): 표준 튜닝이 아니면 강조색 테두리 */
 .toolbar .tuning-chip.custom {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--accent-focus);
+  box-shadow: inset 0 0 0 1px var(--accent-focus);
 }
 /* 그래도 넘치는 도구줄(Toolbar fitBar): 칸 이름을 빼고 사이를 좁히고, 긴 고르기 칸은 …로 줄인다 */
 .toolbar.tight {
@@ -911,9 +1190,53 @@ input[type="range"] {
 .toolbar.tight .field.dock-field > .muted {
   display: inline;
 }
-.toolbar.tight .field select {
+.toolbar.tight .field > select {
   max-width: 6.5em;
   text-overflow: ellipsis;
+}
+.toolbar.narrow .field > select {
+  max-width: 5em;
+}
+/*
+ * 이름을 뺀 도구줄의 선택 칸(격자 · 새 음 · 입력 v): 이름을 값 앞에 넣는다("새 음: 격자대로").
+ * 선택 칸은 가장 긴 항목만큼 넓어지므로, 지금 보이는 글과 같은 글(.now)을 숨겨 깔아 그 폭에 맞춘다
+ */
+.value-fit {
+  display: inline-grid;
+  flex: none;
+}
+.value-fit > * {
+  grid-area: 1 / 1;
+}
+.value-fit > .now {
+  visibility: hidden;
+  height: 0;
+  padding: 0 calc(var(--select-padding-right) + 1px) 0 calc(var(--space-4) + 1px);
+}
+/* 폭 0에서 칸만큼 늘린다: 가장 긴 항목의 폭이 칸 폭에 끼어들지 않게 */
+.toolbar .value-fit > select {
+  width: 0;
+  min-width: 100%;
+  max-width: none;
+  text-overflow: ellipsis;
+}
+/* 가장 좁을 때: 긴 값은 …로 줄이되 이름은 남는 폭 */
+.toolbar.narrow .value-fit {
+  max-width: 8em;
+}
+.toolbar.narrow .value-fit > .now {
+  overflow: hidden;
+}
+.toolbar.slim .value-fit {
+  max-width: 6.6em;
+}
+/* 이름까지 뺀 마지막 단계: 1.1.1까지의 폭 */
+.toolbar.nameless .value-fit {
+  max-width: 5em;
+}
+/* 칸이 0에 가깝게 눌리면 넘침을 재는 쪽(Toolbar fitBar)이 모르고 지나간다: 줄이는 것은 위 한도로만 */
+.toolbar :is(.field, .vol):has(> .value-fit) {
+  flex: none;
 }
 .toolbar .group {
   display: inline-flex;
@@ -930,6 +1253,12 @@ input[type="range"] {
   background: var(--bg-active);
   border-color: var(--line);
   color: var(--text);
+}
+/* 고른 편집 도구는 피아노롤과 같은 강조색 (타브·오선보는 도구가 칸 묶음 안에 있다) */
+.toolbar .seg.edit-tools button.on,
+.toolbar .seg.edit-tools button.on:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-focus);
 }
 .seg.dock button {
   display: inline-flex;
@@ -958,7 +1287,8 @@ input[type="range"] {
 /* 패널 아래(3MLE식): 롤 전체 폭, 그 아래 트랙 띠 + 편집기가 전체 폭 */
 .work.dock-bottom {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 10px var(--editor-h, 300px);
+  /* 키가 낮은 화면(가로 폰 등)에서 편집기가 롤을 다 덮지 않게: 롤 몫 250px을 못 남기면 편집기는 반까지만 (끌어 키운 PC 값은 그대로) */
+  grid-template-rows: minmax(0, 1fr) 10px min(var(--editor-h, 300px), max(50%, calc(100% - 250px)));
 }
 .work.empty {
   grid-template-columns: minmax(0, 1fr);
@@ -1014,7 +1344,7 @@ input[type="range"] {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  border: 3px dashed var(--accent);
+  border: 3px dashed var(--accent-focus);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--panel) 80%, transparent);
   pointer-events: none;
@@ -1039,8 +1369,9 @@ input[type="range"] {
   user-select: none;
   -webkit-touch-callout: none;
 }
-/* 오선보 칸이 위에 있거나 본보기 띠가 아래에 있을 때 타브는 남은 높이만 쓴다 (타브는 보통 칸 높이 100%) */
+/* 오선보 칸이나 미니맵이 위에 있거나 본보기 띠가 아래에 있을 때 타브는 남은 높이만 쓴다 (타브는 보통 칸 높이 100%) */
 .roll-pane.with-staff > .tab,
+.roll-pane.with-minimap > .tab,
 .roll-pane.with-band > .tab {
   height: auto;
   flex: 1 1 0;
@@ -1103,7 +1434,7 @@ input[type="range"] {
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width 0.15s;
+  transition: width var(--motion-fast);
 }
 
 /* 상태줄 */
@@ -1136,6 +1467,13 @@ input[type="range"] {
 }
 .statusbar > .chars {
   flex-shrink: 0;
+}
+/* 폰 폭: 덜 급한 동시발음과 "선택한 트랙" 이름표를 빼, 남은 항목이 "선…" 조각으로 줄지 않게 */
+@media (max-width: 599.98px) {
+  .statusbar > .poly,
+  .statusbar > .track > .muted {
+    display: none;
+  }
 }
 /* 고른 음 정보는 옅은 바탕으로 묶는다 (트랙·글자 수와 구별). 길이 칸이 있어 좁아지면 트랙 이름부터 줄인다 */
 .statusbar > .item.note-info {
@@ -1172,12 +1510,12 @@ input[type="range"] {
 /* 소리 준비 알약: 강조 옅은 바탕 + 강조색 글. 채움 단추는 내보내기 하나뿐이라 채우지 않는다 */
 .status-btn.sound-pill {
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .status-btn.sound-pill.on {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-focus);
   outline-offset: 1px;
 }
 /* 곡 검사 단추: 가장 무거운 검사 단계에 따라 색 배지로 눈에 띄게 */
@@ -1188,6 +1526,9 @@ input[type="range"] {
 }
 .status-btn.loose svg {
   color: var(--loose);
+}
+.status-btn.unplayable {
+  color: var(--danger);
 }
 .status-btn.checks.warning {
   border-color: color-mix(in srgb, var(--ev-marker) 80%, var(--panel));
@@ -1203,7 +1544,7 @@ input[type="range"] {
 }
 /* 검사 칸이 펼쳐져 있으면 강조색 테두리 */
 .status-btn.checks.on {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-focus);
   outline-offset: 1px;
 }
 /* 자동 보존 안 됨: 배지와 단추는 좁은 화면에서도 줄지 않게 */
@@ -1241,6 +1582,11 @@ input[type="range"] {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+/* 상태줄에서 잘리는 한 줄 알림은 잠깐 상태줄 위에 따로 한 줄로 (폰처럼 좁은 화면). 아래 화면은 그대로 누를 수 있다 */
+.status-panel.flash-line {
+  padding: 6px 12px;
+  pointer-events: none;
 }
 .status-panel.sound-panel {
   align-self: flex-end;
@@ -1330,7 +1676,7 @@ input[type="range"] {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.12s ease-out;
+  transition: opacity var(--motion-fast) var(--motion-easing);
 }
 .btn-name-float.on {
   opacity: 1;
@@ -1347,6 +1693,6 @@ input[type="range"] {
 }
 
 /* 격자 고르기에 "게임 밖" 묶음이 있을 때: 들여쓴 항목 너비 대신 1/128이 다 보이는 너비 */
-.toolbar .field select.grouped {
+.toolbar .field :not(.value-fit) > select.grouped {
   max-width: 5.7em;
 }

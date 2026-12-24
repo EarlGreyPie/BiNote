@@ -15,7 +15,7 @@ export interface MidiKeysHandlers {
   /** MIDI 건반을 못 쓰는 브라우저 */
   unsupported(): void;
   /** 처음 켤 때 한 번: 건반 세기를 v로 넣을지 묻는다 (true = 넣기) */
-  askVelocity(): boolean;
+  askVelocity(): Promise<boolean | undefined>;
   /**
    * 페달을 밟은 동안 손을 뗀 음의 소리를 페달을 뗄 때까지 이어 갈지 (없으면 늘 이어 간다).
    * 녹음 줄의 "페달"이 무시이고 녹음 중이면 false: 들리는 것과 들어가는 것이 같게
@@ -144,7 +144,12 @@ export class MidiKeys {
   async toggle(): Promise<void> {
     if (this.status) return this.stop();
     // 처음 켤 때 한 번만 묻는다. 답은 설정 → 재생에서 언제든 바꿀 수 있다
-    if (this.velocityPref === undefined) this.setVelocity(this.on.askVelocity());
+    // 답하지 않고 닫았으면 정하지 않은 채로 연결하고 다음에 다시 묻는다
+    if (this.velocityPref === undefined) {
+      const answer = await this.on.askVelocity();
+      if (answer !== undefined) this.setVelocity(answer);
+      if (this.status) return;
+    }
     const session = ++this.session;
     try {
       this.status = { devices: [] };

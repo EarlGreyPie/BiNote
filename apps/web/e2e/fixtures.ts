@@ -1,3 +1,5 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -134,10 +136,13 @@ export async function exportMml(page: Page): Promise<string> {
   const scores = dialog.getByRole("checkbox", { name: /^악보\d+$/ });
   await expect(scores.first()).toBeVisible();
   for (const box of await scores.all()) await box.check();
-  await dialog.getByRole("button", { name: "고른 트랙 복사" }).click();
+  await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.length)).toBe(before + 1);
+  // 닫힌 창은 dialog[open]에서 바로 빠지지만, 앱은 close 이벤트를 받고서야(10여 ms 뒤) 단축키를 다시 받는다.
+  // 그래서 창이 문서에서 사라질 때까지 기다린다 (바로 단축키를 누르는 시험이 가끔 실패했다)
+  const box = await dialog.elementHandle();
   await dialog.getByRole("button", { name: "닫기" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => box!.evaluate((el) => el.isConnected)).toBe(false);
   return page.evaluate(() => window.__copied.at(-1)!);
 }
 
@@ -155,4 +160,29 @@ export async function focusRoll(page: Page): Promise<void> {
       await frame();
     }
   });
+}
+
+/** 앱의 작은 물음 창 (AskDialog). 글자는 제목·본문·단추 이름으로 본다 */
+export const askDialog = (page: Page): Locator => page.locator("dialog.ask[open]");
+
+/** 이 시험에서 뜨는 물음에는 모두 주 동작으로 답한다 (물음 자체를 보는 시험은 askDialog로 직접 답한다) */
+export async function acceptAsks(page: Page): Promise<void> {
+  await page.addLocatorHandler(askDialog(page), async (box) => {
+    await box.locator("footer button.primary").click();
+  });
+}
+
+const SCRIPTOR_MOCK = fileURLToPath(new URL("../../../dev docs/basic-scriptor-mock.mjs", import.meta.url));
+
+/**
+ * 시험 서버(진짜 Basic Scriptor 대신)를 띄우고 포트를 돌려준다. 포트를 정해 두면 같은 컴퓨터의 다른 연결이 그 번호를
+ * 먼저 잡고 있을 때 뜨지 못하므로, 비어 있는 번호를 운영체제가 고르게 한다
+ */
+export async function startScriptorMock(options: object): Promise<{ server: ChildProcess; port: number }> {
+  const server = spawn(process.execPath, [SCRIPTOR_MOCK, "0"], { env: { ...process.env, BS_MOCK: JSON.stringify(options) }, stdio: ["ignore", "pipe", "inherit"] });
+  const port = await new Promise<number>((resolve, reject) => {
+    server.stdout!.once("data", (line: Buffer) => resolve(Number(/127\.0\.0\.1:(\d+)/.exec(String(line))?.[1])));
+    server.once("exit", () => reject(new Error("시험 서버가 뜨지 않음")));
+  });
+  return { server, port };
 }

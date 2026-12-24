@@ -23,6 +23,8 @@ export const COMMANDS = [
   "file.saveMmi",
   "file.saveProject",
   "file.saveProjectAs",
+  // 트랙별 WAV로 저장 (실험실). 기본 키 없이 명령만 둔다
+  "file.saveStems",
   "edit.undo",
   "edit.redo",
   "edit.selectAll",
@@ -68,6 +70,12 @@ export const COMMANDS = [
   "bar.delete",
   "tempo.tap",
   "record.toggle",
+  // 건반 녹음 여러 번 해서 선택하기 (실험실, 1.1.5). 녹음 줄이 열려 있을 때만 쓴다
+  "record.again",
+  "record.takePrev",
+  "record.takeNext",
+  "record.takeBase",
+  "record.takesDone",
   "play.toggle",
   "play.start",
   "play.stop",
@@ -81,6 +89,8 @@ export const COMMANDS = [
   "play.nextMarker",
   "play.goToBar",
   "play.picked",
+  // 선택한 음(없으면 편집 커서)이 든 마디를 반복 구간으로. 기본 키 없이 명령만 둔다
+  "play.loopBars",
   "track.prev",
   "track.next",
   "track.moveUp",
@@ -88,6 +98,9 @@ export const COMMANDS = [
   // 지금 트랙의 악기를 메뉴 차례로 이전·다음 (장식품 악기는 건너뛴다, instrumentStep.ts). 실행 취소 한 칸씩
   "track.instrumentPrev",
   "track.instrumentNext",
+  // 지금 트랙 모든 음의 v를 차이를 지킨 채 ±1 (trackVolumeStep.ts). 고른 음은 note.volumeUp/Down
+  "track.volumeUp",
+  "track.volumeDown",
   // 트랙·악보 더하기: 기본 키 없이 명령만 둔다 (Ctrl+Shift+T 같은 자리는 브라우저가 먼저 가져간다). 키 설정에서 정할 수 있다
   "track.add",
   "score.add",
@@ -102,6 +115,14 @@ export const COMMANDS = [
   "view.trackPane",
   "view.inspector",
   "view.bottomFold",
+  // 곡 전체 미니맵 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
+  "view.minimap",
+  // 화음 이름 줄 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
+  "view.chordRow",
+  // 박자 두 배·반으로 바꾸기 창 (실험실). 기본 키 없이 명령만 둔다
+  "song.timeScale",
+  // 기호로 묶어 보기 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
+  "view.noteSymbols",
   "help.guide",
   "grid.double",
   "grid.half",
@@ -287,11 +308,17 @@ const COMMON: Bindings = {
   "tempo.tap": ["T"],
   // MIDI 건반 녹음 줄이 열려 있을 때만 쓴다: 녹음 시작 / 멈추고 넣기
   "record.toggle": ["R"],
+  "record.again": ["Shift+R"],
+  "record.takePrev": ["["],
+  "record.takeNext": ["]"],
   "track.moveUp": ["Alt+Shift+Up"],
   "track.moveDown": ["Alt+Shift+Down"],
   // 이전·다음 악기: Ctrl+↑/↓ (맥은 Cmd+↑/↓. 맥의 Ctrl+↑/↓는 Mission Control이 먼저 가져간다)
   "track.instrumentPrev": ["Ctrl+Up"],
   "track.instrumentNext": ["Ctrl+Down"],
+  // 트랙 볼륨: 화살표에 Ctrl+Shift. Ctrl+Alt+↑/↓는 일부 윈도우 PC에서 화면을 돌려 피한다
+  "track.volumeUp": ["Ctrl+Shift+Up"],
+  "track.volumeDown": ["Ctrl+Shift+Down"],
   // 이름 바꾸기: 공통 UI 규격 "꼭 지키는 키" (모비캣·BiNote·베이직 스크립터)
   "track.rename": ["F2"],
   "play.start": ["F5"],
@@ -588,7 +615,7 @@ export const FIXED_ROWS: readonly { scope: KeyScope; keys: string; what: string 
 
 /**
  * 공통 키가 어느 보기 범위에서 가려지는지: 그 범위에 같은 키가 걸려 있거나 고정 키(타브 숫자 = 프렛 등)일 때.
- * 단축키 창이 "타브에서는 프렛 입력이 먼저 받아요" 같은 알림을 붙인다
+ * 단축키 창이 "타브에서는 프렛 입력이 먼저 받습니다" 같은 알림을 붙인다
  */
 export function shadowedIn(bindings: Bindings, key: string): KeyScope[] {
   if (splitKey(key).scope !== "common") return [];

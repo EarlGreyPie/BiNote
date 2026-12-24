@@ -7,12 +7,12 @@ import { cmp, type Rat } from "./rat.js";
 /**
  * 볼륨 일괄 조정 방식.
  * - set: 모두 한 v로
- * - shift: 지금 v에서 ±by (프로필 범위에서 멈춘다)
+ * - shift: 지금 v에서 ±by (프로필 범위에서 멈춘다). keepSilent면 소리 없는 음(v0)은 그대로 두고, 내릴 때 소리 나는 가장 작은 v에서 멈춘다
  * - db: 목표 음량(dB, v 최대가 0 dB)에 가장 가까운 v로 (프로필 volumeCurve를 쓴다)
  */
 export type VolumeChange =
   | { readonly kind: "set"; readonly vol: number }
-  | { readonly kind: "shift"; readonly by: number }
+  | { readonly kind: "shift"; readonly by: number; readonly keepSilent?: boolean }
   | { readonly kind: "db"; readonly db: number }
   /**
    * 실험실 긴 음 맞추기: 소리마다 울리는 동안 평균 크기가 짧은 음보다 lossDb(사슬)만큼 작으면 그만큼 v를 올린다
@@ -48,6 +48,12 @@ export function dbOfVolume(profile: Pick<GameProfile, "volume" | "volumeCurve">,
   const { min, max } = profile.volume;
   const v = Math.min(max, Math.max(min, Math.round(vol)));
   return profile.volumeCurve[v - min] ?? -Infinity;
+}
+
+/** 소리 나는 가장 작은 v (모두 소리가 없으면 v최소) */
+export function quietestVolume(profile: Pick<GameProfile, "volume" | "volumeCurve">): number {
+  const i = profile.volumeCurve.findIndex((d) => Number.isFinite(d));
+  return profile.volume.min + Math.max(0, i);
 }
 
 /** 목표 dB에 가장 가까운 v. 같은 거리면 작은 v. 소리 나는 가장 작은 v보다도 작은 dB여도 소리 나는 v를 고른다 (-Infinity만 무음 v) */
@@ -138,8 +144,12 @@ export function changeVolumes(
       vol = head.vol + scatterStep(change.seed, head.id, change.range);
       if (vol < min || vol > max) clamped++;
     } else {
+      // 일부러 소리를 없앤 음은 트랙을 통째로 올려도 살아나지 않고, 작은 음은 내려도 사라지지 않게 한다
+      if (change.keepSilent && !Number.isFinite(dbOfVolume(profile, head.vol))) continue;
+      const floor = change.keepSilent ? quietestVolume(profile) : min;
       vol = head.vol + change.by;
-      if (vol < min || vol > max) clamped++;
+      if (vol < floor || vol > max) clamped++;
+      vol = Math.max(floor, vol);
     }
     vol = Math.min(max, Math.max(min, Math.round(vol)));
     if (vol !== head.vol) changed++;

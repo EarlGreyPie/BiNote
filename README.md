@@ -2,7 +2,7 @@
 
 한국어 · [English](README.en.md) · [日本語](README.ja.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-Hans.md)
 
-마비노기 모바일용 MML 악보 편집기입니다. MML을 피아노롤, 타브로 작성할 수 있습니다.
+마비노기 모바일용 MML 악보 편집기입니다. MML을 피아노롤, 타브, 오선보로 작성할 수 있습니다.
 화음별로 트랙으로 작성 가능하고, 여러 사운드팩으로 들어 보고, 게임 한도(글자 수·화음 수)에 맞게 최적화·분할하는 MML 편집도구입니다.
 
 **바로 쓰기: [binote.pages.dev](https://binote.pages.dev)**
@@ -10,7 +10,7 @@
 **마비노기**용 악보와는 일부 **호환성 문제**가 발생할 수 있습니다. 아래 호환성 문단을 참고해주세요.
 
 - 형태: TypeScript 웹 앱 + PWA (Windows, iPad, 안드로이드).
-- 입력: 피아노 롤, 타브
+- 입력: 피아노 롤, 타브, 오선보
 - 도구: 키보드, 마우스, 터치
 - 만든 사람: EarlGreyPie
 
@@ -18,7 +18,7 @@
 
 ## 쓰기 전에
 
-- **사운드팩**: 악보 편집은 사운드팩 없이도 됩니다. 소리를 들으려면 마비노기 사운드팩(.dls)을 따로 구해 앱에 올려 주세요. 사운드팩은 넥슨 자산이라 BiNote에 들어 있지 않고, 이 저장소에서도 배포하지 않습니다.
+- **사운드팩**: 악보 편집은 사운드팩 없이도 됩니다. 앱에서 무료 기본 소리 **BINOTE BASIC**을 받으면 바로 들을 수 있습니다(게임 소리와는 다릅니다). 게임과 같은 소리로 들으려면 마비노기 사운드팩(.dls)을 따로 구해 앱에 올려 주세요. 마비노기 사운드팩은 넥슨 자산이라 BiNote에 들어 있지 않고, 이 저장소에서도 배포하지 않습니다.
 - **저장**: 곡·사운드팩 파일을 서버에 올리지 않습니다. 이 기기의 브라우저 안에만 저장됩니다. 앱에 분석·광고 스크립트를 넣지 않았습니다. 브라우저 정리로 지워질 수 있으니 오래 둘 곡은 프로젝트(.mme) 파일로 저장해 두세요.
 - **언어**: 한국어·English·日本語·繁體中文·简体中文.
 - **번역**: 한국어 외 번역은 사람이 다 검수하지 못했고, 일본·대만 서버에서 아직 공식 표기를 찾지 못한 악기 이름 등은 임시 번역입니다. 틀리거나 어색한 문구는 [이슈](../../issues/new/choose)의 "번역 신고"로 알려 주세요. 게임 안 공식 표기를 알려 주시면 많은 도움이 됩니다.
@@ -67,7 +67,7 @@ MMLCE_SAMPLES=/경로/samples pnpm test
 | `packages/midi` | MIDI 가져오기(분석·양자화·6/12 화음 압축), MIDI 저장 |
 | `packages/fileio` | 3MLE .mml(CP949), 마비꼬 .mmi, 게임 MML@ 글, BiNote 프로젝트(.mme) 읽기·쓰기 |
 | `packages/i18n` | 화면 문구·진단 메시지 (KO 원본, EN·JA·zh-TW·zh-Hans) |
-| `apps/web` | Svelte 편집기(PWA): 악보 열기·저장, 작업 자동 보존·복구, 트랙별 MML 편집(검사 밑줄, 실행 취소), 피아노롤(가로·세로)·타브 보기, MIDI 건반 입력, 여러 사운드팩으로 재생, 원곡 동시 재생·배경 영상 |
+| `apps/web` | Svelte 편집기(PWA): 악보 열기·저장, 작업 자동 보존·복구, 트랙별 MML 편집(검사 밑줄, 실행 취소), 피아노롤(가로·세로)·타브·오선보 보기, MIDI 건반 입력, 여러 사운드팩으로 재생, 원곡 동시 재생·배경 영상 |
 
 ## 파일
 
@@ -104,5 +104,5 @@ BiNote는 [GNU GPL v3](LICENSE)(GPL-3.0-only)로 공개합니다. 고쳐서 배�
 
 - 함께 들어 있는 라이브러리(SpessaSynth Apache-2.0, CodeMirror·Svelte·VexFlow MIT 등)의 고지는 [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt), 글꼴(OFL)은 [`fonts.txt`](apps/web/public/licenses/fonts.txt)에 있습니다.
 - 두 묶음만 MIT입니다. 화면 부품 묶음 [`packages/ui`](packages/ui)([`LICENSE`](packages/ui/LICENSE))와 곡 파일(.mme) 읽기 묶음 [`packages/mme`](packages/mme)([`LICENSE`](packages/mme/LICENSE))입니다. 함께 쓰는 다른 프로그램도 가져다 쓰고 BiNote 곡을 읽을 수 있게 따로 두었고, 바이노트의 나머지(곡 파일 쓰기 포함)는 GPL-3.0-only 그대로입니다. .mme 형식 자체는 어느 조건에도 묶이지 않아, 직접 짠 코드로 읽고 써도 됩니다.
-- 무료 기본 소리 **BINOTE BASIC**(`binote-basic.sf3`, 3MLE 등에서 쓰는 DLS판 `binote-basic.dls`. [바이노트 사이트](https://binote.pages.dev/sounds/binote-basic.dls)에서 받음)는 소리 파일이라 프로그램과 따로 [CC BY 4.0](apps/web/public/sounds/LICENSE.txt)입니다. 출처만 적으면 다른 프로그램에서도 쓸 수 있습니다(피아노 Salamander Grand Piano CC BY 3.0, 기타 Martin HD28 CC0, 나머지는 직접 만든 합성음).
+- 무료 기본 소리 **BINOTE BASIC**(`binote-basic.sf3`, 3MLE 등에서 쓰는 DLS판 `binote-basic.dls`. [바이노트 사이트](https://binote.pages.dev/sounds/binote-basic.dls)에서 받음)는 소리 파일이라 프로그램과 따로 [CC BY 4.0](apps/web/public/sounds/LICENSE.txt)입니다. 출처만 적으면 다른 프로그램에서도 쓸 수 있습니다(피아노 Salamander Grand Piano CC BY 3.0, 기타 Martin HD28 CC0, 대금·거문고 국립국악원 「국악기 디지털 음원」 공공누리 제1유형, 나머지는 직접 만든 합성음).
 - 마비노기 모바일 사운드팩·악기 이름 등 게임 자산의 권리는 넥슨에 있으며, 이 저장소에는 들어 있지 않습니다.

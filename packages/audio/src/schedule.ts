@@ -80,7 +80,7 @@ export interface ScheduleOptions {
    */
   readonly canonicalOf?: (instrument: string, program: number | undefined, pack?: string) => string | undefined;
   /**
-   * 실험실 듣기 음량 (1.1.0-beta.6): 트랙마다 더할 dB. 앱에서 들을 때만 쓰고 MML·곡 검사·WAV에는 닿지 않는다 (듣기 층).
+   * 실험실 재생 볼륨 (1.1.0-beta.6): 트랙마다 더할 dB. 앱에서 들을 때만 쓰고 MML·곡 검사·WAV에는 닿지 않는다 (듣기 층).
    * 세기가 이미 가장 크면(127) 더 커지지 않는다
    */
   readonly trackDb?: ReadonlyMap<string, number>;
@@ -125,6 +125,11 @@ function soundingNotes(notes: readonly Note[]): { note: Note; end: Rat; legatoNe
 export function audibleTrackIds(song: Song): string[] {
   const anySolo = song.tracks.some((t) => t.solo);
   return song.tracks.filter((t) => !t.mute && (!anySolo || t.solo)).map((t) => t.id);
+}
+
+/** 이 트랙들만 들리는 곡 사본 (끄기·솔로만 덮어쓴다). 트랙을 따로 구울 때 쓰며 곡은 바꾸지 않는다 */
+export function onlyTracks(song: Song, ids: ReadonlySet<string>): Song {
+  return { ...song, tracks: song.tracks.map((t) => ({ ...t, mute: !ids.has(t.id), solo: false })) };
 }
 
 export function buildSchedule(song: Song, profile: GameProfile, options: ScheduleOptions = {}): Schedule {

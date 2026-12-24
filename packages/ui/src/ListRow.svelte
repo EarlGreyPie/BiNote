@@ -93,11 +93,11 @@
     background: var(--bg-hover);
   }
   .ui-list-row.selected {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    background: var(--accent-soft);
   }
   /* 초점 고리: 목록 판이 넘침을 자르므로 바깥 대신 안쪽에 그린다 */
   .ui-list-row:focus-visible {
-    outline: var(--focus-ring-width) solid var(--accent);
+    outline: var(--focus-ring-width) solid var(--accent-focus);
     outline-offset: -2px;
   }
   .ui-list-row.disabled {

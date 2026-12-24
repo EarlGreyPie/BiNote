@@ -1,60 +1,9 @@
-<script lang="ts" module>
-  import { rat, type PedalKeep, type PedalRelease, type Rat } from "@mmlce/core";
-
-  /** 페달 넣기 범위: 고른 음 / 고른 마디(반복 구간) / 이 트랙 / 곡 전체 */
-  export type PedalScope = "picked" | "bars" | "track" | "song";
-  export interface PedalChoice {
-    readonly scope: PedalScope;
-    readonly release: PedalRelease;
-    readonly keep: PedalKeep;
-  }
-  /** 범위 하나의 음과 페달 구간 [밟음, 뗌) */
-  export interface PedalTarget {
-    readonly notes: readonly import("@mmlce/core").Note[];
-    readonly range: readonly [Rat, Rat];
-  }
-  export const PEDAL_SCOPES: readonly PedalScope[] = ["picked", "bars", "track", "song"];
-  export const PEDAL_RELEASES: readonly PedalRelease[] = ["bar", "half", "end", "string"];
-  export const PEDAL_KEEPS: readonly PedalKeep[] = ["lowest", "outer", "all"];
-
-  /** 저장한 값 → 고르기 (모르는 값은 처음 값). 타브는 떼는 자리 처음 값이 "같은 줄을 다시 칠 때까지" */
-  export function parsePedalChoice(raw: unknown, tab: boolean): PedalChoice {
-    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T) => (list.includes(v as T) ? (v as T) : fallback);
-    return {
-      scope: pick(o["scope"], PEDAL_SCOPES, "picked"),
-      release: pick(o["release"], PEDAL_RELEASES, tab ? "string" : "bar"),
-      keep: pick(o["keep"], PEDAL_KEEPS, tab ? "all" : "lowest"),
-    };
-  }
-
-  /** 만든 기록(tool "pedal")의 options: 고른 것, 끈 트랙, 구간 [밟음, 뗌)을 "n/d" 글로 */
-  export interface PedalMade {
-    readonly choice: PedalChoice;
-    readonly excluded: readonly string[];
-    readonly range: readonly [Rat, Rat] | undefined;
-    readonly tab: boolean;
-  }
-  const ratOf = (v: unknown): Rat | undefined => {
-    if (typeof v !== "string") return undefined;
-    const m = /^(-?\d+)\/(\d+)$/.exec(v);
-    return m && Number(m[2]) > 0 ? rat(Number(m[1]), Number(m[2])) : undefined;
-  };
-  export function parsePedalMade(raw: unknown): PedalMade {
-    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const tab = o["tab"] === true;
-    const excluded = Array.isArray(o["excluded"]) ? o["excluded"].filter((x): x is string => typeof x === "string") : [];
-    const r = Array.isArray(o["range"]) ? o["range"].map(ratOf) : [];
-    const range = r.length === 2 && r[0] && r[1] ? ([r[0], r[1]] as const) : undefined;
-    return { choice: parsePedalChoice(o["choice"], tab), excluded, range, tab };
-  }
-</script>
-
 <script lang="ts">
   import { measureChanges } from "@mmlce/mml";
-  import { planPedal, type GameProfile, type PedalResult, type Song } from "@mmlce/core";
+  import { planPedal, songChordNames, type GameProfile, type PedalKeep, type PedalLimit, type PedalRelease, type PedalResult, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import LinePicker from "./LinePicker.svelte";
+  import { parsePedalChoice, PEDAL_KEEPS, PEDAL_LIMITS, PEDAL_RELEASES, PEDAL_SCOPES, type PedalChoice, type PedalScope, type PedalTarget } from "./pedalOptions";
   import { loadStored, parseJson, saveStored } from "./persist";
 
   /**
@@ -81,10 +30,14 @@
     canWrite: (dur: Rat) => boolean;
     /** 타브 화면이 음에 놓은 줄 (줄 모드 판정용) */
     strings?: ReadonlyMap<string, number> | undefined;
+    /** "다음 음까지 늘이기" 창으로 (고른 범위 그대로). 다시 고치기에는 없다 */
+    onlegato?: ((scope: PedalScope) => void) | undefined;
+    /** 듣기: after면 늘인 뒤, 아니면 원래. 구간은 둘이 같다 */
+    onlisten: (scope: PedalScope, result: PedalResult, after: boolean) => void;
     onapply: (result: PedalResult, choice: PedalChoice, excluded: readonly string[], range: readonly [Rat, Rat]) => void;
     onclose: () => void;
   }
-  let { song, profile, locked, targets, tab = false, initial, initialExcluded, title, onrestore, colors, fadeEnd, canWrite, strings, onapply, onclose }: Props = $props();
+  let { song, profile, locked, targets, tab = false, initial, initialExcluded, title, onrestore, colors, fadeEnd, canWrite, strings, onlegato, onlisten, onapply, onclose }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const KEY = tab ? "mmlce.pedal.tab" : "mmlce.pedal";
@@ -102,6 +55,8 @@
   }
   $effect(() => {
     dialog.showModal();
+    // 맨 위 안내 버튼이 아니라 범위에서 시작한다 (Enter로 다른 창이 열리지 않게)
+    dialog.querySelector<HTMLInputElement>('input[name="pedal-scope"]:checked')?.focus();
   });
 
   const target = $derived(targets[choice.scope]);
@@ -110,9 +65,12 @@
     const ids = new Set(target?.notes.map((n) => n.id));
     return song.tracks.filter((tr) => tr.notes.some((n) => ids.has(n.id)));
   });
+  const byChord = $derived(choice.release === "chord");
+  /** 화음 이름 줄과 같은 계산 (줄을 꺼도, 표시 설정을 바꿔도 같다). 다른 떼는 자리에서는 셈하지 않는다 */
+  const chords = $derived(byChord ? songChordNames(song) : undefined);
   const result = $derived(
     target
-      ? planPedal(song, target.notes, { release: choice.release, keep: choice.keep, range: target.range, excluded, locked, canWrite, fadeEnd, strings })
+      ? planPedal(song, target.notes, { release: choice.release, chords, keep: choice.keep, range: target.range, excluded, locked, canWrite, fadeEnd, strings, limit: choice.limit, skipFast: choice.skipFast })
       : undefined,
   );
 
@@ -129,13 +87,28 @@
   }
   const s = $derived(result?.skipped);
   const SCOPE_LABEL = { picked: "ui.pedalScopePicked", bars: "ui.pedalScopeBars", track: "ui.pedalScopeTrack", song: "ui.pedalScopeSong" } as const;
-  const RELEASE_LABEL = { bar: "ui.pedalReleaseBar", half: "ui.pedalReleaseHalf", end: "ui.pedalReleaseEnd", string: "ui.pedalReleaseString" } as const;
+  const RELEASE_LABEL = { bar: "ui.pedalReleaseBar", half: "ui.pedalReleaseHalf", chord: "ui.pedalReleaseChord", end: "ui.pedalReleaseEnd", string: "ui.pedalReleaseString" } as const;
   const KEEP_LABEL = { lowest: "ui.pedalKeepLowest", outer: "ui.pedalKeepOuter", all: "ui.pedalKeepAll" } as const;
+  const LIMIT_LABEL = { beat: "ui.pedalLimitBeat", half: "ui.pedalLimitHalf", none: "ui.pedalLimitNone" } as const;
+  /** 가장 낮은 음만 늘일 때는 한도를 쓰지 않는다 (베이스는 길게 울리라고 거는 것) */
+  const limitOff = $derived(choice.keep === "lowest");
 </script>
 
 <dialog bind:this={dialog} {onclose}>
   <h2>{title ?? t(tab ? "ui.labLetRing" : "ui.labPedal")}</h2>
   <p class="muted">{t(tab ? "ui.letRingIntro" : "ui.pedalIntro")}</p>
+  {#if onlegato}
+    <p class="hint">
+      <span>{t("ui.pedalLegatoHint", { tool: t("ui.labLegato") })}</span>
+      <button
+        class="small"
+        onclick={() => {
+          onlegato(choice.scope);
+          dialog.close();
+        }}>{t("ui.labLegato")}…</button
+      >
+    </p>
+  {/if}
   <div class="grid">
     <span>{t("ui.pedalScope")}</span>
     <span class="row">
@@ -145,15 +118,30 @@
     </span>
     <span>{t("ui.pedalRelease")}</span>
     <span class="row">
-      <select value={choice.release} onchange={(e) => set({ release: e.currentTarget.value as PedalRelease })}>
+      <select value={choice.release} aria-label={t("ui.pedalRelease")} onchange={(e) => set({ release: e.currentTarget.value as PedalRelease })}>
         {#each PEDAL_RELEASES as r (r)}<option value={r}>{t(RELEASE_LABEL[r])}</option>{/each}
       </select>
+      {#if result?.chordSpans}
+        <span class="muted" data-pedal-chords title={t("ui.pedalChordHelp")}>{t("ui.pedalChordCount", { chord: result.chordSpans.matched, half: result.chordSpans.half })}</span>
+      {/if}
     </span>
     <span>{t("ui.pedalKeep")}</span>
     <span class="row">
       {#each PEDAL_KEEPS as k (k)}
         <label><input type="radio" name="pedal-keep" checked={choice.keep === k} onchange={() => set({ keep: k })} /> {t(KEEP_LABEL[k])}</label>
       {/each}
+    </span>
+    <span class:muted={limitOff}>{t("ui.pedalLimit")}</span>
+    <span class="row">
+      <select value={choice.limit} disabled={limitOff} aria-label={t("ui.pedalLimit")} onchange={(e) => set({ limit: e.currentTarget.value as PedalLimit })}>
+        {#each PEDAL_LIMITS as l (l)}<option value={l}>{t(LIMIT_LABEL[l])}</option>{/each}
+      </select>
+      {#if limitOff}<span class="muted">{t("ui.pedalLimitLowest")}</span>{/if}
+    </span>
+    <span>{t("ui.pedalFast")}</span>
+    <span class="row">
+      <label><input type="checkbox" checked={choice.skipFast} onchange={(e) => set({ skipFast: e.currentTarget.checked })} /> {t("ui.pedalFastSkip")}</label>
+      {#if choice.skipFast && s}<span class="muted" data-pedal-fast>{t("ui.pedalFastCount", { n: s.fast })}</span>{/if}
     </span>
   </div>
   {#if lines.length > 1}
@@ -171,6 +159,10 @@
   {#if s && s.long + s.unwritable + s.locked > 0}
     <p class="muted">{t("ui.pedalSkipped", { long: s.long, unwritable: s.unwritable, locked: s.locked })}</p>
   {/if}
+  <div class="row listen">
+    <button class="small" disabled={!ok} onclick={() => result && onlisten(choice.scope, result, false)}>{t("ui.offgridListenBefore")}</button>
+    <button class="small" disabled={!ok} onclick={() => result && onlisten(choice.scope, result, true)}>{t("ui.pedalListenAfter")}</button>
+  </div>
   <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
@@ -205,6 +197,16 @@
     align-items: center;
     gap: 6px 12px;
     flex-wrap: wrap;
+  }
+  .hint {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 8px 0 12px;
+  }
+  .listen {
+    margin: 8px 0;
   }
   .spacer {
     flex: 1;

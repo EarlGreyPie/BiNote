@@ -152,8 +152,8 @@
   .lab {
     font-size: var(--size-label);
     font-weight: normal;
-    color: var(--accent);
-    border: 1px solid var(--accent);
+    color: var(--accent-text);
+    border: 1px solid var(--accent-focus);
     border-radius: var(--radius-check);
     padding: 0 4px;
     vertical-align: middle;

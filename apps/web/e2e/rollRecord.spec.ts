@@ -350,7 +350,7 @@ test("녹화 꾸미기: 고른 배경 이미지가 롤 밑에 깔리고, 처음�
   await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByText("꾸미기", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("고른 이미지 없음")).toBeVisible();
+  await expect(dialog.getByText("선택한 이미지 없음")).toBeVisible();
   await dialog.locator('input[type=file][accept*="image/png"]').setInputFiles({ name: "빨강.png", mimeType: "image/png", buffer: solidPng(64, 48, [255, 0, 0]) });
   await expect(dialog.getByText("빨강.png")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "빼기" })).toBeVisible();
@@ -371,7 +371,7 @@ test("녹화 꾸미기: 고른 배경 이미지가 롤 밑에 깔리고, 처음�
   await expect(page.locator("dialog[open]").getByText("빨강.png")).toBeVisible();
   // 빼면 이미지 없이 지금처럼
   await page.locator("dialog[open]").getByRole("button", { name: "빼기" }).click();
-  await expect(page.locator("dialog[open]").getByText("고른 이미지 없음")).toBeVisible();
+  await expect(page.locator("dialog[open]").getByText("선택한 이미지 없음")).toBeVisible();
 });
 
 test("녹화 꾸미기: 곡을 고친 뒤 이미지만 골라 자동 보존에 이름이 안 적혀도, 되살린 작업에서 이미지를 찾는다 (Codex 지적)", async ({ page }) => {
@@ -422,13 +422,13 @@ test("녹화 꾸미기: 이미지를 빼고 곡은 안 고친 채 새로고침�
   await pickRed();
   await page.waitForTimeout(2500);
   await page.locator("dialog[open]").getByRole("button", { name: "빼기" }).click();
-  await expect(page.locator("dialog[open]").getByText("고른 이미지 없음")).toBeVisible();
+  await expect(page.locator("dialog[open]").getByText("선택한 이미지 없음")).toBeVisible();
   await page.waitForTimeout(2500);
   await page.reload();
   await page.getByRole("button", { name: "되살리기" }).first().click();
   await expect(trackEditor(page)).toHaveText("t240l2gfed");
   await menu(page, "도구", /^롤 녹화/);
-  await expect(page.locator("dialog[open]").getByText("고른 이미지 없음")).toBeVisible();
+  await expect(page.locator("dialog[open]").getByText("선택한 이미지 없음")).toBeVisible();
 });
 
 test("녹화 꾸미기: 타브 녹화에서는 꾸미기를 못 쓴다고 알린다", async ({ page }) => {
@@ -438,8 +438,8 @@ test("녹화 꾸미기: 타브 녹화에서는 꾸미기를 못 쓴다고 알린
   await page.getByRole("button", { name: "타브", exact: true }).click();
   await menu(page, "도구", /^롤 녹화/);
   const dialog = page.locator("dialog[open]");
-  await expect(dialog.getByText("타브 녹화에는 아직 쓸 수 없어요.")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "이미지 고르기…" })).toHaveCount(0);
+  await expect(dialog.getByText("타브 녹화에는 아직 쓸 수 없습니다.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "이미지 선택…" })).toHaveCount(0);
 });
 
 test("녹화 꾸미기 시각화: 물결 진행 띠가 녹화되는 소리(원곡 포함)에 맞춰 영상 아래에 선다", async ({ page }) => {
@@ -547,7 +547,7 @@ test("마디 고르기: 창 안에서 적은 마디만 찍고, 앞 1초 여유�
   // 칸을 누르면 마디 고르기로 바뀐다. 곡 끝보다 뒤면 시작을 막고 까닭을 적는다
   await first.fill("9");
   await last.fill("12");
-  await expect(dialog.getByRole("radio", { name: "마디 고르기" })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "마디 선택" })).toBeChecked();
   await expect(dialog.getByRole("alert")).toContainText("5마디까지");
   await expect(dialog.getByRole("button", { name: "녹화 시작" })).toBeDisabled();
   // 거꾸로 적어도 바꿔 읽는다 (2-3마디 = 2초 + 꼬리 1.5초)

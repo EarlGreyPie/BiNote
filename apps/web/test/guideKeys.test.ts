@@ -37,18 +37,18 @@ describe("걸음 줄 단축키", () => {
     const b = PRESET_BINDINGS.mmlce;
     expect(guideKeys({ select: true }, "roll", b, false, t)).toEqual([
       {
-        label: "여러 음 고르기",
+        label: "여러 음 선택",
         keys: ["Ctrl+클릭", "빈 곳 Ctrl+끌기", "Ctrl+A 모두"],
       },
     ]);
     expect(guideKeys({ select: true }, "tab", b, false, t)).toEqual([
       {
-        label: "여러 음 고르기",
+        label: "여러 음 선택",
         keys: ["Shift+클릭·끌기", "Shift+←/→", "Ctrl+A 모두"],
       },
     ]);
     expect(guideKeys({ select: true }, "staff", b, false, t)).toEqual([
-      { label: "여러 음 고르기", keys: ["Ctrl+클릭", "Ctrl+A 모두"] },
+      { label: "여러 음 선택", keys: ["Ctrl+클릭", "Ctrl+A 모두"] },
     ]);
   });
 

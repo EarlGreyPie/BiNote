@@ -18,8 +18,6 @@
   interface Props {
     song: Song;
     summary: SongSummary;
-    /** 곡 길이 (초) */
-    seconds: number;
     /** 곡 묶음을 보일지 (고른 음이 없을 때) */
     showSong: boolean;
     /** 곡 처음 조 이름 */
@@ -37,6 +35,8 @@
     /** 트랙 id → 화면 트랙 색 */
     colors: ReadonlyMap<string, string>;
     onsonginfo: () => void;
+    /** 합주 안내 창 열기 (실험실 ensembleCard). 없으면 버튼을 두지 않는다 */
+    onensemble?: (() => void) | undefined;
     onpicktrack: (id: string) => void;
     ongo: (track: Track, note: Note) => void;
     /** 트랙 글의 [from, to)로 가기 (MML 편집기에서 보인다) */
@@ -45,7 +45,7 @@
     oneditmemo: (id: string) => void;
   }
 
-  let { song, summary, seconds, showSong, keyLabel, overTracks, diagnostics, tracks, exportChars, memos, colors, onsonginfo, onpicktrack, ongo, ontextgo, onseek, oneditmemo }: Props = $props();
+  let { song, summary, showSong, keyLabel, overTracks, diagnostics, tracks, exportChars, memos, colors, onsonginfo, onensemble, onpicktrack, ongo, ontextgo, onseek, oneditmemo }: Props = $props();
 
   /** 검사 한 항목: 단계·코드·글, 어느 트랙의 어디인지, 누르면 갈 곳 */
   interface Entry {
@@ -129,7 +129,7 @@
     </button>
     <div class="row">
       <span class="name-cell">{t("ui.inspectorSongLength")}</span>
-      <span class="value digits">{t("ui.inspectorSongLengthValue", { time: clock(seconds), bars: summary.bars })}</span>
+      <span class="value digits">{t("ui.inspectorSongLengthValue", { time: clock(summary.seconds), bars: summary.bars })}</span>
     </div>
     <div class="row">
       <span class="name-cell">{t("ui.numTempo")}</span>
@@ -154,6 +154,7 @@
         <span class="value muted">{t("ui.inspectorSongCharsOk")}</span>
       </div>
     {/if}
+    {#if onensemble}<button class="small ensemble" title={t("ui.labEnsembleHelp")} onclick={onensemble}>{t("ui.labEnsemble")}…</button>{/if}
   </section>
 {/if}
 
@@ -315,6 +316,10 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .ensemble {
+    align-self: flex-start;
+    margin-top: var(--space-2);
   }
   .kind {
     display: flex;

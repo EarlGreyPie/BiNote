@@ -18,8 +18,8 @@ BiNote와 Basic Scriptor가 함께 쓰는 화면 토큰과 Svelte 부품 묶음�
 
 | 파일 | 하는 일 |
 | --- | --- |
-| `tokens/ui-tokens.json` | 규격 원본(2판 확정). 모비캣에서 받은 그대로. 규격을 바꾸는 제안은 모비캣 쪽으로 돌려보낸다 |
-| `tokens.css` | 원본에서 만든 CSS 변수. **모비캣이 만든 파일을 그대로 넣는다.** 이 저장소에서는 생성 스크립트를 돌리지 않고, `test/tokens.test.ts`가 원본 값과 어긋나지 않는지만 본다. 새 판을 받으면 두 파일을 함께 바꿔 넣는다 |
+| `tokens/ui-tokens.json` | 규격 수치. 공방(workshop) 저장소 `standards/ui/`의 사본이라 여기서 고치지 않는다. 규격을 바꾸는 제안은 공방으로 보낸다 |
+| `tokens.css` | 위 수치에서 만든 CSS 변수. **공방의 파일을 그대로 넣는다.** 이 저장소에서는 생성 스크립트를 돌리지 않고, `test/tokens.test.ts`가 원본 값과 어긋나지 않는지만 본다. 새 버전은 `pnpm standards:pull`로 두 파일을 함께 가져온다 |
 | `controls.css` | 컨트롤 모양: 단추 4종(보통·`.primary`·`.ghost`·`.icon`, 확인 창 지우기 `.primary.danger`), 칸 전환(`.seg`, 고른 칸 = 고른 면), 대화 창(모서리 16, 아래 오른쪽 취소 → 주 동작, 단추 최소 폭 80), 초점 고리, 못 쓰는 상태, 글자 7단계 크기 변수(`--size-*`). 선택자는 모두 `:where()`라 쓰는 쪽 스타일이 늘 이긴다. tokens.css 다음에 읽는다 |
 | `src/onAccent.ts` | 주 동작 단추 글 색 판단(규격 2판 `on_accent`와 같음). 채움은 강조색 그대로이고, 쓰는 쪽이 고른 강조색마다 글 색을 고른다 |
 | `src/ListPanel.svelte` | 목록 판(제목 줄 + 줄 목록, 위아래 화살표로 옮겨 다니기) |

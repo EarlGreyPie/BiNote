@@ -52,6 +52,8 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.lengthPad": ["음표 입력판"],
   "ui.menuWindows": ["창·판"],
   "ui.menuInputs": ["창·판"],
+  "ui.timeScale": ["더블 타임", "하프 타임", "두배", "절반", "음 길이", "템포 두 배", "표기", "double time", "half time", "note values", "倍テンポ", "ハーフタイム", "音の長さ", "兩倍", "一半", "音長", "两倍", "音长"],
+  "ui.pickCommand": ["트랙 악기", "사운드팩 선택", "듣기 소리"],
 };
 const OLD_BY_TEXT: readonly (readonly [RegExp, readonly string[]])[] = [
   [/음 입력기/, ["MML 키판", "키판"]],
@@ -59,8 +61,60 @@ const OLD_BY_TEXT: readonly (readonly [RegExp, readonly string[]])[] = [
   [/음표 입력기/, ["음표 입력판"]],
   [/^(입력기|창)$/, ["창·판"]],
 ];
+/**
+ * 1.1.0에서 공통 문서 표준에 맞춰 바꾼 낱말의 옛말 (긴 말부터 바꾼다). 이름 속 낱말을 옛말로 되돌린 이름으로도 찾히게:
+ * "선택한 음 지우기"는 "고른 음 지우기"로도, "전체 볼륨"은 "전체 음량"으로도
+ */
+const OLD_WORDS: readonly (readonly [RegExp, string])[] = [
+  [/선택한/g, "고른"],
+  [/선택해/g, "골라"],
+  [/선택/g, "고르기"],
+  [/볼륨/g, "음량"],
+  [/버전/g, "판"],
+  [/버튼/g, "단추"],
+  [/MML(@?) 코드/g, "MML$1 글"],
+];
+const oldWording = (name: string) => OLD_WORDS.reduce((s, [now, old]) => s.replace(now, old), name);
 
-/** 화면 글(지금 언어)의 다른 언어 이름과 옛 이름들. 되찾지 못하면 빈 목록 */
+/**
+ * 흔히 쓰는 비슷한 말 (1.1.0). 메뉴 이름과 글자가 겹치지 않아 찾지 못하던 말을 명령에 잇는다.
+ * 화면 언어와 상관없이 모두 건다 (다른 언어 이름으로 찾는 것과 같게)
+ */
+const KEY_WORDS = ["조옮김", "이조", "전조", "키 변경", "키 바꾸기", "change key", "key change", "キー変更", "升降調", "升降调"];
+const STACCATO = ["스타카토", "staccato", "スタッカート", "斷奏", "断奏"];
+const CHOPPY = ["끊김", "choppy", "途切れ", "斷開", "断开"];
+const TAKES = ["테이크", "takes", "テイク"];
+const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
+  "ui.transpose": KEY_WORDS,
+  "ui.keyMode": KEY_WORDS,
+  "ui.addTrackMenu": ["트랙 추가", "new track"],
+  "ui.addScoreMenu": ["악보 추가", "new score"],
+  "ui.compact": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
+  "ui.menuFitChars": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
+  "ui.snapNotes": ["퀀타이즈", "quantize", "クオンタイズ", "量化"],
+  "ui.merge": ["화음 줄이기", "reduce chords", "和音を減らす", "減少和弦", "减少和弦"],
+  "ui.fitTrim": ["음 빼기", "음 줄이기", "한 권으로", "악보책 한 권", "글자 수 초과", "drop notes", "one book", "over the limit", "音を減らす", "1冊", "減少音符", "一本", "减少音符"],
+  "ui.labTranscribe": ["채보"],
+  "ui.labEnsemble": ["역할표", "인원", "연주자", "맡을 사람", "role list", "players", "担当表", "人数", "演奏者", "分工表", "人數"],
+  "ui.transcribeLoop": ["채보", "구간 채보", "구간 받아 적기", "transcribe section", "区間採譜", "區段採譜", "区段扒谱"],
+  "ui.share": ["공유 링크", "링크", "보내기", "주소", "share link", "send", "url", "リンク", "送る", "链接", "連結", "发送", "傳送"],
+  "ui.labStemWav": ["스템", "분리 저장", "파트별", "stems", "stem export", "ステム", "パラデータ", "分轨导出", "分軌匯出"],
+  "ui.backupSaveCommand": ["백업 받기", "압축", "backup", "export all songs", "バックアップ", "圧縮", "備份", "备份"],
+  "ui.backupOpen": ["복원", "압축", "restore backup", "unzip", "復元", "還原備份", "还原备份"],
+  // 끊겨 들리는 음을 고치려는 사람은 스타카토로도 찾는다 (받아 적은 빠른 음이 스타카토처럼 들려서)
+  "ui.labLegato": ["레가토", "잇기", "이어 붙이기", "legato", "join notes", "レガート", "音をつなぐ", "圓滑奏", "圆滑奏", ...CHOPPY, ...STACCATO],
+  "ui.labGate": STACCATO,
+  "ui.recordTakesAgain": [...TAKES, "펀치 인", "punch in", "retake", "パンチイン", "插入录音", "插入錄音"],
+  "ui.recordTakesPrev": TAKES,
+  "ui.recordTakesNext": TAKES,
+  "ui.recordTakesByBar": [...TAKES, "컴핑", "comping", "コンピング"],
+  "ui.loopBars": ["루프", "펀치 인", "loop recording", "punch in", "パンチイン"],
+  "ui.fastRunFix": ["음 씹힘", "dropped notes"],
+  "ui.tempoChange": ["템포 변경"],
+  "ui.pickCommand": ["다른 소리로 듣기", "음색", "악기 변경", "sound pack", "listen with another sound", "サウンドパック", "別の音で聴く", "音色包", "用其他聲音試聽", "用其他声音试听"],
+};
+
+/** 화면 글(지금 언어)의 다른 언어 이름, 옛 이름, 비슷한 말. 되찾지 못하면 빈 목록 */
 export function otherNames(label: string, locale: Locale): string[] {
   const own = trimLabel(label);
   const out = new Set<string>();
@@ -70,8 +124,10 @@ export function otherNames(label: string, locale: Locale): string[] {
       if (text && text !== own) out.add(text);
     }
     for (const old of OLD_BY_KEY[key] ?? []) out.add(old);
+    for (const word of SAME_MEANING[key] ?? []) out.add(word);
   }
   for (const name of [own, ...out]) for (const [now, old] of OLD_BY_TEXT) if (now.test(name)) for (const o of old) out.add(o);
+  for (const name of [own, ...out]) out.add(oldWording(name));
   out.delete(own);
   return [...out];
 }

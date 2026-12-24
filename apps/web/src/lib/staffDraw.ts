@@ -1,7 +1,8 @@
-import { staffSpell, staffTempoRuns, toFloat, type StaffAccidental, type StaffBar, type StaffClef, type StaffItem, type StaffTempoRun, type StaffTrack } from "@mmlce/core";
-import { LABEL_GAP, LABEL_LINE, STAFF_TOP, STAVE_LINE0, staffGeom, staffRowLabels, type BarPlace, type StaffGeom, type TimeAnchors } from "./staffLayout";
+import { staffSpell, staffTempoRuns, toFloat, keyAlter, trillAccidental, type StaffAccidental, type StaffBar, type StaffClef, type StaffItem, type StaffTempoRun, type StaffTrack } from "@mmlce/core";
+import { LABEL_GAP, LABEL_LINE, STAFF_CHORD_ROW, STAFF_TOP, STAVE_LINE0, staffGeom, staffRowLabels, type BarPlace, type StaffGeom, type TimeAnchors } from "./staffLayout";
 import { BAR_NUMBER_FONT, estimateTextWidth, placeTexts, runContinued, TEMPO_FONT, tempoTexts, TEXT_GAP, type StaffTempoMode, type TempoText } from "./staffTempo";
 import { dimColor } from "./staffColor";
+import { CHORD_MORE, pickStaffChords, STAFF_CHORD_GAP, type ChordLabel, type StaffChord } from "./chordRow";
 
 /**
  * 오선보 그리기 (VexFlow, MIT). VexFlow는 오선보 보기를 처음 켤 때만 불러온다 (번들 따로, 꺼 두면 받지 않는다).
@@ -88,6 +89,8 @@ export interface StaffDrawOptions {
   readonly alert?: ((noteId: string) => string | undefined) | undefined;
   /** 단마다 자리 (staffGeom(rows)). 없으면 여기서 센다 */
   readonly geom?: StaffGeom;
+  /** 화음 이름 줄: 이름 (곡 순서). geom도 chordRow로 센 것이어야 자리가 있다 */
+  readonly chords?: readonly StaffChord[] | undefined;
   /**
    * 템포 보기: mode(처음 값 all), runs(곡 전체 묶음, 없으면 여기서 센다), texts(곡 전체 템포 글자, 없으면 여기서 센다).
    * 조각마다 다시 세지 않게 StaffView가 한 번 세어 넘긴다
@@ -105,6 +108,75 @@ function inkNote(note: { setStyle(s: object): unknown; setStemStyle(s: object): 
   note.setStemStyle(style);
   note.setFlagStyle(style);
   note.setLedgerLineStyle(style);
+}
+
+/**
+ * 음에 붙은 기호 그리기 (기호로 묶어 보기): 스타카토 점·쐐기, 앞에 작게 쓰는 꾸밈음, tr, 트레몰로 빗금, 아르페지오 물결선.
+ * 모두 음표에 딸린 부분이라 VexFlow가 임시표·점과 함께 자리를 잡는다. 색은 음표 기둥과 같게
+ */
+function addSymbols(vf: VexFlowModule, note: InstanceType<VexFlowModule["StaveNote"]>, item: StaffItem, clef: StaffClef, fifths: number, stemUp: boolean | undefined, color: string): void {
+  const symbols = item.symbols;
+  if (!symbols) return;
+  const style = { fillStyle: color, strokeStyle: color };
+  const { Articulation, GraceNote, GraceNoteGroup, ModifierPosition, Ornament, Stroke, Tremolo } = vf;
+  if (symbols.graces) {
+    const bars = Math.min(3, Math.max(1, symbols.graces.length));
+    const graces = symbols.graces.map((column) => {
+      const g = new GraceNote({
+        keys: clef === "percussion" ? ["b/4"] : column.map((x) => pitchKey(x.pitch, clef, fifths)),
+        duration: DURATION[bars === 1 ? 8 : bars === 2 ? 16 : 32]!,
+        clef,
+        // 하나뿐인 꾸밈음은 빗금 친 8분음표로 (짧은앞꾸밈음)
+        slash: symbols.graces!.length === 1,
+        stemDirection: 1,
+      });
+      if (clef !== "percussion")
+        column.forEach((x, k) => {
+          const sp = staffSpell(x.pitch, fifths);
+          const acc = sp.alter === keyAlter(sp.letter, fifths) ? undefined : sp.alter === 1 ? "#" : sp.alter === -1 ? "b" : "n";
+          if (acc) g.addModifier(new vf.Accidental(acc).setStyle(style), k);
+        });
+      inkNote(g, color);
+      return g;
+    });
+    const group = new GraceNoteGroup(graces, symbols.graceTied === true);
+    if (graces.length > 1) group.beamNotes();
+    group.setStyle(style);
+    note.addModifier(group, 0);
+  }
+  if (symbols.arpeggio) {
+    // 위로 치는 것은 물결선만, 아래로 치는 것은 아래 화살표 (악보 관례). VexFlow의 ROLL_UP이 화살표를 아래에 그린다
+    const stroke = new Stroke(symbols.arpeggio === "down" ? Stroke.Type.ROLL_UP : Stroke.Type.ARPEGGIO_DIRECTIONLESS, { allVoices: true });
+    // 음이 하나뿐인 단(트랙마다 따로 그릴 때)에서는 물결이 한 칸이라 알아보기 어렵다: 머리 위아래로 늘려 그린다
+    if ((item.chord?.length ?? 0) === 0) {
+      const draw = stroke.draw.bind(stroke);
+      stroke.draw = () => {
+        const ys = note.getYs();
+        note.setYs([ys[0]! - 8, ys[0]! + 8]);
+        draw();
+        note.setYs(ys);
+      };
+    }
+    note.addModifier(stroke.setStyle(style), 0);
+  }
+  if (symbols.staccato) {
+    const dot = new Articulation(symbols.staccato === "wedge" ? "av" : "a.");
+    // 기둥 반대쪽 (머리 쪽)
+    const up = stemUp ?? note.getStemDirection() === 1;
+    dot.setPosition(up ? ModifierPosition.BELOW : ModifierPosition.ABOVE);
+    note.addModifier(dot.setStyle(style), 0);
+  }
+  if (symbols.trill && symbols.trillOn !== undefined) {
+    const tr = new Ornament("tr");
+    const acc = clef === "percussion" ? undefined : trillAccidental(symbols.trillOn, symbols.trill, fifths);
+    if (acc) tr.setUpperAccidental(acc);
+    note.addModifier(tr.setStyle(style), 0);
+  }
+  if (symbols.tremolo) {
+    // 음표 꼬리가 이미 나타내는 만큼은 뺀다 (8분음표에 16분 트레몰로 = 빗금 하나)
+    const flags = item.base >= 8 ? Math.log2(item.base) - 2 : 0;
+    note.addModifier(new Tremolo(Math.max(1, symbols.tremolo - flags)).setStyle(style), 0);
+  }
 }
 
 /** 누를 자리. 화음은 머리마다 하나씩 (겹치면 가운데가 가장 가까운 것) */
@@ -125,6 +197,11 @@ export interface StaffTextBox {
   readonly y1: number;
 }
 
+/** 그린 화음 이름의 자리 (올려 두면 화음 음) */
+export interface StaffChordHit extends StaffTextBox {
+  readonly label: ChordLabel;
+}
+
 /** 템포 묶음 표시를 누를 자리 (그림 칸 자리). run = 곡 전체 묶음 순서 */
 export interface StaffRunHit extends StaffTextBox {
   readonly run: number;
@@ -136,6 +213,8 @@ export interface StaffDrawn {
   readonly hits: StaffHit[];
   /** 템포 묶음 표시 (누르면 템포 목록) */
   readonly runHits: StaffRunHit[];
+  /** 그린 화음 이름 */
+  readonly chordHits: StaffChordHit[];
   /** 그린 템포·마디 번호·셈여림 글자 상자 (겹침 검사용). line = 같은 줄끼리 (템포 줄은 -1, 셈여림은 단 순서) */
   readonly texts: (StaffTextBox & { readonly line: number; readonly text: string })[];
   /** 어림한 폭이 VexFlow 최소 폭보다 좁았던 마디 순서 (점검용) */
@@ -305,6 +384,7 @@ export function drawStaff(
   const anchors = new Map<number, TimeAnchors>();
   const hits: StaffHit[] = [];
   const runHits: StaffRunHit[] = [];
+  const chordHits: StaffChordHit[] = [];
   const tight: number[] = [];
   const texts: (StaffTextBox & { line: number; text: string })[] = [];
   /** 셈여림 (단마다 한 줄에 모아 겹치지 않게 놓는다): 원래 x(그림 칸), 글자, 마디 */
@@ -391,6 +471,7 @@ export function drawStaff(
           inkNote(note, c);
           if (c !== ink.text) bodyColor.set(note, c);
         }
+        if (!item.rest) addSymbols(vf, note, item, clef, bar.fifths, count > 1 ? v === 0 : undefined, bodyColor.get(note) ?? ink.text);
         note.setStave(stave);
         drawn[li]!.set(item, note);
         return note;
@@ -680,6 +761,27 @@ export function drawStaff(
       ctx.stroke();
     }
   });
+  // 화음 이름 줄: 템포 글자 아래 한 줄. 마디 안에서만 밀고, 마디에 다 못 넣으면 박 중간 화음부터 숨긴다
+  if (options.chords) {
+    const y = TEMPO_BASE + STAFF_CHORD_ROW;
+    const wide = (text: string) => textWidth(text, TEMPO_FONT, "bold");
+    const more = wide(CHORD_MORE);
+    const { shown: names, hidden } = pickStaffChords(options.chords.filter((c) => c.bar >= first && c.bar <= last), (c) => wide(c.label.text), (i) => place.width[i]! - (i === last ? more + 4 : 0));
+    const chordXs = placeTexts(names.map((c) => ({ x: xAt(c.bar, c.label.at), w: wide(c.label.text), bar: c.bar })), barLeft, (i) => barRight(i) - (i === last ? more + 4 : 0), STAFF_CHORD_GAP);
+    ctx.setFont("sans-serif", TEMPO_FONT, "bold");
+    names.forEach((c, k) => {
+      const x0 = chordXs[k]!;
+      const w = wide(c.label.text);
+      ctx.setFillStyle(c.label.weak ? dimColor(ink.text, ink.bg, 0.5) : ink.text);
+      ctx.fillText(c.label.text, x0, y);
+      chordHits.push({ x0: x0 + left, x1: x0 + w + left, y0: y - 13, y1: y + 4, label: c.label });
+      texts.push({ x0: x0 + left, x1: x0 + w + left, y0: y - 11, y1: y + 3, line: -2, text: c.label.text });
+    });
+    if (hidden > 0) {
+      ctx.setFillStyle(ink.muted);
+      ctx.fillText(CHORD_MORE, barRight(last) - more - 2, y);
+    }
+  }
   // 묶음 점선: 이름 표시 끝(또는 그린 범위 처음)부터 묶음 마지막 표시(또는 그린 범위 끝)까지. 글자는 건너뛴다
   if (mode === "brief") {
     const lineY = TEMPO_BASE - 4;
@@ -712,7 +814,7 @@ export function drawStaff(
     });
   }
   ctx.restore();
-  return { anchors, hits, runHits, texts, tight };
+  return { anchors, hits, runHits, chordHits, texts, tight };
 }
 
 /**

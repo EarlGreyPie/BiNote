@@ -60,18 +60,18 @@ export const mmlTheme = EditorView.theme({
   // 글 커서는 글자색을 따른다 (CodeMirror 기본은 검정이라 어두운 테마에서 안 보인다)
   ".cm-content": { fontFamily: 'var(--mml-font, "D2Coding", ui-monospace, Consolas, monospace)', padding: "4px 0", caretColor: "var(--text)" },
   ".cm-scroller": { maxHeight: "9.5em", overflow: "auto" },
-  "&.cm-focused": { outline: "1px solid var(--accent)" },
+  "&.cm-focused": { outline: "1px solid var(--accent-focus)" },
   // 피아노롤에서 고른 음
   ".cm-playing-note": { background: "color-mix(in srgb, #f2b705 40%, transparent)", borderRadius: "2px", outline: "1px solid #f2b705" },
   ".cm-picked-note": { background: "color-mix(in srgb, var(--accent) 30%, transparent)", borderRadius: "2px" },
   ".mml-note": { color: "var(--text)" },
   ".mml-rest": { color: "var(--muted)" },
-  ".mml-octave": { color: "#2bb673", fontWeight: "600" },
-  ".mml-length": { color: "#3b82f6", fontWeight: "600" },
+  ".mml-octave": { color: "var(--mml-octave, #2bb673)", fontWeight: "600" },
+  ".mml-length": { color: "var(--mml-length, #3b82f6)", fontWeight: "600" },
   // v·&는 자주 나와서 눈이 덜 피곤한 색으로 (굵게 하지 않음)
-  ".mml-volume": { color: "#c9a96e" },
+  ".mml-volume": { color: "var(--mml-volume, #c9a96e)" },
   ".mml-tempo": { color: "var(--ev-tempo)", fontWeight: "600" },
-  ".mml-tie": { color: "#8fa9d6" },
+  ".mml-tie": { color: "var(--mml-tie, #8fa9d6)" },
   ".mml-comment": { color: "var(--muted)", fontStyle: "italic" },
   // 게임이 건너뛰는 알 수 없는 글자 (q!x 등): 흐린 물결 밑줄만으로는 놓치기 쉬워 빨간 밑줄 + 옅은 바탕으로 또렷이
   ".cm-lintRange.mml-unknown": {

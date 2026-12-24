@@ -45,7 +45,7 @@ test("고른 음 v: 끝(v15)에 닿은 음만 멈추고 알린다, 목록은 한
   await selectAll(page);
   const box = toolbar(page).locator(".vol");
   await box.getByRole("button", { name: "v +" }).click();
-  await expect(page.getByText("1개는 v15에 닿아 더 올리지 못했어요", { exact: false })).toBeVisible();
+  await expect(page.getByText("1개는 v15에 닿아 더 올리지 못했습니다", { exact: false })).toBeVisible();
   expect(await exportMml(page)).toBe("MML@v15cdv11e;");
   await selectAll(page);
   await box.locator("select").selectOption("12");

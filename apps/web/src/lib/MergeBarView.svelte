@@ -76,7 +76,7 @@
   }
   .caption {
     grid-column: 1 / -1;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     color: var(--muted);
   }
   .note {

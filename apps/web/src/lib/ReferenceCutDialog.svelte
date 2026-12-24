@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from "./ask.svelte";
   import { t } from "./i18n.svelte";
   import { clock } from "./time";
   import { computePeaks, peakRange, type Peaks } from "./waveform";
@@ -74,6 +75,8 @@
     limits: ReferenceCutLimits;
     /** 지금 원곡의 마디선 (원곡 초, 마디 번호). 지금 원곡에서 온 원본에만 그린다 */
     bars: readonly { readonly bar: number; readonly at: number }[];
+    /** 테마가 바뀌면 달라지는 값 (파형 캔버스를 새 색으로 다시 그린다) */
+    themeKey: string;
     /** 지금 원곡 파일 (다시 연 목록에서 [지금 소리를 한 조각으로]) */
     current: { readonly file: File; readonly duration: number; readonly peaks: Peaks | undefined } | undefined;
     /** 창을 연 채 놓은 음원·영상 (바뀔 때마다 원본에 더한다) */
@@ -87,7 +90,7 @@
     onclose: () => void;
   }
 
-  let { engine, session, limits, bars, current, incoming, onbaked, onsave, onbakesong, onclose }: Props = $props();
+  let { engine, session, limits, bars, themeKey, current, incoming, onbaked, onsave, onbakesong, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let fileInput: HTMLInputElement;
@@ -324,10 +327,12 @@
     focusSelected();
   }
 
-  function dropSource(s: CutSource) {
+  async function dropSource(s: CutSource) {
     if (locked()) return;
     const count = clipsOf(session.plan, s.id);
-    if (count > 0 && !confirm(t("ui.cutRemoveSourceAsk", { name: s.name, count }))) return;
+    if (count > 0 && !(await ask({ title: t("ui.askCutRemove", { name: s.name }), body: t("ui.askCutRemoveBody", { count }), action: t("ui.askCutRemoveAction"), danger: true }))) return;
+    // 묻는 동안 굽기가 시작되었으면 그대로 둔다
+    if (locked()) return;
     stopListening();
     session.plan = removeSource(session.plan, s.id);
     session.forget(s.id);
@@ -575,6 +580,7 @@
   $effect(() => {
     const c = canvas;
     if (!c) return;
+    void themeKey;
     draw(c, selectedClip, session.peaks, view, viewBars, playhead, width, handle);
   });
 
@@ -815,18 +821,25 @@
   }
 
   /** 닫기 전: 굽는 중이면 막고, 구웠는데 저장하지 않았으면 한 번 묻는다 */
-  function canClose(): boolean {
-    if (baking !== undefined) return false;
-    if (done && !saved) return confirm(t("ui.cutUnsavedAsk"));
-    return true;
+  let asking = false;
+  async function close() {
+    if (baking !== undefined || asking) return;
+    if (done && !saved) {
+      asking = true;
+      const leave = await ask({ title: t("ui.askCutUnsaved"), body: t("ui.askCutUnsavedBody"), action: t("ui.askCutUnsavedAction"), danger: true });
+      asking = false;
+      if (!leave) return;
+    }
+    dialog.close();
   }
-
-  function close() {
-    if (canClose()) dialog.close();
+  /** Esc: 물어볼 것이 있을 수 있으므로 바로 닫지 않는다 */
+  function oncancel(e: Event) {
+    e.preventDefault();
+    void close();
   }
 </script>
 
-<dialog bind:this={dialog} class="reference-cut" {onclose} oncancel={(e) => !canClose() && e.preventDefault()}>
+<dialog bind:this={dialog} class="reference-cut" {onclose} {oncancel}>
   <header>
     <h2>{t("ui.cutTitle")}</h2>
     <button class="small" onclick={close}>{t("ui.close")}</button>
@@ -888,6 +901,7 @@
               width="160"
               height="24"
               {@attach (c: HTMLCanvasElement) => {
+                void themeKey;
                 const peaks = session.peaks.get(p.source);
                 const g = c.getContext("2d");
                 if (!g || !src) return;
@@ -1104,7 +1118,7 @@
     border-radius: var(--radius-check);
   }
   .row.selected {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: var(--accent-soft);
   }
   .num {
     width: 1.6em;
@@ -1197,7 +1211,7 @@
   .why,
   .small-note {
     margin: 4px 0;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .done {
     border-top: none;

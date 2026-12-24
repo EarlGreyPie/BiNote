@@ -227,7 +227,7 @@ describe("자동 분산의 거르기와 한 권에 넣기", () => {
     expect(gameTimeline(one.song, p)).toBe(gameTimeline(s, p));
     const plan = planBooks(s, p);
     expect(plan.result.needed).toBe(false);
-    expect(plan.spread).toEqual({ to: 1, moved: one.moved });
+    expect(plan.spread).toEqual({ to: 1, moved: one.moved, toBack: 0 });
     expect(distributeSong(p).apply(s).tracks.map((t) => t.notes)).toEqual(plan.song.tracks.map((t) => t.notes));
   });
 });

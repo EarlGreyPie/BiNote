@@ -1,6 +1,6 @@
 /** 화면 모양 설정: 테마(밝게·어둡게·시스템), 차분하게 보기, 다른 트랙 진하기, 강조색, 피아노롤 음 모양, MML 편집기 글자, 화면 배율 */
-import { onAccent } from "@mmlce/ui/onAccent";
-import type { PaletteTheme } from "./scores";
+import { contrast, deriveAccent, onAccent, type AccentSurface } from "@mmlce/ui/onAccent";
+import type { GrayBackground, PaletteTheme } from "./scores";
 import { DEFAULT_UI_SCALE, REM_BASE, UI_SCALES } from "./uiScale";
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -13,11 +13,20 @@ export type ThemeMode = "system" | "light" | "dark";
 export type Palette = "classic" | "modern";
 
 /**
- * 밝은 화면 바탕 (1.1.0-rc.2). white = 규격 밝게 값 그대로(처음 값), gray = 연회색: 둘레는 연회색, 음을 찍는 판은 살짝 밝은 회색.
- * 색 묶음이 모던 미니멀이고 화면이 밝게일 때만 걸린다 (바탕 값은 app.css data-light-bg, 트랙 색은 scores.ts "light-gray")
+ * 밝은 화면 바탕 (1.1.0-rc.2, 회색·짙은 회색은 1.1.2). white = 규격 밝게 값 그대로(처음 값), gray = 연회색, midgray = 회색, darkgray = 짙은 회색.
+ * 색 묶음이 모던 미니멀이고 화면이 밝게일 때만 걸린다. 바탕 값은 연회색이 tokens.css, 회색·짙은 회색이 app.css의 data-light-bg 블록이고,
+ * 트랙 색은 scores.ts GRAY_COLORS
  */
-export type LightBackground = "white" | "gray";
-export const LIGHT_BACKGROUNDS: readonly LightBackground[] = ["white", "gray"];
+export type LightBackground = "white" | GrayBackground;
+export const LIGHT_BACKGROUNDS: readonly LightBackground[] = ["white", "gray", "midgray", "darkgray"];
+
+/** 화면 간격 (공통 UI 표준 3.2절). auto = 터치 입력이면 넓게, 그 밖에는 좁게 */
+export type DensityPref = "auto" | "compact" | "roomy";
+export const DENSITIES: readonly DensityPref[] = ["auto", "compact", "roomy"];
+
+/** 입력란 테두리 (공통 UI 표준 4.1절). auto = 시스템이 높은 대비를 요청하면 진하게, 그 밖에는 기본 */
+export type ControlLine = "auto" | "base" | "strong";
+export const CONTROL_LINES: readonly ControlLine[] = ["auto", "base", "strong"];
 
 /** 강조색. 밝은 테마와 어두운 테마에서 읽기 좋게 두 가지 색을 짝으로 둔다 */
 export const ACCENTS = [
@@ -29,6 +38,20 @@ export const ACCENTS = [
   { id: "teal", light: "#0f8f9a", dark: "#5ad3dc" },
 ] as const;
 export type AccentId = (typeof ACCENTS)[number]["id"];
+
+/**
+ * 강조색 글자와 포커스 색을 계산할 바탕의 표면 색. 모던 미니멀은 tokens.css, 바이노트 색은 app.css와 같은 값이다
+ * (uiStandard.test.ts가 어긋나지 않는지 본다)
+ */
+export const ACCENT_SURFACES = {
+  modernLight: { bgCanvas: "#F5F6F8", bgSidebar: "#EBECEF", bgPanel: "#FFFFFF", bgRaised: "#F2F3F5", bgHover: "#ECEDF0" },
+  modernGray: { bgCanvas: "#E3E5E9", bgSidebar: "#DADCE1", bgPanel: "#F2F3F5", bgRaised: "#E9EBEE", bgHover: "#E2E4E8" },
+  modernMidgray: { bgCanvas: "#CFD2D8", bgSidebar: "#C6C9D0", bgPanel: "#DFE1E5", bgRaised: "#D6D9DE", bgHover: "#CED1D7" },
+  modernDarkgray: { bgCanvas: "#BABEC5", bgSidebar: "#B0B4BC", bgPanel: "#CBCED4", bgRaised: "#C1C5CC", bgHover: "#B9BDC5" },
+  modernDark: { bgCanvas: "#1C1D20", bgSidebar: "#232428", bgPanel: "#27282C", bgRaised: "#303136", bgHover: "#35373C" },
+  classicLight: { bgCanvas: "#F6F7F9", bgSidebar: "#EEF0F3", bgPanel: "#FFFFFF", bgRaised: "#F6F7F9", bgHover: "#ECEEF2" },
+  classicDark: { bgCanvas: "#171A21", bgSidebar: "#1B1F28", bgPanel: "#1F2430", bgRaised: "#262C3A", bgHover: "#2A3140" },
+} as const satisfies Record<string, AccentSurface>;
 
 /** 피아노롤 음 모양 */
 export interface NoteLook {
@@ -95,6 +118,10 @@ export interface Appearance {
   readonly editorFontSize: number;
   /** 화면 배율(%): 글자·단추·메뉴·창 크기 (lib/uiScale.ts). 기기마다 따로 저장된다 */
   readonly uiScale: number;
+  /** 화면 간격 */
+  readonly density: DensityPref;
+  /** 입력란·체크박스·드롭다운 테두리 */
+  readonly controlLine: ControlLine;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -110,6 +137,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   editorFont: "d2coding",
   editorFontSize: 14,
   uiScale: DEFAULT_UI_SCALE,
+  density: "auto",
+  controlLine: "auto",
 };
 
 export const APPEARANCE_STORAGE = "mmlce.appearance";
@@ -129,7 +158,7 @@ export function parseAppearance(raw: string | null): Appearance {
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : "system",
     palette: parsePalette(o.palette, o.palettePicked === true),
     palettePicked: o.palettePicked === true,
-    lightBackground: o.lightBackground === "gray" ? "gray" : "white",
+    lightBackground: (LIGHT_BACKGROUNDS as readonly unknown[]).includes(o.lightBackground) ? (o.lightBackground as LightBackground) : DEFAULT_APPEARANCE.lightBackground,
     calm: o.calm === true,
     otherTracks: parseOtherTracks(o.otherTracks),
     accent: ACCENTS.some((a) => a.id === o.accent) ? (o.accent as AccentId) : DEFAULT_APPEARANCE.accent,
@@ -137,6 +166,8 @@ export function parseAppearance(raw: string | null): Appearance {
     editorFont: typeof o.editorFont === "string" && Object.hasOwn(EDITOR_FONTS, o.editorFont) ? (o.editorFont as EditorFont) : DEFAULT_APPEARANCE.editorFont,
     editorFontSize: (EDITOR_FONT_SIZES as readonly unknown[]).includes(o.editorFontSize) ? (o.editorFontSize as number) : DEFAULT_APPEARANCE.editorFontSize,
     uiScale: (UI_SCALES as readonly unknown[]).includes(o.uiScale) ? (o.uiScale as number) : DEFAULT_APPEARANCE.uiScale,
+    density: (DENSITIES as readonly unknown[]).includes(o.density) ? (o.density as DensityPref) : DEFAULT_APPEARANCE.density,
+    controlLine: (CONTROL_LINES as readonly unknown[]).includes(o.controlLine) ? (o.controlLine as ControlLine) : DEFAULT_APPEARANCE.controlLine,
   };
 }
 
@@ -178,20 +209,46 @@ export function themeAttrOf(theme: ThemeMode, palette: Palette, systemDark: bool
   return dark ? "modern-minimal-dark" : "modern-minimal-light";
 }
 
-/** 연회색 바탕이 지금 걸리는가: 연회색을 골랐고, 모던 미니멀이 밝게로 보일 때만 */
-export function grayBackgroundOn(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): boolean {
-  return a.lightBackground === "gray" && themeAttrOf(a.theme, a.palette, systemDark) === "modern-minimal-light";
+/** 지금 걸리는 회색 바탕(연회색·회색·짙은 회색). 흰색이거나, 모던 미니멀이 밝게로 보이지 않으면 없음 */
+export function grayBackgroundOf(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): GrayBackground | undefined {
+  if (a.lightBackground === "white" || themeAttrOf(a.theme, a.palette, systemDark) !== "modern-minimal-light") return undefined;
+  return a.lightBackground;
+}
+
+/** 회색 바탕마다 강조색을 계산할 표면 색 */
+const GRAY_SURFACES: Readonly<Record<GrayBackground, AccentSurface>> = {
+  gray: ACCENT_SURFACES.modernGray,
+  midgray: ACCENT_SURFACES.modernMidgray,
+  darkgray: ACCENT_SURFACES.modernDarkgray,
+};
+
+/**
+ * 회색·짙은 회색 바탕에서 쓸 강조색: 고른 색 그대로는 판과 대비가 3 : 1 아래로 떨어져, 4.5 : 1이 될 때까지 0.5%씩 어둡게 한다.
+ * 흰색·연회색은 고른 색 그대로 (공통 표준 4.3절)
+ */
+export function accentOnGray(color: string, gray: GrayBackground | undefined): string {
+  if (gray === undefined || gray === "gray") return color;
+  const panel = GRAY_SURFACES[gray].bgPanel;
+  let out = color;
+  for (let k = 1; k > 0 && contrast(out, panel) < 4.5; k -= 0.005) {
+    out = `#${[1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("")}`;
+  }
+  return out;
 }
 
 /** 트랙 색을 고를 바탕 (scores.ts trackColors·toneColor에 넘긴다) */
 export function paletteThemeOf(a: Pick<Appearance, "theme" | "palette" | "lightBackground">, systemDark: boolean): PaletteTheme {
   if (a.theme === "dark" || (a.theme === "system" && systemDark)) return "dark";
-  return grayBackgroundOn(a, systemDark) ? "light-gray" : "light";
+  const gray = grayBackgroundOf(a, systemDark);
+  return gray ? `light-${gray}` : "light";
 }
 
-/** 화면 상황: 시스템 밝기 (모던 미니멀 이름을 정할 때 쓴다) */
+/** 화면 상황 */
 export interface AppearanceContext {
+  /** 시스템 밝기 (모던 미니멀 이름을 정할 때 쓴다) */
   readonly systemDark: boolean;
+  /** 주 입력이 터치인지 (화면 간격 "자동"이 본다) */
+  readonly coarse?: boolean;
 }
 
 /** 문서에 테마와 강조색을 건다 (CSS가 data-theme와 --accent-light·--accent-dark를 읽는다) */
@@ -199,21 +256,35 @@ export function applyAppearance(a: Appearance, root: HTMLElement, ctx: Appearanc
   const theme = themeAttrOf(a.theme, a.palette, ctx.systemDark);
   if (theme === undefined) delete root.dataset.theme;
   else root.dataset.theme = theme;
-  if (grayBackgroundOn(a, ctx.systemDark)) root.dataset.lightBg = "gray";
+  const gray = grayBackgroundOf(a, ctx.systemDark);
+  if (gray) root.dataset.lightBg = gray;
   else delete root.dataset.lightBg;
   if (a.calm) root.dataset.calm = "";
   else delete root.dataset.calm;
   // 다른 트랙 진하기: 보기마다 속성 하나 (app.css가 --roll-other-*·--tab-tint*·--staff-other-*를 바꾼다)
+  // 화면 간격과 입력란 테두리 (tokens.css가 읽는다). 테두리 "자동"은 속성을 달지 않아야 시스템의 높은 대비 요청을 따른다
+  root.dataset.density = densityOf(a.density, ctx.coarse === true);
+  if (a.controlLine === "auto") delete root.dataset.controlLine;
+  else root.dataset.controlLine = a.controlLine;
   root.dataset.otherRoll = a.otherTracks.roll;
   root.dataset.otherTab = a.otherTracks.tab;
   root.dataset.otherStaff = a.otherTracks.staff;
   const accent = ACCENTS.find((x) => x.id === a.accent) ?? ACCENTS[0];
-  root.style.setProperty("--accent-light", accent.light);
+  const accentLight = accentOnGray(accent.light, gray);
+  root.style.setProperty("--accent-light", accentLight);
   root.style.setProperty("--accent-dark", accent.dark);
   // 주 동작 단추 글 색 (공통 UI 규격 2판): 채움은 강조색 그대로, 글은 흰 글 대비 4.5 : 1 이상이면 흰 글 아니면 짙은 글.
   // 밝은·어두운 테마의 강조색이 달라 따로 고른다 (다음 단추 통일 때 읽는다)
-  root.style.setProperty("--on-accent-light", onAccent(accent.light));
+  root.style.setProperty("--on-accent-light", onAccent(accentLight));
   root.style.setProperty("--on-accent-dark", onAccent(accent.dark));
+  // 강조색 글자와 포커스 색 (공통 UI 표준 4.3절): 고른 강조색을 지금 바탕에서 읽히게 다듬은 값
+  const classic = a.palette === "classic";
+  const onLight = deriveAccent(accentLight, classic ? ACCENT_SURFACES.classicLight : gray ? GRAY_SURFACES[gray] : ACCENT_SURFACES.modernLight);
+  const onDark = deriveAccent(accent.dark, classic ? ACCENT_SURFACES.classicDark : ACCENT_SURFACES.modernDark);
+  root.style.setProperty("--accent-text-light", onLight.text);
+  root.style.setProperty("--accent-text-dark", onDark.text);
+  root.style.setProperty("--accent-focus-light", onLight.focus);
+  root.style.setProperty("--accent-focus-dark", onDark.focus);
   // MML 편집기 글자 (mml-highlight의 편집기 테마가 읽는다)
   root.style.setProperty("--mml-font", EDITOR_FONTS[a.editorFont]);
   // 편집기 글자도 화면 배율을 따른다 (rem)
@@ -230,10 +301,8 @@ export function themeKeyOf(a: Pick<Appearance, "theme" | "accent" | "calm" | "pa
   return `${a.theme}:${a.palette}:${a.lightBackground}:${a.accent}:${systemDark}:${a.calm ? "calm" : ""}:${other}`;
 }
 
-/**
- * 규격 밀도(data-density). 공통 UI 규격은 밀도를 테마에 묶었지만, 바이노트는 입력 방식으로 고른다:
- * 마우스 기기는 촘촘하게(compact), 손가락 기기는 넉넉하게(roomy). 지금은 @mmlce/ui 부품(목록 판)만 이 값을 읽는다
- */
-export function densityOf(coarsePointer: boolean): "compact" | "roomy" {
-  return coarsePointer ? "roomy" : "compact";
+/** 화면 간격(data-density). 자동은 주 입력이 터치면 넓게, 마우스면 좁게. 직접 고르면 그 값 */
+export function densityOf(pref: DensityPref, coarse: boolean): "compact" | "roomy" {
+  if (pref !== "auto") return pref;
+  return coarse ? "roomy" : "compact";
 }

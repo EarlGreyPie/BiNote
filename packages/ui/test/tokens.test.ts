@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastWithWhite, onAccent } from "../src/onAccent";
+import { contrastWithWhite, deriveAccent, onAccent } from "../src/onAccent";
 
 /**
  * tokens.css는 모비캣이 ui-tokens.json에서 만든 파일을 그대로 넣는다(이 저장소에서는 만들지 않는다).
@@ -22,12 +22,12 @@ const same = (a: string | undefined, b: string | number) => expect(a?.toLowerCas
 
 describe("공통 UI 규격 토큰: tokens.css와 ui-tokens.json이 어긋나지 않는다", () => {
   it("판 번호", () => {
-    expect(css).toContain(`ui-tokens.json ${t.version}판`);
+    expect(css).toContain(`ui-tokens.json ${t.version}에서`);
   });
 
   it("글자·여백·움직임·그림자·층·편집 판 공통 값", () => {
     const root = vars(":root");
-    for (const [k, v] of Object.entries<{ size: number; weight: number }>(t.type)) same(root.get(`--type-${kebab(k)}`), `${v.weight} ${v.size}px var(--font-body)`);
+    for (const [k, v] of Object.entries<{ size: number; weight: number; line?: number }>(t.type)) if (!k.startsWith("$")) same(root.get(`--type-${kebab(k)}`), `${v.weight} ${k === "body" ? `var(--body-size,${v.size}px)` : `${v.size}px`}${v.line ? `/${v.line}` : ""} var(--font-body)`);
     for (const [k, v] of Object.entries(t.space)) same(root.get(`--space-${k}`), `${v}px`);
     for (const k of ["fast", "base", "slow"]) same(root.get(`--motion-${k}`), `${t.motion[k]}ms`);
     for (const [k, v] of Object.entries<string>(t.elevation)) if (!k.startsWith("$")) same(root.get(`--elevation-${k}`), v);
@@ -62,7 +62,7 @@ describe("공통 UI 규격 토큰: tokens.css와 ui-tokens.json이 어긋나지 
     const list = (fonts: string[]) => fonts.map((f) => (f.includes(" ") ? `'${f}'` : f)).join(",") + ",sans-serif";
     same(vars(":root").get("--font-body"), list(t.font.locale.ko));
     for (const lang of ["ja", "zh-Hans", "zh-Hant"]) {
-      const m = css.match(new RegExp(`:root:lang\\(${lang}\\)\\{\\s*--font-body:([^;]*);`));
+      const m = css.match(new RegExp(`:root:lang\\(${lang}\\)[^{]*\\{\\s*--font-body:([^;]*);`));
       expect(m?.[1], lang).toBe(list(t.font.locale[lang]));
     }
   });
@@ -109,5 +109,17 @@ describe("공통 UI 규격 토큰: tokens.css와 ui-tokens.json이 어긋나지 
     expect(root.get("--accent-fill")).toBe("var(--accent)");
     same(root.get("--on-accent"), t.accent.mobicat.on);
     expect(contrastWithWhite("#3B6FD8")).toBeGreaterThan(4.5);
+  });
+
+  it("강조색에서 계산한 값(옅은 바탕·글자·포커스)은 표준의 표와 같다", () => {
+    const white = t.color["modern-minimal-light"];
+    const surfaces: Record<string, any> = { dark: t.color["modern-minimal-dark"], light: white, gray: { ...white, ...t.lightBackground.gray } };
+    for (const [name, a] of Object.entries<any>(t.accents)) {
+      if (name === "rule" || name.startsWith("$")) continue;
+      for (const [mode, want] of Object.entries<any>(a)) {
+        expect(deriveAccent(want.base, surfaces[mode]), `${name} ${mode}`).toEqual({ soft: want.soft, text: want.text, focus: want.focus });
+        expect(onAccent(want.base, t.accent.onLight, t.accent.onDark), `${name} ${mode}`).toBe(want.on);
+      }
+    }
   });
 });

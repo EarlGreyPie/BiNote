@@ -68,7 +68,7 @@ test("128분음표가 든 곡은 MML로 내보내기 복사를 막고, 그 자�
   const blocked = dialog.locator(".blocked");
   await expect(blocked).toContainText("고칠 곳: 5곳");
   await expect(blocked).toContainText("온음표의 1/128 길이 쉼표");
-  await expect(dialog.getByRole("button", { name: "고른 트랙 복사" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "선택한 트랙 복사" })).toBeDisabled();
   await page.screenshot({ path: test.info().outputPath("blocked.png") });
   await blocked.getByRole("button", { name: "그 자리 보기" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -87,6 +87,6 @@ test("게임이 못 읽는 길이가 든 트랙이 있으면 악보책 나누기
   await page.getByRole("menuitem", { name: /^악보책 나누기/ }).first().click();
   const dialog = page.locator("dialog[open]");
   const notice = dialog.getByRole("alert").first();
-  await expect(notice).toContainText("이 트랙은 어긋난 길이 때문에 그대로 쓸 수 없어요");
+  await expect(notice).toContainText("이 트랙은 어긋난 길이 때문에 그대로 쓸 수 없습니다");
   await page.screenshot({ path: test.info().outputPath("stuck.png") });
 });

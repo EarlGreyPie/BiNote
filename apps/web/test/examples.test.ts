@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { barAt, cmp, compareToModel, MADE_TOOLS, maxChordsOf, songProfile, toggleTie, type Note, type Song } from "@mmlce/core";
-import { readProject, writeProject } from "@mmlce/fileio";
+import { read3mle, readMmi, readProject, write3mle, writeMmi, writeProject } from "@mmlce/fileio";
 import { LOCALES, rawMessage, type MessageKey } from "@mmlce/i18n";
-import { gamePaste } from "@mmlce/mml";
+import { gamePaste, mergeTies, parseTrackText, textMatches, trackSource } from "@mmlce/mml";
 import { analyzeSong } from "../src/lib/analysis";
 import { EXAMPLES, isLessonKey, lessonKeysOf, localizeExample, practiceOf, type ExampleId } from "../src/lib/examples";
 import { EXAMPLE_FILES } from "../src/examples/index";
@@ -85,6 +85,29 @@ describe("예제 곡 파일", () => {
           const paste = gamePaste(song, ids, chords, profile.maxChordsPerPlayer, { tempo: true });
           for (const { trackId, text } of paste.texts) expect(text.length, `${ex.id} ${stage} ${trackId}`).toBeLessThanOrEqual(paste.limits.get(trackId)!);
         }
+      }
+    }
+  });
+
+  // 예제의 모든 트랙에 빈 원문이 들어 있어 MML 칸이 비고, .mmi·.mml로 저장하면 음이 빠지던 문제 (1.1.0)
+  it("연습 전·완성본의 모든 트랙에서 코드가 음과 같고, .mmi와 .mml로 저장했다 다시 열어도 음이 같다", () => {
+    // 같은 높이로 이은 음은 하나로 합쳐 견준다 (소리로 같은 음). 원문 없이 다시 쓴 글이라 나누는 자리는 다를 수 있다
+    const sound = (song: Song) => song.tracks.map((t) => mergeTies(t.notes).map((n) => `${n.start.n}/${n.start.d}+${n.dur.n}/${n.dur.d} ${n.pitch} v${n.vol}`));
+    for (const ex of EXAMPLES) {
+      for (const [stage, song] of [
+        ["before", read(ex.id).song],
+        ["final", finalOf(ex.id)],
+      ] as const) {
+        const { length } = songProfile(song);
+        for (const track of song.tracks) {
+          const at = `${ex.id} ${stage} ${track.name}`;
+          expect(track.notes.length, at).toBeGreaterThan(0);
+          const source = trackSource(song, track);
+          expect(source.text, at).not.toBe("");
+          expect(textMatches(parseTrackText(track.id, source, length).notes, track.notes, length), at).toBe(true);
+        }
+        expect(sound(readMmi(writeMmi(song).text).song), `${ex.id} ${stage} .mmi`).toEqual(sound(song));
+        expect(sound(read3mle(write3mle(song).text).song), `${ex.id} ${stage} .mml`).toEqual(sound(song));
       }
     }
   });
@@ -178,8 +201,8 @@ describe("주법 도구마다 정거장이 하나 이상 있다", () => {
   /** 완성본에서 쓰인 주법: 만든 기록의 도구 (트릴 창은 트릴·트레몰로로 나눔) + 음 표시 종류 (이음줄은 주법 도구가 아니라 뺀다) */
   const techniquesOf = (song: Song) => new Set(Object.keys(countTechniques(song)).filter((k) => k !== "tie"));
   /**
-   * 정거장을 두지 않는 만든 기록 도구: legato("다음 음까지 늘이기", 1.1.0-beta.6)는 창·설정이 없는 한 번 누르기 편집
-   * (음 길이를 다음 음 시작까지 늘이고 되돌리기만 됨)이라 이음줄처럼 주법 정거장으로 세지 않는다.
+   * 정거장을 두지 않는 만든 기록 도구: legato("다음 음까지 늘이기", 1.1.0-beta.6)는 꾸밈이 아니라 끊긴 음을 잇는 길이 편집
+   * (음 끝을 다음 음 시작까지 늘임)이라 이음줄처럼 주법 정거장으로 세지 않는다.
    * pedal("페달 넣기", 1.1.0-beta.9 실험실)과 accomp("화음 반주 넣기", 1.1.0-beta.10 실험실)는 아직 예제 정거장이 없다 (실험실을 나올 때 정거장을 더한다).
    * accomp는 주법이 아니라 반주 트랙을 새로 까는 도구라, 정거장을 둔다면 환희의 송가 예제의 "반주 붙이기" 걸음이 된다 (설계 7절)
    */

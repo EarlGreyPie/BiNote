@@ -55,6 +55,8 @@ export interface CellSuggestion {
   readonly choice: CellChoice;
   /** 사람이 고정한 칸인지 */
   readonly pinned: boolean;
+  /** 곡에서 찾은 화음을 쓴 칸인지 (사람이 고정하지 않은 칸만) */
+  readonly found: boolean;
   /** 칸 안에 멜로디 음이 있는지 */
   readonly hasMelody: boolean;
 }
@@ -70,6 +72,8 @@ export interface SuggestOptions {
   readonly key?: ModeKey | undefined;
   /** 사람이 고정한 칸: 칸 시작(`n/d`) → 고른 것 */
   readonly pinned?: ReadonlyMap<string, CellChoice> | undefined;
+  /** 곡에서 찾은 화음: 칸 시작(`n/d`) → 화음 (1.1.5, chord-name.ts의 chordsForCells). 고정한 칸이 먼저고, 나머지 칸은 이 화음들에 이어지게 고른다 */
+  readonly found?: ReadonlyMap<string, AccompChord> | undefined;
 }
 
 /**
@@ -307,6 +311,7 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
       .sort((a, b) => b.score - a.score);
     const pin = options.pinned?.get(ratKey(cell.start));
     const pinned = options.pinned?.has(ratKey(cell.start)) ?? false;
+    const found = pinned || cell.pickup ? undefined : options.found?.get(ratKey(cell.start));
     // 이 칸에서 지날 수 있는 것 (점수와 함께)
     const edge = (d: Degree | undefined) =>
       (i === 0 && d?.name === "I" ? CHORD_SCORE.edge.firstTonic : 0) +
@@ -314,6 +319,7 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
       (i === last - 1 && last > 0 && (d?.name === "V" || d?.name === "V7") ? CHORD_SCORE.edge.beforeLastDominant : 0);
     let states: { choice: CellChoice; score: number; free: boolean }[];
     if (pinned) states = [{ choice: pin ?? null, score: 0, free: false }];
+    else if (found) states = [{ choice: found, score: 0, free: false }];
     else if (cell.pickup) states = [{ choice: null, score: 0, free: false }];
     else if (pieces.length === 0) states = [{ choice: null, score: 0, free: true }];
     else
@@ -321,7 +327,7 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
         const d = degreeOf(c.chord, key);
         return { choice: c.chord, score: c.score + edge(d), free: false };
       });
-    return { cell, key, pieces, candidates, pinned, states };
+    return { cell, key, pieces, candidates, pinned, found: found !== undefined, states };
   });
   // 동적 계획법: 칸마다 상태(지날 화음)별 가장 좋은 점수와 앞 상태
   type Step = { choice: CellChoice; total: number; back: number };
@@ -369,7 +375,7 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
     picks[i] = step.choice;
     at = step.back;
   }
-  return infos.map((info, i) => ({ cell: info.cell, key: info.key, candidates: info.candidates, choice: picks[i]!, pinned: info.pinned, hasMelody: info.pieces.length > 0 }));
+  return infos.map((info, i) => ({ cell: info.cell, key: info.key, candidates: info.candidates, choice: picks[i]!, pinned: info.pinned, found: info.found, hasMelody: info.pieces.length > 0 }));
 }
 
 /** 직접 고른 화음의 후보 표시 (점수 없이 로마 숫자·비율만) */

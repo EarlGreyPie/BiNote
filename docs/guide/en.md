@@ -35,7 +35,7 @@ If you are new, this chapter alone gets you one score ready for the game. Button
 1. **New score**: on the start screen, click **New score** (while editing, File → New score). You start with one piano score and one empty track. More → chapter 1
 2. **Enter notes**: click an empty cell in the piano roll to add a note. To write text instead, type `t120o4l4v8cdefgab>c` into the MML editor. More → chapter 4
 3. **Listen**: press **Play** (Space). If there is no sound, press **Get basic sound** in the notice that appears, or add a sound pack. You can edit and export without sound. More → chapter 1, Sound packs
-4. **Change the instrument**: pick it in the instrument box on the score row of the structure list, or use **Score instrument…** in the track menu (⋯). For one track only, use **Track instrument…**. More → chapter 3, Track panel
+4. **Change the instrument**: press the instrument button on a score row or track row of the structure list, or use **Score instrument…** in the track menu (⋯). For one track only, use **Track instrument…**. The **Instrument and sound** window opens. More → chapter 1, Instrument and sound window, and chapter 3, Track panel
 5. **Add tracks and scores**: a track plays one note at a time, so chord and accompaniment lines go into added **tracks**.
    - Another instrument (another player) is an added **score**.
    - Use the `+` button at the end of the track strip or in the structure list, or Song → **Add track** / **Add score…**.
@@ -52,7 +52,7 @@ When opening with **Paste MML@**, use the full game format, such as `MML@t120o4l
 |---|---|---|
 | Add a track | `+` at the end of the track strip, `+ Track` in the structure list, Song → Add track, track menu → Add track below | 3 |
 | Add a score (another instrument) | `+` → Add score…, `+ Score` in the structure list, Song → Add score… | 3 |
-| Change the instrument | Instrument box on the score row of the structure list, track menu → Score instrument… / Track instrument… | 3 |
+| Change the instrument | Instrument button on a score row or track row of the structure list, track menu → Score instrument… / Track instrument… | 1, 3 |
 | Edit or delete notes | Select and drag in the piano roll, Edit → Edit notes ▸ | 5 |
 | Change the tempo | Event row, Song → Tempo ▸ | 6 |
 | Change the time signature | Song → Bars & time signature ▸ → Change time signature | 6 |
@@ -134,7 +134,7 @@ Once installed, the app can open files directly.
 Whether the installed app and a browser tab share storage (sound packs, autosaves) depends on the device.
 
 - PC and Android: they share it if they use the same browser, the same profile and the same address.
-- iPhone and iPad: a home screen app has storage separate from Safari tabs. You need to add your sound packs again in the home screen app, and songs autosaved in a tab do not show up there.
+- iPhone and iPad: adding BiNote to the Home Screen exempts it from Safari's rule of clearing sites not used for 7 days (see Autosave in section 11). A home screen app has storage separate from Safari tabs. You need to add your sound packs again in the home screen app, and songs autosaved in a tab do not show up there.
 
 To move your work to another device or browser, save it as a project (.mme) file and open that file.
 
@@ -146,7 +146,7 @@ When no song is open, the start screen appears.
 |---|---|
 | New score | Starts with one piano score and one empty track (t120, 4/4) |
 | Open | Opens the file picker right away: 3MLE (.mml), MabiIcco (.mmi), MIDI (.mid), MusicXML and BiNote project (.mme) files |
-| Recent work | Scrolls down to the automatically kept songs and flashes the list once. You can bring a song back from here even after reloading or closing the tab |
+| Recent work | Flashes the list of automatically kept songs, right below the buttons. You can bring a song back from here even after reloading or closing the tab |
 | Tutorial | Opens the basics tutorial and the example songs |
 
 - The **What you can open** card lists the file types and MML@ text (with a **Paste MML@** link). Pressing Ctrl+V outside the editors also opens in-game `MML@…;` text.
@@ -182,13 +182,24 @@ Paste in-game `MML@…;` text to open it. At the bottom of the window, **Open as
 - Instruments written only as a MabiIcco number (e.g. `#40.3`) are looked up only in the pack matching their `.2`/`.3` suffix (recognised by file name), regardless of order.
   - Because the same number can be a different instrument in another pack, they are reported as not found instead of borrowing another pack's number.
   - Named instruments such as the harp (`24.2`) use the matching pack first and fall back to the same instrument in another pack.
-- **You can pick the pack each track plays with.** In the track editor header, the pack picker next to the instrument picker (shown when two or more packs are loaded) makes that track (or its score, if the track has no own instrument) play with the chosen pack.
-  - The default is **Auto (top pack first)**. If the chosen pack isn't loaded, the top pack is used instead and the picker shows "(missing)" after the pack name.
+- **You can pick the pack each track plays with.** Press an instrument button and choose a pack under **Sound packs** in the **Instrument and sound** window; that track (or its score, if the track has no own instrument) plays with it. It works the same on phones.
+  - The default is **Auto**: the top pack is used first, and the window shows which pack you hear now. If the chosen pack isn't loaded, the top pack is used instead and the picker shows "(missing)" after the pack name.
   - The song keeps the chosen pack name, so adding that pack again plays it with that pack.
   - Picking a `.2`/`.3` pack also puts that pack number into the instrument number when saving for MabiIcco.
 - Instruments whose number carries a `.2`/`.3` pack suffix show it after the name, like **Harp(24.2)**, in the track editor's instrument picker, the score chips in the track strip, and the not-found instrument notice. Base instruments show the name only.
 - Added packs are stored in this browser and loaded automatically next time. Files are never sent to a server.
 - If a pack lacks an instrument, BiNote shows "Instruments not found in any sound pack".
+
+#### Instrument and sound window
+
+From 1.1.5, one window lets you choose the instrument, the sound pack and the sound you hear. The instrument buttons on track rows, score rows, the editor header and the inspector, **Track instrument…** and **Score instrument…** in the track menu, and **Track instrument and sound…** in command search all open it. It works the same in the piano roll, tab and staff views, and slides up from the bottom on phones.
+
+- **Game instrument**: the instrument played in the game. Daegeum and Geomungo are marked **not measured**.
+- **Sound packs**: the pack you hear that instrument with in the app. The folded row shows the pack you hear now; unfold it to choose another. Packs without the instrument are marked **No such instrument**. With no sound at all, **Get basic sound** and **Add sound pack…** appear. If the pack you chose is gone, **Switch to Auto** clears that choice.
+- **Listen with another sound**: keeps the game instrument and changes only what you hear in the app (see chapter 12). It isn't shown for the score instrument.
+- A choice applies right away and the window stays open. Close it with Esc or by clicking outside. Move with the arrow keys and choose with Enter or Space. Editing shortcuts don't work while the window is open.
+- Whether the sound pack and other-sound areas are folded is remembered on this device.
+- To choose from a list as before, set Settings → Display → **Instrument picker** to **List**. An instrument button then opens the list of game instruments right away, and **Sound pack and other sounds…** at the bottom opens the window.
 
 #### Basic sound
 
@@ -196,7 +207,7 @@ When you have no soundpack, you can use the free **basic sound** (about 1.7 MB).
 
 - To get it: press **Get basic sound** in the notice that appears when you press Play without a soundpack, on the start screen, or at the bottom of Settings (⚙) → Sound packs. It isn't downloaded when you install the app, only once when you press the button.
 - The basic sound is saved in this browser, so after that it works offline. In Settings you can turn off **Use basic sound** or **Delete** the saved copy.
-- **Your soundpacks always come first.** The basic sound stays at the bottom of the list, and only instruments missing from your packs play with it. Those tracks show "basic sound" after the instrument name, and the notice area lists them.
+- **Your soundpacks always come first.** The basic sound stays at the bottom of the list, and only instruments missing from your packs play with it. **Sound packs** in the **Instrument and sound** window shows which sound a track plays with, and the notice area lists the instruments using the basic sound.
 - Instruments written only as a Mabiicco number (e.g. `#40.3`) don't use the basic sound and stay unresolved, because the number alone doesn't tell which instrument it is.
 - A WAV saved with the basic sound also differs from the game. MML, MIDI and Mabiicco export and the score checks are the same with or without it.
 - If you load a downloaded basic sound file (`binote-basic.sf3` or `binote-basic.dls`) as a sound pack, it is not added as a pack; the app's basic sound is turned on instead (it is recognised by the name inside the file, even if you rename it). So the basic sound always stays behind your other sound packs.
@@ -205,7 +216,7 @@ When you have no soundpack, you can use the free **basic sound** (about 1.7 MB).
   - A **DLS version** of the same sound (`binote-basic.dls`, about 20 MB) is at https://binote.pages.dev/sounds/binote-basic.dls for programs that read DLS.
   - In both files, notes outside an instrument's range fold by octaves into the range, as in the game.
   - It is not the game's sound, and it is a different file from DLS packs made from the game's sounds.
-- **Pre-added daegeum and geomungo** (1.1.0): the basic sound already has the daegeum and geomungo that are coming to the game, made from National Gugak Center recordings (KOGL Type 1) (program 44 Daegeum, 45 Geomungo). Pick **Daegeum** or **Geomungo** in the track instrument list to hear them. If your soundpack has a daegeum or geomungo, that one comes first. Game values such as range and sample zones are measured after the instruments arrive in the game; until then they are treated as unmeasured.
+- **Pre-added daegeum and geomungo** (1.1.0): the basic sound already has the daegeum and geomungo, which are expected to be added to the game, made from National Gugak Center recordings (KOGL Type 1) (program 44 Daegeum, 45 Geomungo). Pick **Daegeum** or **Geomungo** in the track instrument list to hear them. If your soundpack has a daegeum or geomungo, that one comes first. Game values such as range and sample zones are measured after the instruments arrive in the game; until then they are treated as unmeasured.
 - Credits and licences are in the About BiNote window (press the basic sound credit line to open `sounds/LICENSE.txt`) and `licenses/third-party.txt`.
 
 ---
@@ -223,7 +234,7 @@ BiNote checks and exports scores to fit the limits of Mabinogi Mobile. The terms
 
 Game limits:
 
-- **Up to 6 tracks** per score. The first player has 1–3 tracks, and each later player has 1 track (3+1+1+1, 2+1+1+1+1 and 1×6 work; 2+2+2 and 3+3 do not)
+- **Up to 6 tracks** per score. The first player has 1–3 tracks, and each later player has 1 track (3+1+1+1, 2+1+1+1+1 and 1×6 work; 2+2+2, 3+3 and 4+1+1 do not). When one person plays a 3-chord instrument alone, tracks from the 4th on make no sound
 - **Music box and gramophone** take 3 tracks per score. For 6-note chords, split into two 3-track scores and play them at the same time (each paste holds all 6 tracks in a different order: the game plays only the first 3, but takes length and tempo from all 6, so the boxes stay in sync). Tracks with their own instrument can't stay in a music box score and move to a new score
 - **2400 characters** per track
 - **Tempo is read separately for each score.** That is why BiNote writes the tempo into every score when you put a song in the game
@@ -251,9 +262,9 @@ These limits are BiNote's current check values, measured on the Korean server (a
 | File | New score, Open score, Paste MML@, Restore recent work, **Import ▸** (Load original, Load background video, Import MusicXML), Save as project (.mme) and Save as, **Save in another format ▸** (3MLE, MabiIcco, MIDI, WAV, MusicXML), **Versions & templates ▸** (Save version, Versions, New from template, Track templates), Export MML |
 | Edit | Undo and Redo, delete, Cut, Copy, paste, Paste in place, Duplicate notes, **Select ▸** (Select all, Select all tracks in range, select all notes before / at and after the edit cursor, Click other tracks' notes to switch, Select notes by condition, Snap selected notes to grid, Play picked notes only), **Edit notes ▸** (Length ×2 and ½, dot, Set picked note length, Triplet on/off, volume and octave up/down, tie, split, glue), **Techniques & ornaments ▸** (Arpeggio, Slide, Grace notes, Trill / tremolo, Ghost notes, Harmonics, Cut short, Extend to next note, Bend, Restore original and Edit again, Recognize as arpeggio) |
 | Song | Song info, Add track, Add score…, **Change all at once ▸** (Transpose, Fit to key signature, Major/minor change, Adjust volume, Chord attenuation), **Bars & time signature ▸** (Change time signature, Insert bar, Delete bar, Delete bars, Duplicate section, Go to bar, Add note), **Tempo ▸** (Tap tempo, Clear tempos, Change all tempos, Gradual tempo, Copy tempo to every score, Fermata and breath mark, Match note starts to the reference, Tidy tempos), **Tracks & scores ▸** (Split / merge tracks, Color by score, Recolor with 6 colors), **Checks ▸** (Song checks, Fix missing notes, Find off-beat lengths, Fold review, Restore tuplets), **Fit the character limit ▸** (Distribute chords, Merge chords and Split into score books open that tab of the Fit the character limit window; Tidy MML text) |
-| View | Piano roll/Tab/Staff, **Layout ▸** (Panel below/beside, Side by side, Vertical roll, 1–4 editors), **Show ▸** (Staff view, Events, Note row, Show score book cuts, Mark stop position in MML, Follow cursor, Model score band), **Panels ▸** (Note list, Tempo list, Marker list, Work notes, Listening volume), **Input pads ▸** (MML keypad, Tab fret pad), **Language ▸** |
+| View | Piano roll/Tab/Staff, **Layout ▸** (New layout, Previous layout, Track list pane, Inspector pane, Fold bottom pane, Mixer, Panel below/beside, Side by side, Vertical roll, 1–4 editors), **Show ▸** (Staff view, Events, Note row, Show score book cuts, Mark stop position in MML, Follow cursor, Model score band), **Panels ▸** (Note list, Tempo list, Marker list, Work notes, Playback volume), **Input pads ▸** (MML keypad, Tab fret pad), **Language ▸** |
 | Tools | Connect MIDI keyboard, MIDI keyboard recording, Record roll, Dynamics vs. original, Add sound pack |
-| Labs | Only while Labs is on (chapter 12). **Techniques & ornaments ▸** (pedal, chord accompaniment, reverb), **Tempo ▸** (tempo from score video, tempo patches into note lengths), **Select & fix ▸** (Song fix-up), **Import & export ▸** (Join another song, Trim original, Transcribe from audio) |
+| Labs | Only while Labs is on (chapter 12). **Techniques & ornaments ▸** (pedal, chord accompaniment, reverb), **Tempo ▸** (tempo from score video, tempo patches into note lengths, double or halve the notation), **Select & fix ▸** (Clear / Show played timing, Fix bar lines, Lengths outside the game, Song fix-up), **Recorded takes ▸** (Loop these bars, Record again, Previous / Next take, Choose by bar), **Import & export ▸** (Join another song, Trim original, Transcribe from audio, Transcribe loop range only, Share, Save tracks as WAV), Ensemble guide, Adjust to the limit |
 
 A row with ▸ is a submenu. Press it to open it.
 
@@ -302,7 +313,8 @@ You can also move the play cursor with the keyboard.
 - In the previous layout, move the panel with the **Layout [Horizontal | Vertical | New layout]** buttons on the right of the toolbar (left of Layer). On a narrow toolbar they move into ⋯ → **Layout ▸**. In the new layout they leave the toolbar and ⋯ → **Switch to previous layout** takes you back. **Horizontal** puts it beside the roll (for mouse and touch), **Vertical** puts it below the roll (3MLE style, for keyboard use). This is the same as Panel below/beside in View → Layout ▸. Drag the border to resize it.
 - **New layout and previous layout** (the new layout is the default from 1.1.0): the app opens in the new layout. Choose **New layout** or **Previous layout** (the 1.0 track strip and panel) in **View → Layout ▸**; in the new layout you can also use toolbar ⋯ → **Switch to previous layout**, and in the previous layout the **New layout** segment of the layout switch. Piano roll, tab and staff all use the same layout.
   - It puts a track list on the left (every score expanded, M, S and a character bar per row, **+** in the header to add tracks and scores), an inspector on the right (selected track's name, instrument, sound pack, characters and checks; selected notes' pitch, position, length and volume v) and a number panel in the top bar (bar.beat.cell, time, tempo, meter, key), and keeps the editor under the roll.
-  - Switch between the MML editor and the note list with the [MML | List] tabs in the bottom pane header and fold it with ⌄.
+  - Switch between the MML editor and the note list with the [MML | List] tabs in the bottom pane header and fold it with ⌄. The selected track's instrument, characters, M, S, lock and checks are on the same row (1.1.5). When the track list is folded, the track strip takes that place and the selected track's row moves just below it.
+  - **Short screens** (1.1.5): when the window is shorter than 700 pixels (small laptops, phones held sideways), the bottom pane starts folded. Unfold it with ⌃ or a tab and it opens unfolded next time. Taller windows keep their own setting. Find, or jumping to a spot in the text, unfolds it only for the moment.
   - On narrow screens (iPad portrait and similar) the side panes float; phones keep the current phone screen in both layouts.
   - Fold a side pane with ‹ or › in its header; a folded pane comes back from the arrow at the start (track list) or end (inspector) of the toolbar (1.1.0).
   - Shortcuts: Alt+[ (track list), Alt+] (inspector), Alt+\ (fold bottom pane).
@@ -319,6 +331,7 @@ You can also move the play cursor with the keyboard.
 - **Checks N**: check results for the whole song. Click to expand, then use "Go there" to jump to a problem. It has a red background if there are errors, a yellow background if there are only warnings, and just an outline if there are only notes.
 - Number of sound packs and instruments
 - **Help**: a summary of piano roll and tab controls
+- When a one-line notice does not fit in the status bar (on phones, for example), it shows on its own line above the bar for 5 seconds (1.1.5).
 
 ### Using a keyboard or screen reader
 
@@ -349,7 +362,7 @@ Changes made in the piano roll, the MML editor, the tab and the staff all apply 
   - While you draw, move or resize a note, the part that will be lost (the tail of a note to be cut, a whole note to be deleted) is shown with red hatching.
   - After you drop it, the status bar tells you how many were cut or deleted, like "Trimmed the end of 2 overlapping note(s)".
   - Moving with the arrow keys, pasting and duplicating also report this.
-  - When you type a length in the selected-note box of the status bar and it would cut or delete other notes, you are asked first with the count (Cancel leaves everything as is).
+  - When you type a length in the selected-note box of the status bar and it would cut or delete other notes, you are told how many afterwards. Press **Undo** in the notice to go back.
   - Undo reverts it.
 
 - **New note** length: "Grid" uses one grid cell; pick a length to add notes of that length regardless of the grid (triplets included)
@@ -362,7 +375,7 @@ Changes made in the piano roll, the MML editor, the tab and the staff all apply 
   - With 5 in a dotted quarter (l20.), 1/40 appears.
   - Grids whose cell is shorter than the game's shortest length are not offered, because a note or rest of that length cannot be written for the game.
   - Mobile songs go down to 1/64; PC Mabinogi songs, whose shortest length is l128, also offer 1/96 and 1/128, and 128 appears as a new note length (PC game songs only).
-  - **Lengths outside the game** (1.1.0, Labs): with Labs on, mobile songs also get the 1/96 and 1/128 grids and the new note length 128, listed under "outside the game". Edits that make a length the game does not take go in, and BiNote only tells you. In the piano roll, tab and staff views alike, such notes and gaps get hatching and a triangle, and the status bar shows an **Outside the game N** button.
+  - **Lengths outside the game** (1.1.0, Labs): with Labs on, mobile songs also get the 1/96 and 1/128 grids and the new note length 128, listed under "outside the game". Edits that make a length the game does not take go in, and BiNote only tells you. In the piano roll, tab and staff views alike, such notes and gaps get hatching and a triangle, and the status bar shows an **Outside the game N** button. Labs → Select & fix ▸ → **Lengths outside the game…** also gathers those places and fixes them to game lengths without dropping notes (Ctrl+Z to undo).
   - When you copy text for the game or split into score books and such lengths remain, open the window with **Fix and export…** (this works with Labs off too). **Fit all ends** keeps every note start and moves only note ends, by less than 1/64. Where a start has to move, you choose which note. Notes are never removed or merged. When saving 3MLE (.mml) or MabiIcco (.mmi) files you can also choose **Save as written**.
   - When you switch a PC song to mobile, 1/128 goes back to 1/64 and 1/96 to 1/48.
   - The Snap selected notes to grid window works the same way.
@@ -486,6 +499,8 @@ Switch with the Piano roll/Tab button (Alt+T). The tab gathers the tracks of the
 
 The view buttons on the toolbar are **Piano roll · Tab · Staff**. Choose Staff and the whole editing area shows the staff wrapped into lines like a printed score, and you can enter notes there too. Notes you enter go into the same song as the piano roll and tab. The details are in [chapter 12, Staff in detail](#staff-in-detail).
 
+Use the ⇆−/+ buttons at the bottom right to make bars narrower or wider (moved from the header in 1.1.5).
+
 1. Click a note or an empty spot of the track you want to write in to place the edit cursor.
 2. Turn on **Note entry** (Alt+W) in the toolbar.
 3. Pick the new-note length with digits **1-8** (1 whole, 2 half, 3 quarter, 4 eighth, 5 16th, 6 32nd, 7 eighth triplet, 8 16th triplet). Dot is `.`.
@@ -495,12 +510,12 @@ The view buttons on the toolbar are **Piano roll · Tab · Staff**. Choose Staff
 
 - **Chords**: during note entry, **Shift+A-G** stacks a chord note on the note you just entered. Chord notes go into empty tracks of the same score (the same rule as chords in the piano roll and tab).
 - **Re-enter pitches** (Alt+E): keeps the rhythm and changes only the pitches, one after another, with A-G. Use it to fix a song imported from MIDI or one where you entered the rhythm first.
-- **Input pad**: on iPad and phones, turning on note entry shows length buttons, rest, ♯ · ♭, 8va · 8vb and a two-octave on-screen keyboard under the staff. With a mouse, turn it on with **Input pad** in the toolbar.
-- **MIDI keys**: with note entry on, notes go in at the cursor like step input in the piano roll. MIDI keyboard recording does not work in the staff; record in the piano roll.
+- **Input pad**: on iPad and phones, turning on note entry shows length buttons, rest, ♯ · ♭, 8va · 8vb and a two-octave on-screen keyboard under the staff. Pressing **Input pad** in the toolbar opens it right away, switching from the Select tool to note entry.
+- **MIDI keys**: with note entry on, notes go in at the cursor like step input in the piano roll. With Labs on, MIDI keyboard recording also works in the staff (1.1.5). With Labs off, record in the piano roll or Tab.
 
 ### MIDI keys
 
-Turn on File menu → **Connect MIDI keyboard** and connect a MIDI keyboard to use **step input**, one note at a time. Notes go at the play cursor (or the end of the selected track if there is none) with the **New note** length, and the input position moves on by that length. The time you hold a key is not recorded as the length.
+Turn on Tools → **Connect MIDI keyboard** and connect a MIDI keyboard to use **step input**, one note at a time. Notes go at the play cursor (or the end of the selected track if there is none) with the **New note** length, and the input position moves on by that length. The time you hold a key is not recorded as the length.
 
 - Keys held together are entered as one chord when you release one of them (they do not have to go down at exactly the same moment).
   - The highest note goes into the current track and the rest go, from high to low, into the following tracks of the same score (locked tracks are skipped).
@@ -678,6 +693,11 @@ The windows under **Edit → Techniques & ornaments ▸** are the same in the pi
 - **Fit to key signature** (Song → Change all at once ▸): fits only the notes outside the key in the selected notes, this track, this score or the whole song to the key signature there (white keys get the key's sharp or flat; black keys outside the key move to the natural).
   - For this track, this score and the whole song you can narrow it with the **Bars** row (Selected bars only, Type bars) as in Adjust volume; only notes that start inside those bars are fitted.
   - The window shows how many notes will change, and one undo reverts it.
+- **Track volume v** (1.1.5): raises or lowers the volume of a whole track by 1 without opening a window. Right-click or long-press a track; the −/+ buttons and the current range (`v5-v12`) are at the top of the menu. The menu stays open, so you can keep pressing. **Score volume v** in a score row's menu changes every track in that score.
+  - The same buttons are on the track rows of the Mixer tab and the Playback volume panel, and in the inspector. The shortcut is Ctrl+Shift+↑/↓ (current track). It works the same in the piano roll, tab and staff views.
+  - Differences between notes are kept, and each press is one undo step. Silent notes (v0) don't change, and lowering stops at v1. If notes reach v15 or v1, BiNote tells you how many. Notes at the limit lose their difference, so use undo to go back.
+  - **Playback volume** (the dB fader) applies only when listening in the app. **Volume v** is part of the song and reaches the MML and the game.
+  - Locked tracks can't be changed. If any track in a score is locked, **Score volume v** is unavailable too.
 - **Adjust volume** (Song → Change all at once ▸): changes the v of the selected notes (piano roll or tab), this track, this score or the whole song.
   - **One value** sets every note to the same v, **Shift up/down** moves the current v by ±steps (stops at v0–v15 and tells you how many notes hit the limit), and **Target dB** treats v15 as 0 dB and picks the nearest v by the loudness law measured in game, dB = 40·log10(v/15) (−6 dB ≈ v11).
   - The dialog shows how many notes change and the v range now and after; one apply is one undo step.
@@ -777,6 +797,14 @@ Song → Tempo → Tap tempo. Play the original (or a video) and press the **T**
     - With a loop range set, only that range changes and the notes after it shift by however much it grew or shrank.
     - The MML text of changed tracks is rewritten, so spacing is lost; comments and line breaks stay in place.
     - If a length can't be written exactly as a game length (e.g. t120 → t100), nothing changes and the window tells you which track, bar and beat.
+- **Double or halve the notation** (1.1.5, Labs → Tempo ▸): doubles or halves note lengths together with the tempo. The speed you hear and the time signature stay, and the number of bars changes. Piano roll, tab and staff use the same window.
+  - Example: eighth notes at t120 become quarter notes at t240 with **Double**, or 16th notes at t60 with **Halve**. Use it when a transcribed song came in with the beat twice as fast or slow.
+  - To change the time signature as well, use **Keep real time** in **Change all tempos**.
+  - Before you apply it, the window shows the new tempo, bar count, number of notes and the length of the longest track.
+  - If you pick only some bars, the window shows how many bars later notes move. They still sound at the same time.
+  - When halving makes a note shorter than the game's shortest length (a 64th note), **Change** is off and those places are listed. Use **Select those notes and close**, lengthen or delete them, then open the window again. To keep them, turn on **Change anyway, leaving them as lengths outside the game**; fix them in **Lengths outside the game** before using the song in the game.
+  - Halving an odd tempo rounds it to a whole number, so the speed changes slightly. The window shows by how much.
+  - If halved notes land between grid lines, the grid gets one step finer. Undo also brings back the grid and the loop.
 - **Gradual tempo (rit./accel.)** (Song → Tempo ▸): game MML has no gradual tempo, so this writes stepped t changes at a fixed interval across the chosen spot to imitate rit./accel.
   - Pick the spot in the **Bars** row at the top of the window: **Loop range as is** (when the loop range is not on bar lines), **Selected bars only** (the bars the loop range covers), **Selected notes** (when notes are selected) or **Type bars**.
   - There is no whole-song choice; type `1-` if you need it.
@@ -895,6 +923,7 @@ Like the structure list, each score row has its track rows under it, and every t
 3. Open an empty score in the game and paste. One paste takes one MML@ text.
 4. Copied tracks are marked **Copied**, and tracks not copied yet are pre-ticked for the next copy. For example, after copying tracks 1·2·3 of score 1 and 1·3·6 of score 2, tracks 4·5·6 of score 1 and 2·4·5 of score 2 are ticked next. When the window first opens, only the first score is ticked.
 
+- The **Ensemble guide** at the top of the window (1.1.5, Labs) shows the players, instruments, length and tempo the song needs. Press its heading to fold or unfold it. It starts folded for solo songs and on phones. See chapter 12 for details.
 - Use the arrow on a score row to collapse or expand it. All scores start expanded, and a score whose tracks are all copied collapses when you copy.
 - If you edit a track after copying, it shows "Changed after copy" and counts as not copied again. Copied marks stay when you close and reopen the window, and are cleared when you open another song.
 - **Include tempo** (on by default): every copy starts with the tempo from the start of the song. The game only reads the pasted text and plays at t120 when it has no tempo (it never takes the tempo from another paste). When off, the text is copied without tempo and you are reminded that the game plays it at t120. If the starting tempo is t120 it is left out, since that is the game default (saves 4 characters).
@@ -903,6 +932,8 @@ Like the structure list, each score row has its track rows under it, and every t
 - Tracks over the character limit turn red, and the button changes to "Copy picked tracks (over limit)".
 - The output MML is rewritten to use fewer characters. For each track, though, if the source text (with only the tempos fixed and comments and spaces removed) is shorter and has the same sound and tempo, the source is used, so the output is never longer than the source. The text in the editor is not changed. The trailing rest is kept to match the longest picked track.
 - Bass drum and cymbal sound the same in game at any pitch, so in the output MML every bass drum and cymbal note is written at the single pitch o4c, with no octave commands or sharps and flats (Send to game, Export MML, score books). The notes in the editor and saved files stay as they are.
+- In the code for the mobile game, tempo goes on tracks 1 to 3 of a score first. Track 4 and later get tempo only when none of the three can hold it at the exact spot, or when keeping it on those three would go over the character limit.
+- Notes at a pitch MML can't write (below o0c- or above o9b+) are written in the output MML at an octave that sounds the same in game. The notes in the editor and saved files stay as they are.
 - Tracks go into the MML@ slots in song order (score by score, then track by track), whatever order you tick them in.
   - The small number beside a ticked track is its slot, and the **Paste order** list below shows the slots in order with score number and track color.
   - Dragging ⠿ at the start of a line to any slot, or moving a track with ▲ ▼, makes it a **Custom order** (lines you move slide into place and change color), and tracks ticked after that go into the last slot.
@@ -935,11 +966,18 @@ Picking Distribute chords, Merge chords or Split into score books under Song men
 
 1. **Distribute chords**: the Distribute chords tab of the Fit the character limit window (also opened from an over-the-limit line in the Export MML window) moves notes from a track over the character limit (send from) into bars where tracks of the same score and instrument (receiving tracks) rest, **a span of bars at a time**.
    - Tick the receiving tracks and **Find free spots** lists the bar spans that can move (spans where the receiving track is empty come first; where it has a few notes, those swap into the sending track).
+   - When the sending track is one of tracks 1 to 3 of the score, **Pick as much as needed** picks receiving tracks among 1 to 3 first and uses track 4 or later only when those are not enough. If you play alone on a 3-chord instrument, you can't hear track 4 and later. If notes moved to track 4 or later, the result shows how many. Distributing before a score book split follows the same order.
    - Tick spans yourself or press **Pick as much as needed**; every change shows the character counts after the move.
    - It never cuts where a note or & chain crosses a bar line, drops no notes, and keeps the sound (checked by re-reading the game output).
    - If you need another receiving track, **Add empty track** adds one to the same score.
    - If the score's tracks are already full, adding a track creates one more score for the same instrument (one more person plays in game), so use Split into score books to play it alone.
 2. **Split into score books**: cuts all tracks at the same point into several books.
+   - **Choose how to play** (1.1.5, Labs): when a song splits into two or more books, compare the number of players and books, such as **1 player, 2 book(s)** and **2 players, 1 book(s)**. It appears only with the mobile rules, and the piano roll, tab and staff share the same window.
+     - Cards are listed from the fewest players and show players, score books, notes cut and changes to the song. The first card is the current song. Ways where extra tracks reduce neither the books nor the sound that is cut are not shown.
+     - The first player takes tracks 1 to 3, and from track 4 on each track needs one more player. If your instrument plays fewer notes at once, set **First player's tracks** to 2 or 1. It goes back to 3 when you close the window.
+     - Choose a card to see each player's tracks and character counts below. The play button plays only that player's tracks. The cut points for each book also follow the way you choose.
+     - **Change the song to “2 players, 1 book(s)”** adds the tracks and moves the notes. The song doesn't change until you press it. The song before the change stays in the version list, and one Undo brings it back.
+     - If one person will play the song alone, notes moved to track 4 are not heard. Press **Reduce the number of tracks** instead to open the Merge chords tab with the target number of tracks filled in.
    - **Distribute chords before splitting** (on by default): before splitting, moves notes between tracks that match by the same rules as the Distribute chords window (same score and instrument, same mute, solo, volume and pan) to even out channel lengths.
      - If the moved result would sound different in game, nothing is moved.
      - If every channel then fits the limit, no split is needed; if it saves books, the split uses the moved result.
@@ -947,6 +985,7 @@ Picking Distribute chords, Merge chords or Split into score books under Song men
      - When off, only the book split runs, and a "N → M books" hint appears if moving notes would help.
    - **Thorough split** (off by default): at each book end, follows several more cut points near the limit to find a split with fewer books. It takes longer, so the stage and a progress bar show at the bottom while it runs. Short songs always get the exact fewest books even without this option.
    - Places where everyone rests are chosen first. If every track (including notes that fold because they are too low or high) rests for the roughly 1 second the next book starts late, nothing is lost, so the book is cut there wherever it is in the book (about a half note at t120, about one bar at t240). If there is no such place, the place that loses the least sound is chosen.
+   - If the lost sound differs by 0.05 seconds or less and the number of books is the same, the cut goes on a bar line. Markers and fixed cuts stay where they are.
    - Octave, volume and tempo are written again at the start of each book.
    - Each book ends early by the delay before the next one starts (about 1 second) to keep the beat. Notes in that stretch can be shortened or dropped. Check "notes cut at the end" and the length warnings in the result, and listen around the book boundaries before using it.
    - The **strip** above the books shows the whole song with one block per book; the delay span before each cut is grey when every track rests and red when sound is cut. Each book shows its **cut** (bar and beat) and either "Every track rests" or "0.40 s of sound cut · N notes cut".
@@ -957,7 +996,21 @@ Picking Distribute chords, Merge chords or Split into score books under Song men
      - The parts between fixed cuts are each split into as few books as possible, so fixing can add books.
      - **Unfix** and **Unfix all** undo it. Fixed cuts last only while the song is open (to keep one, put a marker there: marker spots are picked first).
      - With fixed cuts, Thorough split is not used.
-   - **Show score book cuts** (View → Show ▸, or the checkbox next to the tabs): draws each cut line with a "Book 2" label above the piano roll, plus the delay span before it (grey when resting, red when sound is cut). After you pause editing it splits again in the background (without Thorough split) and keeps showing the previous result meanwhile. If the window already split the song, that result is shown.
+   - **Show score book cuts** (View → Show ▸, or the checkbox next to the tabs): draws each cut line with a "Book 2" label in the piano roll, tab and staff, plus the delay span before it (grey when resting, red when sound is cut). After you pause editing it splits again in the background (without Thorough split) and keeps showing the previous result meanwhile. If the window already split the song, that result is shown.
+3. **Adjust to the limit** (1.1.5, Labs): for songs still over the character limit after distributing chords, it trims or drops the notes that matter least so the song fits one score book. It is the fourth tab of the Fit the character limit window; you can also open it from **Labs → Adjust to the limit** or the command finder. The piano roll, tab and staff views share the same window, and it appears only with the mobile rules.
+   - Press **Find notes to trim** to start. A long song takes about 20 seconds; **Stop** keeps the levels that are finished. It never runs by itself from Export MML, Split into score books or Tidy MML text.
+   - It tries distributing chords first. If that is enough, no notes are dropped and it points you to the Distribute chords tab.
+   - All three levels are calculated, with the number of notes dropped and characters left over, and the lowest level that fits is selected.
+     - **Adjust only**: matches the volume to the note before, or shortens or lengthens note ends a little. Volume changes by at most 2 and length by at most one eighth of the note, though a short rest right after a note (a 16th or less) may be filled. No notes are dropped and start positions stay.
+     - **Doubled notes too**: drops notes doubled at the same pitch or an octave on another track with the same instrument, and joins repeated notes.
+     - **Inner notes too**: drops chord notes that are neither the highest nor the lowest.
+   - Locked tracks, tracks set to **Protect**, the highest and lowest notes, and notes that sound alone are never dropped. Tracks marked as melody start as Protect. Notes made by tools, such as trills and grace notes, are not changed.
+   - **Also drop a few highest and lowest notes** (off by default): at most one of each per bar, never in a row, and up to 5% of the song. When the song does not fit, the window first shows how many would be dropped.
+   - Compare **Before**, **After** and **Dropped only**. In **Dropped notes**, loop a bar to listen, or press a position to go to that note.
+   - Press **Keep** to save a note; the rest is calculated again. Bars that lose more than a quarter of their notes are shown in red with **Keep this bar**. The list of kept notes is cleared when you close the window or switch tabs.
+   - Dropped notes appear in the piano roll, tab and staff with the same red marks as Merge chords. Notes whose length changes and bars that lose many notes are marked too. Notes that only change volume appear only in the window's list.
+   - Applying distributes chords and adjusts notes in one step. One undo brings it back, and the song before the change stays in the version list.
+   - If the song can't fit one book with the protected notes kept, you can't apply. Use Split into score books instead.
 
 For Distribute chords and Merge chords, check the character counts before and after in the window, then apply. Applied changes can be undone with Ctrl+Z. Split into score books does not change the original song; it only makes the output for each book. Use the per-score copy buttons in each book.
 
@@ -983,6 +1036,13 @@ Song menu → Fit the character limit → **Merge chords** works on a group of t
   - **Try shortening note ends before dropping** (on by default): nothing is dropped if shortening an end lets the note start. At least half of the note or a quarter note must remain.
   - Instead of **Priority**, each track has an **Importance**. **Protect** is never dropped or shortened (several tracks allowed), **High** loses fewer notes and **Low** loses notes first. A track marked as melody starts as Protect and one marked as bass as High. "Looks like melody" and "Looks like bass" are guesses and don't change the setting.
   - When two tracks become one, either the highest or the lowest note has to go, and the highest is kept by default. To keep the bass, set that track to Protect or High.
+- **Target number of tracks** (1.1.5, Labs): choose how many tracks to keep and BiNote finds which ones to empty. The piano roll, tab and staff views share the same window.
+  - It works out every combination of tracks to empty and lists up to three, fewest dropped notes first, with the first one selected as recommended. The combination that empties the last tracks first is always listed too, so you can compare.
+  - Tracks marked as melody and tracks set to **Protect** are never emptied. If no track is marked as melody, track 1 is protected.
+  - Choosing a combination sets **Empty** in the table below, and the track list shows **To be emptied**. You can listen to each combination before applying it.
+  - Changing a role in the table by hand goes back to **Choose by hand**.
+  - When the current level can't get down to that number, the window says how many tracks it can reach, and **Search at level 3** continues the search.
+  - Long songs take a few seconds. The progress is shown, and **Stop** keeps the combinations found so far.
 - Every note to be dropped is listed with its place (bar, beat, pitch) and shown in red on the strip, and the apply button shows the count.
 - Where chord notes are dropped, the remaining notes of the same hand that started at that spot get a higher v so the whole chord stays as loud as before (the window shows how many).
 - Apart from dropped notes and raised v, the sound is checked to be the same by re-reading the game output.
@@ -1006,7 +1066,7 @@ In Settings → **Chords** you choose Merge chords when importing MIDI (on by de
 
 ### Song checks
 
-See problems in the whole song in **Checks N** in the status bar or **Song → Checks ▸ → Song checks**.
+See problems in the whole song in **Checks N** in the status bar or **Song → Checks ▸ → Song checks**. Each press of **Checks N** in the MML box goes to the next spot in that track and shows the reason in one line.
 
 - Over the character limit; tempo, length or volume out of range
 - Notes outside the instrument's range that get **range-folded** (shown gray in the roll)
@@ -1036,7 +1096,8 @@ Choosing a .mid file with Open score opens the **Import MIDI** window.
    - When it is off, 5-, 7- and 9-note tuplets are not used either
 5. **Merge chords** (on by default): moves notes from moments where the chord briefly grows into a resting track of the same instrument, so they don't end up in a track of their own (see Merge chords in section 9). Runs before Fill empty channels.
 6. **Fill empty channels**: puts chord notes dropped by compression back into resting channels. If this goes over the character limit, the added notes are removed first.
-7. Check the summary at the bottom (dropped notes, notes put back, merged notes, longest channel's character count) and click **Import**.
+7. **Join short gaps** (1.1.5): when there are many gaps of a 16th note or shorter, the window shows how many. Turn on **Join them** to import with those gaps closed up to the next note (off by default). Longer rests stay. It only appears with eight or more gaps and at least one per twenty notes, and not for MusicXML, which keeps the written lengths.
+8. Check the summary at the bottom (dropped notes, notes put back, merged notes, longest channel's character count) and click **Import**.
 
 Importing MIDI does not copy the original exactly. Notes beyond the chord count are dropped, and note lengths are adjusted to the grid. Listen after importing and fix what needs fixing.
 
@@ -1066,10 +1127,10 @@ Markers in the MIDI file are imported as song markers (aligned to the grid). Sav
 - **Tempo import** (shown only when the file has decimal tempos): **Fit within tolerance** picks whole-number tempos while watching the accumulated error so every bar line stays within the **tolerance** (20, 30 or 50 ms), and keeps one tempo for as long as it fits. **Round each** rounds every tempo on its own as before, so there are many tempos and bar lines can drift later in the song. The result line shows the tempo count and the largest drift, and places over the tolerance can be reached from a list after importing. For fewer tempos pick 50 ms or use Tidy tempos after importing.
 - **Per beat** grid: cuts the music into beats from each bar line and snaps each beat to whichever fits best: eighths, triplets, sixteenths, sextuplets or 32nds (for a quarter-note beat; in a 4/8 bar an eighth is one beat). Swung and straight beats are snapped beat by beat, and Keep triplets and Straighten loose timing are not used. The result line shows beats per grid, the median distance notes moved and how many bars change time signature. Wobbly beat detection leaves bars such as 1/4 or 5/4, so after importing go to those bars from the list and fix them in the time signature dialog.
 - When the Basic Scriptor status text says kind=variable and bars=beats, the file opens with fit within 30 ms and per beat from the start. Other files keep the current defaults.
-- **Played timing**: importing onto a grid keeps each note's received start and end before snapping (.mme only; output and playback stay the same; files whose status text says grid=beat keep nothing). It follows the notes through edits that move them, and the status bar shows "Played timing on N notes". In the piano roll, Labs → Select & fix → **Show played timing** draws a tick at each played start (tab and staff draw by cells and note values, so they don't show it). When a song is finished, **Clear played timing** (picked notes / whole song) makes the file smaller.
+- **Played timing**: importing onto a grid keeps each note's received start and end before snapping (.mme only; output and playback stay the same; files whose status text says grid=beat keep nothing). It follows the notes through edits that move them, and the status bar shows "Played timing on N notes". In the piano roll, Labs → Select & fix ▸ → **Show played timing** draws a tick at each played start (tab and staff draw by cells and note values, so they don't show it). When a song is finished, **Clear played timing** (picked notes / whole song) makes the file smaller.
 - To re-snap one passage after importing, pick its notes and open **Snap selected notes to grid** (same menu in piano roll, tab and staff). **Per beat**, **Start and end separately** and **Basis: played timing** snap that passage again as the import would. **Restore played timing** removes the grid and moves notes to the 64th-note place nearest the performance (the game can't write shorter lengths, so it is at most about 16 ms off at t120; many & ties make the character count grow a lot, so use it for listening and comparing). Snapping keeps the played timing, so you can re-snap as often as you like.
 - **Straighten swing** (snap dialog, off at first): in beats snapped to triplet places whose notes sit only at the beat start and the 2/3 place, the 2/3 place moves to 1/2 to make straight eighths. The swing will no longer be heard; Add swing (2:1) can bring it back.
-- **Fix bar lines** (Labs → Select & fix, also from the bar number strip menu in the piano roll) changes time signatures only, so notes, tempos and output stay the same. **Move bar line** makes the first picked bar a beat (or half a beat) longer or shorter and moves the bar lines after it; with **Even out at the end of the range** (on at first) the last picked bar changes the other way so later bar lines stay put (4/4, one beat later → first bar 5/4, last bar 3/4). **Merge bars** merges the picked bars two by two. Bar 0 (the pickup) can't be picked; to remove a 1/4 or 5/4 bar that Basic Scriptor inserted, delete that time signature in the time signature dialog.
+- **Fix bar lines** (Labs → Select & fix ▸, also from the bar number strip menu in the piano roll) changes time signatures only, so notes, tempos and output stay the same. **Move bar line** makes the first picked bar a beat (or half a beat) longer or shorter and moves the bar lines after it; with **Even out at the end of the range** (on at first) the last picked bar changes the other way so later bar lines stay put (4/4, one beat later → first bar 5/4, last bar 3/4). **Merge bars** merges the picked bars two by two. Bar 0 (the pickup) can't be picked; to remove a 1/4 or 5/4 bar that Basic Scriptor inserted, delete that time signature in the time signature dialog.
 
 **Apply channel volume and expression to velocity** (1.1.0, on by default): the channel volume (CC7) and expression (CC11) at the moment a note is struck are multiplied into its velocity and stored as v.
 
@@ -1089,7 +1150,7 @@ Markers in the MIDI file are imported as song markers (aligned to the grid). Sav
 | 3MLE .mml | Save as 3MLE (Ctrl+Alt+S) | To open in 3MLE. The default is CP949, and characters it lacks become ?, so save as UTF-8 if needed |
 | MabiIcco .mmi | Save as MabiIcco (Ctrl+Shift+S) | To open in MabiIcco. In the save window you choose the tracks to export and preview how they are packed into MabiIcco tracks (melody, chord 1, chord 2 and song slots): tracks of each score with the same instrument and pan are packed three at a time, in order (Pack automatically). With **Pack by hand** you add and name MabiIcco tracks and choose which one each track goes into and the slot order. Opening an .mmi shows a matching window where you choose the BiNote score for each MabiIcco track (recommended: gather them in order into one score up to 6 chords). In both windows, "Don't ask next time" saves or imports with the recommended settings without the window; undo it in Settings → Save. You are told about notes that do not fit its grid (96 per quarter note). Opening an .mmi and saving it again keeps the song part, the song instrument, pan and track visibility, and tracks whose source you did not change keep your own notation and start position |
 | MIDI .mid | Save as MIDI | For DAWs and similar. Instruments become GM programs, and bass drum and cymbal go on the drum channel. Extra soundpack instruments written only as a number (#42.3 etc.) get the GM program of the instrument found in the loaded pack, and pitches stay as written. Notes of different pitches tied with `&` are saved as separate notes in MIDI |
-| WAV | Save as WAV | Renders the whole song with the current sound packs into an audio file (mute and solo as heard). Needs a sound pack |
+| WAV | Save as WAV | Renders the whole song with the current sound packs into an audio file (mute and solo as heard). Needs a sound pack. To get one file per track, use **Save tracks as WAV** in Labs (chapter 12) |
 | MML@ text | Export MML | For pasting into the game |
 
 The title, author and memo you enter in Song → **Song info…** are saved in project, 3MLE and MabiIcco files (see Song info in section 5).
@@ -1128,7 +1189,7 @@ To continue on another device, prepare the sound packs and the original and vide
 
 ### Autosave
 
-The song you are editing is kept in this browser automatically (latest 10). After a reload or closing the tab, open it from the start screen or from File → **Restore recent work**.
+The song you are editing is kept in this browser automatically (latest 10, with no time limit). After a reload or closing the tab, open it from the start screen or from File → **Restore recent work**.
 
 - If autosave fails several times in a row, **Not autosaved** appears in the status bar.
   - Use **Try again** to save again, or **Save as .mme** to keep it in a file.
@@ -1145,6 +1206,22 @@ The song you are editing is kept in this browser automatically (latest 10). Afte
 
 > [!WARNING]
 > Autosave is **for temporary recovery only**. It can disappear if you clear browser data or space runs low. Always **save songs you want to keep as .mme**. On iPad, we recommend keeping them in the Files app.
+>
+> Safari, and any browser on iPad or iPhone, may clear a site's stored data (autosaves, sound packs) after 7 days without use. Apps added to the Home Screen are exempt.
+
+### Settings file
+
+With Labs on, Settings → **Saving** has a **Settings file** section (1.1.5, Labs). Use it to save your settings to one file and move them between devices, browsers, or the beta and stable pages. You can also open it from Command search. The file holds the settings of the piano roll, tab and staff views, whichever view you are in.
+
+- **Export settings**: choose the groups (Display and views, Input, Shortcuts, Templates and so on) and press **Save to file** to make a `binote-settings-date.json` file.
+- **Import settings**: choose which groups to import from a settings file. Dropping the file on the window or picking it in the score open window shows the same dialog.
+  - Your own keymaps and templates stay, and those in the file are added. Other settings change to the values in the file.
+  - **Values that differ by device** (display scale and spacing, panel sizes, master volume, display sync, save method) are not selected when the file comes from a different kind of device, such as a PC file opened on a phone. Select them yourself if you want them.
+  - BiNote has to reopen to change the settings. The open song is kept automatically and can be opened again from **Recent work**, but the undo history is lost. Close BiNote in other tabs and windows first.
+- **Reset all settings to defaults**: your language, your own keymaps, templates, sound packs and songs stay.
+- **Go back to previous settings**: returns to the settings from before the last import or reset. You can go back only once.
+- Not in the file: songs, sound packs, recording background images, the save folder and the Basic Scriptor connection.
+- When you give the file to someone else, leave out **Playback and volume** and **Templates**. They contain sound pack file names and the names in your templates.
 
 ### New versions
 
@@ -1159,6 +1236,15 @@ The app checks for a new version each time it opens, and if it stays open for a 
 
 ---
 
+### Full backup (Labs)
+
+Save your automatically kept songs as one .zip file and open songs from it one at a time (1.1.5). Use it before moving to another device or clearing browser data. It works the same in the piano roll, tab and staff views.
+
+- **Save backup**: open it from Settings → Saving → **Full backup**, **Back up all…** under the recent work list, or **Save full backup** in command search. Uncheck songs you do not need and press **Save as file**. The song open now is included with edits that have not been kept automatically yet.
+- **Open song from backup**: open it from the same places, choose the backup file with Open score, or drop it on the window. The song opens as new work, so work on this device is not overwritten. It is not added to recent work until you edit it, so opening several songs does not push out your latest 10.
+- The backup holds one project (.mme) file per song, versions included. You can also unzip it on a computer and open the files one by one.
+- Sound packs, reference audio and video files, recording background images and settings are not included. Add sound packs again on each device.
+
 ## 12. Settings
 
 ⚙ in the top bar. Each section groups its settings in boxes. Press ⓘ next to a setting name to show its description under that row, or **Show all descriptions** at the top of the section.
@@ -1169,9 +1255,9 @@ The app checks for a new version each time it opens, and if it stays open for a 
 |---|---|
 | Sound packs | Add and remove, check and change priority (list order), storage status (space this site uses and space left) |
 | Playback | Master volume, Light keys while playing, Light selected keys, Display sync, Instrument volumes |
-| Display | Interface scale (90–150%: text, buttons, menus and dialogs together; bar numbers and event labels in the piano roll and tab view too; keys and notes use their own zoom buttons; saved on this device only), Theme (Follow system · Light · Dark), Color set (Modern minimal (default) · BiNote default), Light background (White (default) · Light gray: less glare in the piano roll, tab, staff and dialogs while the screen is light; Modern minimal only), Calm view (fainter grid and black-key rows, dimmer unselected tracks, softer track colors; works with either theme, off by default), Other tracks (Strong · Normal · Outline, separately for piano roll, tab and staff, or all at once with the All row; Outline for the roll and Normal for tab and staff by default; each view's ⋯ menu changes that view's value; selected-track notes always get a clear edge in their own track color), Accent color, Note look (Rounded corners · Border · Shade by v · Note names when zoomed in), Note volume numbers (Off · Changes only · All notes), Show timbre zones, Track colors (Fixed per track (default) · By position in score · Hue per score; a color picked in the track menu stays in every mode), MML editor text and text size, Roll during playback (Turn pages · Scroll continuously), Maximum editors (the most you can pick in View → Editors, 2 up to the tracks in one score, 4 by default) |
+| Display | Interface scale (90–150%: text, buttons, menus and dialogs together; bar numbers and event labels in the piano roll and tab view too; keys and notes use their own zoom buttons; saved on this device only), Screen spacing (Auto (default) · Narrow · Wide: height of buttons, lists and menus, and text size; Auto is wide on touch devices), Input borders (Auto (default) · Standard · Strong), Theme (Follow system · Light · Dark), Color set (Modern minimal (default) · BiNote default), Light background (White (default) · Light gray · Gray · Dark gray, darker in that order: less glare in the piano roll, tab, staff and dialogs while the screen is light; Modern minimal only), Calm view (fainter grid and black-key rows, dimmer unselected tracks, softer track colors; works with either theme, off by default), Other tracks (Strong · Normal · Outline, separately for piano roll, tab and staff, or all at once with the All row; Outline for the roll and Normal for tab and staff by default; each view's ⋯ menu changes that view's value; selected-track notes always get a clear edge in their own track color), Accent color, Note look (Rounded corners · Border · Shade by v · Note names when zoomed in), Note volume numbers (Off · Changes only · All notes), Show timbre zones, Track colors (Fixed per track (default) · By position in score · Hue per score; a color picked in the track menu stays in every mode), MML editor text and text size, Roll during playback (Turn pages · Scroll continuously), Maximum editors (the most you can pick in View → Editors, 2 up to the tracks in one score, 4 by default), Instrument picker (Window (default) · List) |
 | Input | Tab fret pad (after a number: next cell or line below; triplets and tuplets on the note length pad), MIDI keys Velocity → v |
-| Saving | Choose each time, a set folder or Downloads (Chrome and Edge on a PC), Save through the share sheet (iPad and iPhone) |
+| Saving | Choose each time, a set folder or Downloads (Chrome and Edge on a PC), Save through the share sheet (iPad and iPhone), Keep a version before big changes (on by default), Full backup (Labs), Settings file (Labs: export, import, reset all settings to defaults; see chapter 11) |
 | Labs | Turn on Labs (off by default; on by default in the beta). Adds a **Labs** menu to the top bar |
 | Language | Pick the interface language. At first BiNote follows your browser language (English if it is not Korean, English, Japanese, Traditional or Simplified Chinese) and remembers your choice |
 | Shortcuts | Open shortcut settings (Key set: BiNote default / MabiIcco compatible / BiNote shortcuts v2, change keys) |
@@ -1189,7 +1275,7 @@ The **?** menu next to Settings (⚙) in the top bar has Guide, Shortcuts, What'
 - Lab marks (used for undoing and for the tab display) are saved only in BiNote project files (.mme).
 - They work on the selected notes in the piano roll, and on the selected notes (or the note at the cursor) in the tab.
 
-The remaining sections of chapter 12 cover regular and Labs features together, by kind. In 1.1.0 most of them became regular features and work without turning Labs on. Still in Labs: Add pedal, Add chord accompaniment, Add reverb, Tempo from score video bar changes, Turn tempo patches into note lengths, Resolve out-of-range tempos into note lengths, Song fix-up, Join another song, Trim original, Transcribe from audio, Original level guide, Tap to sync, Pen input, New chord split for MIDI import, Per-bar tempo import and per-beat grid, Keep important notes in Merge chords, Lengths outside the game, and the switches in Settings → Labs (Show button names, Hear edits while playing, Fade notice).
+The remaining sections of chapter 12 cover regular and Labs features together, by kind. In 1.1.0 most of them became regular features and work without turning Labs on. Still in Labs: Add pedal, Add chord accompaniment, Add reverb, Tempo from score video bar changes, Turn tempo patches into note lengths, Double or halve the notation, Resolve out-of-range tempos into note lengths, Song fix-up, Join another song, Trim original, Transcribe from audio, Save tracks as WAV, Original level guide, Tap to sync, Pen input, New chord split for MIDI import, Per-bar tempo import and per-beat grid, Keep important notes in Merge chords, Target number of tracks in Merge chords, Choose how to play score books, Lengths outside the game, Song minimap, Chord name row, Ensemble guide, Share, Show as Symbols, Settings export and import, and the switches in Settings → Labs (Show button names, Hear edits while playing, Fade notice).
 
 ### Staff in detail
 
@@ -1208,7 +1294,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - During playback the staff follows the playhead.
   - Use − and + in the header to change the width, and drag the bottom edge to change the height.
   - Only the bars on screen are drawn, so long songs scroll lightly.
-  - The song is not changed. You can't enter or edit notes on the staff, and articulations, ornament signs, pedal and repeat signs are not drawn (trills and grace notes are already written out as real notes, so they show as notes).
+  - The song is not changed. You can't enter or edit notes in this pane; to edit on the staff, open the **Staff tab** below. Articulations, ornament signs, pedal and repeat signs are not drawn (trills and grace notes are already written out as real notes, so they show as notes).
   - The notation library loads the first time you turn it on (VexFlow, MIT).
 - **Staff tab**: open it with **Staff** in the toolbar view buttons or the View menu.
   - Choose Staff and the whole editing area shows the staff, wrapped into lines that fit the width like printed music and scrolled vertically (each line starts with its clef and name; lines other than the last are stretched toward the full width).
@@ -1217,8 +1303,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Each instrument has its own layout (the staff above the editor uses the same): piano, harp, music box and gramophone combine the tracks of one score that use the same instrument into a grand staff split at middle C (o4c), bass drum and cymbal get an unpitched percussion staff, and other instruments get one staff per track.
   - On a grand staff, notes at the same spot with the same length become one chord, and notes that overlap with different lengths go to a second voice (stems down).
   - Guitar is written an octave higher than it sounds, as is usual for guitar music, with an 8 under the clef (8vb); xylophone and music box, which sound an octave higher in the game than the written note, are written at their MML pitch with an 8 over the clef (8va).
-  - You can't edit notes in the Staff tab: note editing shortcuts only show a notice, and clicking a note switches to the piano roll and selects that note (Alt+T switches to Tab).
-  - Undo, playback, tempo, transpose and editing the track text still work.
+  - You can select, enter and edit notes in the Staff tab too (see the staff selection, editing and note input items below). Record a MIDI keyboard in the piano roll or Tab, or with Labs on in the staff too (1.1.5).
   - The song file remembers the Staff tab; versions without it open the song in the piano roll.
 - **Staff slurs and track colors** (1.1.0, view only): among notes joined with &, the same pitch is still drawn as a tie, and a chain that changes pitch (a slide, such as c&d&e) is drawn as one slur curve from its first note to its last (same-pitch notes inside the chain also get their tie). & is looked up only within the original track, so on the grand staff a note is never joined to another track's note.
   - Where the chain runs past the drawn range or the end of a line it gets a half curve, like a tie, and where it moves between the upper and lower grand-staff rows it is cut at that point with a half curve on each row.
@@ -1281,14 +1366,14 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - A tie (&) across a rest now lengthens the first note, as in the piano roll.
   - Notes drawn on the nearest beat because they sit off the grid are edited at their real (fraction) values, so after an edit the drawing may move to another slot.
   - Overlapping chord groups are refused as in the piano roll.
-  - Recording is not available in the Staff tab. Multi-track selection and pasting groups from several tracks work from 1.1.0 (see "Staff chord stacking and multi-track selection" below).
+  - MIDI keyboard recording works in the Staff tab only with Labs on (1.1.5). Multi-track selection and pasting groups from several tracks work from 1.1.0 (see "Staff chord stacking and multi-track selection" below).
 - **Note entry** (1.1.0): turn on **Note entry** (Alt+W) in the Staff tab toolbar to enter notes one at a time at the edit cursor (or after the last note of the selected track when there is no cursor).
   - Digits 1-8 pick the new-note length (1 whole, 2 half, 3 quarter, 4 eighth, 5 16th, 6 32nd, 7 eighth triplet, 8 16th triplet, the same table as MIDI step input); a note-name key **A-G** enters a note of that length and moves the cursor on.
   - The octave is the one nearest the note just entered (or the note before the cursor, or else the middle of that staff), and note names follow the key signature of the bar.
   - Fix accidentals afterwards with ↑↓ (semitone) and octaves with Shift+↑↓ on the note just entered.
   - Dot (.) and Ctrl+] · Ctrl+[ change only the length of the next note, not the note just entered. **0** is a rest (moves the cursor only; existing notes are not deleted), **+** (or =) lengthens the note just entered by the current length (drawn with a tie across a barline). ←→ move only the cursor to the previous or next boundary (start or end of a note in the selected track, or a grid cell), and clicking a note moves the cursor to its start (switching to that track if needed). **Backspace**·Ctrl+Z undo one step and put the cursor back. MIDI keys enter at the cursor just like piano-roll step input, and chords are spread over the next tracks of the same score (with note entry off the staff does not take MIDI notes). Entering over an existing note overwrites that spot without pushing later notes, and cut or removed notes are reported. Each entered note is played briefly, and the note just entered gets a dashed box. Bars are not filled up or snapped to the beat: lengths stay exactly as entered. A note too short to be drawn on the staff still goes into the song and the header says so. On a percussion staff the previous note's pitch is used. If a grand staff is split at middle C you are told once when you turn it on. Esc or the button ends it, as do starting playback or switching views. It cannot be on together with Re-enter pitches, and cannot be turned on during playback. Keys are not taken while a text field has focus or a dialog is open.
 - **Input pad** (1.1.0): while note entry or pitch re-entry is on, a button pad appears under the staff.
-  - It is on from the start on touch and pen devices (iPad, phones); with a mouse turn it on with **Input pad** in the toolbar (remembered on this device; while Note entry and Re-enter pitches are off, the button keeps its place and is dimmed).
+  - It is on from the start on touch and pen devices (iPad, phones); with a mouse turn it on with **Input pad** in the toolbar (remembered on this device; pressing **Input pad** while the Select tool is on switches to note entry and opens it right away).
   - During Note entry, choose **Stack** in the pad's **Next | Stack** switch and the keys stack one chord note on the note you just entered, like Shift+A-G (if there is no note yet, the key enters that note; 1.1.0).
   - The top row has the length buttons (grid, whole to 64th, plus triplets if turned on in Settings → Screen) and dot; the next row has rest, + (lengthen the note just entered), ⌫ (undo one step), ←→ (move the cursor), ♯·♭ (semitone) and 8va·8vb (octave).
   - The bottom is a two-octave on-screen keyboard: the pressed pitch goes in as is, ignoring the key signature (like one MIDI key), and the keyboard follows the note just entered when it moves out of range. ◀▶ shift the keyboard by an octave.
@@ -1328,32 +1413,44 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Same-pitch notes joined with & count as one note and are shortened from their whole length; for notes joined at a different pitch (slides) only the last note is shortened.
   - The window shows how many notes change and each track's character count before and after, and you can listen to the original or the cut version.
   - Locked tracks are left alone. One undo step reverts it, and **Restore original** and **Edit again** in the Edit menu work too.
-- **Extend to next note** (1.1.0, Edit → Techniques & ornaments ▸): the opposite of Cut short.
-  - It extends the end of the picked notes up to the start of the next note in the same track, filling the rest.
+- **Extend to next note** (1.1.0, Edit → Techniques & ornaments ▸): the opposite of Cut short. It extends note ends to the start of the next note to fill short gaps, for example when transcribed fast notes sound like staccato. The piano roll, tab and staff views use the same window.
+  - **Gaps to fill** (1.1.5): notes are joined only when the gap from the note's end to the next note is this long or shorter: **Up to a 16th note** (default), **Up to an 8th note** or **All**. Longer gaps stay as rests.
+  - **Scope**: **Picked notes**, **Whole current track**, **All tracks** or **All tracks in the loop (selected bars)**. The window shows how many notes each scope extends.
+  - **Whole current track** and **All tracks** work out each track on its own, so right-hand notes never change the rests in the left hand.
+  - **Picked notes** and the loop treat notes in several tracks as one line (1.1.5): each note only reaches the next note that starts anywhere in the scope, and notes that already overlap stay as they are. If you pick both hands, notes stop at whichever hand starts first.
+  - Fast notes spread over several tracks are not joined with **All tracks**. Select them and apply with **Picked notes**. The window tells you when there are many such places.
+  - The window shows how many notes are joined and how many rests are left, and **Listen (original)** and **Listen (joined)** let you compare. If the scope is longer than four bars, you hear four bars from the first changed bar after the cursor.
   - Tied notes count as one sound and their last piece is extended.
-  - The last note of a track, notes already touching the next one, notes whose new length can't be written exactly (game lengths on mobile, tick grid on PC) and notes in locked tracks are skipped, and the status bar tells you how many.
-  - There is nothing to choose, so it applies at once with no window; it is kept as a made-tool record, so Edit → **Restore original** reverts it (there is no re-edit).
-  - You can give it a key in Key settings. From 1.1.0, opening it from the menu shows a scope window: **Picked notes**, **Whole current track**, **All tracks** or **All tracks in the loop (selected bars)**.
-  - It shows how many notes each scope extends, and whatever the scope, notes only reach the next note.
-  - The shortcut key applies to the picked notes at once.
+  - The last note of a track, notes already touching the next one, notes whose new length can't be written exactly (game lengths on mobile, tick grid on PC) and notes in locked tracks are skipped and counted.
+  - You can give it a key in Key settings. The key applies to the picked notes at once, using the **Gaps to fill** you last chose in the window, and the status bar shows how many rests are left.
+  - Edit → **Restore original** reverts it, and **Edit again** lets you change the gap setting (Edit again from 1.1.5).
 - **Add pedal** (1.1.0, Labs → Techniques & ornaments ▸ → **Add pedal…**, **Let ring…** in the tab view): adds a sustain pedal to notes you already have.
   - The **Range** is picked notes, picked bars, this track or the whole song, as in other tools, and with two or more tracks you choose the **Tracks to pedal**.
   - **Lift** is every bar (default), every half bar, once at the end of the range, or until the same string is played again (tab default).
+  - **At every chord change** (1.1.5), under Lift, reads the chords with the same method as the chord name row and lifts the pedal when the chord changes. While the chord stays the same, the pedal is held across bar lines. Where the chord name row is dimmed or empty, the chord is not certain, so the pedal lifts every half bar. The number of spans matched to chords and split by half bar is shown next to it. It also works while the chord name row is hidden.
   - **Lengthen** is the lowest note only (default), the lowest and highest notes, or all notes (tab default).
+  - **Longest** (1.1.5) caps how long a lengthened note can be: **One beat** (default), **Half a bar** or **No limit**. A beat follows the time signature, so in 6/8 it is a dotted quarter. It isn't used when only the lowest note is lengthened.
+  - **Fast notes** (1.1.5): notes in one track that follow each other within a 16th are not lengthened (on by default), and the number left out is shown next to the switch. This also leaves out 16th-note arpeggio accompaniments, so turn it off to let those ring.
+  - **Let ring** in the tab view starts with **No limit** and fast notes included. If you used this window before 1.1.5, your saved choices start that way in the piano roll and staff too. Change them once and the new values are remembered.
+  - If transcribed fast notes sound clipped, press **Extend to next note…** at the top. That window opens with the same range (1.1.5).
+  - Compare **Listen (original)** and **Listen (lengthened)** before applying (1.1.5).
   - Notes joined with & count as one sound. A lengthened note stops before the same pitch is struck again and where the instrument has almost faded (30 dB below its peak).
   - If it would overlap the next note it moves to a free track in the same score, or, with no free track, only extends up to the next note (no note is dropped).
   - The window previews how many sounds are lengthened and each track's character count before and after.
   - It is kept in the made-by-tool record, so **Restore original** and **Edit again** in the Edit menu work (one undo step).
   - It opens from the same menu in the piano roll, tab and staff.
-  - The staff `Ped.` mark and the tab let ring mark are not drawn yet.
-- **Add chord accompaniment** (1.1.0, Labs → Techniques & ornaments ▸ → **Add chord accompaniment…**): adds an accompaniment to a melody. It suggests chords for each bar (or half bar) from the melody and lays an accompaniment on new tracks from the chords you pick. It is the same menu and window in the piano roll, tab and staff views.
+  - The **staff** shows each span under that track's staff as `Ped.` with a bracket at the release (once, under the lower staff of a grand staff). Spans added in the tab view are written `let ring` on the staff too.
+  - The **tab** shows `let ring` with a dashed bracket under the fretboard, and `let ring throughout` once for a whole song span. The **piano roll** has no mark; you see the lengthened notes themselves.
+  - If you edit a lengthened note yourself, the mark becomes faint. Undo or **Restore original** removes it, and it is hidden while Labs is off.
+- **Add chord accompaniment** (1.1.0, Labs → Techniques & ornaments ▸ → **Add chord accompaniment…**): adds an accompaniment to a melody. It fills each bar (or half bar) with a chord found in the song or one that fits the melody, and lays an accompaniment on new tracks from those chords. It is the same menu and window in the piano roll, tab and staff views.
   - Pick the **melody track** and the **range** (bars of picked notes, picked bars, whole song). The **key** is guessed from the key signature and the melody, and you can change it. **Chord range** is Easy (I, IV, V) or Wider (adds ii, iii, vi, V7).
+  - **Starting chords** (1.1.5): **Chords found in the song** (default) fills the cells with the chords of the tracks that are sounding now, read with the same method as the chord name row. Cells where the chord is not certain are suggested from the melody and shown dimmed. A cell with more than one chord uses the one that lasts longest, so for songs that change chords often, set **Change chords** to **Every half bar**. To use only the melody as before, choose **Suggest from the melody**.
   - Click a **chord per cell** button for three suggestions (share of melody notes that are chord tones), a chord you pick yourself (root + type), or a rest. Cells you pick are underlined and only the others are chosen again. Cells without melody keep the previous chord, and a pickup bar starts as a rest.
   - **Pattern**: Hold or Every beat (3 tracks, 2 with the fifth dropped), Broken (1 track), Bass + chord (3 tracks), Bass only (1 track). Broken and Bass + chord work in 2/4, 3/4, 4/4 and 6/8.
   - The accompaniment is stacked closely below the lowest melody note of each cell, moving as little as possible from the previous chord and staying in the instrument's range. Notes on the same pitch at the same time are left out.
   - **Place**: the melody's score (when it has free tracks) or a new score (pick the instrument). Patterns that need more tracks cannot be picked. Each new track shows its game character count and limit, in red when over (it does not block).
   - **Listen** plays it with the melody and **Add** puts it in (one undo step). Existing notes are left alone. Select the accompaniment notes and open the same menu for **Edit chord accompaniment again**; **Restore original** in that window removes the tracks it made (with the score, if it made a new one). In the piano roll and tab, Restore and Edit again in the Edit menu also work.
-  - Only fixed rules are used, so the same melody always gives the same result. It does not make genre-style accompaniments or tension chords.
+  - Only fixed rules are used, so the same song always gives the same result. It does not make genre-style accompaniments or tension chords.
 - **Bend**: joins the selected notes (the notes at the cursor if nothing is selected) with semitone steps and & to imitate a guitar bend.
   - Game MML has no pitch bend, but notes of different pitch joined with & change pitch without being played again, so fast bends sound quite convincing.
   - **Shape** is Bend up (7b9), Bend and release (7b9r7) or Pre-bend and release (7pb9r7), and **Width** is a half step, a full step (default), 1½ or 2 steps.
@@ -1389,7 +1486,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Pick from plain, dotted and triplet buttons, the tuplet set in the Tuplet window, or type one (`8.`, `12`, `3/16`; only lengths the game can write exactly).
   - Inside the window, number keys 1-5 pick 1/4-1/64, 6-8 pick 8th, 16th and 32nd triplets, . adds or removes a dot and Enter applies.
   - **Keep starts** moves only the ends; a note that would run into the next note in the same track stops just before it (no note is cut or pushed).
-  - If you need the exact length even if it cuts the next note, use the length box in the info panel (it asks how many notes it will cut).
+  - If you need the exact length even if it cuts the next note, use the length box in the info panel (it then tells you how many notes were cut).
   - **Back to back from the first note** collects the starts of the picked notes in all tracks as columns and places them again without gaps from the first note.
   - Chords stay in the same column and rests in between disappear.
   - Nothing changes if an unpicked note sits between them or the new end would pass the next unpicked note (the missing length is shown).
@@ -1471,7 +1568,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - At the top are **Loop range only**, **Add tempo at cursor** (the Alt+B window), **Remove same values** (a t after the last rest is kept and reported, since removing it would change the game length), and **Fill tempo in each score** when a score is missing tempos.
   - The list is always rebuilt from the current song, so it follows undo and other edits, and each edit is one undo.
   - A value that is not a whole number or is below 1 is not accepted and goes back to the previous value.
-  - Deleting the first tempo of the song asks first, since the song then plays at t120.
+  - If you delete the first tempo of the song, a notice tells you that it now plays at t120. **Undo** in the notice brings it back.
 - **Resolve out-of-range tempos into note lengths** (only while Labs is on): when tap tempo / video bar changes, dragging a bar line on the waveform strip, the tempo window (Alt+B) or Match note starts to the reference produce a tempo outside the game range (t32-t255), instead of clamping it to the limit the notes of that tempo piece (up to the next tempo) are doubled (or halved, or 4x / 1/4 if needed) and an in-range tempo is written.
   - For example t300 becomes half lengths at t150, and t20 becomes double lengths at t40.
   - Timing stays the same and the bar length (time signature) changes with it (a 4/4 bar becomes 4/8 or 4/2).
@@ -1509,24 +1606,67 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - **Normalize** sets the loudest point of the result to -1 dBFS.
   - With overlay lanes, sound is added at a lower level by the number of lanes so it never clips, and normalize always runs.
   - With overlay lanes, **▶ Overlap** on a piece row plays 4 seconds from where that piece sits with all lanes mixed (there is still no full play-through before baking).
-  - **Bake current song** in the sources row bakes the current song (mute and solo as they are, without listening volume) with the same sound as Save WAV and adds it as a source; if there are already pieces it goes on lane 2.
+  - **Bake current song** in the sources row bakes the current song (mute and solo as they are, without playback volume) with the same sound as Save WAV and adds it as a source; if there are already pieces it goes on lane 2.
   - Use it to lay down a finished backing and keep working with that track muted, or to make one file of the original and your song together.
   - A baked song is a snapshot and doesn't follow later edits; its name ends with the bake time.
   - Without a sound pack the window tells you why.
   - Lanes, volumes and fixes are written in the piece list chunk at the end of the .wav (version 2) and come back when reopened.
   - Lists without them are still written as version 1 so older BiNote can edit them again; older versions use a version 2 list's sound only.
   - Baking still decodes one source at a time and adds it to the result, so the limits (length and size) don't change with more lanes.
+- **Ensemble guide** (1.1.5, Labs): shows the players, instruments, length, tempo and character counts a song needs in the game, and lets you write who plays each part and copy it as a role list.
+  - **Where**: Labs → **Ensemble guide…**, **Ensemble guide…** in the inspector, or Command search (ensemble guide, role list, players). The same content is at the top of the **Export MML** window. It is the same in the piano roll, tab and staff.
+  - **How players are counted**: the first player plays tracks 1 to 3 of a score, and each track from track 4 on counts as one more player, because tracks from the 4th on make no sound when one person plays a 3-chord instrument alone. A track among 1 to 3 with its own instrument also counts as one player. Music boxes and gramophones are listed separately, not as people. Tracks without notes are not counted. For Mabinogi PC, one score counts as one player (not measured yet).
+  - **Length**: the length played in the game. The rest at the very end of the song is left out because the game drops it.
+  - **Player name**: names are saved only in the project file (.mme), never in the code you paste into the game or in other file formats. You can undo them.
+  - **Copy role list**: copies the title, players, length, tempo, and the instrument and player of each part as plain text. It stays within 2,000 characters by first leaving out the bar count and track numbers.
+  - **Listen**: the play button of a part plays only that player's tracks. Press it again to stop, or press another part to switch. Mute and solo in the song stay as they are.
+  - **Notices**: tells you about tracks over the character limit, tempos outside the game range, lengths the game doesn't have, too many tracks, instruments mixed with a music box or gramophone, and scores of different length, with a button to the place to fix them. Players playing the same note at once is not reported because it has not been measured yet.
+  - **Summary after pasting** (1.1.5): after **Open as new song** or **Add to current song** in **Paste MML@**, or after opening a song from a share link, a one-line notice shows the players, length, tempo and any tracks over the character limit. Press **Ensemble guide** in the notice to open this window. The notice goes away after 10 seconds and doesn't block your work. It doesn't appear when you overwrite a track or open a file.
+- **Share** (1.1.5, Labs): turns a short song into a single link to send in Discord or another chat. The song stays inside the link and is never uploaded.
+  - **Where**: Labs → Import & export ▸ → **Share…**, Command search (share, link), or **Share…** in the Ensemble guide at the top of the **Export MML** window. It is the same in the piano roll, tab and staff.
+  - **Copy link**: copies the link. On phones and iPad, **Send link…** also opens the share sheet.
+  - **Limit**: if the whole link is over 2,000 characters, no link is made and the length is shown. About a minute of music usually fits. For longer songs, send or save the project file (.mme) with the button in the same window.
+  - **In the link**: notes and tempo as played in the game, title, author, score and track names, instruments, meter, key signatures, tab tuning and capo. Names hold up to 60 characters.
+  - **Not in the link**: work notes, structure markers, song versions, player names, track colors, mute and solo, strings chosen in the tab, the original recording and sound packs.
+  - A song with note lengths the game can't use can't become a link. Fix the lengths first.
+  - **When you get a link**: the **Shared song** screen shows the players, instruments, length, tempo and character counts, and lets you listen first. **Open** opens it as a new song; **Close** leaves your current song as it is. This screen opens even when Labs is off.
+  - On iPad and iPhone the link opens in the browser, which stores its data separately from the BiNote installed on the Home Screen. To use the song in the installed app, save it as a project file and open that file there.
+- **Save tracks as WAV** (1.1.5, Labs): makes one WAV file per track or per score. Use it to adjust the volume and effects of each track in a video editor or DAW, or to send the sound of one player. The song does not change.
+  - **Where**: Labs → Import & export ▸ → **Save tracks as WAV…**, Command search, or **Save tracks as WAV…** at the top of the Mixer tab. It is the same in the piano roll, tab and staff. To save a single track, choose **Save only this track as WAV** in the track menu.
+  - All files start together and have the same length. Line them up at 0 seconds in an editor to get the whole song.
+  - **One file per**: choose **Track** or **Score**. Turn on **Also save a file with everything mixed** to get one more file with all selected tracks mixed.
+  - **Where the files go**: Chrome and Edge on a PC make a new folder inside the folder you choose and save the files there one by one. Other browsers, iPads and phones save one .zip file. If your save location is set to the download folder, a PC also saves a .zip file.
+  - **When sound is clipped**: after saving, BiNote lists the files whose sound was too loud and got clipped. Press **Lower all files together and save again** to lower every file by the same ratio, so the loudness balance between the files is kept.
+  - **Make each file as loud as possible** raises each file to its maximum. The loudness balance between files is then not kept.
+  - The playback volume does not affect the saved sound. Tracks you listen to with another sound are saved with that sound.
+  - **Save as WAV** always raises the whole song to its loudest level, so its loudness differs from the track files. In songs with very many tracks, the track files can sound closer to the game than the whole-song file.
+  - **Limits**: songs up to 30 minutes on a PC and 10 minutes on iPads and phones. A .zip file can hold up to 1 GB on a PC and 300 MB on iPads and phones (values before device tests).
 - **Transcribe from audio**: Labs → Import & export ▸ → **Transcribe from audio…** turns audio into notes (MIDI) and hands them to the **Import MIDI** window, where you choose players and chord counts as usual and import them as a new song.
   - The audio defaults to the loaded original; **Other audio…** picks another file.
   - There are two ways to transcribe. **Basic Scriptor (PC)** appears only on the beta page opened on a PC (it is being tested) and sends the audio to the separate Basic Scriptor program (transcription with MuScriptor or basic-pitch, velocity refined with sfproxy).
   - The window finds Basic Scriptor by itself once it is running; the first time, enter the **pairing number** shown in the Basic Scriptor window.
   - You pair again each time BiNote restarts. If Chrome asks about local network access, allow it.
+  - **Basic Scriptor settings** (1.1.5) appear once you have paired. Your choices stay until you close BiNote; only the instruments go back to **Auto** when you change the audio. They are the same from piano roll, tab and staff.
+    - **Instruments**: **Auto**, **Solo piano**, **Solo guitar** or **Choose**. If you are sure which instruments play, press **Choose** and pick them from the list. If not, leave it on **Auto**.
+    - **Advanced settings** → **Separate instruments** splits a mix into one sound per instrument before transcribing. Choose **On** if an ensemble comes out as one instrument, and **Off** if a solo takes too long or there isn't enough graphics memory.
+    - **Advanced settings** → **Piano engine** sets whether piano is transcribed with a piano-only engine (Transkun). It isn't available when transcribing a solo instrument.
+    - On a PC that has never separated instruments, a notice appears partway through. It comes after the whole song has been transcribed once, so keep the window open. If you read it and agree, it separates the instruments and continues; the first time takes long because it downloads the programs it needs (several GB).
+    - When transcription finishes, points to check in the result appear under **Notes from Basic Scriptor** at the top of the Import MIDI window.
   - **In browser (basic-pitch)** works on every device including iPad and transcribes inside this browser.
   - The audio never leaves the device; the model and compute code (a few MB) download the first time.
   - It works best on single-instrument audio such as piano; mixed instruments give many wrong notes and overtones.
   - Adjust it with **Notes to find** (Fewer, Normal, More) and **Shortest note**.
   - Audio can be up to 10 minutes (200 MB). If a song is open and its tempo is aligned to the original (with Tap tempo etc.), turn on **Place on the song's tempo** to place notes with that tempo and the original's offset so bar lines match the original.
   - Off, In browser places notes on one t120 and Basic Scriptor keeps the tempo it sent (audio 0 s = start of the song), and when you transcribed the original its offset is set to 0 after import.
+  - **Range to transcribe** (1.1.5): when you transcribe the loaded original, choose **Whole song**, **Selected bars only**, **Loop range as is** or **Type bars**. With a range, the notes go to the same place in this song instead of opening as a new song.
+    - **Transcribe loop range only**: set a loop range, then press Labs → Import & export ▸ → **Transcribe loop range only…**. The same window opens with that range chosen. Use it to redo a hard solo or replace a few awkward bars.
+    - The menu and windows are the same in the piano roll, tab and staff. The staff does not show the loop range, so there use **Type bars**, for example `12-16`.
+    - Notes are placed by this song's tempo and the original's offset. Line up the original with the song first.
+    - When it finishes, set the chord count and grid in the **Import MIDI** window and press **Put into range…**. If the range has many short gaps, their number is shown there and you can choose **Join them**. Gaps outside the range are not counted.
+    - In the **Put into loop range** window, choose where each track goes. The default is a new track, so nothing is deleted. If you choose an existing track, its notes inside the range are replaced. Your choices are kept until you close the song.
+    - The tempo, bar lines and notes outside the range do not change. One undo takes it all back.
+    - Notes already sounding before the range are left out, and notes running past its end stop there. A range starting on the first beat of a bar works best.
+    - For accuracy, 2 seconds before and 1 second after the range are sent too (values not yet tested on devices). Notes in those parts are not put in.
   - Only use audio you have the right to transcribe (the MuScriptor model is for non-commercial use only).
   - Automatic transcription is a draft with wrong and missing notes, so fix it while listening to the original.
 - **Dynamics vs. original** (view only): in a song with the original (background audio) loaded, Tools → **Dynamics vs. original…** compares, bar by bar, how loud the original is with how loud your song will sound in the game (worked out from v and note lengths).
@@ -1557,13 +1697,14 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Assigning parts (each staff of a grand staff separately) to players and setting chord counts and drop order works as for MIDI; the difference is that positions and lengths are used exactly as written (no grid snapping, so triplets, quintuplets and irregular lengths stay exact).
   - Ties become one note, dynamic marks (pp-ff) and per-note velocities become v, and tempo, time signatures, transposing instruments (at sounding pitch) and guitar tab string numbers come along.
   - For guitar parts that write the same notes on a standard staff and a TAB staff, only the string numbers are moved onto the standard-staff notes.
-  - Grace notes, trills, arpeggios, slurs and similar marks are not carried over (pedal, staccato, accents and hairpins are baked in as described in **MusicXML marks** below), and repeat signs such as repeats and D.C. are not expanded: the score plays once as written (the window tells you how many there were).
+  - Trills, arpeggios and similar marks are not carried over (you can choose how to handle slurs and grace notes, see below; pedal, staccato, accents and hairpins are baked in as described in **MusicXML marks** below), and repeat signs such as repeats and D.C. are not expanded: the score plays once as written (the window tells you how many there were).
   - **Chord attenuation** lowers v by the number of notes played together; it starts off for files exported from BiNote, whose v is already attenuated.
   - **Export as MusicXML** in the same group saves the current song as a .musicxml file: one part per player and one voice per track, lengths such as l7 written exactly as tuplets, and notes crossing a barline split with ties. v is written per note as velocity and as dynamic marks, and tab strings as string numbers.
   - Slides (& between different pitches) become separate notes with a slide mark, and v0 notes become rests.
   - The key signature follows the song key (a key changed in the middle of a bar shows from the next bar).
   - Importing an exported file again gives the same sounding notes, tempo and meter, but the split into tracks follows the import window settings.
   - Notes whose length or position cannot be written in game MML (such as 1/128 notes) are moved to the nearest 1/64 or 1/48 spot, decimal tempos are rounded, tempos outside the game range are set to the end of the range, and velocity-0 notes are left out; the import window shows how many of each.
+  - **Export as MusicXML with symbols** (1.1.5, Labs → Import & export) writes staccato, grace notes, trills, tremolo and arpeggios as the symbols you see with **Show as Symbols**. The file is for reading in other score apps. The real notes are not written, so the notes can differ when you open it in BiNote again.
 - **MusicXML marks** (1.1.0): MusicXML import bakes marks that affect the sound into lengths and velocities.
   - The **sustain pedal** (`Ped.`) extends notes that end while it is down until it is released (or until the same pitch is struck again), with the same rule as MIDI, on both staves of a grand staff (the Pedal box in chapter 10 applies too).
   - **Staccato** shortens a note to 1/2, **staccatissimo** to 1/4 and **portato** to 3/4, leaving a rest for the remainder.
@@ -1571,6 +1712,9 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - **Crescendo and diminuendo hairpins** move velocity in proportion to position from the starting dynamic to the next dynamic mark (by 16 if none follows).
   - Turn this off with **Apply staccato and accents** (on by default) in the import window.
   - Grace notes, trills, arpeggios, glissandos, fermatas and the sostenuto pedal are not baked in; they are listed in the window with their positions, and pressing a position takes you there so you can add them with the grace note, trill or arpeggio windows.
+  - **Slurs** (1.1.5): when the score has slurs, choose how to handle them in the import window. **As written**, the default, does not change note lengths. **Join without gaps** lengthens notes under a slur to the start of the next note, including notes shortened by staccato, and each note is still struck. **Join with &** ties touching notes with & so they are not struck again. It applies only to instruments whose sound does not fade, such as flute or violin, and not across timbre boundaries.
+  - **Add grace notes** (1.1.5, off by default): puts the grace notes in the score in as short notes before the main note. Grace notes that do not fit stay in the list in the window.
+  - **Leave memos for marks not imported** (1.1.5, off by default): leaves the names of marks that could not be turned into sound, such as trills and fermatas, as memos at their positions.
   - MusicXML exported by BiNote has none of these marks, so it imports as before.
 - **Listen closer in Merge chords** (listen/view only): has no menu item; it adds to Fit the character limit → **Merge chords**.
   - The Listen row gets a **Highlight dropped** button that plays the song before merging with dropped notes at full volume and the rest about 12 dB quieter (not the real sound, just to hear where notes go).
@@ -1583,7 +1727,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
 
 ### Recording, video & listening
 
-- **MIDI keyboard recording**: File → **MIDI keyboard recording** shows the recording bar (a regular feature from 1.1.0).
+- **MIDI keyboard recording**: Tools → **MIDI keyboard recording** shows the recording bar (a regular feature from 1.1.0).
   - Press **Record** (or **R** while the bar is open) to hear a one-bar count-in from the bar with the cursor; the song then plays and the keys you play are collected with the lengths you held them.
   - You can record without a soundpack, hearing only the metronome.
   - **Record to**: notes go into the tracks that are on among the track buttons of the score that holds the selected track (at first the selected track and the tracks after it, locked tracks left out).
@@ -1604,6 +1748,19 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - If it shows **Down** while your foot is off (notes sustain without the pedal and cut off when you press it), the pedal plugged into the keyboard is reversed: turn on **Reverse pedal** (remembered in this browser).
   - Turning the keyboard off and on with the pedal plugged in may also fix it.
   - One undo reverts it.
+- **Record several takes and choose** (1.1.5, Labs): with Labs on, each recording is kept as you played it, so you can record the same spot several times, compare and choose. It works the same way in the piano roll, Tab and staff.
+  - When you stop recording, the row below the recording bar shows the bars and the buttons **Original**, **1**, **2**. Click a number to switch the song to that take, or **Original** for the notes from before recording. However often you switch, one undo goes back to before the recording.
+  - Hover over a number to see that take's notes faintly over the song. In the staff they appear as dashed note heads with a line showing the length. Right-click or long-press a number to delete the take.
+  - **Record again** (Shift+R): records the same range once more. Earlier takes are kept.
+  - **Record only the wrong bars again**: set a loop and only that range is recorded. Labs → Recorded takes → **Loop these bars** loops the bars that hold the selected notes (or the bar with the cursor if nothing is selected). Recording starts one bar early and stops at the end of the range. At the first bar of the song you hear a one-bar count-in instead.
+  - **Mute the range** (on by default): the notes already in this range of the recording tracks stay silent while you record. Other tracks play as usual. Only used with **Replace**.
+  - **Replace** only changes the bars your notes touch, also when recording a range. Bars you did not play keep their original notes. Middle notes of chords that are too large are dropped, and nothing spills into the next score.
+  - **Loop recording**: repeats the loop until you stop and keeps one take per pass. Passes with no notes are not kept. When you stop, the last complete pass is chosen; a pass you stopped partway is kept under its number too.
+  - **Choose by bar…**: use a different take for each bar. Click a cell in the table to change that bar right away; the number in it is how many notes were played there. Notes are cut at bar lines where the take changes.
+  - Changing **Grid** in this row snaps the original playing to the new grid.
+  - If you edit the range by hand after recording, **Edited** is shown, and clicking a number asks before replacing your edits.
+  - **Finish choosing** keeps the current notes and deletes the takes in that range. Until then the takes are saved in the project (.mme) file and the automatic copy. MML, other formats and the character count are not affected.
+  - In the staff, notes are not drawn while you play. They appear when you stop recording.
 - **Hear edits while playing** (Settings → Labs, on from the start once Labs is on): edits to the instrument, volume (v) and notes are heard about 0.3 s later without stopping playback (undo and redo too).
   - A note already sounding ends with its old instrument and volume and the change starts from the next note; the game also ignores v after &, so it behaves the same.
   - A note newly put between notes that just played is heard from the next playback.
@@ -1611,18 +1768,18 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - It is not used while recording or for short previews of a fix.
   - Rapid changes, such as drawing in the volume lane, are applied once every 0.12 s; if the sound breaks up on a large song or on iPad, turn it off.
   - The song is not changed.
-- **Listening volume** (1.1.0, View → Panels ▸): a floating panel with a fader per track (-30 dB to +6 dB, in 0.5 dB steps) that is applied only when listening in the app.
+- **Playback volume** (1.1.0, View → Panels ▸): a floating panel with a fader per track (-30 dB to +6 dB, in 0.5 dB steps) that is applied only when listening in the app.
   - Moving it during playback is heard right away.
   - It belongs to the listening layer, so it never touches the song, the game text (MML), the song check or WAV export; it is kept with the project file (.mme) and autosave as editor state (unrelated to undo).
   - Boosting cannot make notes already at full strength (v15) any louder.
-  - While any fader is in use the status bar shows **Listening volume on** to remind you the app sounds different from the game; press it to open the panel.
+  - While any fader is in use the status bar shows **Playback volume on** to remind you the app sounds different from the game; press it to open the panel.
   - **Game-like listening** turns all faders off for a while without clearing them.
   - Once the balance sounds right, **Move to v** at the end of a row shifts each sound to the v nearest to its current dB plus the fader, by the game's volume law (the volume curve, v15 = 0 dB), and returns the fader to 0.
   - Differences between notes (such as chord attenuation) are kept, and tied notes move with the first note's v. v has 16 steps, so before moving it shows the target and actual average dB and how many sounds stop at the v limit.
   - One undo step brings the v back, but the fader stays at 0.
   - Locked tracks are not moved. On the PC game the volume law is not measured yet, so the button says "not measured yet".
-- **Change listening sound** (1.1.0, no menu item): the track instrument list (track list row, track editor header, inspector) gets **Listening sound** groups at the bottom (from 1.1.0; the same list in the piano roll, tab and staff views and on phones), with the presets of each loaded sound pack; pick **Hear the game instrument** to turn it off. Pick one to hear that track with it in the app. Use it to load a general soundfont (.sf2, .sf3, .dls) with instruments the game doesn't have (sax, bass, synth and so on) and compare with the original or try an arrangement with other timbres; in the game the chosen game instrument still plays. It belongs to the listening layer, so it never touches the song, MML, character count, song check or MabiIcco, 3MLE and MIDI export, and it is not part of undo; it is kept with the project file (.mme) and autosave, follows a duplicated track and is cleaned up for deleted tracks when saving. Note lengths and the cut at the sample end still follow the game instrument and only the timbre changes, so even a long sustaining preset stops at the game instrument's sample length; re-voicing across timbre boundaries is not done on these tracks. How loud v feels differs from the game, so opening Adjust volume, Dynamics vs. original or Move to v with such a track shows a notice once. Pressing notes on the keyboard, roll, tab or staff also uses the listening sound, while the short listens in the song check, fix windows and Fit the character limit always use the game instrument. Tracks using it show **listening sound (name)** after the instrument and the status bar shows **Listening sound on**; **Game-like listening** turns listening sounds off together with listening volume (the choices stay). WAV export and roll recording are made as you hear them, with a notice that they differ from the game (turn on Game-like listening to make them with the game sound); "Bake current song" in Trim original always uses the game sound. If the chosen pack isn't on this device, the game instrument plays and the box shows "(missing)"; load the pack again to get it back. If a file with the same name has a different preset name, it shows "(name differs)". Only bank 0 presets can be picked (no drum kits), and the basic sound's presets are listed too. Big soundfonts are loaded into memory whole, so loading a pack larger than the recommended size for the device (512 MB on PC, 128 MB elsewhere, not measured yet) shows a notice.
-- **Mixer tab** (1.1.0, new layout): the **Mixer** tab next to MML · List in the bottom pane shows one row per track with mute, solo, the listening fader, reset to 0 and Move to v. It shares the Listening volume panel's values, so it never reaches the song, MML, song check or WAV. In the new layout the Listening volume menu item and the **Listening volume on** badge open this tab.
+- **Listen with another sound** (1.1.0; called **Listening sound** before 1.1.5): press an instrument button and unfold **Listen with another sound** in the **Instrument and sound** window (chapter 1; the same window in the piano roll, tab and staff views and on phones). With several sound packs, choose the pack first; you can search by sound name or number. Choose **Hear the game instrument** to turn it off. Pick one to hear that track with it in the app. Use it to load a general soundfont (.sf2, .sf3, .dls) with instruments the game doesn't have (sax, bass, synth and so on) and compare with the original or try an arrangement with other timbres; in the game the chosen game instrument still plays. It belongs to the listening layer, so it never touches the song, MML, character count, song check or MabiIcco, 3MLE and MIDI export, and it is not part of undo; it is kept with the project file (.mme) and autosave, follows a duplicated track and is cleaned up for deleted tracks when saving. Note lengths and the cut at the sample end still follow the game instrument and only the timbre changes, so even a long sustaining preset stops at the game instrument's sample length; re-voicing across timbre boundaries is not done on these tracks. How loud v feels differs from the game, so opening Adjust volume, Dynamics vs. original or Move to v with such a track shows a notice once. Pressing notes on the keyboard, roll, tab or staff also uses the chosen sound, while the short listens in the song check, fix windows and Fit the character limit always use the game instrument. Tracks using it show the sound name on the instrument button, like **Piano · ♪ Alto Sax** (only ♪ on narrow rows), and the status bar shows **Another sound on**; **Game-like listening** turns these sounds off together with playback volume (the choices stay). WAV export and roll recording are made as you hear them, with a notice that they differ from the game (turn on Game-like listening to make them with the game sound); "Bake current song" in Trim original always uses the game sound. If the chosen pack isn't on this device, the game instrument plays and the box shows "(missing)"; load the pack again to get it back. If a file with the same name has a different preset name, it shows "(name differs)". Only bank 0 presets can be picked (no drum kits), and the basic sound's presets are listed too. Big soundfonts are loaded into memory whole, so loading a pack larger than the recommended size for the device (512 MB on PC, 128 MB elsewhere, not measured yet) shows a notice.
+- **Mixer tab** (1.1.0, new layout): the **Mixer** tab next to MML · List in the bottom pane shows one row per track with mute, solo, volume v −/+, the playback volume fader, reset to 0 and Move to v. The fader shares the Playback volume panel's values, so it never reaches the song, MML, song check or WAV; volume v −/+ changes the song (chapter 7, Track volume v). In the new layout the Playback volume menu item and the **Playback volume on** badge open this tab.
 - **Record roll**: Tools → **Record roll…** plays the piano roll (or tab) area you are viewing and records just that area to a video file.
   - No menus, cursor or selection marks, at a fixed size (1280x720, 1920x1080, or portrait 720x1280, 1080x1920).
   - It records the loop range if one is set, otherwise the whole song from start to end, and adds a 1.5 second sound tail.
@@ -1689,11 +1846,15 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Pick a row and press **Restore this version** (or double-click) to turn the whole song back into that version.
   - It is one undo step, and the song just before restoring is kept as an automatic version ("Before restoring …"), so it is not lost even after closing the file.
   - Mute, solo and the view stay as they are now.
-  - If the version is for another game you are told before restoring, and you are asked once more if some tracks are locked.
+  - After restoring, **Undo** in the notice brings the song back. The notice also tells you if the version is for another game. If some tracks are locked, you are asked first.
   - The list is saved inside the .mme file (outside the song) and in autosave, and undo does not touch it.
   - Tracks that did not change between versions are written to the file only once, so the file does not grow by a full copy per version.
-  - Up to 20 named versions and 5 automatic ones (oldest deleted first).
-  - Saving to 3MLE, MabiIcco or MIDI leaves versions out, and you are reminded once per song.
+  - Up to 20 named versions and 10 automatic ones (oldest deleted first). The latest version made before a restore is never deleted this way.
+  - **Automatic versions before big changes** (1.1.5): when you apply a tool that changes much of the song, the song as it was is kept as an automatic version named after the tool, such as "Before Merge chords". Nothing is added if the song did not change or the same song is already kept. It works the same in the piano roll, tab and staff views.
+    - Always kept before: Merge chords, Distribute chords, Change all tempos, Double or halve the notation, pasting MML (adding it as a score or replacing this track), Join another song, Song fix-up, Reduce score books, Transcribe loop range only
+    - Kept only when applied to the whole song: Extend to next note, Add pedal (Let ring in the tab view), Convert keeping real time, Turn tempos into note lengths, Match note starts to the reference, Tidy tempos
+    - **Delete all automatic versions** removes them at once. To stop keeping them, turn off Settings → Saving → **Keep a version before big changes**. The song before a restore is still kept.
+  - Saving to 3MLE, MabiIcco or MIDI leaves versions out. If the song has named versions, you are reminded once per song.
   - Opening and saving in 1.0.x keeps the list.
 - **Compare, listen, take a track, undo history** (1.1.0): pick a version in Versions and press **Compare** to see, per track, changed / same / new track / not in current song, the note count, the game character count (version → now) and the bars whose notes differ.
   - Press a row to close the window and go to that track's first differing bar.
@@ -1702,7 +1863,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - **Overlay on roll** closes the window and shows that version's notes of the selected track as dashed outlines on the piano roll; turn it off with File → Versions & templates ▸ → **Hide version overlay**.
   - **Take this track** on a changed row replaces only that track with the version's one (one undo step).
   - Mute, solo, its score, work memos and comments stay as they are now, and made-tool marks such as arpeggio are removed so the notes come in as plain notes.
-  - Locked tracks and tracks not in the current song are not taken (restore the whole version for those), and if the version's time signature or tempo differs you are asked first, since bars may look shifted.
+  - Locked tracks and tracks not in the current song are not taken (restore the whole version for those), and if the version's time signature or tempo differs, the notice says that bars may look shifted.
   - **Undo history** at the bottom lists the edits since opening; press a row to go right after that edit (undo or redo repeated that many times).
   - Italic rows are edits you can redo.
 - **Templates** (1.1.0): open them with File → Versions & templates ▸ → **New from template…** and **Track templates…**.
@@ -1711,7 +1872,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Pick one and press **New song from this** to start a new untitled song.
   - A **track template** holds one track's name, color, role and instrument and is added as a track to the score of the selected track (one undo step).
   - On scores that can't change instruments per track, such as the music box, it is added without the instrument.
-  - If the template's game differs from the current song, you are asked first.
+  - If the template's game differs from the current song, you are told after it is added.
   - Up to 50 templates are kept in this browser. Browser storage can be cleared, so keep .mme files with **Export file**.
   - A template file can be added back with **Import file…** or opened directly with File → Open score; it always opens as a new untitled song, so saving never overwrites the template file.
   - Importing a normal .mme file makes a song template without its notes.
@@ -1749,6 +1910,31 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Apple Pencil squeeze, double-tap and barrel roll, and the S Pen side button, send no signal to web apps and are not used.
   - The **Pen signal check** box at the bottom of the same page shows the signals your pen sends as text.
   - If the pen behaves oddly, paste the text from [Copy signals] into your report.
+- **Song minimap** (1.1.5, Labs → **Song minimap**): shows a strip with the whole song in miniature above the piano roll, tab and staff. It is on from the start when Labs is on. It only moves the view, so the song and the undo list do not change.
+  - The selected track is drawn strong and the others faint. The frame marks the part now on screen. Markers, the loop, the edit position and the playback line are shown too.
+  - Click the strip or drag the frame to move the view there. The edit position stays where it is. The staff moves one line at a time.
+  - During playback, a click on the strip continues playing from that spot.
+  - Double-click to move the edit position to the start of that bar.
+  - Turn the wheel over the strip to move the view back and forth. Hover with the mouse to see the bar number.
+  - The strip is thinner on phones and short screens. It hides when the view is too short (a phone held sideways, for example) or while the model score of an example song is shown.
+  - Set a key for **Show or hide the song minimap** in the Shortcuts window. It has no key at first.
+- **Chord name row** (1.1.5, Labs → **Chord name row**): shows the names of the chords sounding at each point (C, Am, G7) in one row in the piano roll, tab and staff. It is on from the start when Labs is on. It is display only, so the song and the undo list do not change.
+  - The row is at the bottom of the ruler in the piano roll and tab, and above the top staff of each line in the staff. In the vertical piano roll it is at the note side of the ruler.
+  - Only tracks you can hear are read. The names change when you mute or solo a track. Percussion is left out.
+  - Faint text with ? marks an uncertain chord. Places where no chord can be recognized stay empty.
+  - Hover over or long-press a name to see the notes in the chord. For an uncertain chord, the next candidate is shown too.
+  - When you zoom out and space runs short, the first chord of each bar is kept first and … marks hidden names. Zoom in to see them all.
+  - If a song has almost no names, such as a single melody line, a hint button appears at the start of the row. You can open **Add chord accompaniment** from it.
+  - Right-click the row to hide it. You can turn off **Show seventh chords** and **Show uncertain chords** in Settings → Display → **Chord name row**.
+  - The row is recorded in roll videos only when you select **Include the chord name row** in the recording window.
+  - Set a key for **Show or hide the chord name row** in the Shortcuts window. It has no key at first.
+- **Show as Symbols** (1.1.5, Labs → **Show as Symbols**): shows short notes made with BiNote's tools as notation symbols in the staff and tab. It is on from the start when Labs is on. It is display only, so the song and the MML for the game do not change.
+  - These are shown as symbols: Cut short (staccato dots, or wedges at 1/3 of the original length or less), Add grace notes (small notes), trill (tr) and tremolo (slashes), and the roll style of Arpeggio (a wavy line).
+  - In the tab, grace notes are small fret numbers, and a trill shows the other fret, as in `tr(5)`.
+  - The piano roll always shows the real notes. The staff also shows them while you are entering notes or re-entering only pitches.
+  - Selecting a symbol selects all the notes in it. In the tab, changing the fret number of a trill or of a note with grace notes moves all its notes, and deleting it deletes them all. Turn this off to change lengths and ties.
+  - These stay as real notes: places where you edited only some of the notes afterwards, trills with a note other than 1 or 2 semitones above, short notes you entered yourself, and staccato and pedal imported from files.
+  - Turn it on or off with the **Symbols** button above the staff or in the Labs menu. Set a key for **Toggle Show as Symbols** in the Shortcuts window. It has no key at first.
 - **Command search** (1.1.0): open it with **Ctrl+K** (Cmd+K on Mac), the magnifier button on the top bar, or **?** → **Command search…**.
   - Find any command in the menus (File, Edit, Song, View, Tools, Labs, play options, ?, Settings) by name and run it with Enter or a tap.
   - Each row shows its menu place (for example Song › Tempo) and shortcut, and on/off items get a ✓.
@@ -1767,7 +1953,7 @@ While typing in the MML editor, only Ctrl/Alt combinations and F keys work as sh
 
 If you bound a key to another command yourself in the shortcut settings, that command keeps the key even when a new version makes it a new default key (for example Ctrl+D for Duplicate).
 
-**My keymaps** (1.1.0): the built-in keymaps (BiNote default, MabiIcco compatible) never change. If you add or remove a key while a built-in keymap is selected, a separate keymap such as "BiNote default (edited)" is created and the change goes there; later edits go to the same copy. Edits to your own keymaps are saved right away. The picker has two groups, "Built-in" and "My keymaps", and switching keymaps never erases anyone's changed keys. **Reset to key set** appears only for your own keymaps and asks first. The window header has a **⋯** button and a search box. ⋯ has Save as, Rename, Delete, **Export to file** (`binote-keys-name.json`) and **Import from file**. An imported file is always added as a new keymap (nothing is overwritten) and selected. Commands this version doesn't have and unusable keys are skipped and counted. If the file puts one key on two commands, those rows turn red and the "N clashing keys" button shows only them (the command higher in the list gets the key). You can keep up to 20 keymaps. The search box filters by command name and key text (e.g. Ctrl+D). Alt+digit and Alt+` (set v of selected notes) can't be assigned; keys the browser may take first (Ctrl+T, Ctrl+W …) and keys shared by the three apps (Ctrl+S, Ctrl+Z …) only show a note. A keymap file moves your keys between PC and iPad, the browser and the installed app, or the beta and main sites.
+**My keymaps** (1.1.0): the built-in keymaps (BiNote default, MabiIcco compatible, BiNote shortcuts v2) never change. If you add or remove a key while a built-in keymap is selected, a separate keymap such as "BiNote default (edited)" is created and the change goes there; later edits go to the same copy. Edits to your own keymaps are saved right away. The picker has two groups, "Built-in" and "My keymaps", and switching keymaps never erases anyone's changed keys. **Reset to key set** appears only for your own keymaps and asks first. The window header has a **⋯** button and a search box. ⋯ has Save as, Rename, Delete, **Export to file** (`binote-keys-name.json`) and **Import from file**. An imported file is always added as a new keymap (nothing is overwritten) and selected. Commands this version doesn't have and unusable keys are skipped and counted. If the file puts one key on two commands, those rows turn red and the "N clashing keys" button shows only them (the command higher in the list gets the key). You can keep up to 20 keymaps. The search box filters by command name and key text (e.g. Ctrl+D). Alt+digit and Alt+` (set v of selected notes) can't be assigned; keys the browser may take first (Ctrl+T, Ctrl+W …) and keys shared by the three apps (Ctrl+S, Ctrl+Z …) only show a note. A keymap file moves your keys between PC and iPad, the browser and the installed app, or the beta and main sites.
 
 | Category | Key | What it does |
 |---|---|---|
@@ -1802,11 +1988,14 @@ If you bound a key to another command yourself in the shortcut settings, that co
 | | Alt+N | Add a work note |
 | | T | Tap tempo (while the tap tempo bar is open) |
 | | R | Start recording / stop and insert (while the MIDI keyboard recording bar is open) |
+| | Shift+R | Record the same range again (while the recording bar is open, 1.1.5 Labs) |
+| | [ · ] | Previous take · next take (while the recording bar is open, 1.1.5 Labs) |
 | Bars | Alt+I | Insert bar (at the cursor, or the song start if there is none) |
 | | Alt+Shift+I | Delete bar |
 | Track | PageUp / PageDown | Previous / next track |
 | | Alt+Shift+↑ / ↓ | Move track up / down |
 | | Ctrl+↑ / ↓ | Previous / next instrument (current track, in track instrument menu order; music box and gramophone are skipped. On Mac use Cmd+↑ / ↓, since Mission Control takes Ctrl+↑ / ↓) |
+| | Ctrl+Shift+↑ / ↓ | Current track volume (v) up / down (every note in the track) |
 | Grid | 1 2 3 4 5 | 1/4 · 1/8 · 1/16 · 1/32 · 1/64 |
 | | 6 7 8 | Triplets 1/12 · 1/24 · 1/48 |
 | | Shift+] / Shift+[ | Grid ×2 (twice the cell, 1/16 → 1/8) / ½ (half the cell, 1/16 → 1/32). Triplet grids stay triplets |
@@ -1867,6 +2056,7 @@ With notes selected, plain ←→ still differ per view (piano roll moves notes,
 ## 14. Using an iPad or phone
 
 - **Panel beside** is the default for touch. In portrait on iPad (or a tall PC window), the screen is split top and bottom, and **Structure | MML** in the panel header picks which one you see. In MML, switch tracks from the track strip above the editor.
+- **Phone top bar** (1.1.0): Menu, command search, undo and redo, play and stop, the current time, and a volume icon. Tap the volume icon and the master volume slider opens right away. Back to start, Loop on/off, Draw loop, and the metronome, count-in and speed are in **Menu → Play**. On short screens such as a phone turned sideways, the bottom editor grows to half the height at most so it never covers the whole roll.
 - To select notes, the **Select tool** is safest (it never adds or moves notes). To delete, use the **Eraser**.
 - **Long-press** a track to open its menu (Move up, Move down, duplicate, move, Open in lower editor).
 - **Long-press** an empty spot in the event rows to add a tempo or marker.

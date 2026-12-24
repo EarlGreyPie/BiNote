@@ -1,4 +1,5 @@
 import { add, cmp, div, gridLines, meterAt, meterGrid, mul, positionToSeconds, rat, secondsToWhole, toFloat, type Rat, type Song } from "@mmlce/core";
+import type { RawKey } from "./record/laps";
 
 /**
  * MIDI 건반 녹음: 곡을 들으며 친 건반을 격자에 맞춰 음으로 넣는다.
@@ -132,9 +133,10 @@ export function beatClicks(song: Song, from: number, to: number): Click[] {
 
 /**
  * 재생 시작 뒤 [a, b) 시각의 박 딸깍. 시각은 시작 자리(from)부터 흐른 곡 시간(초)이고,
- * 반복(loop, 곡 초)이면 회차마다 이어 센다 (2회차 첫 박 = loop). 시작 앞(음수)에는 박이 없다 (예비박은 countIn)
+ * 반복(loop, 곡 초)이면 회차마다 이어 센다 (2회차 첫 박 = loop). 시작 앞(음수)에는 박이 없다 (예비박은 countIn).
+ * intro: 처음 한 번만 듣는 앞머리(곡 초). 있으면 그 뒤로 [intro, loop)만 되풀이한다 (반복 녹음의 앞 마디)
  */
-export function runClicks(song: Song, from: Rat, loop: number | undefined, a: number, b: number): Click[] {
+export function runClicks(song: Song, from: Rat, loop: number | undefined, a: number, b: number, intro = 0): Click[] {
   const base = positionToSeconds(song.tempo, from);
   // 한 회차 안의 [lo, hi) (시작 자리부터 곡 초). 칸 경계에 걸친 박이 앞뒤 두 칸에 다 들거나 빠지지 않게 같은 기준으로 자른다
   const span = (lo: number, hi: number, shift: number) =>
@@ -145,11 +147,13 @@ export function runClicks(song: Song, from: Rat, loop: number | undefined, a: nu
   const lo = Math.max(0, a);
   if (!(b > lo)) return [];
   if (loop === undefined || !(loop > 0)) return span(lo, b, 0);
-  const out: Click[] = [];
-  for (let k = Math.floor(lo / loop); k * loop < b; k++) {
-    const from = Math.max(lo, k * loop) - k * loop;
-    const to = Math.min(b, (k + 1) * loop) - k * loop;
-    if (to > from) out.push(...span(from, to, k * loop));
+  const lap = loop - intro;
+  if (!(lap > 0)) return span(lo, b, 0);
+  const out: Click[] = lo < intro ? span(lo, Math.min(b, intro), 0) : [];
+  for (let k = Math.max(0, Math.floor((lo - intro) / lap)); intro + k * lap < b; k++) {
+    const from = Math.max(lo, intro + k * lap) - k * lap;
+    const to = Math.min(b, intro + (k + 1) * lap) - k * lap;
+    if (to > from) out.push(...span(from, to, k * lap));
   }
   return out;
 }
@@ -169,6 +173,8 @@ export interface MetronomeRun {
   readonly from: Rat;
   /** 반복 길이(곡 초). 있으면 이 길이마다 시작 자리로 돌아간다 */
   readonly loop?: number | undefined;
+  /** 처음 한 번만 듣는 앞머리(곡 초). 반복은 이 자리로 돌아간다 */
+  readonly intro?: number | undefined;
   /** 시작 앞 한 마디 예비박 */
   readonly countIn: boolean;
   /** 박마다 딸깍 (끄면 예비박만) */
@@ -219,7 +225,7 @@ export class Metronome {
     if (heard === undefined) return;
     const to = Math.max(0, heard) + CLICK_AHEAD;
     if (to <= this.clickedTo) return;
-    for (const c of runClicks(run.song, run.from, run.loop, this.clickedTo, to)) {
+    for (const c of runClicks(run.song, run.from, run.loop, this.clickedTo, to, run.intro)) {
       if (c.at <= this.last + 1e-6) continue;
       this.clock.click(c.at, c.accent);
       this.last = c.at;
@@ -251,6 +257,27 @@ export interface RecordStatus {
   readonly run: number;
 }
 
+/** 구간만 녹음할 때 더 정하는 것 */
+export interface RecordSpan {
+  /** 딸깍 예비박을 두는지 (앞 마디부터 곡 소리로 들으면 두지 않는다) */
+  readonly countIn: boolean;
+  /** 되풀이할 구간 끝(시작 자리부터 곡 초)과 앞머리. 없으면 한 번만 */
+  readonly loop?: { readonly end: number; readonly intro: number } | undefined;
+  /** 이 곡 시각(초)이 들리면 저절로 멈춘다 */
+  readonly until?: number | undefined;
+  /** 재생 속도 (저절로 멈출 때를 재는 데 쓴다) */
+  readonly rate: number;
+}
+
+/** 모은 건반: 곡 위치(온음표)로 바꾼 것과, 받은 그대로의 곡 초 (바퀴 나누기용) */
+export interface TakeCapture {
+  readonly from: Rat;
+  readonly keys: TakeKey[];
+  readonly raw: readonly RawKey[];
+  /** 마지막으로 들리던 곡 시각(초) */
+  readonly heardTo: number;
+}
+
 interface Session {
   readonly song: Song;
   readonly from: Rat;
@@ -279,9 +306,13 @@ export class MidiRecorder {
   onstatus: ((status: RecordStatus | undefined) => void) | undefined;
   /** 녹음 중 모은 건반이 바뀌거나 누르고 있는 건반이 길어질 때 (치는 대로 화면에 보이려고) */
   onlive: (() => void) | undefined;
+  /** 정해 둔 자리(RecordSpan.until)까지 들렸을 때. 재생을 멈추는 것은 받는 쪽이 한다 */
+  onuntil: (() => void) | undefined;
+  private span: RecordSpan | undefined;
+  private untilTimer: ReturnType<typeof setTimeout> | undefined;
   private session: Session | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
-  /** 녹음 메트로놈. 시각은 녹음 시작 자리부터 흐른 곡 초 (녹음은 반복하지 않는다) */
+  /** 녹음 메트로놈. 시각은 녹음 시작 자리부터 흐른 곡 초 (반복 녹음에서도 접지 않는다) */
   private readonly metronome: Metronome;
   private fromSeconds = 0;
   /** 서스테인 페달을 밟았는지 (녹음 전에도 받아 둔다. 밟은 채 녹음을 시작해도 첫 음부터 걸리게) */
@@ -307,12 +338,13 @@ export class MidiRecorder {
   }
 
   /** 재생이 시작된 뒤 부른다: 예비박을 예약하고 건반을 모으기 시작한다 */
-  begin(song: Song, from: Rat, run: number, metronome: boolean): void {
+  begin(song: Song, from: Rat, run: number, metronome: boolean, span?: RecordSpan): void {
     this.end();
     const fromSeconds = positionToSeconds(song.tempo, from);
     this.session = { song, from, run, now: fromSeconds, cut: false, keys: [], held: new Map(), pedal: this.pedalDown, sustained: new Map() };
     this.fromSeconds = fromSeconds;
-    if (metronome) this.metronome.begin({ song, from, countIn: true, beats: true });
+    this.span = span;
+    if (metronome) this.metronome.begin({ song, from, loop: span?.loop?.end, intro: span?.loop?.intro, countIn: span?.countIn ?? true, beats: true });
     this.setStatus({ from, count: 0, run });
     this.tick();
     this.timer = setInterval(() => this.tick(), TICK_MS);
@@ -324,7 +356,23 @@ export class MidiRecorder {
     const heard = this.clock.heardSeconds();
     if (heard === undefined) return;
     s.now = Math.max(s.now, heard);
-    if (s.held.size > 0 || s.sustained.size > 0) this.onlive?.();
+    // 반복 녹음은 건반을 누르지 않아도 바퀴가 넘어간다
+    if (s.held.size > 0 || s.sustained.size > 0 || this.span?.loop) this.onlive?.();
+    this.watchUntil(heard);
+  }
+
+  /** 저절로 멈출 자리가 다음 주기 안이면 그 시각에 맞춰 알린다 (주기를 기다리면 최대 100ms 늦다) */
+  private watchUntil(heard: number): void {
+    const until = this.span?.until;
+    if (until === undefined || this.untilTimer !== undefined) return;
+    const wait = ((until - heard) / (this.span?.rate || 1)) * 1000;
+    if (wait > TICK_MS * 1.5) return;
+    this.untilTimer = setTimeout(() => this.onuntil?.(), Math.max(0, wait));
+  }
+
+  private clearUntil(): void {
+    clearTimeout(this.untilTimer);
+    this.untilTimer = undefined;
   }
 
   keyOn(pitch: number, velocity: number): void {
@@ -379,6 +427,7 @@ export class MidiRecorder {
     for (const pitch of [...s.held.keys()]) this.release(s, pitch, s.now);
     for (const pitch of [...s.sustained.keys()]) this.endSustained(s, pitch, s.now);
     s.cut = true;
+    this.clearUntil();
     clearInterval(this.timer);
     this.timer = undefined;
     this.metronome.end();
@@ -407,7 +456,7 @@ export class MidiRecorder {
    * 녹음 중 지금까지 친 건반 (곡 위치, 온음표). 누르고 있는 건반은 지금 들리는 시각(멈췄으면 멈춘 시각)까지로 본다.
    * 치는 동안 화면에 미리 보이는 데만 쓴다 (넣는 것은 end가 돌려준 것)
    */
-  live(): { from: Rat; keys: TakeKey[] } | undefined {
+  live(): TakeCapture | undefined {
     const s = this.session;
     if (!s) return undefined;
     const now = s.cut ? s.now : Math.max(s.now, this.clock.heardSeconds() ?? s.now);
@@ -417,16 +466,17 @@ export class MidiRecorder {
       ...[...s.held].map(([pitch, h]) => ({ pitch, velocity: h.velocity, on: h.on, off: Math.max(h.on, now) })),
       ...[...s.sustained].map(([pitch, h]) => ({ pitch, velocity: h.velocity, on: h.on, off: Math.max(h.release, now), release: h.release })),
     ];
-    return { from: s.from, keys: keys.map((k) => toWhole(k, whole)) };
+    return { from: s.from, keys: keys.map((k) => toWhole(k, whole)), raw: keys, heardTo: now };
   }
 
   /**
    * 녹음을 끝내고 모은 건반을 곡 위치(온음표)로 돌려준다. 누르고 있던 건반은 멈춘 순간(cut), cut이 없었으면
    * 지금 들리는 시각, 그것도 없으면 마지막으로 잰 시각에 뗀 것으로 본다
    */
-  end(): { song: Song; from: Rat; keys: TakeKey[] } | undefined {
+  end(): (TakeCapture & { song: Song }) | undefined {
     clearInterval(this.timer);
     this.timer = undefined;
+    this.clearUntil();
     this.metronome.end();
     const s = this.session;
     this.session = undefined;
@@ -436,7 +486,7 @@ export class MidiRecorder {
     for (const pitch of [...s.sustained.keys()]) this.endSustained(s, pitch, s.now);
     this.setStatus(undefined);
     const whole = (sec: number) => secondsToWhole(s.song.tempo, Math.max(0, sec));
-    return { song: s.song, from: s.from, keys: s.keys.map((k) => toWhole(k, whole)) };
+    return { song: s.song, from: s.from, keys: s.keys.map((k) => toWhole(k, whole)), raw: s.keys, heardTo: s.now };
   }
 }
 
@@ -464,7 +514,7 @@ export interface RecordHost<O, T = string> {
   /** 건반을 녹음으로 보낼지 */
   capture(on: boolean): void;
   /** 모은 건반을 넣는다 (격자 맞추기·트랙 나누기·commit) */
-  apply(take: { from: Rat; keys: TakeKey[] }, job: RecordJob<O, T>): void;
+  apply(take: TakeCapture, job: RecordJob<O, T>): void;
   /** 시작한 곡이 아니어서 넣지 않았다 */
   lost(): void;
 }
@@ -489,7 +539,7 @@ export class RecordFlow<O, T = string> {
     return this.pending || this.recorder.recording;
   }
 
-  async start(target: T, song: Song, from: Rat, metronome: boolean): Promise<boolean> {
+  async start(target: T, song: Song, from: Rat, metronome: boolean, span?: RecordSpan): Promise<boolean> {
     this.end();
     const owner = this.host.owner();
     if (owner === undefined) return false;
@@ -506,7 +556,7 @@ export class RecordFlow<O, T = string> {
       return false;
     }
     this.job = { owner, target };
-    this.recorder.begin(song, from, run, metronome);
+    this.recorder.begin(song, from, run, metronome, span);
     return true;
   }
 

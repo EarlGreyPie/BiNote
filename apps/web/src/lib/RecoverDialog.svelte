@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type Backup from "./Backup.svelte";
   import { t } from "./i18n.svelte";
   import RecoverList from "./RecoverList.svelte";
   import type { WorkSummary } from "./workStore";
@@ -8,12 +9,14 @@
     works: readonly WorkSummary[];
     /** 다른 탭에서 열려 있는 작업 id */
     elsewhere?: ReadonlySet<string> | undefined;
+    /** 전체 백업 (실험실 fullBackup). 없으면 버튼을 두지 않는다 */
+    backup?: ReturnType<typeof Backup> | undefined;
     onrestore: (id: string) => void;
     onforget: (id: string) => void;
     onclose: () => void;
   }
 
-  let { works, elsewhere, onrestore, onforget, onclose }: Props = $props();
+  let { works, elsewhere, backup, onrestore, onforget, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   $effect(() => {
@@ -22,7 +25,7 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
-  <RecoverList {works} {elsewhere} {onrestore} {onforget} />
+  <RecoverList {works} {elsewhere} {backup} {onrestore} {onforget} />
   <div class="actions">
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
   </div>

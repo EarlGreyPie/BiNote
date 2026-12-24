@@ -120,8 +120,8 @@ describe("창의 대상 줄", () => {
   const lines = (x: Parameters<typeof input>[0], joined = 0) => targetLines(t, [], { ...pickedNow(input(x), TECH), joined });
   it("음 수와 트랙 수, 자리의 음, 뺀 음, 한 음으로 이은 조각", () => {
     expect(lines({ selection: [note("t0")] })).toEqual(["대상: 음 1개"]);
-    expect(lines({ selection: [note("t0")], wide: [note("l0"), note("o0")], shown: ["top", "low"] })).toEqual(["대상: 음 2개 · 트랙 2개", "보이지 않는 트랙에서 함께 고른 음 1개는 뺐어요"]);
-    expect(lines({ place: rat(1, 4) })).toEqual(["대상: 1마디 2박의 음 1개 (고른 음이 없어 자리의 음)"]);
-    expect(lines({ selection: [note("t0")] }, 3)).toEqual(["대상: 음 1개", "&로 이은 조각 3개를 한 음으로 이어서 다뤄요"]);
+    expect(lines({ selection: [note("t0")], wide: [note("l0"), note("o0")], shown: ["top", "low"] })).toEqual(["대상: 음 2개 · 트랙 2개", "보이지 않는 트랙에서 함께 선택한 음 1개는 뺐습니다"]);
+    expect(lines({ place: rat(1, 4) })).toEqual(["대상: 1마디 2박의 음 1개 (선택한 음이 없어 자리의 음)"]);
+    expect(lines({ selection: [note("t0")] }, 3)).toEqual(["대상: 음 1개", "&로 이은 조각 3개를 한 음으로 이어서 다룹니다"]);
   });
 });

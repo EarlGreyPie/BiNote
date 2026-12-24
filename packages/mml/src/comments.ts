@@ -193,9 +193,11 @@ function withTextIds(track: Track, written: readonly TrackComment[]): Track {
  * - 원문을 잃었으면: 그 주석·줄바꿈을 음이 옮긴 만큼 옮겨 Track.comments에 담는다 (화면 글·.mml 저장이 다시 적는다)
  * - 출력기가 새로 쓴 원문(주석·줄바꿈이 하나도 없음)을 받았으면: 그 글에 바로 다시 적는다
  * - 사용자가 MML 칸에 쓴 글(typed)이나 주석이 든 원문을 받았으면: 글이 원문이므로 담아 둔 것을 비운다
+ * - 남겨 둔 곡을 되살리는 명령(asSaved)이면 아무것도 하지 않는다: 되살린 곡의 주석·줄바꿈이 곧 원본이다
  * 주석·줄바꿈이 없던 곡은 그대로 돌려준다 (출력 글이 한 글자도 바뀌지 않게)
  */
-export function keepTrackComments(before: Song, after: Song, command?: Pick<Command, "typed" | "moveTime">): Song {
+export function keepTrackComments(before: Song, after: Song, command?: Pick<Command, "typed" | "moveTime" | "asSaved">): Song {
+  if (command?.asSaved) return after;
   const old = new Map(before.tracks.map((t) => [t.id, t]));
   let changed = false;
   const tracks = after.tracks.map((t) => {

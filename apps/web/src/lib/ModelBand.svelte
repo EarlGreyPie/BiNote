@@ -491,8 +491,8 @@
     font-size: var(--size-caption);
   }
   .chip.now {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    border-color: var(--accent-focus);
+    box-shadow: inset 0 0 0 1px var(--accent-focus);
   }
   .paint-wrap {
     position: relative;

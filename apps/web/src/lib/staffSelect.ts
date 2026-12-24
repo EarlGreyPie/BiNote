@@ -114,13 +114,12 @@ export function boxHitsAll(hits: readonly PlacedHit[], rect: Rect): Map<string, 
   return out;
 }
 
-/** 오선보 편집 도구 상태 (도구 줄 ① 자리가 그린다). padUsable이 false면 입력판 단추는 자리를 지킨 채 흐리게 */
+/** 오선보 편집 도구 상태 (도구 줄 ① 자리가 그린다). pad는 지금 입력판이 떠 있는지 */
 export interface StaffTools {
   readonly editing: boolean;
   readonly entry: boolean;
   readonly repitch: boolean;
   readonly add: boolean;
   readonly pad: boolean;
-  readonly padUsable: boolean;
   readonly tap: StaffTap;
 }

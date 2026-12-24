@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { LOCALES, translate, type MessageKey } from "@mmlce/i18n";
 import { searchCommands } from "@mmlce/ui/commandSearch";
 import { describe, expect, it } from "vitest";
 import { menuCommands, otherNames } from "../src/lib/commandFind";
@@ -27,6 +28,46 @@ describe("명령 찾기 목록 (실험실 commandFind)", () => {
     const list = menuCommands([{ label: "보기", items: [{ label: "입력기", items: [{ label: "MML 음 입력기", run: noop }] }] }], { locale: "ko" });
     expect(searchCommands(list, "키판").map((e) => e.label)).toEqual(["MML 음 입력기"]);
     expect(searchCommands(list, "창·판").map((e) => e.label)).toEqual(["MML 음 입력기"]);
+  });
+
+  it("표준 용어로 바꾼 이름은 옛 낱말(고르기·고른·음량)로도 찾힌다", () => {
+    expect(otherNames("모두 선택", "ko")).toContain("모두 고르기");
+    expect(otherNames("선택한 음 지우기", "ko")).toContain("고른 음 지우기");
+    expect(otherNames("전체 볼륨", "ko")).toContain("전체 음량");
+    const list = menuCommands([{ label: "편집", items: [{ label: "선택", items: [{ label: "조건으로 음 선택…", run: noop }] }, { label: "이조…", run: noop }] }], { locale: "ko" });
+    expect(searchCommands(list, "음 고르기").map((e) => e.label)).toEqual(["조건으로 음 선택…"]);
+  });
+
+  it("흔히 쓰는 비슷한 말로도 찾힌다 (어느 화면 언어에서나)", () => {
+    const cases: [string, MessageKey[]][] = [
+      ["조옮김", ["ui.transpose", "ui.keyMode"]],
+      ["이조", ["ui.transpose", "ui.keyMode"]],
+      ["전조", ["ui.transpose", "ui.keyMode"]],
+      ["키 변경", ["ui.transpose", "ui.keyMode"]],
+      ["트랙 추가", ["ui.addTrackMenu"]],
+      ["최적화", ["ui.menuFitChars", "ui.compact"]],
+      ["글자 줄이기", ["ui.menuFitChars", "ui.compact"]],
+      ["퀀타이즈", ["ui.snapNotes"]],
+      ["화음 줄이기", ["ui.merge"]],
+      ["채보", ["ui.labTranscribe"]],
+      ["음 씹힘", ["ui.fastRunFix"]],
+      ["음씹힘", ["ui.fastRunFix"]],
+      ["템포 변경", ["ui.tempoChange"]],
+      ["레가토", ["ui.labLegato"]],
+      ["legato", ["ui.labLegato"]],
+      ["レガート", ["ui.labLegato"]],
+      ["끊김", ["ui.labLegato"]],
+      ["잇기", ["ui.labLegato"]],
+      ["스타카토", ["ui.labLegato", "ui.labGate"]],
+      ["staccato", ["ui.labLegato", "ui.labGate"]],
+    ];
+    const keys = [...new Set(cases.flatMap(([, k]) => k))];
+    for (const locale of LOCALES) {
+      const list = menuCommands([{ label: "", items: keys.map((k) => ({ label: `${translate(locale, k)}…`, run: noop })) }], { locale });
+      for (const [query, want] of cases) {
+        expect(searchCommands(list, query).map((e) => e.label).sort(), `${locale} ${query}`).toEqual(want.map((k) => `${translate(locale, k)}…`).sort());
+      }
+    }
   });
 
   it("메뉴를 메뉴 차례대로 펼치고, 하위 메뉴 이름을 자리로 붙인다. 줄 긋기는 뺀다", () => {

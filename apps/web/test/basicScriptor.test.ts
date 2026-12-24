@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  answerQuestion,
+  fetchCatalog,
+  fetchOptionRows,
   forgetPairing,
   isPcEnvironment,
   jobStatus,
@@ -51,18 +54,23 @@ describe("PC 환경 판단", () => {
   });
 });
 
+/** 옛 서버(기능·고지·물음을 알리지 않음)의 답에서 비어 있는 칸 */
+const OLD_HEALTH = { features: {}, noticePending: false, separatorPending: false };
+const OLD_JOB = { errorCode: "", question: undefined, notices: [] };
+const same = (ko: string, en = "") => ({ ko, en });
+
 describe("Basic Scriptor 규격 읽기", () => {
   it("health: Basic Scriptor 규격 1판만 받는다", () => {
-    expect(parseHealth(HEALTH)).toEqual({ version: "0.1.0", engines: [{ id: "muscriptor", label: "MuScriptor", ready: false }, { id: "basic-pitch", label: "basic-pitch", ready: true }], velocity: ["sfproxy"] });
+    expect(parseHealth(HEALTH)).toEqual({ version: "0.1.0", engines: [{ id: "muscriptor", label: "MuScriptor", ready: false }, { id: "basic-pitch", label: "basic-pitch", ready: true }], velocity: ["sfproxy"], ...OLD_HEALTH });
     expect(parseHealth({ ...HEALTH, api: 2 })).toBeUndefined();
     expect(parseHealth({ ...HEALTH, app: "something-else" })).toBeUndefined();
     expect(parseHealth("nope")).toBeUndefined();
   });
   it("job: 모르는 상태는 실패, 진행률은 0~1", () => {
-    expect(parseJob({ state: "running", progress: 1.7, stage: "transcribe" })).toEqual({ state: "running", progress: 1, stage: "transcribe", message: "" });
+    expect(parseJob({ state: "running", progress: 1.7, stage: "transcribe" })).toEqual({ state: "running", progress: 1, stage: same("transcribe"), message: same(""), ...OLD_JOB });
     expect(parseJob({ state: "weird" }).state).toBe("failed");
   });
-  it("서버가 필드를 더해도(2026-11-17 Basic Scriptor 추가안) 아는 필드만 읽는다", () => {
+  it("서버가 모르는 필드를 더해도 아는 필드만 읽는다", () => {
     const more = {
       ...HEALTH,
       engines: [{ id: "muscriptor", label: "MuScriptor", ready: true, status: { installed: true, weights_cached: true, access_checked: null, can_run: true } }],
@@ -72,10 +80,37 @@ describe("Basic Scriptor 규격 읽기", () => {
       audio_formats: ["wav"],
       velocity_modes: ["auto", "sfproxy"],
     };
-    expect(parseHealth(more)).toEqual({ version: "0.1.0", engines: [{ id: "muscriptor", label: "MuScriptor", ready: true }], velocity: ["sfproxy"] });
+    expect(parseHealth(more)).toEqual({ version: "0.1.0", engines: [{ id: "muscriptor", label: "MuScriptor", ready: true }], velocity: ["sfproxy"], ...OLD_HEALTH, features: { score: { canRun: true, reason: same("") } } });
     const job = { state: "running", progress: 0.5, stage: "멈추는 중", message: "", kind: "audio", quality: null, warnings: [{ code: "tempo_rejected", severity: "degraded", text: "x" }], error: null, cancelling: true };
-    expect(parseJob(job)).toEqual({ state: "running", progress: 0.5, stage: "멈추는 중", message: "" });
-    expect(parseJob({ state: "failed", message: "까닭", error: { code: "x", message: "까닭" } }).message).toBe("까닭");
+    expect(parseJob(job)).toEqual({ state: "running", progress: 0.5, stage: same("멈추는 중"), message: same(""), ...OLD_JOB, notices: [{ level: "degraded", text: same("", "x") }] });
+    expect(parseJob({ state: "failed", message: "까닭", error: { code: "x", message: "까닭" } })).toMatchObject({ message: same("까닭"), errorCode: "x" });
+  });
+  it("health: 할 수 있는 것과 확인하지 않은 고지를 읽는다", () => {
+    const h = parseHealth({ ...HEALTH, features: { separation: { can_run: false, reason: "no env", reason_ko: "환경 없음" }, bad: 1 }, notice: { required: true, acknowledged: false }, separator_notice: { acknowledged: true } })!;
+    expect(h.features).toEqual({ separation: { canRun: false, reason: same("환경 없음", "no env") } });
+    expect([h.noticePending, h.separatorPending]).toEqual([true, false]);
+    expect(parseHealth({ ...HEALTH, notice: { acknowledged: true } })!.noticePending).toBe(false);
+  });
+  it("job: 영어 글, 실패 코드, 영어가 error 안에만 있어도 읽는다", () => {
+    const j = parseJob({ state: "failed", stage: "분리", stage_en: "Separating", message: "부족", error: { code: "vram_short", message: "부족", message_en: "Short" } });
+    expect(j).toMatchObject({ stage: same("분리", "Separating"), message: same("부족", "Short"), errorCode: "vram_short" });
+  });
+  it("job: 물음은 도는 중에만 있고, 악기 분리 안내는 표시가 없어도 동의가 필요하다", () => {
+    const question = { kind: "separator_notice", version: "v1", text: "en", text_ko: "한" };
+    expect(parseJob({ state: "running", question }).question).toEqual({ kind: "separator_notice", version: "v1", text: same("한", "en"), consent: true });
+    expect(parseJob({ state: "running", question: { ...question, kind: "other" } }).question?.consent).toBe(false);
+    expect(parseJob({ state: "running", question: { ...question, kind: "other", consent: true } }).question?.consent).toBe(true);
+    expect(parseJob({ state: "done", question }).question).toBeUndefined();
+    expect(parseJob({ state: "running", question: {} }).question).toBeUndefined();
+  });
+  it("job: 알림은 심한 것부터, 같은 글은 한 번, 짧은 영어가 먼저", () => {
+    const w = (severity: string, text: string, more = {}) => ({ code: "c", severity, text, ...more });
+    expect(parseJob({ state: "done", warnings: [w("info", "i"), w("warning", "long", { text_ko: "경고", text_en: "short" }), w("degraded", "d"), w("warning", "long", { text_ko: "경고", text_en: "short" }), w("odd", "o"), { code: "c" }, 3] }).notices).toEqual([
+      { level: "degraded", text: same("", "d") },
+      { level: "warning", text: same("경고", "short") },
+      { level: "warning", text: same("", "o") },
+      { level: "info", text: same("", "i") },
+    ]);
   });
   it("포트: 1024~65535 정수만, 아니면 기본", () => {
     expect(parsePort("50000")).toBe(50000);
@@ -109,12 +144,12 @@ describe("Basic Scriptor 주고받기", () => {
   it("음원 보내기: 토큰을 붙여 보내고, 서버가 토큰을 거절하면 짝을 푼다", async () => {
     await pair(47811, "1", fakeFetch(() => json({ token: "tok-2" })).impl);
     const server = fakeFetch(() => json({ id: "job-9" }, 202));
-    const id = await startJob(47811, new Blob([new Uint8Array(4)]), "song.wav", { engine: "basic-pitch", velocity: "none", instrument: "auto" }, server.impl);
+    const id = await startJob(47811, new Blob([new Uint8Array(4)]), "song.wav", { engine: "basic-pitch", velocity: "none", extra: { instrument: "auto" } }, server.impl);
     expect(id).toBe("job-9");
     expect(server.calls[0]!.url).toBe("http://127.0.0.1:47811/jobs");
     expect((server.calls[0]!.init.headers as Record<string, string>).Authorization).toBe("Bearer tok-2");
     const form = server.calls[0]!.init.body as FormData;
-    expect(JSON.parse(String(form.get("options")))).toEqual({ engine: "basic-pitch", velocity: "none", instrument: "auto" });
+    expect(JSON.parse(String(form.get("options")))).toEqual({ engine: "basic-pitch", velocity: "none", instrument: "auto", separator_notice: "ask" });
     expect([...form.keys()]).toEqual(["options", "audio"]);
 
     const expired = fakeFetch(() => json({}, 401));
@@ -122,21 +157,57 @@ describe("Basic Scriptor 주고받기", () => {
     expect(pairedToken(47811)).toBeUndefined();
   });
 
-  it("음원 보내기 거절(429·503·415·408·413)은 상태 번호와 상관없이 message를 그대로 올린다 (code는 읽지 않음)", async () => {
+  it("음원 보내기 거절(429·503·415·408·413)은 상태 번호와 상관없이 message를 그대로 올린다", async () => {
     await pair(47811, "1", fakeFetch(() => json({ token: "tok-3" })).impl);
     for (const [status, code] of [[429, "queue_full"], [503, "storage_full"], [415, "unsupported_media"], [408, "upload_timeout"], [413, "too_large"]] as const) {
       const server = fakeFetch(() => json({ message: `거절 ${code}`, code }, status));
-      await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", instrument: "auto" }, server.impl)).rejects.toThrow(`거절 ${code}`);
+      await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", extra: { instrument: "auto" } }, server.impl)).rejects.toThrow(`거절 ${code}`);
     }
     const bare = fakeFetch(() => new Response("busy", { status: 503 }));
-    await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", instrument: "auto" }, bare.impl)).rejects.toThrow("HTTP 503");
+    await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", extra: { instrument: "auto" } }, bare.impl)).rejects.toThrow("HTTP 503");
     expect(pairedToken(47811)).toBe("tok-3");
   });
 
   it("짝을 맞추지 않았으면 보내지 않는다", async () => {
     const server = fakeFetch(() => json({ id: "x" }));
-    await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", instrument: "auto" }, server.impl)).rejects.toBeInstanceOf(ScriptorAuthError);
+    await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", extra: { instrument: "auto" } }, server.impl)).rejects.toBeInstanceOf(ScriptorAuthError);
     expect(server.calls).toHaveLength(0);
+  });
+});
+
+describe("설정 목록과 물음", () => {
+  const withOptions = (can_run: boolean) => parseHealth({ ...HEALTH, features: { options: { can_run, version: 1 } } })!;
+  const LIST = { version: 1, options: [{ id: "x", type: "bool", label: "엑스", default: false }] };
+
+  it("GET /options는 알리는 서버에만, 토큰 없이 묻고 실패하면 없음", async () => {
+    const ok = fakeFetch(() => json(LIST));
+    expect((await fetchOptionRows(47811, withOptions(true), ok.impl))?.map((r) => r.id)).toEqual(["instrument", "x"]);
+    expect(ok.calls[0]!.url).toBe("http://127.0.0.1:47811/options?kind=audio&client=binote");
+    expect(ok.calls[0]!.init.headers).toBeUndefined();
+    expect(await fetchOptionRows(47811, withOptions(false), ok.impl)).toBeUndefined();
+    expect(await fetchOptionRows(47811, parseHealth(HEALTH)!, ok.impl)).toBeUndefined();
+    expect(ok.calls).toHaveLength(1);
+    expect(await fetchOptionRows(47811, withOptions(true), fakeFetch(() => json({}, 500)).impl)).toBeUndefined();
+    expect(await fetchOptionRows(47811, withOptions(true), fakeFetch(() => new Response("not json")).impl)).toBeUndefined();
+  });
+
+  it("악기 목록은 이 컴퓨터의 Basic Scriptor 안에서만 부른다", async () => {
+    const server = fakeFetch(() => json({ groups: [{ id: "k", label: "건반", items: [{ id: "piano", label: "피아노" }] }] }));
+    expect((await fetchCatalog(47811, "/instruments", server.impl))?.groups).toHaveLength(1);
+    for (const bad of ["//evil.example/x", "https://evil.example/x", "instruments", "/\\\\evil", "/a/../b", "/x?y=1"]) expect(await fetchCatalog(47811, bad, server.impl), bad).toBeUndefined();
+    expect(server.calls.map((c) => c.url)).toEqual(["http://127.0.0.1:47811/instruments"]);
+  });
+
+  it("물음에 답하기: 받은 판을 그대로 싣고, 409는 까닭에 따라 가른다", async () => {
+    await pair(47811, "1", fakeFetch(() => json({ token: "tok-q" })).impl);
+    const q = { kind: "separator_notice", version: "v7", text: same("한"), consent: true };
+    const ok = fakeFetch(() => json({ accepted: true }));
+    expect(await answerQuestion(47811, "job-1", q, true, ok.impl)).toBe("ok");
+    expect(ok.calls[0]!.url).toBe("http://127.0.0.1:47811/jobs/job-1/answer");
+    expect(JSON.parse(String(ok.calls[0]!.init.body))).toEqual({ question: "separator_notice", accept: true, version: "v7" });
+    expect(await answerQuestion(47811, "job-1", q, true, fakeFetch(() => json({ code: "notice_changed" }, 409)).impl)).toBe("changed");
+    expect(await answerQuestion(47811, "job-1", q, false, fakeFetch(() => json({ code: "not_ready" }, 409)).impl)).toBe("gone");
+    await expect(answerQuestion(47811, "job-1", q, false, fakeFetch(() => json({ message: "안 됨" }, 400)).impl)).rejects.toThrow("안 됨");
   });
 });
 
@@ -177,7 +248,7 @@ describe("멈추기와 리디렉션", () => {
         }),
     );
     const ctrl = new AbortController();
-    const sending = startJob(47811, new Blob(["x"]), "a.wav", { engine: "e", velocity: "none", instrument: "auto" }, slow.impl, ctrl.signal);
+    const sending = startJob(47811, new Blob(["x"]), "a.wav", { engine: "e", velocity: "none", extra: { instrument: "auto" } }, slow.impl, ctrl.signal);
     const settled = expect(sending).rejects.toBeInstanceOf(ScriptorAborted);
     ctrl.abort();
     await settled;
@@ -199,7 +270,7 @@ describe("멈추기와 리디렉션", () => {
     const server = fakeFetch(() => json({ id: "x" }));
     const ctrl = new AbortController();
     ctrl.abort();
-    await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", instrument: "auto" }, server.impl, ctrl.signal)).rejects.toBeInstanceOf(ScriptorAborted);
+    await expect(startJob(47811, new Blob([]), "a.wav", { engine: "e", velocity: "none", extra: { instrument: "auto" } }, server.impl, ctrl.signal)).rejects.toBeInstanceOf(ScriptorAborted);
     expect(server.calls).toHaveLength(0);
   });
 
@@ -207,7 +278,7 @@ describe("멈추기와 리디렉션", () => {
     const server = fakeFetch((call) => (call.url.endsWith("/pair") ? json({ token: "t" }) : call.url.endsWith("/health") ? json(HEALTH) : json({ id: "x" }, 202)));
     await probe(47811, server.impl);
     await pair(47811, "123456", server.impl);
-    await startJob(47811, new Blob(["x"]), "a.wav", { engine: "e", velocity: "none", instrument: "auto" }, server.impl);
+    await startJob(47811, new Blob(["x"]), "a.wav", { engine: "e", velocity: "none", extra: { instrument: "auto" } }, server.impl);
     expect(server.calls).toHaveLength(3);
     for (const call of server.calls) expect(call.init.redirect).toBe("error");
   });

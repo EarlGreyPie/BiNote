@@ -41,7 +41,7 @@
 
 <style>
   a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .help-body {
     display: grid;

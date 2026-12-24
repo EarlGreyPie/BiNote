@@ -66,7 +66,7 @@
     z-index: 1000;
     pointer-events: none;
     box-sizing: border-box;
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-focus);
     border-radius: var(--radius-control);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
   }

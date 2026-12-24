@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { barBeatAt, positionToSeconds, structureMarkers, toFloat, type Rat, type Song } from "@mmlce/core";
-  import { playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
+  import { barBeatAt, positionToSeconds, structureMarkers, toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
+  import { frontSeats, playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
   import BlockedNote from "./BlockedNote.svelte";
   import { t } from "./i18n.svelte";
   import { lostText } from "./splitView";
@@ -9,6 +9,7 @@
     /** 나눈 곡 (화음을 고르게 나눴으면 옮긴 곡) */
     song: Song;
     result: SplitResult;
+    profile: GameProfile;
     /** 나누기 전에 화음을 고르게 나눠 권이 줄었으면 그 내용 */
     spread?: BookSpread | undefined;
     /** 나누기 방식: 화음 고르게 나눈 뒤 나누기, 꼼꼼히 나누기. 바꾸면 다시 나눈다 */
@@ -47,7 +48,7 @@
     maxBooks?: number | undefined;
   }
 
-  let { song, result, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, onseek, maxLength, onspot, onfixlengths, maxBooks }: Props = $props();
+  let { song, result, profile, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, onseek, maxLength, onspot, onfixlengths, maxBooks }: Props = $props();
 
   /** 마디·박 자리 글 */
   const place = (at: Rat) => {
@@ -126,6 +127,7 @@
   {#if spread}
     <p class="fewer">
       {spread.from === undefined ? t("ui.splitSpreadOne", { moved: spread.moved }) : t("ui.splitSpreadDone", { from: spread.from, to: spread.to, moved: spread.moved })}
+      {#if spread.toBack > 0}<span class="to-back">{t("ui.spreadToBack", { count: spread.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
       <button class="small" onclick={() => onfewer(spread.fit)}>{t("ui.splitSpreadApply")}</button>
     </p>
   {/if}
@@ -134,6 +136,7 @@
   {:else if fewer}
     <p class="fewer">
       {t("ui.splitFewer", { from: fewer.from, to: fewer.to, moved: fewer.moved })}
+      {#if fewer.toBack > 0}<span class="to-back">{t("ui.spreadToBack", { count: fewer.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
       <button class="small" onclick={() => onfewer(fewer.fit)}>{t("ui.splitFewerApply")}</button>
     </p>
   {/if}
@@ -291,6 +294,10 @@
     align-items: center;
     gap: 4px;
   }
+  .to-back {
+    display: block;
+  }
+
   .fewer {
     display: flex;
     flex-wrap: wrap;

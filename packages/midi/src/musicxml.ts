@@ -1,5 +1,5 @@
 import { add, clampFifths, cmp, div, INSTRUMENTS, LossCollector, sustainEnd, mul, normalizeTempo, positionToSeconds, rat, sub, toFloat, ZERO, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
-import { polyphony, type MidiAnalysis, type MidiPart, type RawNote } from "./analyze.js";
+import { polyphony, type MidiAnalysis, type MidiPart, type RawGrace, type RawNote } from "./analyze.js";
 import { suggestInstrument, suggestInstrumentByName } from "./gm.js";
 import { child, childrenOf, numberAt, parseXml, textAt, type XmlElement } from "./xml.js";
 
@@ -9,7 +9,8 @@ import { child, childrenOf, numberAt, parseXml, textAt, type XmlElement } from "
  * 옮기는 것: 음·쉼표(빈자리)·붙임줄(한 음으로 합침)·잇단음표(길이 그대로)·템포·셈여림(세기 → v)·박자표·타브 줄 번호.
  * 굽는 것 (악상기호 설계 2026-12-09, 묶음 A): 서스테인 페달(길이를 늘임, 손으로 친 길이는 hand로 함께), cresc./dim. 쐐기(세기를 자리에 비례해 이음),
  * 스타카토·악센트(길이 줄임·세기 올림, 가져오기 창 스위치로 끌 수 있음).
- * 옮기지 않는 것: 꾸밈음(grace)·큐 음·꾸밈 기호·슬러·반복 기호(한 번만 친다) 등. 꾸밈음·트릴·아르페지오·글리산도·늘임표·소스테누토 페달은
+ * 고른 것만 굽는 것 (1.1.5, 묶음 D·F): 이음줄과 꾸밈음. 여기서는 음에 표시(RawNote.slurTo·grace)만 달고, 가져오기 계획(ImportPlan.slurs·graces)이 정한다.
+ * 옮기지 않는 것: 큐 음·꾸밈 기호·반복 기호(한 번만 친다) 등. 꾸밈음·이음줄·트릴·아르페지오·글리산도·늘임표·소스테누토 페달은
  * 자리와 함께 analysis.losses로 알린다 (기존 도구로 손으로 넣게)
  */
 export interface MusicXmlReport {
@@ -38,7 +39,22 @@ export interface MusicXmlReport {
   readonly articulated: number;
   /** 세기를 이어 준 cresc./dim. 쐐기 수 */
   readonly wedges: number;
+  /** 이음줄 수 (음 둘 이상을 잇는 것만) */
+  readonly slurs: number;
+  /** 굽지 않은 기호와 그 자리 (이음줄은 빼고, 자리 순). 작업 메모로 남길 때 쓴다 */
+  readonly marks: readonly ScoreMark[];
 }
+
+/** 악보에서 읽었지만 굽지 않은 기호 하나 */
+export interface ScoreMark {
+  readonly at: Rat;
+  readonly kind: MarkKind;
+  /** 꾸밈 기호(xml-ornament)의 갈래 */
+  readonly ornament?: OrnamentKind;
+  /** 꾸밈음(xml-grace)이 붙은 묶음 (RawNote.grace의 id). 모두 넣었으면 알리지 않는다. 붙을 음을 찾지 못한 꾸밈음은 빈 목록 */
+  readonly graces?: readonly string[];
+}
+export type OrnamentKind = "trill" | "mordent" | "turn" | "tremolo" | "other";
 
 /** 읽기 설정 */
 export interface MusicXmlReadOptions {
@@ -220,6 +236,29 @@ interface LocalNote {
   readonly cut?: Rat;
   /** 악센트류: 더할 세기 */
   readonly accent?: number;
+  /** 이 음 앞에 붙은 꾸밈음 묶음 */
+  readonly grace?: RawGrace;
+}
+
+/** 이음줄 끝 하나. line = 보표:성부. grace면 꾸밈음에 적힌 것이라 끝이 그 자리의 본음을 품지 않는다 */
+interface SlurEvent {
+  readonly at: Rat;
+  readonly line: string;
+  readonly number: string;
+  readonly type: "start" | "stop";
+  readonly grace: boolean;
+}
+
+/** 읽는 중인 꾸밈음 묶음: 친 순서대로, 한 자리의 화음 꾸밈음은 함께 */
+interface PendingGrace {
+  readonly steps: { pitch: number; string?: number }[][];
+  readonly marks: LocalMark[];
+}
+interface LocalMark {
+  readonly at: Rat;
+  readonly kind: MarkKind;
+  readonly ornament?: OrnamentKind;
+  graces?: string[];
 }
 
 /** 쐐기 표시 (cresc. = crescendo, dim. = diminuendo, stop). staff가 없으면 모든 보표 */
@@ -237,7 +276,7 @@ interface PedalEvent {
 }
 
 /** 굽지 않고 자리와 함께 알릴 기호 (손실 목록 kind) */
-type MarkKind = "xml-grace" | "xml-ornament" | "xml-arpeggio" | "xml-glissando" | "xml-fermata" | "xml-sostenuto";
+export type MarkKind = "xml-grace" | "xml-ornament" | "xml-arpeggio" | "xml-glissando" | "xml-fermata" | "xml-sostenuto";
 
 /** 셈여림 바뀜. staff가 없으면 모든 보표 */
 interface DynamicEvent {
@@ -267,7 +306,9 @@ interface LocalMeasure {
   /** 조표 (마디 안 자리, 올림표 개수) */
   readonly keys: { at: Rat; fifths: number }[];
   /** 알릴 기호 (마디 안 자리) */
-  readonly marks: { at: Rat; kind: MarkKind }[];
+  readonly marks: LocalMark[];
+  /** 이음줄 끝 (마디 안 자리, 적힌 순서) */
+  readonly slurs: SlurEvent[];
 }
 
 interface PartRead {
@@ -338,12 +379,58 @@ function nominal(el: XmlElement, written: Rat, divisions: Rat): Rat {
   return Math.abs(diff.n / diff.d) < 1 ? len : written;
 }
 
+/** pitch 요소의 MIDI 높이 (이조 전). 반음이 아닌 alter는 반올림하고 센다. 읽을 수 없으면 undefined */
+function pitchOf(el: XmlElement, counts: Counts): number | undefined {
+  const p = child(el, "pitch");
+  const step = STEPS[(textAt(p, "step") ?? "").toUpperCase()];
+  const octave = numberAt(p, "octave");
+  if (step === undefined || octave === undefined) return undefined;
+  const alter = numberAt(p, "alter") ?? 0;
+  if (!Number.isInteger(alter)) counts.microtones++;
+  return (octave + 1) * 12 + step + Math.round(alter);
+}
+
+/** 꾸밈 기호 요소 이름들 → 갈래 (여럿이면 앞 차례가 이긴다) */
+function ornamentKind(names: readonly string[]): OrnamentKind {
+  if (names.includes("trill-mark")) return "trill";
+  if (names.some((n) => n.endsWith("turn"))) return "turn";
+  if (names.some((n) => n.endsWith("mordent") || n === "schleifer")) return "mordent";
+  if (names.includes("tremolo")) return "tremolo";
+  return names.includes("wavy-line") ? "trill" : "other";
+}
+
+/**
+ * 꾸밈음 묶음을 본음에 단다. 한 음씩 치는 꾸밈음은 마지막 꾸밈음과 높이가 가장 가까운 본음 하나에.
+ * 화음 꾸밈음은 높은 음부터 차례로 본음 화음의 높은 음부터 나눠 단다. 자리마다 음 수가 달라 남거나 본음이 모자란 줄은
+ * 넣을 수 없으니, 그 묶음의 알림이 사라지지 않게 쓰지 않는 id를 남긴다
+ */
+function shareGraces({ group, line, at }: { group: PendingGrace; line: string; at: Rat }, notes: LocalNote[], newId: () => string): void {
+  const mains = notes.map((n, i) => ({ n, i })).filter(({ n }) => `${n.staff}:${n.voice}` === line && cmp(n.at, at) === 0 && !n.drum);
+  const steps = group.steps.map((s) => [...s].sort((a, b) => b.pitch - a.pitch));
+  const wide = Math.max(...steps.map((s) => s.length));
+  const even = Math.min(...steps.map((s) => s.length));
+  mains.sort((a, b) => b.n.pitch - a.n.pitch);
+  if (wide === 1 && even === 1) {
+    const last = steps.at(-1)![0]!.pitch;
+    mains.sort((a, b) => Math.abs(a.n.pitch - last) - Math.abs(b.n.pitch - last));
+  }
+  for (let row = 0; row < Math.max(1, wide); row++) {
+    const id = newId();
+    for (const m of group.marks) m.graces!.push(id);
+    const main = mains[row];
+    if (row < even && main) notes[main.i] = { ...main.n, grace: { id, notes: steps.map((s) => s[row]!) } };
+  }
+}
+
 function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | undefined, counts: Counts): PartRead {
   // 4분음표 하나의 divisions. 소수일 수 있다
   let divisions: Rat = rat(1);
   const tabStaves = new Set<number>();
   const out: LocalMeasure[] = [];
   const whole = (divs: Rat) => div(divs, mul(divisions, rat(4)));
+  /** 성부마다 아직 본음을 만나지 못한 꾸밈음 (마디 끝에 적힌 꾸밈음은 다음 마디 첫 음에 붙는다) */
+  const pending = new Map<string, PendingGrace>();
+  let graceId = 0;
   const durationOf = (el: XmlElement | undefined): Rat | undefined => {
     const r = decimalRat(textAt(el, "duration"));
     return r ? whole(r) : undefined;
@@ -357,7 +444,10 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
     const wedges: WedgeEvent[] = [];
     const pedals: PedalEvent[] = [];
     const keys: { at: Rat; fifths: number }[] = [];
-    const marks: { at: Rat; kind: MarkKind }[] = [];
+    const marks: LocalMark[] = [];
+    const slurs: SlurEvent[] = [];
+    /** 이 마디에서 본음을 만난 꾸밈음 묶음 */
+    const headed: { group: PendingGrace; line: string; at: Rat }[] = [];
     let pos: Rat = ZERO;
     let far: Rat = ZERO;
     let lastStart: Rat = ZERO;
@@ -455,10 +545,28 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
           break;
         case "note": {
           const isChord = !!child(el, "chord");
+          const line = `${numberAt(el, "staff") ?? 1}:${textAt(el, "voice") || "1"}`;
+          const readSlurs = (at: Rat, grace: boolean) => {
+            // 끝을 먼저: 한 음에서 앞 이음줄이 끝나고 같은 번호로 새 이음줄이 시작하기도 한다
+            const found = childrenOf(el, "notations").flatMap((n) => childrenOf(n, "slur"));
+            for (const type of ["stop", "start"] as const)
+              for (const sl of found) if (sl.attrs["type"] === type) slurs.push({ at, line, number: sl.attrs["number"] ?? "1", type, grace });
+          };
           if (child(el, "grace")) {
             counts.grace++;
-            // 화음 꾸밈음은 한 번만 (자리가 같으면 한 줄로 모인다)
-            if (!isChord) marks.push({ at: pos, kind: "xml-grace" });
+            readSlurs(pos, true);
+            const found = pitchOf(el, counts);
+            const group = pending.get(line) ?? { steps: [], marks: [] };
+            // 화음 꾸밈음은 한 번만 알린다 (자리가 같으면 한 줄로 모인다)
+            if (!isChord || group.steps.length === 0) {
+              const mark: LocalMark = { at: pos, kind: "xml-grace", graces: [] };
+              marks.push(mark);
+              group.marks.push(mark);
+              group.steps.push([]);
+            }
+            const string = numberAt(child(el, "notations"), "technical", "string");
+            if (found !== undefined) group.steps.at(-1)!.push({ pitch: found, ...(string !== undefined && string >= 1 ? { string: Math.round(string) } : {}) });
+            pending.set(line, group);
             break;
           }
           const d = nominal(el, durationOf(el) ?? ZERO, divisions);
@@ -468,22 +576,20 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
             pos = add(pos, d);
             reach();
           }
+          readSlurs(start, false);
           if (child(el, "rest") || child(el, "cue") || d.n <= 0) {
+            // 꾸밈음 바로 뒤가 쉼표면 붙을 본음이 없다
+            if (!isChord) pending.delete(line);
             if (child(el, "cue") && !child(el, "rest")) counts.cue++;
             break;
           }
           const staff = numberAt(el, "staff") ?? 1;
           let pitch: number | undefined;
           let drum = false;
-          const p = child(el, "pitch");
           const up = child(el, "unpitched");
-          if (p) {
-            const step = STEPS[(textAt(p, "step") ?? "").toUpperCase()];
-            const octave = numberAt(p, "octave");
-            if (step === undefined || octave === undefined) break;
-            const alter = numberAt(p, "alter") ?? 0;
-            if (!Number.isInteger(alter)) counts.microtones++;
-            pitch = (octave + 1) * 12 + step + Math.round(alter);
+          if (child(el, "pitch")) {
+            pitch = pitchOf(el, counts);
+            if (pitch === undefined) break;
           } else if (up) {
             drum = true;
             const instrumentId = child(el, "instrument")?.attrs["id"];
@@ -518,13 +624,18 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
                 // 물결 줄 끝·이음과 덧붙은 임시표만 있는 것은 새 꾸밈이 아니다
                 const fresh = (c: XmlElement) =>
                   c.name !== "accidental-mark" && !((c.name === "wavy-line" || c.name === "tremolo") && (c.attrs["type"] === "stop" || c.attrs["type"] === "continue"));
-                if (o.children.some(fresh)) marks.push({ at: start, kind: "xml-ornament" });
+                const found = o.children.find(fresh);
+                if (found) marks.push({ at: start, kind: "xml-ornament", ornament: ornamentKind(o.children.filter(fresh).map((c) => c.name)) });
               } else if (o.name === "arpeggiate" || o.name === "non-arpeggiate") {
                 if (o.name === "arpeggiate") marks.push({ at: start, kind: "xml-arpeggio" });
               } else if ((o.name === "glissando" || o.name === "slide") && o.attrs["type"] === "start") marks.push({ at: start, kind: "xml-glissando" });
               else if (o.name === "fermata") marks.push({ at: start, kind: "xml-fermata" });
             }
           }
+          // 화음의 다른 음에도 같은 묶음을 나눈다: 첫 음에 달아 두고 화음이 다 모이면 나눈다 (shareGraces)
+          const group = drum || isChord ? undefined : pending.get(line);
+          if (!isChord) pending.delete(line);
+          if (group) headed.push({ group, line, at: start });
           notes.push({
             at: start,
             dur: d,
@@ -543,7 +654,8 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
         }
       }
     }
-    out.push({ notes, transposes, tempo, dynamics, times, length: far, wedges, pedals, marks, keys });
+    for (const h of headed) shareGraces(h, notes, () => `${id}g${++graceId}`);
+    out.push({ notes, transposes, tempo, dynamics, times, length: far, wedges, pedals, marks, keys, slurs });
   }
   return { id, measures: out, tabStaves };
 }
@@ -562,6 +674,62 @@ interface GlobalNote extends LocalNote {
   seg?: Rat;
   /** 페달로 늘였을 때 손으로 친 길이 */
   hand?: Rat;
+  grace?: RawGrace;
+  /** 보표:성부 (붙임줄로 다른 성부와 합쳐도 처음 것 그대로) */
+  readonly line: string;
+  slurTo?: Rat;
+}
+
+/**
+ * 이음줄 끝(적힌 순서) → 이음줄마다 [시작, 끝]. 같은 번호를 같은 성부에서 먼저 찾고, 없으면 다른 성부에서 찾는다(보표·성부를 넘는 이음줄).
+ * 꾸밈음에서 본음까지만 걸린 짧은 이음줄은 시작과 끝 자리가 같아 빠진다
+ */
+function slurSpans(events: readonly SlurEvent[]): { from: Rat; to: Rat; line: string; endLine: string; open: boolean }[] {
+  const out: { from: Rat; to: Rat; line: string; endLine: string; open: boolean }[] = [];
+  const started = new Map<string, SlurEvent>();
+  for (const e of events) {
+    const own = `${e.line}#${e.number}`;
+    if (e.type === "start") {
+      started.set(own, e);
+      continue;
+    }
+    const key = started.has(own) ? own : [...started.keys()].find((k) => k.endsWith(`#${e.number}`));
+    const start = key === undefined ? undefined : started.get(key);
+    if (!start) continue;
+    started.delete(key!);
+    if (cmp(start.at, e.at) < 0) out.push({ from: start.at, to: e.at, line: start.line, endLine: e.line, open: e.grace });
+  }
+  return out;
+}
+
+/**
+ * 이음줄 안의 음마다 같은 성부에서 이어질 다음 음의 시작(slurTo)을 단다. 이음줄의 마지막 음에는 달지 않는다.
+ * 음 둘 이상을 이은 이음줄의 시작 자리들을 돌려준다
+ */
+function linkSlurs(notes: readonly GlobalNote[], spans: ReturnType<typeof slurSpans>): Rat[] {
+  const at: Rat[] = [];
+  const byLine = new Map<string, GlobalNote[]>();
+  for (const n of notes) {
+    const list = byLine.get(n.line);
+    if (list) list.push(n);
+    else byLine.set(n.line, [n]);
+  }
+  for (const list of byLine.values()) list.sort((a, b) => cmp(a.start, b.start));
+  for (const sp of spans) {
+    const inside = (byLine.get(sp.line) ?? []).filter((n) => cmp(n.start, sp.from) >= 0 && (cmp(n.start, sp.to) < 0 || (!sp.open && cmp(n.start, sp.to) === 0)));
+    const starts = inside.map((n) => n.start).filter((s, i, all) => i === 0 || cmp(s, all[i - 1]!) !== 0);
+    // 다른 성부에서 끝나는 이음줄은 그 성부의 끝 음까지
+    if (sp.endLine !== sp.line && !sp.open && starts.length > 0 && cmp(starts.at(-1)!, sp.to) < 0 && (byLine.get(sp.endLine) ?? []).some((n) => cmp(n.start, sp.to) === 0)) starts.push(sp.to);
+    if (starts.length < 2) continue;
+    at.push(sp.from);
+    let k = 0;
+    for (const n of inside) {
+      while (cmp(starts[k]!, n.start) < 0) k++;
+      const next = starts[k + 1];
+      if (next) n.slurTo = next;
+    }
+  }
+  return at;
 }
 
 /** BiNote가 쓴 파일은 악기 이름이 공통 ID라 그 악기를 그대로 고른다 (GM 번호로는 고양이 하모니카가 하모니카가 되는 등) */
@@ -727,6 +895,8 @@ export function readMusicXml(source: string, options: MusicXmlReadOptions = {}):
   let pedalNotes = 0;
   let articulated = 0;
   let wedgeCount = 0;
+  let slurCount = 0;
+  const marks: LocalMark[] = [];
   const losses = new LossCollector();
   let reads: PartRead[];
   try {
@@ -823,15 +993,27 @@ export function readMusicXml(source: string, options: MusicXmlReadOptions = {}):
           // 악센트는 음에 세기가 따로 적혀 있지 않을 때만 (적힌 재생값에는 이미 들어 있다)
           velocity: n.velocity ?? Math.min(127, velocityAt(start, n.staff) + (articulations && n.accent ? n.accent : 0)),
           explicit: n.velocity !== undefined,
+          line: `${n.staff}:${n.voice}`,
+          ...(n.grace ? { grace: { id: n.grace.id, notes: n.grace.notes.map((g) => ({ ...g, pitch: g.pitch + transposeAt(start, n.staff) })) } } : {}),
         });
         if (articulations && n.accent && n.velocity === undefined && !n.cut) articulated++;
       }
     });
-    for (const m of r.measures.flatMap((m, k) => m.marks.map((x) => ({ ...x, at: add(starts[k]!, x.at) })))) losses.add(m.kind, m.at);
+    const own = r.measures.flatMap((m, k) => m.marks.map((x) => ({ ...x, at: add(starts[k]!, x.at) })));
+    for (const m of own) losses.add(m.kind, m.at);
+    marks.push(...own);
     // 세기 0(무음)으로 시작한 음은 소리가 나지 않으니 뺀다 (붙임줄로 이은 뒤 음도 함께)
     const joined = joinTies(all);
     let notes = joined.filter((n) => n.velocity > 0);
     counts.silent += joined.length - notes.length;
+    // 이음줄: TAB 보표가 오선과 같은 이음줄을 되풀이해 적은 것은 한 번만 센다
+    const spans = slurSpans(r.measures.flatMap((m, k) => m.slurs.map((x) => ({ ...x, at: add(starts[k]!, x.at) }))));
+    const onTab = (sp: { line: string }) => r.tabStaves.has(Number(sp.line.split(":")[0]));
+    const slurAt = linkSlurs(notes, spans.filter((sp) => !onTab(sp)));
+    const seenSlurs = new Set(slurAt.map((x) => `${x.n}/${x.d}`));
+    slurAt.push(...linkSlurs(notes, spans.filter(onTab)).filter((x) => !seenSlurs.has(`${x.n}/${x.d}`)));
+    slurCount += slurAt.length;
+    for (const x of slurAt) losses.add("xml-slur", x);
     // 오선 보표와 TAB 보표가 같은 음을 두 번 적은 파트: 오선에 같은 음이 있는 TAB 음은 줄 번호만 옮기고 빼며,
     // 오선에 없는 TAB 음은 첫 오선 보표의 음으로 남긴다 (음을 잃지 않게)
     const firstStaff = notes.find((n) => !r.tabStaves.has(n.staff))?.staff;
@@ -851,6 +1033,17 @@ export function readMusicXml(source: string, options: MusicXmlReadOptions = {}):
         );
         if (target) {
           if (tn.string !== undefined) target.string = tn.string;
+          if (tn.slurTo && !target.slurTo) target.slurTo = tn.slurTo;
+          // 꾸밈음도 두 번 적혀 있다: 오선 것을 쓰고 줄 번호만 옮긴다. TAB에만 있으면 그것을 쓴다
+          if (tn.grace) {
+            const g = target.grace;
+            if (!g) target.grace = tn.grace;
+            else {
+              const same = g.notes.length === tn.grace.notes.length && g.notes.every((x, i) => x.pitch === tn.grace!.notes[i]!.pitch);
+              if (same) target.grace = { id: g.id, notes: g.notes.map((x, i) => ({ ...x, ...tn.grace!.notes[i]! })) };
+              for (const m of marks) if (m.graces?.includes(tn.grace.id)) m.graces = m.graces.map((x) => (x === tn.grace!.id ? g.id : x));
+            }
+          }
           // 스타카토가 TAB 쪽에만 적혀 있어도 합친 음에 건다
           if (tn.cut && !target.cut) {
             target.cut = tn.cut;
@@ -900,6 +1093,8 @@ export function readMusicXml(source: string, options: MusicXmlReadOptions = {}):
           voice: n.voice,
           ...(n.string !== undefined && !drum ? { string: n.string } : {}),
           ...(n.hand !== undefined ? { hand: n.hand } : {}),
+          ...(n.slurTo && !drum ? { slurTo: n.slurTo } : {}),
+          ...(n.grace && !drum ? { grace: n.grace } : {}),
         }))
         .sort((a, b) => a.seconds - b.seconds || b.pitch - a.pitch);
       const pitches = raw.map((n) => n.pitch);
@@ -974,6 +1169,8 @@ export function readMusicXml(source: string, options: MusicXmlReadOptions = {}):
       pedalNotes,
       articulated,
       wedges: wedgeCount,
+      slurs: slurCount,
+      marks: marks.sort((a, b) => cmp(a.at, b.at)),
     },
   };
 }

@@ -11,7 +11,7 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     const before = await exportMml(page);
     if (view === "타브") await page.getByRole("button", { name: "타브", exact: true }).click();
     if (view === "오선보") await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
-    await menu(page, "실험실", "고르기·고치기", "마디선 고치기…");
+    await menu(page, "실험실", "선택·고치기", "마디선 고치기…");
     const dialog = page.getByTestId("bar-line-dialog");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("radio", { name: "마디 적기" }).check();
@@ -29,7 +29,7 @@ test("마디 합치기: 4/4 네 마디 → 8/4 두 마디 (미리 보기)", asyn
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgabagfedcdefg;");
-  await menu(page, "실험실", "고르기·고치기", "마디선 고치기…");
+  await menu(page, "실험실", "선택·고치기", "마디선 고치기…");
   const dialog = page.getByTestId("bar-line-dialog");
   await dialog.getByRole("radio", { name: "마디 적기" }).check();
   await dialog.getByRole("textbox").fill("1-4");
@@ -41,12 +41,12 @@ test("스윙 펴기: 2:1 스윙 8분을 곧은 8분으로", async ({ page }) => 
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120c6c12d6d12e6e12f6f12;");
-  await menu(page, "편집", /^고르기$/, /^모두 고르기/);
-  await menu(page, "편집", /^고르기$/, "고른 음 격자에 맞추기…");
-  const snap = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "고른 음 격자에 맞추기" }) });
+  await menu(page, "편집", /^선택$/, /^모두 선택/);
+  await menu(page, "편집", /^선택$/, "선택한 음 격자에 맞추기…");
+  const snap = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "선택한 음 격자에 맞추기" }) });
   await snap.getByTestId("snap-grid").selectOption("12");
   await snap.getByTestId("snap-straighten").check();
-  await expect(snap.getByText("들으면 스윙이 사라져요")).toBeVisible();
+  await expect(snap.getByText("들으면 스윙이 사라집니다")).toBeVisible();
   await snap.getByRole("button", { name: "적용" }).click();
   await expect(snap).toHaveCount(0);
   expect(await exportMml(page)).toBe("MML@l8ccddeeff;");

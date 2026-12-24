@@ -1,6 +1,7 @@
 import type { Track } from "@mmlce/core";
 import type { ListenAll } from "./listenAll";
 import type { TrackViewState } from "./projectEditor";
+import type { VolumeStepper } from "./trackVolumeStep";
 
 /** 구조 목록·트랙 띠·오른쪽 클릭 메뉴가 같이 쓰는 트랙·악보 조작 */
 export interface TrackActions {
@@ -27,8 +28,6 @@ export interface TrackActions {
   paintSixColors?: (() => void) | undefined;
   playerInstrument(playerId: string, canonical: string): void;
   trackInstrument(trackId: string, canonical: string): void;
-  /** 트랙에서 들을 사운드팩 (파일 이름, undefined면 자동). 악기 고르기와 같은 대상(트랙 악기 또는 악보 악기)에 적용 */
-  trackPack(trackId: string, pack: string | undefined): void;
   /** 끄기·솔로 (듣는 방법이라 실행 취소에 안 들어간다) */
   listen(trackId: string, change: { mute?: boolean; solo?: boolean }): void;
   /** 모든 트랙 끄기·켜기, 이 트랙만 켜기 (끄기·솔로처럼 실행 취소에 안 들어간다) */
@@ -61,11 +60,15 @@ export interface TrackActions {
    * 그 트랙을 고른 트랙으로 삼는다. 없으면 메뉴에 안 보인다
    */
   openVolume?: ((scope: "track" | "score", trackId: string) => void) | undefined;
+  /** 메뉴 맨 위 "트랙 볼륨 v" −/+ (악보 줄은 "악보 볼륨 v"). 없으면 메뉴에 안 보인다 */
+  volumeStep?: VolumeStepper | undefined;
   /** 지금 편집 중인(고른) 트랙인지. 음량 레인 메뉴 항목을 고른 트랙에는 안 띄운다 */
   isActive?: ((trackId: string) => boolean) | undefined;
   /** 음량 레인에 고른 트랙과 같이 그리는 트랙인지, 넣고 빼기 (트랙 목록 Ctrl+클릭, 터치는 길게 눌러 메뉴) */
   inLane?: ((trackId: string) => boolean) | undefined;
   toggleLane?: ((trackId: string) => void) | undefined;
+  /** 이 트랙만 WAV로 저장 (실험실 stemWav). blocked: 지금 할 수 없는 까닭. 없으면 메뉴에 안 보인다 */
+  readonly saveStem?: { run(trackId: string): void; blocked(trackId: string): string | undefined } | undefined;
   /** 이 트랙을 아래 편집기(편집기 둘 나란히)에 연다. 없으면 메뉴에 안 보인다 */
   openSecond?: ((trackId: string) => void) | undefined;
 }

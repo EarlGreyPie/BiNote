@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
-import { expect, openApp, pasteAsNewSong, test } from "./fixtures";
+import { acceptAsks, askDialog, expect, openApp, pasteAsNewSong, test } from "./fixtures";
 import { createWav, encodeCutList } from "../src/lib/referenceCut";
 
 // 실험실 원곡 다듬기: 합성한 짧은 음 파일로 더하기·자르기·순서·굽기·다시 열기. 실제 음원은 쓰지 않는다
@@ -68,15 +68,15 @@ test("두 파일을 잘라 순서대로 굽으면 원곡이 바뀌고, 첫 조�
 
   await dialog.getByRole("textbox", { name: "이름" }).fill("mix");
   await dialog.getByRole("button", { name: "합쳐서 원곡으로 쓰기" }).click();
-  await expect(dialog.getByText(/다 됐어요\. 길이 0:08/)).toBeVisible();
+  await expect(dialog.getByText(/다 됐습니다\. 길이 0:08/)).toBeVisible();
 
   // 원곡 줄: 새 이름·길이, 어긋남 0 → 앞 2초를 잘랐으니 -2000
   await expect(page.getByText("mix.wav · 0:08")).toBeVisible();
   await expect(page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true })).toHaveValue("-2000");
 
   // 저장하지 않고 닫으면 한 번 묻는다
-  page.once("dialog", (d) => void d.accept());
   await dialog.getByRole("button", { name: "닫기" }).first().click();
+  await askDialog(page).getByRole("button", { name: "저장하지 않고 닫기" }).click();
   await expect(dialog).toHaveCount(0);
 
   // 다시 열면 목록이 그대로다
@@ -99,17 +99,17 @@ test("조각 목록이 적힌 .wav를 원곡으로 열면 목록이 되살아나
   const dialog = cutDialog(page);
   await expect(dialog.locator(".row")).toHaveCount(2);
   await expect(dialog.locator(".row").first().locator(".time").first()).toHaveText("0:01.00 - 0:03.00");
-  await expect(dialog.getByText("원본 파일을 다시 골라 주세요")).toBeVisible();
+  await expect(dialog.getByText("원본 파일을 다시 선택해 주세요")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "합쳐서 원곡으로 쓰기" })).toBeDisabled();
 
   // 이름이나 길이가 다른 파일은 받지 않는다
   const relink = async (buffer: Buffer) => {
     const chooser = page.waitForEvent("filechooser");
-    await dialog.locator(".chip").getByRole("button", { name: "원본 다시 고르기…" }).click();
+    await dialog.locator(".chip").getByRole("button", { name: "원본 다시 선택…" }).click();
     await (await chooser).setFiles({ name: "a.wav", mimeType: "audio/wav", buffer });
   };
   await relink(tone(6, 440));
-  await expect(dialog.getByText(/목록의 원본\(a\.wav 0:04\)과 이름이나 길이가 달라요/)).toBeVisible();
+  await expect(dialog.getByText(/목록의 원본\(a\.wav 0:04\)과 이름이나 길이가 다릅니다/)).toBeVisible();
   await relink(tone(4, 440));
   await expect(dialog.getByRole("button", { name: "합쳐서 원곡으로 쓰기" })).toBeEnabled();
 });
@@ -138,7 +138,7 @@ const ONE_NOTE_MIDI = [
 ];
 
 test("MIDI와 음원 여럿을 함께 놓아 구운 원곡은 MIDI 가져오기를 마쳐도 남는다", async ({ page }) => {
-  page.on("dialog", (d) => void d.accept());
+  await acceptAsks(page);
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cccc;");
@@ -156,7 +156,7 @@ test("MIDI와 음원 여럿을 함께 놓아 구운 원곡은 MIDI 가져오기�
   await expect(dialog.locator(".row")).toHaveCount(2);
   await dialog.getByRole("textbox", { name: "이름" }).fill("mix");
   await dialog.getByRole("button", { name: "합쳐서 원곡으로 쓰기" }).click();
-  await expect(dialog.getByText(/다 됐어요/)).toBeVisible();
+  await expect(dialog.getByText(/다 됐습니다/)).toBeVisible();
   await dialog.getByRole("button", { name: "닫기" }).first().click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "가져오기", exact: true }).click();
@@ -188,7 +188,7 @@ test("더하는 중에 또 놓은 음원도 이어서 더한다", async ({ page 
 });
 
 test("더하는 중에 창을 닫으면 그 파일은 다시 연 목록에 끼어들지 않는다", async ({ page }) => {
-  page.on("dialog", (d) => void d.accept());
+  await acceptAsks(page);
   await start(page, { name: "ref.wav", buffer: tone(2, 440) });
   await page.getByRole("button", { name: "다듬기…" }).click();
   const dialog = cutDialog(page);
@@ -265,11 +265,11 @@ test("구운 원곡에 영상 조각이 있으면 영상 띄우기가 원본 영
   await start(page, { name: "mix.wav", buffer: bakedWithVideo() });
   await page.getByRole("button", { name: "영상 띄우기" }).first().click();
   const panel = page.getByRole("dialog", { name: "원곡 영상" });
-  await expect(panel.getByText(/원본 영상을 다시 골라 주세요: tone-video\.webm/)).toBeVisible();
+  await expect(panel.getByText(/원본 영상을 다시 선택해 주세요: tone-video\.webm/)).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
-  await panel.getByRole("button", { name: "영상 고르기…" }).click();
+  await panel.getByRole("button", { name: "영상 선택…" }).click();
   await (await chooser).setFiles(fileURLToPath(new URL("./assets/tone-video.webm", import.meta.url)));
-  await expect(panel.getByText(/원본 영상을 다시 골라 주세요/)).toHaveCount(0);
+  await expect(panel.getByText(/원본 영상을 다시 선택해 주세요/)).toHaveCount(0);
 
   const offset = page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true });
   const shown = () => page.evaluate(() => {
@@ -283,12 +283,12 @@ test("구운 원곡에 영상 조각이 있으면 영상 띄우기가 원본 영
   // 구운 원곡 4.5초 = 쉬는 구간 → 화면 없음
   await offset.fill("4500");
   await offset.press("Enter");
-  await expect(panel.getByText("이 구간은 화면이 없어요 (음원 조각이나 쉬는 구간)")).toBeVisible();
+  await expect(panel.getByText("이 구간은 화면이 없습니다 (음원 조각이나 쉬는 구간)")).toBeVisible();
   await expect.poll(shown).toBe(-1);
   // 구운 원곡 1초 = 음원 조각 → 화면 없음
   await offset.fill("1000");
   await offset.press("Enter");
-  await expect(panel.getByText("이 구간은 화면이 없어요 (음원 조각이나 쉬는 구간)")).toBeVisible();
+  await expect(panel.getByText("이 구간은 화면이 없습니다 (음원 조각이나 쉬는 구간)")).toBeVisible();
 });
 
 test("겹친 줄: 둘째 파일을 줄 2에 놓으면 결과 길이가 긴 줄을 따르고, 줄 손질을 고른 채 굽는다 (1.1.0-beta.6)", async ({ page }) => {
@@ -303,25 +303,25 @@ test("겹친 줄: 둘째 파일을 줄 2에 놓으면 결과 길이가 긴 줄�
   await expect(dialog.getByText(/결과 길이 0:06 \//)).toBeVisible();
   // 다른 줄이 되면 이음매 듣기는 사라진다
   await expect(dialog.getByRole("button", { name: /이음매/ })).toHaveCount(0);
-  const lanes = dialog.getByRole("region", { name: "줄 음량과 굽기 때 손질" });
+  const lanes = dialog.getByRole("region", { name: "줄 볼륨과 굽기 때 손질" });
   await expect(lanes.getByText("줄 2", { exact: true })).toBeVisible();
   await lanes.getByRole("checkbox", { name: "낮은 음 줄이기" }).first().check();
   await expect(lanes.getByRole("checkbox", { name: "크기 맞추기" })).toBeChecked();
   await expect(lanes.getByRole("checkbox", { name: "크기 맞추기" })).toBeDisabled();
-  await dialog.locator(".row").nth(1).getByRole("spinbutton", { name: "조각 음량" }).fill("-6");
-  await dialog.locator(".row").nth(1).getByRole("spinbutton", { name: "조각 음량" }).blur();
+  await dialog.locator(".row").nth(1).getByRole("spinbutton", { name: "조각 볼륨" }).fill("-6");
+  await dialog.locator(".row").nth(1).getByRole("spinbutton", { name: "조각 볼륨" }).blur();
 
   await dialog.getByRole("textbox", { name: "이름" }).fill("stack");
   await dialog.getByRole("button", { name: "합쳐서 원곡으로 쓰기" }).click();
-  await expect(dialog.getByText(/다 됐어요\. 길이 0:06/)).toBeVisible();
+  await expect(dialog.getByText(/다 됐습니다\. 길이 0:06/)).toBeVisible();
   await expect(page.getByText("stack.wav · 0:06")).toBeVisible();
 
   // 다시 열면 줄·음량이 남아 있다 (조각 목록 칸 판 2)
-  page.once("dialog", (d) => void d.accept());
   await dialog.getByRole("button", { name: "닫기" }).first().click();
+  await askDialog(page).getByRole("button", { name: "저장하지 않고 닫기" }).click();
   await page.getByRole("button", { name: "다듬기…" }).click();
   await expect(cutDialog(page).locator(".row").nth(1).getByRole("combobox", { name: "줄" })).toHaveValue("2");
-  await expect(cutDialog(page).locator(".row").nth(1).getByRole("spinbutton", { name: "조각 음량" })).toHaveValue("-6");
+  await expect(cutDialog(page).locator(".row").nth(1).getByRole("spinbutton", { name: "조각 볼륨" })).toHaveValue("-6");
 });
 
 test("지금 곡 굽기: 사운드팩이 없으면 창 안에 까닭을 알린다 (1.1.0-beta.6)", async ({ page }) => {

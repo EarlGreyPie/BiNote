@@ -8,8 +8,8 @@ test("길이 맞추기: 붙은 16분 넷을 이어 놓기로 8분 넷, 실행 �
   await pasteAsNewSong(page, "MML@t120l16cdefr2.;");
   await focusRoll(page);
   await page.keyboard.press("Control+a");
-  await menu(page, "편집", "음 고치기", /^고른 음 길이 맞추기/);
-  const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "고른 음 길이 맞추기" }) });
+  await menu(page, "편집", "음 고치기", /^선택한 음 길이 맞추기/);
+  const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "선택한 음 길이 맞추기" }) });
   await dialog.getByRole("button", { name: /^8분 \(l8\)$/ }).click();
   await dialog.getByRole("radio", { name: "첫 음부터 이어 놓기" }).check();
   await expect(dialog).toContainText("4개 바뀜");
@@ -27,7 +27,7 @@ test("길이 맞추기: 시작 자리 그대로면 다음 음 앞까지만 늘�
   await focusRoll(page);
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Control+\\");
-  const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "고른 음 길이 맞추기" }) });
+  const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "선택한 음 길이 맞추기" }) });
   // 숫자 키 1 = 4분
   await page.keyboard.press("1");
   await dialog.getByRole("radio", { name: "시작 자리 그대로" }).check();

@@ -42,7 +42,7 @@ test("실험실을 끄면 원곡이 있어도 원곡 세기 단추가 없다", a
   await openApp(page);
   await pasteAsNewSong(page, SONG);
   await openReference(page);
-  await page.getByRole("button", { name: "음량 레인 크게" }).first().click();
+  await page.getByRole("button", { name: "볼륨 레인 크게" }).first().click();
   await expect(page.getByRole("button", { name: "원곡 세기" })).toHaveCount(0);
 });
 
@@ -51,7 +51,7 @@ test("실험실을 켜면 원곡 세기 단추가 생기고, 켜도 곡은 그�
   await openApp(page);
   await pasteAsNewSong(page, SONG);
   // 원곡이 없으면 단추가 없다
-  await page.getByRole("button", { name: "음량 레인 크게" }).first().click();
+  await page.getByRole("button", { name: "볼륨 레인 크게" }).first().click();
   await expect(page.getByRole("button", { name: "원곡 세기" })).toHaveCount(0);
   await openReference(page);
   const toggle = page.getByRole("button", { name: "원곡 세기" });

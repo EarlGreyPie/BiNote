@@ -1,8 +1,8 @@
 {
- "$comment": "공통 UI 규격 2판 2026-12-04. 원본은 이 파일 하나. MOBICAT은 XAML 사전으로, 웹(바이노트, Basic Scriptor)은 make-tokens-css.py 가 tokens.css 로 만든다. 값은 px(WPF는 DIP).",
- "version": 2,
+ "$comment": "공통 UI 규격의 수치 원본입니다. MOBICAT은 XAML 사전으로, 웹(바이노트, 베이직 스크립터, 공방)은 make-tokens-css.py가 생성한 tokens.css로 사용합니다. 단위는 px이며 WPF에서는 DIP입니다.",
+ "version": "0.6.0",
  "font": {
-  "$comment": "title 은 워드마크 · 브랜드 자리 전용이고 웹은 생략해도 된다(본문 글꼴로 떨어진다). mono 는 프로그램이 고른다(한글 폭이 맞는 고정폭). locale 은 화면 언어별 본문 글꼴 차례다(앞에서부터 찾는다). Pretendard 에는 중국어판이 없어 중국어 한자는 Noto Sans SC(간체) · TC(번체)로 떨어진다. 한 언어만 내는 프로그램은 ko 만 쓴다.",
+  "$comment": "title은 워드마크와 브랜드 영역 전용이며 웹에서는 생략할 수 있습니다(본문 글꼴로 표시). mono는 프로그램별로 정합니다. locale은 UI 언어별 본문 글꼴 우선순위입니다. Pretendard에는 중국어판이 없어 한자는 Noto Sans SC(간체), TC(번체)로 표시됩니다. localeAlias는 같은 우선순위를 적용할 언어 코드입니다.",
   "body": "Pretendard GOV",
   "title": "Wanted Sans Std",
   "mono": "Consolas",
@@ -27,36 +27,50 @@
     "Pretendard",
     "Noto Sans TC"
    ]
+  },
+  "localeAlias": {
+   "zh-Hant": [
+    "zh-TW",
+    "zh-HK"
+   ]
   }
  },
  "type": {
+  "$comment": "본문 크기는 밀도를 따릅니다(density의 body). size는 밀도를 지정하지 않았을 때의 값입니다. line은 줄 높이의 배수입니다.",
   "caption": {
    "size": 11,
-   "weight": 400
+   "weight": 400,
+   "line": 1.5
   },
   "label": {
    "size": 12,
-   "weight": 400
+   "weight": 400,
+   "line": 1.5
   },
   "body": {
    "size": 13,
-   "weight": 400
+   "weight": 400,
+   "line": 1.5
   },
   "title": {
    "size": 15,
-   "weight": 600
+   "weight": 600,
+   "line": 1.35
   },
   "titleLarge": {
    "size": 18,
-   "weight": 600
+   "weight": 600,
+   "line": 1.3
   },
   "number": {
    "size": 22,
-   "weight": 600
+   "weight": 600,
+   "line": 1.2
   },
   "numberLarge": {
    "size": 28,
-   "weight": 600
+   "weight": 600,
+   "line": 1.2
   }
  },
  "weight": {
@@ -82,7 +96,7 @@
   "easing": "cubic-bezier(0.33,1,0.68,1)"
  },
  "density": {
-  "$comment": "밀도는 테마와 따로 고른다. 테마는 기본 밀도만 정하고, 터치 입력(pointer: coarse)이면 테마와 상관없이 roomy 를 쓴다. 누르는 것은 compact 24, roomy 36 보다 작지 않게. 한 줄에 누르는 것이 넷을 넘으면 두 줄 높이(twoLine)를 쓴다.",
+  "$comment": "밀도는 테마와 별도로 선택합니다. 설정의 자동에서는 터치 입력(pointer: coarse)일 때 roomy, 그 밖에는 테마의 기본 밀도를 적용합니다. hitTarget은 누르는 영역의 최소 크기입니다. 터치 입력이 있는 기기(any-pointer: coarse)에서는 compact에서도 hitTargetTouch를 목표로 넓히고, 이웃한 영역과 겹치면 hitTarget까지 줄입니다. 한 행에 버튼이나 스위치가 4개를 초과하면 두 줄 높이(twoLine)를 적용합니다.",
   "compact": {
    "control": {
     "small": 24,
@@ -103,7 +117,10 @@
     "statusTall": 32
    },
    "menuRow": 28,
-   "sliderThumb": 16
+   "sliderThumb": 16,
+   "hitTarget": 24,
+   "hitTargetTouch": 36,
+   "stepperButtonWidth": 24
   },
   "roomy": {
    "control": {
@@ -125,11 +142,13 @@
     "statusTall": 36
    },
    "menuRow": 36,
-   "sliderThumb": 20
+   "sliderThumb": 20,
+   "hitTarget": 36,
+   "stepperButtonWidth": 36
   }
  },
  "shape": {
-  "$comment": "모서리는 테마가 고른다(밀도와 무관). soft = 모던 미니멀, round = 어두운 · 라이트를 다듬을 때의 목표값(아직 적용 전).",
+  "$comment": "모서리는 테마별로 지정하며 밀도와 관계없습니다. soft는 모던 미니멀, round는 어두운 테마와 라이트 테마의 개선 목표값(아직 적용 전)입니다.",
   "soft": {
    "check": 4,
    "inner": 6,
@@ -148,7 +167,7 @@
   }
  },
  "component": {
-  "$comment": "2판에서 더한 컨트롤 숫자(바이노트 요청). select · dropZone 은 덧붙임 7(2026-12-19, Basic Scriptor 답).",
+  "$comment": "컨트롤 수치입니다. 숫자 입력란의 버튼 폭은 밀도에 따라 달라 density에 있습니다.",
   "menu": {
    "padding": 4,
    "radius": "control",
@@ -161,9 +180,6 @@
   "slider": {
    "track": 4,
    "trackRadius": 2
-  },
-  "stepper": {
-   "buttonWidth": 24
   },
   "progress": {
    "height": 4,
@@ -183,6 +199,7 @@
    "paddingY": 12,
    "maxWidth": 420,
    "showMs": 4000,
+   "showWithActionMs": 10000,
    "place": "bottom-center",
    "elevation": 3
   },
@@ -194,7 +211,7 @@
   "focusRing": {
    "width": 2,
    "offset": 2,
-   "color": "accent",
+   "color": "accentFocus",
    "keyboardOnly": true
   },
   "disabled": {
@@ -230,7 +247,7 @@
   }
  },
  "elevation": {
-  "$comment": "그림자 단계. 어두운 테마는 같은 모양에 검정을 더 짙게(0.4 · 0.45 · 0.5).",
+  "$comment": "그림자 단계입니다. 어두운 테마에서는 형태를 유지하고 검은색 농도를 높입니다(0.4, 0.45, 0.5).",
   "0": "none",
   "1": "0 0 0 0.5px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.08)",
   "2": "0 0 0 0.5px rgba(0,0,0,.12), 0 4px 12px rgba(0,0,0,.16)",
@@ -244,7 +261,7 @@
   "tooltip": 4000
  },
  "breakpoint": {
-  "$comment": "편집기형 · 도구형 공통. wide 이상: 옆 칸 둘 다 열 수 있음. medium: 옆 칸 하나만, 다른 하나는 서랍. narrow(태블릿 세로): 옆 칸은 모두 서랍, 옆줄 메뉴는 아이콘 줄 56. phone: 한 단, 아래 칸은 시트. 위 조작 줄: narrow 에서는 메뉴를 단추 하나로 접고 숫자판은 시간만 남긴다(나머지는 풍선). phone 에서는 재생 · 정지 · 시간만 남기고 나머지는 메뉴 단추 안.",
+  "$comment": "편집기형과 도구형에 공통으로 적용합니다. wide 이상은 양쪽 패널을 모두 열 수 있고, medium은 한쪽만 고정하며 다른 쪽은 드로어로 표시합니다. narrow는 양쪽 모두 드로어, 사이드 메뉴는 폭 56인 아이콘 메뉴입니다. narrow보다 좁으면 한 열로 배치하고 하단 패널은 시트로 표시합니다.",
   "wide": 1280,
   "medium": 900,
   "narrow": 600,
@@ -262,12 +279,13 @@
    "lineFaint": "#303136",
    "lineBase": "#3B3D43",
    "lineStrong": "#50535A",
+   "lineControlStrong": "#787B80",
    "textPrimary": "#F2F3F5",
    "textSecondary": "#B3B7BF",
    "textTertiary": "#969BA5",
    "stateLive": "#5FD39A",
    "stateStale": "#E3B55C",
-   "stateError": "#F0525C",
+   "stateError": "#F47C83",
    "stateIdle": "#6B7C90",
    "shape": "soft",
    "dangerFill": "#D03545",
@@ -285,9 +303,10 @@
    "lineFaint": "#ECEDF0",
    "lineBase": "#DADCE1",
    "lineStrong": "#C3C6CD",
+   "lineControlStrong": "#85878B",
    "textPrimary": "#1C1D21",
    "textSecondary": "#565B64",
-   "textTertiary": "#696E78",
+   "textTertiary": "#636771",
    "stateLive": "#13774A",
    "stateStale": "#8A5A00",
    "stateError": "#C4262F",
@@ -308,12 +327,13 @@
    "lineFaint": "#1B2431",
    "lineBase": "#2A3644",
    "lineStrong": "#3A4859",
+   "lineControlStrong": "#5F6B79",
    "textPrimary": "#F2F6FA",
    "textSecondary": "#9FAEC0",
    "textTertiary": "#7A8BA0",
    "stateLive": "#5FD39A",
    "stateStale": "#E3B55C",
-   "stateError": "#F0525C",
+   "stateError": "#F47C83",
    "stateIdle": "#6B7C90",
    "shape": "round",
    "dangerFill": "#D03545",
@@ -331,6 +351,7 @@
    "lineFaint": "#E3E8EE",
    "lineBase": "#D3DAE3",
    "lineStrong": "#B7C2CF",
+   "lineControlStrong": "#848C95",
    "textPrimary": "#19212C",
    "textSecondary": "#4A5868",
    "textTertiary": "#5F6E83",
@@ -344,8 +365,29 @@
    "scrim": "rgba(238,241,245,0.6)"
   }
  },
+ "lightBackground": {
+  "$comment": "모던 미니멀 밝게의 바탕 선택지입니다. 기본값은 흰색(color의 값)이고, 최상위 요소에 data-light-bg='gray'를 지정하면 아래 값으로 바뀝니다. 적지 않은 값은 흰색 바탕과 같습니다. 아이보리 바탕(document.readSurface)과 함께 쓰지 않습니다.",
+  "gray": {
+   "theme": "modern-minimal-light",
+   "bgCanvas": "#E3E5E9",
+   "bgSidebar": "#DADCE1",
+   "bgPanel": "#F2F3F5",
+   "bgRaised": "#E9EBEE",
+   "bgHover": "#E2E4E8",
+   "bgActive": "#D6D9DE",
+   "lineFaint": "#E4E6EA",
+   "lineBase": "#D0D3D9",
+   "lineStrong": "#B7BBC3",
+   "lineControlStrong": "#7A7C80",
+   "textTertiary": "#5C6168",
+   "stateLive": "#126F45",
+   "stateStale": "#865700",
+   "stateError": "#BA242D",
+   "scrim": "rgba(227,229,233,0.6)"
+  }
+ },
  "accent": {
-  "$comment": "프로그램마다 기준색 하나(사용자가 고르게 해도 된다). 주 동작 단추 채움(fill)은 기준색 그대로다. 그 위 글 색(on)은 흰 글 대비가 4.5 : 1 이상이면 흰색, 아니면 onDark 다(make-tokens-css.py 의 on_accent). MOBICAT AccentThemes 의 AccentFaceText 와 같은 판단이다(2026-12-04 사용자 선택). 테마마다 강조색 값이 다르면(밝은 테마용 · 어두운 테마용 짝) 값마다 따로 판단한다.",
+  "$comment": "프로그램마다 기준색을 하나 지정합니다. 주 동작 버튼의 배경(fill)은 기준색 그대로이며, 글자 색(on)은 흰색 글자 대비가 4.5 : 1 이상이면 흰색, 아니면 onDark입니다(make-tokens-css.py의 on_accent). 테마별 기준색과 기준색에서 계산한 값은 accents에 있습니다.",
   "onLight": "#FFFFFF",
   "onDark": "#121212",
   "mobicat": {
@@ -359,11 +401,91 @@
    "on": "#FFFFFF"
   }
  },
+ "accents": {
+  "$comment": "테마별 기준색(base)과 그 위의 글자 색(on), 기준색에서 계산한 세 값입니다. soft는 옅은 강조색 배경, text는 강조색 글자, focus는 포커스 표시와 켜짐 표시의 테두리입니다. 모던 미니멀 기준이며, make-tokens-css.py가 계산식과 일치하는지 검사합니다.",
+  "rule": {
+   "softPercent": {
+    "dark": 12,
+    "light": 16
+   },
+   "textContrast": 4.5,
+   "focusContrast": 3
+  },
+  "mobicat": {
+   "dark": {
+    "base": "#EFA39B",
+    "on": "#121212",
+    "soft": "#3F3739",
+    "text": "#EFA39B",
+    "focus": "#EFA39B"
+   },
+   "light": {
+    "base": "#EFA39B",
+    "on": "#121212",
+    "soft": "#FCF0EF",
+    "text": "#8B5F5A",
+    "focus": "#B17973"
+   },
+   "gray": {
+    "base": "#EFA39B",
+    "on": "#121212",
+    "soft": "#F2E6E7",
+    "text": "#7F5652",
+    "focus": "#A36F69"
+   }
+  },
+  "binote": {
+   "dark": {
+    "base": "#7FB4FF",
+    "on": "#121212",
+    "soft": "#323945",
+    "text": "#7FB4FF",
+    "focus": "#7FB4FF"
+   },
+   "light": {
+    "base": "#3B6FD8",
+    "on": "#FFFFFF",
+    "soft": "#E0E8F9",
+    "text": "#3564C2",
+    "focus": "#3B6FD8"
+   },
+   "gray": {
+    "base": "#3B6FD8",
+    "on": "#FFFFFF",
+    "soft": "#D5DEF0",
+    "text": "#325DB5",
+    "focus": "#3B6FD8"
+   }
+  },
+  "basicScriptor": {
+   "dark": {
+    "base": "#5CC8A8",
+    "on": "#121212",
+    "soft": "#2D3B3B",
+    "text": "#5CC8A8",
+    "focus": "#5CC8A8"
+   },
+   "light": {
+    "base": "#147A63",
+    "on": "#FFFFFF",
+    "soft": "#D9EAE6",
+    "text": "#13755F",
+    "focus": "#147A63"
+   },
+   "gray": {
+    "base": "#147A63",
+    "on": "#FFFFFF",
+    "soft": "#CEE0DE",
+    "text": "#126E59",
+    "focus": "#147A63"
+   }
+  }
+ },
  "danger": {
-  "$comment": "위험 동작(지우기 등). 확인 대화 창의 주 동작 자리에서만 dangerFill 채움 + 흰 글, 그 밖에서는 보통 단추에 StateError 글. 강조색이 붉어도 같은 규칙. 글 색 = color.*.onDanger(#FFFFFF, 덧붙임 7)."
+  "$comment": "지우기 등 위험 동작에 적용합니다. 확인 대화 상자의 주 동작 버튼에만 dangerFill 배경과 onDanger 글자를 사용하고, 그 밖의 위치에서는 일반 버튼에 stateError 색상의 글자를 사용합니다. 강조색이 붉은 계열이어도 같은 기준을 적용합니다."
  },
  "editor": {
-  "$comment": "편집기형의 편집 판 색(바이노트가 실제 피아노 롤에서 맞춘 값, 2026-12-04). 트랙 색 차례는 파랑 · 주황 · 초록 · 보라 · 노랑 · 청록 · 분홍 · 회색으로 고정한다(저장된 곡의 색이 차례로 정해진다). 더 필요하면 같은 차례를 한 바퀴 더 돈다. 이벤트 색은 트랙 색과 색조만 같고 값은 따로다(줄 위 글자로 읽혀야 한다). 범위 밖 음 · 오선보 · 조표 밖 줄 색은 프로그램 몫.",
+  "$comment": "편집기형(바이노트)의 편집 영역 색상입니다. 트랙 색상의 순서는 파랑, 주황, 초록, 보라, 노랑, 청록, 분홍, 회색으로 고정합니다(저장된 곡의 색이 순서로 정해집니다). 트랙이 더 많으면 처음부터 반복합니다. 이벤트 색상은 트랙 색상과 색조만 같고 값은 다릅니다. 음역을 벗어난 음, 오선보, 조표에 없는 음의 행 색상은 프로그램별로 정합니다.",
   "role": {
    "gridFaint": "lineFaint",
    "gridBeat": "lineBase",
@@ -374,7 +496,7 @@
    "playhead": "textPrimary"
   },
   "dimmedTrack": {
-   "$comment": "고르지 않은 트랙의 음 막대 불투명도.",
+   "$comment": "선택하지 않은 트랙의 음 막대 불투명도입니다.",
    "fill": 0.28,
    "stroke": 0.7
   },
@@ -415,10 +537,19 @@
     "marker": "#A47C12",
     "memo": "#C0397A"
    }
+  },
+  "lightGray": {
+   "$comment": "연회색 바탕에서 바꾸는 값입니다(바이노트 전용). track5는 노랑 트랙, staffLine은 오선입니다.",
+   "track5": "#B98200",
+   "staffLine": "#848992",
+   "dimmedTrack": {
+    "fill": 0.34,
+    "stroke": 0.85
+   }
   }
  },
  "shortcut": {
-  "$comment": "must = 모든 프로그램이 지킨다. optional = 되면 쓰는 키(웹 브라우저 탭에서는 못 잡을 수 있다). 브라우저가 내주지 않는 Ctrl+N · T · W · Tab 은 규격에 넣지 않는다.",
+  "$comment": "must는 해당 기능이 있는 화면에 반드시 적용합니다. optional은 웹 브라우저가 먼저 처리할 수 있는 권장 단축키입니다. 브라우저가 전용으로 사용하는 Ctrl+N, T, W, Tab은 지정하지 않습니다.",
   "must": {
    "default": "Enter",
    "cancel": "Escape",
@@ -438,7 +569,7 @@
   }
  },
  "presentation": {
-  "$comment": "발표 슬라이드와 안내 영상(부록 presentation.md). 숫자는 1600 × 900 판 기준 px 이고 1920 × 1080 판은 1.2배다. 색 · 강조색 · 글꼴은 본문 규격을 그대로 쓴다(기본 테마 modern-minimal-dark).",
+  "$comment": "발표 슬라이드와 안내 영상(부록 presentation.md)의 수치입니다. 1600 × 900 기준 px이며 1920 × 1080에서는 1.2배입니다. 색상, 강조색, 글꼴은 공통 UI 규격을 따릅니다(기본 테마 modern-minimal-dark).",
   "canvas": {
    "slide": {
     "width": 1600,
@@ -505,6 +636,7 @@
    "card": 16
   },
   "highlight": {
+   "color": "track6",
    "stroke": 3,
    "radius": 9,
    "pad": 7,
@@ -512,8 +644,7 @@
    "leader": 2,
    "leaderDot": 5,
    "badge": 52,
-   "label": 24,
-   "labelKicker": 16,
+   "label": { "size": 28, "weight": 600, "line": 1.3, "gap": 10, "radius": 8, "padY": 8, "padX": 16, "maxChars": 15 },
    "maxAtOnce": 3
   },
   "motion": {
@@ -533,6 +664,7 @@
    "sceneZoomFrom": 1.03,
    "sceneZoomMs": 800,
    "holdMinMs": 2000,
+   "endScreenHoldMinMs": 8000,
    "readCharsPerSec": 7
   },
   "videoBand": {
@@ -541,7 +673,7 @@
   }
  },
  "document": {
-  "$comment": "가이드북 · 도움말처럼 길게 읽는 웹 쪽(부록 guide-page.md). 소개 사이트(workshop) site.css 의 문서형 뼈대 값을 규격으로 올린 것이라 값이 같다. lead 와 asideWidth 는 새로 더함. 숫자는 px, line 은 줄 높이 배수.",
+  "$comment": "가이드북과 도움말처럼 분량이 긴 웹 페이지(부록 guide-page.md)의 수치입니다. 단위는 px이고 line은 줄 높이의 배수입니다.",
   "type": {
    "body": {
     "size": 15,
@@ -591,7 +723,7 @@
    "columns": 32
   },
   "readSurface": {
-   "$comment": "밝은 테마의 읽는 판(아이보리). 맨 위 요소에 data-surface='read' 를 단다. 2026-12-05 소개 사이트에서 확정한 넷(bgCanvas · bgPanel · bgActive · lineStrong)에 가이드 시안(12-10)의 넷을 더함. 어두운 테마는 바꾸지 않는다.",
+   "$comment": "밝은 테마의 읽기용 배경(아이보리)입니다. 최상위 요소에 data-surface='read'를 지정합니다. 어두운 테마에는 적용하지 않습니다.",
    "theme": "modern-minimal-light",
    "bgCanvas": "#F2EEE1",
    "bgPanel": "#FCF9EF",
@@ -600,7 +732,8 @@
    "bgHover": "#ECE7D8",
    "lineFaint": "#E7E2D2",
    "lineBase": "#DDD7C6",
-   "lineStrong": "#CFC9B8"
+   "lineStrong": "#CFC9B8",
+   "lineControlStrong": "#878378"
   }
  }
 }

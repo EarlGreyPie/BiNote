@@ -4,6 +4,33 @@ import { emptySong, findOverlaps, History, rat, replaceSong, type Command, type 
 const meta = { title: "t", author: "EarlGreyPie", profileId: "mobile" };
 
 describe("History", () => {
+  it("replaceLast: 맨 위 명령을 바꿔 끼워 실행 취소 칸이 늘지 않고, 거절되거나 바뀐 것이 없으면 앞 명령을 그대로 둔다", () => {
+    const titled = (title: string): Command => {
+      const command: Command = { label: title, apply: (song) => (song.meta.title === title ? song : { ...song, meta: { ...song.meta, title } }), invert: (before) => ({ label: title, apply: () => before, invert: () => command }) };
+      return command;
+    };
+    const a = emptySong(meta);
+    const h = new History(a, (_before, after) => after.meta.title !== "막음");
+    const [b, c, blocked] = [titled("b"), titled("c"), titled("막음")];
+    h.run(b);
+    h.replaceLast(b, c);
+    expect([h.song.meta.title, h.undoLabels]).toEqual(["c", ["c"]]);
+    const now = h.song;
+    expect(h.replaceLast(c, blocked)).toBe(now);
+    expect(h.refused).toBe(true);
+    expect(h.undoCommand).toBe(c);
+    expect(h.canRedo).toBe(false);
+    // 앞 명령을 되돌린 곡에서 바뀌는 것이 없는 명령
+    h.replaceLast(c, titled("t"));
+    expect(h.song).toBe(now);
+    expect(h.refused).toBe(false);
+    // 맨 위가 아니면 보통 실행과 같다
+    h.replaceLast(b, titled("d"));
+    expect(h.undoLabels).toHaveLength(2);
+    h.undo();
+    expect(h.undo()).toBe(a);
+  });
+
   it("실행 취소 뒤 곧바로 다시 실행하면 명령을 다시 계산하지 않고 취소 전의 곡 그대로 돌아온다", () => {
     const a = emptySong(meta);
     let applied = 0;

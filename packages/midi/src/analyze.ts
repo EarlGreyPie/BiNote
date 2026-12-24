@@ -26,6 +26,16 @@ export interface RawNote {
    * 세기와 같은 40·log10 곡선이라 세기에 곱하면 된다. 가져오기 창 "채널 볼륨·익스프레션을 세기에 반영"이 쓴다
    */
   readonly gain?: number;
+  /** 이음줄로 이어질 같은 성부 다음 음의 시작 (MusicXML에서 읽었을 때만). 가져오기 창의 "이음줄"이 쓴다 (ImportPlan.slurs) */
+  readonly slurTo?: Rat;
+  /** 이 음 앞에 붙은 꾸밈음 (MusicXML에서 읽었을 때만). 가져오기 창의 "꾸밈음 넣기"가 쓴다 (ImportPlan.graces) */
+  readonly grace?: RawGrace;
+}
+
+/** 악보에서 읽은 꾸밈음 묶음: 치는 순서대로. 길이는 적혀 있지 않다 */
+export interface RawGrace {
+  readonly id: string;
+  readonly notes: readonly { readonly pitch: number; readonly string?: number }[];
 }
 
 /** MIDI 파트 = (트랙, 채널, 악기 번호) 하나. 악기 지정 화면의 한 줄. 곡 중간에 악기를 바꾼 채널은 악기마다 파트가 따로 생긴다 */

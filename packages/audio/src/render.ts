@@ -151,6 +151,56 @@ function setBendRange(synth: SpessaSynthProcessor, channel: number, semitones: n
   synth.controllerChange(channel, 38, 0);
 }
 
-export function toWav(result: RenderResult): ArrayBuffer {
-  return audioToWav([result.left, result.right], result.sampleRate);
+export interface WavOptions {
+  /** 가장 큰 소리를 끝까지 키운다 (파일마다 배율이 달라진다). 기본 켬 */
+  readonly normalize?: boolean;
+  /** normalize를 껐을 때 곱하는 배율. 기본 1. 곱한 값이 1을 넘은 곳은 잘린다 (peakOf로 미리 안다) */
+  readonly gain?: number;
+}
+
+/**
+ * 16비트 WAV 파일로. 처음 값은 늘 가장 크게 키운 파일이라, 그린 소리의 전체 음량은 파일 크기에 닿지 않는다.
+ * 파일끼리 크기 균형을 지켜야 하면(트랙별 WAV) normalize를 끄고 같은 gain을 준다
+ */
+export function toWav(result: Pick<RenderResult, "left" | "right" | "sampleRate">, options: WavOptions = {}): ArrayBuffer {
+  if (options.normalize ?? true) return audioToWav([result.left, result.right], result.sampleRate);
+  const gain = options.gain ?? 1;
+  // 따로 배열을 만들지 않고 WAV 칸에 바로 곱해 넣는다 (긴 곡에서 메모리를 두 배로 쓰지 않게)
+  const { left, right, sampleRate } = result;
+  const wav = new ArrayBuffer(WAV_HEADER + left.length * 4);
+  const view = new DataView(wav);
+  const text = (at: number, value: string) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, wav.byteLength - 8, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, left.length * 4, true);
+  const sample = (value: number) => Math.max(-32767, Math.min(32767, Math.round(value * gain * 32767)));
+  for (let i = 0, at = WAV_HEADER; i < left.length; i++, at += 4) {
+    view.setInt16(at, sample(left[i]!), true);
+    view.setInt16(at + 2, sample(right[i]!), true);
+  }
+  return wav;
+}
+
+/** WAV 머리글 길이 (바이트) */
+export const WAV_HEADER = 44;
+
+/** 그린 소리에서 가장 큰 값 (절댓값, 1이 16비트 한도) */
+export function peakOf(result: Pick<RenderResult, "left" | "right">): number {
+  let peak = 0;
+  for (const data of [result.left, result.right]) {
+    for (let i = 0; i < data.length; i++) {
+      const v = Math.abs(data[i]!);
+      if (v > peak) peak = v;
+    }
+  }
+  return peak;
 }

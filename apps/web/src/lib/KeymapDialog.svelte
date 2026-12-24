@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MessageKey } from "@mmlce/i18n";
   import { commandRank } from "@mmlce/ui/commandSearch";
+  import { ask } from "./ask.svelte";
   import { t } from "./i18n.svelte";
   import { fileAccept } from "./fileAccept";
   import { isApplePlatform } from "./applePlatform";
@@ -191,10 +192,10 @@
     onchange(select(store, v.startsWith("b:") ? { kind: "builtin", id: v.slice(2) as PresetId } : { kind: "user", id: v.slice(2) }));
   }
 
-  function onreset() {
+  async function onreset() {
     if (!mine) return;
     const count = Object.keys(mine.overrides).length;
-    if (!confirm(t("ui.keymapResetConfirm", { count }))) return;
+    if (!(await ask({ title: t("ui.askKeymapReset", { count }), body: t("ui.askNoUndo"), action: t("ui.askRemove"), danger: true }))) return;
     clearNotes();
     onchange(resetActive(store));
   }
@@ -221,9 +222,9 @@
     naming = undefined;
   }
 
-  function onremove() {
+  async function onremove() {
     moreOpen = false;
-    if (!mine || !confirm(t("ui.keymapRemoveConfirm", { name: mine.name }))) return;
+    if (!mine || !(await ask({ title: t("ui.askKeymapRemove", { name: mine.name }), body: t("ui.askKeymapRemoveBody"), action: t("ui.askRemove"), danger: true }))) return;
     clearNotes();
     onchange(remove(store, mine.id));
   }
@@ -500,6 +501,6 @@
     cursor: pointer;
   }
   .waiting {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 </style>

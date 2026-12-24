@@ -3,12 +3,13 @@ import { blockedTracks, type BlockedTrack } from "./unwritable.js";
 import { scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
 import { printMml, restText, type PrintableNote } from "./printer.js";
-import { placeTempo, type TempoMove } from "./tempo-placement.js";
+import { frontSeats, placeTempo, worthScattering, type TempoMove } from "./tempo-placement.js";
 import { parseMml } from "./parser.js";
 import { textMatches } from "./compare.js";
 import { audibleTempo } from "./tempo-text.js";
+import { barStarts } from "./spread.js";
 import { padScore, scoreEnd } from "./score-end.js";
-import { pitchlessForOutput } from "./pitchless.js";
+import { songForOutput } from "./pitchless.js";
 import { widestLimit } from "./track-limits.js";
 import { measureTracks } from "./track-measure.js";
 
@@ -21,6 +22,9 @@ import { measureTracks } from "./track-measure.js";
  * (3) 그 앞쪽 일부(window) 안에서 잘려 나가는 소리가 가장 짧은 곳 → 끊기는 음이 가장 적은 곳, (4) 더 뒤쪽 순으로 고른다.
  * 완전히 쉬는 자리: 자르는 자리 앞 지연 구간(앞당겨 끝내느라 버리는 구간, 약 1.01초)에 모든 트랙
  * (접힌 음·음역 밖 음 포함, 음 높이는 보지 않는다)이 비어 있는 자리. 잃는 소리가 없으므로 window 밖, 권 안 어디서든 찾는다.
+ * 마디선 먼저: 고른 자리가 마디 가운데면, 그 앞뒤 권 끝을 그대로 두고 옮길 수 있는 마디선 가운데 잘려 나가는 소리가
+ * BAR_SLACK_SEC 안쪽으로만 다른 자리로 옮긴다 (다음 권을 누르는 사람이 마디 첫 박에 맞추기 쉽다). 마커와 고정한 자리는 옮기지 않고,
+ * 완전히 쉬는 자리는 완전히 쉬는 마디선으로만 옮긴다.
  * 다만 고른 자리에서 남은 곡을 남은 권 수 안에 넣을 수 있을 때만 골라, 좋은 자리를 고르느라 권이 늘지 않게 한다.
  * 각 권의 시작에서 옥타브·길이·볼륨은 출력기가 기본값부터 다시 쓰고, 그때의 템포를 다시 적는다.
  * 게임은 악보(연주자)마다 따로 붙여넣고 따로 넘기므로, 템포와 권 끝 쉼표는 악보마다 넣는다.
@@ -107,7 +111,7 @@ export interface SplitResult {
   /** 쓰지 못한 고정 자리 (첫 음 앞, 마지막 음 끝 뒤, 나눌 필요가 없는 곡) */
   readonly ignored: readonly Rat[];
   /**
-   * 게임에 그대로 넣을 수 없는 트랙 (곡 순서): length = 게임이 못 읽는 길이가 있음, other = 음 높이가 범위 밖인 음 등이 있어 화면의 글을 그대로 씀.
+   * 게임에 그대로 넣을 수 없는 트랙 (곡 순서): length = 게임이 못 읽는 길이가 있음, other = 한 트랙 안에서 음이 겹치는 등 다시 쓸 수 없어 화면의 글을 그대로 씀.
    * 고치면 글자 수가 달라져 나누는 자리도 달라질 수 있으므로 나누기 창이 맨 위에서 먼저 알린다
    */
   readonly stuck: readonly StuckTrack[];
@@ -119,8 +123,8 @@ export interface StuckTrack {
 }
 
 export function splitSong(song: Song, profile: GameProfile, options: SplitOptions = {}): SplitResult {
-  // 높이와 상관없는 타악기(큰북·심벌즈)는 한 높이로 쓴다 (나눈 권은 게임에 넣을 글이다)
-  song = pitchlessForOutput(song, profile);
+  // 높이와 상관없는 타악기(큰북·심벌즈)는 한 높이로, 적을 수 없는 높이는 같은 소리로 나는 옥타브로 쓴다 (나눈 권은 게임에 넣을 글이다)
+  song = songForOutput(song, profile);
   const limit = widestLimit(profile);
   const window = options.window ?? 0.25;
   const gapMs = options.gapMs === undefined ? profile.scoreBookGapMs : options.gapMs;
@@ -390,6 +394,32 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
     const x = costFrom(start)(c);
     return { at: c, clean: x.clean, lost: x.lost === Infinity ? Infinity : x.lost / 100, cut: x.clean ? 0 : x.count };
   };
+  const barLines = new Set(barStarts(song.timeSig, songEnd).map((r) => `${r.n}/${r.d}`));
+  const onBar = (r: Rat) => barLines.has(`${r.n}/${r.d}`);
+  /**
+   * 정한 권 끝(ends, 마지막은 곡 끝)을 값이 같은 마디선으로 옮긴다. 앞뒤 권 끝은 그대로 두고 두 권이 모두 한도 안인 자리로만 옮기므로 권 수가 늘지 않는다.
+   * 권마다 고르는 범위(window)보다 앞으로는 가지 않는다
+   */
+  const alignToBars = (ends: Rat[]) => {
+    const lostAt = (prev: Rat, c: Rat) => {
+      const w = windowAt(prev, c);
+      return w ? lostSeconds(sounding, w.from, w.at) : Infinity;
+    };
+    for (let k = 0; k < ends.length - 1; k++) {
+      const end = ends[k]!;
+      if (onBar(end) || [...fixedCuts, ...markers].some((r) => eq(r, end))) continue;
+      const prev = k === 0 ? ZERO : ends[k - 1]!;
+      const following = ends[k + 1]!;
+      const now = lostAt(prev, end);
+      if (now === Infinity) continue;
+      const clean = cleanAt(prev, end);
+      const from = toNumber(prev) + (toNumber(end) - toNumber(prev)) * (1 - window);
+      const same = (c: Rat) => (clean ? cleanAt(prev, c) : lostAt(prev, c) <= now + BAR_SLACK_SEC);
+      const pool = candidates.filter((c) => onBar(c) && toNumber(c) >= from && cmp(c, prev) > 0 && cmp(c, following) < 0 && same(c));
+      const bar = rank(prev, pool).find((c) => fits(prev, c) && fits(c, following));
+      if (bar) ends[k] = bar;
+    }
+  };
   /** 고른 자리 대신 쓸 수 있는 자리 (ranked 순으로 ok인 것 MAX_CHOICES개, 위치 순) */
   const choicesOf = (start: Rat, chosen: Rat, ranked: readonly Rat[], ok: (c: Rat) => boolean): SplitChoice[] => {
     if (!options.choices) return [];
@@ -449,12 +479,13 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
       }
       step((k + 1) / (path.length + 1));
     }
+    alignToBars(ends);
     const parts: SplitPart[] = [];
     let start: Rat = ZERO;
     ends.forEach((end, k) => {
       const prev = start;
       const following = ends[k + 1];
-      const choices = following ? choicesOf(prev, end, (rankedAt[k] ?? []).slice(0, BEAM_ADJUST), (c) => fits(prev, c) && fits(c, following)) : [];
+      const choices = following ? choicesOf(prev, end, (rankedAt[k] ?? []).slice(0, BEAM_ADJUST).filter((c) => cmp(c, prev) > 0), (c) => fits(prev, c) && fits(c, following)) : [];
       parts.push(finalPart(start, end, choices));
       start = end;
     });
@@ -482,20 +513,22 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
 
   // 2) 자리 고르기: 최소 권 수를 지키는 범위에서 마커 → 끊기는 음이 적은 곳 → 뒤쪽 순.
   //    고정 자리가 있으면 고정 자리 사이(구간)마다 그 구간의 최소 권 수를 지킨다
-  const parts: SplitPart[] = [];
+  /** 정한 권 끝. ranked는 살펴본 자리(좋은 순), ok는 그 자리에서 시작해도 남은 권 수 안에 끝나는지 */
+  const cuts: { end: Rat; ranked: readonly Rat[]; ok: (c: Rat) => boolean }[] = [];
   let start: Rat = ZERO;
   for (const { stop, floors } of intervals) {
-    const first = parts.length;
+    const first = cuts.length;
     while (cmp(start, stop) < 0) {
       if (fits(start, stop)) {
-        parts.push(finalPart(start, stop));
+        cuts.push({ end: stop, ranked: [], ok: () => false });
         start = stop;
         break;
       }
       const after = candidates.filter((c) => cmp(c, start) > 0 && cmp(c, stop) < 0);
       const best = farthest(start, after);
       let end: Rat;
-      let choices: SplitChoice[] = [];
+      let ranked: Rat[] = [];
+      let rest: (c: Rat) => boolean = () => false;
       if (best < 0) {
         // 음 하나도 못 넣는 경우는 없겠지만, 그래도 앞으로 나아가게 첫 후보에서 자른다
         end = after[0] ?? stop;
@@ -504,28 +537,34 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
         const from = toNumber(start) + (toNumber(far) - toNumber(start)) * (1 - window);
         const pool = after.slice(0, best + 1).filter((c) => toNumber(c) >= from);
         // 이분 탐색은 길이가 늘기만 한다고 가정하므로 고른 자리도 다시 검사한다
-        const ranked = rank(start, pool, after.slice(0, best + 1));
+        ranked = rank(start, pool, after.slice(0, best + 1));
         const at = start;
-        let ok: (c: Rat) => boolean;
+        const ok = (c: Rat) => fits(at, c) && rest(c);
         if (need) {
           // 정확한 권 수를 알면: 남은 권 수가 하나 줄어드는 자리만 고른다. 고른 범위에 없으면 그런 자리 중 가장 뒤
           const left = needAt(start) - 1;
-          ok = (c) => fits(at, c) && needAt(c) <= left;
+          rest = (c) => needAt(c) <= left;
           end = ranked.find(ok) ?? [...after].reverse().find((c) => needAt(c) <= left && fits(at, c)) ?? far;
         } else {
           // 이 권 끝에서 남은 구간을 남은 권 수 안에 넣을 수 있어야 한다 (권 수가 늘지 않게)
-          const k = parts.length - first;
+          const k = cuts.length - first;
           const budget = floors.length - k;
-          ok = (c) => fits(at, c) && finishes(c, k, budget, floors, stop);
+          rest = (c) => finishes(c, k, budget, floors, stop);
           end = ranked.find(ok) ?? far;
         }
-        choices = choicesOf(start, end, ranked, ok);
       }
-      parts.push(finalPart(start, end, choices));
+      cuts.push({ end, ranked, ok: rest });
       start = end;
       report(start);
     }
   }
+  const bookEnds = cuts.map((c) => c.end);
+  alignToBars(bookEnds);
+  const parts = bookEnds.map((end, k): SplitPart => {
+    const from = k === 0 ? ZERO : bookEnds[k - 1]!;
+    const { ranked, ok } = cuts[k]!;
+    return finalPart(from, end, choicesOf(from, end, ranked.filter((c) => cmp(c, from) > 0), (c) => fits(from, c) && ok(c)));
+  });
   report(songEnd);
   return { parts, needed: true, ignored, stuck };
 }
@@ -681,11 +720,25 @@ function render(
     // 이미 끝난 악보는 그때 템포 하나만 적는다 (지금까지처럼 빈 악보로 두지 않는다)
     const until = padEnd ? end : max(start, min(end, ends[s]!));
     const local = tempoIn(tempo, start, until);
-    const placed = placeTempo(score.map((k) => chunks[k]!), local, moves, undefined, undefined, lengths);
+    /** 템포를 앞자리 first개에 먼저 두고 쓴 글 */
+    const write = (first: number) => {
+      const moved: TempoMove[] = [];
+      const placed = placeTempo(score.map((k) => chunks[k]!), local, moved, undefined, undefined, lengths, undefined, first);
+      const simple = score.map((k, i) => printMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text);
+      const texts = quick ? simple : score.map((k, i) => optimizeMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text);
+      return { moved, placed, simple, texts };
+    };
+    let written = write(frontSeats(profile));
+    // 템포를 앞자리에 모아 한도를 넘었으면 흩어 써 본다 (gameScores와 같이. 그래야 템포 자리 때문에 권이 늘지 않는다)
+    if (!quick && worthScattering(written.texts, written.placed, score.map(() => limit), profile)) {
+      const scattered = write(Infinity);
+      if (scattered.texts.every((text) => text.length <= limit)) written = scattered;
+    }
+    const { placed, simple } = written;
+    moves.push(...written.moved);
     placedBy[s] = placed;
-    const simple = score.map((k, i) => printMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text);
     score.forEach((k, i) => {
-      out[k] = { trackId: song.tracks[k]!.id, text: quick ? simple[i]! : optimizeMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text };
+      out[k] = { trackId: song.tracks[k]!.id, text: written.texts[i]! };
     });
     const bookEnd = sub(until, start);
     if (!padEnd) {
@@ -789,6 +842,8 @@ export const THROWAWAY_REST = "r64";
  * 들려 "툭" 하므로 넘기지 않는다
  */
 export const MIN_CARRY_SEC = 0.15;
+/** 잘려 나가는 소리가 이만큼(초)까지 다른 자리는 값이 같다고 보고 마디선을 먼저 고른다 */
+export const BAR_SLACK_SEC = 0.05;
 /** 이분 탐색 뒤에 더 훑어볼 후보 수 */
 const LOOK_PAST = 32;
 /** 정확한 최소 권 수를 구할 때 그려 볼 구간 수의 어림 상한 (후보 수² ÷ 권 수) */

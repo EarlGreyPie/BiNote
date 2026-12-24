@@ -1,98 +1,12 @@
-<script lang="ts" module>
-  import { rat, type AccompPattern, type CellChoice, type ChordKind, type ChordSpan, type ChordWidth, type ModeKey, type Rat } from "@mmlce/core";
-
-  /** 반주 넣을 범위: 고른 음이 걸친 마디 / 고른 마디(반복 구간) / 곡 전체 */
-  export type AccompScope = "picked" | "bars" | "song";
-  export const ACCOMP_SCOPES: readonly AccompScope[] = ["picked", "bars", "song"];
-  /** 범위 하나: 구간과 (고른 음이면) 처음 멜로디 트랙 */
-  export interface AccompTarget {
-    readonly range: readonly [Rat, Rat];
-    readonly trackId?: string | undefined;
-  }
-  /** 놓을 곳: 멜로디와 같은 악보 / 새 악보 */
-  export type AccompPlace = "same" | "new";
-
-  /** 창에서 고른 것 (만든 기록 options에 그대로 적는다, 시간은 "n/d" 글) */
-  export interface AccompChoice {
-    readonly scope: AccompScope;
-    readonly key: ModeKey | undefined;
-    readonly span: ChordSpan;
-    readonly width: ChordWidth;
-    readonly pattern: AccompPattern;
-    readonly thin: boolean;
-    readonly tie: boolean;
-    readonly place: AccompPlace;
-    readonly instrument: string;
-    readonly vol: number | undefined;
-  }
-  /** 만든 기록(tool "accomp")의 options */
-  export interface AccompMade {
-    readonly choice: AccompChoice;
-    readonly trackId: string | undefined;
-    readonly range: readonly [Rat, Rat] | undefined;
-    /** 사람이 고정한 칸: [칸 시작 "n/d", 화음(쉼이면 null)] */
-    readonly pinned: readonly (readonly [string, CellChoice])[];
-  }
-
-  const PATTERNS: readonly AccompPattern[] = ["hold", "beat", "broken", "bassChord", "bass"];
-  const KINDS: readonly ChordKind[] = ["major", "minor", "7", "M7", "m7", "sus4", "sus2", "dim", "aug", "add9"];
-  const pick = <T extends string>(v: unknown, list: readonly T[], fallback: T) => (list.includes(v as T) ? (v as T) : fallback);
-  const ratOf = (v: unknown): Rat | undefined => {
-    if (typeof v !== "string") return undefined;
-    const m = /^(-?\d+)\/(\d+)$/.exec(v);
-    return m && Number(m[2]) > 0 ? rat(Number(m[1]), Number(m[2])) : undefined;
-  };
-  function chordOf(v: unknown): CellChoice | undefined {
-    if (v === null) return null;
-    const o = (v && typeof v === "object" ? v : undefined) as Record<string, unknown> | undefined;
-    if (!o || typeof o["root"] !== "number" || !Number.isInteger(o["root"]) || !KINDS.includes(o["kind"] as ChordKind)) return undefined;
-    return { root: (((o["root"] as number) % 12) + 12) % 12, kind: o["kind"] as ChordKind };
-  }
-
-  /** 저장한 값 → 고르기 (모르는 값은 처음 값) */
-  export function parseAccompChoice(raw: unknown): AccompChoice {
-    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const k = (o["key"] && typeof o["key"] === "object" ? o["key"] : undefined) as Record<string, unknown> | undefined;
-    const key = k && typeof k["tonic"] === "number" && Number.isInteger(k["tonic"]) && (k["mode"] === "major" || k["mode"] === "minor") ? { tonic: (((k["tonic"] as number) % 12) + 12) % 12, mode: k["mode"] as ModeKey["mode"] } : undefined;
-    return {
-      scope: pick(o["scope"], ACCOMP_SCOPES, "song"),
-      key,
-      span: pick(o["span"], ["bar", "half"] as const, "bar"),
-      width: pick(o["width"], ["easy", "full"] as const, "easy"),
-      pattern: pick(o["pattern"], PATTERNS, "bassChord"),
-      thin: o["thin"] === true,
-      tie: o["tie"] === true,
-      place: pick(o["place"], ["same", "new"] as const, "same"),
-      instrument: typeof o["instrument"] === "string" ? o["instrument"] : "",
-      vol: typeof o["vol"] === "number" && Number.isInteger(o["vol"]) ? o["vol"] : undefined,
-    };
-  }
-  export function parseAccompMade(raw: unknown): AccompMade {
-    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const r = Array.isArray(o["range"]) ? o["range"].map(ratOf) : [];
-    const pinned = Array.isArray(o["pinned"])
-      ? o["pinned"].flatMap((x): (readonly [string, CellChoice])[] => {
-          if (!Array.isArray(x) || typeof x[0] !== "string" || !ratOf(x[0])) return [];
-          const c = chordOf(x[1]);
-          return c === undefined ? [] : [[x[0], c] as const];
-        })
-      : [];
-    return {
-      choice: parseAccompChoice(o["choice"]),
-      trackId: typeof o["trackId"] === "string" ? o["trackId"] : undefined,
-      range: r.length === 2 && r[0] && r[1] ? ([r[0], r[1]] as const) : undefined,
-      pinned,
-    };
-  }
-</script>
-
 <script lang="ts">
   import {
     accompTracks,
     add,
     candidateOf,
+    chordCells,
     chordName,
     chordRoman,
+    chordsForCells,
     cmp,
     defaultAccompVolume,
     flatKey,
@@ -101,19 +15,28 @@
     modeKeyName,
     patternFits,
     planAccomp,
+    rat,
     ratKey,
+    songChordNames,
     soundingRangeOf,
     suggestChords,
     timbreBoundaries,
     trackInstrument,
+    type AccompPattern,
     type AccompPlan,
+    type CellChoice,
+    type CellSuggestion,
     type ChordCandidate,
+    type ChordKind,
     type GameProfile,
+    type ModeKey,
     type Note,
+    type Rat,
     type Song,
   } from "@mmlce/core";
   import { addAccompTracks, measureTracks, type AccompTrackSpec } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
+  import { ACCOMP_KINDS, ACCOMP_PATTERNS_SHOWN, ACCOMP_SCOPES, parseAccompChoice, type AccompChoice, type AccompMade, type AccompScope, type AccompTarget } from "./accompOptions";
   import { loadStored, parseJson, saveStored } from "./persist";
 
   /**
@@ -171,12 +94,23 @@
     if (initial?.range && choice.scope === initial.choice.scope) return initial.range;
     return targets[choice.scope]?.range;
   });
+  /** 곡에서 지금 울리는 확실한 화음 (화음 이름 줄의 계산, 흐린 ? 화음은 뺀다). 멜로디로만 추천할 때는 셈하지 않는다 */
+  const fromSong = $derived(choice.source === "found");
+  const named = $derived(fromSong ? songChordNames(song).filter((c) => c.sure === "sure") : []);
+  const found = $derived(range && named.length > 0 ? chordsForCells(named, chordCells(song.timeSig, range, choice.span)) : undefined);
   const suggestion = $derived(
-    range ? suggestChords(melody, { timeSig: song.timeSig, keys: song.keys, range, span: choice.span, width: choice.width, key: choice.key, pinned }) : [],
+    range
+      ? suggestChords(melody, { timeSig: song.timeSig, keys: song.keys, range, span: choice.span, width: choice.width, key: choice.key, pinned, found: found && new Map([...found].map(([at, c]) => [at, c.chord])) })
+      : [],
   );
+  const foundCount = $derived(suggestion.filter((c) => c.found).length);
+  const melodyCount = $derived(suggestion.filter((c) => !c.found && !c.pinned && c.choice).length);
+  const mixedCount = $derived(suggestion.filter((c) => c.found && found?.get(ratKey(c.cell.start))?.mixed).length);
   const autoKey = $derived(suggestChords(melody, { timeSig: song.timeSig, keys: song.keys, range: range ?? [rat(0), rat(0)], span: "bar", width: "easy" })[0]?.key);
   const shownKey = $derived(choice.key ?? autoKey ?? { tonic: 0, mode: "major" as const });
   const flat = $derived(flatKey(shownKey));
+  /** 곡에서 찾은 화음은 화음 이름 줄과 같은 이름으로 적는다 (♯·♭) */
+  const flatOf = (c: CellSuggestion) => (c.found ? (found?.get(ratKey(c.cell.start))?.flat ?? flat) : flat);
 
   // 반주 악기: 같은 악보면 멜로디 트랙 악기, 새 악보면 고른 악기 (없으면 멜로디 악기)
   const melodyInstrument = $derived(melodyTrack ? trackInstrument(song, melodyTrack) : { canonical: "piano" });
@@ -330,6 +264,11 @@
         {#each KEY_OPTIONS as k (keyValue(k))}<option value={keyValue(k)}>{keyLabel(k)}</option>{/each}
       </select>
     </span>
+    <span>{t("ui.accompSource")}</span>
+    <span class="row">
+      <label title={t("ui.accompSourceFoundHelp")}><input type="radio" name="accomp-source" checked={fromSong} onchange={() => set({ source: "found" })} /> {t("ui.accompSourceFound")}</label>
+      <label><input type="radio" name="accomp-source" checked={!fromSong} onchange={() => set({ source: "melody" })} /> {t("ui.accompSourceMelody")}</label>
+    </span>
     <span>{t("ui.accompSpan")}</span>
     <span class="row">
       <label><input type="radio" name="accomp-span" checked={choice.span === "bar"} onchange={() => set({ span: "bar" })} /> {t("ui.accompSpanBar")}</label>
@@ -346,12 +285,18 @@
   {#if suggestion.length === 0}
     <p class="warn">{t("ui.accompNoRange")}</p>
   {:else}
+    {#if fromSong}
+      <p class="muted fine" data-accomp-found>
+        {foundCount > 0 ? t("ui.accompFoundCount", { found: foundCount, melody: melodyCount }) : t("ui.accompFoundNone")}
+        {#if mixedCount > 0}{t("ui.accompFoundMixed", { n: mixedCount })}{/if}
+      </p>
+    {/if}
     <div class="cells" role="group" aria-label={t("ui.accompChords")}>
       {#each suggestion as c (ratKey(c.cell.start))}
         {@const start = ratKey(c.cell.start)}
-        <button class="cell" class:pinned={c.pinned} class:open={editing === start} aria-expanded={editing === start} title={c.pinned ? t("ui.accompPinnedHelp") : ""} onclick={() => openCell(start, c.choice)}>
+        <button class="cell" class:pinned={c.pinned} class:guess={foundCount > 0 && !c.found && !c.pinned} class:open={editing === start} aria-expanded={editing === start} title={c.pinned ? t("ui.accompPinnedHelp") : c.found ? t("ui.accompFoundHelp") : ""} onclick={() => openCell(start, c.choice)}>
           <span class="bar">{c.cell.bar}</span>
-          <span class="name">{c.choice ? chordName(c.choice, flat) : t("ui.accompRest")}</span>
+          <span class="name">{c.choice ? chordName(c.choice, flatOf(c)) : t("ui.accompRest")}</span>
           <span class="roman">{roman(c.choice, c.key)}</span>
         </button>
       {/each}
@@ -361,18 +306,18 @@
       <div class="picker">
         {#each editingCandidates as cand (`${cand.chord.root}:${cand.chord.kind}`)}
           <button class="small" onclick={() => setPin(start, cand.chord)}>
-            <span class="chord">{chordName(cand.chord, flat)}</span> <span class="roman">{cand.roman}</span>
+            <span class="chord">{chordName(cand.chord, flatOf(editingCell))}</span> <span class="roman">{cand.roman}</span>
             {#if pct(cand.share) !== undefined}<span class="muted"> · {t("ui.accompShare", { pct: pct(cand.share)! })}</span>{/if}
           </button>
         {/each}
-        {#if !editingCell.hasMelody}<p class="muted fine">{t("ui.accompNoMelody")}</p>{/if}
+        {#if !editingCell.hasMelody && !editingCell.found}<p class="muted fine">{t("ui.accompNoMelody")}</p>{/if}
         <span class="row">
           <span>{t("ui.accompDirect")}</span>
           <select bind:value={directRoot} aria-label={t("ui.accompRoot")}>
             {#each ROOTS as r (r)}<option value={r}>{chordName({ root: r, kind: "major" }, flat)}</option>{/each}
           </select>
           <select bind:value={directKind} aria-label={t("ui.accompKind")}>
-            {#each KINDS as kd (kd)}<option value={kd}>{chordName({ root: directRoot, kind: kd }, flat)}</option>{/each}
+            {#each ACCOMP_KINDS as kd (kd)}<option value={kd}>{chordName({ root: directRoot, kind: kd }, flat)}</option>{/each}
           </select>
           <button class="small" onclick={() => setPin(start, { root: directRoot, kind: directKind })}>{t("ui.accompSet")}</button>
           <button class="small" onclick={() => setPin(start, null)}>{t("ui.accompRest")}</button>
@@ -396,7 +341,7 @@
     <span>{t("ui.accompPattern")}</span>
     <span class="row">
       <select value={choice.pattern} onchange={(e) => set({ pattern: e.currentTarget.value as AccompPattern })}>
-        {#each PATTERNS as p (p)}<option value={p} disabled={patternBlocked(p)}>{t(PATTERN_LABEL[p])} · {t("ui.accompTracksNeed", { n: accompTracks(p, choice.thin) })}</option>{/each}
+        {#each ACCOMP_PATTERNS_SHOWN as p (p)}<option value={p} disabled={patternBlocked(p)}>{t(PATTERN_LABEL[p])} · {t("ui.accompTracksNeed", { n: accompTracks(p, choice.thin) })}</option>{/each}
       </select>
       {#if choice.pattern === "hold" || choice.pattern === "beat"}
         <label><input type="checkbox" checked={choice.thin} onchange={(e) => set({ thin: e.currentTarget.checked })} /> {t("ui.accompThin")}</label>
@@ -486,8 +431,11 @@
     font-weight: 600;
     text-decoration: underline;
   }
+  .cell.guess .name {
+    color: var(--muted);
+  }
   .cell.open {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-focus);
   }
   .chord {
     font-weight: 600;

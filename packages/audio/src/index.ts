@@ -5,3 +5,4 @@ export * from "./render.js";
 export * from "./live.js";
 export * from "./limiter.js";
 export * from "./basicBank.js";
+export { BasicSoundBank } from "spessasynth_core";

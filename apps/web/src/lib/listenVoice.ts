@@ -75,9 +75,6 @@ export function listenVoiceMap(
   );
 }
 
-/** 고르기 목록의 한 항목 값 ("팩 이름\n번호"). 팩 이름에 줄바꿈은 없다 */
-export const listenVoiceKey = (pack: string, program: number) => `${pack}\n${program}`;
-
 /** 고르기 목록: 팩마다(같은 이름은 하나) 뱅크 0 프리셋을 번호 순으로 */
 export interface ListenVoiceGroup {
   readonly pack: string;
@@ -104,7 +101,7 @@ export interface ListenVoiceField {
   /** 이 트랙에 고른 값 (없으면 게임 악기 그대로) */
   readonly value: ListenVoice | undefined;
   readonly groups: readonly ListenVoiceGroup[];
-  /** 고른 값의 상태 (없음·이름이 달라요) */
+  /** 고른 값의 상태 (없음·이름이 다릅니다) */
   readonly state: ListenVoiceState | undefined;
   /** 게임처럼 듣기라 지금은 게임 악기 소리로 들림 */
   readonly gameLike: boolean;
@@ -113,35 +110,3 @@ export interface ListenVoiceField {
 
 /** 트랙 목록이 트랙마다 칸 값을 만든다 (App이 넘김) */
 export type ListenVoiceFieldOf = (trackId: string) => ListenVoiceField;
-
-/**
- * 악기 고르기 목록 안의 듣기 소리 항목 값 (1.1.0-beta.11: 따로 칸을 두지 않고 악기 목록 아래 묶음으로 넣는다).
- * 게임 악기 id와 겹치지 않게 앞에 "voice:"를 붙인다
- */
-export const VOICE_PREFIX = "voice:";
-/** 듣기 소리 끄기 (게임 악기 소리로 듣기) */
-export const VOICE_OFF = `${VOICE_PREFIX}off`;
-/** 지금 고른 악기 + 듣기 소리를 보이는 맨 위 항목 */
-export const VOICE_CURRENT = `${VOICE_PREFIX}current`;
-export const voiceOptionValue = (pack: string, program: number) => `${VOICE_PREFIX}${listenVoiceKey(pack, program)}`;
-
-/**
- * 악기 목록에서 고른 값이 듣기 소리 항목이면 듣기 소리를 바꾸고 true (게임 악기는 그대로). 게임 악기 항목이면 false.
- * VOICE_CURRENT는 아무것도 바꾸지 않고 true
- */
-export function applyVoicePick(raw: string, field: ListenVoiceField | undefined): boolean {
-  if (!raw.startsWith(VOICE_PREFIX)) return false;
-  if (!field || raw === VOICE_CURRENT) return true;
-  if (raw === VOICE_OFF) {
-    field.onchange(undefined);
-    return true;
-  }
-  const [pack, num] = raw.slice(VOICE_PREFIX.length).split("\n");
-  const program = Number(num);
-  const preset = field.groups.find((g) => g.pack === pack)?.presets.find((p) => p.program === program);
-  if (pack !== undefined && preset) field.onchange({ pack, program, name: preset.name });
-  return true;
-}
-
-/** 악기 목록에 듣기 소리 묶음을 보일지 (실험실이 켜져 있고, 고를 음색이 있거나 이미 고른 값이 있을 때) */
-export const showVoiceOptions = (field: ListenVoiceField | undefined): field is ListenVoiceField => !!field && (field.groups.length > 0 || !!field.value);

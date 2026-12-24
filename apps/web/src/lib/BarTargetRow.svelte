@@ -70,29 +70,33 @@
     ramp?: boolean;
     /** 고른 음 구간 표시 (마디:박 - 마디:박). ramp일 때 음을 골랐으면 칸이 생긴다 */
     notesRange?: string | undefined;
+    /** 줄 이름과 모든 마디 칸의 이름 (받아 적기 창: 받아 적을 곳, 곡 전체) */
+    label?: string | undefined;
+    allLabel?: string | undefined;
+    disabled?: boolean;
   }
 
-  let { name, loopBars, loopRange, mode = $bindable(), text = $bindable(), onpick, ramp = false, notesRange }: Props = $props();
+  let { name, loopBars, loopRange, mode = $bindable(), text = $bindable(), onpick, ramp = false, notesRange, label, allLabel, disabled = false }: Props = $props();
   const invalid = $derived(mode === "typed" && text.trim() !== "" && !(ramp ? parseBarBeatList(text) : parseBarList(text)));
   const barSpan = (b: BarRange) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
 </script>
 
 <div class="bars-row">
-  <span>{t("ui.volumeBars")}</span>
+  <span>{label ?? t("ui.volumeBars")}</span>
   {#if !ramp}
-    <label><input type="radio" {name} value="all" bind:group={mode} onchange={onpick} /> {t("ui.volumeBarsAll")}</label>
+    <label><input type="radio" {name} value="all" bind:group={mode} onchange={onpick} {disabled} /> {allLabel ?? t("ui.volumeBarsAll")}</label>
   {/if}
   <label title={loopBars ? undefined : t("ui.volumeBarsNoLoop")}>
-    <input type="radio" {name} value="loopBars" bind:group={mode} onchange={onpick} disabled={!loopBars} />
+    <input type="radio" {name} value="loopBars" bind:group={mode} onchange={onpick} disabled={disabled || !loopBars} />
     {loopBars ? t("ui.volumeBarsLoop", { bars: barSpan(loopBars) }) : t("ui.volumeBarsLoopNone")}
   </label>
   {#if loopRange}
-    <label><input type="radio" {name} value="loop" bind:group={mode} onchange={onpick} /> {t("ui.tempoBarsLoopExact", { range: loopRange })}</label>
+    <label><input type="radio" {name} value="loop" bind:group={mode} onchange={onpick} {disabled} /> {t("ui.tempoBarsLoopExact", { range: loopRange })}</label>
   {/if}
   {#if ramp && notesRange}
     <label><input type="radio" {name} value="notes" bind:group={mode} onchange={onpick} /> {t("ui.tempoRampBarsNotes", { range: notesRange })}</label>
   {/if}
-  <label><input type="radio" {name} value="typed" bind:group={mode} onchange={onpick} /> {t("ui.volumeBarsTyped")}</label>
+  <label><input type="radio" {name} value="typed" bind:group={mode} onchange={onpick} {disabled} /> {t("ui.volumeBarsTyped")}</label>
   {#if mode === "typed"}
     <input
       class="bars"
@@ -101,6 +105,7 @@
       placeholder={t(ramp ? "ui.tempoRampBarsPlaceholder" : "ui.volumeBarsPlaceholder")}
       bind:value={text}
       oninput={onpick}
+      {disabled}
       aria-label={t("ui.volumeBarsTyped")}
     />
   {/if}

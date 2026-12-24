@@ -168,7 +168,7 @@
     min-height: 2.25rem;
   }
   .row button.on {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-focus);
     font-weight: 600;
   }
   .row button.now:not(.on) {
@@ -184,6 +184,6 @@
   }
   .help {
     margin: 0 0 0.4rem 1.6rem;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
 </style>

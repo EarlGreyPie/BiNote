@@ -77,6 +77,6 @@
     padding: 5px 8px;
   }
   button:hover {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--bg-hover);
   }
 </style>

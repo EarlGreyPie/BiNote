@@ -206,5 +206,13 @@ export interface MmeSong<Tool extends string = string> {
   readonly sources: readonly MmeSourceRef[];
   readonly made?: readonly MmeMadeRecord<Tool>[];
   readonly colorsKept?: boolean;
+  /** 합주에서 자리마다 맡을 사람 */
+  readonly roles?: readonly MmeSeatRole[];
   readonly extras?: MmeExtras;
+}
+
+/** 합주 자리 하나를 맡을 사람. seat은 악보 id(뒤쪽 악보면 "id#2")나 트랙 id */
+export interface MmeSeatRole {
+  readonly seat: string;
+  readonly who: string;
 }

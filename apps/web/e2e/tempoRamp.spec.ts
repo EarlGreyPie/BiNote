@@ -21,7 +21,7 @@ test("곡 메뉴 → 템포 ▸ → 점점 느리게·빠르게: 실험실 없�
   await expect(dialog).toContainText("템포 2개: t120 t100");
   // 없는 박은 읽지 못한다고 알린다
   await bars.fill("3:5");
-  await expect(dialog).toContainText("그 마디에 없는 박이에요");
+  await expect(dialog).toContainText("그 마디에 없는 박입니다");
   await expect(dialog.getByRole("button", { name: "적용" })).toBeDisabled();
   await bars.fill("1, 3:3-3");
   await dialog.getByRole("button", { name: "적용" }).click();

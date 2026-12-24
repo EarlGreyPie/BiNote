@@ -1,16 +1,11 @@
 <script lang="ts">
-  import { BASIC_SOUND_LABEL } from "./basicSound";
-  import { INSTRUMENTS, type Track } from "@mmlce/core";
+  import type { Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
-  import { withGameChars } from "./analysis";
-  import { diag, instrumentName, t } from "./i18n.svelte";
-  import Icon from "./Icon.svelte";
-  import InlineName from "./InlineName.svelte";
+  import { checksInOrder, withGameChars } from "./analysis";
+  import { diag } from "./i18n.svelte";
   import type { ListenAll } from "./listenAll";
   import MmlEditor from "./MmlEditor.svelte";
-  import VoiceOptions from "./VoiceOptions.svelte";
-  import LooseMark from "./LooseMark.svelte";
-  import { applyVoicePick, showVoiceOptions, type ListenVoiceField } from "./listenVoice";
+  import TrackHead from "./TrackHead.svelte";
 
   /** 편집기 하나: 머리 줄(이름·악기·음 수·글자 수·검사)과 고른 트랙의 MML 글 */
   interface Props {
@@ -19,14 +14,6 @@
     text: string;
     diagnostics: readonly Diagnostic[];
     color: string;
-    /** 이 트랙이 실제로 쓰는 악기 */
-    instrument: string;
-    /** 지금 악기의 화면 글 (.2·.3 팩 악기는 하프(24.2)처럼). 없으면 이름만 */
-    instrumentLabel?: string | undefined;
-    /** 이 트랙이 들을 사운드팩 파일 이름 (없으면 자동) */
-    pack?: string | undefined;
-    /** 지금 올린 사운드팩 파일 이름들. 둘 이상일 때만 팩 고르기를 보인다 */
-    packLabels?: readonly string[];
     charLimit: number;
     /** 내보낼 때 글자 수 (게임에 넣는 글). 한도는 이 수로 견주고, 원문과 다르면 원문 글자 수도 곁에 보인다 */
     exportCount?: number | undefined;
@@ -35,11 +22,6 @@
     reveal: { from: number; to: number; focus: boolean; nonce: number } | undefined;
     playing?: readonly [number, number] | undefined;
     follow?: boolean;
-    oninstrument: (canonical: string) => void;
-    /** 실험실 듣기 소리 (실험실이 꺼져 있으면 없음). 악기 고르기 목록 아래 묶음으로 보인다 */
-    voice?: ListenVoiceField | undefined;
-    /** 팩 고르기 (undefined면 자동) */
-    onpack?: ((pack: string | undefined) => void) | undefined;
     onlisten: (change: { mute?: boolean; solo?: boolean }) => void;
     /** M을 Shift+클릭하면 모든 트랙을 함께 끄거나 켠다 (없으면 이 트랙만) */
     onlistenall?: ((how: ListenAll) => void) | undefined;
@@ -47,7 +29,7 @@
     onedit: (trackId: string, text: string) => void;
     onundo: () => void;
     onredo: () => void;
-    /** 첫 검사 자리로 */
+    /** 검사 자리로 */
     ongodiag: (from: number, to: number) => void;
     /** 글 커서를 옮겼다 (그 글 자리). 롤·재생 커서·상태줄이 따라간다 */
     oncursor?: ((pos: number) => void) | undefined;
@@ -64,90 +46,51 @@
     hold?: boolean;
     /** 아래 편집기(편집기 둘 나란히)면 닫기 단추를 단다 */
     onclose?: (() => void) | undefined;
+    /** 머리 줄을 그리지 않는다 (새 배치: 머리 줄은 아래 칸 탭 줄에 있다) */
+    headless?: boolean;
+    /** 지금 까닭을 보이는 검사의 차례 (TrackHead의 검사 버튼이 바꾼다) */
+    checkAt?: number | undefined;
   }
 
-  let { track, index, text, diagnostics: checks, color, instrument, instrumentLabel, pack, packLabels = [], voice, charLimit, exportCount, showListen, reveal, playing, follow = false, oninstrument, onpack, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, onrename, onclose, locked = false, onlock, hold = false }: Props = $props();
+  let { track, index, text, diagnostics: checks, color, charLimit, exportCount, showListen, reveal, playing, follow = false, onlisten, onlistenall, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, onrename, onclose, locked = false, onlock, hold = false, headless = false, checkAt = $bindable() }: Props = $props();
   const diagnostics = $derived(withGameChars(checks, exportCount));
 
-  const count = $derived(exportCount ?? text.length);
-  const over = $derived(count > charLimit);
-  const first = $derived(diagnostics[0]);
-  // 고른 팩이 지금 없어도 항목에 남겨 "(없음)"을 붙인다 (곡의 값은 지우지 않는다)
-  const packMissing = $derived(pack !== undefined && !packLabels.includes(pack));
-  const showPack = $derived(!!onpack && (packLabels.length > 1 || packMissing));
-  // 지금 악기에 팩 번호가 붙으면 맨 위에 따로 두고 고르게 한다. 같은 악기의 기본 항목(이름만)을 고르면 번호 없는 악기로 바뀌고,
-  // 이 항목을 다시 골라도 바뀌지 않는다
-  const current = $derived(instrumentLabel !== undefined && instrumentLabel !== instrumentName(instrument) ? instrumentLabel : undefined);
-  /** 지금 악기 항목의 값 (공통 ID와 겹치지 않게) */
-  const CURRENT = "@current";
-  /** 자동은 빈 값 */
-  const AUTO = "";
+  const checkList = $derived(checksInOrder(diagnostics));
+  const shownCheck = $derived(checkAt === undefined ? undefined : checkList[checkAt]);
+  // 글을 고치거나 트랙을 바꾸면 보이던 까닭을 지운다
+  $effect(() => {
+    void [text, track.id];
+    checkAt = undefined;
+  });
 </script>
 
 <section class="editor" style:--track-color={color}>
-  <div class="editor-head">
-    <span class="dot"></span>
-    <span class="title">{index} <InlineName value={track.name} title={t("ui.renameHelp")} {onrename} trackId={track.id} /></span>
-    <select class="track-instrument" class:own={!!track.instrument} title={t("ui.trackInstrumentHelp")} value={current !== undefined ? CURRENT : instrument} onchange={(e) => {
-      const raw = e.currentTarget.value;
-      // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다 (목록은 지금 악기로 되돌린다)
-      if (applyVoicePick(raw, voice)) e.currentTarget.value = current !== undefined ? CURRENT : instrument;
-      else if (raw !== CURRENT) oninstrument(raw);
-    }}>
-      {#if current !== undefined}<option value={CURRENT}>{current}</option>
-      {:else if !INSTRUMENTS.some((i) => i.id === instrument)}<option value={instrument}>{instrumentName(instrument)}</option>{/if}
-      {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
-      {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
-    </select>
-    {#if showPack}
-      <select
-        class="track-instrument track-pack"
-        class:own={pack !== undefined}
-        class:missing={packMissing}
-        title={t("ui.trackPackHelp")}
-        aria-label={t("ui.trackPack")}
-        value={pack ?? AUTO}
-        onchange={(e) => onpack?.(e.currentTarget.value === AUTO ? undefined : e.currentTarget.value)}
-      >
-        <option value={AUTO}>{t("ui.trackPackAuto")}</option>
-        {#if packMissing && pack !== undefined}<option value={pack}>{pack} {t("ui.trackPackMissing")}</option>{/if}
-        {#each packLabels as label (label)}<option value={label}>{label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label}</option>{/each}
-      </select>
-    {/if}
-    <span class="muted">{t("ui.notes", { count: track.notes.length })}</span>
-    {#if exportCount !== undefined && exportCount !== text.length}
-      <span class="muted" title={t("ui.sourceCharsHelp")}>{t("ui.sourceChars", { count: text.length })}</span>
-    {/if}
-    <span class={over ? "over" : "muted"} title={t("ui.exportCharsHelp")}>{count} / {charLimit}<LooseMark trackId={track.id} /></span>
-    <span class="spacer"></span>
-    {#if showListen}
-      <button
-        class="ms"
-        class:lit={track.mute}
-        title={onlistenall ? t("ui.muteAllHelp") : t("ui.mute")}
-        onclick={(e) => (e.shiftKey && onlistenall ? onlistenall({ kind: track.mute ? "unmute" : "mute" }) : onlisten({ mute: !track.mute }))}>{t("ui.muteShort")}</button
-      >
-      <button class="ms" class:lit={track.solo} title={t("ui.solo")} onclick={() => onlisten({ solo: !track.solo })}>{t("ui.soloShort")}</button>
-    {/if}
-    {#if onlock}
-      <button
-        class="ms lock"
-        class:lit={locked}
-        title={locked ? t("ui.unlockTrack") : t("ui.lockTrack")}
-        aria-label={locked ? t("ui.unlockTrack") : t("ui.lockTrack")}
-        aria-pressed={locked}
-        onclick={() => onlock(!locked)}><Icon name={locked ? "lock" : "lock-open"} size={14} /></button
-      >
-    {/if}
-    {#if first}
-      <button class="small checks" title={diag(first)} onclick={() => ongodiag(first.span[0], first.span[1])}>
-        <span class="alert-dot"></span>{t("ui.editorChecks", { count: diagnostics.length })}
-      </button>
-    {/if}
-    {#if onclose}
-      <button class="icon close" title={t("ui.closeSecond")} aria-label={t("ui.closeSecond")} onclick={onclose}><Icon name="x" /></button>
-    {/if}
-  </div>
+  {#if !headless}
+    <TrackHead
+      {track}
+      {index}
+      {text}
+      {diagnostics}
+      {color}
+      {charLimit}
+      {exportCount}
+      {showListen}
+      {onlisten}
+      {onlistenall}
+      {ongodiag}
+      {onrename}
+      {locked}
+      {onlock}
+      {onclose}
+      bind:checkAt
+    />
+  {/if}
+  {#if shownCheck}
+    <!-- 지금 간 검사의 까닭 한 줄. 몇째인지와 함께 (터치에서는 풍선말을 볼 수 없다) -->
+    <p class="check-reason lv-{shownCheck.level}" role="status" title={diag(shownCheck)}>
+      <span class="alert-dot"></span><span class="muted">{checkAt! + 1}/{checkList.length}</span><span class="reason">{diag(shownCheck)}</span>
+    </p>
+  {/if}
   {#key track.id}
     <div class="editor-body">
       <MmlEditor
@@ -201,24 +144,6 @@
     width: 24px;
     padding: 0;
   }
-  .track-instrument {
-    font-size: var(--size-label);
-    min-height: 0;
-    height: 24px;
-    padding: 0 4px;
-    color: var(--muted);
-  }
-  .track-instrument.own {
-    color: var(--text);
-    border-color: var(--accent);
-  }
-  .track-pack {
-    max-width: 160px;
-    text-overflow: ellipsis;
-  }
-  .track-pack.missing {
-    border-color: var(--danger);
-  }
   .ms {
     min-width: 28px;
     min-height: 0;
@@ -237,11 +162,17 @@
     height: 24px;
     gap: 5px;
   }
-  .alert-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--danger);
+  .check-reason {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 2px var(--space-3);
+    font-size: var(--size-label);
+    border-bottom: 1px solid var(--line);
+  }
+  .check-reason .reason {
+    min-width: 0;
   }
   /* 편집 글은 남는 높이를 다 쓰고 안에서 스크롤 */
   .editor-body {

@@ -2,7 +2,7 @@
 
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · 繁體中文 · [简体中文](README.zh-Hans.md)
 
-BiNote 是《瑪奇 Mobile》用的 MML 樂譜編輯器，可以在鋼琴卷簾或指法譜上寫 MML。
+BiNote 是《瑪奇 Mobile》用的 MML 樂譜編輯器，可以在鋼琴卷簾、指法譜或五線譜上寫 MML。
 每個和弦聲部都是一條獨立的音軌。可以用多個音色包試聽，也能把 MML 最佳化、分割，以符合遊戲上限（每份樂譜的字數與和弦數）。
 
 **立即使用：[binote.pages.dev](https://binote.pages.dev)**
@@ -10,7 +10,7 @@ BiNote 是《瑪奇 Mobile》用的 MML 樂譜編輯器，可以在鋼琴卷簾�
 **《瑪奇》**（PC 版）用的樂譜可能會有部分**相容性問題**，請參考下方「相容性」一節。
 
 - 形式：TypeScript 網頁應用程式 + PWA（Windows、iPad、Android）
-- 輸入：鋼琴卷簾、指法譜
+- 輸入：鋼琴卷簾、指法譜、五線譜
 - 操作：鍵盤、滑鼠、觸控
 - 製作：EarlGreyPie
 
@@ -18,7 +18,7 @@ BiNote 是《瑪奇 Mobile》用的 MML 樂譜編輯器，可以在鋼琴卷簾�
 
 ## 使用前須知
 
-- **音色包**：沒有音色包也能編輯樂譜。若要聽到聲音，請自行取得瑪奇的音色包（.dls）並在應用程式中載入。音色包屬於 Nexon 的資產，BiNote 不附帶，本儲存庫也不散布。
+- **音色包**：沒有音色包也能編輯樂譜。在應用程式中取得免費的基本音色 **BINOTE BASIC** 就能立即聽到聲音（與遊戲聲音不同）。若要聽到與遊戲相同的聲音，請自行取得瑪奇的音色包（.dls）並在應用程式中載入。瑪奇的音色包屬於 Nexon 的資產，BiNote 不附帶，本儲存庫也不散布。
 - **儲存位置**：樂曲與音色包檔案不會上傳到任何伺服器，只會保留在你裝置上的瀏覽器中。應用程式沒有分析或廣告腳本。瀏覽器清理資料時可能會刪除它們，想保留的樂曲請儲存為專案（.mme）檔案。
 - **語言**：한국어、English、日本語、繁體中文、简体中文。
 - **翻譯**：韓文以外的翻譯尚未完全經過人工檢查。部分名稱是暫定譯名，例如在日本與台灣伺服器找不到官方名稱的樂器。若發現錯誤或不自然的文字，請在 [issues](../../issues/new/choose) 中用「翻譯回報」告訴我們。遊戲內的官方名稱對我們幫助很大。
@@ -74,4 +74,5 @@ BiNote 以 [GNU GPL v3](LICENSE)（GPL-3.0-only）發布。散布修改版時，
 
 - 內含函式庫（SpessaSynth Apache-2.0，CodeMirror、Svelte、VexFlow MIT 等）的聲明在 [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt)，字型聲明（OFL）在 [`fonts.txt`](apps/web/public/licenses/fonts.txt)。
 - 只有兩個套件採用 MIT：畫面元件套件 [`packages/ui`](packages/ui)（[`LICENSE`](packages/ui/LICENSE)）與曲檔（.mme）讀取套件 [`packages/mme`](packages/mme)（[`LICENSE`](packages/mme/LICENSE)），以便其他程式共用並讀取 BiNote 樂曲；BiNote 其餘部分（包括寫入曲檔）仍為 GPL-3.0-only。.mme 格式本身不受任何授權約束，可用自己寫的程式碼讀寫。
+- 免費的基本音色 **BINOTE BASIC**（`binote-basic.sf3`，以及供 3MLE 等使用的 DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls)）與程式分開授權，採用 [CC BY 4.0](apps/web/public/sounds/LICENSE.txt)。註明出處即可在其他程式中使用。鋼琴 Salamander Grand Piano（CC BY 3.0）、吉他 Martin HD28（CC0）、大笒與玄琴 韓國國立國樂院（국립국악원）「國樂器數位音源」（公共努里第1類型），其餘為 BiNote 製作的合成音。
 - 《瑪奇 Mobile》音色包、樂器名稱等遊戲資產的權利屬於 Nexon，不包含在本儲存庫中。

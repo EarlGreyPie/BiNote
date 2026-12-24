@@ -29,10 +29,10 @@ test("실험실을 꺼도: 내보내기에서 막히면 창에서 고치고, 하
   await expect(loose).not.toContainText("끝만 맞추면 되는 곳");
   await expect(loose.getByRole("radio")).not.toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("gate.png") });
-  await loose.getByRole("button", { name: "고른 대로 고치기 (1)" }).click();
+  await loose.getByRole("button", { name: "선택한 대로 고치기 (1)" }).click();
   // 창이 닫히고 내보내기 창이 다시 열려 복사까지 끝난다
   await expect(loose).toHaveCount(0);
-  await expect(page.locator("dialog[open]")).toContainText("1트랙을 복사했어요");
+  await expect(page.locator("dialog[open]")).toContainText("1트랙을 복사했습니다");
   const text = (await page.evaluate(() => window.__copied.at(-1)))!;
   expect(text).toMatch(/^MML@/);
   expect(text).not.toMatch(/128|\.\./);
@@ -82,7 +82,7 @@ test("실험실을 켜면 편집을 받아들이고 알리며, 세 보기에 같
   await expect(marks).toHaveCount(1);
   // 세모 풍선의 [고치기…]로 창을 연다
   await page.locator(".loose-flag").focus();
-  await expect(page.locator(".loose-balloon")).toContainText("내보내기 전에 고쳐야 해요");
+  await expect(page.locator(".loose-balloon")).toContainText("내보내기 전에 고쳐야 합니다");
   await page.screenshot({ path: test.info().outputPath("roll.png") });
   await page.locator(".loose-balloon").getByRole("button", { name: "고치기…" }).click();
   await expect(looseDialog(page)).toBeVisible();
@@ -100,8 +100,8 @@ test("격자에 맞추기·길이 맞추기 창: 실험실을 켜면 게임 밖 
   // 셋잇단 뒤에 64분 밀린 음: 격자로 옮기면 셋잇단 끝과의 틈이 게임 길이가 아니게 된다
   await openMml(page, "MML@c12r64d8;");
   const chip = page.getByRole("button", { name: /^게임 밖 길이 \d+$/ });
-  await menu(page, "편집", /^고르기$/, /^모두 고르기/);
-  await menu(page, "편집", /^고르기$/, "고른 음 격자에 맞추기…");
+  await menu(page, "편집", /^선택$/, /^모두 선택/);
+  await menu(page, "편집", /^선택$/, "선택한 음 격자에 맞추기…");
   const snap = page.locator("dialog[open]");
   await expect(snap.locator("select").first().locator("option", { hasText: "게임 밖" })).toHaveCount(2);
   await snap.locator("select").first().selectOption("128");
@@ -113,8 +113,8 @@ test("격자에 맞추기·길이 맞추기 창: 실험실을 켜면 게임 밖 
   await page.keyboard.press("Control+z");
   await expect(chip).toHaveCount(0);
   // 길이 맞추기: 128분
-  await menu(page, "편집", /^고르기$/, /^모두 고르기/);
-  await menu(page, "편집", "음 고치기", /^고른 음 길이 맞추기/);
+  await menu(page, "편집", /^선택$/, /^모두 선택/);
+  await menu(page, "편집", "음 고치기", /^선택한 음 길이 맞추기/);
   const set = page.locator("dialog[open]");
   await set.getByRole("button", { name: "128분 (l128) · 게임 밖" }).click();
   await set.getByRole("button", { name: "적용" }).click();
@@ -125,8 +125,8 @@ test("격자에 맞추기·길이 맞추기 창: 실험실을 켜면 게임 밖 
 test("격자에 맞추기 창: 실험실을 끄면 전처럼 게임 밖 길이가 생기는 맞춤을 막는다", async ({ page }) => {
   await openApp(page);
   await openMml(page, "MML@c12r64d8;");
-  await menu(page, "편집", /^고르기$/, /^모두 고르기/);
-  await menu(page, "편집", /^고르기$/, "고른 음 격자에 맞추기…");
+  await menu(page, "편집", /^선택$/, /^모두 선택/);
+  await menu(page, "편집", /^선택$/, "선택한 음 격자에 맞추기…");
   const snap = page.locator("dialog[open]");
   await expect(snap.locator("option[value='128']")).toHaveCount(0);
   await snap.locator("select").first().selectOption("64");

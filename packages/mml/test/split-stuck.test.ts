@@ -30,15 +30,14 @@ describe("악보책 나누기: 나눌 필요와 그대로 쓸 수 없는 트랙"
     expect(many.stuck).toEqual([{ trackId: "b", why: "length" }]);
   });
 
-  it("화면의 글을 그대로 쓰는 트랙이 내보내기에서 넘치면 나누기도 필요하다고 한다", () => {
-    // 음 높이가 범위 밖이라 다시 쓰지 못하는 트랙: 내보내기는 화면의 글(길다), 나누기 출력은 짧다
+  it("적을 수 없는 높이가 든 트랙도 줄여 쓰므로 그대로 쓸 수 없는 트랙이 아니다", () => {
     const high = track("b", "v12v12v12v12c4".repeat(10));
     const s = song([track("a", "c1"), { ...high, notes: high.notes.map((n, k) => (k === 0 ? { ...n, pitch: 140 } : n)) }]);
     const p = limited(100);
-    expect(exported(s, p).get("b")!).toBeGreaterThan(100);
+    expect(exported(s, p).get("b")!).toBeLessThan(30);
     const r = splitSong(s, p);
-    expect(r.stuck).toEqual([{ trackId: "b", why: "other" }]);
-    expect(r.needed).toBe(true);
+    expect(r.stuck).toEqual([]);
+    expect(r.needed).toBe(false);
   });
 
   it("그대로 쓸 수 있는 곡은 알림이 없고, 나눌 필요가 내보내기 글자 수와 같다", () => {

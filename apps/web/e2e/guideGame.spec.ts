@@ -35,7 +35,7 @@ test("MIDI 파일 주제: 연습 MIDI를 가져와 내보내고 복사한다", a
   await expect(bar).toHaveClass(/floating/);
   await expect(bar.locator(".where")).toContainText("5/5");
   await output.locator('[data-guide="output.copy"]').click();
-  await expect(bar).toContainText("다 했어요");
+  await expect(bar).toContainText("다 했습니다");
 });
 
 test("게임에 넣기: 예제를 열고 트랙을 더한다", async ({ page }) => {

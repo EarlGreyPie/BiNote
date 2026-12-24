@@ -2,6 +2,7 @@
   import { add, barAt, cmp, isSoloInstrument, maxChordsOf, songProfile, trackInstrument, type GameProfile, type Song, type Track } from "@mmlce/core";
   import { autoMapTracks, barsSpan, gameCharCounts, limitOf, pasteDefaults, planPasteAt, trackLimits as slotLimits, widestLimit, type PasteAtOptions, type PasteProblem, type PasteResult, type PasteTarget } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
+  import type { LoopSpan } from "./loopTranscribe";
 
   interface Props {
     /** 지금 열린 곡 */
@@ -17,19 +18,24 @@
     cursorBar?: number | undefined;
     /** 처음 채워 둘 원본 (MML@ 붙여넣기 창에서 넘겨받은 곡) */
     initialSource?: { readonly song: Song; readonly name: string } | undefined;
+    /**
+     * 줄인 모양 (반복 구간에 넣기): 원본·자리·방법이 이미 정해져 있어 트랙 맞추기와 바뀌는 음 수만 보인다.
+     * initialSource의 구간을 같은 자리에 덮어쓰고 템포와 마커는 가져오지 않는다. targets: 트랙마다 처음 고를 곳
+     */
+    preset?: (LoopSpan & { readonly label: string; readonly targets: ReadonlyMap<string, PasteTarget> }) | undefined;
     /** 고른 파일을 곡으로 읽는다 (지금 열기와 같은 읽기). 못 읽으면 던진다 */
     readFile: (file: File) => Promise<Song>;
     /** MML@ 글을 곡으로 읽는다. MML@ 글이 아니면 undefined */
     readText: (text: string) => Song | undefined;
     /** 붙인다. 붙였으면 undefined, 못 붙였으면 까닭 */
-    onapply: (source: Song, options: PasteAtOptions) => string | undefined;
+    onapply: (source: Song, options: PasteAtOptions) => Promise<string | undefined>;
     onclose: () => void;
   }
 
-  let { song, profile, fileName, accept, initialBar, cursorBar, initialSource, readFile, readText, onapply, onclose }: Props = $props();
+  let { song, profile, fileName, accept, initialBar, cursorBar, initialSource, preset, readFile, readText, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
-  let fileInput: HTMLInputElement;
+  let fileInput = $state<HTMLInputElement>();
   // svelte-ignore state_referenced_locally
   let source = $state.raw<{ song: Song; name: string } | undefined>(initialSource);
   let text = $state("");
@@ -40,8 +46,10 @@
   let toBar = $state(1);
   /** 사용자가 고른 방법 (고르기 전에는 곡을 보고 정한다) */
   let modeChoice = $state<"overwrite" | "insert" | undefined>(undefined);
-  let tempo = $state(true);
-  let markers = $state(true);
+  // svelte-ignore state_referenced_locally
+  let tempo = $state(!preset);
+  // svelte-ignore state_referenced_locally
+  let markers = $state(!preset);
   /** 트랙 맞춤에서 사용자가 바꾼 줄 (원본 트랙 id → 고른 값) */
   let overrides = $state<Record<string, string>>({});
   let applyError = $state("");
@@ -87,12 +95,13 @@
 
   const goodBar = (n: number) => Number.isSafeInteger(n) && n >= 1;
   const span = $derived.by(() => {
+    if (preset) return { at: preset.from, from: preset.from, to: preset.to };
     if (!source || !goodBar(atBar) || !goodBar(fromBar) || !goodBar(toBar)) return undefined;
     const [at] = barsSpan(song.timeSig, atBar, atBar);
     const [from, to] = barsSpan(source.song.timeSig, fromBar, toBar);
     return { at, from, to };
   });
-  const auto = $derived(source && span ? autoMapTracks(song, source.song, span.from, span.to) : new Map<string, PasteTarget>());
+  const auto = $derived(preset ? preset.targets : source && span ? autoMapTracks(song, source.song, span.from, span.to) : new Map<string, PasteTarget>());
   const keyOf = (target: PasteTarget) =>
     target.kind === "track" ? `track:${target.trackId}` : target.kind === "newTrack" ? `new:${target.playerId}` : target.kind === "newScore" ? "score" : "skip";
   function targetOf(key: string): PasteTarget {
@@ -108,7 +117,7 @@
 
   /** 붙일 자리 뒤로 울리는 음 수 */
   const after = $derived(span ? song.tracks.reduce((sum, tr) => sum + tr.notes.filter((n) => cmp(add(n.start, n.dur), span.at) > 0).length, 0) : 0);
-  const mode = $derived(modeChoice ?? (after > 0 ? "insert" : "overwrite"));
+  const mode = $derived(preset ? "overwrite" : modeChoice ?? (after > 0 ? "insert" : "overwrite"));
 
   function plan(m: "overwrite" | "insert"): PasteResult | undefined {
     if (!source || !span) return undefined;
@@ -116,7 +125,7 @@
   }
   const result = $derived(plan(mode));
   /** 뒤에 음이 있을 때 두 방법의 결과를 나란히 보인다 */
-  const other = $derived(after > 0 ? plan(mode === "insert" ? "overwrite" : "insert") : undefined);
+  const other = $derived(after > 0 && !preset ? plan(mode === "insert" ? "overwrite" : "insert") : undefined);
   const insertResult = $derived(mode === "insert" ? result : other);
   const overwriteResult = $derived(mode === "overwrite" ? result : other);
 
@@ -209,40 +218,46 @@
     return last;
   });
 
-  function apply() {
+  async function apply() {
     if (!source || !span || !result?.ok) return;
-    const why = onapply(source.song, { ...span, mode, map, tempo, markers });
+    const why = await onapply(source.song, { ...span, mode, map, tempo, markers });
     if (why) applyError = why;
     else dialog.close();
   }
 </script>
 
 <dialog bind:this={dialog} {onclose}>
-  <h2>{t("ui.labPasteAt")}</h2>
-  <div class="row">
-    <button onclick={() => fileInput.click()}>{t("ui.pasteAtPickFile")}</button>
-    <input bind:this={fileInput} type="file" {accept} hidden onchange={pickFile} />
-    {#if source}<span class="muted">{t("ui.pasteAtSourceName", { name: source.name })}</span>{/if}
-  </div>
-  <details>
-    <summary>{t("ui.pasteAtText")}</summary>
-    <textarea rows="3" bind:value={text} placeholder="MML@...;" aria-label={t("ui.pasteAtText")}></textarea>
-    <div class="row"><button disabled={!text.trim()} onclick={takeText}>{t("ui.pasteAtReadText")}</button></div>
-  </details>
-  {#if readError}<p class="warn">{readError}</p>{/if}
-  {#if sameFile}<p class="muted small">{t("ui.pasteAtSameFile")}</p>{/if}
+  <h2>{t(preset ? "ui.loopInsertTitle" : "ui.labPasteAt")}</h2>
+  {#if preset}
+    <p class="muted">{t("ui.loopInsertHelp", { range: preset.label })}</p>
+  {:else}
+    <div class="row">
+      <button onclick={() => fileInput?.click()}>{t("ui.pasteAtPickFile")}</button>
+      <input bind:this={fileInput} type="file" {accept} hidden onchange={pickFile} />
+      {#if source}<span class="muted">{t("ui.pasteAtSourceName", { name: source.name })}</span>{/if}
+    </div>
+    <details>
+      <summary>{t("ui.pasteAtText")}</summary>
+      <textarea rows="3" bind:value={text} placeholder="MML@...;" aria-label={t("ui.pasteAtText")}></textarea>
+      <div class="row"><button disabled={!text.trim()} onclick={takeText}>{t("ui.pasteAtReadText")}</button></div>
+    </details>
+    {#if readError}<p class="warn">{readError}</p>{/if}
+    {#if sameFile}<p class="muted small">{t("ui.pasteAtSameFile")}</p>{/if}
+  {/if}
 
   {#if source}
-    <div class="row">
-      <label>{t("ui.pasteAtHere")} <input class="bar" type="number" min="1" step="1" bind:value={atBar} /></label>
-      {#if cursorBar !== undefined}<button onclick={() => (atBar = cursorBar)}>{t("ui.pasteAtCursorBar")}</button>{/if}
-    </div>
-    <div class="row">
-      <label>{t("ui.pasteAtFrom")} <input class="bar" type="number" min="1" step="1" bind:value={fromBar} /></label>
-      <label>{t("ui.pasteAtTo")} <input class="bar" type="number" min="1" step="1" bind:value={toBar} /></label>
-      <span class="muted small">{t("ui.pasteAtSourceBars", { count: sourceBars })}</span>
-    </div>
-    {#if skippedBars > 0}<p class="muted small">{t("ui.pasteAtSkippedBars", { count: skippedBars })}</p>{/if}
+    {#if !preset}
+      <div class="row">
+        <label>{t("ui.pasteAtHere")} <input class="bar" type="number" min="1" step="1" bind:value={atBar} /></label>
+        {#if cursorBar !== undefined}<button onclick={() => (atBar = cursorBar)}>{t("ui.pasteAtCursorBar")}</button>{/if}
+      </div>
+      <div class="row">
+        <label>{t("ui.pasteAtFrom")} <input class="bar" type="number" min="1" step="1" bind:value={fromBar} /></label>
+        <label>{t("ui.pasteAtTo")} <input class="bar" type="number" min="1" step="1" bind:value={toBar} /></label>
+        <span class="muted small">{t("ui.pasteAtSourceBars", { count: sourceBars })}</span>
+      </div>
+      {#if skippedBars > 0}<p class="muted small">{t("ui.pasteAtSkippedBars", { count: skippedBars })}</p>{/if}
+    {/if}
 
     <h3>{t("ui.pasteAtTracks")}</h3>
     <table>
@@ -274,23 +289,25 @@
       </tbody>
     </table>
 
-    {#if after > 0 && insertResult?.ok && overwriteResult?.ok}
-      <p>{t("ui.pasteAtAsk", { bar: atBar, count: after })}</p>
-      <ul class="small">
-        <li>{t("ui.pasteAtAskInsert", { count: insertResult.stats.pushed })}</li>
-        <li>{t("ui.pasteAtAskOverwrite", { removed: overwriteResult.stats.removed, cut: overwriteResult.stats.cut })}</li>
-      </ul>
-    {:else if after === 0 && result?.ok && result.stats.afterEvents && mode === "overwrite"}
-      <p class="muted small">{t("ui.pasteAtNoNotesAfter", { bar: atBar })}</p>
+    {#if !preset}
+      {#if after > 0 && insertResult?.ok && overwriteResult?.ok}
+        <p>{t("ui.pasteAtAsk", { bar: atBar, count: after })}</p>
+        <ul class="small">
+          <li>{t("ui.pasteAtAskInsert", { count: insertResult.stats.pushed })}</li>
+          <li>{t("ui.pasteAtAskOverwrite", { removed: overwriteResult.stats.removed, cut: overwriteResult.stats.cut })}</li>
+        </ul>
+      {:else if after === 0 && result?.ok && result.stats.afterEvents && mode === "overwrite"}
+        <p class="muted small">{t("ui.pasteAtNoNotesAfter", { bar: atBar })}</p>
+      {/if}
+      <div class="row">
+        <label><input type="radio" name="mode" value="insert" checked={mode === "insert"} onchange={() => (modeChoice = "insert")} /> {t("ui.pasteAtInsert")}</label>
+        <label><input type="radio" name="mode" value="overwrite" checked={mode === "overwrite"} onchange={() => (modeChoice = "overwrite")} /> {t("ui.pasteAtOverwrite")}</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" bind:checked={tempo} /> {t("ui.pasteAtTempo")}</label>
+        <label><input type="checkbox" bind:checked={markers} /> {t("ui.pasteAtMarkers")}</label>
+      </div>
     {/if}
-    <div class="row">
-      <label><input type="radio" name="mode" value="insert" checked={mode === "insert"} onchange={() => (modeChoice = "insert")} /> {t("ui.pasteAtInsert")}</label>
-      <label><input type="radio" name="mode" value="overwrite" checked={mode === "overwrite"} onchange={() => (modeChoice = "overwrite")} /> {t("ui.pasteAtOverwrite")}</label>
-    </div>
-    <div class="row">
-      <label><input type="checkbox" bind:checked={tempo} /> {t("ui.pasteAtTempo")}</label>
-      <label><input type="checkbox" bind:checked={markers} /> {t("ui.pasteAtMarkers")}</label>
-    </div>
 
     {#if result && !result.ok}
       <p class="warn">{t(PROBLEM[result.problem])}</p>
@@ -303,13 +320,13 @@
       {#if s.split > 0}<p class="muted">{t("ui.pasteAtSplit", { count: s.split })}</p>{/if}
       {#if s.made > 0}<p class="warn">{t("ui.pasteAtMade", { count: s.made })}</p>{/if}
       {#if s.newTracks > 0}<p class="muted">{t("ui.pasteAtNew", { tracks: s.newTracks, scores: s.newScores })}</p>{/if}
-      {#if s.straddle > 0}<p class="muted">{t("ui.pasteAtStraddle", { count: s.straddle })}</p>{/if}
+      {#if s.straddle > 0 && !preset}<p class="muted">{t("ui.pasteAtStraddle", { count: s.straddle })}</p>{/if}
       {#if s.skipped > 0}<p class="warn">{t("ui.pasteAtSkipped", { count: s.skipped })}</p>{/if}
       {#if s.clamped > 0}<p class="muted">{t("ui.pasteAtClamped", { count: s.clamped })}</p>{/if}
       {#if !tempo && s.bpm.source !== undefined && s.bpm.source !== s.bpm.here}<p class="warn">{t("ui.pasteAtTempoOff", { source: s.bpm.source, here: s.bpm.here })}</p>{/if}
-      {#if s.offBar}<p class="warn">{t("ui.pasteAtOffBar")}</p>{/if}
+      {#if s.offBar && !preset}<p class="warn">{t("ui.pasteAtOffBar")}</p>{/if}
       {#if s.tempoOutside > 0}<p class="warn">{t("ui.pasteAtTempoRange", { count: s.tempoOutside, min: songProfile(song).tempo.min, max: songProfile(song).tempo.max })}</p>{/if}
-      {#if s.profileDiffers}<p class="muted">{t("ui.pasteAtProfile")}</p>{/if}
+      {#if s.profileDiffers && !preset}<p class="muted">{t("ui.pasteAtProfile")}</p>{/if}
       {#each trackLimits as x (x.score)}<p class="warn">{t("ui.pasteAtTrackLimit", x)}</p>{/each}
       {#if chars === undefined}
         <p class="muted small">{t("ui.pasteAtCounting")}</p>
@@ -323,7 +340,11 @@
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class:primary={deleting === 0} class:danger={deleting > 0} disabled={!result?.ok} onclick={apply}>
-      {deleting > 0 ? t("ui.pasteAtApplyDelete", { count: deleting }) : t("ui.pasteAtApply")}
+      {#if preset}
+        {deleting > 0 ? t("ui.loopInsertApplyDelete", { count: deleting }) : t("ui.loopInsertApply")}
+      {:else}
+        {deleting > 0 ? t("ui.pasteAtApplyDelete", { count: deleting }) : t("ui.pasteAtApply")}
+      {/if}
     </button>
   </footer>
 </dialog>

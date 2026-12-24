@@ -2,12 +2,15 @@
   import { rangeFill } from "@mmlce/ui/rangeFill";
   import type { Song, Track } from "@mmlce/core";
   import { t } from "./i18n.svelte";
+  import TrackVolumeStep from "./TrackVolumeStep.svelte";
+  import type { VolumeStepper } from "./trackVolumeStep";
   import { LISTEN_DB_MAX, LISTEN_DB_MIN, LISTEN_DB_STEP, listenDbText } from "./listenMix";
 
   /**
    * 새 배치 아래 칸의 믹서 탭 (newLayout, 1.1.0-beta.7, 설계_창배치_새로짜기.md 조각 5).
-   * 새 편집 길을 만들지 않는다: 손잡이·게임처럼 듣기·v로 옮기기는 듣기 음량 패널(ListenMixPanel)과 같은 App 함수를,
+   * 새 편집 길을 만들지 않는다: 손잡이·게임처럼 듣기·v로 옮기기는 재생 볼륨 패널(ListenMixPanel)과 같은 App 함수를,
    * 끄기·솔로는 트랙 띠와 같은 함수를 부른다. 손잡이는 듣기 층이라 곡·MML·곡 검사·WAV에 닿지 않는다.
+   * 볼륨 v −/+ 는 곡을 바꾼다. 두 층이 한 줄에 있으므로 모양(버튼과 v, 손잡이와 dB)과 머리 글로 가른다.
    * 줄 모양은 공통 UI 규격의 살펴보기 줄(이름 왼쪽, 손잡이 오른쪽)을 따른다. 세로 음량 줄·레벨 막대는 규격 3판으로 미뤘다
    */
   interface Props {
@@ -26,9 +29,12 @@
     onmove: (trackId: string) => void;
     onlisten: (trackId: string, change: { mute?: boolean; solo?: boolean }) => void;
     onpick: (trackId: string) => void;
+    volumeStep: VolumeStepper;
+    /** 트랙별 WAV로 저장 창 열기 (실험실 stemWav). blocked: 지금 할 수 없는 까닭 */
+    stems?: { open(): void; blocked: string | undefined } | undefined;
   }
 
-  let { song, values, gameLike, activeTrackId, trackName, trackColor, locked, pendingNote, onchange, onresetall, ongamelike, onmove, onlisten, onpick }: Props = $props();
+  let { song, values, gameLike, activeTrackId, trackName, trackColor, locked, pendingNote, onchange, onresetall, ongamelike, onmove, onlisten, onpick, volumeStep, stems }: Props = $props();
 
   const anyOn = $derived(song.tracks.some((tr) => (values[tr.id] ?? 0) !== 0));
 </script>
@@ -37,10 +43,17 @@
   <div class="mx-head">
     <label class="small" title={t("ui.listenMixGameLikeHelp")}><input type="checkbox" checked={gameLike} onchange={(e) => ongamelike(e.currentTarget.checked)} /> {t("ui.listenMixGameLike")}</label>
     <button class="small" disabled={!anyOn} title={t("ui.mixerResetAllHelp")} onclick={onresetall}>{t("ui.mixerResetAll")}</button>
+    {#if stems}
+      <button class="small" disabled={stems.blocked !== undefined} title={stems.blocked ?? t("ui.labStemWavHelp")} onclick={() => stems.open()}>{t("ui.labStemWav")}…</button>
+    {/if}
     <span class="grow"></span>
     <span class="muted small hint">{t("ui.mixerHelp")}</span>
   </div>
   <div class="rows">
+    <div class="row cols" aria-hidden="true">
+      <span class="col-song">{t("ui.mixerColSong")}</span>
+      <span class="col-listen">{t("ui.mixerColListen")}</span>
+    </div>
     {#each song.tracks as tr (tr.id)}
       {@const db = values[tr.id] ?? 0}
       {@const name = trackName(tr.id)}
@@ -50,6 +63,7 @@
         </button>
         <button class="ms" class:lit={tr.mute} title={t("ui.mute")} aria-label={`${name} ${t("ui.mute")}`} aria-pressed={tr.mute} onclick={() => onlisten(tr.id, { mute: !tr.mute })}>{t("ui.muteShort")}</button>
         <button class="ms" class:lit={tr.solo} title={t("ui.solo")} aria-label={`${name} ${t("ui.solo")}`} aria-pressed={tr.solo} onclick={() => onlisten(tr.id, { solo: !tr.solo })}>{t("ui.soloShort")}</button>
+        <TrackVolumeStep stepper={volumeStep} trackId={tr.id} name={`${name} ${t("ui.inspectorVolume")}`} />
         <input
           type="range" use:rangeFill
           min={LISTEN_DB_MIN}
@@ -72,6 +86,7 @@
 
 <style>
   .mixer {
+    container: mixer / inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -92,20 +107,54 @@
     min-width: 0;
   }
   .rows {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: grid;
+    /* 이름은 칸 폭의 45%까지 (규격 살펴보기 줄과 같은 규칙), 넘치면 말줄임 + 풍선. 줄마다 이 칸을 같이 써 머리 글과 맞는다 */
+    grid-template-columns: minmax(6em, min(45%, 16em)) auto auto auto minmax(8em, 1fr) 5em auto auto;
+    gap: 2px var(--space-2);
     /* 아주 넓은 화면에서 손잡이가 너무 길어지지 않게 */
     max-width: 64rem;
   }
   .row {
     display: grid;
-    /* 이름은 칸 폭의 45%까지 (규격 살펴보기 줄과 같은 규칙), 넘치면 말줄임 + 풍선 */
-    grid-template-columns: minmax(6em, min(45%, 16em)) auto auto minmax(8em, 1fr) 5em auto auto;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: center;
-    gap: var(--space-2);
     padding: 1px var(--space-2);
     border-radius: var(--radius-control);
+  }
+  .cols {
+    color: var(--text-secondary);
+    font-size: var(--size-caption);
+  }
+  .col-song {
+    grid-column: 2 / 5;
+    text-align: right;
+  }
+  .col-listen {
+    grid-column: 5 / -1;
+    padding-left: var(--space-3);
+  }
+  /* 좁은 칸: 줄을 둘로. 위는 이름·M·S·볼륨 v, 아래는 재생 볼륨 */
+  @container mixer (max-width: 40rem) {
+    .rows {
+      display: flex;
+      flex-direction: column;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px var(--space-2);
+    }
+    .row .name {
+      flex: 1 1 calc(100% - 16em);
+    }
+    .row input[type="range"] {
+      flex: 1 1 6em;
+      width: auto;
+    }
+    .cols {
+      justify-content: space-between;
+    }
   }
   .row.active {
     background: var(--bg);
@@ -154,14 +203,14 @@
     border-color: var(--ms-lit-line);
     color: var(--ms-lit-text);
   }
-  @media (pointer: coarse) {
-    .ms {
-      min-width: 32px;
-      height: 30px;
-    }
+  :global([data-density="roomy"]) .ms {
+    min-width: 32px;
+    height: 30px;
   }
   input[type="range"] {
-    width: 100%;
+    /* 왼쪽 볼륨 v 버튼과 손잡이 사이를 띄운다 */
+    width: calc(100% - var(--space-3));
+    margin-left: var(--space-3);
     min-width: 0;
   }
   .db {

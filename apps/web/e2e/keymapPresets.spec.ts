@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { expect, focusRoll, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
+import { askDialog, expect, focusRoll, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
 
 // 내 키 설정 (단축키 프리셋, 1.1.0-beta.9): 기본 제공은 읽기 전용이고 고치면 사본, 키 설정을 오가도 바꾼 키가 남는다.
 // 실험실 keymapPresets: ⋯ 메뉴(다른 이름으로 저장·이름 바꾸기·지우기·내보내기·가져오기)와 찾기 칸
@@ -36,14 +36,14 @@ test("옛 칸의 바꾼 키는 '내 키 설정'으로 옮겨 오고, 기본 제�
   // 기본 제공에서 키를 더하면 "… 고침" 사본이 생기고 기본 제공은 그대로
   await picker(page).selectOption({ label: "BiNote 기본" });
   await addKey(page, "복제", "F9");
-  await expect(dialog(page)).toContainText("'BiNote 기본 고침'(으)로 따로 저장했어요");
+  await expect(dialog(page)).toContainText("‘BiNote 기본 고침’ 이름으로 따로 저장했습니다");
   await expect(picker(page).locator("option:checked")).toHaveText("BiNote 기본 고침");
   await expect(row(page, "복제")).toContainText("F9");
   await picker(page).selectOption({ label: "BiNote 기본" });
   await expect(row(page, "복제")).not.toContainText("F9");
   // 고정 키는 걸리지 않는다
   await addKey(page, "복제", "Alt+3");
-  await expect(dialog(page)).toContainText("Alt+3는 고른 음 v 넣기가 쓰는 키라 걸 수 없어요");
+  await expect(dialog(page)).toContainText("Alt+3는 선택한 음 v 넣기가 쓰는 키라 걸 수 없습니다");
   await expect(picker(page).locator("option:checked")).toHaveText("BiNote 기본");
   // 다시 열어도 그대로 (저장)
   await page.reload();
@@ -90,9 +90,12 @@ test("다른 이름으로 저장 → 이름 바꾸기 → 내보내기 → 지�
   const text = readFileSync((await file.path())!, "utf8");
   expect(JSON.parse(text)).toMatchObject({ format: "binote-keymap", version: 1, name: "my keys", base: "mmlce", overrides: { "edit.undo": ["Ctrl+Z", "F9"] } });
   // 지우기 (확인) → 바탕 기본 제공으로
-  page.once("dialog", (d) => void d.accept());
   await more.click();
   await dialog(page).getByRole("button", { name: "지우기", exact: true }).click();
+  // 되돌릴 수 없는 일이라 처음 포커스는 취소에 있다
+  await expect(askDialog(page)).toContainText("‘my keys’ 키 설정을 지울까요?");
+  await expect(askDialog(page).getByRole("button", { name: "취소" })).toBeFocused();
+  await askDialog(page).getByRole("button", { name: "지우기" }).click();
   await expect(picker(page).locator("option:checked")).toHaveText("BiNote 기본");
   await expect(picker(page).locator("option")).toHaveCount(3);
   // 기본 제공 셋: BiNote 기본, 마비꼬 호환, 바이노트 단축키 v2 (beta.9)
@@ -100,8 +103,8 @@ test("다른 이름으로 저장 → 이름 바꾸기 → 내보내기 → 지�
   const clash = JSON.stringify({ ...JSON.parse(text), overrides: { "edit.undo": ["F9"], "edit.redo": ["F9"], "없는.명령": ["F8"] } });
   await dialog(page).locator("input[type=file]").setInputFiles({ name: "binote-keys-my keys.json", mimeType: "application/json", buffer: Buffer.from(clash) });
   await expect(picker(page).locator("option:checked")).toHaveText("my keys");
-  await expect(dialog(page)).toContainText("'my keys'을(를) 가져와 골랐어요");
-  await expect(dialog(page)).toContainText("이 판에 없는 명령 1개");
+  await expect(dialog(page)).toContainText("‘my keys’ 키 설정을 가져와 선택했습니다");
+  await expect(dialog(page)).toContainText("이 버전에 없는 명령 1개");
   await dialog(page).getByRole("button", { name: "겹치는 키 1개" }).click();
   await expect(dialog(page).locator("tbody tr")).toHaveCount(2);
 });

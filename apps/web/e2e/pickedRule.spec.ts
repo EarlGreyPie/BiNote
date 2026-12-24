@@ -34,7 +34,7 @@ async function openIn(page: Page, view: View, text: string): Promise<void> {
 async function pickBoth(page: Page, view: View): Promise<void> {
   await page.keyboard.press("Control+A");
   if (view !== "tab") await page.keyboard.press("Control+A");
-  await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+  await expect(page.locator("[data-scope]")).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
 }
 
 async function useTool(page: Page, tool: string, target: string | RegExp): Promise<void> {
@@ -67,8 +67,8 @@ for (const [tool, both] of Object.entries(TOOLS)) {
       await page.keyboard.press("Home");
       await menu(page, "편집", "주법·꾸밈", new RegExp(`^${tool}`));
       const dialog = page.locator("dialog[open]");
-      await expect(dialog.locator("[data-tool-target]")).toHaveText("대상: 1마디 1박의 음 1개 (고른 음이 없어 자리의 음)");
-      await expect(page.locator("[data-scope]")).toHaveText("고른 음 1개");
+      await expect(dialog.locator("[data-tool-target]")).toHaveText("대상: 1마디 1박의 음 1개 (선택한 음이 없어 자리의 음)");
+      await expect(page.locator("[data-scope]")).toHaveText("선택한 음 1개");
       // 창을 닫으면 곡은 그대로
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
@@ -97,7 +97,7 @@ test("두 악보에 걸쳐 고르면 아르페지오는 열지 않고 알리고,
   await focusRoll(page);
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Alt+A");
-  await expect(page.locator("[data-scope]")).toContainText("고른 음 12개");
+  await expect(page.locator("[data-scope]")).toContainText("선택한 음 12개");
   // 롤 레이어가 악보면 다른 악보의 음은 보이지 않는다
   await layer.getByRole("button", { name: "악보", exact: true }).click();
   await focusRoll(page);
@@ -141,14 +141,14 @@ test("오선보: Ctrl+A를 거듭 누르면 지금 트랙 → 이 악보 → 그
   await trackTabs(page).first().click();
   await focusRoll(page);
   await page.keyboard.press("Control+A");
-  await expect(scope).toHaveText("고른 음 4개 · 지금 트랙");
+  await expect(scope).toHaveText("선택한 음 4개 · 지금 트랙");
   await page.keyboard.press("Control+A");
-  await expect(scope).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+  await expect(scope).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
   await page.keyboard.press("Control+A");
-  await expect(scope).toContainText("고른 음 12개");
+  await expect(scope).toContainText("선택한 음 12개");
   // 메뉴로 바로 고르기
-  await menu(page, "편집", "고르기", /이 악보/);
-  await expect(scope).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+  await menu(page, "편집", /^선택$/, /이 악보/);
+  await expect(scope).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
 });
 
 for (const [name, keys, out] of [
@@ -162,6 +162,7 @@ for (const [name, keys, out] of [
       for (const k of keys) await page.keyboard.press(k);
       if (keys.length === 0) {
         await menu(page, "편집", "주법·꾸밈", /^다음 음까지/);
+        await page.locator("dialog[open]").getByRole("radio", { name: "모두", exact: true }).check();
         await page.locator("dialog[open] button.primary").click();
       }
       expect([view, await exportMml(page)]).toEqual([view, expect.stringMatching(out)]);
@@ -226,7 +227,7 @@ test("오선보: 격자에 맞추기, 페달, 울림 찍기, 다시 고치기와
     await openIn(page, view, "MML@c5c5r8c,g5g5r8g;");
     await page.keyboard.press("Control+A");
     await page.keyboard.press("Control+A");
-    await menu(page, "편집", "고르기", /격자에 맞추기/);
+    await menu(page, "편집", /^선택$/, /격자에 맞추기/);
     await dialog.locator("select").first().selectOption("8");
     await apply();
   }
@@ -244,7 +245,7 @@ for (const tool of [...Object.keys(TOOLS), "아르페지오"]) {
       const out: string[] = [];
       for (const [text, target] of [
         ["MML@c1d4,e1f4;", ["대상: 음 4개 · 트랙 2개"]],
-        ["MML@c4&c4&c2d4,e2&e2f4;", ["대상: 음 4개 · 트랙 2개", "&로 이은 조각 5개를 한 음으로 이어서 다뤄요"]],
+        ["MML@c4&c4&c2d4,e2&e2f4;", ["대상: 음 4개 · 트랙 2개", "&로 이은 조각 5개를 한 음으로 이어서 다룹니다"]],
       ] as const) {
         await openIn(page, view, text);
         await page.keyboard.press("Control+A");
@@ -270,19 +271,19 @@ test("이은 조각에 쓴 트릴: 다시 고치고 원래대로 하면 조각�
     const before = await exportMml(page);
     await focusRoll(page);
     await page.keyboard.press("Home");
-    await useTool(page, "트릴", "대상: 1마디 1박의 음 1개 (고른 음이 없어 자리의 음)");
+    await useTool(page, "트릴", "대상: 1마디 1박의 음 1개 (선택한 음이 없어 자리의 음)");
     const made = await exportMml(page);
     expect(made).not.toBe(before);
     await focusRoll(page);
     await menu(page, "편집", "주법·꾸밈", /다시 고치기/);
     const dialog = page.locator("dialog[open]");
-    await expect(dialog.locator("[data-tool-target]")).toHaveText(["대상: 음 1개", "&로 이은 조각 2개를 한 음으로 이어서 다뤄요"]);
+    await expect(dialog.locator("[data-tool-target]")).toHaveText(["대상: 음 1개", "&로 이은 조각 2개를 한 음으로 이어서 다룹니다"]);
     await dialog.locator("button.primary").click();
     await expect(dialog).toHaveCount(0);
     expect([view, await exportMml(page)]).toEqual([view, made]);
     await focusRoll(page);
     await menu(page, "편집", "주법·꾸밈", /^원래대로/);
     expect([view, await exportMml(page)]).toEqual([view, before]);
-    await expect(page.locator("[data-scope]")).toHaveText(/고른 음 2개/);
+    await expect(page.locator("[data-scope]")).toHaveText(/선택한 음 2개/);
   }
 });

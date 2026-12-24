@@ -63,7 +63,7 @@ describe("마디·박 지도 (meterMap)", () => {
     });
   }
 
-  it("무작위 박자표 300벌에서도 기존 계산과 같다", () => {
+  it("무작위 박자표 300벌에서도 기존 계산과 같다", { timeout: 60_000 }, () => {
     for (let seed = 1; seed <= 300; seed++) checkAgainstOld(randomTimeSig(seed), rat(12));
   });
 

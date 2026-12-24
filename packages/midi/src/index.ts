@@ -12,6 +12,8 @@ export * from "./attenuate.js";
 export * from "./xml.js";
 export * from "./mxl.js";
 export * from "./musicxml.js";
+export { type SlurMode, type SlurReport } from "./scoreMarks.js";
 export * from "./musicxmlWrite.js";
 export * from "./transcribe.js";
 export * from "./beatGrid.js";
+export * from "./shortGaps.js";

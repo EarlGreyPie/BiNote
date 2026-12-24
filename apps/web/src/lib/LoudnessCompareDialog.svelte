@@ -507,10 +507,10 @@
     background: var(--panel);
   }
   tr.now td {
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    background: var(--accent-soft);
   }
   td.up {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   td.down {
     color: var(--danger);
@@ -528,7 +528,7 @@
     background: none;
     border: none;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: underline;
     cursor: pointer;
     font: inherit;

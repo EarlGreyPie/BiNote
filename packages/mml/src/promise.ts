@@ -301,4 +301,4 @@ export function keepsPromise(before: Song, after: Song, promise: EditPromise): b
 }
 
 /** 편집 검사: 약속이 있는 명령은 약속을 지켰을 때만 받는다 (약속이 없으면 통과) */
-export const promiseGuard: EditGuard = (before, after, command) => !command.promise || keepsPromise(before, after, command.promise);
+export const promiseGuard: EditGuard = (before, after, command) => !command.promise || keepsPromise(command.promiseBase?.(before) ?? before, after, command.promise);

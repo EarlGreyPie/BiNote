@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { INSTRUMENTS, type Track } from "@mmlce/core";
+  import type { Track } from "@mmlce/core";
   import { onMount, tick } from "svelte";
-  import { instrumentName, t } from "./i18n.svelte";
+  import { t } from "./i18n.svelte";
   import { hexColor, PICK_COLORS } from "./scores";
+  import { useInstrumentPick, type InstrumentTarget } from "./instrumentPick";
   import type { TrackActions } from "./trackActions";
+  import TrackVolumeStep from "./TrackVolumeStep.svelte";
 
   /** 트랙 줄·악보 줄을 오른쪽 클릭(터치는 길게 누르기)하면 뜨는 메뉴 */
   interface Props {
@@ -21,9 +23,9 @@
   }
 
   let { x, y, track, playerId, playerName, scoreLast, actions, start, onclose }: Props = $props();
-  /** 악기 고르는 중이면 어느 쪽 악기인지, "target"이면 옮길 악보, "color"면 트랙 색 고르는 중 */
+  /** "target"이면 옮길 악보, "color"면 트랙 색 고르는 중 */
   // svelte-ignore state_referenced_locally
-  let picking = $state<"track" | "score" | "target" | "color" | "tone" | undefined>(start);
+  let picking = $state<"target" | "color" | "tone" | undefined>(start);
   /** 톤 이름 (0 기본, 1 연한, 2 진한, 3 사이 색) */
   const TONE_NAMES = ["ui.scoreTone0", "ui.scoreTone1", "ui.scoreTone2", "ui.scoreTone3"] as const;
   /** 이름 바꾸는 중이면 어느 쪽 이름인지 (메뉴 안 입력칸, 브라우저 prompt 창은 iPad에서 불편해서 안 쓴다) */
@@ -57,12 +59,12 @@
     if (!placed) {
       placed = true;
       await tick();
-      // 키보드: 보이게 된 뒤 첫 항목으로
-      panel?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+      // 키보드: 보이게 된 뒤 첫 항목으로. 곡을 바로 바꾸는 볼륨 −/+ 는 건너뛴다 (열자마자 Enter·Space에 눌리지 않게, ↑로 간다)
+      panel?.querySelector<HTMLElement>(":scope > button, input")?.focus({ preventScroll: true });
     }
   }
 
-  // 처음 열 때, 악기 목록·이름 입력으로 바뀔 때 다시 잰다
+  // 처음 열 때, 옮길 악보·색·이름 입력으로 바뀔 때 다시 잰다
   $effect(() => {
     void picking;
     void renaming;
@@ -109,6 +111,14 @@
   function run(fn: () => void) {
     fn();
     onclose();
+  }
+
+  const pick = useInstrumentPick();
+  /** 악기 버튼과 같은 "악기와 소리" 창을 메뉴 자리에 연다. 메뉴를 먼저 닫아 초점이 줄로 돌아간 뒤에 연다 */
+  function pickInstrument(target: InstrumentTarget) {
+    const at = { left: pos.left, right: pos.left, top: y, bottom: y };
+    onclose();
+    void tick().then(() => pick.open(target, at));
   }
 
   function onwindowpointerdown(e: PointerEvent) {
@@ -196,19 +206,19 @@
     <hr />
     <button role="menuitem" title={t("ui.paintScoreColorsHelp")} onclick={() => run(() => actions.paintScoreColors?.())}>{t("ui.paintScoreColors")}</button>
     <button role="menuitem" title={t("ui.paintSixColorsHelp")} onclick={() => run(() => actions.paintSixColors?.())}>{t("ui.paintSixColors")}</button>
-  {:else if picking}
-    {#each INSTRUMENTS as inst (inst.id)}
-      <button
-        role="menuitem"
-        onclick={() => run(() => (picking === "track" && track ? actions.trackInstrument(track.id, inst.id) : actions.playerInstrument(playerId, inst.id)))}
-      >
-        {instrumentName(inst.id)}
-      </button>
-    {/each}
   {:else}
+    <!-- 볼륨 −/+ : 눌러도 메뉴를 닫지 않아 여러 번 맞출 수 있다 -->
+    {#if actions.volumeStep && (track || scoreLast)}
+      {@const name = t(track ? "ui.trackVolumeStep" : "ui.scoreVolumeStep")}
+      <div class="volume-step">
+        <span>{name}</span>
+        <TrackVolumeStep stepper={actions.volumeStep} scope={track ? "track" : "score"} trackId={track?.id ?? scoreLast ?? ""} {name} menuitem />
+      </div>
+      <hr />
+    {/if}
     {#if track}
       <button role="menuitem" onclick={() => startRename("track")}>{t("ui.renameTrack")}</button>
-      <button role="menuitem" onclick={() => (picking = "track")}>{t("ui.trackInstrumentMenu")}</button>
+      <button role="menuitem" onclick={() => pickInstrument({ kind: "track", id: track.id })}>{t("ui.trackInstrumentMenu")}</button>
       <button role="menuitem" onclick={() => (picking = "color")}>
         <span class="dot" style:background={actions.colorOf(track.id)}></span>{t("ui.trackColorMenu")}…{#if actions.isColorPinned(track.id)}<span class="muted pinned">({t("ui.trackColorPinned")})</span>{/if}
       </button>
@@ -245,11 +255,16 @@
       {:else}
         <button role="menuitem" title={t("ui.lockTrackHelp")} onclick={() => run(() => actions.view(track.id, { locked: true }))}>{t("ui.lockTrack")}</button>
       {/if}
+      {#if actions.saveStem}
+        {@const saveStem = actions.saveStem}
+        {@const blocked = saveStem.blocked(track.id)}
+        <button role="menuitem" title={blocked} disabled={blocked !== undefined} onclick={() => run(() => saveStem.run(track.id))}>{t("ui.stemOne")}</button>
+      {/if}
       <button role="menuitem" onclick={() => run(() => actions.remove(track))}>{t("ui.removeTrack")}</button>
       <hr />
     {/if}
     <button role="menuitem" onclick={() => startRename("score")}>{t("ui.renameScore")}</button>
-    <button role="menuitem" onclick={() => (picking = "score")}>{t("ui.scoreInstrumentMenu")}</button>
+    <button role="menuitem" onclick={() => pickInstrument({ kind: "score", id: playerId })}>{t("ui.scoreInstrumentMenu")}</button>
     {#if actions.scoreTonesShown?.()}
       <button role="menuitem" title={t("ui.scoreToneHelp")} onclick={() => (picking = "tone")}>{t("ui.scoreToneMenu")}…</button>
     {/if}
@@ -308,7 +323,7 @@
   .rename-buttons .primary {
     background: var(--accent);
     border-color: var(--accent);
-    color: var(--panel);
+    color: var(--on-accent);
   }
   button {
     display: block;
@@ -319,10 +334,18 @@
     padding: 5px 8px;
   }
   button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--bg-hover);
   }
   button:disabled {
     opacity: 0.45;
+  }
+  .volume-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding: 3px 4px 3px 8px;
   }
   .tone {
     display: flex;
@@ -331,7 +354,7 @@
   }
   .tone.on {
     font-weight: 600;
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: var(--accent-soft);
   }
   .tone-name {
     min-width: 4.5em;
@@ -364,7 +387,7 @@
   }
   .colors p {
     margin: 0;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .swatches {
     display: grid;
@@ -395,7 +418,7 @@
     width: 44px;
     height: 28px;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-control);
     border-radius: var(--radius-inner);
     background: none;
   }

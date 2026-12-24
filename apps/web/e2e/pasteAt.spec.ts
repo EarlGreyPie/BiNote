@@ -8,9 +8,9 @@ async function openPasteAt(page: import("@playwright/test").Page, source: string
   await menu(page, "실험실", "가져오기·내보내기", "다른 곡 이어 붙이기…");
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "다른 곡 이어 붙이기" })).toBeVisible();
-  await dialog.getByText("또는 MML@ 글 붙여넣기").click();
+  await dialog.getByText("또는 MML@ 코드 붙여넣기").click();
   await dialog.locator("textarea").fill(source);
-  await dialog.getByRole("button", { name: "이 글을 원본으로" }).click();
+  await dialog.getByRole("button", { name: "이 코드를 원본으로" }).click();
   return dialog;
 }
 
@@ -30,7 +30,7 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   const dialog = await openPasteAt(page, "MML@t90l1ga,l1<b>c;");
   // 붙일 마디는 마지막 음이 끝난 다음 마디(3), 원본은 1-2마디, 트랙은 같은 순서끼리
   await expect(dialog.getByRole("spinbutton").first()).toHaveValue("3");
-  await expect(dialog).toContainText("음 4개가 들어와요");
+  await expect(dialog).toContainText("음 4개가 들어옵니다");
   await dialog.getByRole("button", { name: "붙이기", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const out = await exportMml(page);
@@ -46,7 +46,7 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await pasteAsNewSong(page, "MML@l1cde,l1<efg;");
   const dialog = await openPasteAt(page, "MML@l1a,l1<b;");
   await dialog.getByRole("spinbutton").first().fill("2");
-  await expect(dialog).toContainText("2마디 뒤에 음이 4개 있어요");
+  await expect(dialog).toContainText("2마디 뒤에 음이 4개 있습니다");
   await expect(dialog.getByRole("radio", { name: "끼워 넣기 (뒤를 밀기)" })).toBeChecked();
   await dialog.getByRole("radio", { name: "덮어쓰기" }).check();
   await expect(dialog.getByRole("button", { name: "음 2개를 지우고 붙이기" })).toBeVisible();
@@ -71,9 +71,9 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await menuBox.getByRole("menuitem", { name: "여기서부터 다른 곡 붙여넣기…" }).click();
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "다른 곡 이어 붙이기" })).toBeVisible();
-  await dialog.getByText("또는 MML@ 글 붙여넣기").click();
+  await dialog.getByText("또는 MML@ 코드 붙여넣기").click();
   await dialog.locator("textarea").fill("MML@l1a;");
-  await dialog.getByRole("button", { name: "이 글을 원본으로" }).click();
+  await dialog.getByRole("button", { name: "이 코드를 원본으로" }).click();
   await expect(dialog.getByRole("spinbutton").first()).toHaveValue(String(bar));
 });
 
@@ -84,11 +84,11 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await menu(page, "파일", "MML@ 붙여넣기");
   const paste = page.locator("dialog[open]");
   await paste.locator("textarea").fill("MML@l1ef;");
-  await paste.getByRole("button", { name: "마디를 골라 붙이기…" }).click();
+  await paste.getByRole("button", { name: "마디를 선택해 붙이기…" }).click();
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "다른 곡 이어 붙이기" })).toBeVisible();
   await expect(dialog).toContainText("원본: MML@");
-  await expect(dialog).toContainText("음 2개가 들어와요");
+  await expect(dialog).toContainText("음 2개가 들어옵니다");
   await dialog.getByRole("button", { name: "붙이기", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(await exportMml(page)).toBe("MML@l1cdef;");

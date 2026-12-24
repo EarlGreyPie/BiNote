@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import type Backup from "./Backup.svelte";
   import { i18n, t } from "./i18n.svelte";
   import RecoverList from "./RecoverList.svelte";
   import { BETA_ISSUE_URL, guideQuickStartUrl, guideUrl } from "./links";
@@ -8,12 +9,14 @@
 
   /**
    * 시작 화면(대문, 실험실을 켠 때). 곡이 없을 때 작업 칸에 한 기둥으로 놓는다.
-   * 위에서부터: 소개(베타 판은 베타 안내) → 세 가지 시작 → 불러올 수 있는 것(+실험실) → 소리 준비 → 링크 줄 → 지난 작업 → 베타 줄.
+   * 위에서부터: 소개(베타 판은 베타 안내) → 시작 버튼 → 지난 작업(있을 때) → 불러올 수 있는 것(+실험실) → 소리 준비 → 링크 줄 → 베타 줄.
    * 곡 데이터·편집 기록은 건드리지 않고, 동작은 모두 App이 넘긴 함수로 부른다
    */
   interface Props {
     works: readonly WorkSummary[];
     elsewhere?: ReadonlySet<string> | undefined;
+    /** 전체 백업 (실험실 fullBackup). 없으면 버튼을 두지 않는다 */
+    backup?: ReturnType<typeof Backup> | undefined;
     /** 올린 사운드팩 수 (0이면 소리 준비 카드가 보인다) */
     packCount: number;
     basicState: "none" | "getting" | "on" | "off" | "lost" | "failed";
@@ -37,7 +40,7 @@
     ontutorial?: (() => void) | undefined;
   }
 
-  let { works, elsewhere, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
+  let { works, elsewhere, backup, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
 
   let width = $state(800);
   const layout = $derived(startLayout(width));
@@ -146,6 +149,16 @@
     {/if}
   </div>
 
+  <!-- 지난 작업이 있으면 단추 바로 아래에 둔다 (누르지 않아도 보이게) -->
+  {#if works.length > 0}
+    <div class="recover-box" class:flash={flashing} class:outlined bind:this={recoverBox}>
+      <RecoverList {works} {elsewhere} {backup} {onrestore} onforget={onforget} />
+    </div>
+  {:else if backup}
+    <!-- 지난 작업이 없는 새 기기에서도 백업을 바로 연다 -->
+    <p class="hint"><button class="link" onclick={() => void backup.openList()}>{t("ui.backupOpen")}…</button></p>
+  {/if}
+
   <section>
     <h2 class="label">{t("ui.startFormatsTitle")}</h2>
     <dl class="card rows">
@@ -201,17 +214,12 @@
 
   <nav class="links">
     <a class="link" href={guideQuickStartUrl(i18n.locale)} target="_blank" rel="noopener">{t("ui.startQuickGuide")}</a>
-    <span class="sep" aria-hidden="true">|</span>
+    <span class="sep" aria-hidden="true"></span>
     <a class="link" href={guideUrl(i18n.locale)} target="_blank" rel="noopener">{t("ui.helpGuide")}</a>
-    <span class="sep" aria-hidden="true">|</span>
+    <span class="sep" aria-hidden="true"></span>
     <button class="link" onclick={onabout}>{t("ui.aboutTitle")}</button>
   </nav>
 
-  {#if works.length > 0}
-    <div class="recover-box" class:flash={flashing} class:outlined bind:this={recoverBox}>
-      <RecoverList {works} {elsewhere} {onrestore} onforget={onforget} />
-    </div>
-  {/if}
   <p class="sr-only" aria-live="polite">{announce}</p>
 
   {#if beta}
@@ -249,7 +257,7 @@
     color: var(--muted);
   }
   .lead.small {
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .starts {
     display: grid;
@@ -274,7 +282,7 @@
   }
   .start-btn .sub {
     color: var(--muted);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     text-wrap: balance;
   }
   /* 지난 작업이 없을 때 회색 줄은 한 줄로 (EarlGreyPie 2026-12-08) */
@@ -288,8 +296,8 @@
   .count {
     padding: 0 6px;
     border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--accent) 20%, transparent);
-    color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-text);
     font-size: var(--size-caption);
   }
   /* 폰: 세 단추를 세로로 쌓고 이름 왼쪽·풀이 오른쪽 */
@@ -347,7 +355,7 @@
   .hint {
     margin: 0;
     color: var(--muted);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .sound {
     padding: 12px 16px 16px;
@@ -370,7 +378,7 @@
     background: none;
     min-height: 0;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-text);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
@@ -382,9 +390,6 @@
     align-items: center;
     gap: 12px;
   }
-  .sep {
-    color: var(--line);
-  }
   .recover-box :global(.recover) {
     width: 100%;
   }
@@ -395,11 +400,11 @@
     animation: start-flash 1.2s ease-out;
   }
   .recover-box.outlined :global(ul) {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-focus);
   }
   @keyframes start-flash {
     from {
-      box-shadow: 0 0 0 2px var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-focus);
       background-color: color-mix(in srgb, var(--accent) 10%, transparent);
     }
     to {
@@ -410,7 +415,7 @@
   .beta-line {
     margin: 0 0 16px;
     color: var(--muted);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     text-align: center;
   }
   .sr-only {
@@ -422,11 +427,9 @@
     white-space: nowrap;
   }
   /* 터치 기기: 링크 누름 높이 44 */
-  @media (pointer: coarse) {
-    .links .link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-    }
+  :global([data-density="roomy"]) .links .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 </style>

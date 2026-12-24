@@ -23,6 +23,11 @@
     onrestore: (id: string) => void;
     onrename: (id: string, name: string) => void;
     onremove: (id: string) => void;
+    /** 저절로 남은 버전 모두 지우기 (앱이 먼저 묻는다) */
+    onremoveautos: () => void;
+    /** 설정에서 "큰 작업 전에 버전 남기기"를 껐는지, 그 설정으로 가기 (창을 닫는다) */
+    autoOff: boolean;
+    onsettings: () => void;
     onclose: () => void;
     /** 고른 판과 지금 곡 견주기 (곡을 바꾸지 않는다) */
     compare: (id: string) => VersionDiff | undefined;
@@ -52,6 +57,9 @@
     onrestore,
     onrename,
     onremove,
+    onremoveautos,
+    autoOff,
+    onsettings,
     onclose,
     compare,
     listening,
@@ -167,10 +175,17 @@
     {/each}
   </ListPanel>
   <p class="muted small">{t("ui.versionsLimits", { named: SNAPSHOT_NAMED_MAX, auto: SNAPSHOT_AUTO_MAX })}</p>
+  {#if autoOff}
+    <p class="muted small auto-off">
+      {t("ui.versionsAutoOff")}
+      <button class="small" onclick={onsettings}>{t("ui.versionsAutoSettings")}</button>
+    </p>
+  {/if}
   <div class="tools">
     <button disabled={!pickedSnap} onclick={() => pickedSnap && onrestore(pickedSnap.id)}>{t("ui.versionRestore")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && startRename(pickedSnap)}>{t("ui.versionRename")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && onremove(pickedSnap.id)}>{t("ui.versionRemove")}</button>
+    {#if snapshots.some((s) => s.auto)}<button onclick={onremoveautos}>{t("ui.versionsRemoveAuto")}</button>{/if}
   </div>
   <div class="tools">
     <button disabled={!pickedSnap} aria-pressed={!!pickedSnap && comparing === pickedSnap.id} onclick={() => pickedSnap && (comparing = comparing === pickedSnap.id ? undefined : pickedSnap.id)}>{t("ui.versionCompare")}</button>

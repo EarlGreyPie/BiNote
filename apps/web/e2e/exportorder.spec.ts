@@ -47,7 +47,7 @@ test("체크를 껐다 켜도 곡 순서이고, ▼로 옮기면 직접 정한 �
 
   // 복사한 글의 칸 차례가 목록과 같다
   const before = await page.evaluate(() => window.__copied.length);
-  await dialog.getByRole("button", { name: "고른 트랙 복사" }).click();
+  await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.length)).toBe(before + 1);
   expect(await page.evaluate(() => window.__copied.at(-1))).toBe("MML@l2<ceg,l8cdefgab>c;");
 });
@@ -63,7 +63,7 @@ test("곡 순서로를 누르면 곡 순서로 돌아간다", async ({ page }) =
   await expect(dialog.getByText("직접 정한 순서")).toHaveCount(0);
   await expect(order.nth(0)).toHaveText(first);
   await expect(order.nth(0)).not.toHaveClass(/moved/);
-  await dialog.getByRole("button", { name: "고른 트랙 복사" }).click();
+  await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toBe("MML@l8cdefgab>c,l2<ceg;");
 });
 
@@ -93,7 +93,7 @@ test("실험실: 넓은 화면에서 게임 칸 1-6이 오른쪽에 나란히 �
   await expect(lines.nth(0)).toContainText(names[1]!);
   await expect(dialog.locator(".track").nth(0).locator(".slot")).toHaveText("2");
 
-  await dialog.getByRole("button", { name: "고른 트랙 복사" }).click();
+  await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toBe("MML@l2<ceg,l8cdefgab>c;");
 });
 

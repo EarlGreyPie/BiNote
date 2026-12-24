@@ -173,7 +173,7 @@ test.describe("터치용", () => {
     await stepIs(bar, "1/7");
     await bar.getByRole("button", { name: /다음/ }).tap();
     await stepIs(bar, "2/7");
-    await expect(bar).toContainText("재생 단추");
+    await expect(bar).toContainText("재생 버튼");
     await page.locator('[data-guide="play.start"]:visible').first().tap();
     await stepIs(bar, "3/7");
   });

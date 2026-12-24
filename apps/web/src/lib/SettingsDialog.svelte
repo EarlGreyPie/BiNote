@@ -14,12 +14,17 @@
   import { setLengthPadTuplet, tupletPrefs } from "./tupletPrefs.svelte";
   import { setVolumeLabels, volumeLabels } from "./volumeLabels.svelte";
   import { setTimbreZones, timbreZones } from "./timbreZones.svelte";
+  import { chordRowPrefs, setChordRow } from "./chordRow.svelte";
   import type { VolumeLabelMode } from "./volumeLabels";
   import { rollFlow, setRollFlow, type RollFlow } from "./rollFlow.svelte";
+  import type { InstrumentPickMode } from "./instrumentPick";
+  import { instrumentPickPrefs, setInstrumentPickPrefs } from "./instrumentPickPrefs.svelte";
   import { selectKeys, setSelectKeys } from "./selectKeys.svelte";
   import type { SelectKeysMode } from "./selectKeys";
   import { chordPrefs, setMidiMerge } from "./chordPrefs.svelte";
   import { setSplitSpread, splitPrefs } from "./splitPrefs.svelte";
+  import { autoVersionPrefs, setAutoVersion } from "./autoVersionPrefs.svelte";
+  import { SNAPSHOT_AUTO_MAX } from "./snapshots";
   import { mmiPrefs, setMmiExportQuick, setMmiImportQuick } from "./mmiPrefs.svelte";
   import { canAskSave, canPickFolder, canShareFiles, pickSaveFolder, saveTarget, setSaveMode, setSaveShare } from "./saveTarget.svelte";
   import { LANE_MAX, LANE_MIN, saveVolumeLane, volumeLane, type LaneState } from "./volumeLane.svelte";
@@ -27,6 +32,9 @@
   import { penMode, setPenFingers } from "./penMode.svelte";
   import { LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
 
+  import type Backup from "./Backup.svelte";
+  import { backupDay, backupLast } from "./backup.svelte";
+  import SettingsFile, { hasSettingsBackup } from "./SettingsFile.svelte";
   import Icon from "./Icon.svelte";
   import SettingGroup from "./SettingGroup.svelte";
   import SettingRow from "./SettingRow.svelte";
@@ -40,7 +48,7 @@
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
-  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type EditorFont, type LightBackground, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
+  import { ACCENTS, CONTROL_LINES, DENSITIES, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type ControlLine, type DensityPref, type EditorFont, type LightBackground, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
 
   /**
    * 설정 창: 사운드팩 · 재생 · 화면 · 입력 · 화음 · 저장 · 실험실 · 언어 · 단축키. 맨 아래에 판 정보.
@@ -88,6 +96,10 @@
     editorMax: number;
     editorLimit: number;
     oneditormax: (n: number) => void;
+    /** 전체 백업 (실험실 fullBackup). 없으면 버튼을 두지 않는다 */
+    backup?: ReturnType<typeof Backup> | undefined;
+    /** 설정 내보내기·가져오기 (App에 하나 있다. 저장 칸의 단추가 연다) */
+    settingsFile: ReturnType<typeof SettingsFile>;
     /** 처음 열 항목 (사운드팩 없음 표시를 눌러 열었으면 사운드팩) */
     initial?: Section;
     /** 화면 칸의 "다른 트랙 진하기" 묶음으로 바로 내려간다 (보기 ⋯ 메뉴 "모든 보기에 같이…") */
@@ -131,6 +143,8 @@
     editorMax,
     editorLimit,
     oneditormax,
+    backup,
+    settingsFile,
     initial = "packs",
     initialOther = false,
     onclose,
@@ -222,8 +236,7 @@
       {/each}
     </nav>
     <div class="content">
-      <!-- 저장 칸이 내려받기 안내 글만 보일 때는 펼칠 설명이 없다 -->
-      {#if HAS_HELP.has(section) && (section !== "save" || canAskSave || canPickFolder || canShareFiles)}
+      {#if HAS_HELP.has(section)}
         <div class="tools">
           <button class="link" onclick={() => (help.all = !help.all)}>{t(help.all ? "ui.settingHelpHideAll" : "ui.settingHelpShowAll")}</button>
         </div>
@@ -335,6 +348,11 @@
               {#each UI_SCALES as pct (pct)}<option value={pct}>{pct}%</option>{/each}
             </select>
           </SettingRow>
+          <SettingRow label={t("ui.density")} for="set-density" help={t("ui.densityHelp")}>
+            <select id="set-density" value={appearance.density} onchange={(e) => onappearance({ ...appearance, density: e.currentTarget.value as DensityPref })}>
+              {#each DENSITIES as d (d)}<option value={d}>{t(`ui.density.${d}`)}</option>{/each}
+            </select>
+          </SettingRow>
           <SettingRow label={t("ui.theme")} for="set-theme">
             <select id="set-theme" value={appearance.theme} onchange={(e) => onappearance({ ...appearance, theme: e.currentTarget.value as ThemeMode })}>
               <option value="system">{t("ui.themeSystem")}</option>
@@ -374,8 +392,19 @@
               {/each}
             </span>
           </SettingRow>
+          <SettingRow label={t("ui.controlLine")} for="set-controlline" help={t("ui.controlLineHelp")}>
+            <select id="set-controlline" value={appearance.controlLine} onchange={(e) => onappearance({ ...appearance, controlLine: e.currentTarget.value as ControlLine })}>
+              {#each CONTROL_LINES as line (line)}<option value={line}>{t(`ui.controlLine.${line}`)}</option>{/each}
+            </select>
+          </SettingRow>
           <SettingRow label={t("ui.calm")} for="set-calm" help={t("ui.calmHelp")}>
             <Switch id="set-calm" checked={appearance.calm} onchange={(on) => onappearance({ ...appearance, calm: on })} />
+          </SettingRow>
+          <SettingRow label={t("ui.pickMode")} for="set-instpick" help={t("ui.pickModeHelp")}>
+            <select id="set-instpick" value={instrumentPickPrefs.now.mode} onchange={(e) => setInstrumentPickPrefs({ mode: e.currentTarget.value as InstrumentPickMode })}>
+              <option value="window">{t("ui.pickMode.window")}</option>
+              <option value="list">{t("ui.pickMode.list")}</option>
+            </select>
           </SettingRow>
         </SettingGroup>
         <!-- 다른 트랙 진하기 (설계_고른트랙_시인성 6장): "모두 같이" 줄 + 보기마다 한 줄. 모두 같이는 값을 따로 두지 않고 세 줄을 한꺼번에 바꾼다 -->
@@ -452,6 +481,16 @@
             </select>
           </SettingRow>
         </SettingGroup>
+        {#if labs.on}
+          <SettingGroup title={t("ui.labChordRow")}>
+            <SettingRow label={t("ui.chordRowSevenths")} for="set-chordsevenths" help={t("ui.chordRowSeventhsHelp")}>
+              <Switch id="set-chordsevenths" checked={chordRowPrefs.sevenths} onchange={(on) => setChordRow("sevenths", on)} />
+            </SettingRow>
+            <SettingRow label={t("ui.chordRowWeakShow")} for="set-chordweak" help={t("ui.chordRowWeakShowHelp")}>
+              <Switch id="set-chordweak" checked={chordRowPrefs.weak} onchange={(on) => setChordRow("weak", on)} />
+            </SettingRow>
+          </SettingGroup>
+        {/if}
         <SettingGroup title={t("ui.laneSettings")}>
           <SettingRow label={t("ui.laneShow")} for="set-lane" help={t("ui.laneHelp")}>
             <select id="set-lane" value={volumeLane.state} onchange={(e) => saveVolumeLane({ state: e.currentTarget.value as LaneState })}>
@@ -568,6 +607,11 @@
         {:else}
           <p class="muted help">{t("ui.saveDownloadOnly")}</p>
         {/if}
+        <SettingGroup title={t("ui.autoVersionGroup")}>
+          <SettingRow label={t("ui.autoVersionOn")} for="set-auto-version" help={t("ui.autoVersionHelp", { auto: SNAPSHOT_AUTO_MAX })}>
+            <Switch id="set-auto-version" checked={autoVersionPrefs.on} onchange={setAutoVersion} />
+          </SettingRow>
+        </SettingGroup>
         <SettingGroup title={t("ui.mmiPrefsTitle")}>
           <SettingRow label={t("ui.mmiExportQuick")} for="set-mmi-export" help={t("ui.mmiExportQuickHelp")}>
             <Switch id="set-mmi-export" checked={mmiPrefs.exportQuick} onchange={setMmiExportQuick} />
@@ -576,6 +620,40 @@
             <Switch id="set-mmi-import" checked={mmiPrefs.importQuick} onchange={setMmiImportQuick} />
           </SettingRow>
         </SettingGroup>
+        <!-- 설정 파일 (실험실 settingsFile). 되돌리기는 가져온 설정이 실험실을 껐어도 보인다 -->
+        {#if labs.on || hasSettingsBackup}
+          <SettingGroup title={t("ui.settingsFileTitle")}>
+            {#if labs.on}
+              <SettingRow label={t("ui.settingsExport")} help={t("ui.settingsExportIntro")}>
+                <button onclick={() => settingsFile.openExport()}>{t("ui.settingsExportButton")}…</button>
+              </SettingRow>
+              <SettingRow label={t("ui.settingsImport")} help={t("ui.settingsImportHelp")}>
+                <button onclick={() => settingsFile.pickFile()}>{t("ui.settingsImportButton")}…</button>
+              </SettingRow>
+            {/if}
+            {#if hasSettingsBackup}
+              <SettingRow label={t("ui.settingsRestore")} help={t("ui.settingsRestoreBody")}>
+                <button onclick={() => void settingsFile.restore()}>{t("ui.settingsRestoreAction")}…</button>
+              </SettingRow>
+            {/if}
+            {#if labs.on}
+              <SettingRow label={t("ui.settingsReset")} help={t("ui.settingsResetBody")}>
+                <button onclick={() => void settingsFile.reset()}>{t("ui.settingsResetButton")}…</button>
+              </SettingRow>
+            {/if}
+          </SettingGroup>
+        {/if}
+        {#if backup}
+          <SettingGroup title={t("ui.labFullBackup")}>
+            <SettingRow label={t("ui.backupSave")} help={t("ui.backupIntro")}>
+              {#if backupLast.at}<span class="muted">{t("ui.backupLast", { date: backupDay(backupLast.at) })}</span>{/if}
+              <button onclick={() => void backup.openSave()}>{t("ui.backupSave")}…</button>
+            </SettingRow>
+            <SettingRow label={t("ui.backupOpen")} help={t("ui.backupOpenHelp")}>
+              <button onclick={() => void backup.openList()}>{t("ui.backupOpen")}…</button>
+            </SettingRow>
+          </SettingGroup>
+        {/if}
       {:else if section === "labs"}
         <SettingGroup>
           <SettingRow label={t("ui.labsOn")} for="set-labs" help={t("ui.labsHelp")}>
@@ -694,7 +772,7 @@
     font-variant-numeric: tabular-nums;
   }
   .gain-value.changed {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .head {
     display: flex;
@@ -723,8 +801,8 @@
     background: none;
   }
   nav button.on {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
-    border-color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-focus);
     font-weight: 600;
   }
   .content {
@@ -783,7 +861,7 @@
     padding: 6px 8px;
     border: 1px solid var(--line);
     border-radius: var(--radius-check);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
@@ -793,13 +871,13 @@
     font-size: var(--size-label);
   }
   .about a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .about .link {
     padding: 0;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
@@ -808,7 +886,7 @@
     margin: 12px 0 0;
     padding-top: 8px;
     border-top: 1px solid var(--line);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .spacer {
     flex: 1;
@@ -850,8 +928,8 @@
     background: var(--panel);
   }
   .chip[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    border-color: var(--accent-focus);
+    background: var(--accent-soft);
     font-weight: 600;
   }
   .other-group {
@@ -901,7 +979,7 @@
   }
   .chip[aria-pressed="true"]::before {
     content: "✓ ";
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .tools {
     display: flex;
@@ -912,7 +990,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--size-label);
     cursor: pointer;
   }

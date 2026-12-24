@@ -1,7 +1,8 @@
 import { add, cmp, div, rat, sub, type Rat } from "./rat.js";
 import { trackInstrument, type Note, type Song } from "./model.js";
-import { measureStart, meterAt, meterGrid } from "./meter.js";
+import { measureStart, meterAt, meterGrid, pickupOf } from "./meter.js";
 import { tieChains } from "./note-edit.js";
+import { chordTracks, songChordNames, type NamedChord } from "./chord-name.js";
 
 /**
  * 서스테인 페달 규칙 (가져오기·편집 도구 공통, 악상기호 설계 4.1·4.8).
@@ -27,14 +28,18 @@ export interface PedalSpan {
 /**
  * 편집 도구 "페달 넣기" (실험실, 1.1.0-beta.9). 이미 있는 음에 나중에 서스테인을 건다 (마비컴포즈 강의 4장의 편법 1·2·3).
  * 게임에는 페달이 없어 음 길이로 굽는다. 결과만 계산하고 곡은 바꾸지 않는다 (만든 기록 tool "pedal"로 넣는다).
- * - 떼는 자리: 마디마다 / 반 마디마다 / 범위 끝 한 번 / 같은 줄(타브)을 다시 칠 때까지
+ * - 떼는 자리: 마디마다 / 반 마디마다 / 화음이 바뀌는 곳마다(1.1.5) / 범위 끝 한 번 / 같은 줄(타브)을 다시 칠 때까지
  * - 늘일 음: 페달 구간마다 모두 / 맨 아래음과 맨 위음 / 맨 아래음만 (EarlGreyPie 방식: 베이스 쪽만 길게)
  * - 같은 트랙 다음 음과 겹치게 되면 같은 연주자의 빈 트랙으로 옮기고(강의 3번), 빈 트랙이 없으면 다음 음 앞까지만 늘인다
  * - 이미 들리지 않게 줄어든 뒤로는 늘이지 않는다 (fadeEnd, GameProfile.sampleDecay). 길이·쉼표는 출력기가 정확히 쓸 수 있는 것만
  * - &로 이은 사슬은 한 소리로 보고 마지막 토막을 늘인다. 음을 빼지 않는다
+ * - 가장 길게(limit): 늘인 소리가 시작부터 한 박 / 반 마디를 넘지 않는다. 베이스만 늘일 때(lowest)는 쓰지 않는다 (1.1.5-beta.1)
+ * - 빠른 음 빼기(skipFast): 16분음표 이하 간격으로 이어지는 소리는 늘이지 않는다 (1.1.5-beta.1)
  */
-export type PedalRelease = "bar" | "half" | "end" | "string";
+export type PedalRelease = "bar" | "half" | "chord" | "end" | "string";
 export type PedalKeep = "all" | "outer" | "lowest";
+/** 늘인 소리의 가장 긴 길이: 한 박(박자표의 박) / 반 마디 / 한도 없음 */
+export type PedalLimit = "beat" | "half" | "none";
 
 export interface PedalOptions {
   readonly release: PedalRelease;
@@ -55,6 +60,12 @@ export interface PedalOptions {
    * 없으면 tabString만 쓴다
    */
   readonly strings?: ReadonlyMap<string, number> | undefined;
+  /** 떼는 자리 chord가 볼 화음 칸 (화음 이름 줄의 계산). 없으면 곡에서 바로 짚는다 */
+  readonly chords?: readonly NamedChord[] | undefined;
+  /** 가장 길게. 없으면 한도 없음. keep이 lowest면 쓰지 않는다 */
+  readonly limit?: PedalLimit | undefined;
+  /** 16분음표 이하 간격으로 이어지는 빠른 음은 늘이지 않는다. 없으면 끔 */
+  readonly skipFast?: boolean | undefined;
 }
 
 export interface PedalSkipped {
@@ -65,6 +76,8 @@ export interface PedalSkipped {
   readonly faded: number;
   /** 늘인 길이나 남는 쉼표를 정확히 쓸 수 없음 */
   readonly unwritable: number;
+  /** 빠른 음이라 뺌 (skipFast). 늘일 음으로 고른 소리만 센다 */
+  readonly fast: number;
 }
 
 export interface PedalResult {
@@ -79,13 +92,15 @@ export interface PedalResult {
   readonly ids: readonly string[];
   /** 밟은 구간 (표기·MusicXML 쓰기용으로 만든 기록에 남긴다). string이면 범위 하나 */
   readonly spans: readonly PedalSpan[];
+  /** 떼는 자리 chord일 때, 고른 소리가 든 구간 가운데 화음에 맞춘 것과 화음이 확실하지 않아 반 마디로 나눈 것의 수 */
+  readonly chordSpans?: { readonly matched: number; readonly half: number } | undefined;
   readonly skipped: PedalSkipped;
 }
 
 const end = (n: { start: Rat; dur: Rat }) => add(n.start, n.dur);
 
-/** 떼는 자리로 나눈 밟은 구간들 (범위 안). string은 범위 전체 한 구간 */
-export function pedalSpansOf(song: Pick<Song, "timeSig">, range: readonly [Rat, Rat], release: PedalRelease): PedalSpan[] {
+/** 박자표로 나눈 밟은 구간들 (범위 안) */
+export function pedalSpansOf(song: Pick<Song, "timeSig">, range: readonly [Rat, Rat], release: "bar" | "half" | "end"): PedalSpan[] {
   const [from, to] = range;
   if (cmp(to, from) <= 0) return [];
   const cuts: Rat[] = [];
@@ -110,6 +125,88 @@ export function pedalSpansOf(song: Pick<Song, "timeSig">, range: readonly [Rat, 
   return spans;
 }
 
+/**
+ * 화음이 바뀌는 곳에서 떼는 구간들 (1.1.5). 확실한 화음 칸 하나가 밟은 구간 하나이고(마디를 넘어도 같은 화음이면 계속 밟는다),
+ * 화음이 애매하거나 알 수 없는 자리는 반 마디마다 뗀다 (half).
+ * 확실한 화음 뒤가 새로 치는 음 없이 비어 있으면 화음이 바뀐 것이 아니므로 그 마디 끝까지는 계속 밟고,
+ * 새로 치는 음이 하나도 없는 마디로는 넘어가지 않는다 (긴 쉼표를 메우지 않게)
+ */
+export function pedalChordSpans(song: Pick<Song, "timeSig" | "players" | "tracks">, range: readonly [Rat, Rat], chords: readonly NamedChord[]): (PedalSpan & { readonly half: boolean })[] {
+  const [from, to] = range;
+  const out: (PedalSpan & { half: boolean })[] = [];
+  const onsets = chordTracks(song).flatMap((t) => t.notes.map((n) => n.start));
+  const struck = (a: Rat, b: Rat) => onsets.some((o) => cmp(o, a) >= 0 && cmp(o, b) < 0);
+  /** a가 든 마디의 다음 마디선 */
+  const nextBar = (a: Rat) => {
+    const bar = measureStart(song.timeSig, a);
+    const next = measureStart(song.timeSig, add(bar, meterGrid(meterAt(song.timeSig, bar)).measure));
+    return cmp(next, a) > 0 ? next : add(bar, meterGrid(meterAt(song.timeSig, bar)).measure);
+  };
+  const matched = (a: Rat, b: Rat) => {
+    let down = a;
+    for (let bar = nextBar(a); cmp(bar, b) < 0; bar = nextBar(bar)) {
+      const stop = nextBar(bar);
+      if (struck(bar, cmp(stop, b) < 0 ? stop : b)) continue;
+      out.push({ down, up: bar, half: false });
+      down = bar;
+    }
+    out.push({ down, up: b, half: false });
+  };
+  const unsure = (a: Rat, b: Rat) => {
+    let at = a;
+    const last = out[out.length - 1];
+    if (last && !last.half && cmp(last.up, a) === 0) {
+      const next = nextBar(a);
+      const stop = cmp(next, b) < 0 ? next : b;
+      if (cmp(measureStart(song.timeSig, a), a) < 0 && !struck(a, stop)) {
+        out[out.length - 1] = { ...last, up: stop };
+        at = stop;
+      }
+    }
+    for (const s of pedalSpansOf(song, [at, b], "half")) out.push({ ...s, half: true });
+  };
+  let at = from;
+  for (const c of chords) {
+    if (c.sure !== "sure") continue;
+    const down = cmp(c.start, at) > 0 ? c.start : at;
+    const up = cmp(c.end, to) < 0 ? c.end : to;
+    if (cmp(up, down) <= 0) continue;
+    if (cmp(down, at) > 0) unsure(at, down);
+    matched(down, up);
+    at = up;
+  }
+  if (cmp(at, to) < 0) unsure(at, to);
+  return out;
+}
+
+/** 빠른 음으로 볼 간격: 16분음표까지 */
+const FAST_STEP = rat(1, 16);
+
+/**
+ * 트랙 하나에서 빠르게 이어지는 소리의 첫 음 id: 다음 소리까지 간격이 16분음표 이하인 소리.
+ * 줄의 마지막 소리는 앞과 빠르게 이어지고 자기 길이도 16분음표 이하일 때만 (길게 멈추는 끝 음은 페달을 건다).
+ * 트랙마다 따로 본다: 여러 트랙에 나뉜 분산화음은 서로 자르지 않아 그대로 울려도 된다
+ */
+function fastHeads(chains: readonly (readonly Note[])[]): Set<string> {
+  const out = new Set<string>();
+  const close = (a: Rat, b: Rat) => cmp(sub(b, a), FAST_STEP) <= 0;
+  for (const [k, c] of chains.entries()) {
+    const at = c[0]!.start;
+    const next = chains[k + 1]?.[0]!.start;
+    const prev = chains[k - 1]?.[0]!.start;
+    if ((next && close(at, next)) || (prev && close(prev, at) && close(at, end(c[c.length - 1]!)))) out.add(c[0]!.id);
+  }
+  return out;
+}
+
+/** 이 자리에서 시작한 소리의 가장 긴 길이. 못갖춘마디는 본 박자표의 박을 따른다 */
+function longestAt(song: Pick<Song, "timeSig">, at: Rat, limit: PedalLimit): Rat | undefined {
+  if (limit === "none") return undefined;
+  const pickup = pickupOf(song.timeSig);
+  const grid = meterGrid(pickup && cmp(at, pickup.length) < 0 ? pickup.main : meterAt(song.timeSig, at));
+  return limit === "beat" ? grid.beat : div(grid.measure, rat(2));
+}
+
 interface Chain {
   readonly trackId: string;
   readonly notes: Note[];
@@ -117,12 +214,16 @@ interface Chain {
   readonly end: Rat;
   readonly pitch: number;
   readonly string: number | undefined;
+  readonly fast: boolean;
 }
 
 export function planPedal(song: Song, picked: readonly Note[], options: PedalOptions): PedalResult {
-  const skipped = { locked: 0, long: 0, faded: 0, unwritable: 0 };
+  const skipped = { locked: 0, long: 0, faded: 0, unwritable: 0, fast: 0 };
   const [from, to] = options.range;
-  const spans = options.release === "string" ? (cmp(to, from) > 0 ? [{ down: from, up: to }] : []) : pedalSpansOf(song, options.range, options.release);
+  const byChord = options.release === "chord" ? pedalChordSpans(song, options.range, options.chords ?? songChordNames(song)) : undefined;
+  const spans: readonly PedalSpan[] =
+    byChord?.map(({ down, up }) => ({ down, up })) ?? pedalSpansOf(song, options.range, options.release === "bar" || options.release === "half" ? options.release : "end");
+  const spanAt = (at: Rat) => spans.findIndex((s) => cmp(s.down, at) <= 0 && cmp(at, s.up) < 0);
   const pickedIds = new Set(picked.map((n) => n.id));
   // 음의 줄: 직접 고정한 줄, 없으면 타브 화면의 자동 배정 (Codex 지적: 화면과 같은 줄로 판정)
   const stringOf = (n: Note) => n.tabString ?? options.strings?.get(n.id);
@@ -141,16 +242,23 @@ export function planPedal(song: Song, picked: readonly Note[], options: PedalOpt
   for (const tr of song.tracks) {
     if (!tr.notes.some((n) => pickedIds.has(n.id))) continue;
     if (options.excluded?.has(tr.id)) continue;
-    const own = tieChains(tr.notes).filter((c) => c.some((n) => pickedIds.has(n.id)) && cmp(c[0]!.start, from) >= 0 && cmp(c[0]!.start, to) < 0);
+    const line = tieChains(tr.notes);
+    const fast = options.skipFast ? fastHeads(line) : undefined;
+    const own = line.filter((c) => c.some((n) => pickedIds.has(n.id)) && cmp(c[0]!.start, from) >= 0 && cmp(c[0]!.start, to) < 0);
     if (options.locked?.has(tr.id)) {
       skipped.locked += own.length;
       continue;
     }
-    for (const c of own) chains.push({ trackId: tr.id, notes: c, start: c[0]!.start, end: end(c[c.length - 1]!), pitch: c[0]!.pitch, string: stringOf(c[c.length - 1]!) ?? stringOf(c[0]!) });
+    for (const c of own) chains.push({ trackId: tr.id, notes: c, start: c[0]!.start, end: end(c[c.length - 1]!), pitch: c[0]!.pitch, string: stringOf(c[c.length - 1]!) ?? stringOf(c[0]!), fast: fast?.has(c[0]!.id) ?? false });
   }
 
   // 늘일 소리 고르기: 페달 구간마다(줄 모드는 같은 자리 화음마다) 맨 아래·맨 위
-  const groupOf = (c: Chain) => (options.release === "string" ? `${c.start.n}/${c.start.d}` : String(spans.findIndex((s) => cmp(s.down, c.start) <= 0 && cmp(c.start, s.up) < 0)));
+  // 화음 모드는 한 구간이 여러 마디일 수 있어 마디마다 고른다 (첫 마디의 베이스 하나만 늘지 않게)
+  const groupOf = (c: Chain) => {
+    if (options.release === "string") return `${c.start.n}/${c.start.d}`;
+    const bar = byChord && measureStart(song.timeSig, c.start);
+    return `${spanAt(c.start)}${bar ? ` ${bar.n}/${bar.d}` : ""}`;
+  };
   const groups = new Map<string, Chain[]>();
   for (const c of chains) {
     const key = groupOf(c);
@@ -199,7 +307,13 @@ export function planPedal(song: Song, picked: readonly Note[], options: PedalOpt
   let made = 0;
   let moved = 0;
   let partial = 0;
+  const limit = options.keep === "lowest" ? "none" : (options.limit ?? "none");
   for (const c of chosen) {
+    // 고른 뒤에 뺀다: 가장 낮은 음이 빠른 음이면 그 구간의 다른 음을 대신 늘이지 않는다
+    if (c.fast) {
+      skipped.fast++;
+      continue;
+    }
     const player = playerOf.get(c.trackId)!;
     let target: Rat | undefined;
     if (options.release === "string" && c.string !== undefined) {
@@ -207,7 +321,15 @@ export function planPedal(song: Song, picked: readonly Note[], options: PedalOpt
       const stop = next && cmp(next, to) < 0 ? next : to;
       target = cmp(stop, c.end) > 0 ? stop : undefined;
     } else target = sustainEnd(c.start, c.end, againOf(player, c.pitch), spans);
+    // 화음 모드: 앞 화음에서 시작해 다음 화음으로 조금 넘어온 소리를 그 화음 끝까지 늘이지 않는다 (두 화음이 섞인다)
+    if (target && byChord && spanAt(c.start) !== spanAt(c.end)) target = undefined;
     if (!target) {
+      skipped.long++;
+      continue;
+    }
+    const longest = longestAt(song, c.start, limit);
+    if (longest && cmp(add(c.start, longest), target) < 0) target = add(c.start, longest);
+    if (cmp(target, c.end) <= 0) {
       skipped.long++;
       continue;
     }
@@ -275,7 +397,9 @@ export function planPedal(song: Song, picked: readonly Note[], options: PedalOpt
     made++;
   }
   const changes = song.tracks.filter((t) => touched.has(t.id)).map((t) => ({ trackId: t.id, notes: lanes.get(t.id)! }));
-  return { changes, made, moved, partial, ids, spans, skipped };
+  const used = byChord && [...new Set(chains.map((c) => spanAt(c.start)))].flatMap((i) => byChord[i] ?? []);
+  const chordSpans = used && { matched: used.filter((s) => !s.half).length, half: used.filter((s) => s.half).length };
+  return { changes, made, moved, partial, ids, spans, chordSpans, skipped };
 }
 
 /** 만든 기록에 남길 밟은 구간 (분수 글 "n/d") */

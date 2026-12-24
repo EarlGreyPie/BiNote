@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { rat, type Song } from "@mmlce/core";
 import { newSong } from "@mmlce/mml";
-import { readProject, writeProject, type ProjectSnapshot } from "../src/index.js";
+import { readMme } from "@mmlce/mme";
+import { carrySnapshots, readProject, sameSongFile, writeProject, type ProjectSnapshot } from "../src/index.js";
 
 const base = (): Song => newSong({ playerName: "피아노", trackName: "트랙 1" });
 const withNote = (song: Song, pitch: number): Song => ({
@@ -84,5 +85,39 @@ describe("곡 스냅샷: 프로젝트 파일 맨 위 snapshots 칸", () => {
     const read = readProject(JSON.stringify({ ...raw, snapshotTracks: {} }));
     expect(read.snapshots).toEqual([]);
     expect(read.diagnostics.some((d) => d.code === "project-snapshot-broken")).toBe(true);
+  });
+
+  it("task: 자동 판에 어떤 작업 직전인지 적힌다. 모르는 작업도 자동 판이고, 이름 붙인 판의 task와 글이 아닌 task는 뜻을 두지 않는다", () => {
+    const song = withNote(base(), 60);
+    const auto = { id: "s1", name: "병합 전", savedAt: "x", auto: "restore" as const, task: "merge", song };
+    const text = writeProject(base(), { snapshots: [auto, { ...auto, id: "s2", task: "sync-later" }] });
+    expect((JSON.parse(text) as { snapshots: object[] }).snapshots[0]).toMatchObject({ auto: "restore", task: "merge" });
+    expect(readProject(text).snapshots.map((s) => [s.auto, s.task])).toEqual([["restore", "merge"], ["restore", "sync-later"]]);
+    expect(readMme(text).snapshots.map((s) => [s.auto, s.task])).toEqual([["restore", "merge"], ["restore", "sync-later"]]);
+    const raw = JSON.parse(text) as { snapshots: Record<string, unknown>[] };
+    delete raw.snapshots[0]!.auto;
+    raw.snapshots[1]!.task = 5;
+    const read = readProject(JSON.stringify(raw)).snapshots;
+    expect(read.map((s) => [s.auto, s.task])).toEqual([[undefined, undefined], ["restore", undefined]]);
+  });
+
+  it("sameSongFile: 내용이 같으면 같고 음소거·솔로는 보지 않는다. 음이나 제목이 다르면 다르다", () => {
+    const a = withNote(base(), 60);
+    expect(sameSongFile(a, structuredClone(a))).toBe(true);
+    expect(sameSongFile(a, { ...a, tracks: a.tracks.map((t) => ({ ...t, mute: true })) })).toBe(true);
+    expect(sameSongFile(a, withNote(base(), 61))).toBe(false);
+    expect(sameSongFile(a, { ...a, meta: { ...a.meta, title: "다른 제목" } })).toBe(false);
+    expect(sameSongFile(a, { ...a, tracks: a.tracks.map((t) => ({ ...t, name: "다른 이름" })) })).toBe(false);
+  });
+
+  it("carrySnapshots: 다른 글의 버전 목록을 그대로 옮긴다. 읽을 수 없으면 손대지 않는다", () => {
+    const snap = { id: "s1", name: "판", savedAt: "x", song: withNote(base(), 60) };
+    // 저장 시각이 글에 적히므로 견줄 두 글은 같은 시각으로 만든다
+    const savedAt = new Date(0);
+    const light = writeProject(withNote(base(), 67), { savedAt });
+    const full = writeProject(base(), { snapshots: [snap] });
+    expect(carrySnapshots(light, full)).toBe(writeProject(withNote(base(), 67), { savedAt, snapshots: [snap] }));
+    expect(carrySnapshots(light, writeProject(base()))).toBe(light);
+    expect(carrySnapshots(light, "{깨진 글")).toBe(light);
   });
 });

@@ -128,11 +128,11 @@ describe("실측 전 항목 (pending)", () => {
   });
 
   it("이미 실측한 볼륨 곡선·악기별 음역·트레몰로 빠르기는 실측 전이 아니다", () => {
-    for (const measured of ["volumeCurve", "soundingRangeInstruments", "ornamentFastRate"]) expect(keys).not.toContain(measured);
+    for (const measured of ["volumeCurve", "soundingRangeInstruments", "ornamentFastRate", "fourthTrackSound"]) expect(keys).not.toContain(measured);
   });
 
   it("주석에만 있던 실측 전 항목이 목록에 있다", () => {
-    for (const key of ["fourthTrackSound", "mobileInstrumentPrograms", "trillVolumePattern", "tieBendLimit", "lengthAfterTie", "octaveCrossingAccidental"] as const)
+    for (const key of ["mobileInstrumentPrograms", "trillVolumePattern", "tieBendLimit", "lengthAfterTie", "octaveCrossingAccidental"] as const)
       expect(isPending(MOBILE_PROFILE, key)).toBe(true);
   });
 

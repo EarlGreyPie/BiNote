@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { drawTabBooks } from "./bookMarkDraw";
+  import type { BookMark } from "./splitView";
+  import { drawRecordBands, type RecordBand } from "./record/bands";
   import { scopeCommandOf } from "./activeKeys.svelte";
-  import { add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
+  import { withMembers, add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { Pinch, pinchRatio } from "./pinch";
   import { touchLike } from "./pointerKind";
@@ -37,7 +40,12 @@
   import { labelFits, volumeLabelNotes } from "./volumeLabels";
   import { layoutTabMarks, tabEventsOf, tieLinks } from "./tabMarks";
   import { labs } from "./labs.svelte";
+  import { noteSymbolsOn, symbolsOf } from "./noteSymbols.svelte";
+  import { drawTabSymbols } from "./tabSymbols";
   import { fretBoxLeft, fretCenter, layoutTabEvents, rulerRelease, TAB_RULER, TAB_RULER_BASELINE, TAB_RULER_FONT, tabEventAction, tabEventBottom, tabEventRowH, tabEventAt, tabEventRow, tabEventText, tabMarkerText, tabTop, tabWaveTop, tabZone, type TabEventRow, type TabEventSpot } from "./tabEvents";
+  import { chordSpotAt, chordTextWidth, drawChordRow, fitChordRow } from "./chordRow";
+  import { chordDown, chordHover, type ChordRowView } from "./chordRow.svelte";
+  import ChordRowHint from "./ChordRowHint.svelte";
   import { isDoubleTap, layoutMemoRow, memoDotSplit, memoSpotAt, TRACK_DOT, type MemoSpot } from "./memoRow";
   import { drawWaveStrip, noteStarts, WAVE_SIZE } from "./waveDraw";
   import type { CutPlan } from "./referenceCut";
@@ -59,7 +67,11 @@
     /** MIDI 건반 녹음 중 친 음 (격자에 맞춘 것). 넣기 전 미리 보기라 곡과 따로 녹음 색 숫자로 그린다 */
     /** 화음 병합 칸이 열려 있는 동안: 빠질 음(경고 색 점선 테)과 끝이 줄어들 음(오른쪽 끝 경고 색 선) */
     mergeMarks?: MergeMarks | undefined;
-    ghost?: readonly { readonly start: Rat; readonly dur: Rat; readonly pitch: number; readonly kind?: "placed" | "dropped" | "cleared" }[];
+    ghost?: readonly { readonly start: Rat; readonly dur: Rat; readonly pitch: number; readonly kind?: "placed" | "dropped" | "cleared" | "other" }[];
+    /** 건반 녹음 구간 띠 */
+    bands?: readonly RecordBand[] | undefined;
+    /** 악보책 예상 분할 위치 (보기 메뉴, 피아노롤과 같은 표시) */
+    books?: readonly BookMark[] | undefined;
     /** 이 키가 앱의 옥타브 올리기·내리기 명령인지 (키 설정을 따른다). 고른 음이 있으면 타브가 먹지 않고 앱에 넘긴다 */
     octaveKey?: (e: KeyboardEvent) => boolean;
     /** 원곡 파형 띠 (피아노롤과 같은 값). offset = 원곡 어긋남(초, 원곡이 늦으면 양수). cuts = 구운 원곡의 조각 목록 (실험실 원곡 다듬기) */
@@ -120,6 +132,8 @@
     onevent?: ((request: { label?: EventLabel; kind: EventKind; at: Rat; work?: number | undefined }) => void) | undefined;
     /** 메모 줄: 마디 번호 줄 위에 작업 메모만 보이는 줄. 켜면 메모는 변속 줄에서 빠진다 */
     memoRow?: boolean;
+    /** 화음 이름 줄 (실험실 chordRow, 피아노롤과 같은 이름): 변속 줄과 파형 띠 아래, 첫 줄 위. 없으면 줄도 없다 */
+    chords?: ChordRowView | undefined;
     /** 메모 줄에서 메모를 끌어 옮겼을 때 (피아노롤 이벤트 옮기기와 같은 콜백) */
     oneventmove?: ((label: EventLabel, to: Rat) => void) | undefined;
     /** 메모 줄 빈 곳을 두 번 누르거나(터치는 길게) 오른쪽 클릭했을 때: 그 자리에 메모 넣기 */
@@ -158,6 +172,8 @@
     work?: number | undefined;
     /** 지판 위치(위·가운데·아래)가 바뀔 때 (PC 위 도구줄 단추가 쓴다) */
     onalign?: ((align: TabAlign) => void) | undefined;
+    /** 알림 글 (기호로 묶인 음에 할 수 없는 일의 까닭) */
+    onnotice?: ((text: string) => void) | undefined;
     /** 숫자판 점 단추 (앱의 점 붙이기·떼기 명령과 같다) */
     ondot?: (() => void) | undefined;
     /** 트랙 수 한도 때문에 붙이지 못했을 때 (아무것도 붙이지 않았다) */
@@ -174,7 +190,7 @@
     padChord?: boolean;
   }
 
-  let { song, mergeMarks, ghost = [], themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, memoRow = false, oneventmove, onmemoadd, place, oncursor, onlayers, onpastenotice, onpastefull, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false, selecting = $bindable(false), padChord = $bindable(false) }: Props = $props();
+  let { song, mergeMarks, ghost = [], bands, books, themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, chords, memoRow = false, oneventmove, onmemoadd, place, oncursor, onlayers, onpastenotice, onpastefull, onnotice, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false, selecting = $bindable(false), padChord = $bindable(false) }: Props = $props();
 
   // 위쪽에 마디 번호 줄과 변속 줄 두 칸(위 칸 템포, 아래 칸 박자·마커), 원곡이 있으면 그 아래 파형 띠를 두고 그 아래에 첫 줄
   // 숫자판을 띄운 동안은 지판 자리를 위해 띠를 숨긴다 (도구 띠를 숨기는 것과 같은 규칙)
@@ -189,7 +205,19 @@
   const RULER = $derived(MEMO + scaledPx(TAB_RULER));
   const EVENT_BOTTOM = $derived(tabEventBottom(eventFont, RULER));
   const WAVE_TOP = $derived(tabWaveTop(eventFont, RULER));
-  const TOP = $derived.by(() => tabTop(waveShown, eventFont, RULER));
+  /** 화음 이름 줄 두께(끄면 0)와 위쪽 끝. 변속 줄 한 칸과 같은 두께 */
+  const CHORD = $derived(chords ? tabEventRowH(eventFont) : 0);
+  const CHORD_TOP = $derived.by(() => (waveShown ? WAVE_TOP + WAVE_SIZE : EVENT_BOTTOM));
+  const TOP = $derived.by(() => tabTop(waveShown, eventFont, RULER) + CHORD);
+  /** 화음 이름 놓은 자리 (곡 전체, 배율이 바뀔 때만 다시 셈한다) */
+  const chordFit = $derived.by(() => {
+    if (!chords) return undefined;
+    const font = eventFont;
+    const version = fonts.loaded;
+    return fitChordRow(chords.labels, pxPerWhole, (text) => chordTextWidth(text, font, version));
+  });
+  const inChordRow = (px: number, py: number) => CHORD > 0 && px >= LEFT && py >= CHORD_TOP && py < CHORD_TOP + CHORD;
+  const chordUnder = (px: number) => chordFit && chordSpotAt(chordFit, start * pxPerWhole + px - LEFT - 3)?.label;
   // 줄 간격(타브 크기). 숫자 글자 크기도 같이 커진다. 이 브라우저에 기억한다
   const GAP_KEY = "mmlce.tabGap";
   let gap = $state(loadStored(GAP_KEY, (raw) => {
@@ -247,7 +275,39 @@
   const songEnd = $derived(Math.max(0, ...tracks.flatMap((tr) => tr.notes.map((n) => toFloat(n.start) + toFloat(n.dur)))));
   const timeMax = $derived(Math.max(span, songEnd + span * 0.5));
   /** &로 이은 음 (이음줄·슬라이드). 규칙은 tabMarks.tieLinks */
-  const links = $derived(tieLinks(tracks.map((t) => t.notes)));
+  /**
+   * 기호로 묶어 보기 (실험실): 만든 음을 묶은 모습. 그리기와 줄 배정은 drawTracks로 하고, 편집은 늘 실제 음(tracks)에 한다.
+   * 묶은 음은 실제 음의 id를 쓰므로 id로 오간다
+   */
+  const symbols = $derived(noteSymbolsOn() ? symbolsOf(song) : undefined);
+  const drawTracks = $derived.by(() => {
+    if (!symbols || symbols.song === song) return tracks;
+    const by = new Map(symbols.song.tracks.map((t) => [t.id, t]));
+    return tracks.map((t) => by.get(t.id) ?? t);
+  });
+  /** 기호로 묶인 음이면 그 기호를 그린 음 id */
+  const shownId = (id: string) => symbols?.ownerOf.get(id) ?? id;
+  /** 고를 음: 기호 하나를 고르면 그 기호로 묶인 실제 음을 모두 */
+  const grouped = (ids: Iterable<string>): Set<string> => (symbols ? withMembers(symbols, ids) : new Set(ids));
+  /** 묶은 모습의 음 → 곡에 있는 실제 음 */
+  function realNote(id: string | undefined): Note | undefined {
+    if (id === undefined) return undefined;
+    for (const tr of tracks) for (const n of tr.notes) if (n.id === id) return n;
+    return undefined;
+  }
+  /** 묶은 모습의 음 */
+  function shownNote(id: string): Note | undefined {
+    for (const tr of drawTracks) for (const n of tr.notes) if (n.id === id) return n;
+    return undefined;
+  }
+  /** 길이나 &를 그 음 하나로 바꿀 수 없는 기호인지 (꾸밈음은 본음이 따로 있어 괜찮다). 알리고 true */
+  function lockedSymbol(note: Note): boolean {
+    const m = symbols?.marks.get(shownId(note.id));
+    if (!m || !(m.staccato || m.trill || m.tremolo || m.arpeggio)) return false;
+    onnotice?.(t("ui.symbolsLocked"));
+    return true;
+  }
+  const links = $derived(tieLinks(drawTracks.map((t) => t.notes)));
   /**
    * 벤딩 기록이 붙은 사슬 (첫 음 id → 칸 글자). 숫자는 벤딩 전 프렛: 첫 음 프렛에서 첫 음과 벤딩 전 높이의 차를 뺀다.
    * 기록과 달라진 사슬은 빠져 예전처럼 슬라이드로 보인다 (core bendMarks)
@@ -262,10 +322,16 @@
   );
   /** 음 id → 트랙 id (여러 트랙을 모아 보일 때 숫자에 트랙 색을 칠한다) */
   const trackOf = $derived(new Map(tracks.flatMap((t) => t.notes.map((n) => [n.id, t.id] as const))));
-  const events = $derived(tabEventsOf(tracks, tuning, links));
+  const events = $derived(tabEventsOf(drawTracks, tuning, links));
   /** 녹음 중 친 음의 줄·프렛 (곡 음과 따로 배정한다) */
   // 넣을 음만 숫자로 (빠질 음·비울 음은 피아노롤에서만 보인다)
-  const ghostEvents = $derived(ghost.length === 0 ? [] : assignTab(ghost.filter((n) => (n.kind ?? "placed") === "placed").map((n, i) => ({ id: `ghost${i}`, start: n.start, dur: n.dur, pitch: n.pitch, vol: 0, tie: "none" as const })), tuning));
+  const ghostTab = (kind: "placed" | "other") => {
+    const mine = ghost.filter((n) => (n.kind ?? "placed") === kind);
+    return mine.length === 0 ? [] : assignTab(mine.map((n, i) => ({ id: `ghost${i}`, start: n.start, dur: n.dur, pitch: n.pitch, vol: 0, tie: "none" as const })), tuning);
+  };
+  const ghostEvents = $derived(ghostTab("placed"));
+  /** 마우스를 올려 본 다른 녹음 (흐리게) */
+  const otherEvents = $derived(ghostTab("other"));
 
   /**
    * 타브 커서: 시간과 줄(1 = 가장 높은 줄). 시간은 앱의 자리(place) 그대로이고, 타브가 따로 기억하는 것은 줄뿐이다.
@@ -339,6 +405,10 @@
   export function moveCursorTo(at: Rat) {
     cursor = { at, string: cursor?.string ?? lastString };
   }
+  /** 보이는 시작 시간만 옮긴다 (곡 전체 미니맵). 커서와 고른 음은 그대로 */
+  export function showTime(time: number) {
+    start = Math.max(0, time);
+  }
   /** 화면을 곡 처음으로 (⏮: 자리가 없어 커서 칸은 없다) */
   export function showSongStart() {
     start = 0;
@@ -373,7 +443,7 @@
   function selectTo(head: Rat) {
     anchor ??= head;
     const [from, to] = selectionRange(anchor, head, rat(1, division));
-    selected = notesInRange(tracks, from, to);
+    selected = grouped(notesInRange(drawTracks, from, to));
   }
   function clearSelection() {
     anchor = undefined;
@@ -409,7 +479,7 @@
     if (!cursor) return undefined;
     const c = cursor;
     const e = events.find((x) => cmp(x.start, c.at) === 0);
-    return e?.notes.find((x) => x.at?.string === c.string)?.note;
+    return realNote(e?.notes.find((x) => x.at?.string === c.string)?.note.id);
   }
 
   /**
@@ -470,6 +540,21 @@
     const byId = replaceId ? tracks.flatMap((t) => t.notes).find((n) => n.id === replaceId) : undefined;
     const replace = byId ?? noteAtCursor();
     const dur = noteDur ?? rat(1, division);
+    const group = replace && symbols?.members.get(replace.id);
+    const symbol = replace && symbols?.marks.get(replace.id);
+    if (group && replace && (symbol?.trill || symbol?.tremolo || symbol?.graces)) {
+      // 트릴·트레몰로, 꾸밈음이 붙은 음: 묶인 음 모두를 같은 만큼 옮긴다 (하나만 옮기면 기호가 풀린다)
+      const by = pitch - (shownNote(replace.id)?.pitch ?? replace.pitch);
+      const ids = new Set(group);
+      if (group.some((id) => (realNote(id)?.pitch ?? 0) + by > 127 || (realNote(id)?.pitch ?? 0) + by < 0)) return undefined;
+      const string = cursor.string;
+      const changes = editPicked(tracks, ids, (n) => ({ ...n, pitch: n.pitch + by, tabString: string }), tuning);
+      lastFretNote = { id: replace.id, at: cursor.at, string };
+      apply({ changes, noteId: replace.id }, "타브 입력", undefined, byId ? "join" : "first");
+      onpreview?.(pitch);
+      if (changes.some((ch) => locked?.has(ch.trackId))) return undefined;
+      return shownNote(replace.id)?.dur ?? replace.dur;
+    }
     const edit = placeTabNote(song, tracks.map((t) => t.id), activeTrackId, cursor.at, dur, pitch, replace, volume, room);
     if (edit.full) {
       apply(edit, "타브 입력");
@@ -481,7 +566,7 @@
     onpreview?.(pitch);
     // 잠근 트랙이면 앱이 곡을 바꾸지 않으므로 커서도 넘기지 않는다
     if (edit.changes.length > 0 && edit.changes.every((ch) => locked?.has(ch.trackId))) return undefined;
-    return replace?.dur ?? dur;
+    return (replace && shownNote(replace.id)?.dur) ?? replace?.dur ?? dur;
   }
 
   // 두 손가락 집기(아이패드 등): 가로로 벌리면 확대·축소, 가운데를 따라 옮긴다
@@ -662,7 +747,7 @@
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     // 메모 줄 두 번 누르기는 누르기 쪽(memoUp)에서 다룬다
-    if (e.clientY - rect.top < MEMO) return;
+    if (e.clientY - rect.top < MEMO || inChordRow(px, e.clientY - rect.top)) return;
     const row = px >= LEFT ? eventRowAt(px, e.clientY - rect.top) : undefined;
     if (row !== undefined) openEventAt(px, row);
   }
@@ -722,7 +807,9 @@
       eventHover = row !== undefined ? tabEventAt(eventSpots, px, row) : undefined;
       bandHover = eventHover ? undefined : row;
       // 지판 칸 위면 누를 칸 미리보기 (누르기와 같은 tabCellAt). 끄는 중·변속 줄·파형 띠·마디 번호 줄 위에서는 숨긴다
-      const fret = px >= LEFT && py >= MEMO && !rulerHover && !waveHover && row === undefined && !marking && !waveDrag && !dragSelect && e.buttons === 0;
+      const onChords = inChordRow(px, py);
+      chordHover(onChords ? chordUnder(px) : undefined, e);
+      const fret = !onChords && px >= LEFT && py >= MEMO && !rulerHover && !waveHover && row === undefined && !marking && !waveDrag && !dragSelect && e.buttons === 0;
       const cell = fret ? tabCellAt(start + (px - LEFT) / pxPerWhole, py, TOP, gap, tuning.strings.length, division) : undefined;
       if (cell?.string !== hoverCell?.string || (cell && hoverCell && cmp(cell.at, hoverCell.at) !== 0) || !cell !== !hoverCell) hoverCell = cell;
     } else if (hoverCell) hoverCell = undefined;
@@ -870,6 +957,10 @@
       memoDown(e, e.clientX - canvas.getBoundingClientRect().left);
       return;
     }
+    if (!pinch.active && e.button === 2) {
+      const [cx, cy] = point(e);
+      if (inChordRow(cx, cy)) return chordDown(undefined, e);
+    }
     if (pinch.active || e.button !== 0) return;
     // 앞 누르기가 끝을 알리지 않고 사라졌으면 여기서 잊는다
     dropPress();
@@ -884,6 +975,8 @@
       memoDown(e, px);
       return;
     }
+    // 화음 이름 줄: 보기만 한다 (길게 누르면 화음 음)
+    if (inChordRow(px, py)) return chordDown(chordUnder(px), e);
     // 맨 위 마디 번호 줄: 누르고 떼면 재생 위치, 끌면 반복 구간 (펜·손가락은 반복 구간 긋기 단추를 켰을 때만). 화면은 움직이지 않는다
     if (py < RULER && onseek) {
       const t = rulerTime(px);
@@ -967,7 +1060,7 @@
   /** 커서 음을 다음 음과 &로 잇거나 푼다 (다른 높이면 슬라이드) */
   function tieAtCursor() {
     const note = noteAtCursor();
-    if (!note || !cursor) return;
+    if (!note || !cursor || lockedSymbol(note)) return;
     const edit = tieTabNote(song, note, noteDur ?? rat(1, division));
     const added = edit.changes[0]?.notes.find((n) => n.id === edit.noteId);
     apply(edit, note.tie === "next" ? "이음줄 풀기" : "이음줄", cursor.string);
@@ -985,6 +1078,7 @@
     onnotelength?.(length);
     if (length === "grid") return;
     const note = lengthNoteAtCursor();
+    if (note && lockedSymbol(note)) return;
     // 커서 음을 실제로 바꿀 때만 커서 칸을 먼저 보인다 (새 음 기본값만 바꿀 때는 그대로)
     if (note) ensureCursorVisible();
     if (note) apply(setTabNoteLength(song, note, noteLengthOf(length, division)), "음 길이", cursor?.string);
@@ -1007,21 +1101,29 @@
   /** 커서 음의 v (숫자판 볼륨 칸이 보여 준다) */
   const cursorVolume = $derived.by(() => {
     void events;
-    return noteAtCursor()?.vol;
+    const note = noteAtCursor();
+    return note && (shownNote(note.id)?.vol ?? note.vol);
   });
 
   /** 커서 음의 v 바꾸기 (숫자판 볼륨 칸) */
   function setCursorVolume(vol: number) {
     const note = noteAtCursor();
     const track = note && tracks.find((tr) => tr.notes.some((n) => n.id === note.id));
-    if (!note || !track || note.vol === vol) return;
+    const by = note ? vol - (shownNote(note.id)?.vol ?? note.vol) : 0;
+    if (!note || !track || by === 0) return;
     ensureCursorVisible();
-    onedit?.([{ trackId: track.id, notes: track.notes.map((n) => (n.id === note.id ? { ...n, vol } : n)) }], "음 볼륨");
+    // 기호로 묶인 음이면 묶인 음 모두 같은 만큼 (한 음이면 그 값 그대로)
+    const ids = grouped([note.id]);
+    const clamp = (v: number) => Math.max(volumeRange.min, Math.min(volumeRange.max, v));
+    onedit?.([{ trackId: track.id, notes: track.notes.map((n) => (ids.has(n.id) ? { ...n, vol: clamp(n.vol + by) } : n)) }], "음 볼륨");
   }
 
   function deleteAtCursor() {
     const note = noteAtCursor();
-    if (note) apply(removeTabNote(song, note), "타브 지우기");
+    if (!note) return;
+    const ids = grouped([note.id]);
+    if (ids.size > 1) apply({ changes: editPicked(tracks, ids, () => null, tuning), noteId: undefined }, "타브 지우기");
+    else apply(removeTabNote(song, note), "타브 지우기");
   }
 
   // ── 고른 음 편집 (피아노롤과 같은 이름·같은 뜻. 앱의 편집 메뉴·단축키가 부른다) ──
@@ -1041,7 +1143,7 @@
   /** 자리 앞(시작이 at보다 앞) 또는 뒤(at이거나 그 뒤)의 음을 이 악보의 보이는 모든 트랙에서 고른다 (Shift+Home·End) */
   export function selectBeside(at: Rat, side: "before" | "after"): boolean {
     anchor = undefined;
-    selected = new Set(tracks.flatMap((t) => notesBeside(t.notes, at, side)));
+    selected = grouped(drawTracks.flatMap((t) => notesBeside(t.notes, at, side)));
     return true;
   }
 
@@ -1053,7 +1155,8 @@
 
   /** 음이 지금 타브에 보이는 자리 (줄·프렛). 칠 수 없거나 이어 울리는 음이면 undefined (꾸밈음 창이 본음 줄을 읽는다) */
   export function positionOf(id: string): TabPosition | undefined {
-    for (const e of events) for (const x of e.notes) if (x.note.id === id) return x.at;
+    const own = shownId(id);
+    for (const e of events) for (const x of e.notes) if (x.note.id === own) return x.at;
     return undefined;
   }
 
@@ -1414,6 +1517,19 @@
   const height = $derived(TOP + fontPx + 8 + gap * (tuning.strings.length - 1) + 16 + volumeRow + letRingRow);
 
   $effect(() => onunplayable?.(unplayable));
+  /** 상태줄 "칠 수 없는 음": 누를 때마다 다음 칠 수 없는 음을 고르고 그 자리를 보인다 (끝이면 처음부터) */
+  let lastUnplayable: string | undefined;
+  export function nextUnplayable(): void {
+    const list = events.flatMap((e) => e.notes.filter((x) => !x.at).map((x) => ({ id: x.note.id, at: e.start })));
+    if (list.length === 0) return;
+    const last = list.findIndex((x) => x.id === lastUnplayable && !!cursor && cmp(x.at, cursor.at) === 0);
+    const from = last >= 0 ? last + 1 : Math.max(0, list.findIndex((x) => !cursor || cmp(x.at, cursor.at) >= 0));
+    const next = list[from % list.length]!;
+    lastUnplayable = next.id;
+    selectIds([next.id]);
+    moveCursorTo(next.at);
+    ensureCursorVisible();
+  }
 
   // 재생선 따라가기: 재생선이 움직일 때만 돈다 (화면 start가 바뀐 것으로는 돌지 않는다). 편집으로 커서 쪽으로 옮긴 직후 잠깐은 쉰다
   $effect(() => {
@@ -1506,7 +1622,7 @@
       return;
     }
     const edits = lane.finish(song.tracks);
-    if (edits.length > 0) onedit?.(edits, "음량 레인");
+    if (edits.length > 0) onedit?.(edits, "볼륨 레인");
   }
 
   $effect(() => {
@@ -1571,7 +1687,7 @@
   const NO_IDS: ReadonlySet<string> = new Set();
   const shownCursor = $derived(recording ? undefined : cursor);
   const shownHover = $derived(recording ? undefined : hoverCell);
-  const shownSelected = $derived(recording ? NO_IDS : selected);
+  const shownSelected = $derived(recording ? NO_IDS : symbols && symbols.ownerOf.size > 0 ? new Set([...selected].map(shownId)) : selected);
   const shownPlayCursor = $derived(recording ? undefined : playCursor);
 
   /**
@@ -1628,6 +1744,10 @@
     if (waveShown && wave && !recording) {
       g.fillStyle = css("--bg");
       g.fillRect(LEFT, WAVE_TOP, width - LEFT, WAVE_SIZE);
+    }
+    if (CHORD > 0) {
+      g.fillStyle = css("--bg");
+      g.fillRect(LEFT, CHORD_TOP, width - LEFT, CHORD);
     }
     // 마디선과 마디 번호
     g.font = `${scaledPx(TAB_RULER_FONT)}px "D2Coding", ui-monospace, Consolas, monospace`;
@@ -1691,6 +1811,8 @@
       g.fillRect(a, 0, b - a, height);
       g.fillRect(a, 0, b - a, RULER);
     }
+    if (books && !recording) drawTabBooks(g, books, { at: x, min: LEFT, max: width, height, row: RULER, size: scaledPx(TAB_RULER_FONT), font: `bold ${scaledPx(TAB_RULER_FONT)}px "D2Coding", ui-monospace, monospace`, css, label: (n) => t("ui.splitPart", { n }) });
+    if (bands && !recording) drawRecordBands(g, bands, { horizontal: true, at: x, min: LEFT, max: width, edge: RULER, font: scaledPx(TAB_RULER_FONT), css });
     // 재생 위치: 피아노롤과 같은 점선
     if (shownPlayCursor !== undefined && shownPlayCursor >= start - 0.01 && shownPlayCursor <= end) {
       g.strokeStyle = css("--accent");
@@ -1751,6 +1873,9 @@
       g.fillText(e.text, e.left, box.baseline);
       g.globalAlpha = 1;
     }
+
+    if (chordFit && CHORD > 0)
+      drawChordRow(g, { fit: chordFit, horizontal: true, axis: [LEFT, width], at: CHORD_TOP, size: CHORD, font: eventFont, screenOf: x, css });
 
     // 메모 줄: 마디 번호 줄 위 한 줄에 작업 메모만. 깃발과 글, 범위 메모는 띠, 끝낸 메모는 흐리게, 넘치면 말줄임
     if (MEMO > 0) {
@@ -1819,7 +1944,8 @@
     if (tuning.capo > 0) {
       g.font = '10px "D2Coding", ui-monospace, Consolas, monospace';
       g.fillStyle = css("--accent");
-      g.fillText(t("ui.capoN", { n: tuning.capo }), 4, y(1) - Math.max(fontPx * 0.75, 9));
+      // 줄 이름 칸(LEFT)보다 길면 칸 안에 들어가게 글자 폭을 줄인다 (첫 마디선·박자표와 겹치지 않게)
+      g.fillText(t("ui.capoN", { n: tuning.capo }), 2, y(1) - Math.max(fontPx * 0.75, 9), LEFT - 5);
       g.font = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
     }
     // 볼륨 줄 이름: 줄 이름 칸에 작은 v (무슨 줄인지 알게)
@@ -1921,14 +2047,16 @@
         }
       }
     }
+    if (symbols) drawTabSymbols(g, { marks: symbols.marks, song: symbols.song, tuning, frets: marks.frets, x, y, fontPx, color: css("--text"), panel: panelColor });
+    g.font = fontNormal;
     // 게임 밖 길이 (실험실 looseLength): 숫자 칸(빈틈은 앞 음 줄의 그 시간)에 겹쳐 그릴 자리. 타브로 못 치는 음이면 × 줄에
     const pins: PlacedPin[] = [];
     if (looseView.total > 0) {
       const cells = new Map(marks.frets.flatMap((f) => f.ids.map((id) => [id, f] as const)));
       for (const tr of tracks) {
         for (const pin of loosePins(tr.notes, looseView.spots(tr))) {
-          const cell = cells.get(pin.noteId);
-          const string = cell?.string ?? placed.get(pin.noteId)?.string ?? tuning.strings.length + 1;
+          const cell = cells.get(shownId(pin.noteId));
+          const string = cell?.string ?? placed.get(shownId(pin.noteId))?.string ?? tuning.strings.length + 1;
           const onNote = pin.spot.kind === "n";
           const left = onNote && cell ? cell.left : x(toFloat(pin.spot.at));
           if (left < labelEdge || left > width) continue;
@@ -1961,24 +2089,26 @@
       g.stroke();
       g.globalAlpha = 1;
     }
-    // 녹음 중 친 음: 녹음 색 칸에 프렛 숫자 (곡 숫자 위에)
+    // 녹음 중 친 음: 녹음 색 칸에 프렛 숫자 (곡 숫자 위에). 올려 본 다른 녹음은 흐린 칸
     g.textAlign = "left";
-    for (const e of ghostEvents) {
+    for (const [e, fill] of [...otherEvents.map((e) => [e, "--muted"] as const), ...ghostEvents.map((e) => [e, "--danger"] as const)]) {
       const left = fretBoxLeft(x(toFloat(e.start)));
       if (left > width + 20 || left < LEFT - 40) continue;
       for (const { at } of e.notes) {
         if (!at) continue;
         const text = String(at.fret);
         const w = g.measureText(text).width + 4;
-        g.fillStyle = css("--danger");
+        g.fillStyle = css(fill);
+        g.globalAlpha = fill === "--muted" ? 0.6 : 1;
         box(at.string, left, w);
+        g.globalAlpha = 1;
         g.fillStyle = "#fff";
         g.fillText(text, left + 2, y(at.string) + fontPx * 0.36);
       }
     }
     // 볼륨 줄: 고르는 트랙 음의 v (피아노롤 볼륨 숫자와 같은 규칙). 프렛 숫자와 같은 왼쪽 끝에, 앞 숫자와 겹치면 건너뛴다.
     // 고른 음이면 진하게. 그리기만 한다 (누르기는 지판 칸 규칙 그대로)
-    const own = tracks.find((t) => t.id === activeTrackId);
+    const own = drawTracks.find((t) => t.id === activeTrackId);
     if (volumeRow > 0 && own) {
       g.textAlign = "left";
       g.font = '11px "D2Coding", ui-monospace, Consolas, monospace';
@@ -2084,7 +2214,8 @@
       class:wave-hover={waveHover || !!waveDrag}
       title={memoHover ? memoHover.text : cutHover ? t("ui.cutPieceOpen") : rulerHover ? t("ui.tabRulerHelp") : eventHover ? (eventHover.kind === "marker" ? t("ui.tabMarkerEdit", { name: markerName(eventHover) }) : t(eventHover.kind === "tempo" ? "ui.tabTempoEdit" : eventHover.kind === "key" ? "ui.tabKeyEdit" : "ui.tabMeterEdit")) : bandHover !== undefined ? t(bandHover === 0 ? "ui.tabTempoAdd" : "ui.tabMarkerAdd") : undefined}
       {ondblclick}
-      onpointerleave={() => ((memoHover = undefined), (eventHover = undefined), (bandHover = undefined), (rulerHover = false), (waveHover = false), (cutHover = false), (hoverCell = undefined))} style:width="{width}px" style:height="{height}px" {onpointerdown} {onpointermove} {onpointerup} onpointercancel={onpointerup} oncontextmenu={(e) => memoRowAt(e) && e.preventDefault()}></canvas>
+      onpointerleave={() => (chordHover(undefined), (memoHover = undefined), (eventHover = undefined), (bandHover = undefined), (rulerHover = false), (waveHover = false), (cutHover = false), (hoverCell = undefined))} style:width="{width}px" style:height="{height}px" {onpointerdown} {onpointermove} {onpointerup} onpointercancel={onpointerup} oncontextmenu={(e) => (memoRowAt(e) || inChordRow(e.offsetX, e.offsetY)) && e.preventDefault()}></canvas>
+    {#if chords?.sparse}<ChordRowHint style="left:{LEFT - 20}px;top:{CHORD_TOP + 1}px" />{/if}
     {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} {width} />{/if}
     </div>
   </div>
@@ -2261,7 +2392,7 @@
   }
   .tab:focus-visible,
   .tab:focus-within {
-    border-color: var(--accent);
+    border-color: var(--accent-focus);
   }
   .lane-resize {
     flex: none;
@@ -2290,16 +2421,16 @@
     touch-action: none;
     cursor: crosshair;
   }
-  /* 칸 고르기(붓·직선)는 세그먼트처럼 고른 면, 켜고 끄는 안내선(aria-pressed)은 켜짐 표시라 강조색 (공통 UI 규격) */
+  /* 칸 고르기(붓·직선)는 세그먼트처럼 고른 면, 켜고 끄는 안내선(aria-pressed)은 켜짐 표시라 옅은 강조색 (공통 UI 규격) */
   .lane-tools button.on:not([aria-pressed]) {
     background: var(--bg-active);
     color: var(--text-primary);
     font-weight: 600;
   }
   .lane-tools button[aria-pressed="true"] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-focus);
+    color: var(--text-primary);
   }
   .canvas-wrap {
     flex: 1 1 0;
@@ -2401,12 +2532,12 @@
     min-width: 44px;
     padding-inline: 8px;
   }
-  /* 켜고 끄는 단추(화음·고르기)의 켜짐 표시: 강조색 면, 글은 강조색에 맞춘 색 */
+  /* 켜고 끄는 단추(화음·고르기)의 켜짐 표시: 옅은 강조색 바탕과 강조색 테두리 */
   .moves button.on,
   .select.on {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-focus);
+    color: var(--text-primary);
   }
   .close {
     flex: none;

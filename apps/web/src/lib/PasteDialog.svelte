@@ -17,8 +17,9 @@
     gapMs: number | null;
     /** 덮어쓸 수 있는 지금 트랙 이름. 없으면(곡이 없거나 잠긴 트랙) "지금 트랙 덮어쓰기"를 보이지 않는다 */
     replaceTarget?: string | undefined;
-    /** false를 돌려주면 창을 닫지 않는다 (곡 바꾸기를 묻는 창에서 그만둘 때) */
-    onopen: (song: Song) => boolean | void;
+    /** 새 곡으로 열기 전에 묻는다. 그만두면 이 창은 열린 채 둔다 (붙인 글을 잃지 않게) */
+    mayopen: () => Promise<boolean>;
+    onopen: (song: Song) => void;
     onappend: (song: Song) => void;
     /** 실험실 다른 곡 이어 붙이기 창으로 넘긴다 (실험실을 켜고 곡이 열려 있을 때만 준다) */
     onpasteat?: ((song: Song) => void) | undefined;
@@ -27,7 +28,7 @@
     onclose: () => void;
   }
 
-  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
+  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, mayopen, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -63,9 +64,13 @@
   const errors = $derived(result.diagnostics.filter((d) => d.level === "error" && d.code !== "mmlat-not-found"));
   const sources = $derived(replaceSources(read.blocks));
 
-  function finish(action: (song: Song) => boolean | void) {
-    if (action(result.song) === false) return;
+  /** 넘기고 바로 닫는다: 넘긴 쪽이 창을 이어 열어도(어긋난 길이 창) 이 창이 먼저 닫히도록 기다리지 않는다 */
+  function finish(action: (song: Song) => void) {
+    action(result.song);
     dialog.close();
+  }
+  async function open() {
+    if (await mayopen()) finish(onopen);
   }
 
   function replace() {
@@ -163,7 +168,7 @@
     {#if canAppend}
       <button onclick={() => finish(onappend)} disabled={!ok}>{t("ui.pasteAppend")}</button>
     {/if}
-    <button onclick={() => finish(onopen)} disabled={!ok}>{t("ui.pasteOpen")}</button>
+    <button onclick={open} disabled={!ok}>{t("ui.pasteOpen")}</button>
   </footer>
 </dialog>
 
@@ -205,7 +210,7 @@
     font-family: "D2Coding", ui-monospace, monospace;
     background: var(--bg);
     color: var(--text);
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-control);
     border-radius: var(--radius-check);
     padding: 6px;
     margin-bottom: 6px;

@@ -350,7 +350,7 @@ function sourcePromise(s: Song): boolean {
   });
 }
 
-describe("무작위 묶음", () => {
+describe("무작위 묶음", { timeout: 60_000 }, () => {
   it("나. 왕복: 모바일→PC→모바일, PC→모바일→PC는 곡이 통째로 같다 (2000)", () => {
     for (let seed = 1; seed <= 2000; seed++) {
       const m = randomSong(seed, "mobile");

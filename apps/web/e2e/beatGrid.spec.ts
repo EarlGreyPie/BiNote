@@ -69,7 +69,7 @@ test("실험실을 끄면 템포 받는 방식 줄과 박마다 고르기가 없
   await openApp(page);
   const dialog = await openMidi(page);
   await expect(dialog.getByTestId("midi-tempo-fit")).toHaveCount(0);
-  await expect(dialog.getByRole("option", { name: "박마다 고르기" })).toHaveCount(0);
+  await expect(dialog.getByRole("option", { name: "박마다 선택" })).toHaveCount(0);
 });
 
 for (const view of ["피아노롤", "타브", "오선보"] as const) {
@@ -84,11 +84,11 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     await expect(status).toContainText("연주 시각 있음");
     if (view === "타브") await page.getByRole("button", { name: "타브", exact: true }).click();
     if (view === "오선보") await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
-    await menu(page, "편집", /^고르기$/, /^모두 고르기/);
-    await menu(page, "편집", /^고르기$/, "고른 음 격자에 맞추기…");
-    const snap = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "고른 음 격자에 맞추기" }) });
+    await menu(page, "편집", /^선택$/, /^모두 선택/);
+    await menu(page, "편집", /^선택$/, "선택한 음 격자에 맞추기…");
+    const snap = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "선택한 음 격자에 맞추기" }) });
     await expect(snap).toBeVisible();
-    await snap.getByTestId("snap-grid").selectOption({ label: "박마다 고르기" });
+    await snap.getByTestId("snap-grid").selectOption({ label: "박마다 선택" });
     await snap.getByTestId("snap-basis-played").check();
     await expect(snap.getByTestId("snap-restore-preview")).toContainText("옮길 음");
     await snap.getByTestId("snap-restore").click();
@@ -97,7 +97,7 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     await expect(status).toContainText("연주 시각 있음");
     await menu(page, "편집", /^실행 취소/);
     // 지우기 (곡 전체) → 상태 줄에서 사라지고, 실행 취소로 돌아온다
-    await menu(page, "실험실", "고르기·고치기", "연주 시각 지우기 (곡 전체)");
+    await menu(page, "실험실", "선택·고치기", "연주 시각 지우기 (곡 전체)");
     await expect(status).toHaveCount(0);
     await menu(page, "편집", /^실행 취소/);
     await expect(status).toContainText("연주 시각 있음");

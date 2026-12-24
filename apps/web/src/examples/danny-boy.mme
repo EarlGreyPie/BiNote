@@ -196,10 +196,7 @@
           {"id":"m45","start":{"n":71,"d":4},"dur":{"n":1,"d":1},"pitch":62,"vol":13,"tie":"none","tabString":2},
           {"id":"m46","start":{"n":79,"d":4},"dur":{"n":1,"d":1},"pitch":59,"vol":13,"tie":"none","tabString":3}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       },
       {
         "id": "t2",
@@ -238,10 +235,7 @@
           {"id":"i115","start":{"n":69,"d":4},"dur":{"n":3,"d":2},"pitch":57,"vol":12,"tie":"none","tabString":5},
           {"id":"i116","start":{"n":77,"d":4},"dur":{"n":3,"d":2},"pitch":55,"vol":12,"tie":"none","tabString":4}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       },
       {
         "id": "t3",
@@ -291,10 +285,7 @@
           {"id":"b83","start":{"n":67,"d":4},"dur":{"n":1,"d":1},"pitch":62,"vol":12,"tie":"none","tabString":4},
           {"id":"b84","start":{"n":75,"d":4},"dur":{"n":1,"d":1},"pitch":43,"vol":12,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       }
     ],
     "sources": [],
@@ -701,14 +692,14 @@
         ]
       },
       "tracks": [
-        "t8yzndbmt5f",
-        "t1x8giuyhhok",
-        "tw4l1ii3y0v"
+        "t1o1e9ravxnb",
+        "tf6bzntwkya",
+        "txtf103dfs4"
       ]
     }
   ],
   "snapshotTracks": {
-    "t8yzndbmt5f": {
+    "t1o1e9ravxnb": {
       "id": "t1",
       "playerId": "p1",
       "name": "lesson.track.melody",
@@ -769,12 +760,9 @@
         {"id":"m45","start":{"n":71,"d":4},"dur":{"n":1,"d":1},"pitch":74,"vol":11,"tie":"none","tabString":2,"lab":{"kind":"harmonic","type":"artificial","pitch":62,"vol":13,"string":2,"fret":3}},
         {"id":"m46","start":{"n":79,"d":4},"dur":{"n":1,"d":1},"pitch":71,"vol":11,"tie":"none","tabString":3,"lab":{"kind":"harmonic","type":"artificial","pitch":59,"vol":13,"string":3,"fret":4}}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "t1x8giuyhhok": {
+    "tf6bzntwkya": {
       "id": "t2",
       "playerId": "p1",
       "name": "lesson.track.inner",
@@ -811,12 +799,9 @@
         {"id":"i115","start":{"n":69,"d":4},"dur":{"n":3,"d":2},"pitch":57,"vol":10,"tie":"none","tabString":5,"lab":{"kind":"harmonic","type":"natural","pitch":57,"vol":12,"string":5,"fret":12}},
         {"id":"i116","start":{"n":77,"d":4},"dur":{"n":3,"d":2},"pitch":67,"vol":10,"tie":"none","tabString":4,"lab":{"kind":"harmonic","type":"artificial","pitch":55,"vol":12,"string":4,"fret":5}}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "tw4l1ii3y0v": {
+    "txtf103dfs4": {
       "id": "t3",
       "playerId": "p1",
       "name": "lesson.track.bass",
@@ -864,10 +849,7 @@
         {"id":"b83","start":{"n":67,"d":4},"dur":{"n":1,"d":1},"pitch":62,"vol":10,"tie":"none","tabString":4,"lab":{"kind":"harmonic","type":"natural","pitch":62,"vol":12,"string":4,"fret":12}},
         {"id":"b84","start":{"n":75,"d":4},"dur":{"n":1,"d":1},"pitch":43,"vol":12,"tie":"none"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     }
   }
 }

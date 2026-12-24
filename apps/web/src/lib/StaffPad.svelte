@@ -3,6 +3,7 @@
   import { t } from "./i18n.svelte";
   import { padLengths, padPressed } from "./lengthPad";
   import { padKeys, padOctaveFor } from "./staffPad";
+  import { pencilTaps } from "./pencilTaps";
   import { looseView } from "./looseView.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import type { NoteLength } from "./roll";
@@ -46,6 +47,9 @@
   });
   const keys = $derived(padKeys(base));
   const lengthList = $derived(padLengths(noteLengths, triplets));
+  /** 누르고 있는 건반 (높이). 펜 터치를 막으면(pencilTaps) :active가 켜지지 않을 수 있어 따로 표시한다 */
+  let held = $state<number | undefined>(undefined);
+  const release = () => (held = undefined);
   /** 누르는 동안 펜·손가락이 화면을 스크롤하거나 글을 고르지 않게 */
   function press(event: PointerEvent, run: () => void) {
     event.preventDefault();
@@ -63,7 +67,7 @@
       <button title={t("ui.dotToggleHelp")} aria-label={t("ui.dotToggle")} onpointerdown={(e) => press(e, ondot)}>.</button>
     </div>
   {/if}
-  <div class="row edit" role="group" aria-label={t("ui.staffPadEdit")}>
+  <div class="row edit" use:pencilTaps role="group" aria-label={t("ui.staffPadEdit")}>
     {#if mode === "entry"}
       <button title={t("ui.staffPadRest")} onpointerdown={(e) => press(e, onrest)}>{t("ui.staffPadRest")}</button>
       <button title={t("ui.staffPadExtendHelp")} aria-label={t("ui.staffPadExtendHelp")} onpointerdown={(e) => press(e, onextend)}>+</button>
@@ -83,18 +87,19 @@
     <button title={t("ui.staffPadOctaveUp")} aria-label={t("ui.staffPadOctaveUp")} onpointerdown={(e) => press(e, () => onshift(12))}>8va</button>
     <button title={t("ui.staffPadOctaveDown")} aria-label={t("ui.staffPadOctaveDown")} onpointerdown={(e) => press(e, () => onshift(-12))}>8vb</button>
   </div>
-  <div class="row keys-row">
+  <div class="row keys-row" use:pencilTaps>
     <button class="oct" title={t("ui.staffPadKeysDown")} aria-label={t("ui.staffPadKeysDown")} disabled={base <= 0} onpointerdown={(e) => press(e, () => (base = Math.max(0, base - 12)))}>◀</button>
-    <div class="keys" data-guide="staff.padKeys" role="group" aria-label={t("ui.staffPadKeys")}>
+    <div class="keys" data-guide="staff.padKeys" role="group" aria-label={t("ui.staffPadKeys")} onpointerup={release} onpointercancel={release} onpointerleave={release}>
       {#each keys as k (k.pitch)}
         <button
           class="key"
           class:black={k.black}
+          class:held={held === k.pitch}
           style:--x={k.x}
           data-pitch={k.pitch}
           aria-label={k.name}
           title={k.name}
-          onpointerdown={(e) => press(e, () => onkey(k.pitch))}
+          onpointerdown={(e) => press(e, () => ((held = k.pitch), onkey(k.pitch)))}
         >{k.black ? "" : k.name}</button>
       {/each}
     </div>
@@ -168,6 +173,7 @@
     background: var(--text);
     z-index: 1;
   }
+  .key.held,
   .key:active {
     background: var(--accent);
   }

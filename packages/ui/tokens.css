@@ -1,14 +1,14 @@
-/* ui-tokens.json 2판에서 만든 파일. 직접 고치지 말고 원본을 고친 뒤 make-tokens-css.py 를 돌린다. */
+/* ui-tokens.json 0.6.0에서 생성한 파일입니다. 직접 수정하지 말고 원본을 수정한 뒤 make-tokens-css.py를 실행합니다. */
 :root{
   --font-body:'Pretendard GOV',Pretendard,sans-serif;
-  --font-title:var(--font-body); /* 제목 글꼴은 브랜드 자리 전용 · 웹은 생략 */
-  --type-caption:400 11px var(--font-body);
-  --type-label:400 12px var(--font-body);
-  --type-body:400 13px var(--font-body);
-  --type-title:600 15px var(--font-body);
-  --type-title-large:600 18px var(--font-body);
-  --type-number:600 22px var(--font-body);
-  --type-number-large:600 28px var(--font-body);
+  --font-title:var(--font-body); /* 제목 글꼴은 브랜드 영역 전용이며 웹에서는 생략 */
+  --type-caption:400 11px/1.5 var(--font-body);
+  --type-label:400 12px/1.5 var(--font-body);
+  --type-body:400 var(--body-size,13px)/1.5 var(--font-body);
+  --type-title:600 15px/1.35 var(--font-body);
+  --type-title-large:600 18px/1.3 var(--font-body);
+  --type-number:600 22px/1.2 var(--font-body);
+  --type-number-large:600 28px/1.2 var(--font-body);
   --space-1:2px;
   --space-2:4px;
   --space-3:6px;
@@ -33,7 +33,6 @@
   --layer-tooltip:4000;
   --slider-track:4px;
   --slider-track-radius:2px;
-  --stepper-button-width:24px;
   --progress-height:4px;
   --progress-radius:2px;
   --splitter-hit:8px;
@@ -46,6 +45,7 @@
   --toast-padding-y:12px;
   --toast-max-width:420px;
   --toast-show-ms:4000ms;
+  --toast-show-with-action-ms:10000ms;
   --toast-elevation:3;
   --tooltip-padding-x:8px;
   --tooltip-padding-y:5px;
@@ -68,7 +68,7 @@
   --drop-zone-border:1px;
   --drop-zone-padding:24px;
   --drop-zone-hover-accent-percent:18;
-  /* 강조색은 프로그램이 덮어쓴다. 아래는 MOBICAT 기준색과 규칙으로 고른 글 색. --accent-fill 은 기준색과 같다. */
+  /* 강조색은 프로그램에서 재정의합니다. 아래는 MOBICAT의 기준색과 계산한 글자 색입니다. --accent-fill은 기준색과 같습니다. */
   --accent:#EFA39B;
   --accent-fill:var(--accent);
   --on-accent:#121212;
@@ -76,7 +76,7 @@
   --note-dim-fill:0.28;
   --note-dim-stroke:0.7;
 }
-/* 발표 · 영상(부록 presentation.md). 1600 x 900 판 기준이고, 1920 x 1080 판은 맨 위 요소(html)에 data-canvas='1080' 을 단다. */
+/* 발표 슬라이드와 영상(부록 presentation.md). 1600 x 900 기준이며, 1920 x 1080에서는 최상위 요소(html)에 data-canvas='1080'을 지정합니다. */
 :root{
   --pres-u:1px;
   --pres-type-display:700 calc(76 * var(--pres-u))/1.15 var(--font-body);
@@ -101,6 +101,12 @@
   --pres-hl-leader:calc(2 * var(--pres-u));
   --pres-hl-badge:calc(52 * var(--pres-u));
   --pres-hl-dim:0.5;
+  --pres-hl-color:var(--track-6); /* 강조 테두리와 연결선: 프로그램의 강조색과 구분되는 하늘색 */
+  --pres-type-label:600 calc(28 * var(--pres-u))/1.3 var(--font-body);
+  --pres-label-gap:calc(10 * var(--pres-u));
+  --pres-label-radius:calc(8 * var(--pres-u));
+  --pres-label-pad-y:calc(8 * var(--pres-u));
+  --pres-label-pad-x:calc(16 * var(--pres-u));
   --pres-ease-in:cubic-bezier(.22,1,.36,1);
   --pres-ease-move:cubic-bezier(.65,0,.35,1);
   --pres-slide-in:280ms;
@@ -109,7 +115,7 @@
   --pres-stagger:150ms;
 }
 :root[data-canvas='1080']{ --pres-u:1.2px; }
-/* 길게 읽는 웹 쪽(부록 guide-page.md): 글자 · 본문 폭 · 차례 칸 · 절 목록 칸. */
+/* 가이드 페이지(부록 guide-page.md): 글자, 본문 폭, 차례 폭, 절 목록 폭. */
 :root{
   --doc-body:400 15px/1.7 var(--font-body);
   --doc-lead:400 18px/1.6 var(--font-body);
@@ -127,7 +133,7 @@
   --doc-gap-subsection:24px;
   --doc-gap-columns:32px;
 }
-[data-theme='modern-minimal-light'][data-surface='read']{ /* 읽는 판(아이보리) */
+[data-theme='modern-minimal-light'][data-surface='read']{ /* 읽기용 배경(아이보리) */
   --bg-canvas:#F2EEE1;
   --bg-panel:#FCF9EF;
   --bg-active:#F0ECDE;
@@ -136,11 +142,12 @@
   --line-faint:#E7E2D2;
   --line-base:#DDD7C6;
   --line-strong:#CFC9B8;
+  --line-control-strong:#878378;
 }
-/* 화면 언어별 본문 글꼴 차례. lang 은 맨 위 요소(html)에 단다: --type-* 가 :root 에서 --font-body 를 읽기 때문이다. */
+/* UI 언어별 본문 글꼴. --type-*이 :root에서 --font-body를 읽으므로 lang은 최상위 요소(html)에 지정합니다. */
 :root:lang(ja){ --font-body:'Pretendard JP','Pretendard GOV',Pretendard,sans-serif; }
 :root:lang(zh-Hans){ --font-body:'Pretendard GOV',Pretendard,'Noto Sans SC',sans-serif; }
-:root:lang(zh-Hant){ --font-body:'Pretendard GOV',Pretendard,'Noto Sans TC',sans-serif; }
+:root:lang(zh-Hant), :root:lang(zh-TW), :root:lang(zh-HK){ --font-body:'Pretendard GOV',Pretendard,'Noto Sans TC',sans-serif; }
 [data-density='compact']{
   --control-small:24px;
   --control-regular:28px;
@@ -156,6 +163,8 @@
   --body-size:13px;
   --menu-row:28px;
   --slider-thumb:16px;
+  --stepper-button-width:24px;
+  --hit-target:24px;
 }
 [data-density='roomy']{
   --control-small:28px;
@@ -172,9 +181,12 @@
   --body-size:14px;
   --menu-row:36px;
   --slider-thumb:20px;
+  --stepper-button-width:36px;
+  --hit-target:36px;
 }
-/* 터치 입력이면 테마와 상관없이 넉넉하게: 맨 위 요소의 data-density 를 roomy 로 바꿔 단다(pointer: coarse). */
-[data-theme='modern-minimal-dark']{ /* 기본 밀도 compact · 모서리 soft */
+/* 화면 간격 설정이 자동이면 터치 입력(pointer: coarse)에서 최상위 요소의 data-density를 roomy로 지정합니다. 좁게를 선택해도 터치 입력이 있으면 누르는 영역은 넓힙니다. */
+@media (any-pointer:coarse){ [data-density='compact']{ --hit-target:36px; } }
+[data-theme='modern-minimal-dark']{ /* 기본 밀도 compact, 모서리 soft */
   --bg-canvas:#1C1D20;
   --bg-sidebar:#232428;
   --bg-panel:#27282C;
@@ -184,12 +196,13 @@
   --line-faint:#303136;
   --line-base:#3B3D43;
   --line-strong:#50535A;
+  --line-control-strong:#787B80;
   --text-primary:#F2F3F5;
   --text-secondary:#B3B7BF;
   --text-tertiary:#969BA5;
   --state-live:#5FD39A;
   --state-stale:#E3B55C;
-  --state-error:#F0525C;
+  --state-error:#F47C83;
   --state-idle:#6B7C90;
   --danger-fill:#D03545;
   --on-danger:#FFFFFF;
@@ -200,6 +213,7 @@
   --radius-card:12px;
   --radius-panel:16px;
   --radius-pill:999px;
+  color-scheme:dark;
   --track-1:#6EA2FF;
   --track-2:#FF8A66;
   --track-3:#4FCF8A;
@@ -214,7 +228,7 @@
   --event-marker:#E2C374;
   --event-memo:#F29AB8;
 }
-[data-theme='modern-minimal-light']{ /* 기본 밀도 compact · 모서리 soft */
+[data-theme='modern-minimal-light']{ /* 기본 밀도 compact, 모서리 soft */
   --bg-canvas:#F5F6F8;
   --bg-sidebar:#EBECEF;
   --bg-panel:#FFFFFF;
@@ -224,9 +238,10 @@
   --line-faint:#ECEDF0;
   --line-base:#DADCE1;
   --line-strong:#C3C6CD;
+  --line-control-strong:#85878B;
   --text-primary:#1C1D21;
   --text-secondary:#565B64;
-  --text-tertiary:#696E78;
+  --text-tertiary:#636771;
   --state-live:#13774A;
   --state-stale:#8A5A00;
   --state-error:#C4262F;
@@ -240,6 +255,7 @@
   --radius-card:12px;
   --radius-panel:16px;
   --radius-pill:999px;
+  color-scheme:light;
   --track-1:#2F6FE4;
   --track-2:#E0592F;
   --track-3:#1F9D5C;
@@ -254,7 +270,7 @@
   --event-marker:#A47C12;
   --event-memo:#C0397A;
 }
-[data-theme='dark']{ /* 기본 밀도 roomy · 모서리 round */
+[data-theme='dark']{ /* 기본 밀도 roomy, 모서리 round */
   --bg-canvas:#090D13;
   --bg-sidebar:#090D13;
   --bg-panel:#111823;
@@ -264,12 +280,13 @@
   --line-faint:#1B2431;
   --line-base:#2A3644;
   --line-strong:#3A4859;
+  --line-control-strong:#5F6B79;
   --text-primary:#F2F6FA;
   --text-secondary:#9FAEC0;
   --text-tertiary:#7A8BA0;
   --state-live:#5FD39A;
   --state-stale:#E3B55C;
-  --state-error:#F0525C;
+  --state-error:#F47C83;
   --state-idle:#6B7C90;
   --danger-fill:#D03545;
   --on-danger:#FFFFFF;
@@ -280,6 +297,7 @@
   --radius-card:24px;
   --radius-panel:24px;
   --radius-pill:999px;
+  color-scheme:dark;
   --track-1:#6EA2FF;
   --track-2:#FF8A66;
   --track-3:#4FCF8A;
@@ -294,7 +312,7 @@
   --event-marker:#E2C374;
   --event-memo:#F29AB8;
 }
-[data-theme='light']{ /* 기본 밀도 roomy · 모서리 round */
+[data-theme='light']{ /* 기본 밀도 roomy, 모서리 round */
   --bg-canvas:#EEF1F5;
   --bg-sidebar:#EEF1F5;
   --bg-panel:#FFFFFF;
@@ -304,6 +322,7 @@
   --line-faint:#E3E8EE;
   --line-base:#D3DAE3;
   --line-strong:#B7C2CF;
+  --line-control-strong:#848C95;
   --text-primary:#19212C;
   --text-secondary:#4A5868;
   --text-tertiary:#5F6E83;
@@ -320,6 +339,7 @@
   --radius-card:24px;
   --radius-panel:24px;
   --radius-pill:999px;
+  color-scheme:light;
   --track-1:#2F6FE4;
   --track-2:#E0592F;
   --track-3:#1F9D5C;
@@ -334,3 +354,45 @@
   --event-marker:#A47C12;
   --event-memo:#C0397A;
 }
+[data-theme='modern-minimal-light'][data-light-bg='gray']:not([data-surface='read']){ /* 연회색 바탕 */
+  --bg-canvas:#E3E5E9;
+  --bg-sidebar:#DADCE1;
+  --bg-panel:#F2F3F5;
+  --bg-raised:#E9EBEE;
+  --bg-hover:#E2E4E8;
+  --bg-active:#D6D9DE;
+  --line-faint:#E4E6EA;
+  --line-base:#D0D3D9;
+  --line-strong:#B7BBC3;
+  --line-control-strong:#7A7C80;
+  --text-tertiary:#5C6168;
+  --state-live:#126F45;
+  --state-stale:#865700;
+  --state-error:#BA242D;
+  --scrim:rgba(227,229,233,0.6);
+  --track-5:#B98200;
+  --note-dim-fill:0.34;
+  --note-dim-stroke:0.85;
+}
+/* 강조색에서 계산한 값. --accent-soft는 --accent를 따라 바뀝니다. 글자와 포커스 색은 MOBICAT 값이므로 프로그램에서 바탕마다 재정의합니다(ui-tokens.json의 accents). */
+:where([data-theme='modern-minimal-dark']){ --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--bg-panel)); --accent-text:#EFA39B; --accent-focus:#EFA39B; }
+:where([data-theme='modern-minimal-light']){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#8B5F5A; --accent-focus:#B17973; }
+:where([data-theme='dark']){ --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--bg-panel)); --accent-text:#EFA39B; --accent-focus:#EFA39B; }
+:where([data-theme='light']){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#8D605B; --accent-focus:#B37A74; }
+:where([data-theme='modern-minimal-light'][data-light-bg='gray']:not([data-surface='read'])){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#7F5652; --accent-focus:#A36F69; }
+:where([data-theme='modern-minimal-light'][data-surface='read']){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#865B57; --accent-focus:#AC7570; }
+/* 입력란, 체크박스, 드롭다운의 테두리. 기본은 --line-base와 같고, 진하게를 선택하거나 자동(속성 없음)에서 시스템이 높은 대비를 요청하면 --line-control-strong을 사용합니다. */
+:root{ --line-control:var(--line-base); }
+@media (prefers-contrast:more){ :root:not([data-control-line='base']){ --line-control:var(--line-control-strong); } }
+:root[data-control-line='strong']{ --line-control:var(--line-control-strong); }
+/* 시스템에서 애니메이션을 끄면 즉시 바꿉니다. 0으로 하면 transitionend가 발생하지 않아 아주 짧은 값을 사용합니다. */
+@media (prefers-reduced-motion:reduce){ :root{ --motion-fast:.01ms; --motion-base:.01ms; --motion-slow:.01ms; } }
+/* 고대비(Windows 대비 테마)에서는 시스템 색을 사용합니다. */
+@media (forced-colors:active){ :root{
+  --bg-canvas:Canvas!important; --bg-sidebar:Canvas!important; --bg-panel:Canvas!important; --bg-raised:Canvas!important; --bg-hover:Canvas!important; --bg-active:Canvas!important; --accent-soft:Canvas!important;
+  --line-faint:CanvasText!important; --line-base:CanvasText!important; --line-strong:CanvasText!important; --text-primary:CanvasText!important; --text-secondary:CanvasText!important; --text-tertiary:CanvasText!important; --state-live:CanvasText!important; --state-stale:CanvasText!important; --state-error:CanvasText!important; --state-idle:CanvasText!important;
+  --line-control:ButtonText!important;
+  --accent:Highlight!important; --accent-fill:Highlight!important; --accent-focus:Highlight!important; --danger-fill:Highlight!important;
+  --on-accent:HighlightText!important; --on-danger:HighlightText!important;
+  --accent-text:CanvasText!important;
+} }

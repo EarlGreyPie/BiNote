@@ -1,5 +1,5 @@
 import { bpmAt, add, cmp, rat, sub, toFloat, type Rat, type TempoEvent } from "@mmlce/core";
-import type { RawNote } from "./analyze.js";
+import type { RawGrace, RawNote } from "./analyze.js";
 
 /** 격자에 맞춘 음. 세기는 아직 MIDI 값 */
 export interface GridNote {
@@ -17,6 +17,9 @@ export interface GridNote {
   readonly hand?: Rat;
   /** 격자에 붙이기 전 받은 시작·끝 (곡 자리, 온음표 단위). 가져오기가 연주 시각(Note.played)을 남길 때 쓴다 (설계 6장) */
   readonly received?: { readonly start: Rat; readonly end: Rat };
+  /** 이음줄로 이어질 다음 음의 시작, 앞에 붙은 꾸밈음 (MusicXML. RawNote와 같다). 곡을 다 만든 뒤 scoreMarks.ts가 쓴다 */
+  readonly slurTo?: Rat;
+  readonly grace?: RawGrace;
 }
 
 export interface QuantizeOptions {

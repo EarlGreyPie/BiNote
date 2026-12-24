@@ -1,6 +1,6 @@
 import { rat, type Marker, type Note, type Rat, type Song } from "@mmlce/core";
 import { addTrack, newSong } from "@mmlce/mml";
-import { applyArpeggio, applyGate, applyGrace, applyTrill } from "./tools";
+import { applyArpeggio, applyGate, applyGrace, applyTrill, withoutSource } from "./tools";
 
 /**
  * 예제 곡 "터키 행진곡"(모차르트 피아노 소나타 K.331 3악장 "Rondo alla Turca", 1784년 출판, 모차르트 1791년 사망).
@@ -210,5 +210,5 @@ export function buildTurkishMarch(): { before: Song; final: Song } {
     tracks: song.tracks.map((t, i) => ({ ...t, notes: notes[TRACKS[i]!] })),
   };
   const final = TURKISH_MARCH_STATIONS.reduce<Song>((s, station) => station.apply(s), before);
-  return { before, final };
+  return { before: withoutSource(before), final: withoutSource(final) };
 }

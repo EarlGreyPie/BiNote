@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
+import { acceptAsks, expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 배경 영상: 속도 자동 재기 뒤 롤 따라가기, 곡을 바꿔도 이어지는 영상의 맞춤값
 
@@ -52,7 +52,7 @@ test("속도 자동 재기가 끝난 뒤 롤을 굴리면 멈춘 배경 영상�
   await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(20)};`);
   await openVideo(page);
   // 새로 연 영상은 건반 맞춤이 켜져 있어 열자마자 속도를 한 번 잰다. 잰 값이 영상 설정에 들어가야 시험이 뜻이 있다
-  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄어요/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄습니다/)).toBeVisible({ timeout: 20_000 });
   const videoTime = () => page.evaluate(() => document.querySelector("video")?.currentTime ?? -1);
   // 재기가 끝나면 원래 장면(곡 처음 = 영상 0초)으로 돌아온다
   await expect.poll(videoTime).toBeLessThan(0.05);
@@ -69,7 +69,7 @@ test("영상을 연 채 같은 영상 맞춤값이 적힌 프로젝트를 열면
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
   await openVideo(page);
-  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄어요/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄습니다/)).toBeVisible({ timeout: 20_000 });
   const offset = page.getByLabel("어긋남(초)", { exact: true });
 
   // 프로젝트 B: 지금 곡을 저장하고, 적힌 영상 어긋남만 0.75초로 바꾼 파일
@@ -109,7 +109,7 @@ const ONE_NOTE_MIDI = [
 ];
 
 test("MIDI 파일과 원곡을 함께 끌어다 놓고 가져오면 그 원곡은 두고 앞 곡의 영상만 닫는다", async ({ page }) => {
-  page.on("dialog", (d) => void d.accept());
+  await acceptAsks(page);
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
   await openVideo(page);
@@ -152,7 +152,7 @@ test("프로젝트를 열고 다른 영상을 잘못 골랐다 빼도, 프로젝
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
   await openVideo(page);
-  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄어요/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄습니다/)).toBeVisible({ timeout: 20_000 });
   const project = await savedProject(page, testInfo.outputPath("c.mme"));
   project.editor.video!.offset = 0.75;
   await page.getByRole("button", { name: "영상 빼기", exact: true }).click();
@@ -196,7 +196,7 @@ test("속도 자동 재기 중에 다른 영상으로 바꾸면 앞 재기를 �
   await expect(page.getByText("속도를 재는 중…")).toBeVisible();
   // 같은 무늬가 더 빨리(1초에 90px) 내려오는 영상으로 바꾼다
   await page.locator('input[type=file][accept*="video"]:not([accept*="audio"])').setInputFiles(FAST);
-  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄어요/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/영상 속도 \d+px\/초에 롤 확대를 맞췄습니다/)).toBeVisible({ timeout: 20_000 });
 
   const video = await savedVideo(page, testInfo.outputPath("swap.mme"));
   // 새 영상의 속도가 적혔다 (앞 영상은 1초에 40px. 바꾸기 전에는 새 영상을 재지 않아 속도가 비었다)
@@ -214,7 +214,7 @@ test("속도 자동 재기 중에 재생을 시작하면 재기를 그만두고 
   await page.getByRole("button", { name: "영상 재생", exact: true }).click();
   await expect(page.getByText("속도를 재는 중…")).toBeHidden({ timeout: 10_000 });
   // 재기를 그만둔 것이라 "잰 속도"도 "못 쟀다"도 띄우지 않고, 틀린 속도를 적지 않는다
-  await expect(page.getByText(/영상 속도 \d+px\/초|움직임을 찾지 못했어요/)).toHaveCount(0);
+  await expect(page.getByText(/영상 속도 \d+px\/초|움직임을 찾지 못했습니다/)).toHaveCount(0);
   expect((await savedVideo(page, testInfo.outputPath("play.mme"))).speed).toBeUndefined();
 });
 

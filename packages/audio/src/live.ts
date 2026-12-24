@@ -75,6 +75,8 @@ export class LivePlayer {
   private quietAfter = 0;
   /** 반복 길이(곡 시간 초). 있으면 이 길이마다 처음으로 돌아가 이어 예약한다 */
   private loop: number | undefined;
+  /** 되돌아갈 자리(일정의 곡 시각, 초). 보통 0이고, 앞 마디를 한 번 듣고 구간만 되풀이할 때(건반 반복 녹음) 구간 처음이다 */
+  private loopFrom = 0;
   /** 재생 속도 (1 = 원래, 0.5 = 절반). 곡 시간 = 흐른 오디오 시간 × 속도 */
   private rate = 1;
   private handle: unknown;
@@ -119,7 +121,7 @@ export class LivePlayer {
     return this.schedule ? this.rate : 1;
   }
 
-  /** 재생 시작(반복이면 이번 회차 처음) 뒤 흐른 곡 시간(초). 정지 중이면 0 */
+  /** 재생 시작(반복이면 이번 회차 처음. 되돌아갈 자리가 있으면 그 자리를 뺀 일정 0초) 뒤 흐른 곡 시간(초). 정지 중이면 0 */
   get position(): number {
     return this.positionLagged(0);
   }
@@ -129,7 +131,8 @@ export class LivePlayer {
     if (!this.schedule) return 0;
     if (this.loop !== undefined) {
       const t = (this.sink.currentTime - lag - this.firstOrigin) * this.rate;
-      return t <= 0 ? 0 : t % this.loop;
+      if (t <= 0) return 0;
+      return t < this.loop ? t : this.loopFrom + ((t - this.loopFrom) % (this.loop - this.loopFrom));
     }
     const t = (this.sink.currentTime - lag - this.origin) * this.rate;
     return Math.min(Math.max(0, t), this.schedule.duration);
@@ -137,17 +140,19 @@ export class LivePlayer {
 
   /**
    * loop: 반복 길이(초). 일정의 0부터 이 길이까지를 끊김 없이 되풀이한다.
+   * loopFrom: 되돌아갈 자리(초). 처음 한 번은 0부터 듣고, 그 뒤로는 [loopFrom, loop)만 되풀이한다.
    * delay: 이번만 시작을 이만큼(초) 늦춘다 (오디오가 막 깨어나 첫 음이 늦게 나는 기기용).
    * rate: 재생 속도 (0.5면 곡을 절반 빠르기로). 음 높이는 그대로이고 음 사이 간격만 늘어난다.
    * offset: 일정의 이 곡 시각(초)부터 시작한다 (반복 구간 가운데서 이어 재생). 그 앞에서 시작해 울리던 음은 다시 치지 않는다
    */
-  start(schedule: Schedule, patches: readonly SlotPatch[], options: { loop?: number; delay?: number; rate?: number; offset?: number } = {}): void {
+  start(schedule: Schedule, patches: readonly SlotPatch[], options: { loop?: number; loopFrom?: number; delay?: number; rate?: number; offset?: number } = {}): void {
     this.stop();
     this.schedule = schedule;
     this.events = schedule.events;
     this.sentUntil = -Infinity;
     this.rate = options.rate !== undefined && options.rate > 0 && Number.isFinite(options.rate) ? options.rate : 1;
     this.loop = options.loop !== undefined && options.loop > 0 ? options.loop : undefined;
+    this.loopFrom = this.loop !== undefined && options.loopFrom !== undefined && options.loopFrom > 0 && options.loopFrom < this.loop ? options.loopFrom : 0;
     this.bySlot = new Map(patches.map((p) => [p.slot, p]));
     const end = this.loop ?? schedule.duration;
     const offset = options.offset !== undefined && options.offset > 0 && options.offset < end ? options.offset : 0;
@@ -237,10 +242,12 @@ export class LivePlayer {
       this.sounding.clear();
       this.bent.clear();
       this.muted.clear();
-      this.origin = boundary;
-      this.index = 0;
+      // 일정 0초의 오디오 시각. 되돌아갈 자리가 있으면 그만큼 앞이고, 그 앞 이벤트는 다시 보내지 않는다
+      this.origin = boundary - this.loopFrom / this.rate;
       // 다음 회차는 이어 붙이기 없이 지금 일정 그대로
       this.events = schedule.events;
+      this.index = 0;
+      while (this.index < this.events.length && this.events[this.index]!.time < this.loopFrom) this.index++;
       this.sentUntil = -Infinity;
       this.onWrap?.(boundary);
     }

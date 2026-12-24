@@ -158,7 +158,7 @@
     margin: 6px 0 0;
   }
   .small {
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     text-align: center;
   }
   .status {
@@ -179,7 +179,7 @@
     font-size: var(--size-label);
   }
   .links a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .other {
     margin-top: 14px;
@@ -187,7 +187,7 @@
     text-align: center;
   }
   .other a {
-    color: var(--accent);
+    color: var(--accent-text);
     white-space: nowrap;
   }
   .center {

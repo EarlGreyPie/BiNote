@@ -2,6 +2,7 @@ import { samePlayerTab, type PlayerTab, type Song } from "./model.js";
 import type { Rat } from "./rat.js";
 import { frozenByEdit } from "./game-view.js";
 import { settlePlayed } from "./played.js";
+import { settleRoles, withRoles } from "./roles.js";
 
 /**
  * 모든 편집(타이핑, 마우스, MIDI 건반)은 명령 하나가 된다.
@@ -27,16 +28,31 @@ export interface Command {
    */
   readonly promise?: EditPromise;
   /**
+   * 약속을 견줄 앞 곡. 만든 것 다시 고치기는 옛 결과를 되돌린 곡에서 새로 만들므로 그 곡과 견준다: 지금 곡과 견주면 늘였던 음을
+   * 덜 늘이기만 해도 트랙이 짧아졌다며 거절한다. 없으면 지금 곡. 감싸는 명령도 이 값을 그대로 넘긴다
+   */
+  readonly promiseBase?: (before: Song) => Song;
+  /**
    * 사용자가 값을 직접 정한 편집 (편집 화면·정보 칸·타브·고른 음 격자에 맞추기·박자 칸 밖 음 고치기). 굳음 검사(frozenByEdit)를 건너뛴다:
    * 틱 밖 값이 틱 자리로 옮겨져도 정확한 값을 잃은 것이 아니라 요청한 변경이다. 굳음 검사는 앱이 스스로 계산하는 편집
    * (글자 수 줄이기·템포 자리·변환 도구 등)이 게임 모양 값을 곡에 잘못 되적는 것을 막는 그물이다. 감싸는 명령도 이 값을 그대로 넘긴다
    */
   readonly retime?: true;
+  /**
+   * 남겨 둔 곡을 그대로 되돌려 놓는 명령 (버전 되살리기). 결과 곡의 주석·줄바꿈·작업 메모가 곧 원본이라, 기록(History)의
+   * 다듬기(settle)가 바꾸기 전 곡의 것을 물려주지 않는다. 감싸는 명령도 이 값을 그대로 넘긴다
+   */
+  readonly asSaved?: true;
+}
+
+/** 감싸는 명령이 넘길 곡 위치 옮김 (Command.moveTime). apply 뒤에 정해지는 명령이 있어 부를 때마다 안쪽 것을 본다 */
+export function movedLike(command: Command): { readonly moveTime?: (at: Rat) => Rat } {
+  return command.moveTime ? { moveTime: (at) => command.moveTime!(at) } : {};
 }
 
 /** 명령에 "일부러 시간을 바꾼다" 표시를 붙인다 (굳음 검사를 건너뛴다) */
 export function retimed(command: Command): Command {
-  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), ...(command.promise ? { promise: command.promise } : {}), retime: true };
+  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), ...(command.promise ? { promise: command.promise } : {}), ...(command.promiseBase ? { promiseBase: command.promiseBase } : {}), ...(command.asSaved ? { asSaved: true as const } : {}), ...movedLike(command), retime: true };
 }
 
 /**
@@ -58,7 +74,7 @@ export interface EditPromise {
 
 /** 명령에 약속을 붙인다 (명령은 그대로 쓰고 약속만 더한다) */
 export function withPromise(command: Command, promise: EditPromise): Command {
-  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), promise, ...(command.retime ? { retime: true as const } : {}) };
+  return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), promise, ...(command.promiseBase ? { promiseBase: command.promiseBase } : {}), ...(command.retime ? { retime: true as const } : {}), ...(command.asSaved ? { asSaved: true as const } : {}), ...movedLike(command) };
 }
 
 interface Entry {
@@ -110,19 +126,21 @@ export type EditSettle = (before: Song, after: Song, command: Command) => Song;
 
 /**
  * 다듬기(settle)가 명령 결과를 더 바꾼 단계의 되돌리기. 명령의 되돌리기는 명령이 바꾼 것만 되돌리므로,
- * 다듬기가 더 바꾼 트랙(그 트랙 전체)과 마커 목록은 앞 곡 것으로 함께 되돌린다 (트랙 메모처럼 다듬기가 마커를 고친 단계)
+ * 다듬기가 더 바꾼 트랙(그 트랙 전체)과 마커 목록, 맡을 사람은 앞 곡 것으로 함께 되돌린다 (트랙 메모처럼 다듬기가 마커를 고친 단계)
  */
 function settledBackward(inner: Command, before: Song, raw: Song, settled: Song): Command {
   const rawTracks = new Map(raw.tracks.map((t) => [t.id, t]));
   const touched = new Set(settled.tracks.filter((t) => rawTracks.get(t.id) !== t).map((t) => t.id));
   const old = new Map(before.tracks.map((t) => [t.id, t]));
   const markers = settled.markers !== raw.markers;
+  const roles = settled.roles !== raw.roles;
   return {
     label: inner.label,
     apply(song) {
       const back = inner.apply(song);
       const tracks = touched.size ? back.tracks.map((t) => (touched.has(t.id) && old.has(t.id) ? old.get(t.id)! : t)) : back.tracks;
-      return { ...back, tracks, ...(markers ? { markers: before.markers } : {}) };
+      const whole = { ...back, tracks, ...(markers ? { markers: before.markers } : {}) };
+      return roles ? withRoles(whole, before.roles) : whole;
     },
     invert: (b) => inner.invert(b),
   };
@@ -238,8 +256,9 @@ export class History {
     let raw: Song;
     try {
       after = raw = command.apply(before);
-      // 연주 시각 약속 (played.ts): 새로 생긴 음이 연주 시각을 물려받지 않게 한다. 바꾸면 raw와 달라져 되돌리기가 다듬기 길로 간다
-      if (after !== before) after = settlePlayed(after);
+      // 연주 시각 약속 (played.ts): 새로 생긴 음이 연주 시각을 물려받지 않게 한다. 바꾸면 raw와 달라져 되돌리기가 다듬기 길로 간다.
+      // 사라진 악보·트랙을 맡을 사람도 함께 지운다 (roles.ts)
+      if (after !== before) after = settleRoles(settlePlayed(after));
       if (after !== before && this.settle) after = this.settle(before, after, command);
       this.lastRefusal =
         !options?.unchecked && after !== before && this.guard !== undefined && !this.guard(before, after, command) ? "guard" : undefined;
@@ -315,6 +334,23 @@ export class History {
     return true;
   }
 
+  /**
+   * 맨 위 단계(명령이 prev일 때)를 next로 바꿔 끼운다. next는 prev를 하기 전 곡에 실행한다. 실행 취소 칸 수가 늘지 않아,
+   * 녹음 하나를 여러 번 바꿔 골라도 한 번 되돌리면 녹음 전으로 간다. 맨 위가 prev가 아니면 run과 같다.
+   * 검사가 거절하거나 next가 곡을 바꾸지 않으면 prev를 한 그대로 둔다 (refused는 run과 같다)
+   */
+  replaceLast(prev: Command, next: Command): Song {
+    if (this.undoCommand !== prev) return this.run(next);
+    const before = this.undo();
+    const after = this.run(next);
+    if (after !== before) return after;
+    // undo가 만든 다시 실행 칸으로 돌아간다 (run은 거절했거나 바뀐 것이 없으면 그 칸을 지우지 않는다)
+    const refusal = this.lastRefusal;
+    this.redo();
+    this.lastRefusal = refusal;
+    return this.current;
+  }
+
   undo(): Song {
     const entry = this.undoStack.pop();
     if (!entry) return this.current;
@@ -361,7 +397,7 @@ export class History {
     const memo = entry.undone?.from === this.current ? entry.undone.to : undefined;
     delete entry.undone;
     const again = (): Song => {
-      const redone = settlePlayed(entry.forward.apply(this.current));
+      const redone = settleRoles(settlePlayed(entry.forward.apply(this.current)));
       return redone !== this.current && this.settle ? this.settle(this.current, redone, entry.forward) : redone;
     };
     const next = keepTabs(keepListening(this.current, memo ?? again(), this.listening), this.tabs);
@@ -430,4 +466,9 @@ export function replaceSong(label: string, next: Song, moveTime?: (at: Rat) => R
     invert: (before) => replaceSong(label, before),
     ...(moveTime ? { moveTime } : {}),
   };
+}
+
+/** 남겨 둔 곡(버전)을 그대로 되살리는 명령: 곡 전체를 바꾸고, 지금 곡의 주석·줄바꿈·메모를 섞지 않는다 (Command.asSaved) */
+export function restoreSong(label: string, saved: Song): Command {
+  return { ...replaceSong(label, saved), asSaved: true };
 }

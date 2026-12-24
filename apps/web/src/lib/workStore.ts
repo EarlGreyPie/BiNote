@@ -6,13 +6,13 @@
  * 기록 형식과 저장소 구조는 beta.32 그대로다 (이미 남아 있는 작업을 옮기지 않고 그대로 읽는다).
  */
 
+import { carrySnapshots } from "@mmlce/fileio";
 import { isQuotaError } from "./storageSpace";
 
 const DB_NAME = "mmlce-work";
 const STORE = "works";
-/** 남겨 두는 작업 수와 기간 */
+/** 남겨 두는 작업 수. 오래됐다는 까닭으로는 지우지 않는다 (알리지 않고 곡을 잃지 않게, 1.1.0) */
 export const KEEP_WORKS = 10;
-const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface WorkSummary {
   /** 곡을 열거나 새로 만들 때마다 새로 붙는 id. 같은 작업을 이어 고치면 같은 기록을 덮어쓴다 */
@@ -62,29 +62,25 @@ export function newWorkId(): string {
 }
 
 let askedPersist = false;
-/** 이 탭에서 기간 지난 작업까지 한 번 훑었는지. 처음 저장할 때 한 번만 본문까지 읽어 정리한다 */
-let sweptOnce = false;
-
 /** 작업 저장 결과. quota: 저장 공간이 꽉 참, failed: 그 밖의 까닭(사생활 보호 창, 저장소 막힘 등) */
 export type WorkSaveResult = "saved" | "quota" | "failed";
 
 /**
- * 정리할 작업 id: 지금 적은 작업은 남기고, 최근 KEEP_WORKS개 밖이거나 KEEP_MS보다 오래된 것.
+ * 정리할 작업 id: 지금 적은 작업은 남기고, 최근 KEEP_WORKS개 밖인 것. 며칠 지났는지는 보지 않는다.
  * works는 순서 상관없음
  */
-export function staleWorks(works: readonly Pick<WorkSummary, "id" | "savedAt">[], keep: string, now: number): string[] {
+export function staleWorks(works: readonly Pick<WorkSummary, "id" | "savedAt">[], keep: string): string[] {
   return [...works]
     .sort((a, b) => b.savedAt - a.savedAt)
-    .filter((w, i) => w.id !== keep && (i >= KEEP_WORKS || now - w.savedAt > KEEP_MS))
+    .filter((w, i) => w.id !== keep && i >= KEEP_WORKS)
     .map((w) => w.id);
 }
 
 /**
- * 정리하려고 본문까지 다 읽어야 하나. 평소에는 id만 세어 보고(본문을 읽지 않는다),
- * 남길 수보다 많아졌거나 이 탭에서 아직 기간 지난 것을 훑지 않았을 때만 읽는다
+ * 정리하려고 본문까지 다 읽어야 하나. 평소에는 id만 세어 보고(본문을 읽지 않는다), 남길 수보다 많아졌을 때만 읽는다
  */
-export function needsSweep(keyCount: number, swept: boolean): boolean {
-  return !swept || keyCount > KEEP_WORKS;
+export function needsSweep(keyCount: number): boolean {
+  return keyCount > KEEP_WORKS;
 }
 
 /** 작업을 적는다. 오래된 것은 같이 정리한다. 실패해도 편집에는 지장 없고, 까닭을 돌려준다 */
@@ -95,21 +91,18 @@ export async function saveWork(record: WorkRecord): Promise<WorkSaveResult> {
       // 공간이 모자랄 때 브라우저가 먼저 지우지 않도록 요청한다 (거절돼도 저장은 된다)
       void navigator.storage?.persist?.().catch(() => {});
     }
-    let swept = false;
     await run("readwrite", (s) => {
       s.put(record);
       // 같은 트랜잭션에서 남길 것만 남긴다. 먼저 id만 세고, 넘칠 때만 본문까지 읽는다
       const keys = s.getAllKeys();
       keys.onsuccess = () => {
-        if (!needsSweep(keys.result.length, sweptOnce)) return;
+        if (!needsSweep(keys.result.length)) return;
         const all = s.getAll() as IDBRequest<WorkRecord[]>;
         all.onsuccess = () => {
-          for (const id of staleWorks(all.result, record.id, Date.now())) s.delete(id);
-          swept = true;
+          for (const id of staleWorks(all.result, record.id)) s.delete(id);
         };
       };
     });
-    if (swept) sweptOnce = true;
     dropStash(record.id, record.savedAt);
     return "saved";
   } catch (e) {
@@ -163,15 +156,26 @@ function defaultStash(): Storage | undefined {
   }
 }
 
-/** 작업을 급히 적어 둔다 (기다리지 않는다). 적었으면 true. 공간이 모자라거나 막혀 있으면 false */
-export function stashWork(record: WorkRecord, stash: Pick<Storage, "setItem"> | undefined = defaultStash()): boolean {
-  try {
-    if (!stash) return false;
-    stash.setItem(STASH_PREFIX + record.id, JSON.stringify(record));
-    return true;
-  } catch {
-    return false;
-  }
+/** 급히 적은 기록. versionsOmitted: 공간이 모자라 곡 버전을 빼고 적었다 (옮길 때 저장소의 기록에서 버전을 가져온다) */
+interface StashedWork extends WorkRecord {
+  readonly versionsOmitted?: true;
+}
+
+/**
+ * 작업을 급히 적어 둔다 (기다리지 않는다). 적었으면 true. 공간이 모자라거나 막혀 있으면 false.
+ * light: 곡 버전을 뺀 같은 기록. 버전이 많아 통째로 적을 자리가 없으면 이것이라도 적어 마지막 편집을 잃지 않게 한다
+ */
+export function stashWork(record: WorkRecord, stash: Pick<Storage, "setItem"> | undefined = defaultStash(), light?: () => WorkRecord): boolean {
+  if (!stash) return false;
+  const put = (work: StashedWork) => {
+    try {
+      stash.setItem(STASH_PREFIX + work.id, JSON.stringify(work));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return put(record) || (!!light && put({ ...light(), versionsOmitted: true }));
 }
 
 /** 급히 적어 둔 것을 지운다. upTo를 주면 그 시각까지의 것만 (더 나중에 급히 적은 것은 아직 저장소에 없다) */
@@ -191,9 +195,9 @@ function dropStash(id: string, upTo?: number, stash: Pick<Storage, "getItem" | "
   }
 }
 
-function stashedRecord(text: string): WorkRecord | undefined {
+function stashedRecord(text: string): StashedWork | undefined {
   try {
-    const r = JSON.parse(text) as Partial<WorkRecord> | null;
+    const r = JSON.parse(text) as Partial<StashedWork> | null;
     if (!r || typeof r.id !== "string" || typeof r.project !== "string" || typeof r.savedAt !== "number" || !Number.isFinite(r.savedAt)) return undefined;
     return {
       id: r.id,
@@ -203,6 +207,7 @@ function stashedRecord(text: string): WorkRecord | undefined {
       trackCount: typeof r.trackCount === "number" ? r.trackCount : 0,
       noteCount: typeof r.noteCount === "number" ? r.noteCount : 0,
       project: r.project,
+      ...(r.versionsOmitted === true ? { versionsOmitted: true } : {}),
     };
   } catch {
     return undefined;
@@ -227,7 +232,7 @@ export async function adoptStashedWorks(stash: Pick<Storage, "length" | "key" | 
   }
   let adopted = 0;
   for (const key of keys) {
-    let record: WorkRecord | undefined;
+    let record: StashedWork | undefined;
     let text: string | null;
     try {
       text = stash.getItem(key);
@@ -236,7 +241,7 @@ export async function adoptStashedWorks(stash: Pick<Storage, "length" | "key" | 
       continue;
     }
     if (record && key === STASH_PREFIX + record.id) {
-      const rec = record;
+      const { versionsOmitted, ...rec } = record;
       let wrote = false;
       try {
         // 견주기와 적기를 한 트랜잭션에서 한다 (그사이 다른 탭이 더 새 기록을 적어도 덮지 않게)
@@ -244,7 +249,7 @@ export async function adoptStashedWorks(stash: Pick<Storage, "length" | "key" | 
           const had = s.get(rec.id) as IDBRequest<WorkRecord | undefined>;
           had.onsuccess = () => {
             if (had.result && had.result.savedAt >= rec.savedAt) return;
-            s.put(rec);
+            s.put(versionsOmitted && had.result ? { ...rec, project: carrySnapshots(rec.project, had.result.project) } : rec);
             wrote = true;
           };
         });

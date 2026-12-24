@@ -1,4 +1,4 @@
-import { add, clampFifths, cmp, meterGrid, mul, pedalMarks, rat, sub, trackInstrument, ZERO, type InstrumentRef, type PedalSpan, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { add, clampFifths, cmp, madeSymbols, meterGrid, mul, pedalMarks, rat, sub, trackInstrument, trillAccidental, ZERO, type InstrumentRef, type NoteSymbols, type PedalSpan, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { soundNotes, type SmfExportOptions } from "./export.js";
 import { GM_DRUM_KEY, gmProgramOf } from "./gm.js";
 import { escapeXml } from "./xml.js";
@@ -7,12 +7,15 @@ import { escapeXml } from "./xml.js";
  * 곡을 MusicXML(score-partwise 4.0, 압축 안 한 .musicxml)로 내보낸다 (실험실). 악보 프로그램에서 보고 인쇄하려는 것이다.
  * - 연주자(같은 악보 안에서도 악기가 다르면 따로)마다 파트 하나, 트랙마다 성부(voice) 하나
  * - 위치·길이는 정확하다: divisions를 곡의 모든 분모가 나누어떨어지는 값으로 잡고, 2의 거듭제곱이 아닌 길이는 잇단음표(time-modification)로 쓴다
- * - 마디선을 넘는 음은 붙임줄로 나눈다. 같은 높이 &는 붙임줄, 다른 높이 &(슬라이드)는 slide 기호를 붙인 따로 친 음이다
+ * - 마디선을 넘는 음은 붙임줄로 나눈다. 같은 높이 &는 붙임줄, 다른 높이 &는 따로 친 음에 이음줄(slur)을 건다 (오선보 보기와 같게, 1.1.5).
+ *   슬라이드·벤딩 창으로 만든 &만 slide 기호로 적는다
  * - v는 음마다 dynamics 속성(세기 = v×127/최대, MIDI 내보내기와 같음)으로, 성부 1에는 셈여림 기호(pp~ff)도 바뀔 때마다 적는다
  * - v0 음은 소리가 나지 않으니 쉼표로 쓴다. 템포는 첫 파트에 metronome + sound tempo
  * - 타브 줄(Note.tabString)은 technical/string으로 적는다. 프렛·튜닝은 쓰지 않는다
  * - 페달 넣기(만든 기록 pedal)로 밟은 구간은 그 트랙이 든 파트에 pedal start/stop 표시로 적는다 (1.1.0-beta.9).
  *   음 길이는 이미 구운 그대로라 sound damper-pedal은 쓰지 않는다. BiNote가 다시 읽을 때는 페달을 다시 굽지 않는다
+ * - symbols를 켜면 만든 기록(짧게 끊기·꾸밈음·트릴·트레몰로·아르페지오)을 오선보에 그리는 것과 같은 기호로 묶어 적는다 (1.1.5).
+ *   묶은 음은 원래 길이로 적히므로 BiNote가 다시 읽으면 가져오기 창의 선택을 따라 음이 달라질 수 있다
  */
 export interface MusicXmlExportOptions extends SmfExportOptions {
   /** v 최댓값 (프로필) */
@@ -21,6 +24,8 @@ export interface MusicXmlExportOptions extends SmfExportOptions {
   readonly date?: string;
   /** encoding/software. 기본 "BiNote" */
   readonly software?: string;
+  /** 만든 음을 악보 기호로 묶어 적는다 (madeSymbols). 기본은 실제 음 그대로 */
+  readonly symbols?: boolean;
 }
 
 const STEP_NAMES = ["C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"] as const;
@@ -151,9 +156,47 @@ interface Piece {
   readonly tieOut: boolean;
   readonly slideIn: boolean;
   readonly slideOut: boolean;
+  /** 여기서 이음줄이 시작하거나 끝난다 */
+  readonly slurIn: boolean;
+  readonly slurOut: boolean;
+}
+const NO_MARKS = { tieIn: false, tieOut: false, slideIn: false, slideOut: false, slurIn: false, slurOut: false };
+
+const pitchXml = (pitch: number): string => {
+  const alter = STEP_ALTER[pitch % 12]!;
+  return `<pitch><step>${STEP_NAMES[pitch % 12]}</step>${alter ? `<alter>${alter}</alter>` : ""}<octave>${Math.floor(pitch / 12) - 1}</octave></pitch>`;
+};
+/** 꾸밈음을 본음에 잇는 이음줄 번호 (음 사이 이음줄 1~6과 겹치지 않게) */
+const graceSlur = (voice: number) => (voice % 6) + 7;
+
+/** 꾸밈음 하나 (박을 차지하지 않는 작은 음표). 하나뿐이면 빗금 친 8분음표 */
+function graceNote(pitch: number, index: number, symbols: NoteSymbols, voice: number, drumPart: string | undefined): string {
+  const count = symbols.graces!.length;
+  const tone = drumPart === undefined ? pitchXml(pitch) : "<unpitched><display-step>E</display-step><display-octave>4</display-octave></unpitched>";
+  const slur = symbols.graceTied && index === 0 ? `<notations><slur number="${graceSlur(voice)}" type="start"/></notations>` : "";
+  return `<note><grace${count === 1 ? ' slash="yes"' : ""}/>${tone}${drumPart === undefined ? "" : `<instrument id="${drumPart}-I1"/>`}<voice>${voice + 1}</voice><type>${count === 1 ? "eighth" : count === 2 ? "16th" : "32nd"}</type>${slur}</note>`;
 }
 
-export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}): string {
+/** 본음에 붙는 기호 (붙임줄로 나뉜 음은 첫 조각에. 스타카토 점은 부르는 쪽에서 마지막 조각에). fifths가 없으면 음높이 없는 타악기 */
+function symbolNotations(symbols: NoteSymbols, shape: Shape, pitch: number, fifths: number | undefined, voice: number): string[] {
+  const out: string[] = [];
+  if (symbols.graceTied) out.push(`<slur number="${graceSlur(voice)}" type="stop"/>`);
+  if (symbols.trill) {
+    const acc = fifths === undefined ? undefined : trillAccidental(pitch, symbols.trill, fifths);
+    out.push(`<ornaments><trill-mark/>${acc ? `<accidental-mark>${acc === "#" ? "sharp" : acc === "b" ? "flat" : "natural"}</accidental-mark>` : ""}</ornaments>`);
+  }
+  if (symbols.tremolo) {
+    // 음표 꼬리가 나타내는 만큼은 뺀다 (8분음표 = 꼬리 하나)
+    const flags = Math.max(0, TYPE_NAMES.findIndex(([, name]) => name === shape.type) - 2);
+    out.push(`<ornaments><tremolo type="single">${Math.max(1, symbols.tremolo - flags)}</tremolo></ornaments>`);
+  }
+  if (symbols.arpeggio) out.push(symbols.arpeggio === "down" ? '<arpeggiate direction="down"/>' : "<arpeggiate/>");
+  return out;
+}
+
+export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}): string {
+  const folded = options.symbols ? madeSymbols(source) : undefined;
+  const song = folded?.song ?? source;
   const volumeMax = options.volumeMax ?? 15;
   const velocityOf = (vol: number) => Math.max(1, Math.min(127, Math.round((vol * 127) / volumeMax)));
   const units: Unit[] = song.players.flatMap((player) => {
@@ -186,7 +229,7 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
   for (const u of units) for (const v of u.voices) for (const n of v) if (cmp(add(n.start, n.dur), end) > 0) end = add(n.start, n.dur);
   for (const t of tempo) if (cmp(t.at, end) >= 0) end = add(t.at, rat(1, 4));
   // 파트마다 밟은 구간 (그 파트 트랙에 음이 있는 페달 기록). 같은 구간은 하나로, 시작 순
-  const marks = pedalMarks(song);
+  const marks = pedalMarks(source);
   const pedalsOf = units.map((u): PedalSpan[] => {
     if (u.drumKey !== undefined) return [];
     const ids = new Set(u.trackIds);
@@ -204,6 +247,15 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
   for (const list of pedalsOf) for (const sp of list) if (cmp(sp.up, end) > 0) end = sp.up;
   const measures = measuresOf(song, end);
 
+  /** 슬라이드·벤딩 창으로 만든 기록 */
+  const glides = new Set((song.made ?? []).filter((r) => r.tool === "slide" || r.tool === "bend").map((r) => r.id));
+  /** 다른 높이로 이은 두 음 사이: 같은 슬라이드·벤딩 기록의 음끼리면 slide, 아니면 slur */
+  const linkOf = (a: Note | undefined, b: Note | undefined): "slide" | "slur" | undefined => {
+    if (!a || !b || a.tie !== "next" || cmp(add(a.start, a.dur), b.start) !== 0 || a.pitch === b.pitch) return undefined;
+    const made = a.made ?? b.made;
+    return made !== undefined && glides.has(made) && (a.made === undefined || b.made === undefined || a.made === b.made) ? "slide" : "slur";
+  };
+
   // 마디·성부마다 조각
   const pieces = units.map((u) =>
     measures.map((m) =>
@@ -215,23 +267,25 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
           if (cmp(nEnd, m.start) <= 0 || cmp(n.start, m.end) >= 0) return;
           const from = cmp(n.start, m.start) < 0 ? m.start : n.start;
           const to = cmp(nEnd, m.end) > 0 ? m.end : nEnd;
-          if (cmp(from, at) > 0) out.push({ start: at, end: from, tieIn: false, tieOut: false, slideIn: false, slideOut: false });
-          const prev = voice[i - 1];
-          const next = voice[i + 1];
-          const joinedPrev = !!prev && prev.tie === "next" && cmp(add(prev.start, prev.dur), n.start) === 0;
-          const joinedNext = n.tie === "next" && !!next && cmp(nEnd, next.start) === 0;
+          if (cmp(from, at) > 0) out.push({ start: at, end: from, ...NO_MARKS });
+          const before = linkOf(voice[i - 1], n);
+          const after = linkOf(n, voice[i + 1]);
+          const head = cmp(from, n.start) === 0;
+          const tail = cmp(to, nEnd) === 0;
           out.push({
             start: from,
             end: to,
             note: n,
             tieIn: cmp(from, n.start) > 0,
             tieOut: cmp(to, nEnd) < 0,
-            slideIn: cmp(from, n.start) === 0 && joinedPrev && prev!.pitch !== n.pitch,
-            slideOut: cmp(to, nEnd) === 0 && joinedNext && next!.pitch !== n.pitch,
+            slideIn: head && before === "slide",
+            slideOut: tail && after === "slide",
+            slurIn: tail && before === "slur" && after !== "slur",
+            slurOut: head && after === "slur" && before !== "slur",
           });
           at = to;
         });
-        if (out.length > 0 && cmp(at, m.end) < 0) out.push({ start: at, end: m.end, tieIn: false, tieOut: false, slideIn: false, slideOut: false });
+        if (out.length > 0 && cmp(at, m.end) < 0) out.push({ start: at, end: m.end, ...NO_MARKS });
         return out;
       }),
     ),
@@ -369,16 +423,16 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
             }
           }
           const shapes = shapesOf(sub(p.end, p.start));
+          const marked = n ? folded?.marks.get(n.id) : undefined;
+          const symbols = p.tieIn ? undefined : marked;
+          for (const [gi, g] of (symbols?.graces ?? []).entries()) w(`      ${graceNote(g.pitch, gi, symbols!, v, u.drumKey !== undefined ? id : undefined)}`);
           shapes.forEach((s, si) => {
             const tieIn = si > 0 || (!!n && p.tieIn);
             const tieOut = si < shapes.length - 1 || (!!n && p.tieOut);
             const parts: string[] = [];
             if (!n) parts.push("<rest/>");
             else if (u.drumKey !== undefined) parts.push("<unpitched><display-step>E</display-step><display-octave>4</display-octave></unpitched>");
-            else {
-              const alter = STEP_ALTER[n.pitch % 12]!;
-              parts.push(`<pitch><step>${STEP_NAMES[n.pitch % 12]}</step>${alter ? `<alter>${alter}</alter>` : ""}<octave>${Math.floor(n.pitch / 12) - 1}</octave></pitch>`);
-            }
+            else parts.push(pitchXml(n.pitch));
             parts.push(`<duration>${divs(s.dur)}</duration>`);
             if (n && tieIn) parts.push('<tie type="stop"/>');
             if (n && tieOut) parts.push('<tie type="start"/>');
@@ -393,7 +447,13 @@ export function songToMusicXml(song: Song, options: MusicXmlExportOptions = {}):
               if (tieIn) notations.push('<tied type="stop"/>');
               if (tieOut) notations.push('<tied type="start"/>');
               if (si === 0 && p.slideIn) notations.push('<slide type="stop"/>');
+              // & 사슬 하나에 이음줄 하나. 번호는 성부마다 달리해 겹쳐도 섞이지 않게
+              if (si === shapes.length - 1 && p.slurIn) notations.push(`<slur number="${(v % 6) + 1}" type="stop"/>`);
+              if (si === 0 && p.slurOut) notations.push(`<slur number="${(v % 6) + 1}" type="start"/>`);
               if (si === shapes.length - 1 && p.slideOut) notations.push('<slide type="start" line-type="solid"/>');
+              if (symbols && si === 0) notations.push(...symbolNotations(symbols, s, n.pitch, u.drumKey !== undefined ? undefined : fifths, v));
+              // 점은 오선보와 같이 붙임줄 마지막 조각에
+              if (marked?.staccato && !tieOut) notations.push(`<articulations><${marked.staccato === "wedge" ? "staccatissimo" : "staccato"}/></articulations>`);
               if (n.tabString !== undefined && u.drumKey === undefined) notations.push(`<technical><string>${n.tabString}</string></technical>`);
               if (notations.length > 0) parts.push(`<notations>${notations.join("")}</notations>`);
             }

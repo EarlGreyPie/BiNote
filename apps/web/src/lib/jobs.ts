@@ -1,5 +1,8 @@
 import type { GameProfile, Song } from "@mmlce/core";
-import type { BookPlan, BookProgress, FewerBooks } from "@mmlce/mml";
+import type { BookPlan, BookProgress, BookWay, BookWaysProgress, FewerBooks, MergeTargetProgress, MergeTargets, TrimProgress, TrimResult } from "@mmlce/mml";
+import { planWays, type WaysRequest } from "./bookWaysPlan";
+import { planTrim, type TrimRequest } from "./trimPlan";
+import { planTargets, type TargetRequest } from "./mergeTargetPlan";
 import { fewerOf, planSplit, type BooksRequest, type SplitRequest } from "./splitPlan";
 
 export { fewerOf, planSplit, type BooksRequest, type SplitRequest };
@@ -8,6 +11,7 @@ import { errorLog } from "./diagnostics";
 import { WorkerJob } from "./workerJob";
 import { transcribePitch, type PitchRequest } from "./pitchTranscribe";
 import type { TimedNote } from "@mmlce/midi";
+import { stemRenderer, type StemRequest, type StemResult } from "./stemRender";
 
 /** 악보책 나누기 (Web Worker) */
 export function splitJob(makeWorker = workerMaker(() => new Worker(new URL("./split.worker.ts", import.meta.url), { type: "module" }))) {
@@ -19,6 +23,20 @@ export function booksJob(makeWorker = workerMaker(() => new Worker(new URL("./bo
   return new WorkerJob<BooksRequest, FewerBooks | undefined>(makeWorker, fewerOf, { name: "books", log: errorLog });
 }
 
+/** 트랙과 사람을 더해 악보책 권 수나 끊기는 소리를 줄이는 방법 찾기 (Web Worker, 실험실 bookPeople) */
+export function waysJob(makeWorker = workerMaker(() => new Worker(new URL("./bookWays.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<WaysRequest, readonly BookWay[], BookWaysProgress>(makeWorker, planWays, { name: "bookWays", log: errorLog });
+}
+
+/** 화음 병합에서 목표 트랙 수에 맞춰 비울 트랙 찾기 (Web Worker, 실험실 mergeTarget) */
+export function targetJob(makeWorker = workerMaker(() => new Worker(new URL("./mergeTarget.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<TargetRequest, MergeTargets, MergeTargetProgress>(makeWorker, planTargets, { name: "mergeTarget", log: errorLog });
+}
+
+/** 글자 수 한도에 맞춰 덜 음 찾기 (Web Worker, 실험실 fitTrim) */
+export function trimJob(makeWorker = workerMaker(() => new Worker(new URL("./trim.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<TrimRequest, TrimResult, TrimProgress>(makeWorker, planTrim, { name: "fitTrim", log: errorLog });
+}
 
 export interface WavRequest {
   readonly schedule: Schedule;
@@ -47,6 +65,11 @@ export async function renderWavFile(request: WavRequest, onProgress: (fraction: 
 /** WAV 저장 (Web Worker) */
 export function wavJob(makeWorker = workerMaker(() => new Worker(new URL("./wav.worker.ts", import.meta.url), { type: "module" }))) {
   return new WorkerJob<WavRequest, WavResult>(makeWorker, renderWavFile, { name: "wav", log: errorLog });
+}
+
+/** 트랙별 WAV 저장 (Web Worker) */
+export function stemJob(makeWorker = workerMaker(() => new Worker(new URL("./stem.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<StemRequest, StemResult>(makeWorker, stemRenderer(), { name: "stem", log: errorLog });
 }
 
 /** 브라우저 안 받아 적기 (Web Worker, 실험실). 워커가 실패하면 화면 쪽에서 돈다 */

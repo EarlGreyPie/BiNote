@@ -1,6 +1,7 @@
 <script lang="ts">
   import { songProfile, trackInstrument, usesTicks, type Song } from "@mmlce/core";
   import { mmiLayout, type MmiLayoutEntry, type WriteMmiOptions } from "@mmlce/fileio";
+  import { ask } from "./ask.svelte";
   import { instrumentLabel, t } from "./i18n.svelte";
   import { mmiPrefs, setMmiExportQuick, setMmiExportTicks } from "./mmiPrefs.svelte";
 
@@ -119,9 +120,9 @@
     g.parts = next;
   }
 
-  function save() {
+  async function save() {
     if (manual) {
-      if (unplaced > 0 && !confirm(t("ui.mmiExportUnplaced", { count: unplaced }))) return;
+      if (unplaced > 0 && !(await ask({ title: t("ui.askMmiUnplaced", { count: unplaced }), body: t("ui.askMmiUnplacedBody"), action: t("ui.keymapNameSave") }))) return;
       const out: MmiLayoutEntry[] = filled.map((g) => ({ name: g.name.trim() || t("ui.mmiExportNewTrack", { n: 1 }), parts: [...g.parts], ...(g.song ? { song: g.song } : {}) }));
       onsave({ layout: out });
     } else onsave({ trackIds: ordered });
@@ -305,12 +306,12 @@
   }
   .tiny {
     padding: 0 4px;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .warn {
     margin: 2px 0 0;
     color: var(--warn, #b7791f);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .quick {
     margin-top: 10px;

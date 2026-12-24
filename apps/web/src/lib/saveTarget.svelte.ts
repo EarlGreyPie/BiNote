@@ -292,6 +292,79 @@ async function writeToFolder(dir: DirHandle, bytes: SaveData, name: string, fres
   }
 }
 
+/** 여러 파일을 하나씩 쓰는 폴더 (트랙별 WAV) */
+export interface FilesFolder {
+  readonly name: string;
+  /** 그 이름의 파일을 쓴다. 있으면 덮어쓴다. 못 썼으면 false */
+  write(name: string, data: SaveData): Promise<boolean>;
+}
+
+/** 여러 파일을 폴더에 하나씩 쓰는 설정인지 (폴더를 못 고르는 브라우저이거나 다운로드로 정했으면 아니다) */
+export function savesToFolder(): boolean {
+  return canPickFolder && saveTarget.mode !== "download";
+}
+
+/**
+ * 여러 파일을 넣을 새 하위 폴더를 만든다. 정해 둔 폴더가 있으면 그 안에, 아니면 폴더를 고르게 한다(누른 직후에 부른다).
+ * 같은 이름의 폴더가 있으면 `name 2`처럼 새 이름을 쓴다. 고르지 않고 닫으면 "cancelled", 폴더를 쓸 수 없으면 undefined
+ */
+export async function makeFilesFolder(name: string): Promise<FilesFolder | "cancelled" | undefined> {
+  const pick = picker();
+  if (!pick || !savesToFolder()) return undefined;
+  if (!(await startup.ready(LOAD_WAIT_MS))) return undefined;
+  let parent: DirHandle;
+  if (saveTarget.mode === "folder" && handle) parent = handle;
+  else {
+    try {
+      parent = await pick({ id: "binote-save", mode: "readwrite" });
+    } catch (e) {
+      return e instanceof DOMException && e.name === "AbortError" ? "cancelled" : undefined;
+    }
+  }
+  try {
+    const mode = { mode: "readwrite" } as const;
+    if (parent.queryPermission && (await parent.queryPermission(mode)) !== "granted" && (await parent.requestPermission?.(mode)) !== "granted") return undefined;
+    const taken = async (n: string) => {
+      try {
+        await parent.getDirectoryHandle(n);
+        return true;
+      } catch (e) {
+        return !(e instanceof DOMException && e.name === "NotFoundError");
+      }
+    };
+    const free = await freeName(name, "", taken);
+    if (free === undefined) return undefined;
+    const dir = await parent.getDirectoryHandle(free, { create: true });
+    return {
+      name: free,
+      write: async (file, data) => {
+        try {
+          return await writeFile(await dir.getFileHandle(file, { create: true }), data);
+        } catch {
+          return false;
+        }
+      },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** 저장할 때 저장 창이나 공유 창이 뜨는지. 뜨면 다 만든 뒤 저장 버튼을 눌러야 한다 (누른 직후에만 뜬다) */
+export function needsTapToSave(): boolean {
+  return asksSaveDialog() || (canShareFiles && saveTarget.share && !(saveTarget.mode === "folder" && canPickFolder && !!handle));
+}
+
+/** 이 파일을 저장하면 공유 창으로 보내게 되는지. 브라우저가 공유를 허락하는 확장자인지까지 본다 (안드로이드 크롬은 모르는 확장자를 막는다) */
+export function sendsByShare(extension: string): boolean {
+  if (!needsTapToSave() || asksSaveDialog()) return false;
+  try {
+    return navigator.canShare({ files: [new File(["x"], `x${extension}`, { type: OCTET })] });
+  } catch {
+    return false;
+  }
+}
+
 /** 저장할 때 저장 창을 띄우는 설정인지 */
 export function asksSaveDialog(): boolean {
   return canAskSave && saveTarget.mode === "ask";

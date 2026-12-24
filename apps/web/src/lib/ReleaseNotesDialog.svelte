@@ -126,7 +126,7 @@
   }
   .body :global(a),
   .links a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .links {
     display: flex;

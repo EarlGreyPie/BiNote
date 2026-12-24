@@ -435,14 +435,18 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
     expect(app.match(/new History\(/g)).toHaveLength(1);
     expect(app).toContain("return new History(next, guardEdit, settleEdit);");
     expect(app.match(/history\.run\(/g)).toHaveLength(1);
-    expect(app).toContain("const next = history.run(command, options);");
+    expect(app).toContain("const next = options?.replace ? history.replaceLast(options.replace, command) : history.run(command, options);");
+    // 맨 위 칸을 바꿔 끼우는 길(건반 녹음을 바꿔 고르기)도 commit 하나고, History.replaceLast 안에서 같은 검사를 지난다
+    expect(app.match(/history\.replaceLast\(/g)).toHaveLength(1);
+    // 큰 작업의 자동 버전 관문(commitBig)도 commit을 지난다
+    expect(app).toMatch(/function commitBig\([^]*?const next = commit\(command, options\);/);
   });
 
   it("검사를 일부러 건너뛰는 길은 MML 글 직접 입력, MML 글 붙여 더하기 둘뿐 (게임 바꾸기는 이름표만 바꿔 검사를 지난다)", () => {
     const skips = app.split("\n").filter((line) => line.includes("unchecked: true"));
     expect(skips.map((line) => line.trim())).toEqual([
-      "if (!commit(setTrackText(trackId, text), { unchecked: true })) return;",
-      "const next = commit(appendSong(other), { unchecked: true });",
+      "if (!commitBig(task, setTrackText(trackId, text), { unchecked: true })) return;",
+      "const next = commitBig(\"paste\", appendSong(other), { unchecked: true });",
     ]);
     expect(app).toContain('if (!commit(setSongProfile(profileId, t("ui.labGameProfile")))) return;');
   });

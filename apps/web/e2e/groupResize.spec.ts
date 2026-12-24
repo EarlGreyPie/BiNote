@@ -5,7 +5,7 @@ import { expect, exportMml, focusRoll, openApp, pasteAsNewSong, test } from "./f
 
 /** 롤 캔버스 위를 훑어 커서 모양으로 음 자리를 찾는다: 음 줄의 y와 그 줄에서 커서 모양이 바뀌는 x 목록 */
 async function scanRow(page: Page): Promise<{ y: number; spans: { shape: string; x0: number; x1: number }[] }> {
-  const canvas = page.locator("canvas").first();
+  const canvas = page.locator(".roll canvas").first();
   const box = (await canvas.boundingBox())!;
   const cursor = () => canvas.evaluate((c) => (c as HTMLCanvasElement).style.cursor);
   let y: number | undefined;
@@ -31,6 +31,8 @@ async function scanRow(page: Page): Promise<{ y: number; spans: { shape: string;
 test("고른 음 둘의 끝을 같이 끌면 둘 다 같은 만큼 늘고, 실행 취소 한 번으로 돌아온다", async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  // 위에 미니맵(실험실)이 있어도 o4c가 롤 안에 보이는 높이
+  await page.setViewportSize({ width: 1280, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cr8cr2;");
   await focusRoll(page);

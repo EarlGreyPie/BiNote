@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { contrast, deriveAccent } from "@mmlce/ui/onAccent";
 import { describe, expect, it } from "vitest";
-import { applyAppearance, DEFAULT_APPEARANCE, densityOf, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
+import { ACCENT_SURFACES, accentOnGray, ACCENTS, applyAppearance, DEFAULT_APPEARANCE, densityOf, LIGHT_BACKGROUNDS, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
 
 /** 공통 UI 규격 2판 1걸음 (설계_UI표준_바이노트_맞추기.md A1·A2·지킴이) */
 const src = new URL("../src/", import.meta.url);
@@ -65,9 +66,11 @@ describe("색 묶음 (모던 미니멀, 1.1.0에 정식·처음 값)", () => {
     expect(themeKeyOf(DEFAULT_APPEARANCE, false)).toBe(themeKeyOf({ ...DEFAULT_APPEARANCE }, false));
   });
 
-  it("밀도는 입력 방식으로: 마우스 촘촘하게, 손가락 넉넉하게", () => {
-    expect(densityOf(false)).toBe("compact");
-    expect(densityOf(true)).toBe("roomy");
+  it("화면 간격: 자동은 입력 방식을 따르고(마우스 좁게, 터치 넓게), 직접 고르면 그 값", () => {
+    expect(densityOf("auto", false)).toBe("compact");
+    expect(densityOf("auto", true)).toBe("roomy");
+    expect(densityOf("compact", true)).toBe("compact");
+    expect(densityOf("roomy", false)).toBe("roomy");
   });
 });
 
@@ -311,13 +314,63 @@ describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
     expect(paletteThemeOf(DEFAULT_APPEARANCE, false)).toBe("light");
   });
 
+  it("회색·짙은 회색도 저장되고, 모던 미니멀이 밝게로 보일 때만 걸린다", () => {
+    expect(LIGHT_BACKGROUNDS).toEqual(["white", "gray", "midgray", "darkgray"]);
+    for (const bg of ["midgray", "darkgray"] as const) {
+      const a = { ...DEFAULT_APPEARANCE, lightBackground: bg };
+      expect(parseAppearance(JSON.stringify(a)).lightBackground).toBe(bg);
+      expect(applied(a, false)).toBe(bg);
+      expect(paletteThemeOf(a, false)).toBe(`light-${bg}`);
+      expect(applied(a, true)).toBeUndefined();
+      expect(paletteThemeOf(a, true)).toBe("dark");
+      expect(applied({ ...a, palette: "classic" }, false)).toBeUndefined();
+    }
+  });
+
+  it("회색·짙은 회색: 글자와 표시 색이 판에서 읽히고, 고르지 않은 트랙은 바탕이 어두울수록 진하다", () => {
+    const value = (body: string, name: string) => new RegExp(`${name}: ([^;]+);`).exec(body)?.[1] ?? "";
+    const num = (bg: string, tail: string, name: string) => Number(value(block(`:root[data-light-bg="${bg}"]${tail}`), name));
+    for (const bg of ["midgray", "darkgray"]) {
+      const body = block(`:root[data-theme="modern-minimal-light"][data-light-bg="${bg}"]`);
+      const panel = value(body, "--bg-panel");
+      for (const n of ["--text-primary", "--text-secondary", "--text-tertiary", "--state-live", "--state-stale", "--state-error", "--mml-octave", "--mml-length", "--mml-volume", "--mml-tie"]) expect(contrast(value(body, n), panel), `${bg} ${n}`).toBeGreaterThanOrEqual(4.5);
+      for (const n of ["--event-tempo", "--event-meter", "--event-key", "--event-marker", "--event-memo", "--staff-line", "--state-idle", ...[1, 2, 3, 5, 6, 7, 8].map((k) => `--track-${k}`)]) expect(contrast(value(body, n), panel), `${bg} ${n}`).toBeGreaterThanOrEqual(3);
+      for (const n of ["--bg-canvas", "--bg-panel", "--bg-raised"]) expect(contrast(value(body, "--line-control-strong"), value(body, n)), `${bg} ${n}`).toBeGreaterThanOrEqual(3);
+    }
+    for (const tail of ["", '[data-other-roll="outline"]', "[data-calm]", '[data-calm][data-other-roll="strong"]', '[data-calm][data-other-roll="outline"]', '[data-other-roll="strong"]']) {
+      for (const n of tail === '[data-other-roll="strong"]' ? ["--roll-other-edge"] : ["--roll-other-fill", "--roll-other-edge"]) {
+        const [a, b, c] = ["gray", "midgray", "darkgray"].map((bg) => num(bg, tail, n)) as [number, number, number];
+        expect(b, tail + n).toBeGreaterThan(a);
+        expect(c, tail + n).toBeGreaterThan(b);
+        expect(c, tail + n).toBeLessThan(1);
+      }
+    }
+    // 타브 숫자 칸은 진하게, 오선보 음표는 바탕 쪽으로 덜 섞는다
+    expect(num("midgray", "", "--tab-tint")).toBeGreaterThan(0.16);
+    expect(num("darkgray", "", "--tab-tint")).toBeGreaterThan(num("midgray", "", "--tab-tint"));
+    expect(num("midgray", "", "--staff-other-dim")).toBeLessThan(0.5);
+    expect(num("darkgray", "", "--staff-other-dim")).toBeLessThan(num("midgray", "", "--staff-other-dim"));
+  });
+
+  it("회색·짙은 회색의 강조색은 판에서 4.5 : 1이 되게 어둡고, 흰색·연회색은 고른 색 그대로다", () => {
+    for (const a of ACCENTS) {
+      expect(accentOnGray(a.light, undefined)).toBe(a.light);
+      expect(accentOnGray(a.light, "gray")).toBe(a.light);
+      expect(contrast(accentOnGray(a.light, "midgray"), ACCENT_SURFACES.modernMidgray.bgPanel), a.id).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(accentOnGray(a.light, "darkgray"), ACCENT_SURFACES.modernDarkgray.bgPanel), a.id).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("바탕을 바꾸면 캔버스를 다시 그린다", () => {
     expect(themeKeyOf(gray, false)).not.toBe(themeKeyOf(DEFAULT_APPEARANCE, false));
   });
 
   it("확정한 바탕 값이고, 피아노 롤의 고르지 않은 트랙은 흰 바탕보다 진하고 고른 트랙보다 옅다", () => {
     const body = block(':root[data-theme="modern-minimal-light"][data-light-bg="gray"]');
-    for (const v of ["--bg-panel: #f2f3f5", "--bg-canvas: #e3e5e9", "--bg-sidebar: #dadce1"]) expect(body).toContain(v);
+    // 바탕 값은 공통 표준(tokens.css)이 정하고 app.css는 덮지 않는다
+    expect(body).not.toMatch(/--(?:bg|line|text|state)-/);
+    const tokensGray = tokensCss.slice(tokensCss.indexOf("[data-light-bg='gray']:not([data-surface='read']){"));
+    for (const v of ["--bg-panel:#F2F3F5", "--bg-canvas:#E3E5E9", "--bg-sidebar:#DADCE1"]) expect(tokensGray.slice(0, tokensGray.indexOf("}"))).toContain(v);
     const num = (sel: string, name: string) => Number(new RegExp(`${name}: ([\\d.]+);`).exec(block(sel))?.[1]);
     // [연회색 블록, 견줄 흰 바탕 블록]. 흰 바탕의 윤곽만은 차분하게 보기와 한 블록이다
     for (const [tail, white] of [
@@ -333,5 +386,80 @@ describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
         expect(on, tail + name).toBeLessThan(1);
       }
     }
+  });
+});
+
+describe("공통 표준 0.6.0 (1.1.5-beta.1)", () => {
+  /** applyAppearance가 단 속성과 변수 */
+  const applied = (change: Partial<typeof DEFAULT_APPEARANCE>, ctx: { systemDark: boolean; coarse?: boolean }) => {
+    const vars: Record<string, string> = {};
+    const root = { dataset: { controlLine: "strong" } as Record<string, string>, style: { setProperty: (k: string, v: string) => (vars[k] = v) } };
+    applyAppearance({ ...DEFAULT_APPEARANCE, ...change }, root as unknown as HTMLElement, ctx);
+    return { data: root.dataset, vars };
+  };
+
+  it("화면 간격과 입력란 테두리: 처음 값은 자동이고 모르는 값은 자동으로 읽는다", () => {
+    expect(parseAppearance(null)).toMatchObject({ density: "auto", controlLine: "auto" });
+    expect(parseAppearance(JSON.stringify({ density: "wide", controlLine: 3 }))).toMatchObject({ density: "auto", controlLine: "auto" });
+    expect(parseAppearance(JSON.stringify({ density: "roomy", controlLine: "strong" }))).toMatchObject({ density: "roomy", controlLine: "strong" });
+  });
+
+  it("문서에 단다: 자동 간격은 입력 방식을 따르고, 자동 테두리는 속성을 지워 시스템 요청을 따른다", () => {
+    expect(applied({}, { systemDark: false, coarse: true }).data.density).toBe("roomy");
+    expect(applied({ density: "compact" }, { systemDark: false, coarse: true }).data.density).toBe("compact");
+    expect(applied({}, { systemDark: false }).data.controlLine).toBeUndefined();
+    expect(applied({ controlLine: "base" }, { systemDark: false }).data.controlLine).toBe("base");
+    expect(applied({ controlLine: "strong" }, { systemDark: false }).data.controlLine).toBe("strong");
+  });
+
+  it("강조색을 계산하는 표면 색은 화면이 실제로 쓰는 값과 같다", () => {
+    const css = (body: string) => Object.fromEntries(["bgCanvas", "bgSidebar", "bgPanel", "bgRaised", "bgHover"].map((k) => [k, new RegExp(`--${kebab(k)}:\\s*(#\\w{6})`).exec(body)?.[1]?.toUpperCase()]));
+    const from = (selector: string) => {
+      const at = tokensCss.indexOf(selector);
+      expect(at, selector).toBeGreaterThanOrEqual(0);
+      return css(tokensCss.slice(at, tokensCss.indexOf("}", at)));
+    };
+    expect(ACCENT_SURFACES.modernLight).toEqual(from("[data-theme='modern-minimal-light']{"));
+    expect(ACCENT_SURFACES.modernDark).toEqual(from("[data-theme='modern-minimal-dark']{"));
+    expect(ACCENT_SURFACES.modernGray).toEqual(from("[data-light-bg='gray']:not([data-surface='read']){"));
+    for (const [bg, surface] of [["midgray", ACCENT_SURFACES.modernMidgray], ["darkgray", ACCENT_SURFACES.modernDarkgray]] as const) {
+      expect(surface).toEqual(css(block(`:root[data-theme="modern-minimal-light"][data-light-bg="${bg}"]`)));
+    }
+    expect(ACCENT_SURFACES.classicLight).toEqual(css(block(':root:not([data-theme^="modern-minimal"])')));
+    expect(ACCENT_SURFACES.classicDark).toEqual(css(block(':root[data-theme="dark"]')));
+  });
+
+  it("강조색 여섯 가지 모두 어느 바탕에서나 글자 4.5 : 1, 포커스 3 : 1을 넘는다", () => {
+    for (const a of ACCENTS) {
+      for (const [name, surface] of Object.entries(ACCENT_SURFACES)) {
+        const d = deriveAccent(name.endsWith("Dark") ? a.dark : a.light, surface);
+        for (const behind of [...Object.values(surface), d.soft]) {
+          expect(contrast(d.text, behind), `${a.id} ${name} text`).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(d.focus, behind), `${a.id} ${name} focus`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+    // 연회색 바탕을 고르면 글자 색도 그 바탕에 맞춘다
+    expect(applied({ lightBackground: "gray" }, { systemDark: false }).vars["--accent-text-light"]).not.toBe(applied({}, { systemDark: false }).vars["--accent-text-light"]);
+  });
+
+  it("바이노트 색의 진한 입력란 테두리도 바탕·패널·올린 면에서 3 : 1을 넘는다", () => {
+    for (const sel of [':root:not([data-theme^="modern-minimal"])', ":root:not([data-theme])", ':root[data-theme="dark"]']) {
+      const value = (name: string) => new RegExp(`--${name}: (#\\w{6});`).exec(block(sel))![1]!;
+      for (const s of ["bg-canvas", "bg-panel", "bg-raised"]) expect(contrast(value("line-control-strong"), value(s)), `${sel} ${s}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("화면 크기는 입력 방식이 아니라 화면 간격을 따른다 (마우스를 올릴 수 없어 늘 보여야 하는 단추만 입력 방식을 본다)", () => {
+    const bad = styleSources().flatMap(({ file, css }) => [...css.matchAll(/@media \(pointer: coarse\) \{\s*([^{]*)\{/g)].map((m) => `${file}: ${m[1]!.trim()}`));
+    expect(bad).toEqual(["lib/StructureList.svelte: .side .add-here"]);
+  });
+
+  it("브라우저의 물음 창(confirm·prompt·alert)을 쓰지 않는다: ask.svelte.ts의 창이나 토스트를 쓴다", () => {
+    const dir = new URL("../src/", import.meta.url);
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => /\.(ts|svelte)$/.test(f));
+    expect(files.length).toBeGreaterThan(100);
+    const bad = files.filter((f) => /(?<![\w.$])(?:window\.|globalThis\.)?(?:confirm|prompt|alert)\(/.test(readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8")));
+    expect(bad).toEqual([]);
   });
 });

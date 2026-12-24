@@ -1,6 +1,7 @@
 import { volumeForDb, dbOfVolume, add, cmp, handSplit, songProfile, tieChains, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { keepTextEnd, restoreSong } from "./edit.js";
-import { mergeChooser, noteAt, type MergeWeight, type TrimmedUnit } from "./merge-score.js";
+import { mergeChooser, type MergeWeight, type TrimmedUnit } from "./merge-score.js";
+import { noteAt } from "./note-unit.js";
 import { settleMove } from "./settle.js";
 import { type SlotSwap } from "./slot-fit.js";
 import { mergeFit, noteChains } from "./merge.js";
@@ -366,9 +367,10 @@ function withLosses(song: Song, { dropped, trimmed }: Pick<MergeTracksPlan, "dro
 /**
  * 화음 병합 창의 결과: 계획대로 옮기고 뺀 뒤 바뀐 트랙을 출력기로 다시 쓴다 (잠근 트랙은 글도 그대로).
  * 게임 출력이 "원래 곡에서 뺀 음만 지우고 줄인 음만 줄인 곡"과 다르면, 비운 트랙을 빈 트랙으로 남겨 다시 보고, 그래도 다르면 곡을 그대로 둔다.
- * slots면 받아들인 뒤 자리를 맞춘다 (fitSlots: 트랙이 빠져 뒤 트랙 자리가 바뀌므로)
+ * slots면 받아들인 뒤 자리를 맞춘다 (fitSlots: 트랙이 빠져 뒤 트랙 자리가 바뀌므로).
+ * planned: 같은 곡과 옵션으로 이미 센 계획 (planTrackMerge). 있으면 처음 계획을 다시 세지 않는다. options에 잠근 트랙이 없을 때만 넘긴다
  */
-export function mergeTracksResult(song: Song, profile: GameProfile, options: MergeTracksOptions, locked?: ReadonlySet<string>, slots = true): MergeTracksResult {
+export function mergeTracksResult(song: Song, profile: GameProfile, options: MergeTracksOptions, locked?: ReadonlySet<string>, slots = true, planned?: MergeTracksPlan): MergeTracksResult {
   const safe: MergeTracksOptions = {
     ...options,
     keep: options.keep.filter((id) => !locked?.has(id)),
@@ -376,7 +378,7 @@ export function mergeTracksResult(song: Song, profile: GameProfile, options: Mer
   };
   let last: MergeTracksResult | undefined;
   for (const keepEmpty of [false, true]) {
-    const plan = planTrackMerge(song, safe, keepEmpty);
+    const plan = planned && !keepEmpty ? planned : planTrackMerge(song, safe, keepEmpty);
     if (plan.emptied.length === 0 && plan.partial.length === 0) return plan;
     // 잠근 트랙 음은 v도 바꾸지 않는다
     const lockedNotes = new Set(song.tracks.filter((t) => locked?.has(t.id)).flatMap((t) => t.notes));

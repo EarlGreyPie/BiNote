@@ -1,4 +1,4 @@
-import type { Command, History, Song } from "@mmlce/core";
+import { movedLike, type Command, type History, type Song } from "@mmlce/core";
 
 /**
  * 원곡 대조 위치(어긋남)와 배경 영상 어긋남은 곡 밖 상태라 실행 취소 기록에 들지 않는다. 마디 지우기·마디 빼기·마디 넣기처럼
@@ -27,7 +27,11 @@ export function withReferenceShift(command: Command, ms: number, name?: string, 
     apply: (song) => command.apply(song),
     invert: (before) => command.invert(before),
     ...(command.promise ? { promise: command.promise } : {}),
+    ...(command.promiseBase ? { promiseBase: command.promiseBase } : {}),
     ...(command.retime ? { retime: true as const } : {}),
+    ...(command.asSaved ? { asSaved: true as const } : {}),
+    // 곡 위치 옮김도 넘긴다: 주석 자리와 녹음 묶음이 마디 넣기·빼기를 알아본다
+    ...movedLike(command),
   };
   shifts.set(tagged, { reference: ms === 0 ? NONE : { ms, name }, video: v });
   return tagged;

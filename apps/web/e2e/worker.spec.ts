@@ -96,7 +96,7 @@ test("음을 복사해 붙이거나 템포·마커를 넣은 곡도 워커로 �
   await page.getByRole("button", { name: "곡", exact: true }).click();
   await page.getByRole("menuitem", { name: /^글자 수 맞추기/ }).first().click();
   await page.getByRole("menuitem", { name: /^악보책 나누기/ }).first().click();
-  await expect(dialog.getByText(/\d+권으로 나눴어요|나눌 필요가 없어요|한 권에 들어가요/).first()).toBeVisible();
+  await expect(dialog.getByText(/\d+권으로 나눴습니다|나눌 필요가 없습니다|한 권에 들어갑니다/).first()).toBeVisible();
   expect(await page.evaluate(() => window.__postFails)).toEqual([]);
 });
 

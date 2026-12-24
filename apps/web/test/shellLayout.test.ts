@@ -1,6 +1,6 @@
 import { rat } from "@mmlce/core";
 import { describe, expect, it } from "vitest";
-import { barBeatCell, foldedSteps, parseShellPrefs, SHELL_START, shellPlan, shellWidthOf } from "../src/lib/shellLayout";
+import { barBeatCell, bottomFoldChange, bottomFoldedOf, foldedSteps, isLowShell, parseShellPrefs, SHELL_START, shellPlan, shellWidthOf } from "../src/lib/shellLayout";
 
 describe("새 배치 저장 값", () => {
   it("없거나 깨진 값은 처음 값 (1.1.0-beta.12부터 새 배치)", () => {
@@ -28,6 +28,36 @@ describe("새 배치 저장 값", () => {
   it("아래 칸 탭: 믹서도 남고, 모르는 탭은 MML", () => {
     expect(parseShellPrefs(JSON.stringify({ bottomTab: "mixer" })).bottomTab).toBe("mixer");
     expect(parseShellPrefs(JSON.stringify({ bottomTab: "eq" })).bottomTab).toBe("mml");
+  });
+});
+
+describe("낮은 화면의 아래 칸 (1.1.5)", () => {
+  it("창 안 높이 700px부터 보통: 작은 노트북과 폰 가로만 낮다", () => {
+    expect(isLowShell(390 / 16)).toBe(true);
+    expect(isLowShell(650 / 16)).toBe(true);
+    expect(isLowShell(699 / 16)).toBe(true);
+    expect(isLowShell(700 / 16)).toBe(false);
+    expect(isLowShell(790 / 16)).toBe(false);
+    // 화면 배율을 키우면 같은 창도 낮아진다
+    expect(isLowShell(790 / 20)).toBe(true);
+  });
+  it("처음은 접힘. 1.1.1까지 적힌 값에는 낮은 화면 값이 없으므로 역시 접힘", () => {
+    expect(bottomFoldedOf(SHELL_START, true)).toBe(true);
+    expect(bottomFoldedOf(SHELL_START, false)).toBe(false);
+    expect(bottomFoldedOf(parseShellPrefs(JSON.stringify({ layout: "new", bottomFolded: false })), true)).toBe(true);
+  });
+  it("직접 접고 편 값은 그 높이에만 남는다", () => {
+    const opened = { ...SHELL_START, ...bottomFoldChange(true, false) };
+    expect(bottomFoldedOf(opened, true)).toBe(false);
+    expect(bottomFoldedOf(opened, false)).toBe(false);
+    expect(parseShellPrefs(JSON.stringify(opened)).bottomFoldedLow).toBe(false);
+    const folded = { ...opened, ...bottomFoldChange(false, true) };
+    expect(bottomFoldedOf(folded, true)).toBe(false);
+    expect(bottomFoldedOf(folded, false)).toBe(true);
+  });
+  it("글 자리로 가기가 잠깐 편 것은 낮은 화면에서만 듣고 적지 않는다", () => {
+    expect(bottomFoldedOf(SHELL_START, true, true)).toBe(false);
+    expect(bottomFoldedOf({ ...SHELL_START, bottomFolded: true }, false, true)).toBe(true);
   });
 });
 
@@ -74,6 +104,15 @@ describe("위 띠 접는 차례", () => {
     expect([...foldedSteps("new", 3)].includes("volume")).toBe(false);
     expect([...foldedSteps("new", 6)]).toEqual(["key", "meter", "tempo", "volume", "exportText", "viewSwitch"]);
     expect(foldedSteps("new", 9).has("phone")).toBe(true);
+    // 폰에서도 되돌리기·다시는 남기고, 그래도 넘칠 때만 마지막에 접는다
+    expect(foldedSteps("new", 9).has("undo")).toBe(false);
+    expect(foldedSteps("new", 10).has("brandIcon")).toBe(true);
+    expect(foldedSteps("new", 10).has("undo")).toBe(false);
+    expect(foldedSteps("new", 11).has("undo")).toBe(true);
+    expect(foldedSteps("classic", 4).has("undo")).toBe(false);
+    expect(foldedSteps("classic", 5).has("brandIcon")).toBe(true);
+    expect(foldedSteps("classic", 5).has("undo")).toBe(false);
+    expect(foldedSteps("classic", 6).has("undo")).toBe(true);
   });
 });
 

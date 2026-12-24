@@ -1,5 +1,5 @@
 import { add, cmp, eq, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-import { distributeChords, type BookFit } from "./distribute.js";
+import { distributeChords, movedToBack, type BookFit } from "./distribute.js";
 import { settleMove } from "./settle.js";
 import { fitOneBook } from "./one-book.js";
 import { splitSong, type SplitOptions, type SplitResult } from "./split.js";
@@ -19,6 +19,8 @@ export interface FewerBooks {
   readonly fit: BookFit;
   /** 옮기는 음 수 */
   readonly moved: number;
+  /** 그중 악보의 앞자리에서 4번 이후 자리로 가는 음 수 (movedToBack) */
+  readonly toBack: number;
 }
 
 /** 권마다 다시 적는 머리(템포·옥타브·길이)와 끝 쉼표 몫을 어림해 한도에서 뺀다 */
@@ -37,7 +39,7 @@ export function fewerBooks(song: Song, profile: GameProfile, books: number, lock
     if (compacted.kept) continue;
     const next = compacted.song;
     const parts = splitSong(next, profile, fixed?.length ? { fixed } : {}).parts.length;
-    if (parts <= target) return { from: books, to: parts, fit, moved: spread.moved };
+    if (parts <= target) return { from: books, to: parts, fit, moved: spread.moved, toBack: movedToBack(song, next, profile) };
   }
   return undefined;
 }
@@ -72,6 +74,8 @@ export interface BookSpread {
   /** distributeChords에 준 채널 길이 (곡에도 적용할 때 같은 값으로). 없으면 자리 한도 그대로 (한 권) */
   readonly fit?: BookFit;
   readonly moved: number;
+  /** 악보의 앞자리에서 4번 이후 자리로 간 음 수 (movedToBack). 혼자 치면 들리지 않으므로 결과에 알린다 */
+  readonly toBack: number;
 }
 
 export interface BookPlan {
@@ -111,7 +115,7 @@ export function planBooks(song: Song, profile: GameProfile, options: PlanOptions
     report("spread")(0);
     const one = fitOneBook(song, profile, locked);
     const result = one && splitSong(one.song, profile, base);
-    if (one && result && !result.needed) return { song: one.song, result, spread: { to: 1, moved: one.moved } };
+    if (one && result && !result.needed) return { song: one.song, result, spread: { to: 1, moved: one.moved, toBack: movedToBack(song, one.song, profile) } };
   }
 
   // 2) 그대로 나눠 권 수를 센다 (꼼꼼히는 마지막에 고른 곡에만)
@@ -141,7 +145,7 @@ export function planBooks(song: Song, profile: GameProfile, options: PlanOptions
         if (!next) continue;
         const result = splitSong(next, profile, base);
         if (result.parts.length < plan.result.parts.length) {
-          plan = { song: next, result, spread: { from: books, to: result.parts.length, fit, moved: moved.moved } };
+          plan = { song: next, result, spread: { from: books, to: result.parts.length, fit, moved: moved.moved, toBack: movedToBack(song, next, profile) } };
         }
         if (result.parts.length <= target) break search;
       }

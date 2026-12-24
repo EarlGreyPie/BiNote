@@ -1,4 +1,4 @@
-import { staffSpell, toFloat, type StaffBar, type StaffClef, type StaffItem, type StaffTrack } from "@mmlce/core";
+import { staffSpell, toFloat, type StaffBar, type StaffClef, type StaffItem, type StaffSymbols, type StaffTrack } from "@mmlce/core";
 
 /**
  * 오선보 보기 자리 잡기 (그리기 전 계산, VexFlow 없이). 마디 폭은 음표 수·모양으로 어림해 미리 정해 두고,
@@ -9,6 +9,8 @@ import { staffSpell, toFloat, type StaffBar, type StaffClef, type StaffItem, typ
 export const STAFF_GUTTER = 84;
 /** 맨 위 템포 표시 자리 (템포 글자 바닥선은 STAFF_TOP - 6) */
 export const STAFF_TOP = 26;
+/** 화음 이름 줄(실험실 chordRow) 두께: 템포 글자 아래, 맨 위 단의 여백 위 */
+export const STAFF_CHORD_ROW = 20;
 /** 확대 배율 범위 */
 export const STAFF_ZOOM = { min: 0.6, max: 2.5, step: 1.2 } as const;
 
@@ -81,11 +83,13 @@ export function staffGeom(
   rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[] } & Partial<StaffLabelRow>)[],
   /** 트랙 색을 켰나 (켜면 큰보표 단 위에 트랙 이름을 쌓으므로 그만큼 비운다) */
   trackColors = false,
+  /** 화음 이름 줄을 두나 */
+  chordRow = false,
 ): StaffGeom {
   const staveY: number[] = [];
   const dynamicY: (number | undefined)[] = [];
   const pedalY: (number | undefined)[] = [];
-  let y = STAFF_TOP;
+  let y = STAFF_TOP + (chordRow ? STAFF_CHORD_ROW : 0);
   for (const row of rows) {
     const { top, bottom } = LINES[row.clef];
     const middle = (top + bottom) / 2;
@@ -109,6 +113,11 @@ export function staffGeom(
           const down = count > 1 ? v > 0 : !up;
           above = Math.max(above, (hi - top) * STEP + (up ? STEM : STEP * 2));
           below = Math.max(below, (bottom - lo) * STEP + (down ? STEM : STEP * 2));
+          if (it.symbols) {
+            const room = symbolRoom(it.symbols, (hi - top) * STEP + (up ? STEM : STEP * 2), (bottom - lo) * STEP + (down ? STEM : STEP * 2), top, bottom);
+            above = Math.max(above, room.above);
+            below = Math.max(below, room.below);
+          }
         }
       }
     });
@@ -135,10 +144,48 @@ export function staffGeom(
   return { staveY, dynamicY, pedalY, height: y + 8 };
 }
 
-/** 칸 하나(같은 자리에서 시작하는 음들)의 음표 모양 폭 (px, 배율 1) */
+/**
+ * 단 위 음 하나의 머리 자리 (줄 안 y)와 덧줄 y들. pitch는 적는 높이(옥타브 표시를 더한 것), fifths는 그 마디의 조표.
+ * 타악기 단은 가운데 줄
+ */
+export function staffHead(staveY: number, clef: StaffClef, pitch: number, fifths: number): { readonly y: number; readonly ledgers: readonly number[] } {
+  const line0 = staveY + STAVE_LINE0;
+  if (clef === "percussion") return { y: line0 + STAFF_LINES / 2, ledgers: [] };
+  const { top, bottom } = LINES[clef];
+  const sp = staffSpell(pitch, fifths);
+  const step = sp.octave * 7 + LETTER_STEP[sp.letter]!;
+  const yOf = (s: number) => line0 + (top - s) * STEP;
+  const ledgers: number[] = [];
+  for (let s = top + 2; s <= step; s += 2) ledgers.push(yOf(s));
+  for (let s = bottom - 2; s >= step; s -= 2) ledgers.push(yOf(s));
+  return { y: yOf(step), ledgers };
+}
+
+/** 기호가 붙은 음이 단 위·아래로 더 차지하는 높이 (맨 위·아래 줄에서). above·below는 그 음과 기둥만의 높이 */
+function symbolRoom(symbols: StaffSymbols, above: number, below: number, top: number, bottom: number): { above: number; below: number } {
+  let up = above;
+  let down = below;
+  // 점은 기둥 반대쪽에 붙지만 어느 쪽이든 넉넉히
+  if (symbols.staccato) {
+    up += 10;
+    down += 10;
+  }
+  if (symbols.trill) up = Math.max(up, 0) + 26;
+  for (const g of (symbols.graces ?? []).flat()) {
+    const sp = staffSpell(g.pitch, 0);
+    const step = sp.octave * 7 + LETTER_STEP[sp.letter]!;
+    // 꾸밈음은 기둥이 늘 위다 (작은 음표라 기둥도 짧다)
+    up = Math.max(up, (step - top) * STEP + 28);
+    down = Math.max(down, (bottom - step) * STEP + 8);
+  }
+  return { above: up, below: down };
+}
+
+/** 칸 하나(같은 자리에서 시작하는 음들)의 음표 모양 폭 (px, 배율 1). 앞에 붙는 꾸밈음과 물결선 자리도 든다 */
 function shapeWidth(item: StaffItem): number {
   const base = item.base <= 1 ? 34 : item.base <= 2 ? 30 : item.base <= 4 ? 26 : 22;
-  return base + item.dots * 6;
+  const graces = item.symbols?.graces?.length ?? 0;
+  return base + item.dots * 6 + (graces > 0 ? 10 + graces * 17 : 0) + (item.symbols?.arpeggio ? 14 : 0);
 }
 
 /**

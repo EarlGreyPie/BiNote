@@ -420,9 +420,10 @@ export interface CommentMemoOptions {
 
 /**
  * 실행 취소 기록의 다듬기 (주석 지키기 keepTrackComments 다음에 부른다). 위 설명의 규칙으로 옮긴 트랙의 메모와 글 속 주석을 맞추고,
- * link면 바뀐 트랙 가운데 아직 옮기지 않은 트랙을 옮긴다. 할 일이 없으면 after를 그대로 돌려준다
+ * link면 바뀐 트랙 가운데 아직 옮기지 않은 트랙을 옮긴다. 할 일이 없으면 after를 그대로 돌려준다.
+ * 남겨 둔 곡을 되살리는 명령(asSaved)이면 옮긴 트랙은 앞 곡과 맞추지 않는다 (메모와 글이 남길 때 이미 맞아 있다)
  */
-export function settleCommentMemos(before: Song, after: Song, command: Pick<Command, "typed"> | undefined, options: CommentMemoOptions): Song {
+export function settleCommentMemos(before: Song, after: Song, command: Pick<Command, "typed" | "asSaved"> | undefined, options: CommentMemoOptions): Song {
   let song = orphansToSongMemos(after);
   const old = new Map(before.tracks.map((t) => [t.id, t]));
   const failed: string[] = [];
@@ -442,6 +443,7 @@ export function settleCommentMemos(before: Song, after: Song, command: Pick<Comm
       song = reconcile(song, now.id, { before: now, memosBefore: trackMemos(song, now.id), typed: false, open: false });
       continue;
     }
+    if (command?.asSaved) continue;
     const memosBefore = trackMemos(before, now.id);
     const memosAfter = trackMemos(song, now.id);
     if (b === now && sameMemos(memosBefore, memosAfter)) {

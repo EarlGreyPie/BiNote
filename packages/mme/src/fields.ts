@@ -35,8 +35,8 @@ export function isObject(v: unknown): v is Obj {
 /** 필드 이름 묶음 (읽기와 BiNote의 쓰기가 함께 쓴다) */
 export const MME_FIELDS = {
   file: known<MmeFile>({ format: true, version: true, minReader: true, app: true, savedAt: true, song: true, editor: true, snapshots: true, snapshotTracks: true, template: true }),
-  snapshot: new Set([...known<MmeSnapshot>({ id: true, name: true, savedAt: true, auto: true, song: true }), "tracks"]) as ReadonlySet<string>,
-  song: known<MmeSong>({ meta: true, tempo: true, timeSig: true, markers: true, keys: true, players: true, tracks: true, sources: true, made: true, colorsKept: true }),
+  snapshot: new Set([...known<MmeSnapshot>({ id: true, name: true, savedAt: true, auto: true, task: true, song: true }), "tracks"]) as ReadonlySet<string>,
+  song: known<MmeSong>({ meta: true, tempo: true, timeSig: true, markers: true, keys: true, players: true, tracks: true, sources: true, made: true, colorsKept: true, roles: true }),
   meta: known<MmeSongMeta>({ title: true, author: true, profileId: true, memo: true }),
   tempo: known<MmeTempoEvent>({ at: true, bpm: true }),
   timeSig: known<MmeTimeSigEvent>({ at: true, beats: true, unit: true, pickup: true }),

@@ -44,7 +44,9 @@ export function madeCommand(command: Command, info: MadeInfo, base?: (song: Song
     invert: (before) => ({ label: command.label, apply: () => before, invert: () => self }),
     // 감싼 명령의 약속(짧게 끊기 등)을 그대로 넘긴다
     ...(command.promise ? { promise: command.promise } : {}),
+    ...(base ? { promiseBase: base } : {}),
     ...(command.retime ? { retime: true as const } : {}),
+    ...(command.asSaved ? { asSaved: true as const } : {}),
   };
   return self;
 }

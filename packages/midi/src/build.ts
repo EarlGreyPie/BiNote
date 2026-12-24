@@ -46,6 +46,7 @@ import { prepareQuantize, tidy, type GridNote, type PreparedQuantize, type Quant
 import { assignVoices } from "./voices.js";
 import { prepareBeatQuantize, type BeatGridStats } from "./beatGrid.js";
 import { fillRests } from "./fill.js";
+import { applyGraces, applySlurs, type SlurMode, type SlurReport } from "./scoreMarks.js";
 import { attenuateChords, fillVolume } from "./attenuate.js";
 import { canWriteExactly, gameTimeline, gameTimelineOf, measureTracks, mergeVoices, outgrown, timelineCovers, timelineText } from "@mmlce/mml";
 
@@ -105,6 +106,15 @@ export interface ImportPlan {
   readonly order?: CompressOrder;
   /** 여러 파트에 겹친 같은 음은 하나만: 같은 높이가 DOUBLE_SECONDS 안에 다른 파트에도 있으면 가장 센 음만 남긴다 (드럼 제외, 기본 끔) */
   readonly dedupeAcrossParts?: boolean;
+  /**
+   * 악보(MusicXML)의 이음줄 (1.1.5, 기본 keep). exact 가져오기에서만 쓴다.
+   * - keep (그대로): 음 길이를 바꾸지 않는다
+   * - join (틈 없이 잇기): 이음줄 안의 음을 다음 음 시작까지 늘인다. 음마다 새로 친다
+   * - tie (&로 잇기): 맞닿은 음을 &로 잇는다. 소리가 줄지 않는 악기에서만, 음색 경계를 넘지 않는 자리만
+   */
+  readonly slurs?: SlurMode;
+  /** 악보의 꾸밈음을 본음 앞에 가장 짧은 음으로 넣는다 (1.1.5, 기본 끔). exact 가져오기에서만 쓴다 */
+  readonly graces?: boolean;
 }
 
 /** 템포 받기 결과 (ImportPlan.tempoFit이 있고 받은 템포에 소수가 있을 때) */
@@ -211,6 +221,10 @@ export interface ImportResult {
   readonly tempoFixed?: { readonly rounded: number; readonly clamped: number };
   /** 템포 받기 결과 (실험실 beatGrid, 받은 템포에 소수가 있을 때만) */
   readonly tempoFit?: TempoFitReport;
+  /** 이음줄을 이은 결과 (ImportPlan.slurs가 join·tie일 때) */
+  readonly slurs?: SlurReport;
+  /** 넣은 꾸밈음 묶음 (ImportPlan.graces). RawGrace.id 목록이고, 나머지는 자리가 없거나 음이 빠져 넣지 못했다 */
+  readonly graces?: ReadonlySet<string>;
   /** 박마다 격자로 맞췄을 때 칸별 박 수와 음이 옮겨진 거리 */
   readonly beatGrid?: BeatGridStats;
 }
@@ -405,7 +419,14 @@ function foldParts(parts: readonly MidiPart[], profile: GameProfile): { parts: M
     if (p !== pitch) folded++;
     return p;
   };
-  return { parts: parts.map((p) => (p.drum ? p : { ...p, notes: p.notes.map((n) => (n.pitch < low || n.pitch > high ? { ...n, pitch: fold(n.pitch) } : n)) })), folded };
+  /** 꾸밈음은 본음을 접은 만큼 함께 옮긴 뒤, 그래도 밖이면 따로 접는다 */
+  const foldNote = (n: MidiPart["notes"][number]) => {
+    const pitch = fold(n.pitch);
+    if (!n.grace) return { ...n, pitch };
+    const notes = n.grace.notes.map((g) => ({ ...g, pitch: fold(g.pitch + pitch - n.pitch) }));
+    return { ...n, pitch, grace: { ...n.grace, notes } };
+  };
+  return { parts: parts.map((p) => (p.drum ? p : { ...p, notes: p.notes.map((n) => (n.pitch < low || n.pitch > high || n.grace ? foldNote(n) : n)) })), folded };
 }
 
 function buildPlain(
@@ -420,14 +441,21 @@ function buildPlain(
     // 프로필 옥타브(o0~o9 등)로 적을 수 없는 높이는 옥타브째 접는다 (o-1로 잘못 쓰이거나 버려지지 않게). 드럼은 타악기 높이로 바뀌니 그대로
     const { parts: inRange, folded } = foldParts(parts, profile);
     const exactPartOf = new Map(inRange.map((p) => [p.id, p]));
-    const result = assemble(analysis, plan, profile, title, exactPartOf, exactPlace(inRange), true);
+    const sources = new Map<string, GridNote>();
+    const result = assemble(analysis, plan, profile, title, exactPartOf, exactPlace(inRange), true, sources);
     let fitted = 0;
     const tracks = result.song.tracks.map((t) => {
       const f = fitWritable(t.notes, profile.length);
       fitted += f.moved;
       return f.moved > 0 ? { ...t, notes: f.notes } : t;
     });
-    return { ...result, song: { ...result.song, tracks }, fitted, folded };
+    // 악보 기호는 자리·길이를 다 정한 뒤에. 꾸밈음이 나중이다: 늘인 음의 꼬리를 깎아 들어가고, 되돌리면 이은 음이 돌아온다
+    let song: Song = { ...result.song, tracks };
+    const slurred = plan.slurs && plan.slurs !== "keep" ? applySlurs(song, sources, plan.slurs, profile) : undefined;
+    song = slurred?.song ?? song;
+    const graced = plan.graces ? applyGraces(song, sources, profile) : undefined;
+    song = graced?.song ?? song;
+    return { ...result, song, fitted, folded, ...(slurred ? { slurs: plan.slurs === "tie" ? { ...slurred.report, made: song.tracks.reduce((s, t) => s + t.notes.filter((n) => n.tie === "next").length, 0) } : slurred.report } : {}), ...(graced ? { graces: graced.placed } : {}) };
   }
   const beat = beatQuantizer(analysis, parts, plan);
   if (beat) {
@@ -481,6 +509,8 @@ function exactPlace(parts: readonly MidiPart[]): QuantizeResult {
         ...(n.string !== undefined ? { string: n.string } : {}),
         ...(n.voice !== undefined ? { voice: n.voice } : {}),
         ...(n.hand !== undefined ? { hand: n.hand } : {}),
+        ...(n.slurTo !== undefined ? { slurTo: n.slurTo } : {}),
+        ...(n.grace !== undefined ? { grace: n.grace } : {}),
       }),
     ),
   );
@@ -686,6 +716,8 @@ function assemble(
   partOf: ReadonlyMap<string, MidiPart>,
   q: QuantizeResult,
   exact = false,
+  /** 있으면 이음줄·꾸밈음이 달린 음을 곡의 음 id로 적어 둔다 (scoreMarks.ts) */
+  sources?: Map<string, GridNote>,
 ): ImportResult {
   const byPart = groupByPart(q.notes);
   // 연주 시각 남기기: 칸에 맞춘 가져오기에서만. grid=beat 상태 글 파일은 이미 BS 격자에 붙어 있어 연주 시각이 아니다 (설계 16장)
@@ -773,6 +805,7 @@ function assemble(
     });
     const toNote = (n: GridNote): Note => {
       const note = toNoteOnly(n);
+      if (sources && (n.slurTo || n.grace)) sources.set(note.id, n);
       return keepPlayed && n.received ? withPlayed(note, n.received.start, n.received.end) : note;
     };
     let voices: Note[][] = assignVoices(result.notes, pp.chords).map((voice) => voice.map(toNote));

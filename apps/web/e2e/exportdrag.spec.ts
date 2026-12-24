@@ -44,6 +44,6 @@ test("마우스로 맨 아래 줄을 맨 위로 끌면 한 번에 1번 칸이 �
   await page.mouse.up();
   await expect(rows.nth(0)).toHaveAttribute("data-id", last!);
   await expect(dialog.getByText("직접 정한 순서")).toBeVisible();
-  await dialog.getByRole("button", { name: "고른 트랙 복사" }).click();
+  await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toMatch(/^MML@(l4)?gab>c,/);
 });

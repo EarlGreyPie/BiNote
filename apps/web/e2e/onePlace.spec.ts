@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, exportMml, focusRoll, openApp, pasteAsNewSong, test } from "./fixtures";
+import { askDialog, expect, exportMml, focusRoll, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 자리 하나 (1.1.0-beta.8): 넣기·붙이기·마디·재생이 세 보기 모두 같은 자리 하나를 쓴다.
 // 타브의 어긋나던 길(재생바 누르기 → 재생 → 일시정지 뒤 Ctrl+V와 Alt+I가 다른 자리에)을 다시 막는다
@@ -10,6 +10,9 @@ async function getSound(page: Page): Promise<void> {
   await page.getByRole("button", { name: /기본 소리 받기/ }).click();
   // 받는 동안은 단추 이름이 "기본 소리를 받는 중…"이라 그것까지 사라져야 다 받은 것이다
   await expect(page.getByRole("button", { name: /기본 소리(를)? 받/ })).toHaveCount(0, { timeout: 30_000 });
+  // 재생을 눌러 받았으니 다 받으면 이어서 재생된다. 멈춰 두고 시작한다
+  await page.getByRole("button", { name: "정지", exact: true }).click();
+  await expect(page.locator('[data-guide="play.start"]').first()).toBeVisible();
 }
 
 /** 지금 자리 시계 글 (멈춰 있으면 자리의 곡 시각) */
@@ -82,9 +85,8 @@ test("타브: 칸을 누른 자리가 마디로 가기(Ctrl+G)의 지금 마디�
   await tab.click({ position: { x: 90, y: 26 } });
   await tab.click({ position: { x: box.width - 60, y: Math.round(box.height / 2) } });
   await focusRoll(page);
-  const asked = new Promise<string>((done) => page.once("dialog", (d) => (done(d.defaultValue()), void d.dismiss())));
   await page.keyboard.press("Control+G");
-  expect(Number(await asked)).toBeGreaterThan(1);
+  expect(Number(await askDialog(page).getByRole("textbox", { name: /마디 번호/ }).inputValue())).toBeGreaterThan(1);
 });
 
 test("피아노 롤: 초점이 도구줄 단추에 있어도 방향키가 고른 음을 옮긴다", async ({ page }) => {

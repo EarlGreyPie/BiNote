@@ -89,9 +89,11 @@
     onsceneclear?: () => void;
     /** 미리 보기 한 장을 그린다 (고른 크기의 비율로) */
     preview?: (canvas: HTMLCanvasElement, size: RecordSize["id"], marks: RecordMarks) => void;
+    /** 화면에 화음 이름 줄을 켜 두었는지 (켰을 때만 넣기를 묻는다) */
+    hasChords?: boolean;
   }
 
-  let { view, loopText, loopSeconds, songSeconds, bars, barsStart, barsSeconds, barsText, hasReference, referenceOn, hasVideo, phase, onstart, onstop, onsave, onclose, error, scene, onscenelook, onscenepick, onsceneclear, preview }: Props = $props();
+  let { view, loopText, loopSeconds, songSeconds, bars, barsStart, barsSeconds, barsText, hasReference, referenceOn, hasVideo, phase, onstart, onstop, onsave, onclose, error, scene, onscenelook, onscenepick, onsceneclear, preview, hasChords = false }: Props = $props();
 
   const SIZE_KEY = "mmlce.rollRecord.size";
   const LEAD_KEY = "mmlce.rollRecord.lead";
@@ -116,6 +118,7 @@
   const storedMarks = loadStored(MARKS_KEY, parseRecordMarks);
   let memos = $state(storedMarks.memos);
   let events = $state<RecordEvents>(storedMarks.events);
+  let chords = $state(storedMarks.chords);
   const EVENTS_TEXT = { lines: "ui.rollRecordEventsLines", row: "ui.rollRecordEventsRow", off: "ui.rollRecordEventsOff" } as const;
   $effect(() => {
     dialog.showModal();
@@ -153,7 +156,7 @@
     void scene.look;
     void scene.image;
     void hasVideo;
-    preview(c, size, { memos, events });
+    preview(c, size, { memos, events, chords });
   });
 
   const BLUR_TEXT = { off: "ui.sceneBlurOff", soft: "ui.sceneBlurSoft", strong: "ui.sceneBlurStrong" } as const;
@@ -196,7 +199,7 @@
     if (barsProblem) return;
     saveStored(SIZE_KEY, size);
     saveStored(LEAD_KEY, lead ? "1" : "0");
-    const marks = { memos, events };
+    const marks = { memos, events, chords };
     saveStored(MARKS_KEY, JSON.stringify(marks));
     onstart({ range, bars: typedBars ?? barsStart, lead, size, reference: hasReference && reference, marks });
   }
@@ -259,6 +262,12 @@
         <input type="checkbox" bind:checked={memos} />
         {t("ui.rollRecordMemos")}
       </label>
+      {#if hasChords}
+        <label class="row">
+          <input type="checkbox" bind:checked={chords} />
+          {t("ui.rollRecordChords")}
+        </label>
+      {/if}
       <label class="row">
         {t("ui.rollRecordEvents")}
         <select bind:value={events}>

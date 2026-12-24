@@ -371,7 +371,7 @@
         {/if}
         {@render list(items, true)}
         {#if extra}
-          <hr />
+          {#if items.length > 0 || tops}<hr />{/if}
           <div class="extra">{@render extra()}</div>
         {/if}
       {/if}
@@ -432,27 +432,30 @@
     border-radius: var(--radius-inner);
   }
   .menu-item:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--bg-hover);
   }
   .menu-item:disabled {
     opacity: var(--disabled-opacity);
   }
   .check {
     width: 1em;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .label {
     flex: 1;
   }
   .hint {
-    color: var(--muted);
+    color: var(--text-tertiary);
     font-size: var(--size-caption);
+  }
+  .menu-item:is(:hover, :focus-visible) .hint {
+    color: var(--text-secondary);
   }
   .arrow {
     color: var(--muted);
   }
   .menu-item.open {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: var(--bg-hover);
   }
   .menu-item.back .label {
     font-weight: 600;

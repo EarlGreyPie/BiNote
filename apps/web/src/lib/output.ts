@@ -1,5 +1,5 @@
 import { barBeatAt, charLimitAt, maxChordsOf, type GameProfile, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
-import { gameScores, limitOf, trackLimits, widestLimit, trackSource, type BlockedTrack, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
+import { gameScores, limitOf, temposOutside, trackLimits, widestLimit, trackSource, type BlockedTrack, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
 
 /** 게임 밖 길이를 고치러 갔다가 돌아왔을 때 이어서 복사할 것 (MML로 내보내기 창에서 고른 트랙·순서·템포) */
 export interface ExportResume {
@@ -116,9 +116,8 @@ export function outputRows(
  */
 export function tempoAdvice(song: Song, range: { readonly min: number; readonly max: number }): TempoAdvice[] {
   const out: TempoAdvice[] = [];
-  for (const e of song.tempo) {
+  for (const e of temposOutside(song.tempo, range)) {
     const high = e.bpm > range.max;
-    if (!high && e.bpm >= range.min) continue;
     let factor = 1;
     if (high) while (e.bpm / factor > range.max) factor *= 2;
     else while (e.bpm * factor < range.min && factor < 64) factor *= 2;

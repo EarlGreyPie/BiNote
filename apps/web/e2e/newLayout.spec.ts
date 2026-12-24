@@ -59,12 +59,12 @@ test("살펴보기 칸: 고른 음 세기를 바꾸면 되돌리기 한 번에 �
   const checks = right.getByRole("region", { name: "곡 검사" });
   await expect(checks.getByRole("button", { name: /곡 검사/ })).toHaveAttribute("aria-expanded", "false");
   await checks.getByRole("button", { name: /곡 검사/ }).click();
-  await expect(checks).toContainText("걸리는 것이 없어요");
+  await expect(checks).toContainText("걸리는 것이 없습니다");
   await focusRoll(page);
   await page.keyboard.press("Control+a");
   await expect(right).toContainText("음 8개");
   await expect(song).toHaveCount(0);
-  const slider = right.getByRole("slider", { name: "세기 v" });
+  const slider = right.getByRole("slider", { name: "볼륨 v" });
   await slider.fill("5");
   await expect(right).toContainText("v5");
   await expect(page.locator(".cm-content").first()).toContainText("v5");
@@ -160,10 +160,8 @@ test("폰 폭은 새 배치를 골라도 지금 폰 화면 그대로다", async 
   await page.getByRole("button", { name: "새 악보", exact: true }).click();
   await expect(app(page)).not.toHaveClass(/shell2/);
   await expect(topbar(page)).toHaveAttribute("data-fold", "4");
-  // 폰 폭: 내보내기는 메뉴 안으로
-  await expect(topbar(page).getByRole("button", { name: "MML로 내보내기" })).toHaveCount(0);
-  await topbar(page).getByRole("button", { name: "메뉴", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /MML로 내보내기/ })).toBeVisible();
+  // 마우스 크기 단추로는 자리가 남아 내보내기 아이콘이 위 띠에 있다 (터치 크기는 topbarFold.spec.ts)
+  await expect(topbar(page).getByRole("button", { name: "MML로 내보내기" })).toBeVisible();
 });
 
 test("살펴보기 칸 검사: 다른 트랙 글 검사를 누르면 그 트랙을 골라 MML 글 자리를 보인다", async ({ page }) => {
@@ -177,7 +175,7 @@ test("살펴보기 칸 검사: 다른 트랙 글 검사를 누르면 그 트랙�
   await expect(kind).toBeVisible();
   await kind.click();
   await right.locator(".places button.place").first().click();
-  await expect(right.getByRole("region", { name: "고른 트랙" })).toContainText("연주자 1-2");
+  await expect(right.getByRole("region", { name: "선택한 트랙" })).toContainText("연주자 1-2");
   await expect(page.locator(".editors .cm-content").first()).toContainText("l0c");
 });
 
@@ -199,10 +197,13 @@ test("악기 바꾸기: 새 배치 왼쪽 칸 악보 머리에서 우클릭 없�
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   const left = page.locator("aside.side-pane.left");
-  await left.getByRole("combobox", { name: "악기", exact: true }).first().selectOption("flute");
-  await expect(page.locator(".editors select.track-instrument").first()).toHaveValue("flute");
+  await left.getByRole("button", { name: /^악기: / }).first().click();
+  await page.getByRole("dialog", { name: "악기와 소리" }).getByRole("button", { name: "플루트" }).click();
+  await page.keyboard.press("Escape");
+  const head = page.locator(".bottom-head").getByRole("button", { name: /^트랙 악기: / }).first();
+  await expect(head).toHaveText("플루트");
   await page.keyboard.press("Control+z");
-  await expect(page.locator(".editors select.track-instrument").first()).not.toHaveValue("flute");
+  await expect(head).not.toHaveText("플루트");
 });
 
 test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에서 이 트랙만 바꾼다", async ({ page }) => {
@@ -211,9 +212,11 @@ test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   await page.getByRole("button", { name: "가로", exact: true }).click();
-  const pill = page.locator(".track-row").first().getByRole("combobox", { name: "트랙 악기" });
-  await pill.selectOption("flute");
-  await expect(pill).toHaveValue("flute");
+  const pill = page.locator(".track-row").first().getByRole("button", { name: /^트랙 악기: / });
+  await pill.click();
+  await page.getByRole("dialog", { name: "악기와 소리" }).getByRole("button", { name: "플루트" }).click();
+  await page.keyboard.press("Escape");
+  await expect(pill).toHaveText("플루트");
   await expect(pill).toHaveClass(/own/);
 });
 
@@ -339,7 +342,7 @@ test("새 배치: 전체 음량은 숫자판 오른쪽에 늘 보이고, 좁으�
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   await expect(app(page)).toHaveClass(/shell2/);
-  const inBar = topbar(page).locator(".playgroup").getByRole("slider", { name: "전체 음량" });
+  const inBar = topbar(page).locator(".playgroup").getByRole("slider", { name: "전체 볼륨" });
   await expect(inBar).toBeVisible();
   // 숫자판 바로 오른쪽
   const panel = await topbar(page).locator(".num-panel").boundingBox();
@@ -349,7 +352,7 @@ test("새 배치: 전체 음량은 숫자판 오른쪽에 늘 보이고, 좁으�
   await expect.poll(() => page.evaluate(() => localStorage.getItem("mmlce.masterVolume"))).toBe("0.6");
   // 넓을 때는 재생 선택 판에 두 번째 막대가 없다
   await topbar(page).getByRole("button", { name: "메트로놈·예비박·재생 속도" }).click();
-  await expect(page.locator(".menu-panel").getByRole("slider", { name: "전체 음량" })).toHaveCount(0);
+  await expect(page.locator(".menu-panel").getByRole("slider", { name: "전체 볼륨" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // 아이패드 세로 폭: 템포까지 접은 뒤 음량이 판으로 간다
@@ -357,7 +360,7 @@ test("새 배치: 전체 음량은 숫자판 오른쪽에 늘 보이고, 좁으�
   await expect(inBar).toHaveCount(0);
   expect(await topbar(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await topbar(page).getByRole("button", { name: "메트로놈·예비박·재생 속도" }).click();
-  const inPanel = page.locator(".menu-panel").getByRole("slider", { name: "전체 음량" });
+  const inPanel = page.locator(".menu-panel").getByRole("slider", { name: "전체 볼륨" });
   await expect(inPanel).toBeVisible();
   await expect(inPanel).toHaveValue("0.6");
 });

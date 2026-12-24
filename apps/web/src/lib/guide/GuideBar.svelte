@@ -197,7 +197,7 @@
     color: var(--muted);
   }
   .ok {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
   .need {
@@ -210,7 +210,7 @@
     margin-left: 4px;
   }
   .link {
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: underline;
   }
   .actions {
@@ -229,14 +229,12 @@
   .part {
     min-height: 28px;
     padding: 0 10px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
-  @media (pointer: coarse) {
-    .fold,
-    .part {
-      min-width: 44px;
-      min-height: 44px;
-    }
+  :global([data-density="roomy"]) .fold,
+  :global([data-density="roomy"]) .part {
+    min-width: 44px;
+    min-height: 44px;
   }
   /* 단축키: 걸음 글 바로 뒤 (좁으면 다음 줄로) */
   .keys {

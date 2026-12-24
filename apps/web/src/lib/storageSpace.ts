@@ -3,6 +3,8 @@
  * 남은 공간은 브라우저가 대강 알려 주는 값이라 "약"으로만 보인다.
  */
 
+import { isTouchWebKit } from "./audioHealth";
+
 /** 저장 공간이 꽉 차서 난 오류인지 (IndexedDB·localStorage 공통. 파이어폭스 옛 이름도 본다) */
 export function isQuotaError(e: unknown): boolean {
   if (typeof e !== "object" || e === null) return false;
@@ -15,6 +17,16 @@ export interface StorageSpace {
   readonly usage: number;
   /** 이 사이트가 쓸 수 있는 바이트 (브라우저가 정한 대강의 한도) */
   readonly quota: number;
+}
+
+/**
+ * 며칠 쓰지 않으면 저장 자료를 지울 수 있는 브라우저 탭인지. WebKit(Safari, 아이패드·아이폰의 모든 브라우저)은 7일 동안
+ * 쓰지 않은 사이트의 저장 자료를 지울 수 있고, 홈 화면에 추가한 앱은 그 대상이 아니다.
+ * installed: 홈 화면 앱으로 띄웠는지
+ */
+export function mayClearUnused(ua: string, maxTouchPoints: number, installed: boolean): boolean {
+  if (installed) return false;
+  return isTouchWebKit(ua, maxTouchPoints) || (/Macintosh/.test(ua) && /Version\/\S+ Safari\//.test(ua));
 }
 
 /** 쓰는 공간과 한도를 읽는다. 브라우저가 알려 주지 않으면 undefined */

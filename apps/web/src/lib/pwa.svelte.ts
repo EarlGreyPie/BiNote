@@ -174,6 +174,22 @@ export async function applyUpdate(before?: () => Promise<void> | void): Promise<
   }
 }
 
+/**
+ * 새 판으로 바꾸지 않고 앱만 다시 연다 (설정 가져오기). before가 끝나야 새로고침하고, 실패하면 그 오류를 그대로 던진다
+ * (before가 막은 것은 before가 풀어야 한다). 새 판 바꾸기와 겹치지 않는다: 하는 중이면 아무것도 하지 않는다
+ */
+export async function reloadAfter(before: () => Promise<void> | void): Promise<void> {
+  if (pwa.applying) return;
+  pwa.applying = true;
+  try {
+    await before();
+  } catch (e) {
+    pwa.applying = false;
+    throw e;
+  }
+  location.reload();
+}
+
 /** 지금 저장 공간이 지속 상태인지 읽어 둔다 (설정 창에 보여 준다) */
 export async function checkStorage(): Promise<void> {
   try {

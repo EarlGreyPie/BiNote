@@ -33,7 +33,7 @@ test("타브: 음이 있는 자리에 붙이면 지우지 않고 빈 트랙에 �
   await page.keyboard.press("Control+C");
   // 제자리에 붙이면 두 층 모두 음이 있는 자리라 새 트랙 둘에 놓인다
   await page.keyboard.press("Control+Shift+V");
-  await expect(page.getByText(/트랙 2개를 더했어요/)).toBeVisible();
+  await expect(page.getByText(/트랙 2개를 더했습니다/)).toBeVisible();
   // 있던 음은 그대로 (지우지 않는다)
   expect(await exportMml(page)).toBe("MML@cdef,gab>c,cdef,gab>c;");
 });

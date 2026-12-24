@@ -291,6 +291,18 @@ describe("changeTemposKeepTimeResult: 템포 한꺼번에 바꾸기 (실제 시�
     expect(heard(r.song)).toEqual(heard(song));
   });
 
+  it("원문이 옥타브 범위(o0-o9)를 벗어나도 템포 까닭으로 거절하지 않는다 (출력기가 옥타브째 옮겨 쓸 뿐 시각은 같다)", () => {
+    for (const [text, pitch] of [["t120 o0l2<co3c", 0], ["t120 o9l2>eo3c", 136], ["t120 n127l2o3c", 139]] as const) {
+      const song = songOf([text]);
+      expect(song.tracks[0]!.notes[0]!.pitch, text).toBe(pitch);
+      for (const scale of [rat(2), rat(1, 2)]) {
+        const r = convertTempoResult(song, scale);
+        expect(r.failed, text).toEqual([]);
+        expect(r.song.tempo[0]!.bpm, text).toBe((120 * scale.n) / scale.d);
+      }
+    }
+  });
+
   it("모두 한 값으로 맞추면 조각마다 배율이 다르다", () => {
     const song = songOf(["t60 c4d4e4f4 t240 g4a4b4c4"]);
     const r = changeTemposKeepTimeResult(song, { mode: "set", value: 120 });

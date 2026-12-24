@@ -187,7 +187,7 @@ export interface GuideProgress {
   readonly done: readonly string[];
   /** 건너뛴 걸음 */
   readonly skipped: readonly string[];
-  /** 지금 걸음이 들어설 때 이미 되어 있었는지 ("이미 되어 있어요 ✓") */
+  /** 지금 걸음이 들어설 때 이미 되어 있었는지 ("이미 되어 있습니다 ✓") */
   readonly already?: boolean;
   readonly finished?: boolean;
 }

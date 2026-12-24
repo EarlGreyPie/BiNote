@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test, trackTabs } from "./fixtures";
+import { acceptAsks, expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test, trackTabs } from "./fixtures";
 
 // 실험실 화음 반주 넣기 (1.1.0-beta.10, 설계_화음_반주넣기.md): 피아노롤·타브·오선보에서 같은 입구·같은 창
 
@@ -51,7 +51,7 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
 
 test("화음 반주 넣기: 새 악보에 넣고, 반주 음을 골라 다시 열면 다시 고치기 창이고 원래대로로 악보째 없어진다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
-  page.on("dialog", (d) => void d.accept());
+  await acceptAsks(page);
   await openApp(page);
   await pasteAsNewSong(page, ODE);
   await menu(page, "실험실", "주법·꾸밈", /^화음 반주 넣기/);
@@ -75,3 +75,36 @@ test("화음 반주 넣기: 새 악보에 넣고, 반주 음을 골라 다시 �
   expect(await scoreCount(page)).toBe(1);
   expect(channels(await exportMml(page))).toBe(1);
 });
+
+for (const view of ["피아노롤", "타브", "오선보"] as const) {
+  test(`화음 반주 넣기 (${view}): 곡에서 찾은 화음으로 시작하고, 멜로디로 추천하기로 바꿀 수 있다 (1.1.5)`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+    await openApp(page);
+    // 멜로디는 도만 길게, 다른 두 트랙이 C, Am, F, 마지막은 반 마디씩 Dm과 G
+    await pasteAsNewSong(page, "MML@t120o5l1cccl2dd,o4l1eefl2f<b>,o4l1gaal2ag;");
+    await page.locator(".toolbar .seg").first().getByRole("button", { name: view }).click();
+    await menu(page, "실험실", "주법·꾸밈", /^화음 반주 넣기/);
+    const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "화음 반주 넣기" }) });
+    const names = dialog.getByRole("group", { name: "칸마다 화음" }).locator(".name");
+    await expect(dialog.getByRole("radio", { name: "곡에서 찾은 화음" })).toBeChecked();
+    await expect(names).toHaveText(["C", "Am", "F", "Dm"]);
+    const note = dialog.locator("[data-accomp-found]");
+    await expect(note).toContainText("곡에서 찾은 화음 4칸, 멜로디로 추천한 화음 0칸");
+    await expect(note).toContainText("화음이 둘 이상인 1칸");
+    await dialog.getByRole("radio", { name: /^반 마디마다/ }).check();
+    await expect(names).toHaveText(["C", "C", "Am", "Am", "F", "F", "Dm", "G"]);
+    await expect(note).not.toContainText("화음이 둘 이상");
+    // 직접 선택한 칸은 처음 화음을 바꿔도 그대로다
+    await dialog.getByRole("group", { name: "칸마다 화음" }).getByRole("button").first().click();
+    await dialog.getByRole("button", { name: "쉼", exact: true }).click();
+    await dialog.getByRole("radio", { name: "멜로디로 추천" }).check();
+    await expect(note).toHaveCount(0);
+    await expect(names.first()).toHaveText("쉼");
+    await expect(names.nth(2)).not.toHaveText("Am");
+    await dialog.getByRole("radio", { name: "곡에서 찾은 화음" }).check();
+    await expect(names.nth(2)).toHaveText("Am");
+    await dialog.getByRole("button", { name: "넣기", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(channels(await exportMml(page))).toBeGreaterThan(3);
+  });
+}

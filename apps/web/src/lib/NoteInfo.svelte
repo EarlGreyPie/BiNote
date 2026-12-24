@@ -120,7 +120,7 @@
     font: inherit;
     color: inherit;
     background: var(--bg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-control);
     border-radius: var(--radius-check);
   }
   .num.bad {

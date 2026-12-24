@@ -4,6 +4,7 @@ import {
   bendValue,
   buildSchedule,
   LivePlayer,
+  onlyTracks,
   PREVIEW_CHANNEL,
   SoundPackRegistry,
   type LiveSink,
@@ -11,11 +12,13 @@ import {
   type Unresolved,
   type InstrumentGains,
   type ListenVoiceRef,
+  type Schedule,
   type SlotPatch,
   limiterWorkletSource,
   PeakLimiter,
 } from "@mmlce/audio/browser";
 import { DEFAULT_PROFILE, positionToSeconds, songProfile, type GameProfile, type Rat, type Song } from "@mmlce/core";
+import { runElapsed } from "./record/runElapsed";
 import type { WorkletSynthesizer } from "spessasynth_lib";
 import processorUrl from "spessasynth_lib/dist/spessasynth_processor.min.js?url";
 import { computePeaks, type Peaks } from "./waveform";
@@ -79,6 +82,31 @@ async function waitForClock(context: AudioContext): Promise<void> {
   const t0 = context.currentTime;
   const until = performance.now() + 1000;
   while (context.currentTime <= t0 && performance.now() < until) await new Promise((r) => setTimeout(r, 15));
+}
+
+/** 트랙별 WAV 창의 트랙 한 줄 */
+export interface StemTrackInfo {
+  /** 악보상 마지막 음이 끝나는 시각(초) */
+  readonly seconds: number;
+  /** 소리 낼 프리셋이 있는지 (사운드팩에 없는 악기면 false) */
+  readonly hasPatch: boolean;
+  /** 다른 소리로 듣기로 굽는지 */
+  readonly voiced: boolean;
+  /** 기본 소리(BINOTE BASIC)로 굽는지 */
+  readonly basic: boolean;
+}
+
+/** 트랙별 WAV에 쓸 사운드팩 파일. 바이트는 구울 때 읽는다 */
+export interface StemPack {
+  readonly key: string;
+  readonly id: string;
+  readonly bank: number;
+  readonly bytes: () => Promise<ArrayBuffer>;
+}
+
+export interface PreparedStems {
+  readonly units: readonly { readonly schedule: Schedule; readonly patches: readonly SlotPatch[]; readonly packs: readonly StemPack[] }[];
+  readonly unresolved: readonly Unresolved[];
 }
 
 export class Engine {
@@ -177,8 +205,8 @@ export class Engine {
     // 앱으로 띄운 아이패드는 화면을 잠가도 가려짐 알림이 오지 않을 때가 있다. 1초마다 시계를 읽어
     // 타이머가 오래 멈췄으면(페이지가 얼었음) 잠금으로, 오디오 시계만 덜 갔으면 오디오가 멈췄던 것으로 본다
     setInterval(() => this.heartbeat(), 1000);
-    // 아이패드·아이폰에서는 소리 장치 목록을 읽지도, 바뀜을 지켜보지도 않는다. 목록을 읽는 것이 시스템 소리 세션을 건드려
-    // 절전 뒤 소리가 늦어지는지 확인하는 중이다 (원인으로 확정한 것은 아님)
+    // 아이패드·아이폰에서는 소리 장치 목록을 읽지도, 바뀜을 지켜보지도 않는다. 이 코드가 있으면 절전 뒤 소리가
+    // 1-2초 늦고 오디오를 새로 만들어도 풀리지 않았고, 빼니 없어졌다 (2026-12-23 아이패드 실기기). 출력이 바뀐 것은 출력 지연으로만 알아본다
     const media = typeof navigator !== "undefined" && !this.touchWebKit ? navigator.mediaDevices : undefined;
     if (media && typeof media.enumerateDevices === "function") {
       const read = () =>
@@ -235,6 +263,31 @@ export class Engine {
       this.channels++;
     }
     synth.reset();
+  }
+
+  /**
+   * 누른 그 순간에 부른다: 소리는 아직 내지 않고 오디오만 켜 둔다. 아이패드는 누른 순간에만 오디오를 켤 수 있어,
+   * 기본 소리를 다 받은 뒤 이어서 재생하려면 받기 단추를 누를 때 켜 두어야 한다. 이미 있으면 깨우기만 한다
+   */
+  unlock(): void {
+    if (this.context) {
+      void this.context.resume().catch(() => {});
+      return;
+    }
+    // 만드는 중이면 그것을 쓴다
+    if (this.starting || this.reviving) return;
+    try {
+      const made = new AudioContext();
+      void made.resume().catch(() => {});
+      this.ready(made).catch(() => void made.close().catch(() => {}));
+    } catch {
+      // 켜지 못하면 재생을 누를 때 다시 켠다
+    }
+  }
+
+  /** 누르지 않아도 지금 바로 소리를 낼 수 있는지 (오디오가 켜져 있고, 화면을 가렸다 온 뒤가 아님) */
+  get awake(): boolean {
+    return this.context?.state === "running" && !this.suspect && !this.broken && (typeof document === "undefined" || document.visibilityState === "visible");
   }
 
   private async create(made?: AudioContext): Promise<WorkletSynthesizer> {
@@ -723,9 +776,10 @@ export class Engine {
   /** loop: 반복할 길이(초). 주면 시작 자리부터 그 길이를 끊김 없이 되풀이한다. rate: 재생 속도 (원곡도 같은 속도로).
    * offset: from에서 이만큼(곡 초) 뒤부터 소리를 낸다 (반복 구간 가운데서 이어 재생).
    * lead: 예비박. leadIn초(오디오 시간)를 비우고 시작한다. endless면(MIDI 건반 녹음) 곡이 끝나도 정지할 때까지 멈추지 않는다.
+   * loopFrom이 있으면(건반 반복 녹음) 처음 한 번은 시작 자리부터 듣고, 그 뒤로는 시작 뒤 loopFrom초 자리부터 loop까지만 되풀이한다.
    * noReference: 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기처럼 지금 곡이 아닌 곡을 들을 때).
    * gameSound: 듣기 소리를 쓰지 않는다 (곡 검사·고치기 창의 짧게 듣기는 늘 게임 악기 소리) */
-  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean }, noReference = false, gameSound = false): Promise<Unresolved[]> {
+  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean; loopFrom?: number }, noReference = false, gameSound = false): Promise<Unresolved[]> {
     const request = ++this.playRequest;
     await this.live();
     const context = this.context!;
@@ -767,8 +821,9 @@ export class Engine {
     // 앞 재생이 여기서 멈춘다: 그 순간 들리던 자리를 알린다 (녹음). 앞 재생에 예약해 둔 딸깍도 끈다
     this.noticeStopping();
     this.stopClicks();
-    this.player!.start(schedule, patches, { ...(loop ? { loop } : {}), ...(delay !== undefined ? { delay } : {}), ...(rate !== 1 ? { rate } : {}), ...(offset > 0 ? { offset } : {}) });
+    this.player!.start(schedule, patches, { ...(loop ? { loop, ...(lead?.loopFrom ? { loopFrom: lead.loopFrom } : {}) } : {}), ...(delay !== undefined ? { delay } : {}), ...(rate !== 1 ? { rate } : {}), ...(offset > 0 ? { offset } : {}) });
     this.fromSeconds = from ? positionToSeconds(song.tempo, from) : 0;
+    this.loopFrom = loop ? (lead?.loopFrom ?? 0) : 0;
     this.runOrigin = this.player!.startTime ?? 0;
     // 녹화 갈래가 열려 있으면 이 재생이 녹화 시계의 기준이다. 녹화는 1배속·반복 없음·처음부터만 (아니면 시계를 두지 않는다)
     // 시작 늦춤(lead, 롤 녹화의 "앞에 1초 여유")은 그대로 시계에 든다: 그동안 시계가 구간 처음보다 앞(앞머리)이다. 끝없는 재생(MIDI 녹음)만 뺀다
@@ -868,20 +923,68 @@ export class Engine {
    */
   async wavRequest(song: Song, options: { gameSound?: boolean } = {}): Promise<{ request: WavRequest; unresolved: Unresolved[]; voiced: boolean } | undefined> {
     if (this.packFiles.size === 0) return undefined;
-    // 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 듣기 음량은 WAV에 쓰지 않는다
+    // 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 재생 볼륨은 WAV에 쓰지 않는다
     const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf, ...(!options.gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}) });
     const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
     const used = new Set(patches.map((p) => p.packId));
     const packs = await Promise.all(
       [...this.packFiles].filter(([id]) => used.has(id)).map(async ([id, { bank, file }]) => ({ id, bank, bytes: await file.arrayBuffer() })),
     );
-    // 재생과 같은 끝단(전체 음량 → 리미터)으로 그려, 들은 소리와 저장한 소리가 같게 한다
+    // 재생과 같은 끝단(전체 음량 → 리미터)으로 그려 음색과 균형이 들은 소리와 같다. 파일은 끝에 가장 크게 키우므로(toWav)
+    // 전체 음량은 파일 크기에 닿지 않는다
     return { request: { schedule, patches, packs, volume: this.masterVolume }, unresolved, voiced: schedule.slots.some((x) => x.voice) };
+  }
+
+  /** 트랙별 WAV에 쓰는 일정 옵션: WAV 저장과 같은 규칙 (다른 소리로 듣기는 들리는 대로, 재생 볼륨은 넣지 않는다) */
+  private stemOptions() {
+    return { canonicalOf: this.canonicalOf, ...(this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}) };
+  }
+
+  /** 트랙별 WAV 창에 보일 것: 트랙마다 끝나는 시각과 소리 낼 악기가 있는지 */
+  stemTracks(song: Song): Map<string, StemTrackInfo> {
+    const out = new Map<string, StemTrackInfo>();
+    for (const track of song.tracks) {
+      const schedule = buildSchedule(onlyTracks(song, new Set([track.id])), songProfile(song), this.stemOptions());
+      const { patches } = assignPatches(schedule, this.registry, this.gains);
+      const main = patches.find((p) => p.slot === 0);
+      out.set(track.id, {
+        seconds: schedule.duration,
+        hasPatch: !!main,
+        voiced: schedule.slots.some((s) => s.voice),
+        basic: !!main && this.registry.isBasic(main.packId),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * 트랙별 WAV에 구울 것을 모두 정해 둔다: 파일마다 일정과 패치, 쓰는 사운드팩 파일.
+   * 여기서 정한 뒤에는 곡·악기·사운드팩을 바꿔도 결과가 달라지지 않는다 (크기를 줄여 다시 저장할 때도 이것을 다시 쓴다).
+   * 모든 파일은 고른 트랙 가운데 가장 늦게 끝나는 때까지로 길이를 맞춘다
+   */
+  prepareStems(song: Song, units: readonly (readonly string[])[]): PreparedStems {
+    const profile = songProfile(song);
+    const built = units.map((ids) => {
+      const schedule = buildSchedule(onlyTracks(song, new Set(ids)), profile, this.stemOptions());
+      return { schedule, ...assignPatches(schedule, this.registry, this.gains) };
+    });
+    const seconds = Math.max(0, ...built.map((b) => b.schedule.duration));
+    const used = new Set(built.flatMap((b) => b.patches.map((p) => p.packId)));
+    const packs = [...this.packFiles]
+      .filter(([id]) => used.has(id))
+      .map(([id, { bank, file }]) => ({ id, bank, key: `${id}:${file.size}:${file.lastModified}`, bytes: () => file.arrayBuffer() }));
+    return {
+      units: built.map(({ schedule, patches }) => {
+        const ids = new Set(patches.map((p) => p.packId));
+        return { schedule: { ...schedule, duration: seconds }, patches, packs: packs.filter((p) => ids.has(p.id)) };
+      }),
+      unresolved: built.flatMap((b) => b.unresolved),
+    };
   }
 
   /** 악기별 음량(dB). 설정 창에서 바꾸면 재생 중인 소리에도 바로 적용한다 */
   private gains: InstrumentGains = {};
-  /** 실험실 듣기 음량: 트랙마다 더할 dB (재생과 재생 중 바로 듣기에만, WAV 저장에는 쓰지 않는다) */
+  /** 실험실 재생 볼륨: 트랙마다 더할 dB (재생과 재생 중 바로 듣기에만, WAV 저장에는 쓰지 않는다) */
   private listenDb: ReadonlyMap<string, number> = new Map();
   setListenDb(map: ReadonlyMap<string, number>): void {
     this.listenDb = map;
@@ -894,7 +997,7 @@ export class Engine {
   setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {
     this.listenVoice = map;
   }
-  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 듣기 음량 + 듣기 소리). gameSound면 듣기 소리를 뺀다 */
+  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 재생 볼륨 + 듣기 소리). gameSound면 듣기 소리를 뺀다 */
   private listenOptions(gameSound: boolean) {
     return {
       canonicalOf: this.canonicalOf,
@@ -924,13 +1027,11 @@ export class Engine {
 
   /**
    * 녹음: 지금 들리는 곡 시각(초). 예비박 동안은 시작 자리보다 앞(작은 값)을 돌려준다. 재생 중이 아니면 undefined.
-   * 들리는 소리에 맞춰 누르므로 출력 지연만큼 앞당겨 잰다
+   * 들리는 소리에 맞춰 누르므로 출력 지연만큼 앞당겨 잰다. 반복하는 녹음에서도 처음으로 접지 않고 계속 는다 (바퀴 나누기는 splitLaps)
    */
   heardSeconds(): number | undefined {
-    const start = this.player?.startTime;
-    const context = this.context;
-    if (start === undefined || !context || !this.player) return undefined;
-    return this.fromSeconds + (context.currentTime - this.outputLag - start) * this.player.speed;
+    const elapsed = this.runClock.heard();
+    return elapsed === undefined ? undefined : this.fromSeconds + elapsed;
   }
 
   /** 재생이 멈추거나 다른 재생으로 바뀌기 바로 전, 그때 들리던 곡 시각(초)을 받는다 (녹음이 누른 채 멈춘 음의 끝으로 쓴다) */
@@ -946,15 +1047,15 @@ export class Engine {
   private clicks = new Set<OscillatorNode>();
   /** 이번 재생의 첫 회차가 시작 자리에서 소리 나기 시작한 오디오 시각 (반복해도 그대로. 메트로놈 시계가 쓴다) */
   private runOrigin = 0;
+  /** 반복이 되돌아갈 자리 (이번 재생 시작 자리 뒤 곡 초). 보통 0 */
+  private loopFrom = 0;
 
   /**
    * 메트로놈 딸깍 하나를 곡 시각(초)에 예약한다 (녹음). 곡 소리와 같은 오디오 시계로 맞춘다.
    * 이미 지난 시각이면 넣지 않는다. 정지하면 아직 안 난 딸깍도 끈다
    */
   click(songSeconds: number, accent: boolean): void {
-    const start = this.player?.startTime;
-    if (start === undefined || !this.player) return;
-    this.clickAt(start + (songSeconds - this.fromSeconds) / this.player.speed, accent);
+    this.runClock.click(songSeconds - this.fromSeconds, accent);
   }
 
   /**
@@ -965,7 +1066,7 @@ export class Engine {
     heard: (): number | undefined => {
       const context = this.context;
       if (!context || !this.player?.playing) return undefined;
-      return (context.currentTime - this.outputLag - this.runOrigin) * this.player.speed;
+      return runElapsed(context.currentTime, this.outputLag, this.runOrigin, this.player.speed);
     },
     click: (elapsed: number, accent: boolean): void => {
       if (!this.player?.playing) return;
@@ -1502,7 +1603,7 @@ export class Engine {
     // 느리게 재생하면 원곡도 같은 속도로 돈다 (테이프처럼 음 높이도 내려가지만, 박 자리는 샘플 단위로 맞는다)
     const rate = this.player?.speed ?? 1;
     const at = wrapAt ?? Math.max(context.currentTime, origin);
-    const want = this.fromSeconds + (at - origin) * rate + this.referenceOffset;
+    const want = this.fromSeconds + (wrapAt === undefined ? 0 : this.loopFrom) + (at - origin) * rate + this.referenceOffset;
     const source = context.createBufferSource();
     source.buffer = this.reference;
     source.playbackRate.value = rate;

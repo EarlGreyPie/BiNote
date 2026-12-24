@@ -1,6 +1,6 @@
-import { add, beatPlace, cmp, holdsTone, noteWeight, sub, toFloat, trackInstrument, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+import { beatPlace, cmp, holdsTone, noteWeight, sub, toFloat, trackInstrument, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
 import { mergeFit, noteChains } from "./merge.js";
-import { writtenLength } from "./written-length.js";
+import { cutUnit, nearLength, noteAt, noteEnd, unitEnd, unitLength } from "./note-unit.js";
 
 /**
  * 화음 병합에서 중요한 음 남기기 (실험실 mergeScore). 자리가 없는 음 묶음마다 할 수 있는 일을 모두 만들고 잃는 점수가 가장 작은 것을 고른다.
@@ -11,10 +11,10 @@ import { writtenLength } from "./written-length.js";
 /** 트랙 중요도. guard: 빼지도 줄이지도 않는다 */
 export type MergeWeight = "guard" | "high" | "normal" | "low";
 
-const TRACK_WEIGHT: Readonly<Record<MergeWeight, number>> = { guard: 1, high: 1.5, normal: 1, low: 0.6 };
+export const TRACK_WEIGHT: Readonly<Record<MergeWeight, number>> = { guard: 1, high: 1.5, normal: 1, low: 0.6 };
 
 /** 끝을 줄여 잃는 소리의 값: 음 점수 × 잃는 길이 비율 × 이 값. 저절로 줄어드는 악기는 끝소리가 이미 작아 싸다 */
-const TRIM_COST = { holds: 0.6, decays: 0.35 } as const;
+export const TRIM_COST = { holds: 0.6, decays: 0.35 } as const;
 /** 줄이고 남는 길이가 원래의 이 비율 이상이거나 이 길이(온음표 단위) 이상일 때만 줄인다 */
 const TRIM_KEEP = { ratio: 0.5, length: 0.25 } as const;
 
@@ -39,33 +39,6 @@ export type MergeAction =
   | { readonly kind: "trimHeld"; readonly to: string; readonly held: readonly Note[]; readonly kept: readonly Note[] }
   /** 넣을 묶음을 kept로 줄이고 to에 넣는다 */
   | { readonly kind: "trimSelf"; readonly to: string; readonly kept: readonly Note[] };
-
-const endOf = (n: Note) => add(n.start, n.dur);
-const unitEnd = (unit: readonly Note[]) => endOf(unit[unit.length - 1]!);
-const lengthOf = (unit: readonly Note[]) => toFloat(sub(unitEnd(unit), unit[0]!.start));
-
-/** at에 울리는 음 (track은 시작 순이고 겹치지 않는다) */
-export function noteAt(track: readonly Note[], at: Rat): Note | undefined {
-  let lo = 0;
-  let hi = track.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (cmp(track[mid]!.start, at) <= 0) lo = mid + 1;
-    else hi = mid;
-  }
-  const n = track[lo - 1];
-  return n && cmp(at, endOf(n)) < 0 ? n : undefined;
-}
-
-/** 묶음을 at에서 끊고 남는 음들. 끊긴 음(과 at에서 끝나는 음)의 &는 뗀다 */
-export function cutUnit(unit: readonly Note[], at: Rat): Note[] {
-  const kept = unit.filter((n) => cmp(n.start, at) < 0);
-  const last = kept[kept.length - 1];
-  if (!last) return kept;
-  const dur = cmp(endOf(last), at) > 0 ? sub(at, last.start) : last.dur;
-  kept[kept.length - 1] = { ...last, dur, tie: "none" };
-  return kept;
-}
 
 export interface MergeChooserInput {
   readonly song: Song;
@@ -124,7 +97,7 @@ export function mergeChooser(input: MergeChooserInput): MergeChooser {
     }
     const before = previous.get(original(unit)[0]!);
     const score = noteWeight(
-      { pitch: head.pitch, length: lengthOf(unit), vol: head.vol },
+      { pitch: head.pitch, length: unitLength(unit), vol: head.vol },
       { others, place: beatPlace(song.timeSig, head.start), refVol, hole: before !== undefined && input.gone(before) },
     );
     return score * TRACK_WEIGHT[weights.get(own(unit)) ?? "normal"];
@@ -132,20 +105,20 @@ export function mergeChooser(input: MergeChooserInput): MergeChooser {
 
   /** at 둘레 몇 음만 써서 다시 읽어 본다 */
   const writable = (track: readonly Note[], at: Rat) => {
-    let i = track.findIndex((n) => cmp(endOf(n), at) >= 0);
+    let i = track.findIndex((n) => cmp(noteEnd(n), at) >= 0);
     if (i < 0) i = track.length - 1;
     const near = track.slice(Math.max(0, i - 3), i + 4);
     const base = near[0]?.start;
-    return base === undefined || writtenLength(near.map((n) => ({ ...n, start: sub(n.start, base) })), profile) !== undefined;
+    return base === undefined || nearLength(near, base, profile) !== undefined;
   };
   const breaks = (track: readonly Note[], next: readonly Note[], at: Rat) => !writable(next, at) && writable(track, at);
 
   /** 원래 길이와 견줘 줄여도 될 만큼 남는지 */
   const enough = (kept: number, full: number) => kept >= TRIM_KEEP.ratio * full - 1e-9 || kept >= TRIM_KEEP.length - 1e-9;
   const trimCost = (unit: readonly Note[], at: Rat) => {
-    const now = lengthOf(unit);
+    const now = unitLength(unit);
     const kept = toFloat(sub(at, unit[0]!.start));
-    if (!enough(kept, lengthOf(original(unit)))) return undefined;
+    if (!enough(kept, unitLength(original(unit)))) return undefined;
     return weigh(unit) * (1 - kept / now) * (holds.get(own(unit)) ? TRIM_COST.holds : TRIM_COST.decays);
   };
   const guarded = (unit: readonly Note[]) => weights.get(own(unit)) === "guard";

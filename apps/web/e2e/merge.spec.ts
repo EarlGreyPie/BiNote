@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openApp, pasteAsNewSong, test } from "./fixtures";
+import { expect, focusRoll, openApp, pasteAsNewSong, test } from "./fixtures";
 
 /**
  * 화음 병합 칸 "들어 보기" (rc.4). 곡·반복 구간을 바꾸지 않고 병합 전·후·빠지는 음만을 듣고, 마디로 되풀이해 듣고,
@@ -109,21 +109,21 @@ test("실험실 중요한 음 남기기: 중요도·고르는 법·끝 줄이기
     // 우선 칸 대신 중요도 고르기가 트랙마다 있다. 1단계에는 고르는 법이 없다
     await expect(dialog.getByRole("combobox", { name: /중요도$/ })).toHaveCount(3);
     if (view === "피아노롤") {
-      await expect(dialog.getByRole("radiogroup", { name: "빼는 음 고르기" })).toHaveCount(0);
+      await expect(dialog.getByRole("radiogroup", { name: "빼는 음 선택" })).toHaveCount(0);
       await dialog.getByText("3단계").click();
     }
-    await expect(dialog.getByText("음 1개를 빼요.")).toBeVisible();
-    await expect(dialog.getByText("음 1개의 끝을 줄여요.")).toBeVisible();
+    await expect(dialog.getByText("음 1개를 뺍니다.")).toBeVisible();
+    await expect(dialog.getByText("음 1개의 끝을 줄입니다.")).toBeVisible();
     await expect(dialog.getByText("끝을 줄인 음 1개")).toBeVisible();
     if (view === "오선보") await expect(page.locator(".staff.full .merge-trim")).toHaveCount(1);
     await shot(view);
     if (view === "오선보") {
       // 끝 줄이기를 끄면 음 둘이 빠지고, 예전 방식이면 비울 트랙 음만 빠진다. 고른 것은 기억한다
       await dialog.getByText("빼기 전에 음 끝을 줄여 넣어 보기").click();
-      await expect(dialog.getByText("음 2개를 빼요.")).toBeVisible();
+      await expect(dialog.getByText("음 2개를 뺍니다.")).toBeVisible();
       await expect(page.locator(".staff.full .merge-trim")).toHaveCount(0);
       await dialog.getByText("예전 방식", { exact: true }).click();
-      await expect(dialog.getByText("음 2개를 빼요.")).toBeVisible();
+      await expect(dialog.getByText("음 2개를 뺍니다.")).toBeVisible();
       await expect(dialog.getByText("빼기 전에 음 끝을 줄여 넣어 보기")).toHaveCount(0);
       expect(await page.evaluate(() => [localStorage.getItem("mmlce.mergeChoose"), localStorage.getItem("mmlce.mergeTrim")])).toEqual(["legacy", "0"]);
       await dialog.getByText("중요한 음 남기기", { exact: true }).click();
@@ -134,4 +134,59 @@ test("실험실 중요한 음 남기기: 중요도·고르는 법·끝 줄이기
     }
     await dialog.getByRole("button", { name: "닫기" }).first().click();
   }
+});
+
+// 1번은 선율, 2번은 가운데, 3번과 4번은 앞뒤 반씩, 5번은 겹치는 조각
+const TARGET_SONG = "MML@t120o5c4d4e4f4g4a4b4>c4,o4c4e4g4e4c4e4g4e4,o3c4c4c4c4,r1o3g4g4g4g4,r2o4a4a4;";
+
+test("실험실 목표 트랙 수: 조합 선택, 역할 표와 트랙 목록 표시, 직접 바꾸면 직접 선택으로", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, TARGET_SONG);
+  const views = page.locator(".toolbar .seg").first();
+  for (const view of ["타브", "오선보", "피아노롤"] as const) {
+    await views.getByRole("button", { name: view }).click();
+    const dialog = await openMerge(page);
+    const targets = dialog.getByRole("group", { name: "목표 트랙 수" });
+    await expect(targets.getByRole("button", { name: "직접 선택" })).toHaveAttribute("aria-pressed", "true");
+    await targets.getByRole("button", { name: "3트랙으로 줄이기" }).click();
+    if (view === "타브") {
+      // 1단계로는 3트랙까지 못 줄인다. 3단계로 찾으면 조합 6개를 모두 센다
+      await expect(dialog.getByText("이 단계에서는 4트랙까지 줄일 수 있습니다.")).toBeVisible();
+      await dialog.getByRole("button", { name: "3단계로 찾기" }).click();
+    }
+    await expect(dialog.getByText("조합 6개를 모두 확인했습니다.")).toBeVisible();
+    await expect(dialog.getByText("3화음 악기로 혼자 연주할 수 있습니다.")).toBeVisible();
+    const ways = dialog.getByRole("radiogroup", { name: "비울 트랙 조합" });
+    await expect(ways.getByRole("radio").first()).toBeChecked();
+    await expect(ways.getByText("추천", { exact: true })).toHaveCount(1);
+    // 멜로디 역할이 없으면 1번 트랙을 지킨다
+    await expect(dialog.getByRole("combobox", { name: /중요도$/ }).first()).toHaveValue("guard");
+    // 뒤 트랙부터 비우는 조합을 고르면 표와 트랙 목록에 표시된다
+    await ways.getByRole("radio", { name: /뒤 트랙부터 비웁니다/ }).check();
+    const removed = dialog.locator('table.roles input[value="remove"]');
+    await expect(removed.nth(3)).toBeChecked();
+    await expect(removed.nth(4)).toBeChecked();
+    await expect(dialog.locator("table.roles .emptying")).toHaveCount(2);
+    await expect(page.locator(".emptying")).toHaveCount(4);
+    if (process.env.MERGE_TARGET_SHOT) await page.screenshot({ path: `${process.env.MERGE_TARGET_SHOT}/${view}.png` });
+    // 역할을 직접 바꾸면 직접 선택으로 돌아가고 표는 그대로다
+    await dialog.locator('table.roles input[value="keep"]').nth(3).check();
+    await expect(targets.getByRole("button", { name: "직접 선택" })).toHaveAttribute("aria-pressed", "true");
+    await expect(ways).toHaveCount(0);
+    await expect(removed.nth(4)).toBeChecked();
+    await expect(page.locator(".emptying")).toHaveCount(0);
+    if (view !== "피아노롤") await dialog.getByRole("button", { name: "닫기" }).first().click();
+  }
+  // 적용하면 3트랙이 되고, 실행 취소 한 번으로 돌아온다
+  const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("group", { name: "목표 트랙 수" }).getByRole("button", { name: "3트랙으로 줄이기" }).click();
+  await expect(dialog.getByText("조합 6개를 모두 확인했습니다.")).toBeVisible();
+  await dialog.getByRole("button", { name: /적용$/ }).click();
+  await expect(dialog.locator("table.roles tbody tr")).toHaveCount(3);
+  await dialog.getByRole("button", { name: "닫기" }).first().click();
+  await focusRoll(page);
+  await page.keyboard.press("Control+z");
+  const again = await openMerge(page);
+  await expect(again.locator("table.roles tbody tr")).toHaveCount(5);
 });

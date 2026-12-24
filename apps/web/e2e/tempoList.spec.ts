@@ -29,7 +29,7 @@ test("템포 목록: 값을 고치고 지우며, 실행 취소하면 목록이 �
   await panel.getByRole("button", { name: "1:4 템포 지우기" }).click();
   await expect(panel).toContainText("2개");
   // 여러 줄 골라 ±BPM
-  await panel.getByRole("checkbox", { name: "모두 고르기" }).check();
+  await panel.getByRole("checkbox", { name: "모두 선택" }).check();
   await panel.getByRole("spinbutton", { name: "바꿀 값" }).fill("5");
   await panel.getByRole("button", { name: "적용" }).click();
   await expect(panel.getByRole("spinbutton", { name: "1:1 템포 값" })).toHaveValue("125");

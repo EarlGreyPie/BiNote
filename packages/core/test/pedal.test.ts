@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { add, cmp, emptySong, pedalMarks, pedalSpansOf, pedalSpansText, planPedal, rat, recordMade, sustainEnd, type Note, type PedalOptions, type Rat, type Song } from "../src/index.js";
+import { add, cmp, emptySong, pedalMarks, pedalSpansOf, pedalSpansText, planPedal, rat, recordMade, sustainEnd, type NamedChord, type Note, type PedalOptions, type Rat, type Song } from "../src/index.js";
 
 // 편집 도구 "페달 넣기" (악상기호 설계 4.8·7.1, 묶음 G-1)
 
@@ -200,5 +200,133 @@ describe("페달 표시 (G-2): 만든 기록에서 읽기", () => {
     expect(pedalMarks(songOf([n("c", 0, 2, 48)]))).toEqual([]);
     const s = applied(songOf([n("c", 0, 2, 48)]));
     expect(pedalMarks({ ...s, tracks: s.tracks.map((t) => ({ ...t, notes: [] })) })).toEqual([]);
+  });
+});
+
+describe("가장 길게와 빠른 음 빼기 (1.1.5-beta.1)", () => {
+  const at = (s: Song, beats: number, unit: number): Song => ({ ...s, timeSig: [{ at: rat(0), beats, unit }] });
+
+  it("한 박까지·반 마디까지: 시작부터 잰 길이로 자르고, 이미 그만큼 긴 소리는 그대로", () => {
+    const s = songOf([n("a", 0, 1, 60)], [n("b", 0, 2, 64)], [n("c", 0, 3, 67)]);
+    expect(lanes(s, plan(s, { limit: "beat" }))).toEqual([["a 0/1 1/4"], ["b 0/1 1/4"], ["c 0/1 3/8"]]);
+    expect(plan(s, { limit: "beat" }).skipped.long).toBe(2);
+    expect(lanes(s, plan(s, { limit: "half" }))).toEqual([["a 0/1 1/2"], ["b 0/1 1/2"], ["c 0/1 1/2"]]);
+    expect(lanes(s, plan(s, { limit: "none" }))).toEqual(lanes(s, plan(s)));
+  });
+
+  it("한 박은 박자표의 박: 6/8은 점4분음표, 5/8은 8분음표", () => {
+    const s = songOf([{ ...n("a", 0, 1, 60), dur: rat(1, 16) }]);
+    expect(lanes(at(s, 6, 8), plan(at(s, 6, 8), { limit: "beat" }))).toEqual([["a 0/1 3/8"]]);
+    expect(lanes(at(s, 5, 8), plan(at(s, 5, 8), { limit: "beat" }))).toEqual([["a 0/1 1/8"]]);
+    expect(lanes(at(s, 6, 8), plan(at(s, 6, 8), { limit: "half" }))).toEqual([["a 0/1 3/8"]]);
+  });
+
+  it("못갖춘마디의 음은 본 박자표의 박을 따른다", () => {
+    const s: Song = { ...songOf([{ ...n("a", 0, 1, 60), dur: rat(1, 16) }]), timeSig: [{ at: rat(0), beats: 3, unit: 8, pickup: true }, { at: rat(3, 8), beats: 4, unit: 4 }] };
+    expect(lanes(s, plan(s, { limit: "beat" }))).toEqual([["a 0/1 1/4"]]);
+  });
+
+  it("가장 낮은 음만 늘일 때는 한도를 쓰지 않는다", () => {
+    const s = songOf([n("a", 0, 1, 40)]);
+    expect(lanes(s, plan(s, { keep: "lowest", limit: "beat" }))).toEqual([["a 0/1 1/1"]]);
+  });
+
+  it("타브의 같은 줄 방식에도 한도가 걸린다", () => {
+    const s = songOf([n("a", 0, 1, 60, { tabString: 1 })]);
+    expect(lanes(s, plan(s, { release: "string", limit: "beat" }))).toEqual([["a 0/1 1/4"]]);
+  });
+
+  it("빠른 음 빼기: 16분음표 간격으로 이어지는 음은 빼고 센다. 줄 끝에서 길게 멈추는 음은 건다", () => {
+    const x = (id: string, k: number, len: number, pitch: number): Note => ({ ...n(id, 0, 1, pitch), start: rat(k, 32), dur: rat(len, 32) });
+    // 32분음표로 짧게 끊긴 16분음표 간격 셋, 8분음표로 멈춤, 쉬고 4분음표 자리의 8분음표
+    const s = songOf([x("a", 0, 1, 60), x("b", 2, 1, 62), x("c", 4, 1, 64), x("d", 6, 4, 65), x("e", 16, 4, 67)]);
+    const on = plan(s, { skipFast: true });
+    expect(on.skipped.fast).toBe(3);
+    expect(lanes(s, on)).toEqual([["a 0/1 1/32", "b 1/16 1/32", "c 1/8 1/32", "d 3/16 5/16", "e 1/2 1/2"]]);
+    expect(plan(s).skipped.fast).toBe(0);
+    // 줄 끝 음도 짧으면 같이 뺀다
+    const t = songOf([x("a", 0, 1, 60), x("b", 2, 1, 62)]);
+    expect(plan(t, { skipFast: true })).toMatchObject({ made: 0, skipped: { fast: 2 } });
+  });
+
+  it("빠른 음은 트랙마다 따로 본다: 여러 트랙에 나뉜 16분음표 분산화음은 울린다", () => {
+    const x = (id: string, k: number, pitch: number): Note => ({ ...n(id, 0, 1, pitch), start: rat(k, 16), dur: rat(1, 16) });
+    const s = songOf([x("a", 0, 60)], [x("b", 1, 64)], [x("c", 2, 67)]);
+    expect(plan(s, { skipFast: true, limit: "beat" })).toMatchObject({ made: 3, skipped: { fast: 0 } });
+  });
+
+  it("가장 낮은 음이 빠른 음이면 다른 음을 대신 늘이지 않는다", () => {
+    const x = (id: string, k: number, pitch: number): Note => ({ ...n(id, 0, 1, pitch), start: rat(k, 16), dur: rat(1, 16) });
+    const s = songOf([x("a", 0, 40), x("b", 1, 52)], [n("m", 0, 1, 72)]);
+    expect(plan(s, { keep: "lowest", skipFast: true })).toMatchObject({ made: 0, skipped: { fast: 1 } });
+  });
+});
+
+describe("화음이 바뀌는 곳에서 떼기 (1.1.5)", () => {
+  /** 화음 칸 (8분음표 단위) */
+  const named = (from: number, to: number, root: number, sure: NamedChord["sure"] = "sure"): NamedChord => ({
+    start: rat(from, 8), end: rat(to, 8), bar: Math.floor(from / 8) + 1, place: "bar", chord: { root, kind: "major" }, sure, flat: false,
+  });
+  const spans = (r: ReturnType<typeof planPedal>) => r.spans.map((x) => `${key(x.down)}-${key(x.up)}`);
+  /** 8분음표마다 치는 음 (빈 자리가 없게) */
+  const steady = (bars: number) => Array.from({ length: bars * 8 }, (_, i) => n(`m${i}`, i, 1, 72 + (i % 5)));
+
+  it("확실한 화음마다 한 번 밟고, 같은 화음이면 마디를 넘어도 떼지 않는다", () => {
+    const r = plan(songOf(steady(3)), { release: "chord", range: [rat(0), rat(3)], chords: [named(0, 16, 0), named(16, 22, 5), named(22, 24, 7)] });
+    expect(spans(r)).toEqual(["0/1-2/1", "2/1-11/4", "11/4-3/1"]);
+    expect(r.chordSpans).toEqual({ matched: 3, half: 0 });
+  });
+
+  it("애매한 화음과 화음을 모르는 자리는 반 마디마다 뗀다", () => {
+    const r = plan(songOf(steady(3)), { release: "chord", range: [rat(0), rat(3)], chords: [named(0, 6, 0), named(6, 16, 5, "weak")] });
+    // 1마디 4박(화음 뒤)부터: 마디선, 반 마디마다
+    expect(spans(r)).toEqual(["0/1-3/4", "3/4-1/1", "1/1-3/2", "3/2-2/1", "2/1-5/2", "5/2-3/1"]);
+    expect(r.chordSpans).toEqual({ matched: 1, half: 5 });
+    // 화음이 하나도 없으면 반 마디마다와 같다
+    const half = plan(songOf(steady(3)), { release: "half", range: [rat(0), rat(3)] });
+    const none = plan(songOf(steady(3)), { release: "chord", range: [rat(0), rat(3)], chords: [] });
+    expect(spans(none)).toEqual(spans(half));
+    expect(none.changes).toEqual(half.changes);
+    expect(half.chordSpans).toBeUndefined();
+  });
+
+  it("범위가 화음 가운데서 시작하고 끝나면 그 안에서만 밟는다", () => {
+    const r = plan(songOf(steady(3)), { release: "chord", range: [rat(1, 2), rat(9, 4)], chords: [named(0, 8, 0), named(8, 24, 5)] });
+    expect(spans(r)).toEqual(["1/2-1/1", "1/1-9/4"]);
+  });
+
+  it("화음 뒤가 비어 있으면 마디 끝까지 밟고, 다음 마디의 긴 쉼표까지 메우지 않는다", () => {
+    const s = songOf([n("c", 0, 2, 48), n("g", 24, 2, 43)]);
+    const r = plan(s, { release: "chord", range: [rat(0), rat(4)], chords: [named(0, 2, 0), named(24, 26, 7)] });
+    expect(lanes(s, r)[0]).toEqual(["c 0/1 1/1", "g 3/1 1/1"]);
+  });
+
+  it("같은 화음으로 묶여도 치는 음이 없는 마디로는 넘어가지 않는다", () => {
+    const s = songOf([n("c", 0, 2, 48), n("e", 24, 2, 52)]);
+    const r = plan(s, { release: "chord", range: [rat(0), rat(4)], chords: [named(0, 32, 0)] });
+    expect(lanes(s, r)[0]).toEqual(["c 0/1 1/1", "e 3/1 1/1"]);
+  });
+
+  it("가장 낮은 음만: 같은 화음이 여러 마디여도 마디마다 베이스를 늘인다", () => {
+    const s = songOf([n("c", 0, 2, 48), n("g", 8, 2, 55)], [n("e", 0, 1, 64), n("f", 8, 1, 65)], []);
+    const r = plan(s, { release: "chord", keep: "lowest", chords: [named(0, 16, 0)] });
+    expect(r.made).toBe(2);
+    // c는 두 마디를 울리려고 빈 트랙으로 옮긴다
+    expect(lanes(s, r)).toEqual([["g 1/1 1/1"], ["e 0/1 1/8", "f 1/1 1/8"], ["c 0/1 2/1"]]);
+  });
+
+  it("앞 화음에서 넘어온 소리는 다음 화음 끝까지 늘이지 않는다", () => {
+    const s = songOf([n("e", 0, 9, 64)], [n("f", 8, 2, 53)]);
+    const r = plan(s, { release: "chord", chords: [named(0, 8, 0), named(8, 16, 5)] });
+    expect(lanes(s, r)).toEqual([["e 0/1 9/8"], ["f 1/1 1/1"]]);
+  });
+
+  it("화음을 주지 않으면 곡에서 짚는다: 화음 이름 줄과 같은 자리에서 뗀다", () => {
+    const block = (at: number, ps: number[]) => ps.map((p, i) => n(`b${at}-${i}`, at, 3, p));
+    const all = [...block(0, [48, 60, 64, 67]), ...block(4, [53, 60, 65, 69]), ...block(8, [55, 59, 62, 67]), ...block(12, [48, 60, 64, 67])];
+    const s = songOf(...[0, 1, 2, 3].map((k) => all.filter((x) => x.id.endsWith(`-${k}`))));
+    const r = plan(s, { release: "chord" });
+    expect(spans(r)).toEqual(["0/1-1/2", "1/2-1/1", "1/1-3/2", "3/2-2/1"]);
+    expect(r.chordSpans).toEqual({ matched: 4, half: 0 });
   });
 });

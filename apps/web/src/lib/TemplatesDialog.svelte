@@ -177,7 +177,7 @@
   }
   .tabs .on {
     font-weight: 600;
-    border-color: var(--accent);
+    border-color: var(--accent-focus);
   }
   .save {
     display: flex;

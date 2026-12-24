@@ -105,7 +105,7 @@ test("여러 트랙 끌기에서 옮긴 자리에 있던 고르지 않은 음은
   const d = noteAt(1, 2);
   await dragMouse(page, d, { x: d.x + 160, y: d.y });
   // 둘째 트랙에서 옮겨 온 g가 그 자리에 있던 d를 먹는다. 첫 트랙에는 먹힐 음이 없다
-  await expect(page.getByText("겹친 음 1개가 지워졌어요")).toBeVisible();
+  await expect(page.getByText("겹친 음 1개가 지워졌습니다")).toBeVisible();
   await expect(noteCount(page)).toHaveText("음 4개");
   expect(await exportMml(page)).toBe("MML@r1cdef,r1gab>c;");
   await undo(page);
@@ -122,7 +122,7 @@ test("잠근 트랙이 끼면 여러 트랙 끌기를 통째로 하지 않는다
   await page.keyboard.press("Alt+A");
   const d = noteAt(1, 2);
   await dragMouse(page, d, { x: d.x + 160, y: d.y });
-  await expect(page.getByText("잠근 트랙이라 고치지 않았어요")).toBeVisible();
+  await expect(page.getByText("잠근 트랙이라 고치지 않았습니다")).toBeVisible();
   expect(await exportMml(page)).toBe("MML@cdef,gab>c;");
   await expect(page.getByRole("button", { name: "실행 취소" })).toBeDisabled();
 });

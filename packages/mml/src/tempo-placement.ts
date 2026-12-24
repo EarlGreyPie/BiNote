@@ -1,4 +1,4 @@
-import { type GameSong, textLimit, add, charLimitAt, cmp, defaultLengthLimit, eq, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { type GameSong, textLimit, add, charLimitAt, cmp, defaultLengthLimit, eq, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { scoreChunks } from "./clipboard.js";
 import { parseMml } from "./parser.js";
 import { canWriteExactly, nearCut, type PrintableNote } from "./printer.js";
@@ -23,6 +23,9 @@ export interface TempoMove {
  *          (3) 음 가운데지만 &로 나눈 두 토막을 정확히 쓸 수 있는 채널
  *          (4) 그래도 없으면 음을 버리지 않도록 뒤쪽 가장 가까운 음 경계로 옮겨 쓴다 (moved에 적는다).
  *              옮길 경계가 어느 채널에도 없으면(모든 음이 끝난 뒤) 그 자리 그대로 첫 채널에 쓴다
+ * first를 주면 앞 first채널(혼자 쳐도 소리 나는 자리, frontSeats)이 (1)~(3)으로 쓸 수 있는 한 그 채널들 가운데서 고르고, 모두 못 쓸 때만 뒤 채널을 본다:
+ * 어느 채널에 쓴 템포든 모든 채널에 걸리는지 게임에서 확인하기 전이라(pending tempoChannelScope), 뒤 채널이 빠져도 빠르기가 맞게 한다.
+ * (4)는 채널과 상관없이 가장 덜 밀리는 자리를 고르므로 first를 줘도 템포가 더 밀리지 않는다 (같은 자리면 앞 채널).
  * 같은 순위면 글자가 덜 찬 채널(음 수 + 이미 넣은 템포 글자로 어림)을 고른다. limits(채널마다 글자 수 한도)를 주면
  * 찬 비율(어림 ÷ 한도)이 낮은 채널을 고른다: 자리마다 한도가 다른 게임(PC)에서 한도가 큰 채널에만 몰리지 않게.
  * 한도가 모두 같으면(모바일) 비율 순서가 글자 순서와 같아 고르는 채널도 같다.
@@ -42,6 +45,8 @@ export function placeTempo(
   lengths: LengthLimit = defaultLengthLimit(),
   /** 채널마다 글자 수 한도 (없으면 모두 같다고 본다) */
   limits?: readonly number[],
+  /** 먼저 쓸 앞 채널 수. 채널마다 정해 주려면 목록으로 (잠근 트랙을 뺀 채널 목록 등). 없으면 채널을 가리지 않는다 */
+  first: number | readonly boolean[] = Infinity,
 ): TempoEvent[][] {
   const out: TempoEvent[][] = channels.map(() => []);
   if (channels.length === 0) return out;
@@ -56,6 +61,7 @@ export function placeTempo(
   const room = (index: number) => Math.max(1, limits?.[index] ?? 1);
   const lighter = (a: number, b: number) => load[a]! * room(b) < load[b]! * room(a);
   const events = normalizeTempo(tempo);
+  const front = (index: number) => (typeof first === "number" ? index < first : first[index] === true);
 
   events.forEach((original, k) => {
     const t = ticks ? { ...original, at: shapedAt(original.at) } : original;
@@ -66,10 +72,14 @@ export function placeTempo(
     let bestSnap: Rat | undefined;
     sorted.forEach((notes, index) => {
       const { rank, snap } = rankAt(notes, t.at, lengths);
+      const exact = rank <= 3;
+      const ahead = Number(front(index)) - Number(front(best));
       const better =
-        rank < bestRank ||
-        (rank === bestRank && rank === 4 && cmp(snap!, bestSnap!) < 0) ||
-        (rank === bestRank && (rank !== 4 || cmp(snap!, bestSnap!) === 0) && lighter(index, best));
+        exact && bestRank <= 3 && ahead !== 0
+          ? ahead > 0
+          : rank < bestRank ||
+            (rank === bestRank && rank === 4 && cmp(snap!, bestSnap!) < 0) ||
+            (rank === bestRank && (rank !== 4 || cmp(snap!, bestSnap!) === 0) && (ahead !== 0 ? ahead > 0 : lighter(index, best)));
       if (better) {
         best = index;
         bestRank = rank;
@@ -153,6 +163,27 @@ function rankAt(notes: readonly PrintableNote[], at: Rat, lengths: LengthLimit):
   return cmp(at, prevEnd) === 0 || canWriteExactly(sub(at, prevEnd), lengths) ? { rank: cmp(at, prevEnd) === 0 ? 1 : 2 } : { rank: 5 };
 }
 
+/**
+ * 악보에서 첫 연주자가 맡는 앞자리 수 (모바일 3: 1~3번 트랙). 혼자 치거나 나눠 맡을 때 첫 연주자가 늘 치는 자리라 템포와 옮긴 음을 먼저 둔다.
+ * 자리를 나누는 방법을 모르는 게임(PC)은 Infinity: 자리를 가리지 않는다
+ */
+export function frontSeats(profile: GameProfile): number {
+  return profile.ensembleSeats?.firstMax ?? Infinity;
+}
+
+/**
+ * 템포를 앞자리에 모아 쓴 악보(texts)가 글자 수 한도를 넘는데, 자리를 가리지 않고 흩어 쓰면 들어갈 수도 있는지.
+ * 넘친 글자가 그 채널에 맡긴 템포가 차지할 만한 글자보다 많으면 흩어도 소용없으므로 다시 써 보지 않는다
+ */
+export function worthScattering(texts: readonly string[], placed: readonly (readonly TempoEvent[])[], limits: readonly number[], profile: GameProfile): boolean {
+  if (texts.length <= frontSeats(profile)) return false;
+  const over = texts.map((text, k) => text.length - (limits[k] ?? Infinity));
+  return over.some((x) => x > 0) && over.every((x, k) => x <= (placed[k]?.length ?? 0) * CHARS_PER_TEMPO);
+}
+
+/** 템포 하나가 차지하는 글자 수의 넉넉한 어림 (t120과, 자리를 만드느라 나눈 쉼표나 음) */
+const CHARS_PER_TEMPO = 16;
+
 /** 악보마다 곡 트랙 id. 연주자 목록에 없는 트랙(읽다 만 곡 등)은 연주자 id끼리 악보 하나로 본다 */
 export function scoreTrackIds(song: Song, maxChords: number | ((playerId: string) => number) = Number.MAX_SAFE_INTEGER): string[][] {
   const chunks = scoreChunks(song, maxChords).map((c) => [...c.trackIds]);
@@ -178,6 +209,8 @@ export function placeTempoByScore(
   dropped?: TempoEvent[],
   /** 트랙마다 지킬 길이 (음을 옮기기 전 길이 등). 없으면 지금 트랙 길이 (score-end.ts) */
   ends?: ReadonlyMap<string, Rat>,
+  /** 앞자리를 먼저 쓰지 않을 악보 (첫 트랙 id). 앞자리에 모으면 글자 수 한도를 넘는 악보만 (gameScores) */
+  anySeat?: ReadonlySet<string>,
 ): Map<string, TempoEvent[]> {
   const out = new Map<string, TempoEvent[]>();
   // 악보 끝·템포 자리는 게임 모양 곡(toGame)으로 본다. 곡의 정확한 분수와 견주지 않는다
@@ -206,6 +239,7 @@ export function placeTempoByScore(
       dropped,
       lengths,
       limits,
+      anySeat?.has(ids[0]!) ? undefined : open.map((t) => ids.indexOf(t.id) < frontSeats(profile)),
     );
     open.forEach((t, k) => out.set(t.id, placed[k] ?? []));
     if (list.length > 0) moved?.set(ids[0]!, list);

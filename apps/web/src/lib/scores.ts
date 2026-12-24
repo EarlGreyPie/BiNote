@@ -65,9 +65,11 @@ export function visibleTrackIds(song: Song, groups: readonly ScoreGroup[], view:
  * 어느 방식이든 사용자가 정한 색(colorPinned)이 있는 트랙은 그 색을 쓴다
  */
 export type ColorScheme = "position" | "score" | "stored";
-/** 트랙 색을 고를 바탕: 밝은 테마는 진한 색, 어두운 테마는 밝은 색. light-gray = 밝은 화면 바탕 "연회색"(appearance.ts) */
-export type PaletteTheme = "light" | "dark" | "light-gray";
-/** 색을 따로 고른 바탕. 연회색은 밝은 바탕 색에서 대비가 모자란 색만 바꾼다 */
+/** 트랙 색을 고를 바탕: 밝은 테마는 진한 색, 어두운 테마는 밝은 색. light-* = 밝은 화면 바탕의 회색 셋(appearance.ts) */
+export type PaletteTheme = "light" | "dark" | `light-${GrayBackground}`;
+/** 밝은 화면 바탕 가운데 흰색이 아닌 셋: 연회색·회색·짙은 회색 */
+export type GrayBackground = "gray" | "midgray" | "darkgray";
+/** 색을 따로 고른 바탕. 회색 바탕 셋은 밝은 바탕 색에서 대비가 모자란 색만 바꾼다 */
 type BaseTheme = "light" | "dark";
 
 /** 위치 방식 6색. 밝은 바탕·어두운 바탕에서 각각 또렷하게 따로 고른 짝 */
@@ -114,29 +116,84 @@ const CALM_TONE_COLORS: Record<BaseTheme, readonly (readonly string[])[]> = {
   ],
 };
 
-/** 연회색 판(#f2f3f5)에서 3:1이 되게 2-6% 어둡게 맞춘 색: 기본 톤 노랑, 연한 톤 6색, 차분하게 보기의 연한 톤 6색. 나머지는 밝은 바탕 색 그대로 */
-const GRAY_COLORS: Readonly<Record<string, string>> = {
-  "#c48a00": "#b98200",
-  "#6991d7": "#668dd1",
-  "#cd7d65": "#c57861",
-  "#639f78": "#5f9973",
-  "#a580da": "#9f7cd2",
-  "#af8d56": "#a88753",
-  "#5f9aac": "#5c95a6",
-  // 차분하게 보기의 연한 톤
-  "#7b92b6": "#788eb1",
-  "#b0897b": "#aa8477",
-  "#7b9786": "#789383",
-  "#988bad": "#9387a8",
-  "#9e9170": "#988c6c",
-  "#75979d": "#719298",
+/**
+ * 회색 바탕의 판에서 3:1이 되게 어둡게 맞춘 색. 여기 없는 색은 밝은 바탕 색 그대로 쓴다 (scores.test.ts가 잰다).
+ * 연회색(#f2f3f5)은 2-6%, 회색(#dfe1e5)은 14%까지, 짙은 회색(#cbced4)은 23%까지 어둡다
+ */
+const GRAY_COLORS: Readonly<Record<GrayBackground, Readonly<Record<string, string>>>> = {
+  gray: {
+    "#c48a00": "#b98200",
+    "#6991d7": "#668dd1",
+    "#cd7d65": "#c57861",
+    "#639f78": "#5f9973",
+    "#a580da": "#9f7cd2",
+    "#af8d56": "#a88753",
+    "#5f9aac": "#5c95a6",
+    // 차분하게 보기의 연한 톤
+    "#7b92b6": "#788eb1",
+    "#b0897b": "#aa8477",
+    "#7b9786": "#789383",
+    "#988bad": "#9387a8",
+    "#9e9170": "#988c6c",
+    "#75979d": "#719298",
+  },
+  midgray: {
+    "#e0592f": "#d9562e",
+    "#1f9d5c": "#1d9256",
+    "#c48a00": "#a97700",
+    "#0094b3": "#008ca9",
+    "#6991d7": "#5d80be",
+    "#cd7d65": "#b46e59",
+    "#639f78": "#578b69",
+    "#a580da": "#9171c0",
+    "#af8d56": "#997b4b",
+    "#5f9aac": "#548897",
+    "#808e04": "#7a8704",
+    "#a08a4f": "#927e48",
+    "#4f8a95": "#4f8994",
+    "#7b92b6": "#6d81a1",
+    "#b0897b": "#9b796c",
+    "#7b9786": "#6d8677",
+    "#988bad": "#877b99",
+    "#9e9170": "#8a7f62",
+    "#75979d": "#67858a",
+  },
+  darkgray: {
+    "#2f6fe4": "#2e6de1",
+    "#e0592f": "#c34d29",
+    "#1f9d5c": "#1a834d",
+    "#c48a00": "#986b00",
+    "#0094b3": "#007e98",
+    "#6991d7": "#5373ab",
+    "#cd7d65": "#a26350",
+    "#639f78": "#4e7d5e",
+    "#a580da": "#8265ac",
+    "#af8d56": "#8a6f44",
+    "#5f9aac": "#4b7a88",
+    "#b1610b": "#ad5f0b",
+    "#07857c": "#078178",
+    "#808e04": "#6d7903",
+    "#267bae": "#2579ab",
+    "#b0705a": "#9e6551",
+    "#5a8a6e": "#517c63",
+    "#7f6aa0": "#7e699f",
+    "#a08a4f": "#837141",
+    "#4f8a95": "#467b85",
+    "#7b92b6": "#627491",
+    "#b0897b": "#8b6c61",
+    "#7b9786": "#62786b",
+    "#988bad": "#786e89",
+    "#9e9170": "#7c7258",
+    "#75979d": "#5c777c",
+    "#70834b": "#687945",
+  },
 };
 
 /** 톤·색 칸의 화면 색 */
 export function toneColor(tone: number, hue: number, theme: PaletteTheme, calm = false): string {
-  if (theme === "light-gray") {
+  if (theme !== "light" && theme !== "dark") {
     const color = toneColor(tone, hue, "light", calm);
-    return GRAY_COLORS[color] ?? color;
+    return GRAY_COLORS[theme.slice("light-".length) as GrayBackground][color] ?? color;
   }
   if (tone === 0) return (calm ? CALM_POSITION_COLORS : POSITION_COLORS)[theme][hue]!;
   return (calm ? CALM_TONE_COLORS : TONE_COLORS)[theme][tone - 1]![hue]!;

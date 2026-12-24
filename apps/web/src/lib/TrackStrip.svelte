@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Song, Track } from "@mmlce/core";
-  import type { ListenVoiceFieldOf } from "./listenVoice";
   import { instrumentLabel, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
@@ -10,13 +9,12 @@
   import type { ScoreGroup } from "./scores";
   import type { TrackActions } from "./trackActions";
   import { movedTooFar } from "./longPress";
+  import EmptyingMark from "./EmptyingMark.svelte";
   import LooseMark from "./LooseMark.svelte";
   import { dragStarted, dropSpot, dropTargetAt, scoreRowId, type DropSpot } from "./trackDrag";
 
   /** 패널을 롤 아래에 둘 때(3MLE식) 편집기 위에 오는 32px 트랙 띠. 오른쪽 ▾로 구조 목록 전체를 팝오버로 */
   interface Props {
-    /** 듣기 소리 (펼친 트랙 목록의 악기 목록에 넘긴다) */
-    voiceField?: ListenVoiceFieldOf | undefined;
     song: Song;
     groups: readonly ScoreGroup[];
     chars: ReadonlyMap<string, number>;
@@ -26,9 +24,13 @@
     charLimit: (trackId: string) => number;
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
+    /** 새 배치 아래 칸의 탭 줄 안에 끼운다 (밑줄 없이 남는 폭을 쓴다) */
+    inline?: boolean;
+    /** 튜토리얼이 글자 수를 짚는 자리로 선택한 트랙 버튼의 글자 수를 쓴다 */
+    guide?: boolean;
   }
 
-  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions, voiceField }: Props = $props();
+  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions, inline = false, guide = false }: Props = $props();
 
   let popover = $state(false);
   let root: HTMLDivElement;
@@ -87,7 +89,8 @@
   const keepOpen = () => clearTimeout(closeTimer);
 
   function onwindowpointerdown(e: PointerEvent) {
-    if (popover && !root.contains(e.target as Node)) popover = false;
+    // 이 목록의 악기 버튼으로 연 "악기와 소리" 창은 App에 붙어 있다. 그 안을 눌러도 목록은 그대로 둔다
+    if (popover && !root.contains(e.target as Node) && !(e.target as Element).closest("dialog")) popover = false;
   }
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Escape" && drag) {
@@ -182,7 +185,7 @@
 
 <svelte:window onpointerdown={onwindowpointerdown} {onkeydown} onresize={() => (popover = false)} />
 
-<div class="strip-wrap" bind:this={root}>
+<div class="strip-wrap" class:inline bind:this={root}>
   <div class="strip" class:dragging={!!drag} role="tablist" bind:this={stripEl}>
     {#each groups as g (g.number)}
       {@const player = playerOf(g.playerId)}
@@ -215,9 +218,10 @@
               onpointermove={pillMove}
             >
               <span class="dot"></span>{k + 1}{#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if} {track.name}
+              <EmptyingMark trackId={id} />
               {#if actions.viewOf(id).hidden}<span class="flag" title={t("ui.showTrack")}><Icon name="eye-off" size={12} /></span>{/if}
               {#if actions.viewOf(id).locked}<span class="flag" title={t("ui.unlockTrack")}><Icon name="lock" size={12} /></span>{/if}
-              <span class="count" class:over={count > charLimit(id)}>{count}<LooseMark trackId={id} /></span>
+              <span class="count" class:over={count > charLimit(id)} data-guide={guide && id === activeTrackId ? "status.chars" : undefined}>{count}<LooseMark trackId={id} /></span>
             </button>
           {/if}
         {/each}
@@ -254,7 +258,7 @@
       style:bottom={pop.bottom === undefined ? "auto" : `${pop.bottom}px`}
       style:max-height="{pop.maxHeight}px"
     >
-      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} {voiceField} />
+      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} />
     </div>
   {/if}
 </div>
@@ -301,11 +305,9 @@
     padding: 0 4px;
     border-radius: var(--radius-pill);
   }
-  @media (pointer: coarse) {
-    .add :global(.menu-button) {
-      height: 28px;
-      min-width: 36px;
-    }
+  :global([data-density="roomy"]) .add :global(.menu-button) {
+    height: 28px;
+    min-width: 36px;
   }
   .flag {
     display: inline-flex;
@@ -319,6 +321,11 @@
     flex: none;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
+  }
+  .strip-wrap.inline {
+    flex: 1 1 0;
+    min-width: 0;
+    border-bottom: none;
   }
   .strip {
     display: flex;
@@ -354,11 +361,11 @@
     opacity: 0.5;
   }
   .pill.drop-before {
-    box-shadow: -3px 0 0 var(--accent);
+    box-shadow: -3px 0 0 var(--accent-focus);
   }
   .pill.drop-after,
   .chip.drop-after {
-    box-shadow: 3px 0 0 var(--accent);
+    box-shadow: 3px 0 0 var(--accent-focus);
   }
   .chip.drop-blocked {
     box-shadow: inset 0 0 0 2px var(--danger);

@@ -85,7 +85,7 @@ test("실험실 템포를 음 길이로 바꾸기: 튀는 템포를 하나로 �
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "템포를 음 길이로 바꾸기" })).toBeVisible();
   // 반복 구간이 없으면 곡 전체라 글자 수 경고를 먼저 보인다
-  await expect(dialog.getByText(/곡 전체를 바꾸면 글자 수가 크게 늘어요/)).toBeVisible();
+  await expect(dialog.getByText(/곡 전체를 바꾸면 글자 수가 크게 늘어납니다/)).toBeVisible();
   await expect(dialog.getByText(/템포가 튀는 곳 \(\d+곳\)/)).toBeVisible();
   await expect(dialog.getByText(/템포 6개 → 1개/)).toBeVisible();
   await expect(dialog.getByText(/가장 큰 오차 \d+ms/)).toBeVisible();
@@ -106,7 +106,7 @@ test("실험실 템포 창: t300을 길이로 풀어 넣으면 t150과 반 길�
   await page.keyboard.press("Alt+B");
   const dialog = page.locator("dialog[open]");
   await dialog.locator("input[type=number]").first().fill("300");
-  await expect(dialog.getByText(/t150로 넣을 수 있어요/)).toBeVisible();
+  await expect(dialog.getByText(/t150로 넣을 수 있습니다/)).toBeVisible();
   await dialog.getByRole("button", { name: "길이로 풀어 넣기" }).click();
   await expect(dialog).toHaveCount(0);
   const out = await exportMml(page);

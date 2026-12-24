@@ -12,7 +12,7 @@ export type ShellLayout = "classic" | "new";
 /** 옆 칸이 놓이는 모양: 붙어서 열림 · 롤 위에 겹쳐 뜸 · 닫힘 · 이 폭에서는 없음 */
 export type PaneMode = "dock" | "drawer" | "closed" | "none";
 
-/** 아래 칸 탭: MML 편집기 · 음 목록 · 믹서(트랙별 듣기 음량과 끄기·솔로) */
+/** 아래 칸 탭: MML 편집기 · 음 목록 · 믹서(트랙별 재생 볼륨과 끄기·솔로) */
 export type BottomTab = "mml" | "list" | "mixer";
 
 /** 기기에 남기는 새 배치 값 (localStorage mmlce.shell) */
@@ -32,6 +32,8 @@ export interface ShellPrefs {
   readonly rightWidth: number;
   /** 아래 칸(MML · 목록)을 머리 줄만 남기고 접었는지 */
   readonly bottomFolded: boolean;
+  /** 낮은 화면(isLowShell)에서 아래 칸을 접었는지. 보통 화면의 값과 따로 기억한다: 처음 값은 접힘 (설계_낮은화면_배치) */
+  readonly bottomFoldedLow: boolean;
   /** 아래 칸에서 보는 탭 (믹서는 1.1.0-beta.7) */
   readonly bottomTab: BottomTab;
 }
@@ -47,6 +49,7 @@ export const SHELL_START: ShellPrefs = {
   leftWidth: LEFT_WIDTH.start,
   rightWidth: RIGHT_WIDTH.start,
   bottomFolded: false,
+  bottomFoldedLow: true,
   bottomTab: "mml",
 };
 
@@ -68,6 +71,7 @@ export function parseShellPrefs(raw: string | null): ShellPrefs {
     leftWidth: clampWidth(r.leftWidth, LEFT_WIDTH),
     rightWidth: clampWidth(r.rightWidth, RIGHT_WIDTH),
     bottomFolded: r.bottomFolded === true,
+    bottomFoldedLow: r.bottomFoldedLow !== false,
     bottomTab: r.bottomTab === "list" || r.bottomTab === "mixer" ? r.bottomTab : "mml",
   };
 }
@@ -100,6 +104,26 @@ export function shellWidthOf(widthRem: number): ShellWidth {
   return "phone";
 }
 
+/**
+ * 낮은 화면 (700px, 16px = 1rem). 아래 칸 처음 높이(300)와 위 띠·도구 줄·상태줄을 빼면 보기 칸이 300px도 안 남는 높이다:
+ * 작은 노트북(창 안 높이 650 안팎)과 폰 가로. 아이패드 가로와 1440×900은 들지 않는다
+ */
+export const LOW_HEIGHT_REM = 43.75;
+
+export function isLowShell(heightRem: number): boolean {
+  return heightRem < LOW_HEIGHT_REM;
+}
+
+/** 지금 화면 높이에서 아래 칸이 접혔는지. peek: 낮은 화면에서 글 자리로 가기·찾기가 잠깐 펴 둔 상태 (기억하지 않는다) */
+export function bottomFoldedOf(prefs: Pick<ShellPrefs, "bottomFolded" | "bottomFoldedLow">, low: boolean, peek = false): boolean {
+  return low ? prefs.bottomFoldedLow && !peek : prefs.bottomFolded;
+}
+
+/** 직접 접고 편 값은 지금 화면 높이 쪽에만 적는다 */
+export function bottomFoldChange(low: boolean, folded: boolean): Partial<ShellPrefs> {
+  return low ? { bottomFoldedLow: folded } : { bottomFolded: folded };
+}
+
 export interface ShellPlan {
   readonly width: ShellWidth;
   readonly left: PaneMode;
@@ -130,15 +154,16 @@ export function shellPlan(widthRem: number, prefs: Pick<ShellPrefs, "left" | "ri
 
 /**
  * 위 띠 접는 차례 (공통 UI 규격 A13). 한 줄에 들어갈 때까지 앞에서부터 하나씩 접는다.
- * 기본 배치: 전체 음량·템포 표시(재생 선택 판으로)와 내보내기 글 → BINOTE 이름 → 메뉴 → 폰.
+ * 기본 배치: 전체 음량·템포 표시(재생 선택 판으로)와 내보내기 글 → BINOTE 이름 → 메뉴 → 폰 → 앱 아이콘 → 되돌리기·다시.
+ * 폰 단계에서도 되돌리기·다시는 남긴다(터치에서 가장 자주 누른다). 그래도 넘치면(손가락 크기 단추의 폭 360 폰) 앱 아이콘을 먼저 빼고, 되돌리기·다시는 마지막에 접는다.
  * 새 배치: 숫자판 조 → 박자 → 템포 → 전체 음량(재생 선택 판으로) → 내보내기 글 → 보기 전환(도구 줄로) → BINOTE 이름 → 메뉴 → 폰
  */
-export type FoldStep = "volume" | "key" | "meter" | "tempo" | "exportText" | "viewSwitch" | "brand" | "menus" | "phone";
+export type FoldStep = "volume" | "key" | "meter" | "tempo" | "exportText" | "viewSwitch" | "brand" | "menus" | "phone" | "brandIcon" | "undo";
 
 export const FOLD_STEPS: Readonly<Record<ShellLayout, readonly (FoldStep | readonly FoldStep[])[]>> = {
   // 기본 배치의 단계 번호(1 음량, 2 이름, 3 메뉴, 4 폰)는 #383 그대로 둔다. 내보내기 글은 음량과 함께 접는다
-  classic: [["volume", "exportText"], "brand", "menus", "phone"],
-  new: ["key", "meter", "tempo", "volume", "exportText", "viewSwitch", "brand", "menus", "phone"],
+  classic: [["volume", "exportText"], "brand", "menus", "phone", "brandIcon", "undo"],
+  new: ["key", "meter", "tempo", "volume", "exportText", "viewSwitch", "brand", "menus", "phone", "brandIcon", "undo"],
 };
 
 /** 이 배치에서 fold 단계까지 접었을 때 접힌 것들 */

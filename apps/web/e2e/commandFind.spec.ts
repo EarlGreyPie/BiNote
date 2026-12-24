@@ -41,11 +41,11 @@ test("초성으로 찾고, 곡을 바꾸는 명령도 메뉴와 같이 실행 �
   // 초성 + 빈칸으로 나눈 조각
   await page.keyboard.press("Control+k");
   await field(page).fill("ㅁㄷ ㄱㄹㄱ");
-  await expect(palette(page).getByRole("option").first()).toContainText("모두 고르기");
+  await expect(palette(page).getByRole("option").first()).toContainText("모두 선택");
   await page.keyboard.press("Enter");
   await expect(palette(page)).toHaveCount(0);
   await page.keyboard.press("Control+k");
-  await field(page).fill("고른 음 지우기");
+  await field(page).fill("선택한 음 지우기");
   await page.keyboard.press("Enter");
   await expect(noteCount(page)).toHaveText("음 0개");
   await page.keyboard.press("Control+k");

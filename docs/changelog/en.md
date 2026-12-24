@@ -2,6 +2,254 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.1 (2026-12-25)
+
+The first 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev). It also includes every fix from 1.1.1 and 1.1.2.
+
+You can choose the instrument and sound pack in one window, transcribe only the loop range of the original, and record several takes with a MIDI keyboard and choose the one you like. You can also check the players and instruments a song needs, and share a short song as a single link. You can also compare how many players and books to use for a song over the character limit, and set how many tracks to keep in Merge chords.
+
+### Changes and improvements
+
+#### Screen and controls
+
+- **New confirmation windows** — Questions now appear in BiNote's own window instead of the browser's. Buttons say what they do, such as "Create" or "Delete", instead of "OK". For actions that can't be undone, **Cancel** is selected first.
+- **No question for actions you can undo** — Deleting a track, restoring a version, changing a note's length and similar actions now run right away. Press **Undo** in the notice that follows to go back. BiNote still asks before it changes a locked track.
+- **Screen spacing** — Choose the height of buttons and lists, and the text size, in **Settings → Display**. Try it if you use a mouse with your tablet or want larger buttons on a PC.
+- **Input borders** — If the borders of input boxes and checkboxes are hard to see, make them stronger in **Settings → Display**.
+- Text and selections in the accent color are easier to see in both light and dark screens. Small help text is slightly larger.
+- Pressing **Enter** or **Esc** while an input method is composing text (Korean, Japanese or Chinese) no longer closes the window or applies the value.
+- In a short window (small laptops, phones held sideways), the MML pane at the bottom starts folded. Once you unfold it yourself, BiNote remembers that, separately from taller windows.
+- The header of the bottom pane is now one row. On an iPad held upright, three rows became two. The track name, note count and character count appear only once.
+- When the toolbar gets narrow, names move inside the values, like "Grid 1/16", "New: Grid" and "v inherit".
+- The staff width buttons moved to the bottom right, the same place as in the piano roll and tab.
+- In the **List** tab of the bottom pane, the close button is gone and the two vertical scroll bars are now one.
+- On narrow screens such as phones, a status bar notice that would be cut off now appears on its own line above the status bar.
+
+#### Instruments and editing
+
+- Pressing an instrument button opens the **Instrument and sound** window, where you choose the game instrument, the sound pack and Listen with another sound in one place. The piano roll, tab and staff views share the same window, and you can now choose a sound pack for each track on phones too.
+- **Listening sound** is now called **Listen with another sound**. You can search by sound name or number. Sounds you chose before are kept.
+- To choose instruments from a list as before, set **Settings → Display → Instrument picker** to **List**.
+- You can now raise or lower the volume (v) of each track directly. Right-click or long-press a track, and use the −/+ buttons next to **Track volume v** at the top of the menu. The menu stays open while you press them. On a score row, they change every track in the score. The **Mixer** tab, the **Playback volume** panel and the inspector have the same buttons, and the shortcut is Ctrl+Shift+↑/↓. Differences between notes and silent notes (v0) are kept.
+- **Extend to next note** lets you choose which gaps to fill. The default is **Up to a 16th note**, and longer gaps stay as rests. Choose **All** to fill every rest as before.
+- With notes picked in several tracks, **Extend to next note** only extends each one to the next picked note that starts. The **All tracks** scope still works out each track on its own.
+- The **Extend to next note** window shows how many notes are joined and how many rests are left, and lets you compare the original and joined sound before applying. Afterwards, **Edit again** lets you change the gap setting.
+- The shortcut for **Extend to next note** uses the gap setting you last chose in the window. The status bar shows how many rests are left.
+- The song length in the inspector is now the length played in the game. The rest at the very end is left out.
+
+#### Versions and command search
+
+- Before a tool changes much of the song, the current song is now kept in **Versions** automatically. This covers merging and distributing chords, Change all tempos, pasting, joining all tracks, whole-song pedal, Song fix-up and more, and the name shows which tool came next. Nothing is kept if the song does not change.
+- Up to 10 automatic versions are kept, up from 5. **Delete all automatic versions** in the **Versions** window removes them at once, and **Settings → Saving → Keep a version before big changes** turns this off.
+- If a song has only automatic versions, saving to 3MLE, MIDI and other formats no longer shows the versions notice.
+- **Command search** now also finds these tools by legato, staccato, choppy and join notes.
+
+#### Import and export
+
+- **Slurs** in **Import MusicXML** lets you choose **As written** (default), **Join without gaps** or **Join with &**. **Join without gaps** only fills the gaps and still strikes each note. **Join with &** applies only to instruments whose sound does not fade.
+- Turn on **Add grace notes** in **Import MusicXML** to put the grace notes in the score in as short notes before the main note. It is off by default.
+- Turn on **Leave memos for marks not imported** in **Import MusicXML** to leave the names of trills, fermatas and similar marks as memos at their positions. It is off by default.
+- **Export as MusicXML** now writes & between different pitches as a slur. Places made with the slide or bend window are still written as slide marks.
+- **Import MIDI** now tells you when there are many gaps of a 16th note or shorter, and you can choose **Join them**. It is off by default, and longer rests stay.
+- Opening a share link first shows the players, instruments, length and tempo, and lets you listen before opening the song. Your current song doesn't change until you press **Open**.
+- In the app installed on Android, sharing such a link to BiNote from another app's **Share** menu opens the same screen.
+
+#### Character limit and code for the game
+
+- **Show score book cuts** now also works in the tab and staff views. Before, the cuts appeared only in the piano roll.
+- **Where tempo goes** — In the code for the mobile game, tempo goes on tracks 1 to 3 of a score first. Track 4 and later get tempo only when none of the three can hold it at the exact spot, or when keeping it on those three would go over the character limit. Tempo still changes at the same moments.
+- **Distribute chords** — Notes on tracks 1 to 3 move among tracks 1 to 3 first and go to track 4 or later only when there isn't enough room, because you can't hear track 4 and later when you play alone on a 3-chord instrument. If notes moved to track 4 or later, the results of Distribute chords and Split into score books show how many.
+- **Split into score books** — If the lost sound differs by 0.05 seconds or less and the number of books is the same, the cut goes on a bar line. Markers and fixed cuts stay where they are.
+- Rests and notes longer than two bars are written with shorter code. The sound is the same.
+- Tracks with notes too low or too high for MML are now shortened too when sent to the game. Those notes are written at an octave that sounds the same in game, and the notes you are editing don't change.
+
+### Fixes
+
+- Fixed a field looking broken when the ⋯ button half covered it in the phone toolbar, and text being cut off in the status bar.
+- Fixed the last edits sometimes not being kept when you closed the tab on a song with many versions.
+- Fixed **Edit again** not applying when you made notes lengthened by **Add pedal** and similar tools shorter.
+- Corrected the help in **Change all tempos** and **Export as MML**, which said comments are lost. Comments and line breaks are kept.
+
+### Labs features
+
+#### Transcription
+
+- **Transcribe loop range only** (Labs) transcribes just the loop range of the loaded original and puts the notes at the same place in this song. Use it to redo a hard solo or replace a few awkward bars. Open it from **Labs → Import & export → Transcribe loop range only**.
+- In the **Transcribe from audio** window, **Range to transcribe** offers the whole song, the selected bars, the loop range, or bars you type. In the staff view, type the bar numbers.
+- For each track, choose whether the notes go into a new track or replace the notes of an existing one. The tempo, bar lines and notes outside the range do not change, and one undo takes it all back.
+- If the range has many short gaps, BiNote shows how many and lets you choose **Join them**.
+- It also works with the in-browser transcription, so you can transcribe a few bars of the original on an iPad or phone.
+- **Transcribe from audio** has more settings when you send audio straight to Basic Scriptor. They appear only when you open the beta page on a PC.
+- **Choose instruments** — If you know which instruments play, choose them from a list. Auto, Solo piano and Solo guitar are still there.
+- **Advanced settings** — Set **Separate instruments** and **Piano engine**. If you change nothing, transcription works as before. When Basic Scriptor adds a new setting, it appears here without a BiNote update.
+- **Separation notice** — The notice and agreement needed the first time you separate instruments now appear in the transcription window. Before, on a PC without that agreement, an ensemble was transcribed without separation and nothing told you so.
+- **Notes from Basic Scriptor** — When transcription finishes, points to check in the result appear at the top of the Import MIDI window.
+- If Basic Scriptor stops responding for a moment during transcription, BiNote reconnects instead of cancelling the job right away.
+- If a job fails because there isn't enough graphics memory, a button to turn instrument separation off appears.
+
+#### MIDI keyboard recording
+
+- **Record several takes and choose** (Labs): after recording with **Tools → MIDI keyboard recording**, the row below the bar shows **Original** and numbers. Add takes with **Record again** (Shift+R) and switch between them with the numbers or the [ and ] keys. However often you switch, one undo goes back to before the recording.
+- **Record only the wrong bars again** (Labs): set a loop and only those bars are recorded, starting one bar early and stopping at the end. **Labs → Recorded takes → Loop these bars** loops the bars that hold the selected notes.
+- **Loop recording** (Labs): repeats the range until you stop and keeps one take per pass.
+- **Choose by bar** (Labs): use a different take for each bar.
+- With Labs on, MIDI keyboard recording also works in the staff. Notes appear when you stop recording.
+- Takes are saved in the project (.mme) file, so you can go on choosing after reopening it.
+
+#### Ensemble guide and sharing
+
+- **Ensemble guide** (Labs): shows the players, instruments, length, tempo and character counts in one place. Open it from **Labs → Ensemble guide**, the inspector or Command search. It is also at the top of the **Export MML** window, and works the same in the piano roll, tab and staff.
+- The **Ensemble guide** (Labs) counts one more player for each track from track 4 on. When one person plays alone on an instrument that plays three notes at once, tracks from track 4 on make no sound.
+- In the **Ensemble guide** (Labs), write who plays each part and press **Copy role list** to paste it into a chat. Names are saved only in the project file (.mme).
+- The **Ensemble guide** (Labs) can play only one player's tracks. Mute and solo stay as they are.
+- The **Ensemble guide** (Labs) points out parts the game can't play, such as a first player with 4 or more tracks when other players join (4+1+1).
+- **Share** (Labs): turns a short song into a single link. The song stays inside the link and is never uploaded. Open it from **Labs → Import & export → Share**, Command search, or the Ensemble guide in the **Export MML** window. It works the same in the piano roll, tab and staff.
+- A link can be up to 2,000 characters, which usually fits a song of about a minute. Send longer songs as a project file (.mme) from the same window.
+- Links leave out work notes, song versions and player names.
+- After opening or adding a song with **Paste MML@**, a one-line notice shows the players, length, tempo and any tracks over the character limit (Labs). Press **Ensemble guide** for details.
+
+#### Score books and merging chords
+
+- **Choose how to play score books** (Labs): when a song splits into two or more books, compare the number of players and books, such as 1 player with 2 books and 2 players with 1 book. The cards appear at the top of **Fit the character limit → Split into score books**. You can listen to each player's tracks, and the song doesn't change until you apply a way. It appears only with the mobile rules.
+- **Target number of tracks in Merge chords** (Labs): choose how many tracks to keep, and BiNote finds which tracks to empty and lists the combinations that drop the fewest notes first. Melody tracks and tracks you protect are never emptied. Progress is shown while it searches, and you can listen to the result before applying it.
+- **Adjust to the limit** (Labs): for songs that still exceed the character limit after distributing chords, it evens out volumes and lengths and, if needed, drops the chord notes you would miss least so the song fits one score book. Open it from **Labs → Adjust to the limit** or the **Fit the character limit** window. It works the same in the piano roll, tab and staff, and appears only with the mobile rules.
+- **Adjust to the limit** (Labs) lets you choose how far to go: **Adjust only**, **Doubled notes too** or **Inner notes too**. It never drops the melody track, the highest and lowest notes, or notes that sound alone. You can listen to the dropped notes bar by bar and press **Keep** to save one. The song does not change until you apply.
+- Some songs do not fit one book while keeping those notes. In that case you can't apply, and the window points you to splitting into books.
+
+#### Chords, pedal and beat
+
+- **Chord name row** (Labs): shows the names of the chords sounding at each point (C, Am, G7) in one row in the piano roll, tab and staff. Hover over or long-press a name to see the notes in the chord. Uncertain chords are shown in faint text with ?. The song is not changed, and you can turn the row off in **Labs → Chord name row**.
+- **Add pedal** (Labs) has a **Longest** setting for lengthened notes: **One beat** (default), **Half a bar** or **No limit**. It isn't used when only the lowest note is lengthened.
+- **Add pedal** (Labs) no longer lengthens fast notes that follow each other within a 16th, and shows how many were left out. Turn this off in the window to let 16th-note arpeggio accompaniments ring.
+- The **Add pedal** (Labs) window lets you compare the original and lengthened sound before applying, and go straight to **Extend to next note**.
+- Pedal results you already made and your saved choices don't change. If you have saved choices, the window starts with **No limit** and fast notes included. **Let ring** in the tab view also starts this way.
+- **Add pedal** (Labs) has a new **Lift** choice, **At every chord change**. It reads the chords with the same method as the chord name row, and lifts every half bar where the chord is not certain. It also works in **Let ring** in the tab view. The default has not changed.
+- **Add chord accompaniment** (Labs) now starts with the chords found in the song. Cells where the chord is not certain are still suggested from the melody and shown dimmed. To use only the melody as before, choose **Suggest from the melody** under **Starting chords**.
+- Opening an accompaniment made earlier with **Edit chord accompaniment again** still shows the chords suggested from the melody, as when you made it.
+- **Double or halve the notation** (Labs): doubles or halves note lengths together with the tempo. The time signature stays and the number of bars changes. Use it when a transcribed song came in with the beat twice as fast or slow. Open it from **Labs → Tempo → Double or halve the notation**.
+- Before you apply it, the window shows the new tempo, bar count and character count, and how many notes become too short. You can select notes shorter than the game's shortest length right from the window, or keep them as lengths outside the game.
+- When you change only some bars, it shows how many bars later notes move. The song before the change is kept in **Versions** automatically.
+
+#### Minimap and symbols
+
+- **Song minimap** (Labs): a strip above the piano roll, tab and staff shows the whole song in miniature. Click the strip or drag its frame to move the view there. It appears when Labs is on in **Settings → Labs**, and you can turn it off in **Labs → Song minimap**.
+- **Show as Symbols** (Labs): notes made with Cut short, grace notes, trill, tremolo and arpeggio (roll) are shown in the staff and tab as symbols such as staccato dots, small notes and tr. It is on from the start when Labs is on. Turn it off with the **Symbols** button above the staff or in **Labs → Show as Symbols**. The song does not change, and the piano roll always shows the real notes.
+- **Export as MusicXML with symbols** (Labs): saves a score file with the same symbols. It is for reading in other score apps, so the notes can differ when you open it in BiNote again. It is in **Labs → Import & export**.
+
+#### Saving and backup
+
+- **Save tracks as WAV** (Labs): makes one WAV file per track or per score. All files start together and have the same length, so lining them up in a video editor or DAW gives you the whole song. Open it from **Labs → Import & export → Save tracks as WAV** or the Mixer tab. To save a single track, use **Save only this track as WAV** in the track menu.
+- Chrome and Edge on a PC save the files into a new folder inside the folder you choose. Other browsers, iPads and phones save one .zip file.
+- If any file was too loud and got clipped, its name is shown. Press **Lower all files together and save again** to save again while keeping the loudness balance between the files.
+- **Full backup** (Labs): saves the songs kept in this browser as one .zip file, with one project (.mme) file per song, versions included. Open it from **Settings → Saving** or under the recent work list.
+- **Open song from backup** (Labs): opens the songs in a backup file one at a time. Work already on this device is not overwritten. You can also drop the backup file on the window.
+- **Settings export and import** (Labs): save your display, input, shortcut, template and other settings to one file, then choose which groups to import on another device or browser. It also works between the beta page and the stable page. Songs and sound packs are not included. Find it in **Settings → Saving → Settings file** when Labs is on in **Settings → Labs**.
+- In the same place you can **Reset all settings to defaults**. Your language, your own keymaps, templates, sound packs and songs stay. After an import or a reset, you can go back once to the settings you had before.
+
+### Before you update
+
+- If you open and save a project in an earlier version, the takes you did not choose are removed. The notes in the song stay the same.
+- Share links open in 1.1.5 and later. Earlier versions don't show the song.
+- If you open a project with player names in an earlier version, the names stay in the file but are not shown there.
+- If a project with more than 5 automatic versions is opened in 1.1.0, 1.1.1 or 1.1.2 and you restore a version there, only the latest 5 automatic versions remain.
+
+## 1.1.2 (2026-12-25)
+
+Adds two darker backgrounds and fixes tempo that could go missing from the code for the game.
+
+- Fixed some tempo changes going missing from the code copied from **Export MML** when a track has notes too low or too high for MML, or overlapping notes. From that point on, the score played at a different speed from the other scores. If this affects your song, update and send it to the game again. Your saved song files don't need any changes.
+- **Light background** — added **Gray** and **Dark gray**, both darker than Light gray. If Light gray is still too bright, choose one in **Settings → Display → Light background**. It applies to the piano roll, tab, staff and dialogs together, and text, track colors and grid lines get darker to match. The default is still **White**.
+
+## 1.1.1 (2026-12-24)
+
+This version polishes the new layout and fixes the example songs.
+
+- Fixed the MML box being empty when you open any of the three example songs (Ode to Joy, Turkish March, Danny Boy), and notes going missing when you save them as `.mmi` or `.mml`.
+- Songs you started from an example in 1.1.0 and saved as `.mme` are also fixed when you open them again. The notes do not change.
+- Switching between the piano roll, tab and staff keeps the bars you were looking at in view. **Go to bar** on the staff now also scrolls to that bar.
+- You can press **Input pad** on the staff even while the Select tool is on. It switches to note entry and opens the pad right away.
+- On phones, the **Export MML** button appears in the top bar when there is room. When there is not, it stays in the menu as before.
+- Check dots in the track list and MML box now use the color of the most serious check. Each press of **Checks** in the MML box goes to the next spot and shows the reason in one line.
+- On the start screen, the **Recent work** list appears right below the buttons.
+- The tools in all three views now have the same order and the same color.
+- In tab view, pressing **Unplayable notes** in the status bar takes you to those notes.
+- **Switch to previous layout** moved to the bottom of the toolbar ⋯ menu, and the **Volume** label no longer overlaps the blue line in the piano roll.
+- Fixed **Keep real time** being refused, with a message that a tempo could not be written in place, when a track's MML code has notes outside the octave range (o0 to o9).
+- Fixed MML comments and line breaks that could move to a different bar when you inserted or deleted bars near the start of a song with reference audio or a background video loaded. Notes and sound were not affected.
+
+## 1.1.0 (2026-12-23)
+
+This is the BiNote 1.1.0 release. The songs you were working on in 1.0, your soundpacks and the shortcuts you changed all stay as they are.
+
+### Highlights
+
+- **New layout and start screen** — On PCs and tablets in landscape, the track list is on the left, and opening the **Inspector** panel on the right shows details of the selected track and notes. To use the 1.0 layout, choose **View → Layout → Previous layout**.
+- **Staff view** — Besides the piano roll and tab, you can now enter and edit notes directly on the staff.
+- **MIDI keyboard recording** — Connect a MIDI keyboard and what you play is written into the score. The sustain pedal is supported too.
+- **Built-in basic sound** — Download the free basic sound **BINOTE BASIC** once and you can play songs without a separate soundpack. It does not sound the same as the game, and any soundpack you add always comes first.
+- **Tutorials and example songs** — Follow the tutorials and example songs to learn everything from entering notes to putting a score into the game. They work on both PCs and mobile devices.
+
+If you cannot find a feature in the menus, press **Ctrl+K** and search for its name in **Command search**. Other common names, such as “change key” or “quantize”, also work.
+
+### Changes and improvements
+
+#### Screen and menus
+
+- The menus are regrouped by function, and there is a new **Tools** menu.
+- The top toolbar always shows an **Export MML** button. On narrow phone screens, you can find it in the menu.
+- On phones, **Master volume**, **Undo** and **Redo** are now available directly in the top bar. Tap the volume icon to show the slider.
+- The default color theme is now **Modern minimal**. The 1.0 colors are available under **Settings → Display → Color set → BiNote default**.
+- If the white background of the light theme is too bright, you can change it to **Light gray** in Settings.
+- The selected track is easier to see. You can also adjust how strongly the other tracks are shown.
+- Fixed the top toolbar appearing blurred on recent versions of iPadOS when the app is opened from the Home Screen.
+
+#### Editing and saving
+
+- Your edit position stays the same when you switch between the piano roll, tab and staff. Click the bar-number row to set a position, then enter or paste notes there.
+- Press **Ctrl+A** repeatedly to widen the selection from **current track → current score → all visible tracks**. You can also select several tracks and apply an editing tool to all of them at once.
+- You can raise or lower the volume of the selected notes together while keeping the volume (v) differences between them. Picking a number instead gives every selected note the same volume.
+- Merge chords, Distribute chords and Split into score books under **Fit the character limit** now count characters in the same way. We also fixed the whole operation stopping because of a track that was not part of it.
+- Editing and playing large songs is faster.
+- When you save as `.mml` or `.mmi`, the saved file is read back and checked automatically against the song you are working on.
+- Automatically kept work is no longer deleted after 30 days. The 10 most recent songs are now kept regardless of age. In Safari and in browsers on iPad and iPhone, where the browser may clear stored data, a notice appears in the **Recent work** list.
+
+### Other additions
+
+#### Instruments and file formats
+
+- **Daegeum and Geomungo** — Two instruments that are expected to be added to the game are already in the instrument list. Details such as their ranges will be measured and filled in after they are added to the game.
+- **MusicXML** — Import and export are supported.
+- **MIDI** — Importing a file now also reads channel volume and key signatures. You can also choose how to handle notes lengthened by the pedal.
+- **BINOTE BASIC** — A separate DLS file is available for use in other programs. It is licensed under CC BY 4.0, and the daegeum and geomungo sounds use the National Gugak Center (국립국악원) "Korean traditional instrument digital sound source" (KOGL Type 1). See the [license file](https://binote.pages.dev/sounds/LICENSE.txt) for all sound sources.
+
+#### Playing techniques and score editing
+
+- **Techniques and ornaments** — Bends, ghost notes and harmonics are supported. You can cut notes short or extend them to the next note.
+- **Selecting and editing notes** — You can select notes that match conditions, or drag the ends of several notes together to change their length. Setting notes to one length (`Ctrl+\`), turning triplets on and off (`/`) and snapping to the grid are also new.
+- **Song structure and marks** — Section duplication, major/minor change, pickup bars, fermatas and breath marks are supported.
+- **Work notes and checks** — There is a tempo list, a marker list and work notes. You can check for notes that would drop out during playing and fix them.
+
+#### Versions and personal settings
+
+- **Versions and templates** — You can name the song you are working on and save it as a version. You can compare the current version with an earlier one, or bring over only the tracks you need.
+- **Mixer and playback volume** — You can adjust each track's volume for playback in BiNote only. If you like the result, you can apply it to the volume (v) values in the MML.
+- **Roll recording** — You can record the piano roll as it plays and save it as a video. The background and visualizer effects can be set too.
+- **My keymaps** — The shortcuts you changed are kept even when you switch keymaps, and you can export them to a file or import them. Devices using BiNote for the first time start with **BiNote shortcuts v2**, which uses the same shortcuts in the piano roll, tab and staff.
+
+### Labs features
+
+You can turn on the following features under **Settings → Labs**. Some of them still need improvement or checking in the game.
+
+- **Chords and accompaniment** — keeping important notes in Merge chords, a new way to split the chords of a whole MIDI song, adding chord accompaniment
+- **Tempo and grid** — importing per-bar tempos, choosing the grid for each beat, allowing lengths outside the game's limits
+- **Editing and effects** — adding pedal, adding reverb, song fix-up, joining another song
+- **Working with the original audio** — trimming the original, transcribing audio in the browser, a guide line that shows the original's loudness
+- **Video and input** — setting the tempo from bar changes in a score video, tap to sync, pen input
+
+All fixes from 1.0.1 to 1.0.6 are included as well. For changes in each version, see the **1.0.1** to **1.0.6**, **1.1.0-beta.1** to **1.1.0-beta.13**, **1.1.0-rc.1** and **1.1.0-rc.2** entries in the [full changelog](https://github.com/EarlGreyPie/BiNote/blob/main/docs/changelog/en.md).
+
+This is an unofficial, user-made tool and is not affiliated with Nexon or devCAT.
+
 ## 1.1.0-rc.2 (2026-12-23)
 
 The second release candidate (rc) of 1.1. It is released only on the beta page (beta.binote.pages.dev).
@@ -171,7 +419,7 @@ The eleventh beta of 1.1. It is released only on the beta page (beta.binote.page
 
 ### Fixes
 - The Labs **listening sound** is now picked from **"Listening sound" groups at the bottom of the track instrument list** instead of a separate box. The same list shows in the track row on the phone's first screen (Structure), the track editor header and the inspector (in beta.10 it only showed on phones after tapping the MML tab). Picking one keeps the game instrument and only changes what you hear in the app; pick **Hear the game instrument** in the same list to turn it off.
-- **Added new Daegeum and Geomungo slots to the instrument list** (due in the game in January 2027). Existing instruments are unchanged; they play with the basic sound's Daegeum and Geomungo (National Gugak Center recordings), and a soundpack that has Daegeum or Geomungo comes first. Game values such as range and sample length are measured after they arrive and are treated as unmeasured until then. MIDI and MusicXML import suggest these instruments for Daegeum and Geomungo parts.
+- **Added new Daegeum and Geomungo slots to the instrument list** (instruments expected to be added to the game). Existing instruments are unchanged; they play with the basic sound's Daegeum and Geomungo (National Gugak Center recordings), and a soundpack that has Daegeum or Geomungo comes first. Game values such as range and sample length are measured after they arrive and are treated as unmeasured until then. MIDI and MusicXML import suggest these instruments for Daegeum and Geomungo parts.
 
 ## 1.1.0-beta.10 (2026-12-16)
 
@@ -213,7 +461,7 @@ The tenth beta of 1.1. It is released only on the beta page (beta.binote.pages.d
 - Only fixed rules are used (no AI), so the same melody always gives the same result. The chord name row (stage 2) is not here yet.
 
 ### Getting ready for daegeum and geomungo
-- **Basic sound BINOTE BASIC v4**: the **daegeum** and **geomungo** coming to the game are pre-added from the National Gugak Center "Korean traditional instrument digital sound source" single notes (KOGL Type 1) (program 44 Daegeum, 45 Geomungo, in both the sf3 and the dls). 18 notes of the jeongak daegeum and 15 notes of the jeongak geomungo daehyeon and yuhyeon strings are cut one by one and retuned to equal temperament. They are not in the game's instrument list yet, so pick them as the **Listening sound** (Labs) of a flute or lute track. Their game zones are matched after the instruments arrive, and until then they are marked as pre-added. The basic sound grows from about 0.9 MB to about 1.7 MB, and the DLS version from about 13 MB to about 20 MB. A basic sound you already downloaded is replaced by the new version the next time you open the app.
+- **Basic sound BINOTE BASIC v4**: the **daegeum** and **geomungo**, which are expected to be added to the game, are pre-added from the National Gugak Center "Korean traditional instrument digital sound source" single notes (KOGL Type 1) (program 44 Daegeum, 45 Geomungo, in both the sf3 and the dls). 18 notes of the jeongak daegeum and 15 notes of the jeongak geomungo daehyeon and yuhyeon strings are cut one by one and retuned to equal temperament. They are not in the game's instrument list yet, so pick them as the **Listening sound** (Labs) of a flute or lute track. Their game zones are matched after the instruments arrive, and until then they are marked as pre-added. The basic sound grows from about 0.9 MB to about 1.7 MB, and the DLS version from about 13 MB to about 20 MB. A basic sound you already downloaded is replaced by the new version the next time you open the app.
 - In MIDI and MusicXML import, tracks or parts named **daegeum** or **geomungo** (대금, 거문고 and so on) now suggest the closest game instrument (daegeum → flute, geomungo → lute) instead of piano and are marked as having no match. When the two instruments arrive in the game, the suggestion switches to them.
 
 ### Download the basic sound files from Settings

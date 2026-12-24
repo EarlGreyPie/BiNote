@@ -1,3 +1,4 @@
+import { drawRecordBands, type RecordBand } from "./record/bands";
 import type { BookMark } from "./splitView";
 import { DEFAULT_APPEARANCE, type NoteLook } from "./appearance";
 import { chainVolumes } from "./scores";
@@ -36,6 +37,7 @@ import {
   memoFontSize,
   memoLabels,
   memoRowSize,
+  chordRowSize,
   type MemoLabel,
   BLACK_KEY_LENGTH,
   eventFontSize,
@@ -54,16 +56,18 @@ import {
   type RollView,
 } from "./roll";
 import { memoDotSplit, TRACK_DOT } from "./memoRow";
+import { drawChordRow, type ChordFit } from "./chordRow";
 
 /**
  * 녹음 중 미리 보이는 음 (아직 곡에 넣지 않았다). kind: placed = 넣을 음(color = 들어갈 트랙 색),
- * dropped = 트랙이 모자라 빠질 음, cleared = 바꿔 녹음으로 비울 원래 음. 없으면 placed
+ * dropped = 트랙이 모자라 빠질 음, cleared = 바꿔 녹음으로 비울 원래 음,
+ * other = 마우스를 올려 본 다른 녹음의 음. 없으면 placed
  */
 export interface GhostNote {
   readonly start: Rat;
   readonly dur: Rat;
   readonly pitch: number;
-  readonly kind?: "placed" | "dropped" | "cleared";
+  readonly kind?: "placed" | "dropped" | "cleared" | "other";
   readonly color?: string | undefined;
   /** dropped 테를 흐린 색 대신 경고 색으로 (화음 병합 칸에서 빠질 음) */
   readonly alert?: boolean;
@@ -97,6 +101,8 @@ export interface RollDrawOptions {
   readonly overVideo: boolean;
   readonly cursorAt: number | undefined;
   readonly range: readonly [number, number] | undefined;
+  /** 건반 녹음 구간 띠 (마디 번호 줄) */
+  readonly bands?: readonly RecordBand[] | undefined;
   /** 악보책 예상 분할 위치: 지연 구간을 옅게 칠하고(소리가 잘리면 경고 색), 자르는 자리에 선과 "n권" */
   readonly books?: readonly BookMark[] | undefined;
   /** 권 표시 글 ("2권") */
@@ -105,6 +111,8 @@ export interface RollDrawOptions {
   /** 마디 번호 줄 두께 */
   readonly ruler: number;
   readonly showEvents: boolean;
+  /** 화음 이름 줄 (view.chordRow가 있을 때 눈금 줄 끝에 그린다) */
+  readonly chords?: ChordFit | undefined;
   /** 이벤트·메모가 바뀌는 자리를 롤 전체에 점선으로 긋는다 (처음 값 켬). 끄면 위 줄 안에만 짧은 표시 (롤 녹화 "위 줄에만") */
   readonly eventLines?: boolean | undefined;
   /** 파형 띠에서 끄는 마디선: 원래 자리와 놓을 자리(온음표 단위) */
@@ -829,12 +837,24 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   }
 
   if (memoRowSize(v) > 0) drawMemoRow(g, v, s, o);
+  if (o.chords && chordRowSize(v) > 0) {
+    drawChordRow(g, {
+      fit: o.chords,
+      horizontal,
+      axis: horizontal ? [v.keyboard, v.width] : [0, v.height - v.keyboard],
+      at: ruler - chordRowSize(v),
+      size: chordRowSize(v) - 1,
+      font: eventFontSize(v),
+      screenOf: (at) => timeToScreen(v, at),
+      css: o.css,
+    });
+  }
 
   // 건반 띠: 실제 피아노처럼 흰건반은 넓게, 검은건반은 짧고 좁게 (롤 쪽에 붙임). 음 칸은 반음마다 같다
   const k = v.pxPerKey;
   const along = (u: number) => (horizontal ? (v.edgePitch + 1 - u) * k : (u - v.edgePitch) * k);
   const strip = horizontal ? { x: 0, y: 0, w: v.keyboard, h: v.height } : { x: 0, y: v.height - v.keyboard, w: v.width, h: v.keyboard };
-  g.fillStyle = "#f4f5f7";
+  g.fillStyle = o.css("--roll-white-key") || "#f4f5f7";
   g.fillRect(strip.x, strip.y, strip.w, strip.h);
   // 재생 중 울리는 건반: 높이 → 트랙 색 (음소거 트랙 제외)
   const lit = new Map<number, string>(o.heldKeys);
@@ -858,7 +878,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     if (horizontal) g.fillRect(0, Math.min(a, b), v.keyboard, Math.abs(b - a));
     else g.fillRect(Math.min(a, b), strip.y, Math.abs(b - a), v.keyboard);
   }
-  g.fillStyle = "#b9bec7";
+  g.fillStyle = o.css("--roll-key-line") || "#b9bec7";
   for (const u of whiteKeyEdges(low - 1, high)) {
     const a = along(u);
     if (horizontal) g.fillRect(0, a, v.keyboard, 1);
@@ -924,6 +944,9 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     g.fillStyle = "rgba(127,127,255,0.14)";
     if (horizontal) g.fillRect(Math.min(a, b), 0, Math.abs(b - a), v.height);
     else g.fillRect(0, Math.min(a, b), v.width, Math.abs(b - a));
+  }
+  if (o.bands && o.bands.length > 0) {
+    drawRecordBands(g, o.bands, { horizontal, at: (time) => timeToScreen(v, time), min: horizontal ? v.keyboard : 0, max: horizontal ? v.width : v.height - v.keyboard, edge: barBottom(v), font: Math.min(10, barFontSize(v)), css: o.css });
   }
   if (o.books && o.books.length > 0) drawBookMarks(g, v, o.books, o.css, o.bookLabel ?? String);
   if (cursorAt !== undefined) {

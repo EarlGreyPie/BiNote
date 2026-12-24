@@ -4,6 +4,7 @@ import { meterGrid, pickupOf } from "./meter.js";
 import { DEFAULT_BPM, normalizeTempo } from "./time.js";
 import { INSTRUMENTS } from "./instruments.js";
 import { keyAt } from "./key.js";
+import type { GraceSymbol, NoteSymbols } from "./madeSymbols.js";
 
 /**
  * 오선보 보기 (실험실, 보기 전용). 곡을 마디마다 그릴 음표 모양(온·2·4·8·16·32·64분 + 점 + 잇단음표)으로 나눈다.
@@ -68,6 +69,15 @@ export interface StaffItem {
   readonly approx: boolean;
   /** 이음줄 곡선 (높이가 바뀌는 & 사슬에 든 음). 곡선 하나가 이 조각의 앞·뒤로 어떻게 이어지는지 */
   readonly slur?: StaffSlur;
+  /** 만든 기록에서 읽은 기호 (기호로 묶어 보기, staffWithSymbols가 붙인다) */
+  readonly symbols?: StaffSymbols;
+}
+
+/** 조각 하나(화음이면 화음 전체)에 붙는 기호. graces는 치는 순서대로 한 칸씩, 칸마다 함께 치는 음(낮은 음부터) */
+export interface StaffSymbols extends Omit<NoteSymbols, "graces"> {
+  readonly graces?: readonly (readonly GraceSymbol[])[];
+  /** 트릴이 붙은 음의 높이 (화음이면 그 가운데 어느 음인지) */
+  readonly trillOn?: number;
 }
 
 /**
@@ -350,6 +360,18 @@ export function staffJoins(tracks: readonly (readonly Note[])[]): StaffJoins {
     }
   }
   return { next, prev, slurOf };
+}
+
+/** 트릴 위 음에 붙일 임시표: 바로 윗글자를 조표대로 읽은 높이와 다를 때만 (tr 위에 적는다) */
+export function trillAccidental(pitch: number, step: 1 | 2, fifths: number): StaffAccidental | undefined {
+  const sp = staffSpell(pitch, fifths);
+  const names = "cdefgab";
+  const i = names.indexOf(sp.letter);
+  const letter = names[(i + 1) % 7]!;
+  const natural = (sp.octave + (i === 6 ? 1 : 0) + 1) * 12 + NATURAL[letter]!;
+  const alter = pitch + step - natural;
+  if (alter === keyAlter(letter, fifths)) return undefined;
+  return alter === 1 ? "#" : alter === -1 ? "b" : alter === 0 ? "n" : undefined;
 }
 
 /** 음 하나 (트랙 안) */
@@ -762,6 +784,47 @@ export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], vo
   });
   const shown = new Set(all.map((x) => x.src));
   return { clef: options.clef ?? clefOf(sorted), measures: out, hidden: srcs.filter((x) => !shown.has(x)).length };
+}
+
+/**
+ * 음에 붙은 기호를 그 음을 그린 조각에 붙인다 (madeSymbols). 화음은 음마다 붙은 기호를 모은다.
+ * 붙임줄로 나눠 그린 음은 스타카토 점을 마지막 조각에, 나머지 기호를 첫 조각에 둔다. shift: 옥타브 올려 적는 악기의 반음 수 (꾸밈음 높이)
+ */
+export function staffWithSymbols(track: StaffTrack, marks: ReadonlyMap<string, NoteSymbols>, shift = 0): StaffTrack {
+  if (marks.size === 0) return track;
+  const seen = new Set<string>();
+  const of = (item: StaffItem): StaffSymbols | undefined => {
+    let out: StaffSymbols | undefined;
+    const pitches = [item.pitch, ...(item.chord ?? []).map((c) => c.pitch)];
+    for (const [k, id] of idsOf(item).entries()) {
+      const m = marks.get(id);
+      if (!m) continue;
+      const { staccato, graces, ...head } = m;
+      if (staccato && !item.tie) out = { ...out, staccato };
+      if (seen.has(id)) continue;
+      seen.add(id);
+      // 화음 음마다 꾸밈음이 있으면 본음에 가까운 것부터 맞춰 화음으로 쌓는다
+      const was = out?.graces ?? [];
+      const own = (graces ?? []).map((g) => (shift === 0 ? g : { ...g, pitch: g.pitch + shift }));
+      const count = Math.max(was.length, own.length);
+      const columns = Array.from({ length: count }, (_, i) => {
+        const mine = own[i - count + own.length];
+        return [...(was[i - count + was.length] ?? []), ...(mine ? [mine] : [])].sort((a, b) => a.pitch - b.pitch);
+      });
+      out = { ...out, ...head, ...(count > 0 ? { graces: columns } : {}), ...(head.trill && pitches[k] !== undefined ? { trillOn: pitches[k] } : {}) };
+    }
+    return out && Object.keys(out).length > 0 ? out : undefined;
+  };
+  return {
+    ...track,
+    measures: track.measures.map((m) => ({
+      ...m,
+      items: m.items.map((item) => {
+        const symbols = item.rest ? undefined : of(item);
+        return symbols ? { ...item, symbols } : item;
+      }),
+    })),
+  };
 }
 
 /** 조각의 음 id들 (대표 음 + 화음) */

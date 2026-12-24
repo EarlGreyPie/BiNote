@@ -32,10 +32,14 @@ jobs:
   # 어디서 돌지 고른다: 관리자 PC(WSL)의 자체 실행기 binote-pc가 켜져(online) 있으면 PC에서, 꺼져 있으면 GitHub 러너에서 돈다.
   # PC에서 돌면 GitHub 분을 쓰지 않는다. 이 고르기 job만 GitHub에서 1분쯤 쓴다.
   # 실행기 상태를 읽으려면 저장소 비밀 RUNNER_STATUS_TOKEN(이 저장소 Administration 읽기 권한 토큰)이 있어야 한다. 없으면 늘 GitHub 러너
+  #
+  # 2026-12-25부터 잠시: 이달 GitHub 분을 다 써서 고르기 job도 시작하지 못한다. 비공개 저장소에서는 고르기까지 모두 PC에서 돌고,
+  # PC가 꺼져 있으면 켜질 때까지 기다린다. 공개 저장소(BiNote)는 분이 무료라 그대로 GitHub 러너에서 돈다.
+  # 2027년 1월 1일에 분이 다시 생기면 이 변경을 담은 커밋을 되돌린다
   pick:
     # 초안 PR은 아예 돌지 않는다 (2026-12 실측: 초안 PR 실행이 쓴 시간의 3/4). 준비 완료로 바꾸면 그때 한 번 다 돈다
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'binote-pc' || 'ubuntu-latest' }}
     timeout-minutes: 2
     outputs:
       runner: ${{ steps.pick.outputs.runner }}
@@ -43,9 +47,12 @@ jobs:
       - id: pick
         env:
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          PC_ONLY: ${{ github.event.repository.private }}
         run: |
           runner=ubuntu-latest
-          if [ -n "$GH_TOKEN" ]; then
+          if [ "$PC_ONLY" = "true" ]; then
+            runner=binote-pc
+          elif [ -n "$GH_TOKEN" ]; then
             online=$(gh api "repos/${{ github.repository }}/actions/runners" \
               --jq '[.runners[] | select(.status == "online" and ([.labels[].name] | index("binote-pc")))] | length' 2>/dev/null || echo 0)
             if [ "${online:-0}" -gt 0 ]; then runner=binote-pc; fi

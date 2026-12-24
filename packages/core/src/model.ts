@@ -318,7 +318,15 @@ export interface Song {
    * 없으면 예전 곡이라, 열 때 그때까지 보이던 색(악보 안 위치 색)으로 한 번 맞춘다
    */
   readonly colorsKept?: boolean;
+  /** 합주에서 자리마다 맡을 사람 (roles.ts). 프로젝트 파일(.mme)에만 저장하고 어떤 내보내기에도 나가지 않는다. 하나도 없으면 두지 않는다 */
+  readonly roles?: readonly SeatRole[];
   readonly extras?: Extras;
+}
+
+/** 합주 자리 하나를 맡을 사람. seat은 자리 id (첫 연주자 자리면 악보 id, 한 트랙 자리면 트랙 id. roles.ts) */
+export interface SeatRole {
+  readonly seat: string;
+  readonly who: string;
 }
 
 /** 트랙이 실제로 쓰는 악기: 트랙에 따로 정했으면 그것, 아니면 악보 악기, 둘 다 없으면 피아노 */

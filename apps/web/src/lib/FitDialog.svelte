@@ -1,19 +1,25 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { type BookFit, type BookPlan, type BookProgress, type DroppedNote, type FewerBooks, type TrimmedUnit, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type DroppedNote, type FewerBooks, type TrimmedUnit, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import LooseMark from "./LooseMark.svelte";
   import { looseView } from "./looseView.svelte";
+  import BookWayCards from "./BookWayCards.svelte";
+  import type { BookWaysView } from "./bookWaysView.svelte";
   import MergeDialog from "./MergeDialog.svelte";
   import SpreadDialog from "./SpreadDialog.svelte";
   import SplitPanel from "./SplitPanel.svelte";
   import ScrollPanel from "./ScrollPanel.svelte";
   import SlotSwapNote from "./SlotSwapNote.svelte";
+  import type { AutoTask } from "./autoVersion";
   import type { FitTab } from "./splitView";
+  import TrimPanel from "./TrimPanel.svelte";
+  import type { TrimMarks } from "./trimPlan";
 
   /**
    * 글자 수 맞추기 창 (곡 메뉴). 트랙마다 게임에 넣는 글자 수를 한눈에 보고, 한 창 안에서
    * 화음 분산(넘친 트랙의 음을 다른 트랙으로) → 화음 병합(트랙 줄이기) → 악보책 나누기 순으로 맞춘다.
+   * 실험실 fitTrim이면 네 번째 칸(글자 수 조정하기)에서 음을 덜어 한 권에 맞춘다.
    * 칸마다 적용은 지금처럼 실행 취소 한 칸이고, 적용해도 창은 닫히지 않는다 (곡이 바뀌면 칸을 새로 만든다).
    * 글자 수 줄이기(최적화)는 넣지 않는다: 게임에 넣기·내보내기·악보책은 늘 가장 짧은 글을 쓰므로 게임 글자 수가 바뀌지 않는다
    */
@@ -27,14 +33,24 @@
     chars: ReadonlyMap<string, number> | undefined;
     chordsOf: (playerId: string) => number;
     tab: FitTab;
-    ontab: (tab: FitTab) => void;
+    /** target: 화음 병합 칸을 열 때 채울 목표 트랙 수 */
+    ontab: (tab: FitTab, target?: number) => void;
+    /** 화음 병합 칸의 처음 목표 트랙 수 */
+    mergeTarget?: number | undefined;
+    /** 실험실 bookPeople: 악보책 연주 방법. 주지 않으면 선택을 두지 않는다 */
+    ways?: BookWaysView | undefined;
+    wayListening?: string | undefined;
+    onfirstseat: (count: number) => void;
+    onlistenway: (way: BookWay, key: string, trackIds: readonly string[] | undefined) => void;
+    onapplyway: (way: BookWay) => void;
     /** 화음 분산 칸에서 처음 고를 보내는 트랙 */
     spreadSource?: string | undefined;
     where: (trackId: string) => string;
     newScoreOnAdd: (playerId: string) => boolean;
     onseek: (at: Rat) => void;
     onaddtrack: (playerId: string) => void;
-    onapply: (command: Command) => void;
+    /** task: 큰 작업 전 자동 버전에 적을 작업 (자리 맞추기는 트랙 차례만 바꿔 없다) */
+    onapply: (command: Command, task?: AutoTask) => void;
     onclose: () => void;
     /** 악보책 나누기 칸: 지금 곡을 나눈 결과 (없으면 나누는 중이거나 아직) */
     split: BookPlan | undefined;
@@ -68,6 +84,10 @@
     onspot: (trackId: string, spot: UnwritableSpot) => void;
     /** 게임 밖 길이 창으로 (이 창은 닫는다). 나누기 칸에서 막혔으면 고친 뒤 그 칸으로 돌아온다 */
     onfixlengths: (trackIds: readonly string[] | undefined, back: boolean) => void;
+    /** 실험실 fitTrim: 글자 수 조정하기 칸 */
+    trimLab?: boolean;
+    /** 글자 수 조정하기 칸에서 세 보기에 표시할 것이 바뀔 때마다 (칸이 사라지면 undefined) */
+    ontrimmarks?: (marks: TrimMarks | undefined) => void;
     ondropped?: (dropped: readonly DroppedNote[], trimmed: readonly TrimmedUnit[]) => void;
   }
 
@@ -87,17 +107,27 @@
   const nameOf = (id: string) => p.song.tracks.find((tr) => tr.id === id)?.name ?? id;
   const color = (id: string) => p.colors?.get(id) ?? p.song.tracks.find((tr) => tr.id === id)?.color ?? "var(--muted)";
   const over = $derived(p.chars ? [...p.chars].filter(([id, n]) => n > limitFor(id)).length : 0);
+  const ways = $derived(p.ways?.waysOf(p.song));
+  const way = $derived(ways && p.ways?.chosen(p.song));
+  /** 트랙을 더한 방법을 선택했으면 그 결과, 아니면 지금 곡을 나눈 결과 */
+  const split = $derived(way && way.added.length > 0 ? way.plan : p.split);
+  const firstMax = $derived(p.profile.ensembleSeats?.firstMax ?? 0);
+  const firstSeat = $derived(p.ways?.firstSeat ?? firstMax);
   /** 파트마다 이어 읽는 악보책(PC)이면 장 수, 아니면 나눈 권 수 */
   const perPart = $derived(p.profile.scoreBook.perPart);
   const scrolls = $derived(perPart ? splitParts(p.song, p.profile).scrolls : 0);
-  const books = $derived(perPart ? (scrolls > 1 ? scrolls : undefined) : p.split?.result.needed ? p.split.result.parts.length : undefined);
+  const books = $derived(perPart ? (scrolls > 1 ? scrolls : undefined) : split?.result.needed ? split.result.parts.length : undefined);
   /** 자리 맞추기로 넘침이 줄면 바꿀 자리 (자리마다 한도가 다른 게임만) */
   const slotFit = $derived(slotLimitsDiffer(p.profile) ? fitSlots(p.song, p.profile, p.locked) : undefined);
-  const tabs = [
+  /** 악보책을 한 권씩 넣는 게임(모바일)에서만: 이어 읽는 악보책(PC)은 한 권에 맞출 일이 없다 */
+  const trimOn = $derived((p.trimLab ?? false) && !perPart);
+  const TABS = [
     { id: "spread", label: "ui.distribute" },
     { id: "merge", label: "ui.merge" },
     { id: "split", label: "ui.split" },
+    { id: "trim", label: "ui.fitTrim" },
   ] as const satisfies readonly { id: FitTab; label: string }[];
+  const tabs = $derived(TABS.filter((tab) => tab.id !== "trim" || trimOn));
 </script>
 
 <dialog bind:this={dialog} onclose={p.onclose}>
@@ -180,7 +210,8 @@
           onseek={p.onseek}
           onaddtrack={p.onaddtrack}
           onsplit={() => p.ontab("split")}
-          onapply={p.onapply}
+          ontrim={trimOn ? () => p.ontab("trim") : undefined}
+          onapply={(command) => p.onapply(command, "spread")}
           onclose={() => {}}
         />
       {/key}
@@ -200,10 +231,31 @@
           lab={p.mergeLab ?? false}
           listenAt={p.listenAt}
           {...p.ondropped ? { ondropped: p.ondropped } : {}}
+          initialTarget={p.mergeTarget}
           where={p.where}
           onseek={p.onseek}
-          onapply={p.onapply}
+          onapply={(command) => p.onapply(command, "merge")}
           onclose={() => {}}
+        />
+      {/key}
+    {:else if p.tab === "trim" && trimOn}
+      {#key p.song}
+        <TrimPanel
+          song={p.song}
+          {...p.colors ? { colors: p.colors } : {}}
+          profile={p.profile}
+          locked={p.locked}
+          chars={p.chars}
+          {books}
+          cursor={p.cursor}
+          listening={p.listening ?? false}
+          listenAt={p.listenAt}
+          onlisten={p.onlisten}
+          onstoplisten={p.onstoplisten}
+          onmarks={p.ontrimmarks}
+          onseek={p.onseek}
+          ontab={p.ontab}
+          onapply={(command) => p.onapply(command, "fitTrim")}
         />
       {/key}
     {:else if perPart}
@@ -212,15 +264,38 @@
       <p class="muted" role="status">
         {p.progressLabel(p.splitProgress)} {Math.round(p.splitProgress.fraction * 100)}%
       </p>
-    {:else if p.split}
+    {:else if split}
+      {#if ways && way && p.ways}
+        <BookWayCards
+          {ways}
+          chosen={way}
+          profile={p.profile}
+          {firstSeat}
+          {firstMax}
+          adding={p.ways.adding}
+          listening={p.wayListening}
+          onpick={(w) => {
+            p.onstoplisten?.();
+            p.ways?.pick(w);
+          }}
+          onfirstseat={p.onfirstseat}
+          onlisten={(key, ids) => p.onlistenway(way, key, ids)}
+          onapply={p.onapplyway}
+          onreduce={scores.some((s) => s.trackIds.length > firstSeat) ? () => p.ontab("merge", firstSeat) : undefined}
+        />
+      {/if}
+      {#if trimOn && split.result.parts.length > 1}
+        <p><button class="small" onclick={() => p.ontab("trim")}>{t("ui.trimGo")}</button></p>
+      {/if}
       <SplitPanel
-        song={p.split.song}
-        result={p.split.result}
-        spread={p.split.spread}
+        song={split.song}
+        result={split.result}
+        profile={p.profile}
+        spread={split === p.split ? split.spread : undefined}
         {limit}
         maxChords={p.chordsOf}
         pasteLimit={p.profile.maxChordsPerPlayer}
-        fewer={p.fewer}
+        fewer={split === p.split ? p.fewer : undefined}
         onfewer={p.onfewer}
         spreadOn={p.spreadOn}
         thoroughOn={p.thoroughOn}
@@ -338,7 +413,7 @@
     padding: 6px 10px;
   }
   .tabs button.on {
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--accent-focus);
     font-weight: 600;
   }
   .preview {

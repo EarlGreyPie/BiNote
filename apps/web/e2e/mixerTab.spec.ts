@@ -1,6 +1,6 @@
 import { expect, exportMml, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 새 배치 아래 칸의 믹서 탭 (1.1.0-beta.7): 듣기 음량 패널과 같은 값·함수, 끄기·솔로는 트랙 띠와 같은 함수. 곡은 v로 옮기기만 바꾼다
+// 새 배치 아래 칸의 믹서 탭 (1.1.0-beta.7): 재생 볼륨 패널과 같은 값·함수, 끄기·솔로는 트랙 띠와 같은 함수. 곡은 v로 옮기기만 바꾼다
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
@@ -23,7 +23,7 @@ test("믹서 탭: 손잡이는 곡을 바꾸지 않고, 끄기·모두 0 dB·메
 
   await mixer.getByRole("slider").first().fill("-6");
   await expect(mixer).toContainText("−6.0 dB");
-  const badge = page.getByRole("button", { name: "듣기 음량 켬" });
+  const badge = page.getByRole("button", { name: "재생 볼륨 켬" });
   await expect(badge).toBeVisible();
 
   // 끄기는 트랙 띠의 M과 같은 값
@@ -34,10 +34,10 @@ test("믹서 탭: 손잡이는 곡을 바꾸지 않고, 끄기·모두 0 dB·메
   await mute.click();
   await expect(mute).toHaveAttribute("aria-pressed", "false");
 
-  // 새 배치에서 실험실 → 듣기 음량은 띄운 패널 대신 믹서 탭을 여닫는다
-  await menu(page, "보기", /^창$/, /^(✓ )?듣기 음량/);
+  // 새 배치에서 실험실 → 재생 볼륨은 띄운 패널 대신 믹서 탭을 여닫는다
+  await menu(page, "보기", /^창$/, /^(✓ )?재생 볼륨/);
   await expect(head.getByRole("tab", { name: "MML" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("dialog", { name: "듣기 음량" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "재생 볼륨" })).toHaveCount(0);
   // 상태줄 표시를 누르면 믹서 탭으로
   await badge.click();
   await expect(head.getByRole("tab", { name: "믹서" })).toHaveAttribute("aria-selected", "true");

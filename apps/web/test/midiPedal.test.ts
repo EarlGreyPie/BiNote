@@ -314,7 +314,7 @@ describe("MIDI 건반: 페달과 미리듣기 소리", () => {
       previewOff: (p) => offs.push(p),
       chord: () => {},
       unsupported: () => {},
-      askVelocity: () => false,
+      askVelocity: async () => false,
       sustain,
     });
     await keys.toggle();
@@ -380,7 +380,7 @@ describe("MIDI 건반: 방향이 반대인 페달", () => {
     vi.stubGlobal("navigator", { requestMIDIAccess: async () => ({ inputs, onstatechange: null }) });
     const offs: number[] = [];
     const pedals: boolean[] = [];
-    const keys = new MidiKeys({ previewOn: () => {}, previewOff: (p) => offs.push(p), chord: () => {}, unsupported: () => {}, askVelocity: () => false });
+    const keys = new MidiKeys({ previewOn: () => {}, previewOff: (p) => offs.push(p), chord: () => {}, unsupported: () => {}, askVelocity: async () => false });
     keys.setPedalInvert(false);
     await keys.toggle();
     const send = (data: number[]) => inputs.get("a")!.onmidimessage!({ data: new Uint8Array(data) });

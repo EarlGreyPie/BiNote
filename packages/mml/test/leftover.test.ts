@@ -78,19 +78,19 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
     }
   });
 
-  it("범위 밖 높이라 화면의 글을 쓰는데 그 글만 못 읽는 표기(점 둘, 끝 쉼표, 안 쓰는 l)면 게임 숫자로 다시 쓴다", () => {
+  it("적을 수 없는 높이(o0<c)가 든 트랙도 게임 숫자로 다시 쓴다 (점 둘, 끝 쉼표, 안 쓰는 l)", () => {
     for (const text of ["o0<c4..d4", "o0<c4r128", "l128o0<c4d8", "o0<c64&c128r64r128d4", "o0<c4&c128d4"]) {
       const song = songOf(text);
       for (const out of [gameScores(song, 6)[0]!, gamePaste(song, ["a"], 6, 6, { tempo: true }), gamePaste(song, ["a"], 6, 6, { tempo: false })]) {
-        expect(out.asIs, text).toEqual(["a"]);
+        expect(out.asIs, text).toEqual([]);
         expect(out.blocked, text).toEqual([]);
         expect(lengthsInRange(out.texts[0]!.text, limit), `${text} → ${out.text}`).toBe(true);
         const read = mergeTies(parseMml(out.texts[0]!.text).notes);
         expect(read.map((n) => n.start), text).toEqual(mergeTies(song.tracks[0]!.notes).map((n) => n.start));
       }
     }
-    // 못 읽는 표기가 없으면 전처럼 화면의 글 그대로
-    expect(gameScores(songOf("o0<c4d4"), 6)[0]!.texts[0]!.text).toBe("o0<c4d4");
+    // 게임에서 같은 높이로 나는 가장 가까운 옥타브로 적어 줄인다
+    expect(gameScores(songOf("o0<c4>d4"), 6)[0]!.texts[0]!.text).toBe("o0cd");
     // 정말 못 쓰는 길이면 막는다
     expect(gameScores(songOf("o0<c128r64.d4"), 6)[0]!.blocked).toHaveLength(1);
   });
@@ -98,7 +98,7 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
   it("이은 조각·범위 밖 높이를 섞은 무작위 곡: 복사를 막는 것과 글에 못 읽는 숫자가 있는 것이 늘 같다", () => {
     const rnd = random(11);
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
-    const seen = { blocked: 0, open: 0, asIs: 0 };
+    const seen = { blocked: 0, open: 0 };
     for (let k = 0; k < 200; k++) {
       const text = Array.from({ length: 6 }, () => pick(["c4", "d8", "r128", "c64&c128", "c4&c128", "c128&c128", "e128", "d64&d128&d16", "r64", "g4", "e4..", "l128f8"])).join("");
       const base = songOf(text);
@@ -112,7 +112,8 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
       expect(book.blocked, text).toEqual(score.blocked);
       // 끝에 남은 쉼표의 못 쓰는 나머지는 버리고 알린다 (뒤에 밀릴 음이 없다)
       if (book.blocked.length === 0 && score.asIs.length === 0 && !/r\d+$/.test(text)) expect(book.lossy, text).toEqual([]);
-      seen[score.asIs.length > 0 ? "asIs" : score.blocked.length > 0 ? "blocked" : "open"]++;
+      expect(score.asIs, text).toEqual([]);
+      seen[score.blocked.length > 0 ? "blocked" : "open"]++;
     }
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(5);
   });

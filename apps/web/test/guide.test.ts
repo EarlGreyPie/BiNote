@@ -15,7 +15,7 @@ import type { GuideFacts, RecordSummary } from "../src/lib/guide/types";
 
 /**
  * 기능 따라 하기 (설계_흐름_튜토리얼):
- * - 진행기: 차례, 갈래, 건너뛰기·다시 하기, "이미 되어 있어요", 앞 조건
+ * - 진행기: 차례, 갈래, 건너뛰기·다시 하기, "이미 되어 있습니다", 앞 조건
  * - 분량 규칙 (EarlGreyPie: 튜토리얼이 길면 다들 싫어함): 기본 조각 8걸음 이하, 더 해 보기 2-4걸음, 걸음 글은 한 문장 길이
  * - 이름표·동작·글 열쇠가 실제로 있다
  */
@@ -88,7 +88,7 @@ describe("진행기", () => {
     expect(topicStatus(sound, p, f)).toEqual({ kind: "done" });
   });
 
-  it("이미 된 걸음은 들어서자마자 '이미 되어 있어요'", () => {
+  it("이미 된 걸음은 들어서자마자 '이미 되어 있습니다'", () => {
     const part = corePart(sound);
     const f = facts({ sound: { pack: true } });
     const p = next(part, startPart("sound", part, f), f);
@@ -327,7 +327,7 @@ describe("게임에 넣기 · MIDI 파일 주제", () => {
     p = next(part, check(part, p, f), f);
     expect(p.step).toBe("parts");
     p = next(part, p, f);
-    // 가져오면 창이 닫힌다: 한 일이 확인된 뒤에는 "창이 닫혔어요"를 알리지 않는다 (앱이 done이면 앞 조건을 숨김)
+    // 가져오면 창이 닫힌다: 한 일이 확인된 뒤에는 "창이 닫혔습니다"를 알리지 않는다 (앱이 done이면 앞 조건을 숨김)
     f = facts({ song: { open: true }, ui: { open: [], commands: { "midi.import": 1 } } }, f);
     p = check(part, p, f);
     expect(p.done).toContain("import");

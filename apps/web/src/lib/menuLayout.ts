@@ -129,6 +129,8 @@ export const MENU_SLOTS = [
   "song.keyFit",
   "song.keyMode",
   "song.volume",
+  "song.trackVolumeUp",
+  "song.trackVolumeDown",
   "song.chordAtt",
   "song.meter",
   "song.insertBar",
@@ -202,6 +204,8 @@ export const MENU_SLOTS = [
   "lab.reverbStamp",
   "lab.videoBars",
   "lab.tempoLength",
+  "lab.timeScale",
+  "lab.fitTrim",
   "lab.clearPlayed",
   "lab.clearPlayedAll",
   "lab.playedTicks",
@@ -210,7 +214,22 @@ export const MENU_SLOTS = [
   "lab.songFix",
   "lab.pasteAt",
   "lab.referenceCut",
+  "lab.share",
+  "lab.stemWav",
+  "lab.recordAgain",
+  "lab.recordPrev",
+  "lab.recordNext",
+  "lab.recordBase",
+  "lab.recordBars",
+  "lab.recordDone",
+  "lab.loopBars",
   "lab.transcribe",
+  "lab.ensemble",
+  "lab.transcribeLoop",
+  "lab.minimap",
+  "lab.chordRow",
+  "lab.noteSymbols",
+  "lab.musicXmlSymbols",
   "lab.game",
   "lab.importGame",
 ] as const;
@@ -238,6 +257,7 @@ export type MenuGroupId =
   | "lab.technique"
   | "lab.tempo"
   | "lab.pickFix"
+  | "lab.recordTakes"
   | "lab.importExport"
   | "lab.game"
   | "lab.importGame";
@@ -264,6 +284,7 @@ export const GROUP_LABELS = {
   "lab.technique": "ui.menuTechnique",
   "lab.tempo": "ui.menuTempo",
   "lab.pickFix": "ui.menuPickFix",
+  "lab.recordTakes": "ui.menuRecordTakes",
   "lab.importExport": "ui.menuImportExport",
   "lab.game": "ui.menuGame",
   "lab.importGame": "ui.menuImportGame",
@@ -343,7 +364,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "song.addTrack",
     "song.addScore",
     "-",
-    { group: "song.bulk", items: ["song.transpose", "song.keyFit", "song.keyMode", "song.volume", "song.chordAtt"] },
+    { group: "song.bulk", items: ["song.transpose", "song.keyFit", "song.keyMode", "song.volume", "song.chordAtt", "-", "song.trackVolumeUp", "song.trackVolumeDown"] },
     { group: "song.bars", items: ["song.meter", "-", "song.insertBar", "song.deleteBar", "song.deleteBars", "-", "song.sectionCopy", "song.goToBar", "-", "song.memoAdd"] },
     { group: "song.tempo", items: ["song.tapTempo", "song.tempoClear", "song.tempoChange", "song.tempoRamp", "song.tempoFillScores", "-", "song.fermata", "song.tempoSnap", "song.tempoTidy"] },
     { group: "song.tracks", items: ["song.voice", "-", "song.paintScoreColors", "song.paintSixColors"] },
@@ -374,9 +395,19 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
   // 1.1.0에도 실험실에 남는 기능만 (실측·실기 확인이 남았거나 더 써 볼 것)
   labs: [
     { group: "lab.technique", items: ["lab.pedal", "-", "lab.accomp", "-", "lab.reverb", "lab.reverbStamp"] },
-    { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength"] },
+    { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength", "lab.timeScale"] },
     { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix"] },
-    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe"] },
+    { group: "lab.recordTakes", items: ["lab.loopBars", "-", "lab.recordAgain", "lab.recordPrev", "lab.recordNext", "lab.recordBase", "lab.recordBars", "-", "lab.recordDone"] },
+    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.share", "lab.stemWav", "lab.musicXmlSymbols"] },
+    "-",
+    // 승급하면 곡 메뉴로 옮긴다
+    "lab.ensemble",
+    "lab.fitTrim",
+    "-",
+    // 승급하면 보기 → 표시 ▸ 로 옮긴다
+    "lab.minimap",
+    "lab.chordRow",
+    "lab.noteSymbols",
     "-",
     { group: "lab.game", items: ["lab.game"] },
     { group: "lab.importGame", items: ["lab.importGame"] },

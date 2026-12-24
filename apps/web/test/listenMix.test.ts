@@ -5,7 +5,7 @@ import { editorStateKey, parseEditorState } from "../src/lib/projectEditor";
 
 const n = (id: string, at: number, vol: number, extra: Partial<Note> = {}): Note => ({ id, start: rat(at, 4), dur: rat(1, 4), pitch: 60, vol, tie: "none", ...extra });
 
-describe("듣기 음량", () => {
+describe("재생 볼륨", () => {
   it("손잡이 값은 -30…+6 dB, 0.5 칸. 0이면 표에서 빠진다", () => {
     expect(clampListenDb(-40)).toBe(-30);
     expect(clampListenDb(9)).toBe(6);

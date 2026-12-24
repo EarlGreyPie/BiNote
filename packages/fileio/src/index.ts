@@ -5,3 +5,5 @@ export * from "./cp949.js";
 export * from "./mmlat.js";
 export * from "./read-back.js";
 export * from "./project.js";
+export * from "./record-takes.js";
+export * from "./share-song.js";

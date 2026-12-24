@@ -7,6 +7,7 @@ import type {
   MmeKeyEvent,
   MmeMadeNotes,
   MmeMadeRecord,
+  MmeSeatRole,
   MmeMarker,
   MmeNote,
   MmeNotePlayed,
@@ -92,8 +93,10 @@ export interface MmeSnapshot<Tool extends string = string> {
   readonly name: string;
   /** 남긴 시각 (ISO 문자열) */
   readonly savedAt: string;
-  /** 앱이 저절로 남긴 판이면 그 까닭 ("restore" = 다른 판으로 되살리기 직전) */
+  /** 앱이 저절로 남긴 판. 값은 늘 "restore"다: 1.1.0이 다른 값을 이름 붙인 판으로 읽어서, 무엇을 하기 직전인지는 task에 적는다 */
   readonly auto?: "restore";
+  /** 저절로 남긴 판이 어떤 작업 직전인지 ("merge", "tempo" 등). 없으면 다른 판으로 되살리기 직전. 모르는 값도 그대로 둔다 */
+  readonly task?: string;
   readonly song: MmeSong<Tool>;
   readonly extras?: MmeExtras;
 }
@@ -341,7 +344,7 @@ class Reader<Tool extends string> {
         id: item.id,
         name: str(item.name),
         savedAt: str(item.savedAt),
-        ...(item.auto === "restore" ? { auto: "restore" as const } : {}),
+        ...(item.auto === "restore" ? { auto: "restore" as const, ...(typeof item.task === "string" && item.task !== "" ? { task: item.task } : {}) } : {}),
         song,
         ...withExtras(item, F.snapshot),
       });
@@ -481,6 +484,10 @@ class Reader<Tool extends string> {
       const goodColor = color && hexColor(color) !== undefined ? color : undefined;
       if (color && !goodColor) warn(diagnostics, "project-track-color", where);
       const instrument = readInstrument(tr.instrument);
+      const notes = readNotes(tr.notes, id, where, noteIds, volume, diagnostics);
+      // 음은 있는데 원문이 빈 글이면 원문이 없는 것으로 읽는다 (음에서 코드를 쓴다). 1.1.0의 예제 곡이 이렇게 적혀 있어,
+      // 예제에서 시작해 저장한 곡은 MML 칸이 비고 .mmi·.mml로 저장하면 음이 빠졌다. 음은 그대로다
+      const mml = notes.length > 0 && isObject(tr.mml) && typeof tr.mml.text === "string" && tr.mml.text.trim() === "" ? undefined : tr.mml;
       tracks.push({
         id,
         playerId,
@@ -490,11 +497,11 @@ class Reader<Tool extends string> {
         role: ROLES.includes(tr.role as MmeTrackRole) ? (tr.role as MmeTrackRole) : "free",
         mute: tr.mute === true,
         solo: tr.solo === true,
-        notes: readNotes(tr.notes, id, where, noteIds, volume, diagnostics),
+        notes,
         spelling: readSpelling(tr.spelling),
-        ...readTrackText(tr.mml, profile?.ticks),
+        ...readTrackText(mml, profile?.ticks),
         // 담아 둔 주석·줄바꿈은 원문 없는 트랙에만 (원문이 있으면 주석은 원문 글 안에 있다)
-        ...(isObject(tr.mml) && typeof tr.mml.text === "string" ? {} : readComments(tr.comments)),
+        ...(isObject(mml) && typeof mml.text === "string" ? {} : readComments(tr.comments)),
         ...(tr.commentMemos === true ? { commentMemos: true as const } : {}),
         ...readMemoIds(tr.memoIds),
         ...(instrument ? { instrument } : {}),
@@ -513,6 +520,7 @@ class Reader<Tool extends string> {
     }
 
     const made = this.made(raw.made, volume);
+    const roles = readRoles(raw.roles);
     return {
       meta,
       tempo,
@@ -524,6 +532,7 @@ class Reader<Tool extends string> {
       sources,
       ...(made.length > 0 ? { made } : {}),
       ...(raw.colorsKept === true ? { colorsKept: true } : {}),
+      ...(roles.length > 0 ? { roles } : {}),
       ...withExtras(raw, F.song),
     };
   }
@@ -700,6 +709,18 @@ function readComments(v: unknown): { comments?: MmeTrackComment[] } {
 function readMemoIds(v: unknown): { memoIds?: NonNullable<MmeTrack["memoIds"]> } {
   if (!isObject(v) || typeof v.text !== "string" || !Array.isArray(v.ids) || !v.ids.every((x) => typeof x === "string")) return {};
   return { memoIds: { text: v.text, ids: v.ids as string[] } };
+}
+
+/** 자리마다 맡을 사람. 모르는 모양과 빈 이름, 같은 자리의 두 번째 줄은 버린다 (맡을 사람이 없어도 곡은 그대로다) */
+function readRoles(v: unknown): MmeSeatRole[] {
+  const out: MmeSeatRole[] = [];
+  for (const r of list(v)) {
+    if (!isObject(r)) continue;
+    const seat = str(r.seat);
+    const who = str(r.who).trim();
+    if (seat && who && !out.some((x) => x.seat === seat)) out.push({ seat, who });
+  }
+  return out;
 }
 
 function readMix(v: unknown): { mix?: NonNullable<MmeTrack["mix"]> } {

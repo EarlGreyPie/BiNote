@@ -822,23 +822,36 @@ export function setTrackInstrument(
   });
 }
 
+/** 악기 참조의 사운드팩만 바꾼다 (번호의 마비꼬 팩 부분은 programFor가 맞춘다) */
+function withPack(ref: InstrumentRef, packId: string | undefined, programFor?: ProgramForPack): InstrumentRef {
+  const { packId: _old, ...rest } = ref;
+  return withProgram(packId === undefined ? rest : { ...rest, packId }, programFor);
+}
+
+/**
+ * 악보(연주자) 악기를 들을 사운드팩을 정한다 (undefined면 자동). 악기를 따로 정한 트랙은 그대로 둔다.
+ * 악보 악기에서 "악기와 소리" 창을 열었을 때 쓴다 (트랙에서 열면 setTrackPack)
+ */
+export function setPlayerPack(playerId: string, packId: string | undefined, programFor?: ProgramForPack, label = "사운드팩"): Command {
+  return replaceWith(label, (song) => ({
+    ...song,
+    players: song.players.map((p) => (p.id === playerId ? { ...p, instrument: withPack(p.instrument, packId, programFor) } : p)),
+  }));
+}
+
 /**
  * 트랙에서 들을 사운드팩을 고른다 (packId: 팩 파일 이름, undefined면 자동). 악기 고르기와 같은 대상에 적용한다:
  * 트랙 악기가 있으면 그 트랙, 없으면 그 트랙의 악보(연주자) 악기. programFor로 악기 번호의 팩 번호 부분을 맞춘다
  */
 export function setTrackPack(trackId: string, packId: string | undefined, programFor?: ProgramForPack, label = "사운드팩"): Command {
-  const withPack = (ref: InstrumentRef): InstrumentRef => {
-    const { packId: _old, ...rest } = ref;
-    return withProgram(packId === undefined ? rest : { ...rest, packId }, programFor);
-  };
   return replaceWith(label, (song) => {
     const track = song.tracks.find((t) => t.id === trackId);
     if (!track) return song;
     if (!track.instrument) {
-      return { ...song, players: song.players.map((p) => (p.id === track.playerId ? { ...p, instrument: withPack(p.instrument) } : p)) };
+      return { ...song, players: song.players.map((p) => (p.id === track.playerId ? { ...p, instrument: withPack(p.instrument, packId, programFor) } : p)) };
     }
     const player = song.players.find((p) => p.id === track.playerId);
-    const own = withPack(track.instrument);
+    const own = withPack(track.instrument, packId, programFor);
     return {
       ...song,
       tracks: song.tracks.map((t) => {

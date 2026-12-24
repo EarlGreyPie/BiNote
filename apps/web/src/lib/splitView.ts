@@ -1,8 +1,8 @@
 import { add, cmp, sub, toFloat, ZERO, type Rat } from "@mmlce/core";
 import type { SplitResult } from "@mmlce/mml";
 
-/** 글자 수 맞추기 창의 칸: 화음 분산, 화음 병합, 악보책 나누기 */
-export type FitTab = "spread" | "merge" | "split";
+/** 글자 수 맞추기 창의 칸: 화음 분산, 화음 병합, 악보책 나누기, 글자 수 조정하기(실험실 fitTrim) */
+export type FitTab = "spread" | "merge" | "split" | "trim";
 
 /**
  * 악보책 자르는 자리 표시 (글자 수 맞추기 창의 띠, 피아노롤 위 예상 분할 위치).

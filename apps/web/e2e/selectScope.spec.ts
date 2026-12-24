@@ -55,12 +55,12 @@ test("Ctrl+A를 거듭 누르면 지금 트랙 → 이 악보로 넓히고, 상�
   await pasteAsNewSong(page, TWO);
   await focusRoll(page);
   await page.keyboard.press("Control+A");
-  await expect(page.locator("[data-scope]")).toHaveText("고른 음 4개 · 지금 트랙");
+  await expect(page.locator("[data-scope]")).toHaveText("선택한 음 4개 · 지금 트랙");
   await page.keyboard.press("Control+A");
-  await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+  await expect(page.locator("[data-scope]")).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
   // 맨 위 단계에서 또 누르면 그대로
   await page.keyboard.press("Control+A");
-  await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+  await expect(page.locator("[data-scope]")).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
 });
 
 for (const [command, step] of Object.entries(KEYS)) {
@@ -108,7 +108,7 @@ test("타브: Shift+End는 자리 뒤의 음을 이 악보의 모든 트랙에�
   await focusRoll(page);
   await page.keyboard.press("Control+ArrowRight");
   await page.keyboard.press("Shift+Home");
-  await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+  await expect(page.locator("[data-scope]")).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
 });
 
 test("타브: 고른 음이 없을 때 음정 변환 창의 처음 범위는 이 악보", async ({ page }) => {
@@ -136,7 +136,7 @@ for (const [command, step] of Object.entries(KEYS)) {
     await staff.locator(".chunk svg .vf-stavenote").first().click();
     await page.keyboard.press("Control+a");
     await page.keyboard.press("Alt+a");
-    await expect(page.locator("[data-scope]")).toHaveText("고른 음 8개 · 이 악보 (트랙 2개)");
+    await expect(page.locator("[data-scope]")).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
     for (const k of step!.keys) await page.keyboard.press(k);
     expect(await exportMml(page)).toMatch(step!.out);
   });

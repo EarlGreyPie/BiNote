@@ -194,6 +194,6 @@
   }
   p.warn {
     margin: 4px 0 0;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
 </style>

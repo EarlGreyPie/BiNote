@@ -179,12 +179,15 @@ function isStored(v: unknown): v is StoredTemplate {
   return typeof o.id === "string" && (o.kind === "song" || o.kind === "track") && typeof o.name === "string" && typeof o.createdAt === "number" && typeof o.project === "string";
 }
 
-/** 이 브라우저에 남긴 서식 목록 (깨진 줄은 뺀다) */
+/** 저장 칸의 글에서 서식 목록을 읽는다 (깨진 줄은 뺀다) */
+export function parseTemplates(raw: string | null): StoredTemplate[] {
+  const v = parseJson(raw);
+  return Array.isArray(v) ? v.filter(isStored) : [];
+}
+
+/** 이 브라우저에 남긴 서식 목록 */
 export function loadTemplates(): StoredTemplate[] {
-  return loadStored(STORE_KEY, (raw) => {
-    const v = parseJson(raw);
-    return Array.isArray(v) ? v.filter(isStored) : [];
-  });
+  return loadStored(STORE_KEY, parseTemplates);
 }
 
 /** 서식 목록을 적는다. 저장소가 꽉 찼거나 막혀 못 적으면 false */

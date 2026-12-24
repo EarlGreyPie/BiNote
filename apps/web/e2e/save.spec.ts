@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, prepareContext, SAMPLE_MML, test, trackEditor, trackTabs, watchErrors } from "./fixtures";
+import { askDialog, expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, prepareContext, SAMPLE_MML, test, trackEditor, trackTabs, watchErrors } from "./fixtures";
 
 // .mme 저장·열기 왕복과 새로고침 뒤 자동 보존 되살리기
 
@@ -179,10 +179,11 @@ test("마비꼬로 저장 직접 묶기: 마비꼬 트랙을 빼서 넣을 곳�
   await dialog.getByRole("button", { name: "마비꼬 트랙 더하기" }).click();
   await dialog.getByRole("combobox", { name: "연주자 1-2 넣을 곳" }).selectOption({ label: "트랙 2" });
   await dialog.getByRole("button", { name: "빼기" }).nth(1).click();
-  await expect(dialog.getByText("넣을 곳을 고르지 않은 트랙 1개는 저장하지 않습니다.")).toBeVisible();
+  await expect(dialog.getByText("넣을 곳을 선택하지 않은 트랙 1개는 저장하지 않습니다.")).toBeVisible();
   // 묻는 창에서 그만두면 저장하지 않고 창이 남는다
-  page.once("dialog", (d) => void d.dismiss());
   await dialog.getByRole("button", { name: "마비꼬로 저장" }).click();
+  await askDialog(page).getByRole("button", { name: "취소" }).click();
+  await expect(askDialog(page)).toHaveCount(0);
   await expect(dialog).toBeVisible();
   expect(errors).toEqual([]);
 });

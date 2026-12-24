@@ -23,11 +23,13 @@
      * 바꾼다. keepTime이면 음 길이·박자표를 템포와 같은 배율로 함께 맞춰 실제 시간을 지킨다.
      * 바꾸지 못했으면 그 까닭을 돌려주고 창은 열어 둔다
      */
-    onapply: (change: TempoChange, keepTime: boolean, target: TempoTarget) => string | undefined;
+    onapply: (change: TempoChange, keepTime: boolean, target: TempoTarget) => Promise<string | undefined>;
+    /** 박자 두 배·반으로 바꾸기 창 열기 (실험실을 켰을 때만) */
+    onscale?: (() => void) | undefined;
     onclose: () => void;
   }
 
-  let { loopBars, loopRange, bpmsOf, tempoRange, onapply, onclose }: Props = $props();
+  let { loopBars, loopRange, bpmsOf, tempoRange, onapply, onscale, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   type Mode = TempoChange["mode"];
@@ -66,9 +68,9 @@
     failed = "";
   }
 
-  function apply() {
+  async function apply() {
     if (!valid || !changes || !target) return;
-    const why = onapply({ mode, value }, keepTime, target);
+    const why = await onapply({ mode, value }, keepTime, target);
     if (why) {
       failed = why;
       return;
@@ -112,6 +114,9 @@
     {t("ui.tempoChangeKeepTime")}
   </label>
   {#if keepTime}<p class="muted">{t("ui.tempoChangeKeepTimeHelp")}</p>{/if}
+  {#if onscale}
+    <p class="muted">{t("ui.timeScaleLink")} <button onclick={() => (dialog.close(), onscale())}>{t("ui.timeScale")}…</button></p>
+  {/if}
   {#if barMode !== "all"}<p class="muted">{t(keepTime ? "ui.tempoChangeKeepTimeEdge" : "ui.tempoChangeEdge")}</p>{/if}
   {#if failed}<p class="warn">{failed}</p>{/if}
   <div class="actions">

@@ -65,7 +65,7 @@
     jumps: readonly TempoJumpRow[];
     preview: (target: TempoTarget, settings: TempoLengthSettings) => TempoLengthPreview | undefined;
     /** 바꾼다. 바꾸지 못했으면 그 까닭을 돌려주고 창은 열어 둔다 */
-    onapply: (target: TempoTarget, settings: TempoLengthSettings) => string | undefined;
+    onapply: (target: TempoTarget, settings: TempoLengthSettings) => Promise<string | undefined>;
     /** 튀는 곳 하나를 반복 구간으로 */
     onjump: (index: number) => void;
     onclose: () => void;
@@ -121,9 +121,9 @@
     dialog.showModal();
   });
 
-  function apply() {
+  async function apply() {
     if (!ready || !target) return;
-    const message = onapply(target, settings);
+    const message = await onapply(target, settings);
     if (message === undefined) dialog.close();
     else error = message;
   }
