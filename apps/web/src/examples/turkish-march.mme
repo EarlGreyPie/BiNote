@@ -254,10 +254,7 @@
           {"id":"my379","start":{"n":219,"d":16},"dur":{"n":1,"d":16},"pitch":85,"vol":12,"tie":"none"},
           {"id":"my386","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":81,"vol":12,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       },
       {
         "id": "t2",
@@ -312,10 +309,7 @@
           {"id":"mw381","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":80,"vol":11,"tie":"none"},
           {"id":"mw387","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":76,"vol":11,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       },
       {
         "id": "t3",
@@ -396,10 +390,7 @@
           {"id":"a1366","start":{"n":51,"d":4},"dur":{"n":1,"d":4},"pitch":76,"vol":9,"tie":"none"},
           {"id":"a1388","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":73,"vol":9,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       },
       {
         "id": "t4",
@@ -482,10 +473,7 @@
           {"id":"a2367","start":{"n":51,"d":4},"dur":{"n":1,"d":4},"pitch":73,"vol":9,"tie":"none"},
           {"id":"a2389","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":69,"vol":9,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       },
       {
         "id": "t5",
@@ -553,10 +541,7 @@
           {"id":"a3383","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":52,"vol":9,"tie":"none"},
           {"id":"a3390","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":57,"vol":9,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       },
       {
         "id": "t6",
@@ -604,10 +589,7 @@
           {"id":"a4385","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":40,"vol":9,"tie":"none"},
           {"id":"a4391","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":45,"vol":9,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       }
     ],
     "sources": [],
@@ -1683,17 +1665,17 @@
         ]
       },
       "tracks": [
-        "t1uvk9btm40d",
-        "the0bm0pgin",
-        "tii1c7xqk7g",
-        "tew3t9na19",
-        "t21qejxjhfz9",
-        "t1np6wzehwog"
+        "tu2hd8awppz",
+        "tg906td8dj",
+        "tu9d5bugvya",
+        "tpsnmsuovhq",
+        "texxzn12gh8",
+        "t1ge90vgz13f"
       ]
     }
   ],
   "snapshotTracks": {
-    "t1uvk9btm40d": {
+    "tu2hd8awppz": {
       "id": "t1",
       "playerId": "p1",
       "name": "lesson.track.melody",
@@ -1845,12 +1827,9 @@
         {"id":"tr21","start":{"n":227,"d":16},"dur":{"n":1,"d":32},"pitch":81,"vol":7,"tie":"none","made":"mk6"},
         {"id":"tr22","start":{"n":455,"d":32},"dur":{"n":1,"d":32},"pitch":81,"vol":7,"tie":"none","made":"mk6"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "the0bm0pgin": {
+    "tg906td8dj": {
       "id": "t2",
       "playerId": "p1",
       "name": "lesson.track.melodyLow",
@@ -1918,12 +1897,9 @@
         {"id":"tr37","start":{"n":227,"d":16},"dur":{"n":1,"d":32},"pitch":76,"vol":6,"tie":"none","made":"mk6"},
         {"id":"tr38","start":{"n":455,"d":32},"dur":{"n":1,"d":32},"pitch":76,"vol":6,"tie":"none","made":"mk6"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "tii1c7xqk7g": {
+    "tu9d5bugvya": {
       "id": "t3",
       "playerId": "p1",
       "name": "lesson.track.accomp1",
@@ -2017,12 +1993,9 @@
         {"id":"tr53","start":{"n":227,"d":16},"dur":{"n":1,"d":32},"pitch":73,"vol":4,"tie":"none","made":"mk6"},
         {"id":"tr54","start":{"n":455,"d":32},"dur":{"n":1,"d":32},"pitch":73,"vol":4,"tie":"none","made":"mk6"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "tew3t9na19": {
+    "tpsnmsuovhq": {
       "id": "t4",
       "playerId": "p1",
       "name": "lesson.track.accomp2",
@@ -2118,12 +2091,9 @@
         {"id":"tr69","start":{"n":227,"d":16},"dur":{"n":1,"d":32},"pitch":69,"vol":4,"tie":"none","made":"mk6"},
         {"id":"tr70","start":{"n":455,"d":32},"dur":{"n":1,"d":32},"pitch":69,"vol":4,"tie":"none","made":"mk6"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "t21qejxjhfz9": {
+    "texxzn12gh8": {
       "id": "t5",
       "playerId": "p1",
       "name": "lesson.track.accomp3",
@@ -2189,12 +2159,9 @@
         {"id":"a3383","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":52,"vol":9,"tie":"none"},
         {"id":"a3390","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":57,"vol":9,"tie":"none"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "t1np6wzehwog": {
+    "t1ge90vgz13f": {
       "id": "t6",
       "playerId": "p1",
       "name": "lesson.track.accomp4",
@@ -2240,10 +2207,7 @@
         {"id":"a4385","start":{"n":27,"d":2},"dur":{"n":1,"d":4},"pitch":40,"vol":9,"tie":"none"},
         {"id":"a4391","start":{"n":55,"d":4},"dur":{"n":1,"d":2},"pitch":45,"vol":9,"tie":"none"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     }
   }
 }

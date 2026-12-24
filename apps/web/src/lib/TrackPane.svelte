@@ -2,6 +2,7 @@
   import type { ListenVoiceFieldOf } from "./listenVoice";
   import type { Song, Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
+  import { trackChecks } from "./analysis";
   import type { Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
@@ -82,7 +83,7 @@
     if (portrait && reveal?.focus) portraitView = "mml";
   });
   const chars = $derived(new Map(tracks.map((a) => [a.track.id, exportChars?.get(a.track.id) ?? a.text.length])));
-  const checks = $derived(new Map(tracks.map((a) => [a.track.id, a.diagnostics.length])));
+  const checks = $derived(trackChecks(tracks));
   const active = $derived(tracks.find((a) => a.track.id === activeTrackId));
   /** 악보 안에서 몇 번째 트랙인지 (1부터) */
   function indexOf(id: string | undefined): number {

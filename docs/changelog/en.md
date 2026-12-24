@@ -2,6 +2,23 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.1 (2026-12-24)
+
+This version polishes the new layout and fixes the example songs.
+
+- Fixed the MML box being empty when you open any of the three example songs (Ode to Joy, Turkish March, Danny Boy), and notes going missing when you save them as `.mmi` or `.mml`.
+- Songs you started from an example in 1.1.0 and saved as `.mme` are also fixed when you open them again. The notes do not change.
+- Switching between the piano roll, tab and staff keeps the bars you were looking at in view. **Go to bar** on the staff now also scrolls to that bar.
+- You can press **Input pad** on the staff even while the Select tool is on. It switches to note entry and opens the pad right away.
+- On phones, the **Export MML** button appears in the top bar when there is room. When there is not, it stays in the menu as before.
+- Check dots in the track list and MML box now use the color of the most serious check. Each press of **Checks** in the MML box goes to the next spot and shows the reason in one line.
+- On the start screen, the **Recent work** list appears right below the buttons.
+- The tools in all three views now have the same order and the same color.
+- In tab view, pressing **Unplayable notes** in the status bar takes you to those notes.
+- **Switch to previous layout** moved to the bottom of the toolbar ⋯ menu, and the **Volume** label no longer overlaps the blue line in the piano roll.
+- Fixed **Keep real time** being refused, with a message that a tempo could not be written in place, when a track's MML code has notes outside the octave range (o0 to o9).
+- Fixed MML comments and line breaks that could move to a different bar when you inserted or deleted bars near the start of a song with reference audio or a background video loaded. Notes and sound were not affected.
+
 ## 1.1.0 (2026-12-23)
 
 This is the BiNote 1.1.0 release. The songs you were working on in 1.0, your soundpacks and the shortcuts you changed all stay as they are.

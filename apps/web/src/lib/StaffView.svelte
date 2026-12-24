@@ -27,6 +27,7 @@
   import LooseMarks from "./LooseMarks.svelte";
   import { loosePins, type PlacedPin } from "./looseLength";
   import { looseView } from "./looseView.svelte";
+  import { carryStaffSystem, staffPlace, type ViewMemory, type ViewPlace } from "./viewCarry";
 
   /**
    * 오선보 보기 (보기만). 편집기 위 칸(또는 full이면 편집 칸 전체)에 트랙마다 한 단씩 그린다. 곡은 읽기만 하고 바꾸지 않는다.
@@ -106,9 +107,15 @@
     onpadkey?: (pitch: number) => void;
     /** 편집 도구 상태가 바뀔 때마다 알린다 (도구 줄 ① 자리가 같은 상태를 그린다. 설계_타브_상단_배치 6-3) */
     ontools?: (tools: StaffTools) => void;
+    /** 앞 보기에서 보던 자리 (줄바꿈 배치만. 만들 때 한 번 읽는다. viewCarry.ts) */
+    memory?: ViewMemory | undefined;
+    /** 보던 자리가 바뀔 때마다 앱에 알린다 */
+    onmemory?: (place: ViewPlace, work: number | undefined) => void;
+    /** 이 보기를 만든 보기 세대. 만들 때 한 번 읽어 onmemory에 함께 돌려준다 */
+    work?: number | undefined;
   }
 
-  let { song, mergeMarks, trackIds, colors, volume, soundingOctave = {}, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools }: Props = $props();
+  let { song, mergeMarks, trackIds, colors, volume, soundingOctave = {}, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools, memory, onmemory, work }: Props = $props();
 
   /** 오선보 탭에서만 고른다 (위 칸은 보기만) */
   const editing = $derived(full && !!onnotes);
@@ -726,7 +733,10 @@
   }
   /** 그 자리가 보이게 넘긴다 (앱의 "그 자리 보기"가 부른다. 오선보는 편집 커서를 따라 저절로 넘기지 않는다) */
   export function revealPlace(at: Rat): void {
-    revealAt(toFloat(at));
+    const time = toFloat(at);
+    // 아직 그리기 전이면(막 바꾼 보기) 그린 다음 그 자리를 보인다
+    if (full && !ready) hold = { place: { start: time, span: 0 }, cursor: time, from: cursor };
+    else revealAt(time);
   }
   /** MIDI 건반으로 넣은 뒤 (앱이 부른다): 그 자리에서 시작하는 고른 트랙 음을 방금 넣은 음으로 */
   export function markPlaced(at: Rat): void {
@@ -839,13 +849,19 @@
   const PAD_KEY = "mmlce.staffPad";
   /** 입력판을 띄울지: 터치·펜 기기는 처음 값 켬, 마우스는 끔 (기기에 저장) */
   let padPref = $state(loadStored(PAD_KEY, (raw) => (raw === "1" ? true : raw === "0" ? false : coarsePointer)));
+  /** 입력판 켜기·끄기. 선택 도구면 음 넣기로 바꾸고 연다 (음 넣기를 켤 수 없으면 toggleEntry가 까닭을 알린다) */
   export function togglePad(): void {
+    if (!entry && !repitch) {
+      toggleEntry();
+      if (!entry) return;
+      padPref = false;
+    }
     padPref = !padPref;
     saveStored(PAD_KEY, padPref ? "1" : "0");
   }
   const padShown = $derived(editing && padPref && (!!entry || !!repitch) && !!noteLengths && !!noteLength);
   $effect(() => {
-    ontools?.({ editing, entry: !!entry, repitch: !!repitch, add: addMode, pad: padPref, padUsable: !!entry || !!repitch, tap: tapMode });
+    ontools?.({ editing, entry: !!entry, repitch: !!repitch, add: addMode, pad: padPref && (!!entry || !!repitch), tap: tapMode });
   });
   /** 입력판 건반을 맞출 높이 */
   const padAround = $derived.by(() => {
@@ -959,6 +975,7 @@
       if (!entry) return;
       viewWidth = entry.contentRect.width;
       viewHeight = entry.contentRect.height;
+      measured = true;
     });
     observer.observe(scroller);
     return () => observer.disconnect();
@@ -970,6 +987,8 @@
       frame = 0;
       scrollLeft = scroller.scrollLeft;
       scrollTop = scroller.scrollTop;
+      // 넘기면 이어 온 자리를 놓는다 (우리가 맞춘 스크롤은 heldTop과 같다)
+      if (hold && ready && Math.abs(scrollTop - heldTop) > 1) hold = undefined;
     });
   }
 
@@ -1001,6 +1020,35 @@
     const last = Math.min(n - 1, Math.max(first, Math.floor((scrollTop + viewHeight) / systemHeight)));
     return [first, last];
   });
+  // ── 보던 자리 이어 보기 (줄바꿈 배치). 넘기거나 커서를 옮기기 전에는 받은 자리를 그대로 두어, 보기를 오가기만 해도 자리가 조금씩 밀리지 않게 한다 ──
+  const carried = untrack(() => ({ work }));
+  let measured = $state(false);
+  const ready = $derived(measured && !!vf && rows.length > 0);
+  /** 아직 넘기지 않은, 이어 온 자리나 그리기 전에 받은 이동. from = 그때의 편집 커서 (커서가 여기서 더 옮겨지면 놓는다) */
+  let hold = $state.raw<{ place: ViewPlace; cursor: number | undefined; from: number | undefined } | undefined>(
+    untrack(() => (full && memory?.place ? { place: memory.place, cursor: playhead ?? cursor, from: cursor } : undefined)),
+  );
+  let heldTop = 0;
+  const systemTimes = $derived(wrapped?.systems.map((s) => ({ start: toFloat(bars[s.first]!.start), end: toFloat(bars[s.last]!.end) })));
+  // 폭·글꼴이 정해지며 줄이 다시 나뉘면 다시 맞춘다
+  $effect(() => {
+    if (!hold || !ready || !systemTimes) return;
+    const row = carryStaffSystem(hold.place, systemTimes, Math.floor(viewHeight / systemHeight), hold.cursor);
+    scroller.scrollTop = row * systemHeight;
+    heldTop = scroller.scrollTop;
+  });
+  $effect(() => {
+    const now = cursor;
+    untrack(() => {
+      if (hold && now !== hold.from) hold = undefined;
+    });
+  });
+  $effect(() => {
+    if (hold || !systemTimes) return;
+    const place = staffPlace(systemTimes, scrollTop, viewHeight, systemHeight);
+    if (place) untrack(() => onmemory?.(place, carried.work));
+  });
+
   /** 범위가 바뀔 때만 그리게 글로 (범위 배열은 스크롤마다 새로 만들어진다) */
   const rangeKey = $derived(wrapped ? (systemRange ? `s${systemRange[0]}-${systemRange[1]}` : "") : range ? `${range[0]}-${range[1]}` : "");
 

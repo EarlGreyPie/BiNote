@@ -1,6 +1,6 @@
 import { add, rat, type Marker, type Note, type Rat, type Song } from "@mmlce/core";
 import { addTrack, newSong } from "@mmlce/mml";
-import { applyArpeggio, applyBend, applyGate, applyGhost, applyGrace, applyHarmonic, applySlide } from "./tools";
+import { applyArpeggio, applyBend, applyGate, applyGhost, applyGrace, applyHarmonic, applySlide, withoutSource } from "./tools";
 
 /**
  * 예제 곡 "대니 보이"(아일랜드 전통 가락 "런던데리 에어", 1855년 출판). 선율은 O'Neill "Music of Ireland"(1903) 188번에서 옮겨
@@ -240,5 +240,5 @@ export function buildDannyBoy(): { before: Song; final: Song } {
     ],
   };
   const final = DANNY_BOY_STATIONS.reduce<Song>((s, station) => station.apply(s), before);
-  return { before, final };
+  return { before: withoutSource(before), final: withoutSource(final) };
 }

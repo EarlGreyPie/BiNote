@@ -2,7 +2,7 @@
   import { BASIC_SOUND_LABEL } from "./basicSound";
   import { INSTRUMENTS, type Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
-  import { withGameChars } from "./analysis";
+  import { heaviestLevel, withGameChars } from "./analysis";
   import { diag, instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
@@ -47,7 +47,7 @@
     onedit: (trackId: string, text: string) => void;
     onundo: () => void;
     onredo: () => void;
-    /** 첫 검사 자리로 */
+    /** 검사 자리로 */
     ongodiag: (from: number, to: number) => void;
     /** 글 커서를 옮겼다 (그 글 자리). 롤·재생 커서·상태줄이 따라간다 */
     oncursor?: ((pos: number) => void) | undefined;
@@ -71,7 +71,22 @@
 
   const count = $derived(exportCount ?? text.length);
   const over = $derived(count > charLimit);
-  const first = $derived(diagnostics[0]);
+  /** 검사 단추가 차례로 갈 검사 (글 차례) */
+  const checkList = $derived([...diagnostics].sort((a, b) => a.span[0] - b.span[0]));
+  const checkLevel = $derived(heaviestLevel(diagnostics));
+  /** 지금 까닭을 보이는 검사의 차례. 글을 고치거나 트랙을 바꾸면 지운다 */
+  let checkAt = $state<number | undefined>(undefined);
+  const shownCheck = $derived(checkAt === undefined ? undefined : checkList[checkAt]);
+  $effect(() => {
+    void [text, track.id];
+    checkAt = undefined;
+  });
+  function nextCheck() {
+    if (checkList.length === 0) return;
+    checkAt = checkAt === undefined ? 0 : (checkAt + 1) % checkList.length;
+    const [from, to] = checkList[checkAt]!.span;
+    ongodiag(from, to);
+  }
   // 고른 팩이 지금 없어도 항목에 남겨 "(없음)"을 붙인다 (곡의 값은 지우지 않는다)
   const packMissing = $derived(pack !== undefined && !packLabels.includes(pack));
   const showPack = $derived(!!onpack && (packLabels.length > 1 || packMissing));
@@ -139,8 +154,8 @@
         onclick={() => onlock(!locked)}><Icon name={locked ? "lock" : "lock-open"} size={14} /></button
       >
     {/if}
-    {#if first}
-      <button class="small checks" title={diag(first)} onclick={() => ongodiag(first.span[0], first.span[1])}>
+    {#if checkLevel}
+      <button class="small checks lv-{checkLevel}" title={t("ui.editorChecksHelp")} onclick={nextCheck}>
         <span class="alert-dot"></span>{t("ui.editorChecks", { count: diagnostics.length })}
       </button>
     {/if}
@@ -148,6 +163,12 @@
       <button class="icon close" title={t("ui.closeSecond")} aria-label={t("ui.closeSecond")} onclick={onclose}><Icon name="x" /></button>
     {/if}
   </div>
+  {#if shownCheck}
+    <!-- 지금 간 검사의 까닭 한 줄. 몇째인지와 함께 (터치에서는 풍선말을 볼 수 없다) -->
+    <p class="check-reason lv-{shownCheck.level}" role="status" title={diag(shownCheck)}>
+      <span class="alert-dot"></span><span class="muted">{checkAt! + 1}/{checkList.length}</span><span class="reason">{diag(shownCheck)}</span>
+    </p>
+  {/if}
   {#key track.id}
     <div class="editor-body">
       <MmlEditor
@@ -237,11 +258,17 @@
     height: 24px;
     gap: 5px;
   }
-  .alert-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--danger);
+  .check-reason {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 2px var(--space-3);
+    font-size: var(--size-caption);
+    border-bottom: 1px solid var(--line);
+  }
+  .check-reason .reason {
+    min-width: 0;
   }
   /* 편집 글은 남는 높이를 다 쓰고 안에서 스크롤 */
   .editor-body {

@@ -24,6 +24,8 @@
     textCursor?: string | undefined;
     /** 타브에서 칠 수 없는 음 수 (0이면 숨김) */
     unplayable: number;
+    /** 칠 수 없는 음 단추를 눌렀다: 다음 칠 수 없는 음으로 */
+    onunplayable?: () => void;
     /** 연주 시각이 있는 음 수 (실험실 beatGrid, 0이면 숨김). 세 보기 모두 같은 글 */
     played?: number;
     checkCount: number;
@@ -61,7 +63,7 @@
     help?: Snippet | undefined;
   }
 
-  let { track, polyphony, chars, charsTrack, textCursor, unplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help }: Props = $props();
+  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
 
@@ -96,7 +98,7 @@
   {#if textCursor}<span class="item" title={t("ui.statusTextCursorHelp")}>{t("ui.statusTextCursor", { at: textCursor })}</span>{/if}
   {#if scope}<span class="item scope" data-scope>{scope}</span>{/if}
   {#if selection}{@render selection()}{/if}
-  {#if unplayable > 0}<span class="item over">{t("ui.statusUnplayable", { count: unplayable })}</span>{/if}
+  {#if unplayable > 0}<button class="status-btn unplayable" title={t("ui.statusUnplayableHelp")} onclick={() => onunplayable?.()}>{t("ui.statusUnplayable", { count: unplayable })}</button>{/if}
   {#if played > 0}<span class="item" title={t("ui.statusPlayedHelp")} data-testid="status-played">{t("ui.statusPlayed", { count: played })}</span>{/if}
   {#if flash}<span class="item muted">{flash}</span>{/if}
   {#if unsaved}

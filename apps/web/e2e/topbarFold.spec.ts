@@ -91,4 +91,24 @@ test.describe("터치 폰", () => {
       }
     }
   });
+
+  test("폰 폭: 자리가 남으면 내보내기 아이콘이 위 띠에, 모자라면 메뉴에 있다", async ({ page }) => {
+    for (const [w, shown] of [[360, false], [390, false], [430, true], [500, true]] as const) {
+      await page.setViewportSize({ width: w, height: 844 });
+      await openApp(page);
+      await page.getByRole("button", { name: "새 악보", exact: true }).click();
+      const bar = page.locator(".topbar");
+      await expect(bar).toHaveClass(/phone/);
+      await expect(bar.getByRole("button", { name: "MML로 내보내기" })).toHaveCount(shown ? 1 : 0);
+      expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      if (shown) expect((await bar.getByRole("button", { name: "MML로 내보내기" }).boundingBox())!.height).toBeGreaterThanOrEqual(36);
+      await expect(bar.getByRole("button", { name: "실행 취소" })).toBeVisible();
+      await expect(bar.getByRole("button", { name: "다시 실행" })).toBeVisible();
+      await bar.getByRole("button", { name: "메뉴", exact: true }).click();
+      await expect(page.getByRole("menuitem", { name: /내보내기…/ })).toHaveCount(shown ? 0 : 1);
+      await page.keyboard.press("Escape");
+    }
+    await page.locator(".topbar").getByRole("button", { name: "MML로 내보내기" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
 });

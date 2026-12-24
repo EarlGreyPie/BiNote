@@ -1,11 +1,11 @@
 import type { Orientation } from "./roll";
 
 /**
- * 타브 ↔ 피아노롤을 바꿀 때 이어 보는 자리. 보기를 바꾸면 컴포넌트를 새로 만들므로 앱이 들고 있다가 넘긴다.
+ * 피아노롤·타브·오선보를 바꿀 때 이어 보는 자리. 보기를 바꾸면 컴포넌트를 새로 만들므로 앱이 들고 있다가 넘긴다.
  * 곡을 새로 열면 지운다 (다른 곡의 자리를 이어 쓰지 않게). 프로젝트 파일에는 적지 않는다
  */
 export interface ViewMemory {
-  /** 두 보기가 같이 쓰는 보던 시간 자리 */
+  /** 세 보기가 같이 쓰는 보던 시간 자리 */
   place: ViewPlace | undefined;
   /** 피아노롤 확대·음 높이 자리 */
   roll: RollZoom | undefined;
@@ -13,7 +13,7 @@ export interface ViewMemory {
   tab: TabMemory | undefined;
 }
 
-/** 보던 시간 자리: 보이는 시작 시간(왼쪽 끝, 세로 롤은 아래 끝)과 보이는 폭 (둘 다 온음표 단위) */
+/** 보던 시간 자리: 보이는 시작 시간(왼쪽 끝, 세로 롤은 아래 끝, 오선보는 맨 위 줄의 첫 마디)과 보이는 폭 (둘 다 온음표 단위) */
 export interface ViewPlace {
   readonly start: number;
   readonly span: number;
@@ -58,6 +58,35 @@ export function carryViewStart(prev: ViewPlace | undefined, span: number, cursor
   if (cursor === undefined || cursor < prev.start || cursor > prev.start + prev.span) return start;
   if (cursor >= start && cursor <= start + span * 0.9) return start;
   return Math.max(0, cursor - span * 0.1);
+}
+
+/** 오선보 줄 하나가 맡는 시간 (온음표 단위) */
+export interface SystemTime {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * 오선보로 올 때 맨 위에 둘 줄 번호. 앞 보기의 왼쪽 끝에서 폭의 10% 들어온 자리(재생 따라가기가 자리를 두는 곳)가 든 줄이다.
+ * 왼쪽 끝을 그대로 쓰면 앞 마디 꼬리만 걸쳐도 한 줄 앞이 나온다.
+ * 재생 위치(cursor)가 앞 보기 화면 안에 있었는데 그 줄부터 visible줄 안에 들지 않으면 재생 위치가 든 줄을 쓴다
+ */
+export function carryStaffSystem(prev: ViewPlace, systems: readonly SystemTime[], visible: number, cursor: number | undefined): number {
+  const at = (time: number) => Math.max(0, systems.filter((s) => s.start <= time).length - 1);
+  const top = at(prev.start + prev.span * 0.1);
+  if (cursor === undefined || cursor < prev.start || cursor > prev.start + prev.span) return top;
+  const row = at(cursor);
+  return row >= top && row < top + Math.max(1, visible) ? top : row;
+}
+
+/** 오선보에서 보이는 시간. 절반 넘게 보이는 줄만 센다 (scrollTop·height·systemHeight는 px) */
+export function staffPlace(systems: readonly SystemTime[], scrollTop: number, height: number, systemHeight: number): ViewPlace | undefined {
+  const last = systems.length - 1;
+  if (last < 0 || systemHeight <= 0) return undefined;
+  const first = Math.min(last, Math.max(0, Math.round(scrollTop / systemHeight)));
+  const end = Math.min(last, Math.max(first, Math.round((scrollTop + height) / systemHeight) - 1));
+  const start = systems[first]!.start;
+  return { start, span: systems[end]!.end - start };
 }
 
 /**

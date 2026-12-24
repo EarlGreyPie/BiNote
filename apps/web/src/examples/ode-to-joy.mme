@@ -117,10 +117,7 @@
           {"id":"m62","start":{"n":123,"d":8},"dur":{"n":1,"d":8},"pitch":60,"vol":10,"tie":"none"},
           {"id":"m63","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":60,"vol":10,"tie":"none"}
         ],
-        "spelling": {},
-        "mml": {
-          "text": ""
-        }
+        "spelling": {}
       }
     ],
     "sources": []
@@ -188,14 +185,14 @@
         "sources": []
       },
       "tracks": [
-        "t1j5yx7yl6zh",
-        "tdiqrn6nxzs",
-        "t130l6rjz0wo"
+        "t1jrycuukkrn",
+        "tql02333hi9",
+        "t1vrkc2kb6s6"
       ]
     }
   ],
   "snapshotTracks": {
-    "t1j5yx7yl6zh": {
+    "t1jrycuukkrn": {
       "id": "t1",
       "playerId": "p1",
       "name": "lesson.track.melody",
@@ -268,12 +265,9 @@
         {"id":"m62","start":{"n":123,"d":8},"dur":{"n":1,"d":8},"pitch":60,"vol":10,"tie":"none"},
         {"id":"m63","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":60,"vol":10,"tie":"none"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "tdiqrn6nxzs": {
+    "tql02333hi9": {
       "id": "t2",
       "playerId": "p1",
       "name": "lesson.track.leftLow",
@@ -315,12 +309,9 @@
         {"id":"l31","start":{"n":15,"d":1},"dur":{"n":1,"d":2},"pitch":43,"vol":8,"tie":"none"},
         {"id":"l32","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":48,"vol":8,"tie":"none"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     },
-    "t130l6rjz0wo": {
+    "t1vrkc2kb6s6": {
       "id": "t3",
       "playerId": "p1",
       "name": "lesson.track.leftHigh",
@@ -362,10 +353,7 @@
         {"id":"h31","start":{"n":15,"d":1},"dur":{"n":1,"d":2},"pitch":47,"vol":8,"tie":"none"},
         {"id":"h32","start":{"n":31,"d":2},"dur":{"n":1,"d":2},"pitch":52,"vol":8,"tie":"none"}
       ],
-      "spelling": {},
-      "mml": {
-        "text": ""
-      }
+      "spelling": {}
     }
   }
 }

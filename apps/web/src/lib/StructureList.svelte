@@ -7,6 +7,7 @@
   import InlineName from "./InlineName.svelte";
   import TrackMenu from "./TrackMenu.svelte";
   import type { ScoreGroup } from "./scores";
+  import type { TrackChecks } from "./analysis";
   import { lastTrackOf } from "./addTrackPlan";
   import { movedTooFar } from "./longPress";
   import type { TrackActions } from "./trackActions";
@@ -23,7 +24,7 @@
     /** 트랙 id → MML 글자 수 */
     chars: ReadonlyMap<string, number>;
     /** 트랙 id → MML 검사 개수 (0이면 안 보인다) */
-    checks?: ReadonlyMap<string, number>;
+    checks?: ReadonlyMap<string, TrackChecks>;
     colors: ReadonlyMap<string, string>;
     activeTrackId: string | undefined;
     /** 트랙마다 글자 수 한도 (게임이 붙여넣는 자리마다 한도가 다를 수 있다) */
@@ -377,8 +378,9 @@
                 {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
               </select>
             {/if}
-            {#if checks?.get(id)}
-              <span class="checks" title={t("ui.editorChecks", { count: checks.get(id) ?? 0 })}><span class="alert-dot"></span>{checks.get(id)}</span>
+            {#if checks?.has(id)}
+              {@const check = checks.get(id)!}
+              <span class="checks lv-{check.level}" title={t("ui.editorChecks", { count: check.count })}><span class="alert-dot"></span>{check.count}</span>
             {/if}
             <span class="spacer"></span>
             {#if !side}
@@ -558,14 +560,11 @@
     align-items: center;
     gap: 3px;
     font-size: var(--size-caption);
-    color: var(--danger);
+    color: var(--muted);
     flex-shrink: 0;
   }
-  .alert-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--danger);
+  .checks.lv-error {
+    color: var(--danger);
   }
   .melody {
     color: var(--track-color);

@@ -315,7 +315,7 @@
   --roll-other-fill: 0.04;
   --roll-other-edge: 0.5;
 }
-/* 연회색 바탕의 피아노 롤: 판이 어두운 만큼 고르지 않은 트랙이 묻혀, 채움과 테두리를 흰 바탕보다 진하게 (고른 트랙 채움은 그대로 100%) */
+/* 연회색 바탕의 피아노롤: 판이 어두운 만큼 고르지 않은 트랙이 묻혀, 채움과 테두리를 흰 바탕보다 진하게 (고른 트랙 채움은 그대로 100%) */
 :root[data-light-bg="gray"] {
   --roll-other-fill: 0.22;
   --roll-other-edge: 0.75;
@@ -468,6 +468,20 @@ button.icon,
 button.small {
   display: inline-flex;
   align-items: center;
+}
+/* 검사 점: 가장 무거운 단계에 따라 (살펴보기 칸 곡 검사와 같은 색). lv-*는 부모에 단다 */
+.alert-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+.lv-warning > .alert-dot {
+  background: var(--state-stale);
+}
+.lv-error > .alert-dot {
+  background: var(--danger);
 }
 /* 켜짐 표시 (규격: 강조색은 주 동작과 켜짐·고름에만) */
 button.on,
@@ -980,6 +994,12 @@ input[type="range"] {
   border-color: var(--line);
   color: var(--text);
 }
+/* 고른 편집 도구는 피아노롤과 같은 강조색 (타브·오선보는 도구가 칸 묶음 안에 있다) */
+.toolbar .seg.edit-tools button.on,
+.toolbar .seg.edit-tools button.on:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, var(--button-face));
+  border-color: var(--accent);
+}
 .seg.dock button {
   display: inline-flex;
   align-items: center;
@@ -1238,6 +1258,9 @@ input[type="range"] {
 }
 .status-btn.loose svg {
   color: var(--loose);
+}
+.status-btn.unplayable {
+  color: var(--danger);
 }
 .status-btn.checks.warning {
   border-color: color-mix(in srgb, var(--ev-marker) 80%, var(--panel));

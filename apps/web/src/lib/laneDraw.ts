@@ -12,7 +12,7 @@ export interface LaneDraw {
   readonly line?: { readonly t0: number; readonly v0: number; readonly t1: number; readonly v1: number } | undefined;
   /** 읽기 표시: 이 시간 자리에 글자 */
   readonly readout?: { readonly at: number; readonly text: string } | undefined;
-  /** 띠 이름 ("음량"). 칸 안 왼쪽 위에 옅게 적어 음 칸과 다른 곳이라는 걸 알린다 */
+  /** 띠 이름 ("음량"). 칸 안 왼쪽 위에 옅게 적어 음 칸과 다른 곳이라는 걸 알린다. 이름표가 따로 있는 피아노롤은 넘기지 않는다 */
   readonly label?: string | undefined;
   /** 박 선도 옅게 긋는다 (타브 아래 띠: 위 지판에 박 선이 없어 음량 막대로 박 자리를 맞춰 본다) */
   readonly beatLines?: boolean | undefined;
@@ -225,7 +225,7 @@ function drawLaneLegend(g: CanvasRenderingContext2D, c: LaneDrawContext, label: 
   g.fillStyle = c.css("--muted");
   g.globalAlpha = 0.85;
   g.font = `bold 11px ${c.css("--ui-font") || "system-ui, sans-serif"}`;
-  g.fillText(label ? `${label} (v)` : "v", box.x + 4, box.y + 13);
+  if (label) g.fillText(`${label} (v)`, box.x + 4, box.y + 13);
   if (thick >= 40) {
     g.font = '10px "D2Coding", ui-monospace, monospace';
     const mid = Math.round((vr.min + vr.max) / 2);

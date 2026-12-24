@@ -1,5 +1,6 @@
 import { add, rat, type Marker, type Note, type Rat, type Song } from "@mmlce/core";
 import { addTrack, newSong } from "@mmlce/mml";
+import { withoutSource } from "./tools";
 
 /**
  * 예제 곡 "환희의 송가"(베토벤 교향곡 9번 4악장 주제, 1824, 베토벤 1827년 사망) 만들기.
@@ -111,5 +112,5 @@ export function buildOdeToJoy(): { before: Song; final: Song } {
   const [from, to] = ODE_BLANK_BARS;
   const blank = (n: Note) => n.start.n >= (from - 1) * n.start.d && n.start.n < to * n.start.d;
   const before: Song = { ...song, tracks: [{ ...melody!, notes: full.filter((n) => !blank(n)) }], markers };
-  return { before, final };
+  return { before: withoutSource(before), final: withoutSource(final) };
 }

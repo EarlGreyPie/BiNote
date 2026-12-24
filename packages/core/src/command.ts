@@ -39,6 +39,11 @@ export interface Command {
   readonly asSaved?: true;
 }
 
+/** 감싸는 명령이 넘길 곡 위치 옮김 (Command.moveTime). apply 뒤에 정해지는 명령이 있어 부를 때마다 안쪽 것을 본다 */
+export function movedLike(command: Command): { readonly moveTime?: (at: Rat) => Rat } {
+  return command.moveTime ? { moveTime: (at) => command.moveTime!(at) } : {};
+}
+
 /** 명령에 "일부러 시간을 바꾼다" 표시를 붙인다 (굳음 검사를 건너뛴다) */
 export function retimed(command: Command): Command {
   return { label: command.label, apply: (song) => command.apply(song), invert: (before) => command.invert(before), ...(command.promise ? { promise: command.promise } : {}), ...(command.asSaved ? { asSaved: true as const } : {}), retime: true };

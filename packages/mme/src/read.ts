@@ -481,6 +481,10 @@ class Reader<Tool extends string> {
       const goodColor = color && hexColor(color) !== undefined ? color : undefined;
       if (color && !goodColor) warn(diagnostics, "project-track-color", where);
       const instrument = readInstrument(tr.instrument);
+      const notes = readNotes(tr.notes, id, where, noteIds, volume, diagnostics);
+      // 음은 있는데 원문이 빈 글이면 원문이 없는 것으로 읽는다 (음에서 코드를 쓴다). 1.1.0의 예제 곡이 이렇게 적혀 있어,
+      // 예제에서 시작해 저장한 곡은 MML 칸이 비고 .mmi·.mml로 저장하면 음이 빠졌다. 음은 그대로다
+      const mml = notes.length > 0 && isObject(tr.mml) && typeof tr.mml.text === "string" && tr.mml.text.trim() === "" ? undefined : tr.mml;
       tracks.push({
         id,
         playerId,
@@ -490,11 +494,11 @@ class Reader<Tool extends string> {
         role: ROLES.includes(tr.role as MmeTrackRole) ? (tr.role as MmeTrackRole) : "free",
         mute: tr.mute === true,
         solo: tr.solo === true,
-        notes: readNotes(tr.notes, id, where, noteIds, volume, diagnostics),
+        notes,
         spelling: readSpelling(tr.spelling),
-        ...readTrackText(tr.mml, profile?.ticks),
+        ...readTrackText(mml, profile?.ticks),
         // 담아 둔 주석·줄바꿈은 원문 없는 트랙에만 (원문이 있으면 주석은 원문 글 안에 있다)
-        ...(isObject(tr.mml) && typeof tr.mml.text === "string" ? {} : readComments(tr.comments)),
+        ...(isObject(mml) && typeof mml.text === "string" ? {} : readComments(tr.comments)),
         ...(tr.commentMemos === true ? { commentMemos: true as const } : {}),
         ...readMemoIds(tr.memoIds),
         ...(instrument ? { instrument } : {}),

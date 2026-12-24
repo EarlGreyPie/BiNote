@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryViewStart, emptyViewMemory, fromCurrentView, rememberView } from "../src/lib/viewCarry";
+import { carryStaffSystem, carryViewStart, emptyViewMemory, fromCurrentView, rememberView, staffPlace } from "../src/lib/viewCarry";
 
 describe("보기를 바꿀 때 시작 시간", () => {
   it("기억한 자리가 없으면 곡 처음", () => {
@@ -62,5 +62,33 @@ describe("옛 보기가 늦게 보낸 템포·마커 창 열기", () => {
     expect(fromCurrentView(3, 3)).toBe(true);
     expect(fromCurrentView(2, 3)).toBe(false);
     expect(fromCurrentView(undefined, 3)).toBe(false);
+  });
+});
+
+describe("오선보가 주고받는 자리", () => {
+  // 한 줄에 4마디(온음표 4개)씩 10줄
+  const systems = Array.from({ length: 10 }, (_, k) => ({ start: k * 4, end: k * 4 + 4 }));
+
+  it("앞 보기에서 보던 자리가 든 줄을 맨 위에 둔다", () => {
+    expect(carryStaffSystem({ start: 0, span: 4 }, systems, 3, undefined)).toBe(0);
+    expect(carryStaffSystem({ start: 21, span: 4 }, systems, 3, undefined)).toBe(5);
+    // 앞 마디 꼬리만 걸친 왼쪽 끝은 다음 줄로 본다
+    expect(carryStaffSystem({ start: 19.8, span: 4 }, systems, 3, undefined)).toBe(5);
+    expect(carryStaffSystem({ start: 100, span: 4 }, systems, 3, undefined)).toBe(9);
+  });
+
+  it("앞 보기에서 보이던 재생 위치는 오선보에서도 보이고, 안 보이던 것은 상관하지 않는다", () => {
+    expect(carryStaffSystem({ start: 0, span: 40 }, systems, 3, 30)).toBe(7);
+    expect(carryStaffSystem({ start: 4, span: 8 }, systems, 3, 11)).toBe(1);
+    expect(carryStaffSystem({ start: 4, span: 8 }, systems, 3, 30)).toBe(1);
+    // 줄이 칸보다 높아도 한 줄은 보이는 것으로 센다
+    expect(carryStaffSystem({ start: 4, span: 8 }, systems, 0, 5)).toBe(1);
+  });
+
+  it("절반 넘게 보이는 줄만 보던 자리로 센다", () => {
+    expect(staffPlace(systems, 0, 300, 100)).toEqual({ start: 0, span: 12 });
+    expect(staffPlace(systems, 160, 300, 100)).toEqual({ start: 8, span: 12 });
+    expect(staffPlace(systems, 900, 300, 100)).toEqual({ start: 36, span: 4 });
+    expect(staffPlace([], 0, 300, 100)).toBeUndefined();
   });
 });

@@ -167,7 +167,7 @@ test("타브 도구 묶음: 도구 줄 쌓기·고르기는 숫자판 단추와 
   await context.close();
 });
 
-test("오선보: 편집 도구가 도구 줄에 있고, 입력판 단추는 켜고 꺼도 자리가 같으며, 입력판 쌓기로 쌓는다", async ({ page }) => {
+test("오선보: 편집 도구가 도구 줄에 있고, 입력판 단추는 선택 도구에서 눌러도 음 넣기로 바꾸고 열며, 입력판 쌓기로 쌓는다", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4c;");
@@ -178,14 +178,21 @@ test("오선보: 편집 도구가 도구 줄에 있고, 입력판 단추는 켜�
   await expect(staff.locator("header").getByRole("button", { name: "음 넣기" })).toHaveCount(0);
   const bar = toolbar(page);
   const padButton = bar.getByRole("button", { name: "입력판", exact: true });
-  await expect(padButton).toBeDisabled();
+  await expect(padButton).toHaveAttribute("aria-pressed", "false");
   const x0 = (await padButton.boundingBox())!.x;
-  await bar.getByRole("button", { name: "음 넣기", exact: true }).click();
-  await expect(bar.getByRole("button", { name: "선택", exact: true })).toHaveAttribute("aria-pressed", "false");
-  await expect(padButton).toBeEnabled();
-  expect((await padButton.boundingBox())!.x).toBe(x0);
-  await padButton.click();
+  // 선택 도구에서 한 번 누르면 음 넣기로 바뀌고 입력판이 열린다
   const pad = staff.locator(".staff-pad");
+  await padButton.click();
+  await expect(bar.getByRole("button", { name: "선택", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(bar.getByRole("button", { name: "음 넣기", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(padButton).toHaveAttribute("aria-pressed", "true");
+  await expect(pad).toBeVisible();
+  expect((await padButton.boundingBox())!.x).toBe(x0);
+  // 음 넣기 중에는 입력판만 켜고 끈다
+  await padButton.click();
+  await expect(pad).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "음 넣기", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await padButton.click();
   await expect(pad).toBeVisible();
   const text = page.locator(".cm-content").first();
   await pad.locator('[data-pitch="62"]').click();
@@ -194,9 +201,10 @@ test("오선보: 편집 도구가 도구 줄에 있고, 입력판 단추는 켜�
   await pad.getByRole("button", { name: "쌓기", exact: true }).click();
   await pad.locator('[data-pitch="65"]').click();
   await expect(page.locator("aside.side-pane.left").getByRole("button", { name: /트랙 2/ })).toBeVisible();
-  // 고르기로 돌아가면 음 넣기가 꺼지고 입력판은 흐리게 (자리는 그대로)
+  // 고르기로 돌아가면 음 넣기가 꺼지고 입력판도 닫힌다 (단추 자리는 그대로)
   await bar.getByRole("button", { name: "선택", exact: true }).click();
   await expect(bar.getByRole("button", { name: "음 넣기", exact: true })).toHaveAttribute("aria-pressed", "false");
-  await expect(padButton).toBeDisabled();
+  await expect(pad).toHaveCount(0);
+  await expect(padButton).toHaveAttribute("aria-pressed", "false");
   expect((await padButton.boundingBox())!.x).toBe(x0);
 });

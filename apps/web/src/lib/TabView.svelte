@@ -1414,6 +1414,19 @@
   const height = $derived(TOP + fontPx + 8 + gap * (tuning.strings.length - 1) + 16 + volumeRow + letRingRow);
 
   $effect(() => onunplayable?.(unplayable));
+  /** 상태줄 "칠 수 없는 음": 누를 때마다 다음 칠 수 없는 음을 고르고 그 자리를 보인다 (끝이면 처음부터) */
+  let lastUnplayable: string | undefined;
+  export function nextUnplayable(): void {
+    const list = events.flatMap((e) => e.notes.filter((x) => !x.at).map((x) => ({ id: x.note.id, at: e.start })));
+    if (list.length === 0) return;
+    const last = list.findIndex((x) => x.id === lastUnplayable && !!cursor && cmp(x.at, cursor.at) === 0);
+    const from = last >= 0 ? last + 1 : Math.max(0, list.findIndex((x) => !cursor || cmp(x.at, cursor.at) >= 0));
+    const next = list[from % list.length]!;
+    lastUnplayable = next.id;
+    selectIds([next.id]);
+    moveCursorTo(next.at);
+    ensureCursorVisible();
+  }
 
   // 재생선 따라가기: 재생선이 움직일 때만 돈다 (화면 start가 바뀐 것으로는 돌지 않는다). 편집으로 커서 쪽으로 옮긴 직후 잠깐은 쉰다
   $effect(() => {

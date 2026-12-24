@@ -25,12 +25,12 @@ test("오선보 보기로 바꾸면 편집 칸 전체에 오선보가 그려지�
   const undo = page.getByRole("button", { name: "실행 취소" });
   await expect(undo).toBeDisabled();
 
-  // 음을 한 번 누르면 고른다 (오선보에 남는다). 고른 음 상자와 "피아노 롤에서 열기" 단추
+  // 음을 한 번 누르면 고른다 (오선보에 남는다). 고른 음 상자와 "피아노롤에서 열기" 단추
   const notes = staff.locator(".chunk svg .vf-stavenote");
   await notes.first().click();
   await expect(staff).toBeVisible();
   await expect(staff.locator(".pick")).toHaveCount(1);
-  await expect(staff.getByRole("button", { name: "피아노 롤에서 열기" })).toBeVisible();
+  await expect(staff.getByRole("button", { name: "피아노롤에서 열기" })).toBeVisible();
   // 상태줄 길이 칸은 입력 3-가부터 고칠 수 있다
   await expect(page.locator(".note-info input")).not.toHaveAttribute("readonly", "");
 
@@ -54,15 +54,15 @@ test("오선보 보기로 바꾸면 편집 칸 전체에 오선보가 그려지�
   await page.keyboard.press("Control+z");
   await expect(undo).toBeDisabled();
 
-  // "피아노 롤에서 열기"를 누르면 피아노롤로 가고, 고른 음을 가지고 간다
+  // "피아노롤에서 열기"를 누르면 피아노롤로 가고, 고른 음을 가지고 간다
   await notes.first().click();
-  await staff.getByRole("button", { name: "피아노 롤에서 열기" }).click();
+  await staff.getByRole("button", { name: "피아노롤에서 열기" }).click();
   await expect(page.locator("section.staff.full")).toHaveCount(0);
   await expect(views.getByRole("button", { name: "피아노롤" })).toHaveClass(/on/);
   await expect(page.locator(".note-info strong")).toHaveText("o4c");
 });
 
-test("음을 누르면 = 피아노 롤로 가기면 예전처럼 피아노롤로 가고, Shift+누르기와 끌기로는 고른다. 설정은 기억한다", async ({ page }) => {
+test("음을 누르면 = 피아노롤로 가기면 예전처럼 피아노롤로 가고, Shift+누르기와 끌기로는 고른다. 설정은 기억한다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, ONE_TRACK);
@@ -72,7 +72,7 @@ test("음을 누르면 = 피아노 롤로 가기면 예전처럼 피아노롤로
   await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
   // "음을 누르면"은 도구 줄 ⋯ 메뉴로 갔다 (1.1.0-beta.8)
   await page.locator(".toolbar").getByRole("button", { name: "더 보기" }).click();
-  await page.getByRole("menuitem", { name: "음을 누르면: 피아노 롤로 가기" }).click();
+  await page.getByRole("menuitem", { name: "음을 누르면: 피아노롤로 가기" }).click();
   expect(await page.evaluate(() => localStorage.getItem("mmlce.staffTap"))).toBe("roll");
   const notes = staff.locator(".chunk svg .vf-stavenote");
   // Shift+누르기 둘: 더해 고른다
@@ -415,7 +415,7 @@ test("큰보표 트랙대로 나누기: 오른손 트랙은 가온 도 아래로
   await page.screenshot({ path: process.env.STAFF_SHOT_GRAND ?? test.info().outputPath("staff-grand.png") });
 });
 
-test("길이·자리 편집(3-가): 길이 ×2·½, 점, 자르기, 복제, 붙여넣기, 커서 앞·뒤 고르기가 피아노 롤과 같이 되고 실행 취소 한 번에 돌아온다", async ({ page }) => {
+test("길이·자리 편집(3-가): 길이 ×2·½, 점, 자르기, 복제, 붙여넣기, 커서 앞·뒤 고르기가 피아노롤과 같이 되고 실행 취소 한 번에 돌아온다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdr2efgab;");
@@ -467,7 +467,7 @@ test("길이·자리 편집(3-가): 길이 ×2·½, 점, 자르기, 복제, 붙�
   await page.keyboard.press("Control+z");
   await expect(undo).toBeDisabled();
 
-  // 자르기: 커서가 음 시작에 있으면 자를 것이 없다 (피아노 롤과 같이 커서에 걸린 음만 자른다)
+  // 자르기: 커서가 음 시작에 있으면 자를 것이 없다 (피아노롤과 같이 커서에 걸린 음만 자른다)
   await notes.nth(1).click();
   await page.keyboard.press("Alt+s");
   await expect(undo).toBeDisabled();

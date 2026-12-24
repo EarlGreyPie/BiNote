@@ -160,10 +160,8 @@ test("폰 폭은 새 배치를 골라도 지금 폰 화면 그대로다", async 
   await page.getByRole("button", { name: "새 악보", exact: true }).click();
   await expect(app(page)).not.toHaveClass(/shell2/);
   await expect(topbar(page)).toHaveAttribute("data-fold", "4");
-  // 폰 폭: 내보내기는 메뉴 안으로
-  await expect(topbar(page).getByRole("button", { name: "MML로 내보내기" })).toHaveCount(0);
-  await topbar(page).getByRole("button", { name: "메뉴", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: /MML로 내보내기/ })).toBeVisible();
+  // 마우스 크기 단추로는 자리가 남아 내보내기 아이콘이 위 띠에 있다 (터치 크기는 topbarFold.spec.ts)
+  await expect(topbar(page).getByRole("button", { name: "MML로 내보내기" })).toBeVisible();
 });
 
 test("살펴보기 칸 검사: 다른 트랙 글 검사를 누르면 그 트랙을 골라 MML 글 자리를 보인다", async ({ page }) => {

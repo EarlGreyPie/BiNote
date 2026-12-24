@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { barAt, cmp, compareToModel, MADE_TOOLS, maxChordsOf, songProfile, toggleTie, type Note, type Song } from "@mmlce/core";
-import { readProject, writeProject } from "@mmlce/fileio";
+import { read3mle, readMmi, readProject, write3mle, writeMmi, writeProject } from "@mmlce/fileio";
 import { LOCALES, rawMessage, type MessageKey } from "@mmlce/i18n";
-import { gamePaste } from "@mmlce/mml";
+import { gamePaste, mergeTies, parseTrackText, textMatches, trackSource } from "@mmlce/mml";
 import { analyzeSong } from "../src/lib/analysis";
 import { EXAMPLES, isLessonKey, lessonKeysOf, localizeExample, practiceOf, type ExampleId } from "../src/lib/examples";
 import { EXAMPLE_FILES } from "../src/examples/index";
@@ -85,6 +85,29 @@ describe("예제 곡 파일", () => {
           const paste = gamePaste(song, ids, chords, profile.maxChordsPerPlayer, { tempo: true });
           for (const { trackId, text } of paste.texts) expect(text.length, `${ex.id} ${stage} ${trackId}`).toBeLessThanOrEqual(paste.limits.get(trackId)!);
         }
+      }
+    }
+  });
+
+  // 예제의 모든 트랙에 빈 원문이 들어 있어 MML 칸이 비고, .mmi·.mml로 저장하면 음이 빠지던 문제 (1.1.0)
+  it("연습 전·완성본의 모든 트랙에서 코드가 음과 같고, .mmi와 .mml로 저장했다 다시 열어도 음이 같다", () => {
+    // 같은 높이로 이은 음은 하나로 합쳐 견준다 (소리로 같은 음). 원문 없이 다시 쓴 글이라 나누는 자리는 다를 수 있다
+    const sound = (song: Song) => song.tracks.map((t) => mergeTies(t.notes).map((n) => `${n.start.n}/${n.start.d}+${n.dur.n}/${n.dur.d} ${n.pitch} v${n.vol}`));
+    for (const ex of EXAMPLES) {
+      for (const [stage, song] of [
+        ["before", read(ex.id).song],
+        ["final", finalOf(ex.id)],
+      ] as const) {
+        const { length } = songProfile(song);
+        for (const track of song.tracks) {
+          const at = `${ex.id} ${stage} ${track.name}`;
+          expect(track.notes.length, at).toBeGreaterThan(0);
+          const source = trackSource(song, track);
+          expect(source.text, at).not.toBe("");
+          expect(textMatches(parseTrackText(track.id, source, length).notes, track.notes, length), at).toBe(true);
+        }
+        expect(sound(readMmi(writeMmi(song).text).song), `${ex.id} ${stage} .mmi`).toEqual(sound(song));
+        expect(sound(read3mle(write3mle(song).text).song), `${ex.id} ${stage} .mml`).toEqual(sound(song));
       }
     }
   });

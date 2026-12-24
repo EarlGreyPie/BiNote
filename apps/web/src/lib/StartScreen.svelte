@@ -8,7 +8,7 @@
 
   /**
    * 시작 화면(대문, 실험실을 켠 때). 곡이 없을 때 작업 칸에 한 기둥으로 놓는다.
-   * 위에서부터: 소개(베타 판은 베타 안내) → 시작 버튼 → 불러올 수 있는 것(+실험실) → 소리 준비 → 링크 줄 → 지난 작업 → 베타 줄.
+   * 위에서부터: 소개(베타 판은 베타 안내) → 시작 버튼 → 지난 작업(있을 때) → 불러올 수 있는 것(+실험실) → 소리 준비 → 링크 줄 → 베타 줄.
    * 곡 데이터·편집 기록은 건드리지 않고, 동작은 모두 App이 넘긴 함수로 부른다
    */
   interface Props {
@@ -146,6 +146,13 @@
     {/if}
   </div>
 
+  <!-- 지난 작업이 있으면 단추 바로 아래에 둔다 (누르지 않아도 보이게) -->
+  {#if works.length > 0}
+    <div class="recover-box" class:flash={flashing} class:outlined bind:this={recoverBox}>
+      <RecoverList {works} {elsewhere} {onrestore} onforget={onforget} />
+    </div>
+  {/if}
+
   <section>
     <h2 class="label">{t("ui.startFormatsTitle")}</h2>
     <dl class="card rows">
@@ -207,11 +214,6 @@
     <button class="link" onclick={onabout}>{t("ui.aboutTitle")}</button>
   </nav>
 
-  {#if works.length > 0}
-    <div class="recover-box" class:flash={flashing} class:outlined bind:this={recoverBox}>
-      <RecoverList {works} {elsewhere} {onrestore} onforget={onforget} />
-    </div>
-  {/if}
   <p class="sr-only" aria-live="polite">{announce}</p>
 
   {#if beta}

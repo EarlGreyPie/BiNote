@@ -2076,8 +2076,9 @@ function offOutputBy(song: Song, mode: "exact" | "micro"): { readonly trackId: s
     if (!clock) clocks.set(tempo, (clock = tempoClock(tempo)));
     return String(Math.round(clock(at) * 1e6));
   };
+  // 높이는 음이름만 견준다: MML 옥타브 범위 밖 음(o0 등)은 출력기가 옥타브째 옮겨 쓰는데, 그것은 시각이 어긋난 것이 아니다 (따로 알린다)
   const key = (tempo: readonly TempoEvent[], n: { readonly start: Rat; readonly dur: Rat; readonly pitch: number }) =>
-    `${seconds(tempo, n.start)}|${seconds(tempo, add(n.start, n.dur))}|${n.pitch}`;
+    `${seconds(tempo, n.start)}|${seconds(tempo, add(n.start, n.dur))}|${((n.pitch % 12) + 12) % 12}`;
   // 게임 글은 높이와 상관없는 타악기를 한 높이로 쓰므로 곡 모델도 같게 바꿔 견준다
   const model = pitchlessForOutput(song, songProfile(song));
   for (const score of gameScores(song, songChordsPerScore(song))) {

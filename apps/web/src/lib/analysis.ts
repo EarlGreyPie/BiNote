@@ -47,6 +47,29 @@ export function withGameChars(diagnostics: readonly Diagnostic[], game: number |
   return diagnostics.map((d) => (d.code === "char-limit" ? { ...d, params: { ...d.params, game } } : d));
 }
 
+/** 검사 단계 */
+export type CheckLevel = Diagnostic["level"];
+
+/** 검사 가운데 가장 무거운 단계 (없으면 undefined). 점·단추 색을 여기에 맞춘다 */
+export function heaviestLevel(list: readonly { readonly level: CheckLevel }[]): CheckLevel | undefined {
+  for (const level of ["error", "warning"] as const) if (list.some((d) => d.level === level)) return level;
+  return list[0]?.level;
+}
+
+/** 트랙 목록에 보일 검사 수와 가장 무거운 단계 (검사가 있는 트랙만) */
+export interface TrackChecks {
+  readonly count: number;
+  readonly level: CheckLevel;
+}
+export function trackChecks(tracks: readonly { readonly track: Track; readonly diagnostics: readonly Diagnostic[] }[]): ReadonlyMap<string, TrackChecks> {
+  const out = new Map<string, TrackChecks>();
+  for (const a of tracks) {
+    const level = heaviestLevel(a.diagnostics);
+    if (level) out.set(a.track.id, { count: a.diagnostics.length, level });
+  }
+  return out;
+}
+
 const cache = new WeakMap<Track, ChannelResult>();
 
 function channel(song: Song, track: Track, profile: GameProfile, limit: number): ChannelResult {

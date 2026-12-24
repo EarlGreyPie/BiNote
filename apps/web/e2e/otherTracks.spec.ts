@@ -44,7 +44,7 @@ test("처음 값: 롤 윤곽만, 타브·오선보 보통. 모두 같이 줄은 
   const dialog = await openDisplaySettings(page);
   const group = (name: string) => dialog.getByRole("group", { name: `다른 트랙 진하기: ${name}` });
   await expect(group("모두 같이").getByRole("button", { pressed: true })).toHaveCount(0);
-  await expect(group("피아노 롤").getByRole("button", { name: "윤곽만" })).toHaveAttribute("aria-pressed", "true");
+  await expect(group("피아노롤").getByRole("button", { name: "윤곽만" })).toHaveAttribute("aria-pressed", "true");
   await expect(group("타브").getByRole("button", { name: "보통" })).toHaveAttribute("aria-pressed", "true");
   await expect(group("오선보").getByRole("button", { name: "보통" })).toHaveAttribute("aria-pressed", "true");
 

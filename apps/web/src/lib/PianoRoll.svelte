@@ -1023,7 +1023,7 @@
       timbreZones: timbreZones.on,
       keyLock: keyLock ? (song.keys ?? []) : undefined,
       // 안내선은 반복 구간이 있으면 그 안에서, 없으면 보이는 범위에서 원곡 세기를 맞춘다
-      lane: laneReserved > 0 ? { ...lane.draw(laneList), label: t("ui.laneName"), guide: loudnessGuide && volumeLane.guide ? loudnessGuide(loop ?? visibleTime(view)) : undefined } : undefined,
+      lane: laneReserved > 0 ? { ...lane.draw(laneList), guide: loudnessGuide && volumeLane.guide ? loudnessGuide(loop ?? visibleTime(view)) : undefined } : undefined,
       playedTicks,
       css: cssVar,
     });
@@ -3108,8 +3108,15 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 2px;
+    /* 띠 경계의 파란 선(2px)과 이름표 사이를 띄운다 */
+    padding: 5px 2px 2px;
     box-sizing: border-box;
+  }
+  .lane-corner.collapsed {
+    padding: 2px;
+  }
+  .vertical .lane-corner:not(.collapsed) {
+    padding: 2px 2px 2px 5px;
   }
   .lane-corner .row {
     display: flex;
@@ -3166,6 +3173,7 @@
   /* 얇은 띠: 터치 기기의 버튼 최소 높이(--ctl-h)를 따르면 칸보다 커져 아래가 잘린다 */
   .lane-corner.tight button {
     min-height: 0;
+    height: 18px;
   }
   .lane-corner.collapsed button {
     padding: 0 6px;

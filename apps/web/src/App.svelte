@@ -267,7 +267,7 @@
   import { barBeat, mergeBars, mergeBarsResult, shiftBarLine, shiftBarLineResult, type BarLineResult } from "@mmlce/mml";
   import type { GhostNote } from "./lib/rollDraw";
   import { trimmedTail, type MergeMarks } from "./lib/mergeReport";
-  import { analyzeSong, noteSpan, spanAt, textCursorAt, textTimeline } from "./lib/analysis";
+  import { analyzeSong, heaviestLevel, noteSpan, spanAt, textCursorAt, textTimeline, trackChecks } from "./lib/analysis";
   import { heldLossDb, noteEndFadeDb, trackSoundingRange, type CanonicalOf } from "./lib/instrumentRange";
   import { emptyViewMemory, fromCurrentView, rememberView } from "./lib/viewCarry";
   import { freshSongView } from "./lib/songView";
@@ -2059,6 +2059,7 @@
   function seekTo(at: Rat) {
     setCursor(at);
     roll?.reveal(toFloat(at));
+    staff?.revealPlace(at);
     if (viewMode === "tab") {
       tab?.moveCursorTo(at);
       tab?.revealCursor();
@@ -2650,6 +2651,8 @@
    */
   let topbarEl = $state<HTMLElement | undefined>(undefined);
   let barFold = $state(0);
+  /** 폰 단계인데 자리가 남아 내보내기 아이콘을 위 띠에 둔 상태 */
+  let phoneExport = $state(false);
   /** 접는 차례는 배치마다 다르다 (shellLayout.ts FOLD_STEPS). 새 배치는 숫자판 → 내보내기 글 → 보기 전환 → 이름 → 메뉴 → 폰 */
   const barLayout = $derived(shell2 ? "new" : "classic");
   const folded = $derived(foldedSteps(barLayout, barFold));
@@ -2657,11 +2660,22 @@
     const el = topbarEl;
     if (!el) return;
     const max = FOLD_STEPS[barLayout].length;
+    // 1px는 반올림 여유 (화면 배율에서 소수 px)
+    const fits = () => {
+      flushSync();
+      return el.scrollWidth <= el.clientWidth + 1;
+    };
+    phoneExport = false;
     for (let fold = 0; fold <= max; fold++) {
       barFold = fold;
+      if (fits()) break;
+    }
+    // 폰 단계까지 접고도 자리가 남으면 내보내기 아이콘을 꺼낸다. 다른 단추를 더 접어 가며 넣지는 않는다
+    if (!folded.has("phone") || folded.has("undo")) return;
+    phoneExport = true;
+    if (!fits()) {
+      phoneExport = false;
       flushSync();
-      // 1px는 반올림 여유 (화면 배율에서 소수 px)
-      if (el.scrollWidth <= el.clientWidth + 1) return;
     }
   }
   $effect(() => {
@@ -2673,11 +2687,12 @@
     void document.fonts?.ready.then(() => fitTopbar());
     return () => observer.disconnect();
   });
-  // 위 띠에 드는 글이 바뀌면 다시 잰다 (언어, 실험실 메뉴, 곡 유무, 재생 속도 표시, 템포 표시, 곡 이름, 화면 배율)
+  // 위 띠에 드는 글이 바뀌면 다시 잰다 (언어, 실험실 메뉴, 곡 유무, 재생 속도 표시, 템포 표시, 곡 이름, 화면 배율, 시간의 자릿수)
   $effect(() => {
-    void [i18n.locale, labs.on, !!song, playRate !== 1, tempoNow === undefined, barSongName, appearance.uiScale, shell2, plan?.right];
+    void [i18n.locale, labs.on, !!song, playRate !== 1, tempoNow === undefined, barSongName, appearance.uiScale, shell2, plan?.right, clockDigits];
     queueMicrotask(fitTopbar);
   });
+  const clockDigits = $derived(clock(clockNow).length);
   const barSongName = $derived(song && installed && hasNoTitleBar(navigator.userAgent, navigator.maxTouchPoints ?? 0) ? songLabel(fileName, unsavedMark) : "");
 
   /** 새 판으로 바꾸는 동안 화면 입력과 MIDI 건반 입력을 막는다 */
@@ -3189,7 +3204,7 @@
       snapshots = kept;
       exampleOpen = { id, history, model: kept.find((x) => x.id === "final")?.song };
       modelBandShut = false;
-      // 기타 예제는 타브, 피아노 예제는 피아노 롤로 연다 (따라 하기에서 고른 보기가 있으면 그 보기로)
+      // 기타 예제는 타브, 피아노 예제는 피아노롤로 연다 (따라 하기에서 고른 보기가 있으면 그 보기로)
       const shown = view ?? EXAMPLES.find((x) => x.id === id)?.view;
       if (shown) showView(shown);
       flash(t("ui.exampleOpened", { name: opened.meta.title, final: t("lesson.final") }));
@@ -3698,6 +3713,7 @@
     if (result.firstNewTrack) activeTrackId = result.firstNewTrack;
     setCursor(options.at);
     roll?.reveal(toFloat(options.at));
+    staff?.revealPlace(options.at);
     flash(notice || t("ui.pasteAtDone", { bar: barAt(history!.song.timeSig, options.at) }));
     return undefined;
   }
@@ -3759,6 +3775,7 @@
     if (!commitBarEdit(command, plan, (list) => fixedAfterInsert(list, at, total))) return;
     setCursor(at);
     roll?.reveal(toFloat(at));
+    staff?.revealPlace(at);
     flash(notice || t("ui.sectionCopyDone", { bar: barAt(history!.song.timeSig, at), times: o.times }));
   }
 
@@ -6222,6 +6239,7 @@
     activeTrackId = track.id;
     setCursor(note.start);
     roll?.reveal(toFloat(note.start), note.pitch, note.id);
+    staff?.revealPlace(note.start);
     pickNote(track.id, note, false);
   }
 
@@ -6622,7 +6640,7 @@
     return out;
   }
   const stringsIn = (spots: ReadonlyMap<string, { string: number }>) => new Map([...spots].map(([id, at]) => [id, at.string] as const));
-  /** 여러 트랙 고르기가 있는 편집기 (피아노 롤·오선보). 타브는 원래 보이는 트랙을 모두 고른다 */
+  /** 여러 트랙 고르기가 있는 편집기 (피아노롤·오선보). 타브는 원래 보이는 트랙을 모두 고른다 */
   function wideEditor() {
     return viewMode === "roll" ? roll : viewMode === "staff" ? staff : undefined;
   }
@@ -8563,8 +8581,8 @@
     { label: t("ui.helpTitle"), items: helpMenu },
   ]);
   const foldedTail: MenuItem[] = $derived([
-    // 폰 폭: 위 띠의 MML로 내보내기 주 단추가 메뉴 안으로 들어온다
-    ...(folded.has("phone") ? [{ label: t("ui.outputMenu"), title: t("ui.exportMmlHelp"), disabled: !song, run: openOutput }] : []),
+    // 폰 폭: 위 띠에 자리가 없으면 MML로 내보내기 주 단추가 메뉴 안으로 들어온다
+    ...(folded.has("phone") && !phoneExport ? [{ label: t("ui.outputMenu"), title: t("ui.exportMmlHelp"), disabled: !song, run: openOutput }] : []),
     { label: t("ui.settings") + "…", hint: keyOf("view.settings"), run: () => (settings = { section: "packs" }) },
   ]);
 
@@ -8636,13 +8654,14 @@
   }
 
   /**
-   * 처음으로: 자리를 지우고 멈춘다 (다시 재생하면 곡 처음부터). 피아노롤·타브는 곡 처음을 보여 준다:
+   * 처음으로: 자리를 지우고 멈춘다 (다시 재생하면 곡 처음부터). 세 보기 모두 곡 처음을 보여 준다:
    * 커서가 없으면 마디 넣기·빼기가 곡 처음에서 하므로, 넣은 마디가 눈에 보이게
    */
   function toStart() {
     cursor = undefined;
     stop();
     roll?.reveal(0);
+    staff?.revealPlace(rat(0));
     // 자리가 없으면 타브 커서 칸도 없다 (자리 하나). 화면만 곡 처음으로
     tab?.showSongStart();
   }
@@ -9796,7 +9815,7 @@
   });
   /** 새 배치 왼쪽 트랙 목록의 글자 수·검사 수 (TrackPane과 같은 셈) */
   const sideChars = $derived(new Map((analysis?.tracks ?? []).map((a) => [a.track.id, exportChars?.get(a.track.id) ?? a.text.length])));
-  const sideChecks = $derived(new Map((analysis?.tracks ?? []).map((a) => [a.track.id, a.diagnostics.length])));
+  const sideChecks = $derived(trackChecks(analysis?.tracks ?? []));
   /** 살펴보기 칸의 "악보1 · 2" */
   const activePlace = $derived.by(() => {
     if (!activeTrack) return "";
@@ -9810,12 +9829,7 @@
   ]);
   const instrumentCount = $derived(userPacks.length > 0 ? userPacks.reduce((n, p) => n + p.instruments.length, 0) : (basicPack?.instruments.length ?? 0));
   /** 곡 검사 중 가장 무거운 단계 (상태줄 검사 단추 색) */
-  const songCheckLevel = $derived.by(() => {
-    const list = analysis?.song ?? [];
-    if (list.some((d) => d.level === "error")) return "error" as const;
-    if (list.some((d) => d.level === "warning")) return "warning" as const;
-    return list.length > 0 ? ("info" as const) : undefined;
-  });
+  const songCheckLevel = $derived(heaviestLevel(analysis?.song ?? []));
 
   // 저장 알림·오류는 상태줄 위 패널에 모은다. 닫으면 같은 내용은 다시 띄우지 않는다
   /** 사용자 팩이 있는데 기본 소리로 들리는 트랙의 악기 (재생 안내. 사용자 팩이 없으면 모두 기본 소리라 따로 적는다) */
@@ -11027,8 +11041,8 @@
     {/if}
   </div>
   <span class="spacer"></span>
-  <!-- 위 띠가 넘쳐 옆으로 밀려도(좁은 화면·큰 화면 배율) 오른쪽 끝 묶음은 남는다. 메뉴를 접으면 도움말·설정은 메뉴 단추 안으로, 폰 폭은 내보내기도 -->
-  {#if !folded.has("phone")}
+  <!-- 위 띠가 넘쳐 옆으로 밀려도(좁은 화면·큰 화면 배율) 오른쪽 끝 묶음은 남는다. 메뉴를 접으면 도움말·설정은 메뉴 단추 안으로, 폰 폭은 자리가 없으면 내보내기도 -->
+  {#if !folded.has("phone") || phoneExport}
     <div class="bar-end">
       {#if shell2 && song && !folded.has("viewSwitch")}{@render viewSwitch()}{/if}
       <!-- 주 동작 (공통 UI 규격: 화면에 채움 단추는 하나). 곡이 없으면 못 쓴다 -->
@@ -11554,6 +11568,9 @@
           onseek={seek}
           onclose={() => showView("roll")}
           ontools={(next) => (staffTools = next)}
+          memory={viewMemory}
+          work={viewGen}
+          onmemory={(place, work) => rememberView(viewMemory, work, viewGen, { place })}
         />
       {:else if viewMode === "roll"}
         <PianoRoll
@@ -12169,6 +12186,7 @@
   textCursor={statusTextCursor}
   charsTrack={activeTrackId}
   unplayable={viewMode === "tab" ? unplayable : 0}
+  onunplayable={() => tab?.nextUnplayable()}
   played={labs.on && song ? playedCount(song) : 0}
   checkCount={analysis?.song.length ?? 0}
   checkLevel={songCheckLevel}

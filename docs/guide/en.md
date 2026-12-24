@@ -146,7 +146,7 @@ When no song is open, the start screen appears.
 |---|---|
 | New score | Starts with one piano score and one empty track (t120, 4/4) |
 | Open | Opens the file picker right away: 3MLE (.mml), MabiIcco (.mmi), MIDI (.mid), MusicXML and BiNote project (.mme) files |
-| Recent work | Scrolls down to the automatically kept songs and flashes the list once. You can bring a song back from here even after reloading or closing the tab |
+| Recent work | Flashes the list of automatically kept songs, right below the buttons. You can bring a song back from here even after reloading or closing the tab |
 | Tutorial | Opens the basics tutorial and the example songs |
 
 - The **What you can open** card lists the file types and MML@ text (with a **Paste MML@** link). Pressing Ctrl+V outside the editors also opens in-game `MML@…;` text.
@@ -495,7 +495,7 @@ The view buttons on the toolbar are **Piano roll · Tab · Staff**. Choose Staff
 
 - **Chords**: during note entry, **Shift+A-G** stacks a chord note on the note you just entered. Chord notes go into empty tracks of the same score (the same rule as chords in the piano roll and tab).
 - **Re-enter pitches** (Alt+E): keeps the rhythm and changes only the pitches, one after another, with A-G. Use it to fix a song imported from MIDI or one where you entered the rhythm first.
-- **Input pad**: on iPad and phones, turning on note entry shows length buttons, rest, ♯ · ♭, 8va · 8vb and a two-octave on-screen keyboard under the staff. With a mouse, turn it on with **Input pad** in the toolbar.
+- **Input pad**: on iPad and phones, turning on note entry shows length buttons, rest, ♯ · ♭, 8va · 8vb and a two-octave on-screen keyboard under the staff. Pressing **Input pad** in the toolbar opens it right away, switching from the Select tool to note entry.
 - **MIDI keys**: with note entry on, notes go in at the cursor like step input in the piano roll. MIDI keyboard recording does not work in the staff; record in the piano roll.
 
 ### MIDI keys
@@ -1006,7 +1006,7 @@ In Settings → **Chords** you choose Merge chords when importing MIDI (on by de
 
 ### Song checks
 
-See problems in the whole song in **Checks N** in the status bar or **Song → Checks ▸ → Song checks**.
+See problems in the whole song in **Checks N** in the status bar or **Song → Checks ▸ → Song checks**. Each press of **Checks N** in the MML box goes to the next spot in that track and shows the reason in one line.
 
 - Over the character limit; tempo, length or volume out of range
 - Notes outside the instrument's range that get **range-folded** (shown gray in the roll)
@@ -1289,7 +1289,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Fix accidentals afterwards with ↑↓ (semitone) and octaves with Shift+↑↓ on the note just entered.
   - Dot (.) and Ctrl+] · Ctrl+[ change only the length of the next note, not the note just entered. **0** is a rest (moves the cursor only; existing notes are not deleted), **+** (or =) lengthens the note just entered by the current length (drawn with a tie across a barline). ←→ move only the cursor to the previous or next boundary (start or end of a note in the selected track, or a grid cell), and clicking a note moves the cursor to its start (switching to that track if needed). **Backspace**·Ctrl+Z undo one step and put the cursor back. MIDI keys enter at the cursor just like piano-roll step input, and chords are spread over the next tracks of the same score (with note entry off the staff does not take MIDI notes). Entering over an existing note overwrites that spot without pushing later notes, and cut or removed notes are reported. Each entered note is played briefly, and the note just entered gets a dashed box. Bars are not filled up or snapped to the beat: lengths stay exactly as entered. A note too short to be drawn on the staff still goes into the song and the header says so. On a percussion staff the previous note's pitch is used. If a grand staff is split at middle C you are told once when you turn it on. Esc or the button ends it, as do starting playback or switching views. It cannot be on together with Re-enter pitches, and cannot be turned on during playback. Keys are not taken while a text field has focus or a dialog is open.
 - **Input pad** (1.1.0): while note entry or pitch re-entry is on, a button pad appears under the staff.
-  - It is on from the start on touch and pen devices (iPad, phones); with a mouse turn it on with **Input pad** in the toolbar (remembered on this device; while Note entry and Re-enter pitches are off, the button keeps its place and is dimmed).
+  - It is on from the start on touch and pen devices (iPad, phones); with a mouse turn it on with **Input pad** in the toolbar (remembered on this device; pressing **Input pad** while the Select tool is on switches to note entry and opens it right away).
   - During Note entry, choose **Stack** in the pad's **Next | Stack** switch and the keys stack one chord note on the note you just entered, like Shift+A-G (if there is no note yet, the key enters that note; 1.1.0).
   - The top row has the length buttons (grid, whole to 64th, plus triplets if turned on in Settings → Screen) and dot; the next row has rest, + (lengthen the note just entered), ⌫ (undo one step), ←→ (move the cursor), ♯·♭ (semitone) and 8va·8vb (octave).
   - The bottom is a two-octave on-screen keyboard: the pressed pitch goes in as is, ignoring the key signature (like one MIDI key), and the keyboard follows the note just entered when it moves out of range. ◀▶ shift the keyboard by an octave.
@@ -1346,7 +1346,9 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - The window previews how many sounds are lengthened and each track's character count before and after.
   - It is kept in the made-by-tool record, so **Restore original** and **Edit again** in the Edit menu work (one undo step).
   - It opens from the same menu in the piano roll, tab and staff.
-  - The staff `Ped.` mark and the tab let ring mark are not drawn yet.
+  - The **staff** shows each span under that track's staff as `Ped.` with a bracket at the release (once, under the lower staff of a grand staff). Spans added in the tab view are written `let ring` on the staff too.
+  - The **tab** shows `let ring` with a dashed bracket under the fretboard, and `let ring throughout` once for a whole song span. The **piano roll** has no mark; you see the lengthened notes themselves.
+  - If you edit a lengthened note yourself, the mark becomes faint. Undo or **Restore original** removes it, and it is hidden while Labs is off.
 - **Add chord accompaniment** (1.1.0, Labs → Techniques & ornaments ▸ → **Add chord accompaniment…**): adds an accompaniment to a melody. It suggests chords for each bar (or half bar) from the melody and lays an accompaniment on new tracks from the chords you pick. It is the same menu and window in the piano roll, tab and staff views.
   - Pick the **melody track** and the **range** (bars of picked notes, picked bars, whole song). The **key** is guessed from the key signature and the melody, and you can change it. **Chord range** is Easy (I, IV, V) or Wider (adds ii, iii, vi, V7).
   - Click a **chord per cell** button for three suggestions (share of melody notes that are chord tones), a chord you pick yourself (root + type), or a rest. Cells you pick are underlined and only the others are chosen again. Cells without melody keep the previous chord, and a pickup bar starts as a rest.

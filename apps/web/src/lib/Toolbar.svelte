@@ -349,14 +349,12 @@
     ondock(d);
   }
   /**
-   * ⋯ 메뉴 맨 위의 배치 항목. 이전 배치에서 도구 줄이 좁아 배치 단추를 접었을 때는 "배치 ▸" 묶음(가로 · 세로 · 새 배치).
-   * 새 배치(1.1.0-beta.12부터 처음 값, 배치 단추를 도구 줄에서 뺌)에서는 거꾸로 "이전 배치로 바꾸기" 한 줄을 둔다.
+   * ⋯ 메뉴의 배치 항목. 이전 배치에서 도구 줄이 좁아 배치 단추를 접었을 때는 "배치 ▸" 묶음(가로 · 세로 · 새 배치).
+   * 새 배치(1.1.0-beta.12부터 처음 값, 배치 단추를 도구 줄에서 뺌)에서는 맨 아래에 "이전 배치로 바꾸기" 한 줄을 둔다 (classicItem).
    * 다른 길은 보기 → 화면 배치 ▸ 와 명령 찾기다
    */
   const layoutGroup: MenuItem[] = $derived(
-    newLayout
-      ? [{ label: t("ui.layoutToClassic"), title: t("ui.layoutClassicHelp"), run: () => onlayout?.("classic") }, { separator: true } as const]
-      : canDock && dockFolded
+    !newLayout && canDock && dockFolded
       ? [
           {
             label: t("ui.menuShellLayout"),
@@ -370,6 +368,10 @@
           { separator: true } as const,
         ]
       : [],
+  );
+
+  const classicItem: MenuItem[] = $derived(
+    newLayout ? [{ separator: true } as const, { label: t("ui.layoutToClassic"), title: t("ui.layoutClassicHelp"), run: () => onlayout?.("classic") }] : [],
   );
 
   /** 이 보기의 도구 줄에 입력 칸(조표 맞춤 등)이 있는지. 편집을 끈 오선보에는 없다 */
@@ -386,7 +388,7 @@
       const st = staffTools;
       items.push(
         { label: t("ui.staffAddPick"), title: t("ui.staffAddPickHelp"), checked: st.add, run: () => onstafftool("add") },
-        { label: t("ui.staffPad"), title: st.padUsable ? t("ui.staffPadHelp") : t("ui.staffPadOffHelp"), checked: st.pad && st.padUsable, disabled: !st.padUsable, run: () => onstafftool("pad") },
+        { label: t("ui.staffPad"), title: t("ui.staffPadHelp"), checked: st.pad, run: () => onstafftool("pad") },
       );
     }
     if (barsFolded)
@@ -461,6 +463,7 @@
     ...(otherTracksMenu ? [otherTracksMenu, { separator: true } as const] : []),
     { label: loadingReference ? t("ui.referenceLoading") : t("ui.reference") + "…", title: t("ui.referenceHelp"), run: () => referenceInput.click() },
     ...(viewMode === "roll" ? [{ label: t("ui.video") + "…", run: () => videoInput.click() }] : []),
+    ...classicItem,
   ]);
 </script>
 
@@ -623,7 +626,7 @@
     <span class="sep"></span>
   {:else if viewMode === "tab" && ontabselect}
     <!-- 타브: 넣기·고르기(숫자판 고르기와 같은 값) · 화음 · 잇기 -->
-    <span class="seg tab-tools">
+    <span class="seg edit-tools tab-tools">
       <button class="icon" class:on={!tabSelecting} aria-pressed={!tabSelecting} title={names ? undefined : t("ui.tabToolPenHelp")} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") }} onclick={() => ontabselect(false)}>
         <Icon name="pencil" />
       </button>
@@ -638,13 +641,13 @@
     <span class="sep"></span>
   {:else if viewMode === "staff" && staffTools?.editing && onstafftool}
     {@const st = staffTools}
-    <!-- 오선보: 고르기 · 음 넣기 · 높이만 다시 넣기는 셋 중 하나 (서로 끄는 사이), 더해 고르기, 입력판(늘 같은 자리, 못 쓰면 흐리게) -->
-    <span class="seg staff-tools">
-      <button class="icon" class:on={!st.entry && !st.repitch} aria-pressed={!st.entry && !st.repitch} title={t("ui.staffToolSelectHelp")} aria-label={t("ui.toolSelect")} onclick={() => onstafftool("select")}>
-        <Icon name="pointer" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.toolSelect")}{/if}
-      </button>
+    <!-- 오선보: 음 넣기 · 고르기 · 높이만 다시 넣기는 셋 중 하나 (서로 끄는 사이), 더해 고르기, 입력판(늘 같은 자리. 선택 도구일 때 누르면 음 넣기로 바꾸고 연다) -->
+    <span class="seg edit-tools staff-tools">
       <button class="icon" data-guide="toolbar.staffEntry" class:on={st.entry} aria-pressed={st.entry} title={t("ui.staffInputHelp")} aria-label={t("ui.staffInput")} onclick={() => onstafftool("entry")}>
         <Icon name="pencil" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.staffInput")}{/if}
+      </button>
+      <button class="icon" class:on={!st.entry && !st.repitch} aria-pressed={!st.entry && !st.repitch} title={t("ui.staffToolSelectHelp")} aria-label={t("ui.toolSelect")} onclick={() => onstafftool("select")}>
+        <Icon name="pointer" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.toolSelect")}{/if}
       </button>
       <button class="icon" class:on={st.repitch} aria-pressed={st.repitch} title={t("ui.staffRepitchHelp")} aria-label={t("ui.staffRepitch")} onclick={() => onstafftool("repitch")}>
         <Icon name="arrows-v" size={barIcons ? 16 : 14} />{#if !barIcons}{t("ui.staffRepitch")}{/if}
@@ -652,7 +655,7 @@
     </span>
     {#if !staffExtrasFolded}
     <button class:on={st.add} aria-pressed={st.add} title={t("ui.staffAddPickHelp")} onclick={() => onstafftool("add")}>{t("ui.staffAddPick")}</button>
-    <button class:on={st.pad && st.padUsable} aria-pressed={st.pad} disabled={!st.padUsable} title={st.padUsable ? t("ui.staffPadHelp") : t("ui.staffPadOffHelp")} onclick={() => onstafftool("pad")}>{t("ui.staffPad")}</button>
+    <button class:on={st.pad} aria-pressed={st.pad} title={t("ui.staffPadHelp")} onclick={() => onstafftool("pad")}>{t("ui.staffPad")}</button>
     {/if}
     <span class="sep"></span>
   {/if}
