@@ -20,10 +20,12 @@ import {
   planBooks,
   type PrintableNote,
   splitSong,
+  tempoSeats,
+  type TempoMove,
 } from "../src/index.js";
 import { int, pick, rng } from "./paste-random.js";
 
-/** 1~3번 트랙 먼저(템포·화음 분산), 마디선 먼저, l1., 적을 수 없는 높이: 소리는 그대로인지 게임 글을 다시 읽어 본다 */
+/** 템포는 4번 이후 먼저, 화음 분산은 1~3번 먼저, 마디선 먼저, l1., 적을 수 없는 높이: 소리는 그대로인지 게임 글을 다시 읽어 본다 */
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
 const text = (r: Rat) => `${r.n}/${r.d}`;
 
@@ -88,16 +90,16 @@ function randomSong(seed: number, profileId = "mobile", most = 24): Song {
 const tempoCount = (mml: string) => mml.match(/t\d/g)?.length ?? 0;
 
 describe("게임 글을 다시 읽으면 곡과 같다", { timeout: 60_000 }, () => {
-  it("무작위 곡 60개: 높이(나는 높이), 시작, 길이, 볼륨, 템포 자리. 템포는 모두 1~3번 트랙에 있다", () => {
+  it("무작위 곡 60개: 높이(나는 높이), 시작, 길이, 볼륨, 템포 자리. 템포는 모두 4번 이후 트랙에 있다", () => {
     for (let seed = 1; seed <= 60; seed++) {
       const s = randomSong(seed);
       expectSame(s, MOBILE_PROFILE, `씨앗 ${seed}`);
       const texts = gameScores(s, 6, 6)[0]!.texts;
-      // 16분 자리는 어느 트랙에서도 정확히 나눌 수 있으므로 4번부터는 템포를 쓸 까닭이 없다
-      expect(texts.slice(3).map((t) => tempoCount(t.text)), `씨앗 ${seed}`).toEqual(texts.slice(3).map(() => 0));
+      // 16분 자리는 어느 트랙에서도 정확히 나눌 수 있으므로 1~3번에는 템포를 쓸 까닭이 없다
+      expect(texts.slice(0, 3).map((t) => tempoCount(t.text)), `씨앗 ${seed}`).toEqual([0, 0, 0]);
       // 게임에 넣기(gamePaste)도 같은 규칙
       const paste = gamePaste(s, s.tracks.map((t) => t.id), 6, 6, { tempo: true });
-      expect(paste.texts.slice(3).every((t) => tempoCount(t.text) === 0), `씨앗 ${seed}`).toBe(true);
+      expect(paste.texts.slice(0, 3).every((t) => tempoCount(t.text) === 0), `씨앗 ${seed}`).toBe(true);
     }
   });
 
@@ -106,50 +108,65 @@ describe("게임 글을 다시 읽으면 곡과 같다", { timeout: 60_000 }, ()
   });
 });
 
-describe("템포는 1~3번 트랙에 먼저 (placeTempo)", () => {
+describe("템포는 4번 이후 트랙에 먼저 (placeTempo)", () => {
   const note = (start: Rat, dur: Rat): Note => ({ id: "", start, dur, pitch: 60, vol: 8, tie: "none" });
   const long = [note(ZERO, rat(1))];
   const cut = [note(ZERO, rat(1, 2)), note(rat(1, 2), rat(1, 2))];
-  const front = frontSeats(MOBILE_PROFILE);
+  const place = (channels: Note[][], tempo: TempoEvent[], prefer?: boolean[], moved: TempoMove[] = []) => placeTempo(channels, tempo, moved, undefined, undefined, undefined, undefined, prefer);
+  const back = tempoSeats([0, 1, 2, 3], MOBILE_PROFILE);
 
-  it("앞자리는 모바일이 3, PC는 가리지 않는다", () => {
-    expect(front).toBe(3);
-    expect(frontSeats(PC_PROFILE)).toBe(Infinity);
+  it("먼저 쓰는 자리는 모바일이 4번 이후, 3트랙 이하 악보와 PC는 가리지 않는다", () => {
+    expect(frontSeats(MOBILE_PROFILE)).toBe(3);
+    expect(tempoSeats([0, 1, 2, 3, 4, 5], MOBILE_PROFILE)).toEqual([false, false, false, true, true, true]);
+    expect(tempoSeats([0, 1, 2], MOBILE_PROFILE)).toEqual([false, false, false]);
+    expect(tempoSeats([0, 1, 2, 3], PC_PROFILE)).toEqual([false, false, false, false]);
   });
 
-  it("4번에 음 경계가 있어도 1~3번이 음을 정확히 나눌 수 있으면 1~3번에 쓴다. 자리를 가리지 않으면 4번", () => {
+  it("1번에 음 경계가 있어도 4번이 음을 정확히 나눌 수 있으면 4번에 쓴다. 자리를 가리지 않으면 1번", () => {
     const at = [{ at: rat(1, 2), bpm: 90 }];
-    const channels = [long, long, long, cut];
-    expect(placeTempo(channels, at, undefined, undefined, undefined, undefined, undefined, front).map((x) => x.length)).toEqual([1, 0, 0, 0]);
-    expect(placeTempo(channels, at).map((x) => x.length)).toEqual([0, 0, 0, 1]);
+    const channels = [cut, long, long, long];
+    expect(place(channels, at, back).map((x) => x.length)).toEqual([0, 0, 0, 1]);
+    expect(place(channels, at).map((x) => x.length)).toEqual([1, 0, 0, 0]);
   });
 
-  it("1~3번이 모두 못 나누면 4번에 정확히 쓰고, 템포 자리는 밀리지 않는다", () => {
+  it("음이 하나도 없는 4번에도 쉼표와 템포만으로 쓴다. 1~3번 가운데서는 빈 트랙이 맨 나중이다", () => {
+    const tempo = [{ at: ZERO, bpm: 90 }, { at: rat(1, 8), bpm: 100 }, { at: rat(3, 4), bpm: 110 }];
+    const s = song([read("t1", "c1c1"), read("t2", "e2e2e1"), read("t3", "g1g1"), track("t4", []), track("t5", [])], tempo);
+    const texts = gameScores(s, 6, 6)[0]!.texts;
+    expect(texts.slice(0, 3).every((t) => tempoCount(t.text) === 0)).toBe(true);
+    expect(texts.slice(3).reduce((n, t) => n + tempoCount(t.text), 0)).toBe(3);
+    expectSame(s, MOBILE_PROFILE, "빈 4번");
+    // 4번이 정확히 못 쓰는 자리는 음이 있는 1~3번에 쓴다
+    const at = rat(1, 300);
+    const gap = place([[], [note(ZERO, at)], [], []], [{ at, bpm: 90 }], back);
+    expect(gap.map((x) => x.length)).toEqual([0, 1, 0, 0]);
+  });
+
+  it("4번이 못 나누면 1~3번에 정확히 쓰고, 템포 자리는 밀리지 않는다", () => {
     // 1/300 자리에서는 온음표를 게임 길이로 나눌 수 없다
     const at = rat(1, 300);
-    const moved: never[] = [];
-    const placed = placeTempo([long, long, long, [note(ZERO, at)]], [{ at, bpm: 90 }], moved, undefined, undefined, undefined, undefined, front);
-    expect(placed).toEqual([[], [], [], [{ at, bpm: 90 }]]);
+    const moved: TempoMove[] = [];
+    expect(place([[note(ZERO, at)], long, long, long], [{ at, bpm: 90 }], back, moved)).toEqual([[{ at, bpm: 90 }], [], [], []]);
     expect(moved).toEqual([]);
   });
 
   it("어느 트랙도 정확히 못 쓰면 전처럼 가장 덜 밀리는 자리다", () => {
     const at = rat(1, 300);
-    const channels = [long, long, long, [note(ZERO, rat(1, 2))]];
-    const placed = placeTempo(channels, [{ at, bpm: 90 }], [], undefined, undefined, undefined, undefined, front);
-    expect(placed).toEqual(placeTempo(channels, [{ at, bpm: 90 }], []));
-    expect(placed[3]).toEqual([{ at: rat(1, 2), bpm: 90 }]);
+    const channels = [[note(ZERO, rat(1, 2))], long, long, long];
+    const placed = place(channels, [{ at, bpm: 90 }], back);
+    expect(placed).toEqual(place(channels, [{ at, bpm: 90 }]));
+    expect(placed[0]).toEqual([{ at: rat(1, 2), bpm: 90 }]);
   });
 
-  it("앞자리에 모으면 한도를 넘지만 흩어 쓰면 들어가는 악보는 흩어 쓴다", () => {
+  it("4번 이후에 모으면 한도를 넘지만 흩어 쓰면 들어가는 악보는 흩어 쓴다", () => {
     const tempo = Array.from({ length: 12 }, (_, k) => ({ at: rat(k, 4), bpm: 100 + k }));
     const s = song(Array.from({ length: 6 }, (_, k) => read(`t${k + 1}`, "c4".repeat(12))), tempo);
     const roomy = gameScores(s, 6, 6)[0]!.texts;
-    expect(roomy.slice(3).every((t) => tempoCount(t.text) === 0)).toBe(true);
+    expect(roomy.slice(0, 3).every((t) => tempoCount(t.text) === 0)).toBe(true);
     const widest = Math.max(...roomy.map((t) => t.text.length));
     const tight = gameScores(s, 6, 6, widest - 1)[0]!.texts;
     expect(tight.every((t) => t.text.length < widest)).toBe(true);
-    expect(tight.slice(3).some((t) => tempoCount(t.text) > 0)).toBe(true);
+    expect(tight.slice(0, 3).some((t) => tempoCount(t.text) > 0)).toBe(true);
     expect(tight.reduce((n, t) => n + tempoCount(t.text), 0)).toBe(12);
   });
 });

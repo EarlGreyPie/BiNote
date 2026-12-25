@@ -5,7 +5,8 @@ import { ownText, trackSource } from "./edit.js";
 import { optimizeMml } from "./optimizer.js";
 import { parseMml } from "./parser.js";
 import { type PrintableNote } from "./printer.js";
-import { frontSeats, placeTempo, placeTempoByScore, worthScattering, type TempoMove } from "./tempo-placement.js";
+import { placeTempo, placeTempoByScore, tempoSeats, tempoTrackKey, worthScattering, type TempoMove } from "./tempo-placement.js";
+import { canAddTempoTrack, tempoTrackHelps, tempoTrackText } from "./tempo-track.js";
 import { padScore, scoreEnd, tempoBefore } from "./score-end.js";
 import { blockedTracks, lengthsInRange, type BlockedTrack } from "./unwritable.js";
 import { songForOutput } from "./pitchless.js";
@@ -14,7 +15,7 @@ import { audibleTempo, gameReadyText, gameSource, sameTempo, shortestWriting, sp
 /** 트랙마다 게임에 넣을 글. 트랙은 고치면 새 객체가 되므로, 같은 트랙·같은 템포 자리면 다시 쓰지 않는다 */
 const rewriteCache = new WeakMap<Track, { key: string; text: string | undefined }[]>();
 /** 트랙마다 기억하는 글 수: 템포를 앞자리에 모은 글과 흩어 쓴 글을 번갈아 물을 때가 있다 (gameScores) */
-const REWRITES = 3;
+const REWRITES = 4;
 
 /**
  * 게임에 넣을 글: 출력기로 다시 쓴 글과 원문(템포만 고치고 주석·빈칸을 벗긴 것, gameSource) 가운데
@@ -83,7 +84,9 @@ export interface GameScore extends ScoreChunk {
   readonly texts: readonly { readonly trackId: string; readonly text: string; readonly limit: number }[];
   /** 붙여넣을 글 전체 (MML@트랙1,트랙2,...;). 오르골·축음기는 소리 내지 않는 나머지 트랙도 뒤에 붙는다 (pasteTrackIds) */
   readonly text: string;
-  /** 붙여넣는 글의 채널 (null은 빈 채널). 오르골·축음기는 소리 칸 뒤에 소리 내지 않는 나머지 트랙이 붙는다 */
+  /** 한도를 넘는 글자를 줄이려고 text의 맨 뒤에 더한 템포 트랙의 글 (tempo-track.ts). texts와 pasted에는 넣지 않는다 */
+  readonly tempoTrack?: string;
+  /** 붙여넣는 글의 채널 (null은 빈 채널, 글에는 쉼표로 채운다). 오르골·축음기는 소리 칸 뒤에 소리 내지 않는 나머지 트랙이 붙는다 */
   readonly pasted: readonly (string | null)[];
   /** 출력기로 정확히 쓸 수 없어 화면의 글을 그대로 쓴 트랙 (템포가 빠졌을 수 있다) */
   readonly asIs: readonly string[];
@@ -99,7 +102,8 @@ export interface GameScore extends ScoreChunk {
  * 템포만 고친 원문 가운데 다시 읽은 음·템포가 맞는 짧은 쪽을 쓴다(출력기 글이 원문보다 길 수 있다).
  * 음이 맞는 글이 하나도 없으면(한 트랙 안에서 음이 겹친 곡 등) 그 트랙만 화면의 글을 그대로 쓴다.
  * 게임 길이로 쓸 수 없는 조각(1/128 등)이 있으면 그 트랙과 자리를 blocked에 적는다. 그 글은 내보내지 않는다.
- * 템포는 앞자리(frontSeats) 트랙에 먼저 쓴다. 그래서 한도를 넘는데 자리를 가리지 않으면 모두 한도 안인 악보만 뒤 트랙에도 나눠 쓴다.
+ * 템포는 뒤 자리(tempoSeats, 모바일 4번 이후) 트랙에 먼저 쓴다. 그래서 한도를 넘는데 자리를 가리지 않으면 모두 한도 안인 악보만 자리를 가리지 않고 나눠 쓴다.
+ * 앞자리뿐인 악보가 그래도 한도를 넘으면 템포 트랙(tempo-track.ts)을 더해 본다.
  * 템포 자리가 그 악보 모든 채널에서 음 가운데라 정확히 쪼갤 수 없으면 뒤쪽 가장 가까운 음 경계로 옮겨 쓰고 moved에 적는다.
  */
 export function gameScores(
@@ -126,6 +130,8 @@ export function gameScores(
   const outside = new Set<string>();
   /** 트랙마다 쓴 글. 출력기로 정확히 쓸 수 없으면 화면의 글 그대로 (asIs) */
   const written = new Map<string, { text: string; asIs: boolean }>();
+  /** 악보(첫 트랙 id)마다 더한 템포 트랙의 글 */
+  const tempoTracks = new Map<string, string>();
   const pastedOf = new Map(chunks.map((chunk) => [chunk, pasteTrackIds(song, chunk, maxChords, pasteLimit)] as const));
   const limitsOf = (chunk: ScoreChunk) => slotLimits(chunk.trackIds, pastedOf.get(chunk)!, profile);
   /** 악보 하나를 이 템포 자리로 쓴 글 (악보 안 트랙 순서) */
@@ -150,6 +156,21 @@ export function gameScores(
       const scattered = write(chunk, placeTempoByScore(game, maxChords, undefined, undefined, undefined, undefined, new Set([chunk.trackIds[0]!])));
       if (scattered.every((x, k) => x.text.length <= limits[k]!)) out = scattered;
     }
+    const first = chunk.trackIds[0]!;
+    if (out.some((x, k) => x.text.length > limits[k]!) && canAddTempoTrack(song, chunk.playerId, pastedOf.get(chunk)!.length, profile)) {
+      const moves = new Map<string, TempoMove[]>();
+      const at = placeTempoByScore(game, maxChords, moves, undefined, undefined, undefined, undefined, (ids) => ids[0] === first);
+      const tempoTrack = tempoTrackText(at.get(tempoTrackKey(first)) ?? [], profile);
+      if (tempoTrack !== undefined) {
+        const lighter = write(chunk, at);
+        const ownLimit = Math.min(charLimitAt(profile, chunk.trackIds.length), charLimit ?? Infinity);
+        if (tempoTrackHelps(out.map((x) => x.text), lighter.map((x) => x.text), limits, tempoTrack, ownLimit)) {
+          out = lighter;
+          tempoTracks.set(first, tempoTrack);
+          moved.set(first, moves.get(first) ?? []);
+        }
+      }
+    }
     chunk.trackIds.forEach((id, k) => {
       const x = out[k]!;
       if (!lengthsInRange(x.text, lengths)) outside.add(id);
@@ -161,7 +182,9 @@ export function gameScores(
     const texts = chunk.trackIds.map((trackId, k) => ({ trackId, text: written.get(trackId)!.text, limit: limits[k]! }));
     const asIs = chunk.trackIds.filter((id) => written.get(id)!.asIs);
     const pasted = pastedOf.get(chunk)!;
-    return { ...chunk, texts, text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!.text))), pasted, asIs, blocked: blockedTracks(song, pasted.filter((id): id is string => id !== null && outside.has(id)), lengths), moved: moved.get(chunk.trackIds[0]!) ?? [] };
+    const tempoTrack = tempoTracks.get(chunk.trackIds[0]!);
+    const text = mmlAt([...pasted.map((id) => (id === null ? "" : written.get(id)!.text)), ...(tempoTrack === undefined ? [] : [tempoTrack])], profile);
+    return { ...chunk, texts, text, ...(tempoTrack === undefined ? {} : { tempoTrack }), pasted, asIs, blocked: blockedTracks(song, pasted.filter((id): id is string => id !== null && outside.has(id)), lengths), moved: moved.get(chunk.trackIds[0]!) ?? [] };
   });
 }
 
@@ -202,7 +225,9 @@ export interface GamePaste {
   readonly texts: readonly { readonly trackId: string; readonly text: string }[];
   /** 붙여넣을 글 전체 (MML@...;) */
   readonly text: string;
-  /** 붙여넣는 글의 채널 (null은 빈 채널). 오르골·축음기 악보 하나를 통째로 고르면 소리 없는 나머지 트랙도 붙는다 */
+  /** GameScore.tempoTrack과 같다 */
+  readonly tempoTrack?: string;
+  /** 붙여넣는 글의 채널 (null은 빈 채널, 글에는 쉼표로 채운다). 오르골·축음기 악보 하나를 통째로 고르면 소리 없는 나머지 트랙도 붙는다 */
   readonly pasted: readonly (string | null)[];
   /** 붙여넣는 모든 채널의 글 (소리 없는 트랙 포함) */
   readonly written: ReadonlyMap<string, string>;
@@ -271,23 +296,29 @@ export function gamePaste(
   const slots = slotLimits(ids, pasted, profile);
   const charLimit = options.charLimit;
   const limits = slots.map((x) => Math.min(x, charLimit ?? x));
-  /** 템포를 앞자리(붙여넣는 자리로)에 먼저 두거나, 자리를 가리지 않고 두고 쓴 글 */
-  const write = (anySeat: boolean) => {
+  /** 템포를 뒤 자리(붙여넣는 자리로 4번 이후)에 먼저 두거나, 자리를 가리지 않고 두고 쓴 글 */
+  const write = (anySeat: boolean, extra = false) => {
     const moves: TempoMove[] = [];
-    const front = anySeat ? undefined : ids.map((id) => pasted.indexOf(id) < frontSeats(profile));
-    const placed = placeTempo(notes, gameTempo(tempo, lengths), moves, undefined, undefined, lengths, undefined, front);
+    const prefer = extra ? [...ids.map(() => false), true] : anySeat ? undefined : tempoSeats(ids.map((id) => pasted.indexOf(id)), profile);
+    const placed = placeTempo(extra ? [...notes, []] : notes, gameTempo(tempo, lengths), moves, undefined, undefined, lengths, undefined, prefer);
     const out = tracks.map((t, k) => {
       const text = rewritten(t, placed[k] ?? [], profile);
       const screen = () => (options.tempo ? trackSource(song, t) : { ...trackSource(song, t), text: withoutTempo(trackSource(song, t), lengths) });
       return { text: text ?? unrewritten(song, t, screen(), placed[k] ?? [], profile), asIs: text === undefined };
     });
     const padded = padScore(out.map((x) => x.text), end, options.tempo ? bpmBefore(tempo, end) : DEFAULT_BPM, lengths, undefined, charLimit === undefined ? undefined : limits);
-    return { moves, placed, texts: padded, asIs: out.map((x) => x.asIs) };
+    return { moves, placed, texts: padded, asIs: out.map((x) => x.asIs), tempoTrack: extra ? tempoTrackText(placed[ids.length] ?? [], profile) : undefined };
   };
   let out = write(false);
   if (worthScattering(out.texts, out.placed, limits, profile)) {
     const scattered = write(true);
     if (scattered.texts.every((text, k) => text.length <= limits[k]!)) out = scattered;
+  }
+  const mayAdd = tracks.every((t) => canAddTempoTrack(song, t.playerId, pasted.length, profile));
+  if (options.tempo && mayAdd && out.texts.some((text, k) => text.length > limits[k]!)) {
+    const lighter = write(false, true);
+    const ownLimit = Math.min(charLimitAt(profile, pasted.length), charLimit ?? Infinity);
+    if (lighter.tempoTrack !== undefined && tempoTrackHelps(out.texts, lighter.texts, limits, lighter.tempoTrack, ownLimit)) out = lighter;
   }
   const moved = out.moves;
   const written = new Map(ids.map((id, k) => [id, out.texts[k]!]));
@@ -296,7 +327,8 @@ export function gamePaste(
   return {
     trackIds,
     texts: trackIds.map((trackId) => ({ trackId, text: written.get(trackId)! })),
-    text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!))),
+    text: mmlAt([...pasted.map((id) => (id === null ? "" : written.get(id)!)), ...(out.tempoTrack === undefined ? [] : [out.tempoTrack])], profile),
+    ...(out.tempoTrack === undefined ? {} : { tempoTrack: out.tempoTrack }),
     pasted,
     written,
     limits: new Map(ids.map((id, k) => [id, slots[k]!])),

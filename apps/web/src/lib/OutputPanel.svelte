@@ -244,11 +244,12 @@
     return () => media.removeEventListener("change", changed);
   });
   const twoCol = $derived(slotsLab && wide);
-  type Line = ReturnType<typeof pasteSlots>[number] | { readonly kind: "free" };
+  type Line = ReturnType<typeof pasteSlots>[number] | { readonly kind: "free" | "tempo" };
   /** 순서 목록 줄. 실험실이면 실제 붙는 칸 모두 (두 단이면 남은 게임 칸도 흐리게), 아니면 고른 트랙만 */
   const lines = $derived.by((): Line[] => {
     if (!slotsLab) return pasteOrder.map((id, pick) => ({ kind: "track", id, pick }));
     const list: Line[] = paste ? pasteSlots(paste.pasted, chosen) : [];
+    if (paste?.tempoTrack !== undefined) list.push({ kind: "tempo" });
     if (twoCol) while (list.length < pickLimit) list.push({ kind: "free" });
     return list;
   });
@@ -413,6 +414,8 @@
               <span class="order-name">{nameOf(line.id)}</span>
               <span class="tag">{t("ui.exportSlotSilent")}</span>
             </li>
+          {:else if line.kind === "tempo"}
+            <li class="ghost" title={t("ui.tempoTrackHint")}><span class="slot">{k + 1}</span><span class="order-name">{t("ui.tempoTrack")}</span></li>
           {:else if line.kind === "empty"}
             <li class="ghost"><span class="slot">{k + 1}</span><span class="order-name">{t("ui.exportSlotEmpty")}</span></li>
           {:else}
@@ -544,6 +547,7 @@
     {/if}
     {#if !twoCol}{@render orderPanel()}{/if}
     {#if silent.length > 0 && !slotsLab}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
+    {#if paste?.tempoTrack !== undefined}<p class="muted note tempo-track">{t("ui.tempoTrackAdded", { limit })}</p>{/if}
     {#if silentOver.length > 0}<p class="note bad">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
     {#if soloMuted.length > 0}<p class="note warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
     {#if paste}<BlockedNote {song} blocked={paste.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}

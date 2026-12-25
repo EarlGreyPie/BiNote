@@ -2,6 +2,15 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.2 (2026-12-25)
+
+The second 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev). It also includes the English, Japanese and Chinese text corrections from 1.1.3.
+
+### Changes and improvements
+
+- **Where tempo goes** — In the code for the mobile game, tempo now goes on track 4 and later of a score first. When you play alone on a 3-chord instrument, you can't hear the notes on those tracks, but the tempo written there still applies to the whole score. Tracks 1 to 3 get shorter, so songs with many tempo changes need fewer notes moved. Tempo also goes on tracks 1 to 3 when there is no track 4 or later, when those tracks can't hold it at the exact spot, or when they would go over the character limit. Tempo still changes at the same moments.
+- **Tempo track** — When a score with up to 3 tracks goes over the character limit, a track with only rests and tempo is added at the end of the code for the game. This takes the tempo out of tracks 1 to 3, so more songs fit the limit without moving notes or splitting into score books. No track is added to your song, and **Export MML** and **Split into score books** show when one is added to the code. Music box and gramophone scores don't get one.
+
 ## 1.1.5-beta.1 (2026-12-25)
 
 The first 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev). It also includes every fix from 1.1.1 and 1.1.2.
@@ -152,6 +161,16 @@ You can choose the instrument and sound pack in one window, transcribe only the 
 - Share links open in 1.1.5 and later. Earlier versions don't show the song.
 - If you open a project with player names in an earlier version, the names stay in the file but are not shown there.
 - If a project with more than 5 automatic versions is opened in 1.1.0, 1.1.1 or 1.1.2 and you restore a version there, only the latest 5 automatic versions remain.
+
+## 1.1.3 (2026-12-25)
+
+Fixes tracks shifting out of place in the code you paste into the game, and corrects the app text and guidebooks in English, Japanese and Chinese (Traditional and Simplified).
+
+- **Empty tracks in game code** — the game skips an empty track in the middle of the code and pulls the later tracks forward. This could make the wrong track sound in the second paste of a music box or gramophone score with 4 or 5 tracks, in a book of a split song where a track has already ended, and in a score with an empty track in the middle. Empty tracks are now filled with rests so every track keeps its place. If this applies to your song, update and paste it into the game again. Saved song files don't need to change.
+- **Translation fixes** — the app text and guidebooks in these four languages now use one term for each thing, and awkward wording has been smoothed out. Some button and menu names may look slightly different. In English, for example, "picked" is now "selected".
+- **Guidebook** — added explanations that were only in the Korean guidebook, and corrected ones that no longer matched the app. The missing Chords entry is now in the settings table in all five languages.
+- **Quick links by task** — in the guidebook, **Find by what you want to do** is now **Quick links by task**, and table headings are clearer. Click a chapter number in that table to go to the chapter.
+- Fixed places in the guidebooks where `**` marks showed instead of bold text.
 
 ## 1.1.2 (2026-12-25)
 

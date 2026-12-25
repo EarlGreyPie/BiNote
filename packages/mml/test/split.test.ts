@@ -186,8 +186,9 @@ describe("splitSong", { timeout: 30_000 }, () => {
   });
 
   it("마지막 권은 넘어온 짧은 나머지도 버리지 않는다: 빈 권(t만)이 생기거나 곡이 짧아지지 않게 (#97 5차 Codex 점검)", () => {
-    const s = song(["t240 " + "c16d16e16f16".repeat(598) + "c16d16", "r8. " + "c4 ".repeat(598)]);
-    // 첫 채널이 끝나는 자리를 고정해 둘째 채널의 끝 조각만 마지막 권에 남긴다
+    // 볼륨 둘: 템포 트랙(1.1.5)이 t240을 덜어 주어도 한 권에 들어가지 않게
+    const s = song(["t240 v12c16v11d16e16f16" + "c16d16e16f16".repeat(597) + "c16d16", "r8. " + "c4 ".repeat(598)]);
+    // 첫 채널이 끝나는 자리를 고정해 둘째 채널의 끝 조각만 마지막 권에 남긴다.
     const r = splitSong(s, MOBILE_PROFILE, { fixed: [rat(1197, 8)] });
     const last = r.parts[r.parts.length - 1]!;
     expect(r.parts.length).toBeGreaterThan(1);

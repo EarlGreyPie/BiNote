@@ -1,5 +1,5 @@
 import { INSTRUMENTS, maxChordsOf, PROFILES, rat, songProfile, type InstrumentRef, type Player, type PlayerTab, type Rat, type Song } from "@mmlce/core";
-import { audibleTempo, gameScores, mmlAt, sameTempo, scoreEnd, tempoBefore, widestLimit } from "@mmlce/mml";
+import { audibleTempo, gameScores, sameTempo, scoreEnd, tempoBefore, widestLimit } from "@mmlce/mml";
 import { readMmlAt } from "./mmlat.js";
 import { projectFromObject, projectObject } from "./project.js";
 
@@ -85,7 +85,8 @@ export function shareText(song: Song, tabOf: (player: Player) => PlayerTab | und
       const tracks = song.tracks.filter((t) => t.playerId === p.id);
       const own = tracks.flatMap((t, i) => (t.instrument ? [[i, instrumentOf(t.instrument)] as const] : []));
       const tab = tabOf(p);
-      lines.push(mmlAt(tracks.map((t) => written.get(t.id) ?? "")));
+      // 앱이 되읽는 글이라 게임에 넣는 글(mmlAt)과 달리 빈 트랙을 쉼표로 채우지 않는다
+      lines.push(`MML@${tracks.map((t) => written.get(t.id) ?? "").join(",")};`);
       return {
         n: cut(p.name),
         i: instrumentOf(p.instrument),

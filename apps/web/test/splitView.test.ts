@@ -9,6 +9,7 @@ describe("악보책 자르는 자리 표시", () => {
       start: rat(start),
       end: rat(end),
       texts: [],
+      tempoTracks: new Map(),
       cut: 0,
       trim: rat(trim * 4, 4),
       moved: 0,

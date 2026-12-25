@@ -331,6 +331,23 @@ export function tempoSegments(from: Rat, to: Rat, tempo: readonly TempoEvent[], 
   return out;
 }
 
+/**
+ * 마지막 음 뒤(pos)에 남은 템포를 쓰려고 쉼표로 차례차례 갈 자리들. 뒤에 밀릴 음이 없으므로 앞 템포부터의 사이만 정확히 쓸 수 있으면 그 자리에 쓴다.
+ * 쓸 수 없는 사이를 만나면 그 뒤는 마지막 템포까지 한 번에 간다 (tempoSegments가 가장 가까운 자리를 찾는다)
+ */
+export function tailStops(pos: Rat, tempo: readonly TempoEvent[], index: number, limit: LengthLimit): Rat[] {
+  const out: Rat[] = [];
+  let from = pos;
+  for (let k = index; k < tempo.length; k++) {
+    const at = tempo[k]!.at;
+    if (cmp(at, from) <= 0) continue;
+    if (!canWriteExactly(sub(at, from), limit)) return [...out, tempo[tempo.length - 1]!.at];
+    out.push(at);
+    from = at;
+  }
+  return out;
+}
+
 /** cursor와 to 사이에서 앞뒤 조각을 모두(이 구간을 정확히 쓸 수 없으면 한쪽만) 정확히 쓸 수 있는, at에 가장 가까운 자리. 칸(게임에서 가장 짧은 길이 언저리의 격자)에서만 찾고 없으면 undefined. allow를 주면 그 자리만 고른다 */
 export function nearCut(cursor: Rat, at: Rat, to: Rat, limit: LengthLimit, allow: (c: Rat) => boolean = () => true): Rat | undefined {
   const writable = (a: Rat, b: Rat) => canWriteExactly(sub(b, a), limit);
@@ -494,7 +511,7 @@ function printWith(
   // 이 채널의 마지막 음 뒤에 남은 템포는 쉼표로 자리를 만들어 쓴다. 뒤에 밀릴 음이 없으므로 쓸 수 없는 나머지는 뺀다 (게임이 읽는 글로 남게)
   if (tempoIndex < tempo.length) {
     const last = tempo[tempo.length - 1]!.at;
-    if (cmp(last, pos) > 0) writeRest(last, true);
+    for (const stop of tailStops(pos, tempo, tempoIndex, limit)) writeRest(stop, true);
     flushTempo(last);
   }
 

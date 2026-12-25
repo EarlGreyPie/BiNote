@@ -128,7 +128,7 @@ describe("악보책 나누기 글을 권으로 이어 다시 읽기", () => {
     const original = readMmlAt(`MML@t100${"c8d16e.f4g8.a16b4r2".repeat(6)};`).song;
     const { parts } = splitSong(original, profile);
     expect(parts.length).toBeGreaterThan(2);
-    const text = parts.map((p, k) => `${k + 1}권\nMML@${p.texts.map((x) => x.text).join(",")};`).join("\n");
+    const text = parts.map((p, k) => `${k + 1}권\nMML@${[...p.texts.map((x) => x.text), ...p.tempoTracks.values()].join(",")};`).join("\n");
     const back = readMmlAt(text, { mode: "book", gapMs: profile.scoreBookGapMs }).song;
     expect(back.players).toHaveLength(1);
     expect(back.tempo.map((e) => e.bpm)).toEqual([100]);

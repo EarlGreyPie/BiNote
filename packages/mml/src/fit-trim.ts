@@ -31,6 +31,7 @@ import { fitOneBook } from "./one-book.js";
 import { songForOutput } from "./pitchless.js";
 import { settleMove, type SettleKept } from "./settle.js";
 import { placeTempoByScore } from "./tempo-placement.js";
+import { tempoTrackScores } from "./tempo-track.js";
 import { measureTracks } from "./track-measure.js";
 import { writtenLength } from "./written-length.js";
 
@@ -345,7 +346,7 @@ function prepare(original: Song, song: Song, profile: GameProfile, options: Trim
   const front = frontTracks(song, profile);
   const groups = soundGroups(song, profile);
   const printed = new Map(songForOutput(song, profile).tracks.map((t) => [t.id, t]));
-  const placed = placeTempoByScore(toGame(song), chordsPerScore(song, profile), undefined, options.locked);
+  const placed = placeTempoByScore(toGame(song), chordsPerScore(song, profile), undefined, options.locked, undefined, undefined, undefined, tempoTrackScores(song, profile));
   const sourceOf = sourcesOf(original, song);
   const players = new Map<string, PlayerUnits>();
   const tracks: TrackUnits[] = [];

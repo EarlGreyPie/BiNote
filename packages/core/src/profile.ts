@@ -92,6 +92,11 @@ export interface GameProfile {
   /** 게임에 붙여넣는 형식. "mml-at" = 악보 하나를 MML@트랙1,트랙2,...; 로 (PC와 같음, 2026-10-14 확인) */
   readonly clipboardFormat: "mml-at";
   /**
+   * 붙여넣은 글 가운데의 빈 채널(`,,`)을 게임이 없는 것으로 보고 뒤 채널을 앞으로 당기는지. true면 빈 채널을 쉼표로 채워 내보낸다.
+   * 모바일은 당긴다 (2026-12-25 오르골 실측). PC는 재지 않아 지금까지처럼 빈 채널로 둔다
+   */
+  readonly emptyChannelsPulled: boolean;
+  /**
    * 트릴·트레몰로 창의 빠름 안내: 초당 이만큼보다 자주 다시 치면 게임에서 흐려진다고 알린다 (막지는 않는다).
    * 악기(canonical)별로 더 일찍 흐려지면 ornamentFastRateByInstrument에 둔다
    */
@@ -392,6 +397,7 @@ export const MOBILE_PROFILE: GameProfile = {
   },
   chordAttenuation: { perDoublingDb: 3 },
   clipboardFormat: "mml-at",
+  emptyChannelsPulled: true,
   // 트레몰로 실측(2026-10-27, 피아노·류트·만돌린·바이올린·플루트·하프): 뜯는 악기는 초당 16번까지 다시 치는 게 들리고
   // 20번 넘으면 흐려지며 27번부터 거의 한 음. 바이올린·플루트는 12번에서 이미 약하고 16번부터 거의 안 들림
   ornamentFastRate: 20,
@@ -468,7 +474,7 @@ export const MOBILE_PROFILE: GameProfile = {
     {
       key: "tempoChannelScope",
       scope: "syntax",
-      note: "악보 안 어느 채널에 쓴 t든 그 악보 모든 채널에 걸리는지. 지금은 그렇다고 보고 템포 자리를 고른다",
+      note: "혼자 치면 소리 나지 않는 4번 이후에 쓴 t도, 쉼표와 t만 있는 4번의 t도 악보 전체에 걸린다(2026-12-25 확인). 합주에서 다른 사람이 맡은 채널의 t도 그런지는 확인 전",
       since: "2026-10-31",
     },
     {
@@ -523,6 +529,7 @@ export const PC_PROFILE: GameProfile = {
   scoreBookGapMs: 0,
   scoreBook: { perPart: true, maxScores: 10, choices: [5, 10] },
   maxChordsPerPlayer: 3,
+  emptyChannelsPulled: false,
   ensembleChordHint: [3, 6, 9, 12],
   // 한 악보를 여러 명이 나눠 맡는 방법을 모른다 (pending ensembleSeats)
   ensembleSeats: null,

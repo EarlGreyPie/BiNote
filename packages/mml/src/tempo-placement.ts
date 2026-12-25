@@ -23,9 +23,10 @@ export interface TempoMove {
  *          (3) 음 가운데지만 &로 나눈 두 토막을 정확히 쓸 수 있는 채널
  *          (4) 그래도 없으면 음을 버리지 않도록 뒤쪽 가장 가까운 음 경계로 옮겨 쓴다 (moved에 적는다).
  *              옮길 경계가 어느 채널에도 없으면(모든 음이 끝난 뒤) 그 자리 그대로 첫 채널에 쓴다
- * first를 주면 앞 first채널(혼자 쳐도 소리 나는 자리, frontSeats)이 (1)~(3)으로 쓸 수 있는 한 그 채널들 가운데서 고르고, 모두 못 쓸 때만 뒤 채널을 본다:
- * 어느 채널에 쓴 템포든 모든 채널에 걸리는지 게임에서 확인하기 전이라(pending tempoChannelScope), 뒤 채널이 빠져도 빠르기가 맞게 한다.
- * (4)는 채널과 상관없이 가장 덜 밀리는 자리를 고르므로 first를 줘도 템포가 더 밀리지 않는다 (같은 자리면 앞 채널).
+ * prefer를 주면 표시한 채널(tempoSeats: 악보의 4번 이후)이 (1)~(3)으로 쓸 수 있는 한 그 채널들 가운데서 고르고, 모두 못 쓸 때만 나머지를 본다:
+ * 혼자 치면 4번 이후는 소리가 나지 않아도 거기 쓴 템포는 악보 전체에 걸리므로(2026-12-25 게임 실측), 소리 나는 1~3번의 글자를 음에 남긴다.
+ * 표시한 채널은 음이 하나도 없어도 된다 (쉼표와 템포만 있는 4번의 템포도 걸린다, 2026-12-25 게임 실측). 나머지 가운데 음이 없는 채널은 맨 나중에 쓴다.
+ * (4)는 채널과 상관없이 가장 덜 밀리는 자리를 고르므로 prefer를 줘도 템포가 더 밀리지 않는다 (같은 자리면 표시한 채널).
  * 같은 순위면 글자가 덜 찬 채널(음 수 + 이미 넣은 템포 글자로 어림)을 고른다. limits(채널마다 글자 수 한도)를 주면
  * 찬 비율(어림 ÷ 한도)이 낮은 채널을 고른다: 자리마다 한도가 다른 게임(PC)에서 한도가 큰 채널에만 몰리지 않게.
  * 한도가 모두 같으면(모바일) 비율 순서가 글자 순서와 같아 고르는 채널도 같다.
@@ -45,8 +46,8 @@ export function placeTempo(
   lengths: LengthLimit = defaultLengthLimit(),
   /** 채널마다 글자 수 한도 (없으면 모두 같다고 본다) */
   limits?: readonly number[],
-  /** 먼저 쓸 앞 채널 수. 채널마다 정해 주려면 목록으로 (잠근 트랙을 뺀 채널 목록 등). 없으면 채널을 가리지 않는다 */
-  first: number | readonly boolean[] = Infinity,
+  /** 채널마다 템포를 먼저 쓸 자리인지 (tempoSeats). 없거나 모두 false면 채널을 가리지 않는다 */
+  prefer?: readonly boolean[],
 ): TempoEvent[][] {
   const out: TempoEvent[][] = channels.map(() => []);
   if (channels.length === 0) return out;
@@ -61,7 +62,9 @@ export function placeTempo(
   const room = (index: number) => Math.max(1, limits?.[index] ?? 1);
   const lighter = (a: number, b: number) => load[a]! * room(b) < load[b]! * room(a);
   const events = normalizeTempo(tempo);
-  const front = (index: number) => (typeof first === "number" ? index < first : first[index] === true);
+  // 자리를 가릴 때의 차례: 표시한 채널 2, 나머지 1, 나머지 가운데 음이 하나도 없는 채널 0. 자리를 가리지 않으면(표시가 없으면) 모두 같다
+  const choosy = prefer?.some(Boolean) === true;
+  const seat = sorted.map((notes, index) => (!choosy ? 0 : prefer[index] ? 2 : notes.length > 0 ? 1 : 0));
 
   events.forEach((original, k) => {
     const t = ticks ? { ...original, at: shapedAt(original.at) } : original;
@@ -71,9 +74,10 @@ export function placeTempo(
     let bestRank = 6;
     let bestSnap: Rat | undefined;
     sorted.forEach((notes, index) => {
-      const { rank, snap } = rankAt(notes, t.at, lengths);
+      // 음이 없는 채널은 템포 사이 쉼표도 정확히 쓸 수 있어야 한다 (촘촘한 템포가 모두 모인다)
+      const { rank, snap } = notes.length > 0 ? rankAt(notes, t.at, lengths) : rankAfterTempo(out[index]!, t.at, lengths);
       const exact = rank <= 3;
-      const ahead = Number(front(index)) - Number(front(best));
+      const ahead = seat[index]! - seat[best]!;
       const better =
         exact && bestRank <= 3 && ahead !== 0
           ? ahead > 0
@@ -107,6 +111,13 @@ export function placeTempo(
     load[best]! += String(t.bpm).length + 1;
   });
   return out;
+}
+
+/** 음이 없는 채널: 바로 앞에 쓴 템포(없으면 처음)부터 그 자리까지 쉼표를 정확히 쓸 수 있으면 2, 아니면 5 */
+function rankAfterTempo(placed: readonly TempoEvent[], at: Rat, lengths: LengthLimit): { rank: number; snap?: Rat } {
+  const from = placed[placed.length - 1]?.at ?? { n: 0, d: 1 };
+  if (eq(from, at)) return { rank: 1 };
+  return { rank: canWriteExactly(sub(at, from), lengths) ? 2 : 5 };
 }
 
 /** at 뒤, 다음 템포(before) 앞에서 음이나 쉼표를 정확히 나눠 쓸 수 있는 가장 가까운 자리와 그 채널. 곡 템포보다 앞에 적은 t는 그 템포로 치지 않으므로(inWindow) 앞으로는 옮기지 않는다 */
@@ -164,19 +175,30 @@ function rankAt(notes: readonly PrintableNote[], at: Rat, lengths: LengthLimit):
 }
 
 /**
- * 악보에서 첫 연주자가 맡는 앞자리 수 (모바일 3: 1~3번 트랙). 혼자 치거나 나눠 맡을 때 첫 연주자가 늘 치는 자리라 템포와 옮긴 음을 먼저 둔다.
+ * 악보에서 첫 연주자가 맡는 앞자리 수 (모바일 3: 1~3번 트랙). 혼자 치거나 나눠 맡을 때 첫 연주자가 늘 치는 자리라 옮긴 음을 먼저 둔다 (템포는 반대로 tempoSeats).
  * 자리를 나누는 방법을 모르는 게임(PC)은 Infinity: 자리를 가리지 않는다
  */
 export function frontSeats(profile: GameProfile): number {
   return profile.ensembleSeats?.firstMax ?? Infinity;
 }
 
+/** 악보 안 자리(0부터)마다 템포를 먼저 쓸 자리인지: 앞자리(frontSeats) 뒤, 모바일이면 4번 이후. 앞자리뿐인 악보와 PC는 모두 false라 자리를 가리지 않는다 */
+export function tempoSeats(slots: readonly number[], profile: GameProfile): boolean[] {
+  const seats = frontSeats(profile);
+  return slots.map((slot) => slot >= seats);
+}
+
 /**
- * 템포를 앞자리에 모아 쓴 악보(texts)가 글자 수 한도를 넘는데, 자리를 가리지 않고 흩어 쓰면 들어갈 수도 있는지.
+ * 템포를 뒤 자리(tempoSeats)에 모아 쓴 악보(texts)가 글자 수 한도를 넘는데, 자리를 가리지 않고 흩어 쓰면 들어갈 수도 있는지.
  * 넘친 글자가 그 채널에 맡긴 템포가 차지할 만한 글자보다 많으면 흩어도 소용없으므로 다시 써 보지 않는다
  */
 export function worthScattering(texts: readonly string[], placed: readonly (readonly TempoEvent[])[], limits: readonly number[], profile: GameProfile): boolean {
   if (texts.length <= frontSeats(profile)) return false;
+  return overByTempo(texts, placed, limits);
+}
+
+/** 한도를 넘었고, 넘친 채널마다 넘친 글자가 거기 맡긴 템포가 차지할 만한 만큼인지 (템포를 다른 채널로 옮기면 들어갈 수도 있는지) */
+export function overByTempo(texts: readonly string[], placed: readonly (readonly TempoEvent[])[], limits: readonly number[]): boolean {
   const over = texts.map((text, k) => text.length - (limits[k] ?? Infinity));
   return over.some((x) => x > 0) && over.every((x, k) => x <= (placed[k]?.length ?? 0) * CHARS_PER_TEMPO);
 }
@@ -209,8 +231,10 @@ export function placeTempoByScore(
   dropped?: TempoEvent[],
   /** 트랙마다 지킬 길이 (음을 옮기기 전 길이 등). 없으면 지금 트랙 길이 (score-end.ts) */
   ends?: ReadonlyMap<string, Rat>,
-  /** 앞자리를 먼저 쓰지 않을 악보 (첫 트랙 id). 앞자리에 모으면 글자 수 한도를 넘는 악보만 (gameScores) */
+  /** 템포 자리를 가리지 않을 악보 (첫 트랙 id). 뒤 자리에 모으면 글자 수 한도를 넘는 악보만 (gameScores) */
   anySeat?: ReadonlySet<string>,
+  /** 템포 트랙(tempo-track.ts)을 하나 더한 것으로 볼 악보인지 (악보의 트랙 id들). 그 트랙에 맡긴 템포는 tempoTrackKey(첫 트랙 id)로 돌려준다 */
+  extra?: (ids: readonly string[]) => boolean,
 ): Map<string, TempoEvent[]> {
   const out = new Map<string, TempoEvent[]>();
   // 악보 끝·템포 자리는 게임 모양 곡(toGame)으로 본다. 곡의 정확한 분수와 견주지 않는다
@@ -230,22 +254,28 @@ export function placeTempoByScore(
     const list: TempoMove[] = [];
     // 악보 안 자리마다 글자 수 한도 (자리 = 악보 트랙 순서)
     const limits = open.map((t) => charLimitAt(profile, ids.indexOf(t.id)));
+    const more = extra?.(ids) === true;
+    const seats = open.map((t) => ids.indexOf(t.id));
     const placed = placeTempo(
-      open.map((t) => t.notes),
+      [...open.map((t) => t.notes), ...(more ? [[]] : [])],
       tempo,
       list,
       // 옮긴 템포가 들리는지는 잠근 트랙에 적힌 템포까지 넣은 곡 템포로 본다
       tempo === all ? undefined : (event) => all.find((e) => cmp(e.at, event.at) > 0)?.at,
       dropped,
       lengths,
-      limits,
-      anySeat?.has(ids[0]!) ? undefined : open.map((t) => ids.indexOf(t.id) < frontSeats(profile)),
+      more ? [...limits, charLimitAt(profile, ids.length)] : limits,
+      more ? [...open.map(() => false), true] : anySeat?.has(ids[0]!) ? undefined : tempoSeats(seats, profile),
     );
     open.forEach((t, k) => out.set(t.id, placed[k] ?? []));
+    if (more) out.set(tempoTrackKey(ids[0]!), placed[open.length] ?? []);
     if (list.length > 0) moved?.set(ids[0]!, list);
   }
   return out;
 }
+
+/** placeTempoByScore의 결과에서 템포 트랙에 맡긴 템포를 찾는 열쇠 (firstTrackId: 그 악보 첫 트랙) */
+export const tempoTrackKey = (firstTrackId: string) => `tempo-track:${firstTrackId}`;
 
 /** 트랙 원문에 적힌 들리는 템포 (원문이 없으면 없다). 같은 자리에 여럿 적혔으면(t90t120) 마지막 것만 들린다 */
 function writtenTempo(track: Track, lengths: LengthLimit): TempoEvent[] {

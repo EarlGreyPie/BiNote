@@ -2159,7 +2159,8 @@ function offOutputBy(song: Song, mode: "exact" | "micro"): { readonly trackId: s
   const model = pitchlessForOutput(song, songProfile(song));
   for (const score of gameScores(song, songChordsPerScore(song))) {
     const parsed = score.texts.map(({ trackId, text }) => ({ trackId, result: parseMml(text, { lengths: songProfile(song).length }) }));
-    const tempo = normalizeTempo(parsed.flatMap((p) => p.result.tempo));
+    const extra = score.tempoTrack === undefined ? [] : parseMml(score.tempoTrack, { lengths: songProfile(song).length }).tempo;
+    const tempo = normalizeTempo([...parsed.flatMap((p) => p.result.tempo), ...extra]);
     for (const { trackId, result } of parsed) {
       const track = model.tracks.find((t) => t.id === trackId);
       if (!track) continue;

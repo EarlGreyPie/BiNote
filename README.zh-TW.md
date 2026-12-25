@@ -2,7 +2,7 @@
 
 [한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · 繁體中文 · [简体中文](README.zh-Hans.md)
 
-BiNote 是《瑪奇 Mobile》用的 MML 樂譜編輯器，可以在鋼琴卷簾、指法譜或五線譜上寫 MML。
+BiNote 是《瑪奇 Mobile》用的 MML 樂譜編輯器，可以在鋼琴捲簾、六線譜或五線譜上寫 MML。
 每個和弦聲部都是一條獨立的音軌。可以用多個音色包試聽，也能把 MML 最佳化、分割，以符合遊戲上限（每份樂譜的字數與和弦數）。
 
 **立即使用：[binote.pages.dev](https://binote.pages.dev)**
@@ -10,7 +10,7 @@ BiNote 是《瑪奇 Mobile》用的 MML 樂譜編輯器，可以在鋼琴卷簾�
 **《瑪奇》**（PC 版）用的樂譜可能會有部分**相容性問題**，請參考下方「相容性」一節。
 
 - 形式：TypeScript 網頁應用程式 + PWA（Windows、iPad、Android）
-- 輸入：鋼琴卷簾、指法譜、五線譜
+- 輸入：鋼琴捲簾、六線譜、五線譜
 - 操作：鍵盤、滑鼠、觸控
 - 製作：EarlGreyPie
 

@@ -3,12 +3,13 @@ import { blockedTracks, type BlockedTrack } from "./unwritable.js";
 import { scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
 import { printMml, restText, type PrintableNote } from "./printer.js";
-import { frontSeats, placeTempo, worthScattering, type TempoMove } from "./tempo-placement.js";
+import { placeTempo, tempoSeats, overByTempo, worthScattering, type TempoMove } from "./tempo-placement.js";
 import { parseMml } from "./parser.js";
 import { textMatches } from "./compare.js";
 import { audibleTempo } from "./tempo-text.js";
 import { barStarts } from "./spread.js";
-import { padScore, scoreEnd } from "./score-end.js";
+import { canAddTempoTrack, tempoTrackHelps, tempoTrackText } from "./tempo-track.js";
+import { padScore, scoreEnd, THROWAWAY_REST } from "./score-end.js";
 import { songForOutput } from "./pitchless.js";
 import { widestLimit } from "./track-limits.js";
 import { measureTracks } from "./track-measure.js";
@@ -84,6 +85,8 @@ export interface SplitPart {
   readonly end: Rat;
   /** 곡의 트랙 순서대로 */
   readonly texts: readonly { readonly trackId: string; readonly text: string }[];
+  /** 악보마다 맨 뒤에 더한 템포 트랙의 글 (tempo-track.ts, 악보 첫 트랙 id → 글). 더하지 않은 악보는 없다 */
+  readonly tempoTracks: ReadonlyMap<string, string>;
   /** 이 권의 끝에서 끊기거나 지연을 메우느라 짧아지는 음 수 (마지막 권은 0) */
   readonly cut: number;
   /** 다음 권의 지연을 메우려고 end 앞에서 뺀 길이 (온음표 단위, 마지막 권은 0) */
@@ -154,7 +157,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
     return m && m.chars <= limit ? { trackId: t.trackId, text: m.text } : undefined;
   });
   if (fitting.every((t) => t !== undefined)) {
-    return { parts: [{ start: ZERO, end: songEnd, texts: fitting, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, blocked: blockedIn(ZERO, songEnd), ...LAST }], needed: false, ignored: [...(options.fixed ?? [])], stuck };
+    return { parts: [{ start: ZERO, end: songEnd, texts: fitting, tempoTracks: whole.tempoTracks, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, blocked: blockedIn(ZERO, songEnd), ...LAST }], needed: false, ignored: [...(options.fixed ?? [])], stuck };
   }
 
   // 자를 수 있는 자리: 음의 시작·끝
@@ -435,7 +438,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   const finalPart = (start: Rat, end: Rat, choices: readonly SplitChoice[] = []): SplitPart => {
     if (cmp(end, songEnd) >= 0) {
       const last = part(start, songEnd, false, true);
-      return { start, end: songEnd, texts: last.texts, cut: 0, trim: ZERO, moved: last.moved, lossy: last.lossy, blocked: blockedIn(start, songEnd), ...LAST };
+      return { start, end: songEnd, texts: last.texts, tempoTracks: last.tempoTracks, cut: 0, trim: ZERO, moved: last.moved, lossy: last.lossy, blocked: blockedIn(start, songEnd), ...LAST };
     }
     const chosen = part(start, end, false, true);
     const x = choiceAt(start, end);
@@ -443,6 +446,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
       start,
       end,
       texts: chosen.texts,
+      tempoTracks: chosen.tempoTracks,
       cut: cutCount(tracks, end, chosen.trim),
       trim: chosen.trim,
       moved: chosen.moved,
@@ -702,7 +706,7 @@ function render(
   limit = Infinity,
   /** 곡 프로필 (끝 쉼표와 글을 쓸 음길이·옥타브 한도) */
   profile: GameProfile = DEFAULT_PROFILE,
-): { texts: { trackId: string; text: string }[]; moved: number; lossy: string[] } {
+): { texts: { trackId: string; text: string }[]; tempoTracks: Map<string, string>; moved: number; lossy: string[] } {
   // 앞 권에서 넘어온 음의 남은 부분이 아주 짧으면 다시 치지 않는다 (곡 처음부터 쓰는 권은 넘어온 음이 없다).
   // 마지막 권(padEnd가 아님)은 버리지 않는다: 버리면 곡 길이가 줄고, 남은 것이 그것뿐이면 빈 권(t만)이 생긴다
   const lengths = profile.length;
@@ -712,6 +716,7 @@ function render(
   const moves: TempoMove[] = [];
   const lossy: string[] = [];
   const out = song.tracks.map((t) => ({ trackId: t.id, text: "" }));
+  const tempoTracks = new Map<string, string>();
   const length = sub(end, start);
   const placedBy: (readonly (readonly TempoEvent[])[])[] = [];
   // 악보마다 따로: 게임은 악보 하나씩 붙여넣으므로 템포를 악보마다 넣어야 그 연주자가 그 빠르기로 친다
@@ -720,19 +725,28 @@ function render(
     // 이미 끝난 악보는 그때 템포 하나만 적는다 (지금까지처럼 빈 악보로 두지 않는다)
     const until = padEnd ? end : max(start, min(end, ends[s]!));
     const local = tempoIn(tempo, start, until);
-    /** 템포를 앞자리 first개에 먼저 두고 쓴 글 */
-    const write = (first: number) => {
+    /** 템포를 prefer 자리에 먼저 두고 쓴 글 */
+    const write = (prefer?: readonly boolean[], extra = false) => {
       const moved: TempoMove[] = [];
-      const placed = placeTempo(score.map((k) => chunks[k]!), local, moved, undefined, undefined, lengths, undefined, first);
+      const placed = placeTempo([...score.map((k) => chunks[k]!), ...(extra ? [[]] : [])], local, moved, undefined, undefined, lengths, undefined, prefer);
       const simple = score.map((k, i) => printMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text);
       const texts = quick ? simple : score.map((k, i) => optimizeMml(chunks[k]!, { tempo: placed[i] ?? [], profile, leftover: "drop" }).text);
-      return { moved, placed, simple, texts };
+      return { moved, placed, simple, texts, tempoTrack: extra ? tempoTrackText(placed[score.length] ?? [], profile) : undefined };
     };
-    let written = write(frontSeats(profile));
-    // 템포를 앞자리에 모아 한도를 넘었으면 흩어 써 본다 (gameScores와 같이. 그래야 템포 자리 때문에 권이 늘지 않는다)
+    let written = write(tempoSeats(score.map((_, i) => i), profile));
+    // 템포를 뒤 자리에 모아 한도를 넘었으면 흩어 써 본다 (gameScores와 같이. 그래야 템포 자리 때문에 권이 늘지 않는다)
     if (!quick && worthScattering(written.texts, written.placed, score.map(() => limit), profile)) {
-      const scattered = write(Infinity);
+      const scattered = write();
       if (scattered.texts.every((text) => text.length <= limit)) written = scattered;
+    }
+    const first = song.tracks[score[0]!];
+    // 넘친 글자가 템포 몫보다 많은 자르는 자리는 템포 트랙으로도 들어가지 않으므로 다시 써 보지 않는다
+    if (!quick && first && overByTempo(written.texts, written.placed, score.map(() => limit)) && canAddTempoTrack(song, first.playerId, score.length, profile)) {
+      const lighter = write([...score.map(() => false), true], true);
+      if (lighter.tempoTrack !== undefined && tempoTrackHelps(written.texts, lighter.texts, score.map(() => limit), lighter.tempoTrack, limit)) {
+        written = lighter;
+        tempoTracks.set(first.id, lighter.tempoTrack);
+      }
     }
     const { placed, simple } = written;
     moves.push(...written.moved);
@@ -773,7 +787,7 @@ function render(
   }
   // padEnd 권은 쉼표를 다 붙인 뒤 검사한다 (위 반복에서 continue로 건너뛰는 악보도 있다)
   if (verify && padEnd) for (const [s, score] of scores.entries()) check(score, placedBy[s] ?? [], length);
-  return { texts: out, moved: moves.length, lossy };
+  return { texts: out, tempoTracks, moved: moves.length, lossy };
 
   /**
    * 내보낼 글을 다시 읽어 음과 템포 자리가 그대로인지 본다 (출력기가 못 쓰는 길이는 버려진다).
@@ -832,11 +846,6 @@ function tempoIn(tempo: readonly TempoEvent[], start: Rat, end: Rat): TempoEvent
   return current ? [{ at: ZERO, bpm: current.bpm }, ...out] : out;
 }
 
-/**
- * 권 끝에 덧붙이는 버려질 쉼표. 게임은 채널의 맨 끝 쉼표 하나를 길이에서 빼므로, 지킬 쉼표 뒤에 하나를 더 둔다.
- * 빠지지 않더라도 어긋남이 가장 작도록 가장 짧은 쉼표로 쓴다
- */
-export const THROWAWAY_REST = "r64";
 /**
  * 다음 권으로 넘겨 다시 칠 만한 가장 짧은 길이(초). 이보다 짧게 남은 음은 다시 치면 끝 소리(실측 약 0.15초)만
  * 들려 "툭" 하므로 넘기지 않는다

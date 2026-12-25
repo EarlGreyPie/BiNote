@@ -2,6 +2,7 @@ export * from "./parser.js";
 export * from "./printer.js";
 export * from "./compare.js";
 export * from "./tempo-placement.js";
+export * from "./tempo-track.js";
 export * from "./validate.js";
 export * from "./edit.js";
 export * from "./optimizer.js";

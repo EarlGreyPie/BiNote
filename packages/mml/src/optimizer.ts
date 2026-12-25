@@ -1,7 +1,7 @@
 import { add, cmp, gameLengths, lengthLimitKey, sub, usesTicks, ZERO, type LengthLimit, type Rat } from "@mmlce/core";
 import { continues, mergeTies, textMatches } from "./compare.js";
 import { parseMml } from "./parser.js";
-import { fullPieces, gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, tempoSegments, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
+import { fullPieces, gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, tailStops, tempoSegments, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
 
 /**
  * 글자 수를 줄이는 출력기 (설계 6장).
@@ -141,7 +141,7 @@ function optimizeText(
   }
   if (tempoIndex < tempo.length) {
     const lastAt = tempo[tempo.length - 1]!.at;
-    if (cmp(lastAt, pos) > 0 && !rest(lastAt, true)) return undefined;
+    for (const stop of tailStops(pos, tempo, tempoIndex, lengths)) if (!rest(stop, true)) return undefined;
     flushTempo(lastAt);
   }
 

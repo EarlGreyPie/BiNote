@@ -93,7 +93,11 @@ describe("splitSong 악보마다", { timeout: 30_000 }, () => {
     const r = splitSong(s, { ...MOBILE_PROFILE, charLimitPerScore: 40 }, { gapMs: null });
     expect(r.parts.length).toBeGreaterThan(1);
     for (const part of r.parts) {
-      for (const text of part.texts) expect(parseMml(text.text).tempo.some((e) => eq(e.at, rat(0)) && e.bpm === 150)).toBe(true);
+      for (const text of part.texts) {
+        // 템포는 그 악보 글이나, 한도 때문에 더한 템포 트랙에 있다
+        const tempo = [text.text, part.tempoTracks.get(text.trackId) ?? ""].flatMap((x) => parseMml(x).tempo);
+        expect(tempo.some((e) => eq(e.at, rat(0)) && e.bpm === 150)).toBe(true);
+      }
       if (part === r.parts.at(-1)) continue;
       const length = { n: part.end.n * part.start.d - part.start.n * part.end.d, d: part.end.d * part.start.d };
       for (const text of part.texts) {
@@ -192,11 +196,11 @@ describe("gameScores 오르골·축음기 붙여넣기", () => {
     expect(scores[1]!.texts.map((x) => x.trackId)).toEqual(["d", "e", "f"]);
   });
 
-  it("4·5트랙 오르골은 2장의 빈 소리 칸을 빈 채널로 두어 앞 트랙이 두 번 나지 않는다", () => {
+  it("4·5트랙 오르골은 2장의 빈 소리 칸을 쉼표로 채워 앞 트랙이 두 번 나지 않는다", () => {
     const keep = (ids: string[]) => ({ ...six(), tracks: six().tracks.filter((t) => ids.includes(t.id)) });
     const four = gameScores(keep(["a", "b", "c", "d", "x"]), chords, 6);
     expect(four.map((x) => x.pasted)).toEqual([["a", "b", "c", "d"], ["d", null, null, "a", "b", "c"], ["x"]]);
-    expect(four[1]!.text.split(",").slice(1, 3)).toEqual(["", ""]);
+    expect(four[1]!.text.split(",").slice(1, 3)).toEqual(["r2r2", "r2r2"]);
     const five = gameScores(keep(["a", "b", "c", "d", "e", "x"]), chords, 6);
     expect(five.map((x) => x.pasted)).toEqual([["a", "b", "c", "d", "e"], ["d", "e", null, "a", "b", "c"], ["x"]]);
     // 소리 칸(앞 3)에 든 트랙은 곡 전체에서 한 번씩

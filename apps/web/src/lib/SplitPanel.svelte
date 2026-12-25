@@ -98,7 +98,7 @@
   };
 
   /** 게임 붙여넣기 단위: 권마다 연주자별 악보 하나 (MML@트랙1,트랙2,...;) */
-  const scoresOf = (part: SplitResult["parts"][number]) => playerScores(song, part.texts, maxChords, pasteLimit);
+  const scoresOf = (part: SplitResult["parts"][number]) => playerScores(song, part.texts, maxChords, pasteLimit, part.tempoTracks);
 </script>
 
 <section class="split">
@@ -225,6 +225,14 @@
             <button class="small" onclick={() => copy(id, text)} disabled={text.length === 0 || blockedIn(part, trackId)}>
               {copied === id ? t("ui.copied") : t("ui.copy")}
             </button>
+          </li>
+        {/each}
+        {#each part.tempoTracks as [first, text] (first)}
+          {@const id = `${i}:tempo:${first}`}
+          <li class="tempo-track" title={t("ui.tempoTrackHint")}>
+            <span class="name">{t("ui.tempoTrack")}</span>
+            <span class="muted">{t("ui.chars", { count: text.length })} / {limit}</span>
+            <button class="small" onclick={() => copy(id, text)}>{copied === id ? t("ui.copied") : t("ui.copy")}</button>
           </li>
         {/each}
       </ul>

@@ -11,6 +11,12 @@ import { restText } from "./printer.js";
  * 원문 없는 트랙은 끝 쉼표를 알 수 없으므로 마지막 음 끝이 길이다.
  */
 
+/**
+ * 권 끝에 덧붙이는 버려질 쉼표. 게임은 채널의 맨 끝 쉼표 하나를 길이에서 빼므로, 지킬 쉼표 뒤에 하나를 더 둔다.
+ * 빠지지 않더라도 어긋남이 가장 작도록 가장 짧은 쉼표로 쓴다
+ */
+export const THROWAWAY_REST = "r64";
+
 /** 원문의 게임 길이 (맨 끝 쉼표는 게임이 길이에서 뺀다), 곡 위치로. 원문은 자기 셈(TrackText.count)으로 읽는다. lengths: 곡 프로필의 길이 한도 (틱 말고 나머지 값) */
 export function textEnd(mml: TrackText, parsed?: ParseResult, lengths?: LengthLimit): Rat {
   const p = parsed ?? parseMml(mml.text, { lengths: textLimit(mml, lengths) });
