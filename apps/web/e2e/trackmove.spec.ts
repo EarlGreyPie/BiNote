@@ -26,6 +26,8 @@ async function center(el: Locator, fx = 0.5): Promise<{ x: number; y: number }> 
 const undo = (page: Page) => page.getByRole("button", { name: "실행 취소" }).click();
 
 test.beforeEach(async ({ page }) => {
+  // noteAt이 화면 좌표로 음을 짚는다. 처음부터 보이는 미니맵(44px)만큼 밀리지 않게 끄고 시작한다
+  await page.addInitScript(() => localStorage.setItem("mmlce.minimap", "0"));
   await openApp(page);
 });
 

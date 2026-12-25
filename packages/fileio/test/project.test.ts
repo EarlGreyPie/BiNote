@@ -11,7 +11,7 @@ function sample(): Song {
     markers: [{ id: "m1", at: rat(1, 7), label: "A" }],
     timeSig: [{ at: rat(0), beats: 3, unit: 4 }],
     // 오르골에서 떼어 낸 악보 표시와 악보 타브 튜닝도 왕복한다
-    players: [...song.players, { id: "p9", name: "류트 1", instrument: { canonical: "lute", program: 0 }, splitFrom: song.players[0]!.id, tab: { tuning: "dropD", capo: 2 } }],
+    players: [...song.players, { id: "p9", name: "류트 1", instrument: { canonical: "lute", program: 0 }, splitFrom: song.players[0]!.id, duoPlay: true, tab: { tuning: "dropD", capo: 2 } }],
     tracks: song.tracks.map((tr, i) => (i === 1 ? { ...tr, instrument: { canonical: "lute", program: 0 }, mute: true, mix: { volume: 100, pan: 30 } } : tr)),
     sources: [{ id: "s1", kind: "audio", fileName: "원곡.mp3", offsetSec: 0.25 }],
   };

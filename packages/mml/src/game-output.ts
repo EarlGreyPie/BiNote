@@ -1,5 +1,5 @@
 import { foldPitch, soundingRangeOf, trackInstrument, bpmBefore, bpmAt, toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
-import { mmlAt, pasteTrackIds, scoreChunks, type ScoreChunk } from "./clipboard.js";
+import { duoChunks, mmlAt, pasteTrackIds, scoreChunks, type ScoreChunk } from "./clipboard.js";
 import { mergeTies, textMatches } from "./compare.js";
 import { ownText, trackSource } from "./edit.js";
 import { optimizeMml } from "./optimizer.js";
@@ -188,6 +188,26 @@ export function gameScores(
   });
 }
 
+/**
+ * 악보 하나를 붙여넣는 장들. 둘이 나눠 연주하는 악보면 두 장(글은 같고 채널 차례만 돌린다, duoChunks), 아니면 그대로 한 장.
+ * 게임에 넣을 글을 보이거나 복사하는 곳은 이것을 거친다
+ */
+export function scoreSheets(song: Song, score: GameScore, profile: GameProfile): readonly GameScore[] {
+  const sheets = duoChunks(song, score, profile);
+  if (!sheets) return [score];
+  const textOf = new Map(score.texts.map((x) => [x.trackId, x.text]));
+  return sheets.map((sheet) => {
+    const limits = slotLimits(sheet.trackIds, sheet.pasted, profile);
+    return {
+      ...score,
+      ...sheet,
+      texts: sheet.trackIds.map((trackId, k) => ({ trackId, text: textOf.get(trackId)!, limit: limits[k]! })),
+      text: mmlAt(sheet.pasted.map((id) => (id === null ? "" : textOf.get(id)!)), profile),
+      asIs: score.asIs.filter((id) => sheet.trackIds.includes(id)),
+    };
+  });
+}
+
 /** 트랙마다 붙여넣는 자리(pasted 안 위치)의 글자 수 한도. 자리에 없는 트랙은 맨 앞 자리로 본다 */
 function slotLimits(trackIds: readonly string[], pasted: readonly (string | null)[], profile: GameProfile): number[] {
   return trackIds.map((id) => charLimitAt(profile, Math.max(0, pasted.indexOf(id))));
@@ -268,7 +288,8 @@ function withoutTempo(source: TrackText, lengths: LengthLimit): string {
  * 여러 악보에서 고른 트랙(최대 pasteLimit개)을 붙여넣는 글 하나로 쓴다. 게임은 붙여넣은 글 하나를 악보 하나로 친다:
  * 템포는 이 글 안에서만 읽고(없으면 t120, 다른 붙여넣기에서 이어받지 않는다), 길이는 가장 긴 채널로 정한다.
  * 그래서 템포를 넣으면 곡 처음 템포(없으면 t120)부터 고른 트랙에 모두 넣고, 길이는 고른 트랙 중 가장 긴 트랙에 맞춘다(padScore).
- * 고른 트랙이 오르골·축음기 악보 하나와 똑같으면 지금까지처럼 나머지 트랙을 소리 없는 채널로 붙인다 (pasteTrackIds)
+ * 고른 트랙이 오르골·축음기 악보 하나와 똑같으면 지금까지처럼 나머지 트랙을 소리 없는 채널로 붙인다 (pasteTrackIds).
+ * 둘이 나눠 연주하는 악보의 한 사람 몫과 똑같아도 나머지를 붙이고, 이때는 두 장의 글이 같게 악보 차례로 쓴 뒤 채널만 돌린다 (duoChunks)
  */
 export function gamePaste(
   song: Song,
@@ -282,9 +303,12 @@ export function gamePaste(
   const lengths = profile.length;
   const order = song.tracks.map((t) => t.id);
   const trackIds = order.filter((id) => selected.includes(id));
-  const chunk = scoreChunks(song, maxChords).find((c) => c.trackIds.length === trackIds.length && c.trackIds.every((id, k) => id === trackIds[k]));
-  const pasted = orderPasted(chunk ? pasteTrackIds(song, chunk, maxChords, pasteLimit) : trackIds, trackIds, options.order);
-  const ids = pasted.filter((id): id is string => id !== null);
+  const picked = (c: ScoreChunk) => c.trackIds.length === trackIds.length && c.trackIds.every((id, k) => id === trackIds[k]);
+  const chunks = scoreChunks(song, maxChords);
+  const chunk = chunks.find(picked);
+  const duo = chunk ? undefined : chunks.flatMap((c) => (duoChunks(song, c, profile) ?? []).map((sheet) => ({ sheet, whole: c.trackIds }))).find((x) => picked(x.sheet));
+  const pasted = orderPasted(chunk ? pasteTrackIds(song, chunk, maxChords, pasteLimit) : (duo?.sheet.pasted ?? trackIds), trackIds, options.order);
+  const ids = duo ? [...duo.whole] : pasted.filter((id): id is string => id !== null);
   const tracks = ids.map((id) => song.tracks.find((t) => t.id === id)!);
   const end = scoreEnd(tracks, undefined, lengths);
   const map = audibleTempo(options.tempoMap ?? song.tempo);
@@ -299,7 +323,7 @@ export function gamePaste(
   /** 템포를 뒤 자리(붙여넣는 자리로 4번 이후)에 먼저 두거나, 자리를 가리지 않고 두고 쓴 글 */
   const write = (anySeat: boolean, extra = false) => {
     const moves: TempoMove[] = [];
-    const prefer = extra ? [...ids.map(() => false), true] : anySeat ? undefined : tempoSeats(ids.map((id) => pasted.indexOf(id)), profile);
+    const prefer = extra ? [...ids.map(() => false), true] : anySeat ? undefined : tempoSeats(ids.map((id) => (duo ?? { whole: pasted }).whole.indexOf(id)), profile);
     const placed = placeTempo(extra ? [...notes, []] : notes, gameTempo(tempo, lengths), moves, undefined, undefined, lengths, undefined, prefer);
     const out = tracks.map((t, k) => {
       const text = rewritten(t, placed[k] ?? [], profile);

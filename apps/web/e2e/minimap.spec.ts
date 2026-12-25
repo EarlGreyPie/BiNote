@@ -1,20 +1,19 @@
 import type { Page } from "@playwright/test";
 import { expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 곡 전체 미니맵 (실험실 minimap, 1.1.5): 세 보기 위의 띠에서 보기를 옮긴다. 곡은 바꾸지 않는다
+// 곡 전체 미니맵 (1.1.5): 세 보기 위의 띠에서 보기를 옮긴다. 곡은 바꾸지 않는다
 
 const VIEWS = ["피아노롤", "타브", "오선보"] as const;
 type View = (typeof VIEWS)[number];
 const BARS = 60;
 
+test.use({ viewport: { width: 1280, height: 800 } });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem("minimap-set")) return;
     sessionStorage.setItem("minimap-set", "1");
-    localStorage.setItem("mmlce.labs", "1");
     localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "new" }));
   });
-  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 const strip = (page: Page) => page.locator(".minimap");
@@ -141,10 +140,10 @@ test("재생 중에 누르면 그 자리부터 이어 재생한다", async ({ pa
     .toBeGreaterThan(0.49);
 });
 
-test("실험실 메뉴와 명령 찾기에서 켜고 끄며, 다시 열어도 그대로다", async ({ page }) => {
+test("보기 메뉴와 명령 찾기에서 켜고 끄며, 다시 열어도 그대로다", async ({ page }) => {
   await openLongSong(page);
   await expect(strip(page)).toBeVisible();
-  await menu(page, "실험실", "곡 전체 미니맵");
+  await menu(page, "보기", /^표시/, "곡 전체 미니맵");
   await expect(strip(page)).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "새 악보", exact: true }).waitFor();
@@ -177,8 +176,20 @@ test("낮은 화면: 아래 칸을 접었을 때만 얇게 보이고, 보기 칸
 
 test.describe("폰", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test("처음에는 꺼져 있고, 보기 메뉴에서 켜면 다시 열어도 켜져 있다", async ({ page }) => {
+    await openLongSong(page);
+    await expect(page.locator(".roll canvas").first()).toBeVisible();
+    await expect(strip(page)).toHaveCount(0);
+    await page.locator(".topbar").getByRole("button", { name: "메뉴", exact: true }).tap();
+    for (const name of [/^보기/, /^표시/, /^곡 전체 미니맵/]) await page.getByRole("menuitem", { name }).first().tap();
+    await expect(strip(page)).toHaveClass(/thin/);
+    await page.reload();
+    await page.getByRole("button", { name: "새 악보", exact: true }).waitFor();
+    await pasteAsNewSong(page, "MML@cdef;");
+    await expect(strip(page)).toBeVisible();
+  });
   test("얇은 띠를 손가락으로 눌러 넘기고, 띠 끝은 받지 않는다", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => localStorage.setItem("mmlce.minimap", "1"));
     await openLongSong(page);
     await expect(strip(page)).toHaveClass(/thin/);
     const box = (await strip(page).boundingBox())!;

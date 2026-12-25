@@ -25,6 +25,7 @@
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
+  import type { PartTag } from "./duoPlay";
   import { drawGutter, drawStaff, loadVexFlow, type StaffDrawn, type StaffHit, type StaffChordHit, type StaffRow, type StaffRunHit, type VexFlowModule } from "./staffDraw";
   import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, linePlace, STAFF_CHORD_ROW, STAFF_GUTTER, STAFF_TOP, STAFF_ZOOM, staffGeom, timeToX, visibleBars, wrapBars, xToTime, type BarPlace, type TimeAnchors } from "./staffLayout";
   import { parseStaffTempoMode, runLabel, tempoLead, tempoReserve, tempoTexts, type StaffTempoMode } from "./staffTempo";
@@ -56,6 +57,8 @@
     volume: { readonly min: number; readonly max: number };
     /** 악기별로 MML 음보다 몇 옥타브 높게 소리 나는지 (GameProfile.soundingOctave). 음자리표 8va 표시 */
     soundingOctave?: Readonly<Record<string, number>>;
+    /** 여러 명·여러 대가 나눠 맡는 악보의 이름표 (duoPlay.ts partTags). 단 이름 위에 적는다 */
+    parts?: ReadonlyMap<string, PartTag> | undefined;
     /** 재생 중 재생선 (온음표 단위) */
     playhead: number | undefined;
     cursor: number | undefined;
@@ -135,7 +138,7 @@
     work?: number | undefined;
   }
 
-  let { song, mergeMarks, trackIds, colors, volume, soundingOctave = {}, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools, memory, onmemory, onshown, chords, ghosts = [], bands = [], books = [], loop, work }: Props = $props();
+  let { song, mergeMarks, trackIds, colors, volume, soundingOctave = {}, parts, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools, memory, onmemory, onshown, chords, ghosts = [], bands = [], books = [], loop, work }: Props = $props();
 
   /** 오선보 탭에서만 고른다 (위 칸은 보기만) */
   const editing = $derived(full && !!onnotes);
@@ -960,7 +963,7 @@
    * (넣을 자리와 바꿀 음이 실제 음 하나하나라서)
    */
   const symbols = $derived(noteSymbolsOn() && !entry && !repitch ? symbolsOf(song) : undefined);
-  const rows: StaffRow[] = $derived(staffRows(symbols?.song ?? song, trackIds, bars, colors, volume, soundingOctave, pedals, symbols));
+  const rows: StaffRow[] = $derived(staffRows(symbols?.song ?? song, trackIds, bars, colors, volume, soundingOctave, pedals, symbols, parts));
   const views = $derived(rows.flatMap((r) => r.voices));
   /** 그린 음 id (너무 짧아 안 그린 음은 누를 수도 화살표로 갈 수도 없다) */
   const drawn = $derived(drawnNoteIds(views));
@@ -1026,6 +1029,8 @@
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
+      // 다른 보기로 바꾼 직후면 이미 치워졌다
+      if (!scroller) return;
       scrollLeft = scroller.scrollLeft;
       scrollTop = scroller.scrollTop;
       // 넘기면 이어 온 자리를 놓는다 (우리가 맞춘 스크롤은 heldTop과 같다)

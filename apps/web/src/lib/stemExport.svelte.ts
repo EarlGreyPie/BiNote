@@ -6,7 +6,7 @@ import type { StemRequest, StemResult } from "./stemRender";
 import { makeZip, ZIP_MIME, type ZipEntry } from "./zipStore";
 
 /**
- * 트랙별 WAV 저장의 진행 (실험실 stemWav): 파일을 하나씩 워커에서 굽고, 폴더에 쓰거나 압축 파일 하나로 묶는다.
+ * 트랙별 WAV 저장의 진행: 파일을 하나씩 워커에서 굽고, 폴더에 쓰거나 압축 파일 하나로 묶는다.
  * 구울 것은 시작할 때 모두 정해져 있어(PreparedStems) 굽는 동안 곡을 고쳐도 결과는 저장을 누른 때의 곡이다.
  * 소리가 넘쳐 잘린 파일이 있으면 그 자리를 남겨 두었다가, 모든 파일을 같은 배율로 줄여 다시 굽는다
  */

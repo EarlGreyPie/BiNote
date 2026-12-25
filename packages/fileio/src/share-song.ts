@@ -42,6 +42,8 @@ interface HeadPlayer {
   readonly o?: readonly (readonly [number, HeadInstrument])[];
   /** 타브 조율 [이름, 카포, 직접 입력한 줄] */
   readonly b?: readonly [string, number, (readonly number[])?];
+  /** 둘이 나눠 연주하는 악보 (Player.duoPlay). 모르는 앱은 지나친다 */
+  readonly d?: 1;
 }
 
 export type ShareText =
@@ -92,6 +94,7 @@ export function shareText(song: Song, tabOf: (player: Player) => PlayerTab | und
         i: instrumentOf(p.instrument),
         c: tracks.map((t) => cut(t.name)),
         ...(own.length > 0 ? { o: own } : {}),
+        ...(p.duoPlay ? { d: 1 as const } : {}),
         ...(tab ? { b: tab.strings ? ([tab.tuning, tab.capo, tab.strings] as const) : ([tab.tuning, tab.capo] as const) } : {}),
       };
     }),
@@ -146,7 +149,7 @@ function read(text: string): Song {
     ...(head.k ? { keys: head.k.map(([a, fifths]) => ({ at: at(a), fifths })) } : {}),
     players: song.players.map((p, i) => {
       const h = head.p[i]!;
-      return { ...p, name: name(h.n), instrument: instrument(h.i), ...(h.b ? { tab: { tuning: h.b[0], capo: h.b[1], ...(h.b[2] ? { strings: h.b[2] } : {}) } } : {}) };
+      return { ...p, name: name(h.n), instrument: instrument(h.i), ...(h.b ? { tab: { tuning: h.b[0], capo: h.b[1], ...(h.b[2] ? { strings: h.b[2] } : {}) } } : {}), ...(h.d === 1 ? { duoPlay: true as const } : {}) };
     }),
     tracks: song.players.flatMap((p, i) => {
       const h = head.p[i]!;

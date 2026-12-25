@@ -119,6 +119,8 @@ export interface Player {
   readonly splitFrom?: string;
   /** 이 악보에 고른 타브 보기 튜닝(앱이 아는 이름)과 카포. 없으면 앱 기본 튜닝. 실행 취소·다시 실행을 곡과 함께 따른다 */
   readonly tab?: PlayerTab;
+  /** 이 악보를 두 사람이 한 장씩 붙여넣어 나눠 연주한다 (duo-play.ts). 끄면 칸을 두지 않는다 */
+  readonly duoPlay?: true;
   readonly extras?: Extras;
 }
 

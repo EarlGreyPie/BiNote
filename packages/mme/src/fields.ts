@@ -43,7 +43,7 @@ export const MME_FIELDS = {
   made: known<MmeMadeRecord>({ id: true, tool: true, options: true, trackId: true, picked: true, before: true, after: true, addedTracks: true }),
   marker: known<MmeMarker>({ id: true, at: true, label: true, kind: true, done: true, end: true, trackId: true }),
   key: known<MmeKeyEvent>({ at: true, fifths: true }),
-  player: known<MmePlayer>({ id: true, name: true, instrument: true, splitFrom: true, tab: true }),
+  player: known<MmePlayer>({ id: true, name: true, instrument: true, splitFrom: true, tab: true, duoPlay: true }),
   track: known<MmeTrack>({
     id: true,
     playerId: true,

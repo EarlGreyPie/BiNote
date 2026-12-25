@@ -6,6 +6,7 @@
   import { lastTrackOf } from "./addTrackPlan";
   import StructureList from "./StructureList.svelte";
   import TrackMenu from "./TrackMenu.svelte";
+  import type { PartTag } from "./duoPlay";
   import type { ScoreGroup } from "./scores";
   import type { TrackActions } from "./trackActions";
   import { movedTooFar } from "./longPress";
@@ -24,13 +25,15 @@
     charLimit: (trackId: string) => number;
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
+    /** 여러 명·여러 대가 나눠 맡는 악보의 이름표 (duoPlay.ts partTags) */
+    parts?: ReadonlyMap<string, PartTag> | undefined;
     /** 새 배치 아래 칸의 탭 줄 안에 끼운다 (밑줄 없이 남는 폭을 쓴다) */
     inline?: boolean;
     /** 튜토리얼이 글자 수를 짚는 자리로 선택한 트랙 버튼의 글자 수를 쓴다 */
     guide?: boolean;
   }
 
-  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions, inline = false, guide = false }: Props = $props();
+  let { song, groups, chars, colors, activeTrackId, charLimit, trackInstrument, actions, parts, inline = false, guide = false }: Props = $props();
 
   let popover = $state(false);
   let root: HTMLDivElement;
@@ -196,6 +199,8 @@
           {@const track = trackOf(id)}
           {#if track}
             {@const count = chars.get(id) ?? 0}
+            {@const part = parts?.get(id)}
+            {#if part?.first}<span class="part" class:next={k > 0}>{part.text}</span>{/if}
             <button
               class="pill"
               class:on={id === activeTrackId}
@@ -258,7 +263,7 @@
       style:bottom={pop.bottom === undefined ? "auto" : `${pop.bottom}px`}
       style:max-height="{pop.maxHeight}px"
     >
-      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} />
+      <StructureList {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} actions={selectingActions} {parts} />
     </div>
   {/if}
 </div>
@@ -308,6 +313,17 @@
   :global([data-density="roomy"]) .add :global(.menu-button) {
     height: 28px;
     min-width: 36px;
+  }
+  .part {
+    flex: none;
+    font-size: var(--size-caption);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  /* 여기부터 다음 연주자 몫 (둘이 나눠 연주) */
+  .part.next {
+    padding-left: 6px;
+    border-left: 1px dashed var(--muted);
   }
   .flag {
     display: inline-flex;

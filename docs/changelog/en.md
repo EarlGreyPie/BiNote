@@ -2,6 +2,33 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.3 (2026-12-26)
+
+The third 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
+
+### Changes and improvements
+
+- **Transcribe from audio** — With **Place on the song's tempo** on, the key signature sent by Basic Scriptor now stays in the new song. If the current song already has a key signature, that one is kept. The key is estimated from the audio and can be wrong; the notes and the game code do not change.
+- **Keyboard direction** — You can put the black keys of the horizontal roll on the left. Choose it in **Settings → Display → Keyboard direction**; no other setting changes.
+- **Wheel direction** — You can make the wheel move the horizontal roll up and down (pitch) and Shift+wheel move it left and right (time). Choose it in **Settings → Display → Wheel direction**.
+- Both settings start as **Match key set**. If your key set is **MabiIcco compatible**, the black keys move to the left and the wheel moves up and down after the update, as in MabiIcco. To keep them as before, choose **Black keys on the right** and **Wheel time · Shift+wheel pitch**. With other key sets, nothing changes.
+- Fixed Shift+wheel not moving the pitch in browsers that treat Shift+wheel as horizontal scrolling.
+
+### Moved from Labs to regular features
+
+These now work without turning Labs on. They are in the same menus in the piano roll, tab and staff.
+
+- **Full backup** and **Open song from backup** — Open them from **Settings → Saving**, under the recent work list, or from command search. You can also choose a backup file (.zip) with Open score or drop it on the window.
+- **Export settings** and **Import settings** — Find them in **Settings → Saving → Settings file** and in command search. Resetting all settings to their defaults is in the same place.
+- **Save tracks as WAV** — Moved to **File → Save in another format**. The button in the Mixer tab and **Save only this track as WAV** in the track menu stay where they were.
+- **Song minimap** — Moved to **View → Show**. It starts on for PCs and tablets, and off for phones because the screen is small. If you have turned it on or off before, your choice is kept.
+
+### Labs
+
+- **Split between two players** — Two players can share a score with 4 to 6 tracks, three tracks each. Turn it on in **Labs → Import & export → Split between two players** or in the **Export MML** window, and the score becomes two sheets. Copy one for each player, paste them, and start together. Both sheets have the same length and tempo, so you stay together across several score books. A 6-track score now needs two players instead of four.
+- The ways to play score books now include a **Split** card. It appears for scores with notes on 5 or 6 tracks.
+- The track list and the staff show **1st player** and **2nd player** tags. Music box and gramophone scores with 4 or more tracks show **Music box 1**, **Music box 2** and so on.
+
 ## 1.1.5-beta.2 (2026-12-25)
 
 The second 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev). It also includes the English, Japanese and Chinese text corrections from 1.1.3.
@@ -161,7 +188,6 @@ You can choose the instrument and sound pack in one window, transcribe only the 
 - Share links open in 1.1.5 and later. Earlier versions don't show the song.
 - If you open a project with player names in an earlier version, the names stay in the file but are not shown there.
 - If a project with more than 5 automatic versions is opened in 1.1.0, 1.1.1 or 1.1.2 and you restore a version there, only the latest 5 automatic versions remain.
-
 ## 1.1.3 (2026-12-25)
 
 Fixes tracks shifting out of place in the code you paste into the game, and corrects the app text and guidebooks in English, Japanese and Chinese (Traditional and Simplified).

@@ -53,6 +53,7 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.menuWindows": ["창·판"],
   "ui.menuInputs": ["창·판"],
   "ui.timeScale": ["더블 타임", "하프 타임", "두배", "절반", "음 길이", "템포 두 배", "표기", "double time", "half time", "note values", "倍テンポ", "ハーフタイム", "音の長さ", "兩倍", "一半", "音長", "两倍", "音长"],
+  "ui.duoPlay": ["3+3", "둘이 3+3", "두 명이 나눠 연주", "2인 연주", "duo", "two players", "2人", "两人", "兩人"],
   "ui.pickCommand": ["트랙 악기", "사운드팩 선택", "듣기 소리"],
 };
 const OLD_BY_TEXT: readonly (readonly [RegExp, readonly string[]])[] = [

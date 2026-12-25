@@ -109,8 +109,8 @@
   const over = $derived(p.chars ? [...p.chars].filter(([id, n]) => n > limitFor(id)).length : 0);
   const ways = $derived(p.ways?.waysOf(p.song));
   const way = $derived(ways && p.ways?.chosen(p.song));
-  /** 트랙을 더한 방법을 선택했으면 그 결과, 아니면 지금 곡을 나눈 결과 */
-  const split = $derived(way && way.added.length > 0 ? way.plan : p.split);
+  /** 트랙을 더하거나 둘이 나눠 연주하는 방법을 선택했으면 그 결과, 아니면 지금 곡을 나눈 결과 */
+  const split = $derived(way && (way.added.length > 0 || way.duo) ? way.plan : p.split);
   const firstMax = $derived(p.profile.ensembleSeats?.firstMax ?? 0);
   const firstSeat = $derived(p.ways?.firstSeat ?? firstMax);
   /** 파트마다 이어 읽는 악보책(PC)이면 장 수, 아니면 나눈 권 수 */

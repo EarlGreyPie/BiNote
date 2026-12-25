@@ -30,7 +30,7 @@
     onlisten: (trackId: string, change: { mute?: boolean; solo?: boolean }) => void;
     onpick: (trackId: string) => void;
     volumeStep: VolumeStepper;
-    /** 트랙별 WAV로 저장 창 열기 (실험실 stemWav). blocked: 지금 할 수 없는 까닭 */
+    /** 트랙별 WAV로 저장 창 열기. blocked: 지금 할 수 없는 까닭 */
     stems?: { open(): void; blocked: string | undefined } | undefined;
   }
 

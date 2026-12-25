@@ -2,7 +2,7 @@ import { barAt, barBounds, eq, rat, toFloat, type Rat, type TimeSigEvent, type T
 import type { ViewPlace } from "./viewCarry";
 
 /**
- * 곡 전체 미니맵(실험실 minimap)의 셈. 띠의 그림과 보기 옮기기는 화면 좌표라 시간을 수(온음표 단위)로 다룬다.
+ * 곡 전체 미니맵의 셈. 띠의 그림과 보기 옮기기는 화면 좌표라 시간을 수(온음표 단위)로 다룬다.
  * 곡에 닿는 값은 두 번 누른 마디의 처음 하나뿐이고, 그것은 minimapBarStart가 분수로 준다
  */
 
@@ -105,6 +105,11 @@ const PANE_MIN_LOW_REM = 20;
 const THIN_PANE_REM = 25;
 /** 이보다 좁으면(폰, 600px) 얇은 띠 */
 const THIN_WIDTH_REM = 37.5;
+
+/** 띠를 보일지: 직접 고른 것이 먼저다. 고른 적이 없으면 폰 폭에서만 끈다 (폰은 띠가 보기 칸의 한 할이라 음이 보일 자리가 모자란다) */
+export function minimapWanted(picked: boolean | undefined, windowWidthRem: number): boolean {
+  return picked ?? windowWidthRem >= THIN_WIDTH_REM;
+}
 
 /** 띠를 어떻게 둘지: 보통 44px, 폰과 낮은 화면·낮은 보기 칸은 얇게 28px, 보기 칸이 낮으면 숨김 */
 export function minimapShape(paneHeightRem: number, paneWidthRem: number, low: boolean): MinimapShape {

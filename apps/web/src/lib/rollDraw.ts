@@ -850,7 +850,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     });
   }
 
-  // 건반 띠: 실제 피아노처럼 흰건반은 넓게, 검은건반은 짧고 좁게 (롤 쪽에 붙임). 음 칸은 반음마다 같다
+  // 건반 띠: 실제 피아노처럼 흰건반은 넓게, 검은건반은 짧고 좁게 (롤 쪽에 붙임, 가로 롤의 마비꼬 방식은 왼쪽 끝). 음 칸은 반음마다 같다
   const k = v.pxPerKey;
   const along = (u: number) => (horizontal ? (v.edgePitch + 1 - u) * k : (u - v.edgePitch) * k);
   const strip = horizontal ? { x: 0, y: 0, w: v.keyboard, h: v.height } : { x: 0, y: v.height - v.keyboard, w: v.width, h: v.keyboard };
@@ -885,21 +885,22 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     else g.fillRect(a, strip.y, 1, v.keyboard);
   }
   const blackLen = v.keyboard * BLACK_KEY_LENGTH;
+  const outside = horizontal && !!v.blackKeysOutside;
   g.fillStyle = "#2a2f3a";
   for (let p = low; p <= high; p++) {
     if (!isBlackKey(p)) continue;
     // 검은건반 폭은 칸의 80%, 칸 가운데에
     const a = Math.min(along(p), along(p + 1)) + k * 0.1;
     g.fillStyle = lit.get(p) ?? "#2a2f3a";
-    if (horizontal) g.fillRect(v.keyboard - blackLen, a, blackLen, k * 0.8);
+    if (horizontal) g.fillRect(outside ? 0 : v.keyboard - blackLen, a, blackLen, k * 0.8);
     else g.fillRect(a, strip.y, k * 0.8, blackLen);
   }
-  // 음색 경계: 건반 띠 롤 쪽 끝에 강조색 짧은 선 (흰건반 이름 글자를 가리지 않게 띠 절반만)
+  // 음색 경계: 건반 띠의 검은건반 쪽 끝에 강조색 짧은 선 (흰건반 이름 글자를 가리지 않게 띠 절반만)
   if (zoneEdges.length > 0) {
     g.fillStyle = o.css("--accent");
     for (const p of zoneEdges) {
       const a = along(p);
-      if (horizontal) g.fillRect(v.keyboard / 2, a - 1, v.keyboard / 2, 2);
+      if (horizontal) g.fillRect(outside ? 0 : v.keyboard / 2, a - 1, v.keyboard / 2, 2);
       else g.fillRect(a - 1, strip.y, 2, v.keyboard / 2);
     }
   }
@@ -910,7 +911,9 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   g.font = '10px "Pretendard GOV", system-ui, sans-serif';
   for (let p = low; p <= high; p++) {
     if (p % 12 !== 0) continue;
-    if (horizontal) g.fillText(`o${octaveOf(p)}c`, 4, along(p) - 2);
+    const name = `o${octaveOf(p)}c`;
+    // 이름은 흰건반이 넓게 보이는 쪽에 쓴다
+    if (horizontal) g.fillText(name, outside ? v.keyboard - g.measureText(name).width - 4 : 4, along(p) - 2);
     else g.fillText(`o${octaveOf(p)}`, along(p) + 1, v.height - 4);
   }
 

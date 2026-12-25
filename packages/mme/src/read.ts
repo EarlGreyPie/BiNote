@@ -448,6 +448,7 @@ class Reader<Tool extends string> {
         instrument: readInstrument(p.instrument) ?? { canonical: "piano" },
         ...(splitFrom ? { splitFrom } : {}),
         ...(tab ? { tab } : {}),
+        ...(p.duoPlay === true ? { duoPlay: true as const } : {}),
         ...withExtras(p, F.player, PLAYER_INNER),
       });
     }

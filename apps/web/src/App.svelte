@@ -93,6 +93,8 @@
     type Note,
     type Rat,
     setRole,
+    duoPlayBlock,
+    duoPlays,
     type Command,
     type GameProfile,
     type Song,
@@ -264,6 +266,7 @@
     gameCharCounts,
     trackLimits,
     ensembleSummary,
+    setDuoPlay,
     scoreEnd,
     limitOf as slotLimitOf,
     paintByScore,
@@ -587,6 +590,8 @@
   import TabView from "./lib/TabView.svelte";
   import StaffView from "./lib/StaffView.svelte";
   import type { NoteEditor } from "./lib/noteEditor";
+  import { KEY_SIDE_LABEL, ROLL_HABITS, WHEEL_LABEL } from "./lib/rollHabit";
+  import { rollHabit, setRollKeySide, setRollWheel } from "./lib/rollHabit.svelte";
   import KeymapDialog from "./lib/KeymapDialog.svelte";
   import AboutDialog from "./lib/AboutDialog.svelte";
   import ReleaseNotesDialog from "./lib/ReleaseNotesDialog.svelte";
@@ -601,6 +606,7 @@
   import type { ExportResume } from "./lib/output";
   import { editLimit, looseCounts, sumOf, type LooseResume } from "./lib/looseLength";
   import { looseView } from "./lib/looseView.svelte";
+  import { duoBlockText, partTags } from "./lib/duoPlay";
   import OutputPanel from "./lib/OutputPanel.svelte";
   import OptimizePreview from "./lib/OptimizePreview.svelte";
   import { outputRows, previewRows, tempoAdvice, type TempoAdvice } from "./lib/output";
@@ -1034,7 +1040,7 @@
   let keymapStore = $state.raw<KeymapStore>(keymapLoaded);
   const keymap = $derived(activeSettings(keymapStore));
   let showKeymap = $state(false);
-  /** 설정 내보내기·가져오기 (실험실 settingsFile, SettingsFile.svelte) */
+  /** 설정 내보내기·가져오기 (SettingsFile.svelte) */
   let settingsFile = $state<ReturnType<typeof SettingsFile> | undefined>(undefined);
   /** 설정 파일(.json)이면 악보로 열지 않고 설정 가져오기 창을 연다 */
   function takeSettingsFile(file: File): boolean {
@@ -1050,6 +1056,7 @@
   // 보기(피아노롤·타브·오선보)가 자기 범위 키를 읽는 곳 (activeKeys.svelte.ts)
   $effect.pre(() => {
     activeKeys.bindings = bindings;
+    activeKeys.preset = keymap.preset;
   });
   let roll = $state<ReturnType<typeof PianoRoll> | undefined>(undefined);
   let tab = $state<ReturnType<typeof TabView> | undefined>(undefined);
@@ -1560,6 +1567,28 @@
   // 악보 하나에 담는 트랙 수는 악기마다 (오르골 3)
   const chordsOf = $derived((playerId: string) => maxChordsOf(profile, song?.players.find((p) => p.id === playerId)?.instrument.canonical));
   const groups = $derived(song ? scoreGroups(song, chordsOf) : []);
+  /** 둘이 나눠 연주하는 악보와 여러 대로 나뉜 오르골·축음기의 이름표 (트랙 목록과 오선보) */
+  const parts = $derived(song ? partTags(song, groups, profile, labs.on, { say: t, instrument: instrumentName }) : undefined);
+  /** 실험실 duoPlay: 이 악보를 둘이 나눠 연주하게 켜고 끈다 (메뉴·명령 찾기·MML로 내보내기 창이 같은 값을 바꾼다) */
+  function setDuo(playerId: string, on: boolean) {
+    runIfChanged(setDuoPlay(playerId, on, t("ui.duoPlay")));
+    // 붙여넣은 직후 요약의 인원이 달라졌다
+    dropSummary();
+    flash("");
+  }
+  function duoItem(): MenuAction | undefined {
+    if (!profile.ensembleSeats) return undefined;
+    const id = song?.tracks.find((tr) => tr.id === activeTrackId)?.playerId ?? song?.players[0]?.id;
+    const block = song && id ? duoPlayBlock(song, id, profile) : undefined;
+    const on = !!song && !!id && duoPlays(song, id, profile);
+    return {
+      label: t("ui.duoPlay"),
+      title: duoBlockText(block, profile, t) ?? t("ui.labDuoPlayHelp"),
+      checked: on,
+      disabled: !song || !id || block !== undefined,
+      run: () => id && setDuo(id, !on),
+    };
+  }
   /**
    * 트랙마다 내보낼 때(악보 단위로 다시 쓴 게임 글) 글자 수. 원문은 주석·줄바꿈·겹친 v·l까지 세어 게임 글보다 길 수 있어
    * 트랙 목록·편집기·상태줄의 한도 표시는 이 수로 한다. 다시 쓰기는 무거우므로 고친 뒤 잠깐 쉬었을 때 센다 (처음 열 때는 바로)
@@ -2295,7 +2324,7 @@
   let wavToken = 0;
   /** 원곡 다듬기의 "지금 곡 굽기"가 도는 중 */
   let bakingSong = $state(false);
-  /** 실험실 트랙별 WAV 저장: 진행과 결과는 아래쪽 일 줄(StemJobRows)에 보인다 */
+  /** 트랙별 WAV 저장: 진행과 결과는 아래쪽 일 줄(StemJobRows)에 보인다 */
   const stems = new StemExport(stemsEnded);
   let stemOpen = $state(false);
   let stemReady = $state.raw<StemFile | undefined>(undefined);
@@ -2402,7 +2431,7 @@
     splitFailed = undefined;
     const request = {
       song: target,
-      profile: bookWaysView.profileFor($state.snapshot(profile) as GameProfile),
+      profile: bookWaysView.profileFor($state.snapshot(profile) as GameProfile, song),
       spread: splitPrefs.spread,
       thorough: splitPrefs.thorough,
       locked: [...lockedIds],
@@ -2587,7 +2616,7 @@
   /** 악보 열기. 열기 창을 띄울 수 있는 브라우저(PC 크롬·엣지)는 연 프로젝트 파일을 기억해 다음 저장에서 바로 쓴다 */
   async function openScoreFile() {
     if (!canOpenFile) return openInput.click();
-    const picked = await pickOpenFile(labs.on ? [...openScoreExtensions, ".zip"] : openScoreExtensions);
+    const picked = await pickOpenFile([...openScoreExtensions, ".zip"]);
     if (picked === "cancelled") return;
     if (!picked) return openInput.click();
     if (takeSettingsFile(picked.file)) return;
@@ -3150,11 +3179,11 @@
     worksElsewhere = elsewhere;
   }
 
-  /** 전체 백업 (실험실 fullBackup, Backup.svelte) */
+  /** 전체 백업 (Backup.svelte) */
   let backup = $state<ReturnType<typeof Backup> | undefined>(undefined);
   /** 압축 파일이면 악보로 열지 않고 백업에서 곡 열기 창을 연다 */
   function takeBackup(file: File): boolean {
-    if (!labs.on || !backup || !/\.zip$/i.test(file.name)) return false;
+    if (!backup || !/\.zip$/i.test(file.name)) return false;
     void backup.openFile(file);
     return true;
   }
@@ -6978,7 +7007,7 @@
     stop();
   }
 
-  // ── 곡 전체 미니맵 (실험실 minimap, SongMinimap.svelte). 보기와의 약속은 둘뿐이다: 보기가 보이는 구간을 알리고, 앱이 시킨 시간으로 옮긴다 ──
+  // ── 곡 전체 미니맵 (SongMinimap.svelte). 보기와의 약속은 둘뿐이다: 보기가 보이는 구간을 알리고, 앱이 시킨 시간으로 옮긴다 ──
   let viewPaneWidth = $state(0);
   let viewPaneHeight = $state(0);
   // 화음 이름 줄 (실험실 chordRow, chordRow.svelte.ts): 세 보기가 같은 목록을 받아 그린다. 곡은 바꾸지 않는다
@@ -6999,7 +7028,7 @@
   }
 
   /** 본보기 악보 띠가 떠 있으면 세로 자리가 모자라 숨긴다 */
-  const minimapNow = $derived(minimapOn() && !modelBandShown ? minimapShape((viewPaneHeight - (chordRow.view ? CHORD_ROW_PX : 0)) / remPx, viewPaneWidth / remPx, lowShell) : "hidden");
+  const minimapNow = $derived(minimapOn(viewportWidth / remPx) && !modelBandShown ? minimapShape((viewPaneHeight - (chordRow.view ? CHORD_ROW_PX : 0)) / remPx, viewPaneWidth / remPx, lowShell) : "hidden");
   function showTimeAt(start: number) {
     if (viewMode === "roll") roll?.showTime(start);
     else if (viewMode === "tab") tab?.showTime(start);
@@ -7012,8 +7041,8 @@
   }
   /** 롤 녹화 중에는 녹화 판 크기가 바뀌지 않게 막는다 (옆 칸 여닫기와 같게) */
   function switchMinimap(): boolean {
-    if (!labs.on || rollRecording) return false;
-    toggleMinimap();
+    if (rollRecording) return false;
+    toggleMinimap(viewportWidth / remPx);
     return true;
   }
 
@@ -8167,8 +8196,8 @@
   $effect(() => {
     if (!labs.on && transcribeOpen) transcribeOpen = undefined;
   });
-  /** 받아 적은 음을 놓을 시간 틀: 지금 곡의 템포·박자와 원곡 어긋남 (재생과 같은 뜻: 원곡 시각 = 곡 시각 + 어긋남) */
-  const transcribeTiming = $derived(song ? { tempo: song.tempo, timeSig: song.timeSig, offsetSeconds: (reference?.offsetMs ?? 0) / 1000 } : undefined);
+  /** 받아 적은 음을 놓을 시간 틀: 지금 곡의 템포·박자·조표와 원곡 어긋남 (재생과 같은 뜻: 원곡 시각 = 곡 시각 + 어긋남) */
+  const transcribeTiming = $derived(song ? { tempo: song.tempo, timeSig: song.timeSig, keys: song.keys, offsetSeconds: (reference?.offsetMs ?? 0) / 1000 } : undefined);
   /** "반복 구간만 받아 적기"를 쓸 수 없는 까닭 (쓸 수 있으면 undefined) */
   const transcribeLoopBlocked = (): string | undefined =>
     !reference || loadingReference ? t("ui.loudnessNoReference") : !loopRat() ? t("ui.transcribeLoopNoLoop") : picking ? t("ui.importWhilePicking") : undefined;
@@ -9274,6 +9303,7 @@
     // 원곡 파일 여러 개에서 구간을 골라 .wav 하나로 구워 원곡으로 쓴다 (곡은 바꾸지 않는다)
     "lab.referenceCut": () => ({ label: t("ui.referenceCutMenu"), title: t("ui.labReferenceCutHelp"), disabled: !song || loadingReference, run: () => openReferenceCut() }),
     "lab.ensemble": () => ({ label: t("ui.labEnsemble") + "…", title: t("ui.labEnsembleHelp"), disabled: !song, run: () => (ensembleOpen = true) }),
+    "lab.duoPlay": duoItem,
     "lab.recordAgain": () => ({ label: t("ui.recordTakesAgain"), title: t("ui.recordTakesAgainHelp"), hint: keyOf("record.again"), disabled: !takeGroup || !midiKeys.status, run: () => run("record.again") }),
     "lab.recordPrev": () => ({ label: t("ui.recordTakesPrev"), hint: keyOf("record.takePrev"), disabled: !takeGroup, run: () => run("record.takePrev") }),
     "lab.recordNext": () => ({ label: t("ui.recordTakesNext"), hint: keyOf("record.takeNext"), disabled: !takeGroup, run: () => run("record.takeNext") }),
@@ -9282,7 +9312,7 @@
     "lab.recordDone": () => ({ label: t("ui.recordTakesClose"), title: t("ui.recordTakesCloseHelp"), hint: keyOf("record.takesDone"), disabled: !takeGroup, run: () => run("record.takesDone") }),
     "lab.loopBars": () => ({ label: t("ui.loopBars"), title: t("ui.loopBarsHelp"), hint: keyOf("play.loopBars"), disabled: !song, run: () => run("play.loopBars") }),
     "lab.share": () => ({ label: t("ui.share") + "…", title: t("ui.shareHelp"), disabled: !song, run: openShare }),
-    "lab.stemWav": () => ({ label: t("ui.labStemWav") + "…", title: stemsBlocked() ?? t("ui.labStemWavHelp"), hint: keyOf("file.saveStems"), disabled: !song || stemsBlocked() !== undefined, run: () => void openStems() }),
+    "file.saveStems": () => ({ label: t("ui.labStemWav") + "…", title: stemsBlocked() ?? t("ui.labStemWavHelp"), hint: keyOf("file.saveStems"), disabled: !song || stemsBlocked() !== undefined, run: () => void openStems() }),
     // 곡 스냅샷·서식 (정식으로 올리면 파일 메뉴로 옮긴다)
     "file.versionSave": () => ({ label: t("ui.versionSaveMenu") + "…", title: t("ui.labVersionsHelp"), disabled: !song, run: () => (versionsOpen = true) }),
     "file.versionOverlayOff": () =>
@@ -9306,7 +9336,7 @@
     "song.memoAdd": () => ({ label: t("ui.memoAdd") + "…", title: t("ui.memoAddHelp"), hint: keyOf("event.memo"), disabled: !song, run: openMemoAdd }),
     "view.memoRow": () => ({ label: t("ui.memoRow"), title: t("ui.memoRowHelp"), checked: memoRowPref, run: () => (memoRowPref = !memoRowPref) }),
     // PC 마비노기 게임 바꾸기는 PC_GAME_ON일 때만 (beta.1·beta.2에서는 숨겼고 beta.3에서 다시 켰다)
-    "lab.minimap": () => ({ label: t("ui.labMinimap"), title: t("ui.labMinimapHelp"), hint: keyOf("view.minimap"), checked: minimapOn(), disabled: rollRecording, run: switchMinimap }),
+    "view.minimap": () => ({ label: t("ui.labMinimap"), title: t("ui.labMinimapHelp"), hint: keyOf("view.minimap"), checked: minimapOn(viewportWidth / remPx), disabled: rollRecording, run: switchMinimap }),
     "lab.chordRow": () => ({ label: t("ui.labChordRow"), title: t("ui.labChordRowHelp"), hint: keyOf("view.chordRow"), checked: chordRowOn(), disabled: rollRecording, run: switchChordRow }),
     "lab.noteSymbols": () => ({ label: t("ui.labNoteSymbols"), title: t("ui.labNoteSymbolsHelp"), hint: keyOf("view.noteSymbols"), checked: noteSymbolsOn(), disabled: rollRecording, run: switchNoteSymbols }),
     "lab.musicXmlSymbols": () => ({ label: t("ui.musicXmlSymbols"), title: t("ui.musicXmlSymbolsHelp"), disabled: !song, run: () => saveMusicXml(true) }),
@@ -9447,19 +9477,27 @@
 
   /** 명령 찾기용: 설정 → 저장의 설정 파일 단추 (메뉴 항목은 없다) */
   const settingsFileMenu: MenuItem[] = $derived([
-    ...(labs.on
-      ? [
-          { label: t("ui.settingsExport") + "…", title: t("ui.settingsExportIntro"), run: () => settingsFile?.openExport() },
-          { label: t("ui.settingsImport") + "…", title: t("ui.settingsImportHelp"), run: () => settingsFile?.pickFile() },
-          { label: t("ui.settingsReset") + "…", title: t("ui.settingsResetBody"), run: () => void settingsFile?.reset() },
-        ]
-      : []),
+    { label: t("ui.settingsExport") + "…", title: t("ui.settingsExportIntro"), run: () => settingsFile?.openExport() },
+    { label: t("ui.settingsImport") + "…", title: t("ui.settingsImportHelp"), run: () => settingsFile?.pickFile() },
+    { label: t("ui.settingsReset") + "…", title: t("ui.settingsResetBody"), run: () => void settingsFile?.reset() },
     ...(hasSettingsBackup ? [{ label: t("ui.settingsRestore") + "…", title: t("ui.settingsRestoreBody"), run: () => void settingsFile?.restore() }] : []),
   ]);
   /** 명령 찾기용: 전체 백업 (메뉴 항목은 없다. 설정 → 저장과 지난 작업 목록 아래에도 있다) */
   const backupMenu: MenuItem[] = $derived([
     { label: t("ui.backupSaveCommand") + "…", title: t("ui.backupIntro"), run: () => void backup?.openSave() },
     { label: t("ui.backupOpen") + "…", title: t("ui.backupOpenHelp"), run: () => void backup?.openList() },
+  ]);
+
+  /** 명령 찾기용: 가로 롤의 건반 방향과 휠 방향 (설정 → 화면과 같은 값) */
+  const rollHabitMenus: MenuSub[] = $derived([
+    {
+      label: t("ui.rollKeySide"),
+      items: ROLL_HABITS.map((h) => ({ label: t(KEY_SIDE_LABEL[h]), title: t("ui.rollKeySideHelp"), checked: rollHabit.keys === h, run: () => setRollKeySide(h) })),
+    },
+    {
+      label: t("ui.rollWheel"),
+      items: ROLL_HABITS.map((h) => ({ label: t(WHEEL_LABEL[h]), title: t("ui.rollWheelHelp"), checked: rollHabit.wheel === h, run: () => setRollWheel(h) })),
+    },
   ]);
 
   /** 명령 찾기 목록. 창이 열려 있을 때만 만든다 (메뉴가 바뀌면 열린 창 목록도 따라 바뀐다) */
@@ -9477,11 +9515,11 @@
         // ? 메뉴에서 명령 찾기 자신은 뺀다
         { label: t("ui.helpTitle"), items: helpMenu.filter((it) => !("run" in it) || it.run !== openCommandFind) },
         { label: "", items: foldedTail },
-        ...(settingsFileMenu.length > 0 ? [{ label: t("ui.settings"), items: settingsFileMenu }] : []),
+        { label: t("ui.settings"), items: settingsFileMenu },
         { label: "", items: [instrumentCommand] },
-        ...(labs.on ? [{ label: t("ui.settings"), items: backupMenu }] : []),
+        { label: t("ui.settings"), items: backupMenu },
         { label: "", items: [otherTracksMenu, otherTracksAllMenu] },
-        { label: "", items: appearance.palette === "modern" ? [lightBgMenu] : [] },
+        { label: "", items: [...(appearance.palette === "modern" ? [lightBgMenu] : []), ...rollHabitMenus] },
       ],
       { locale: i18n.locale, reason: song ? undefined : t("ui.commandFindNoSong") },
     );
@@ -9665,14 +9703,14 @@
     wavRunner.cancel();
   }
 
-  // ---- 실험실 트랙별 WAV 저장 (stemWav): 창·트랙 메뉴·믹서 탭이 같은 길을 쓴다. 굽기와 저장 차례는 stemExport.svelte.ts ----
+  // ---- 트랙별 WAV 저장: 창·트랙 메뉴·믹서 탭이 같은 길을 쓴다. 굽기와 저장 차례는 stemExport.svelte.ts ----
   /** 지금 할 수 없는 까닭 */
   function stemsBlocked(): string | undefined {
     if (packs.length === 0) return t("ui.wavNeedPack");
     return wavProgress !== undefined || bakingSong || stems.busy ? t("ui.stemBusy") : undefined;
   }
   function openStems(): boolean {
-    if (!labs.on || !song || stemsBlocked() !== undefined) return false;
+    if (!song || stemsBlocked() !== undefined) return false;
     stemOpen = true;
     return true;
   }
@@ -11001,7 +11039,7 @@
     toggleLane: toggleLaneTrack,
     openSecond,
     get saveStem() {
-      return labs.on ? { run: saveStemTrack, blocked: stemTrackBlocked } : undefined;
+      return { run: saveStemTrack, blocked: stemTrackBlocked };
     },
   };
 
@@ -11710,7 +11748,7 @@
 {#if settings && settingsFile}
   <SettingsDialog
     {packs}
-    backup={labs.on ? backup : undefined}
+    {backup}
     stored={storedPacks}
     {loadingPack}
     basic={{ state: basicState, stored: basicStored }}
@@ -11781,7 +11819,7 @@
 {/if}
 
 {#if recoverOpen}
-  <RecoverDialog {works} elsewhere={worksElsewhere} backup={labs.on ? backup : undefined} onrestore={restoreWork} onforget={removeWork} onclose={() => (recoverOpen = false)} />
+  <RecoverDialog {works} elsewhere={worksElsewhere} {backup} onrestore={restoreWork} onforget={removeWork} onclose={() => (recoverOpen = false)} />
 {/if}
 {#if eventEdit && eventInfo}
   <EventDialog
@@ -12098,7 +12136,7 @@
     <Menu label={t("ui.menuTools")} items={toolsMenu} guide="menu.tools" />
     {#if labs.on}<Menu label={t("ui.menuLabs")} items={labsMenu} guide="menu.labs" />{/if}
   {/if}
-  <input type="file" accept={fileAccept(labs.on ? `${SCORE_FILES},.zip` : SCORE_FILES)} onchange={onOpen} hidden bind:this={openInput} />
+  <input type="file" accept={fileAccept(`${SCORE_FILES},.zip`)} onchange={onOpen} hidden bind:this={openInput} />
   <input type="file" accept={fileAccept(".musicxml,.mxl,.xml")} onchange={onMusicXmlPicked} hidden bind:this={musicXmlInput} />
   <input type="file" accept={fileAccept(PACK_FILES)} multiple onchange={onAddPack} hidden bind:this={packInput} />
   {#if !folded.has("undo")}
@@ -12553,7 +12591,7 @@
         <!-- 트랙·악보 더하기: 목록이 길어 굴려도 늘 보이는 자리 -->
         <Menu icon="plus" title={t("ui.addMenuTitle")} align="right" items={addMenu} />
       {/snippet}
-      <StructureList side {song} {groups} chars={sideChars} checks={sideChecks} {colors} {activeTrackId} charLimit={charLimitOf} trackInstrument={ownInstrument} actions={trackActions} />
+      <StructureList side {song} {groups} chars={sideChars} checks={sideChecks} {colors} {activeTrackId} charLimit={charLimitOf} trackInstrument={ownInstrument} actions={trackActions} {parts} />
     </SidePane>
   {/if}
   {#if plan.right === "dock" || plan.right === "drawer"}
@@ -12623,7 +12661,7 @@
         <StartScreen
           {works}
           elsewhere={worksElsewhere}
-          backup={labs.on ? backup : undefined}
+          {backup}
           packCount={packs.length}
           {basicState}
           basicMB={basicSoundMB()}
@@ -12679,6 +12717,7 @@
           {colors}
           volume={profile.volume}
           soundingOctave={profile.soundingOctave}
+          {parts}
           {playhead}
           {cursor}
           {themeKey}
@@ -12705,6 +12744,7 @@
           {colors}
           volume={profile.volume}
           soundingOctave={profile.soundingOctave}
+          {parts}
           {playhead}
           {cursor}
           {themeKey}
@@ -12992,6 +13032,7 @@
           bottomEnd={shell2 ? bottomFoldButton : undefined}
           hideEditors={shell2 && (bottomFolded || bottomTab !== "mml")}
           trackInstrument={ownInstrument}
+          {parts}
           actions={trackActions}
           {reveal}
           playing={activeTrackId ? playingSpans.get(activeTrackId) : undefined}
@@ -13233,6 +13274,8 @@
     onspot={(trackId, spot) => void goToUnwritable({ trackId, ...spot })}
     onfixlengths={(ids, pick) => openLoose(ids, { kind: "output", pick })}
     resume={outputResume}
+    onduo={setDuo}
+    duoLab={labs.on}
     onclose={() => {
       stopPreview();
       outputOpen = false;
@@ -13376,7 +13419,7 @@
         onlisten={updateTrack}
         onpick={(id) => (activeTrackId = id)}
         volumeStep={volumeStepper}
-        stems={labs.on ? { open: openStems, blocked: stemsBlocked() } : undefined}
+        stems={{ open: openStems, blocked: stemsBlocked() }}
       />
     </div>
   {/if}

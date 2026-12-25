@@ -11,7 +11,7 @@
     works: readonly WorkSummary[];
     /** 다른 탭에서 열려 있는 작업 id. 되살리면 사본으로 연다 */
     elsewhere?: ReadonlySet<string> | undefined;
-    /** 전체 백업 (실험실 fullBackup). 없으면 버튼을 두지 않는다 */
+    /** 전체 백업. 없으면 버튼을 두지 않는다 */
     backup?: ReturnType<typeof Backup> | undefined;
     onrestore: (id: string) => void;
     onforget: (id: string) => void;

@@ -1,5 +1,5 @@
-import { barBeatAt, charLimitAt, maxChordsOf, type GameProfile, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
-import { gameScores, limitOf, temposOutside, trackLimits, widestLimit, trackSource, type BlockedTrack, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
+import { barBeatAt, charLimitAt, duoPlays, maxChordsOf, songProfile, type GameProfile, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { gameScores, scoreSheets, limitOf, temposOutside, trackLimits, widestLimit, trackSource, type BlockedTrack, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
 
 /** 게임 밖 길이를 고치러 갔다가 돌아왔을 때 이어서 복사할 것 (MML로 내보내기 창에서 고른 트랙·순서·템포) */
 export interface ExportResume {
@@ -16,6 +16,8 @@ export interface OutputRow {
   readonly playerId: string;
   /** 같은 연주자의 몇 번째 악보인지 (0부터, 화음 수 한도로 나뉘었을 때) */
   readonly index: number;
+  /** 둘이 나눠 연주하는 악보면 몇째 연주자의 장인지 (1부터) */
+  readonly person?: number;
   readonly instrument: string;
   readonly maxChords: number;
   /** 트랙마다 글자 수와 그 자리의 한도 (게임이 붙여넣는 자리마다 한도가 다를 수 있다) */
@@ -32,7 +34,7 @@ export interface OutputRow {
   readonly asIs: readonly string[];
   /** 게임 길이로 쓸 수 없는 조각이 든 트랙과 자리 (GameScore.blocked). 있으면 복사하지 못한다 */
   readonly blocked: readonly BlockedTrack[];
-  /** 붙여넣을 글 뒤에 붙은, 소리 내지 않는 트랙 수 (오르골·축음기 악보 길이·템포 맞추기) */
+  /** 붙여넣을 글 뒤에 붙은, 소리 내지 않는 트랙 수 (오르골·축음기와 둘이 나눠 연주하는 악보의 길이·템포 맞추기) */
   readonly silent: number;
   /** 붙여넣을 글에 든 소리 없는 트랙 중 글자 수 한도를 넘는 트랙 이름 (그 트랙도 게임 입력 한도를 넘는다) */
   readonly silentOver: readonly string[];
@@ -74,7 +76,12 @@ export function outputRows(
   const scores = gameScores(song, (id) => maxChordsOf(profile, instrumentOf(id)), profile.maxChordsPerPlayer, limit);
   // 트랙마다 쓴 글 (소리 없는 자리에 붙인 트랙은 그 트랙의 악보에서 쓴 글 그대로)
   const written = new Map(scores.flatMap((s) => s.texts.map((x) => [x.trackId, x.text] as const)));
-  return scores.map((score, k) => {
+  // 둘이 나눠 연주하는 악보는 한 사람이 붙여넣는 장마다 한 줄. 악보 번호는 트랙 목록과 같게 둔다
+  const sheets = scores.flatMap((score, k) => {
+    const list = scoreSheets(song, score, profile);
+    return list.map((sheet) => ({ score: sheet, k, duo: list.length > 1 }));
+  });
+  return sheets.map(({ score, k, duo }) => {
     const list = score.trackIds.flatMap((id) => byTrack.get(id) ?? []).filter((d) => !SHOWN_ELSEWHERE.has(d.code));
     // 붙여넣는 자리의 한도 (게임이 자리마다 한도가 다를 수 있다)
     const slotLimit = (trackId: string) => charLimitAt(profile, Math.max(0, score.pasted.indexOf(trackId)));
@@ -93,7 +100,8 @@ export function outputRows(
       playerId: score.playerId,
       index: score.index,
       instrument: instrumentOf(score.playerId) ?? "piano",
-      maxChords: maxChordsOf(profile, instrumentOf(score.playerId)),
+      maxChords: duo ? profile.ensembleSeats!.firstMax : maxChordsOf(profile, instrumentOf(score.playerId)),
+      ...(duo ? { person: score.index + 1 } : {}),
       tracks,
       text: score.text,
       over: tracks.some((t) => t.over) || silentOver.length > 0,
@@ -158,7 +166,7 @@ export function previewRows(before: Song, after: Song, profile: GameProfile, cou
 
 /**
  * 복사한 뒤 트랙이 바뀌었는지 알아보는 도장: 음과 원문, 곡 템포. 템포를 넣어 복사하면 곡 템포가 글에 들어가므로
- * 곡 템포를 바꾸면 그 트랙도 "복사 뒤 바뀜"이 된다
+ * 곡 템포를 바꾸면 그 트랙도 "복사 뒤 바뀜"이 된다. 둘이 나눠 연주를 켜고 끌 때도 붙여넣는 장이 달라지므로 그 악보 트랙이 모두 바뀐 것이 된다
  */
 export function trackStamp(song: Song, track: Track): string {
   return JSON.stringify([
@@ -166,6 +174,7 @@ export function trackStamp(song: Song, track: Track): string {
     track.mml ?? null,
     track.instrument ?? null,
     song.tempo.map((e) => [e.at.n, e.at.d, e.bpm]),
+    duoPlays(song, track.playerId, songProfile(song)),
   ]);
 }
 

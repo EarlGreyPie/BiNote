@@ -12,6 +12,7 @@
   import TrackStrip from "./TrackStrip.svelte";
   import { EDITOR_SLOT_MIN_EM } from "./paneSplit";
   import { mmlPad } from "./mmlPad.svelte";
+  import type { PartTag } from "./duoPlay";
   import type { ScoreGroup } from "./scores";
   import type { TrackActions } from "./trackActions";
 
@@ -36,6 +37,8 @@
     portrait: boolean;
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
+    /** 여러 명·여러 대가 나눠 맡는 악보의 이름표 (duoPlay.ts partTags) */
+    parts?: ReadonlyMap<string, PartTag> | undefined;
     reveal: { trackId: string; from: number; to: number; focus: boolean; nonce: number } | undefined;
     /** 재생 중 지금 울리는 음의 글 자리 (고른 트랙) */
     playing?: readonly [number, number] | undefined;
@@ -73,7 +76,7 @@
     bottomEnd?: Snippet | undefined;
   }
 
-  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, actions, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false, bottomTabs, bottomEnd }: Props = $props();
+  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, actions, parts, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false, bottomTabs, bottomEnd }: Props = $props();
 
   let portraitView = $state<"structure" | "mml">("structure");
   // 세로 화면에서 롤의 음을 두 번 눌러(또는 검사로) 글 자리로 가라고 하면 편집기 쪽을 보여 준다
@@ -127,7 +130,7 @@
     <div class="bottom-head">
       {@render bottomTabs()}
       {#if strip}
-        <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} inline guide={hideEditors} />
+        <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} inline guide={hideEditors} />
       {:else}
         {@render activeHead()}
         {#if !active}<span class="spacer"></span>{/if}
@@ -142,7 +145,7 @@
   {#if bottomTabs}
     <!-- 새 배치: 머리와 트랙 띠를 위에서 이미 그렸다 -->
   {:else if dock === "bottom" && !portrait}
-    {#if strip}<TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />{/if}
+    {#if strip}<TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} />{/if}
   {:else}
     <div class="pane-head">
       {#if portrait}
@@ -158,10 +161,10 @@
     </div>
     {#if showStructure}
       <div class="structure" class:full={portrait}>
-        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />
+        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} />
       </div>
     {:else if portrait}
-      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} />
+      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} />
     {/if}
   {/if}
   {#if showEditor || (dock === "bottom" && !portrait)}

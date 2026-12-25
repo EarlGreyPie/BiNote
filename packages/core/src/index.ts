@@ -6,6 +6,7 @@ export * from "./roles.js";
 export * from "./model.js";
 export * from "./track.js";
 export * from "./profile.js";
+export * from "./duo-play.js";
 export * from "./command.js";
 export * from "./instruments.js";
 export * from "./note-edit.js";

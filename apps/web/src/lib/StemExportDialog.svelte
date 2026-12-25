@@ -9,7 +9,7 @@
   import { stemFileBytes, stemTooBig } from "./stemLimits";
   import { canStem, planStems, stemSeconds, type StemLabels, type StemUnit } from "./stemPlan";
 
-  /** 트랙별 WAV로 저장 (실험실 stemWav, 설계_트랙별_WAV_저장.md 3-2). 세 보기에서 같은 창이고 곡은 바꾸지 않는다 */
+  /** 트랙별 WAV로 저장 (설계_트랙별_WAV_저장.md 3-2). 세 보기에서 같은 창이고 곡은 바꾸지 않는다 */
   interface Props {
     song: Song;
     groups: readonly ScoreGroup[];

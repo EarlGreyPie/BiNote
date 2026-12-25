@@ -5,7 +5,7 @@ import { SETTING_GROUPS, SETTING_MAX, settingOf, SETTINGS, type SettingEntry, ty
 import { parseTemplates, readStoredTemplate, TEMPLATE_MAX, templateId, type StoredTemplate } from "./templates";
 
 /**
- * 설정 파일 (실험실 settingsFile, 설계_설정_내보내기). 저장 칸의 글을 그대로 담고, 가져올 때 그대로 되적은 뒤 앱을 다시 연다.
+ * 설정 파일 (설계_설정_내보내기). 저장 칸의 글을 그대로 담고, 가져올 때 그대로 되적은 뒤 앱을 다시 연다.
  * 그래서 값 검사와 옛 모양 읽기는 칸마다 이미 있는 읽기 함수가 맡는다. 어느 칸을 옮겨도 되는지는 settingsRegistry.ts만 본다.
  * 여기는 저장소를 인자로 받는 순수 함수이고, 창과 다시 열기는 SettingsFile.svelte가 한다
  */

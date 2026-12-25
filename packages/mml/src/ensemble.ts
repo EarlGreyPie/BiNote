@@ -3,6 +3,7 @@ import {
   charLimitAt,
   cmp,
   DEFAULT_BPM,
+  duoPlays,
   eq,
   firstBarNumber,
   firstSeatId,
@@ -77,6 +78,8 @@ export interface EnsembleScore {
   readonly end: Rat;
   readonly seconds: number;
   readonly seats: readonly EnsembleSeat[];
+  /** 둘이 나눠 연주하는 악보: 두 자리가 각자 한 장씩 붙여넣는다 (Player.duoPlay) */
+  readonly duo: boolean;
 }
 
 export type EnsembleNotice =
@@ -200,12 +203,23 @@ export function ensembleSummary(song: Song, profile: GameProfile = songProfile(s
     const instrument = instrumentOf(score.playerId) ?? "piano";
     // 악보 길이는 붙여넣는 모든 채널로 정해진다 (오르골 악보에 붙는 소리 없는 트랙도 센다)
     const end = endOfAll(score.pasted.flatMap((id) => (id === null ? [] : [trackOf.get(id)!])), profile.length);
+    const duo = duoPlays(song, score.playerId, profile);
+    const shape = profile.ensembleSeats;
     scores.push({
+      duo,
       number: k + 1,
       instrument,
       end,
       seconds: positionToSeconds(song.tempo, end),
-      seats: seatsOf(tracks, { id: firstSeatId(score.playerId, score.index), instrument }, k + 1, profile),
+      seats: duo && shape
+        ? [0, 1].map((index) => ({
+            id: firstSeatId(score.playerId, index),
+            score: k + 1,
+            instrument,
+            prop: false,
+            tracks: tracks.filter(({ shown }) => Math.floor((shown.number - 1) / shape.firstMax) === index).map((x) => x.shown),
+          }))
+        : seatsOf(tracks, { id: firstSeatId(score.playerId, score.index), instrument }, k + 1, profile),
     });
   });
   const seats = scores.flatMap((s) => s.seats);

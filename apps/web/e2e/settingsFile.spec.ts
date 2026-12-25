@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { askDialog, expect, openApp, pasteAsNewSong, prepareContext, SAMPLE_MML, test, watchErrors } from "./fixtures";
 
-// 설정 내보내기·가져오기 (실험실 settingsFile, 1.1.5-beta.1): 설정 → 저장의 "설정 파일" 묶음
+// 설정 내보내기·가져오기 (1.1.5-beta.1): 설정 → 저장의 "설정 파일" 묶음
 
 const settings = (page: Page) => page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "설정", exact: true }) });
 const box = (page: Page, name: "설정 내보내기" | "설정 가져오기") => page.getByRole("dialog", { name });
@@ -38,7 +38,6 @@ async function importNow(page: Page) {
 
 test("PC에서 내보낸 설정을 빈 브라우저에 가져오면 테마·단축키·세 보기 설정이 돌아오고, 되돌리기로 가져오기 전이 된다", async ({ page, browser }) => {
   await seed(page, {
-    "mmlce.labs": "1",
     "mmlce.appearance": JSON.stringify({ theme: "dark", uiScale: 110, density: "roomy" }),
     "mmlce.rollLayer": "all",
     "mmlce.tabFollowCursor": "0",
@@ -65,7 +64,7 @@ test("PC에서 내보낸 설정을 빈 브라우저에 가져오면 테마·단�
   await prepareContext(context);
   const other = await context.newPage();
   const errors = watchErrors(other);
-  await seed(other, { "mmlce.labs": "1", "mmlce.tabPad": "0" });
+  await seed(other, { "mmlce.tabPad": "0" });
   await openApp(other);
   const before = await stored(other);
   await openSave(other);
@@ -97,7 +96,6 @@ test("PC에서 내보낸 설정을 빈 브라우저에 가져오면 테마·단�
 });
 
 test("설정 파일을 끌어다 놓으면 가져오기 창이 열리고, 고치던 곡은 지난 작업에 남는다", async ({ page }) => {
-  await seed(page, { "mmlce.labs": "1" });
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   const text = FILE({ "mmlce.keyLock": "1" }).buffer.toString();
@@ -117,7 +115,7 @@ test("설정 파일을 끌어다 놓으면 가져오기 창이 열리고, 고치
   expect((await stored(page))["mmlce.keyLock"]).toBe("1");
 });
 
-test("읽을 수 없는 파일은 까닭을 알리고, 실험실이 꺼져 있으면 가져오지 않는다", async ({ page }) => {
+test("읽을 수 없는 파일은 까닭을 알리고, 실험실이 꺼져 있어도 설정 파일은 가져온다", async ({ page }) => {
   await openApp(page);
   const input = page.getByTestId("settings-file");
   const dialog = box(page, "설정 가져오기");
@@ -126,15 +124,15 @@ test("읽을 수 없는 파일은 까닭을 알리고, 실험실이 꺼져 있�
   await input.setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("[]") });
   await expect(dialog.getByRole("alert")).toContainText("BiNote 설정 파일이 아닙니다");
   await input.setInputFiles(FILE({ "mmlce.keyLock": "1" }));
-  await expect(dialog.getByRole("alert")).toContainText("실험실을 켠 뒤");
-  await expect(dialog.getByRole("button", { name: "가져오고 다시 열기" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "취소" }).click();
-  await openSave(page);
-  await expect(settings(page).getByText("설정 파일", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await importNow(page);
+  await expect(page.getByText("설정을 가져왔습니다")).toBeVisible();
+  const now = await stored(page);
+  expect(now["mmlce.keyLock"]).toBe("1");
+  expect(now["mmlce.labs"]).toBe("0");
 });
 
 test("폰 폭: 다른 종류 기기의 파일은 기기 값을 고르지 않고, 창이 화면을 넘지 않는다", async ({ page }) => {
-  await seed(page, { "mmlce.labs": "1" });
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
   await page.getByTestId("settings-file").setInputFiles(FILE({ "mmlce.staffView": "1", "mmlce.templates": "[]", "mmlce.future": "1" }, { device: { kind: "tablet" }, deviceValues: { "mmlce.syncOffsetMs": "35" } }));
@@ -155,7 +153,7 @@ test("폰 폭: 다른 종류 기기의 파일은 기기 값을 고르지 않고,
 });
 
 test("명령 찾기에서 모든 설정을 기본값으로 되돌린다", async ({ page }) => {
-  await seed(page, { "mmlce.labs": "1", "mmlce.appearance": JSON.stringify({ theme: "dark" }), "mmlce.keyLock": "1" });
+  await seed(page, { "mmlce.appearance": JSON.stringify({ theme: "dark" }), "mmlce.keyLock": "1" });
   await openApp(page);
   await page.keyboard.press("Control+k");
   await page.keyboard.type("모든 설정을 기본값");

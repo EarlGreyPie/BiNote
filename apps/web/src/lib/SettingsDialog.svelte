@@ -16,6 +16,8 @@
   import { setTimbreZones, timbreZones } from "./timbreZones.svelte";
   import { chordRowPrefs, setChordRow } from "./chordRow.svelte";
   import type { VolumeLabelMode } from "./volumeLabels";
+  import { rollHabit, setRollKeySide, setRollWheel } from "./rollHabit.svelte";
+  import { KEY_SIDE_LABEL, ROLL_HABITS, WHEEL_LABEL, type RollHabit } from "./rollHabit";
   import { rollFlow, setRollFlow, type RollFlow } from "./rollFlow.svelte";
   import type { InstrumentPickMode } from "./instrumentPick";
   import { instrumentPickPrefs, setInstrumentPickPrefs } from "./instrumentPickPrefs.svelte";
@@ -96,7 +98,7 @@
     editorMax: number;
     editorLimit: number;
     oneditormax: (n: number) => void;
-    /** 전체 백업 (실험실 fullBackup). 없으면 버튼을 두지 않는다 */
+    /** 전체 백업. 없으면 버튼을 두지 않는다 */
     backup?: ReturnType<typeof Backup> | undefined;
     /** 설정 내보내기·가져오기 (App에 하나 있다. 저장 칸의 단추가 연다) */
     settingsFile: ReturnType<typeof SettingsFile>;
@@ -455,6 +457,16 @@
               <option value="flow">{t("ui.rollFlowFlow")}</option>
             </select>
           </SettingRow>
+          <SettingRow label={t("ui.rollKeySide")} for="set-rollkeys" help={t("ui.rollKeySideHelp")}>
+            <select id="set-rollkeys" value={rollHabit.keys} onchange={(e) => setRollKeySide(e.currentTarget.value as RollHabit)}>
+              {#each ROLL_HABITS as h (h)}<option value={h}>{t(KEY_SIDE_LABEL[h])}</option>{/each}
+            </select>
+          </SettingRow>
+          <SettingRow label={t("ui.rollWheel")} for="set-rollwheel" help={t("ui.rollWheelHelp")}>
+            <select id="set-rollwheel" value={rollHabit.wheel} onchange={(e) => setRollWheel(e.currentTarget.value as RollHabit)}>
+              {#each ROLL_HABITS as h (h)}<option value={h}>{t(WHEEL_LABEL[h])}</option>{/each}
+            </select>
+          </SettingRow>
           <SettingRow label={t("ui.noteLook")}>
             <span class="chips" role="group" aria-label={t("ui.noteLook")}>
               {#each NOTE_LOOKS as k (k)}
@@ -620,29 +632,23 @@
             <Switch id="set-mmi-import" checked={mmiPrefs.importQuick} onchange={setMmiImportQuick} />
           </SettingRow>
         </SettingGroup>
-        <!-- 설정 파일 (실험실 settingsFile). 되돌리기는 가져온 설정이 실험실을 껐어도 보인다 -->
-        {#if labs.on || hasSettingsBackup}
-          <SettingGroup title={t("ui.settingsFileTitle")}>
-            {#if labs.on}
-              <SettingRow label={t("ui.settingsExport")} help={t("ui.settingsExportIntro")}>
-                <button onclick={() => settingsFile.openExport()}>{t("ui.settingsExportButton")}…</button>
-              </SettingRow>
-              <SettingRow label={t("ui.settingsImport")} help={t("ui.settingsImportHelp")}>
-                <button onclick={() => settingsFile.pickFile()}>{t("ui.settingsImportButton")}…</button>
-              </SettingRow>
-            {/if}
-            {#if hasSettingsBackup}
-              <SettingRow label={t("ui.settingsRestore")} help={t("ui.settingsRestoreBody")}>
-                <button onclick={() => void settingsFile.restore()}>{t("ui.settingsRestoreAction")}…</button>
-              </SettingRow>
-            {/if}
-            {#if labs.on}
-              <SettingRow label={t("ui.settingsReset")} help={t("ui.settingsResetBody")}>
-                <button onclick={() => void settingsFile.reset()}>{t("ui.settingsResetButton")}…</button>
-              </SettingRow>
-            {/if}
-          </SettingGroup>
-        {/if}
+        <!-- 설정 파일. 되돌리기는 되돌릴 이전 설정이 있을 때만 -->
+        <SettingGroup title={t("ui.settingsFileTitle")}>
+          <SettingRow label={t("ui.settingsExport")} help={t("ui.settingsExportIntro")}>
+            <button onclick={() => settingsFile.openExport()}>{t("ui.settingsExportButton")}…</button>
+          </SettingRow>
+          <SettingRow label={t("ui.settingsImport")} help={t("ui.settingsImportHelp")}>
+            <button onclick={() => settingsFile.pickFile()}>{t("ui.settingsImportButton")}…</button>
+          </SettingRow>
+          {#if hasSettingsBackup}
+            <SettingRow label={t("ui.settingsRestore")} help={t("ui.settingsRestoreBody")}>
+              <button onclick={() => void settingsFile.restore()}>{t("ui.settingsRestoreAction")}…</button>
+            </SettingRow>
+          {/if}
+          <SettingRow label={t("ui.settingsReset")} help={t("ui.settingsResetBody")}>
+            <button onclick={() => void settingsFile.reset()}>{t("ui.settingsResetButton")}…</button>
+          </SettingRow>
+        </SettingGroup>
         {#if backup}
           <SettingGroup title={t("ui.labFullBackup")}>
             <SettingRow label={t("ui.backupSave")} help={t("ui.backupIntro")}>

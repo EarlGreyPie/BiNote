@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { barBeatAt, positionToSeconds, structureMarkers, toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
+  import { duoPlays, barBeatAt, positionToSeconds, structureMarkers, toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
   import { frontSeats, playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
   import BlockedNote from "./BlockedNote.svelte";
   import { t } from "./i18n.svelte";
+  import { duoPlayerText } from "./duoPlay";
   import { lostText } from "./splitView";
 
   interface Props {
@@ -98,7 +99,7 @@
   };
 
   /** 게임 붙여넣기 단위: 권마다 연주자별 악보 하나 (MML@트랙1,트랙2,...;) */
-  const scoresOf = (part: SplitResult["parts"][number]) => playerScores(song, part.texts, maxChords, pasteLimit, part.tempoTracks);
+  const scoresOf = (part: SplitResult["parts"][number]) => playerScores(song, part.texts, maxChords, pasteLimit, part.tempoTracks, profile);
 </script>
 
 <section class="split">
@@ -177,8 +178,9 @@
         {#if part.moved > 0}<span class="muted">{t("ui.outputTempoMoved", { count: part.moved })}</span>{/if}
         {#each scoresOf(part) as score (`${score.playerId}:${score.index}`)}
           {@const id = `score:${i}:${score.playerId}:${score.index}`}
-          {@const name = score.index > 0 ? `${playerName(score.playerId)} (${score.index + 1})` : playerName(score.playerId)}
-          <button class="small" disabled={scoreBlocked(part, score)} onclick={() => copy(id, score.text)} title={t("ui.copyScoreHint", { count: score.trackIds.length }) + (score.silent > 0 ? `\n${t("ui.pasteSilent", { count: score.silent })}: ${t("ui.pasteSilentHint")}` : "")}>
+          {@const duo = duoPlays(song, score.playerId, profile)}
+          {@const name = duo ? `${playerName(score.playerId)} · ${duoPlayerText(score.index + 1, t)}` : score.index > 0 ? `${playerName(score.playerId)} (${score.index + 1})` : playerName(score.playerId)}
+          <button class="small" disabled={scoreBlocked(part, score)} onclick={() => copy(id, score.text)} title={t("ui.copyScoreHint", { count: score.trackIds.length }) + (score.silent > 0 ? `\n${t("ui.pasteSilent", { count: score.silent })}: ${t(duo ? "ui.duoSilentHint" : "ui.pasteSilentHint")}` : "")}>
             {copied === id ? t("ui.copied") : t("ui.copyScore", { name })}
           </button>
         {/each}

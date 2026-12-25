@@ -61,7 +61,7 @@ for (const [value, name, hex, rgb] of [
     await page.keyboard.press("Escape");
     const views = page.locator(".toolbar .seg").first();
     await views.getByRole("button", { name: "타브" }).click();
-    await expect.poll(() => canvasBg(page, ".tab canvas, canvas")).toBe(rgb);
+    await expect.poll(() => canvasBg(page, ".tab canvas")).toBe(rgb);
     await views.getByRole("button", { name: "오선보" }).click();
     const staff = page.locator("section.staff.full");
     await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
@@ -80,7 +80,7 @@ test("명령 찾기에서 바꾸고, 타브와 오선보도 같은 바탕이다"
   await expect.poll(() => panel(page)).toBe("#f2f3f5");
   const views = page.locator(".toolbar .seg").first();
   await views.getByRole("button", { name: "타브" }).click();
-  await expect.poll(() => canvasBg(page, ".tab canvas, canvas")).toBe("242,243,245");
+  await expect.poll(() => canvasBg(page, ".tab canvas")).toBe("242,243,245");
   await views.getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
   await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });

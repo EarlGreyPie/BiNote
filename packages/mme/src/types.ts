@@ -69,6 +69,8 @@ export interface MmePlayer {
   /** 오르골·축음기 악보에서 떼어 낸 악보면 원래 악보 id */
   readonly splitFrom?: string;
   readonly tab?: MmePlayerTab;
+  /** 두 사람이 한 장씩 붙여넣어 나눠 연주하는 악보 */
+  readonly duoPlay?: true;
   readonly extras?: MmeExtras;
 }
 

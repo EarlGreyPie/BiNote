@@ -21,7 +21,7 @@
   import { dismissToast, toast } from "./toast.svelte";
 
   /**
-   * 설정 내보내기·가져오기 (실험실 settingsFile). 창 두 개와 이전 설정으로 되돌리기, 모두 기본값으로 되돌리기.
+   * 설정 내보내기·가져오기. 창 두 개와 이전 설정으로 되돌리기, 모두 기본값으로 되돌리기.
    * 설정 창·명령 찾기·끌어다 놓기·악보 열기가 모두 아래 export 함수를 부른다. 보기(피아노롤·타브·오선보)와 상관없이 같은 창이다.
    * 가져오면 앱을 다시 연다: 칸마다 열 때 한 번만 읽으므로, 켜진 채로 바꾸면 화면과 저장이 어긋난다
    */
@@ -102,7 +102,6 @@
     if (result.kind === "ok") {
       read = { name: file.name, file: result.file };
       groups = initialGroups(result.file, here);
-      if (!labs.on) error = t("ui.settingsImportLabs");
     } else {
       const key = { tooBig: "ui.settingsImportTooBig", notSettings: "ui.settingsImportNotSettings", newer: "ui.settingsImportNewer", keymap: "ui.settingsImportKeymap" } as const;
       error = t(key[result.kind], { name: file.name });
@@ -244,7 +243,7 @@
       {#if mode === "export"}
         <button class="primary" disabled={groups.length === 0} onclick={save}>{t("ui.settingsExportSave")}</button>
       {:else}
-        <button class="primary" disabled={!labs.on || pwa.applying || !plan || plan.changes.size === 0} onclick={() => void doImport()}>{t("ui.settingsImportDo")}</button>
+        <button class="primary" disabled={pwa.applying || !plan || plan.changes.size === 0} onclick={() => void doImport()}>{t("ui.settingsImportDo")}</button>
       {/if}
     </footer>
   </dialog>

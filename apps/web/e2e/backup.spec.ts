@@ -2,14 +2,13 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { acceptAsks, expect, exportMml, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 전체 백업 (실험실 fullBackup, 1.1.5): 백업 받기 → 저장소 비우기 → 백업에서 곡 하나씩 열기
+// 전체 백업 (1.1.5): 백업 받기 → 저장소 비우기 → 백업에서 곡 하나씩 열기
 
 const saveDialog = (page: Page) => page.locator("dialog.backup-dialog[open]").filter({ has: page.getByRole("heading", { name: "전체 백업" }) });
 const openDialog = (page: Page) => page.locator("dialog.backup-dialog[open]").filter({ has: page.getByRole("heading", { name: "백업에서 곡 열기" }) });
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("mmlce.labs", "1");
     localStorage.setItem("mmlce.saveShare", "0");
   });
 });

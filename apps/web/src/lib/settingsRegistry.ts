@@ -46,7 +46,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("display", "colorScheme", "locale", "showEvents", "timbreZones", "volumeLabels", "lightKeys", "selectKeys", "pauseMark", "playedTicks"),
   ...portable("display", "instrumentPick", "memoRow", "memoPanel.onlyOpen", "inspector.checksOpen", "inspector.memoOpen"),
   ...portable("display", "minimap", "chordRow", "chordRow.sevenths", "chordRow.weak"),
-  ...portable("display", "rollLayer", "rollFlow"),
+  ...portable("display", "rollLayer", "rollFlow", "rollKeySide", "rollWheel"),
   ...portable("display", "tabTrackTint", "tabEventFont", "tabFollowCursor", "tabAlign"),
   ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols"),
 

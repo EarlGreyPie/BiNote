@@ -47,6 +47,8 @@
   import { fonts } from "./fonts.svelte";
   import { noteClipboard } from "./noteClipboard.svelte";
   import { rollFlow } from "./rollFlow.svelte";
+  import { rollKeySide, rollWheel } from "./rollHabit.svelte";
+  import { pitchWheelKeys, wheelPan } from "./rollHabit";
   import { selectKeys } from "./selectKeys.svelte";
   import { heldKeys } from "./selectKeys";
   import { t } from "./i18n.svelte";
@@ -476,6 +478,8 @@
     edgePitch,
     pxPerKey,
     keyboard: KEYBOARD,
+    // 건반에 맞춘 배경 영상이 있으면 영상 속 건반처럼 검은건반을 음 쪽에 둔다
+    blackKeysOutside: orientation === "horizontal" && !video?.fit && rollKeySide() === "mabiicco",
     lane: laneReserved,
     // 이벤트 줄 글자 크기 (설정 → 화면, 타브 변속 줄과 같은 설정) × 화면 배율. 마디 번호 줄도 화면 배율을 따른다
     eventRow: eventRowFor(scaledPx(tabEventPrefs.font)),
@@ -2753,10 +2757,17 @@
     edgePitch = orientation === "horizontal" ? Math.min(127, high) : Math.max(0, low);
   }
 
+  /** 스크롤바 이름: 지금 휠 방향을 같이 적는다 */
+  const wheelIsPitch = $derived(orientation === "horizontal" && rollWheel() === "mabiicco");
+  const pitchScrollLabel = $derived(t(wheelIsPitch ? "ui.rollScrollPitchWheel" : "ui.rollScrollPitch"));
+  const timeScrollLabel = $derived(t(wheelIsPitch ? "ui.rollScrollTimeShift" : "ui.rollScrollTime"));
+
   /** Alt+휠 볼륨: 잘게 오는 휠 값을 모은다 */
   let wheelVolume = 0;
   /** 이벤트 줄 휠 템포: 잘게 오는 휠 값을 모은다 */
   let wheelTempo = 0;
+  /** 음 높이 이동: 잘게 오는 휠 값을 모은다 */
+  let wheelPitch = 0;
   function onwheel(e: WheelEvent) {
     e.preventDefault();
     // 재는 중: 볼륨·템포 휠은 받지 않고, 첫 점 전에만 화면을 움직인다
@@ -2808,12 +2819,14 @@
       zoom("time", e.deltaY > 0 ? 0.85 : 1.18, canvasXY(e));
       return;
     }
-    if (e.shiftKey) {
-      const keys = Math.sign(e.deltaY) * 2;
-      edgePitch = Math.min(127, Math.max(0, edgePitch + (orientation === "horizontal" ? -keys : keys)));
-      return;
+    // 휠과 Shift+휠: 어느 쪽이 시간이고 어느 쪽이 음 높이인지는 설정을 따른다 (rollHabit.ts)
+    const pan = wheelPan(e, rollWheel(), orientation);
+    if (pan.time !== 0) start = Math.max(0, start + pan.time / pxPerWhole);
+    if (pan.pitch !== 0) {
+      const { keys, rest } = pitchWheelKeys(wheelPitch + pan.pitch);
+      wheelPitch = rest;
+      if (keys !== 0) edgePitch = Math.min(127, Math.max(0, edgePitch + (orientation === "horizontal" ? -keys : keys)));
     }
-    start = Math.max(0, start + (e.deltaY + e.deltaX) / pxPerWhole);
   }
 </script>
 
@@ -3027,8 +3040,8 @@
     class="scroll pitch"
     style={laneReserved > 0 ? (orientation === "horizontal" ? `bottom:${laneReserved + 4}px` : `right:${laneReserved + 4}px`) : undefined}
     type="range"
-    aria-label={t("ui.rollScrollPitch")}
-    title={t("ui.rollScrollPitch")}
+    aria-label={pitchScrollLabel}
+    title={pitchScrollLabel}
     min={orientation === "horizontal" ? pitchRange[0] + pitchSpan : pitchRange[0]}
     max={orientation === "horizontal" ? pitchRange[1] : pitchRange[1] - pitchSpan}
     step="1"
@@ -3040,8 +3053,8 @@
   <input
     class="scroll time"
     type="range"
-    aria-label={t("ui.rollScrollTime")}
-    title={t("ui.rollScrollTime")}
+    aria-label={timeScrollLabel}
+    title={timeScrollLabel}
     min="0"
     max={timeMax}
     step="0.0625"

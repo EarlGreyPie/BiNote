@@ -131,6 +131,21 @@ describe("MML로 내보내기: 다음에 복사할 트랙", () => {
     expect(isCopied(s, copied, "a")).toBe(true);
     expect(isCopied({ ...s, tempo: [{ at: rat(0), bpm: 90 }] }, copied, "a")).toBe(false);
   });
+
+  it("복사 뒤 둘이 나눠 연주를 켜거나 끄면 그 악보의 복사됨만 풀린다 (붙여넣는 장이 달라진다)", () => {
+    const six = song([..."abcdef"].map((id) => track(id, "p1", "c4")).concat(track("box", "p2", "c4")));
+    const duo: Song = { ...six, players: six.players.map((p) => (p.id === "p1" ? { ...p, duoPlay: true as const } : p)) };
+    const stamps = (s: Song) => new Map(s.tracks.map((t) => [t.id, trackStamp(s, t)]));
+    expect(isCopied(duo, stamps(six), "a")).toBe(false);
+    expect(isCopied(duo, stamps(six), "f")).toBe(false);
+    expect(isCopied(duo, stamps(six), "box")).toBe(true);
+    expect(isCopied(six, stamps(duo), "a")).toBe(false);
+    expect(isCopied(duo, stamps(duo), "f")).toBe(true);
+    // 켜 두었어도 나눌 수 없는 악보면 붙여넣는 글이 그대로다
+    const few = song([track("a", "p1", "c4")]);
+    const fewOn: Song = { ...few, players: few.players.map((p) => ({ ...p, duoPlay: true as const })) };
+    expect(isCopied(fewOn, stamps(few), "a")).toBe(true);
+  });
 });
 
 describe("analyzeSong 글자 수 검사", () => {

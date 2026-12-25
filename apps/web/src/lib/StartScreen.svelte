@@ -15,7 +15,7 @@
   interface Props {
     works: readonly WorkSummary[];
     elsewhere?: ReadonlySet<string> | undefined;
-    /** 전체 백업 (실험실 fullBackup). 없으면 버튼을 두지 않는다 */
+    /** 전체 백업. 없으면 버튼을 두지 않는다 */
     backup?: ReturnType<typeof Backup> | undefined;
     /** 올린 사운드팩 수 (0이면 소리 준비 카드가 보인다) */
     packCount: number;

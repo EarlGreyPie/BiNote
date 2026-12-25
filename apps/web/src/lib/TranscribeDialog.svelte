@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { BarRange } from "@mmlce/core";
-  import { analysisToTimedParts, analyzeMidi, readSmf, timedPartsToAnalysis, transcribeTimingFor, type MidiAnalysis, type TimedNote, type TimedPart, type TranscribeTiming } from "@mmlce/midi";
+  import { analysisToTimedKeys, analysisToTimedParts, analyzeMidi, readSmf, timedPartsToAnalysis, transcribeTimingFor, type MidiAnalysis, type TimedKey, type TimedNote, type TimedPart, type TranscribeTiming } from "@mmlce/midi";
   import { onDestroy } from "svelte";
   import { i18n, t } from "./i18n.svelte";
   import {
@@ -315,10 +315,10 @@
     readonly clip: LoopClip | undefined;
   }
 
-  /** 구간만 받아 적었으면 구간 밖(여유) 음을 버리고, 시간 틀이 있으면 곡 자리에 놓는다 */
-  function placed(parts: readonly TimedPart[], r: Run): { analysis: MidiAnalysis; ringing: number } {
+  /** 구간만 받아 적었으면 구간 밖(여유) 음을 버리고, 시간 틀이 있으면 곡 자리에 놓는다. 구간은 음만 넣으므로 받은 조표도 버린다 */
+  function placed(parts: readonly TimedPart[], r: Run, keys: readonly TimedKey[] = []): { analysis: MidiAnalysis; ringing: number } {
     const kept = r.clip ? keepLoopNotes(parts, r.clip) : { parts, ringing: 0 };
-    return { analysis: timedPartsToAnalysis(kept.parts, r.when), ringing: kept.ringing };
+    return { analysis: timedPartsToAnalysis(kept.parts, r.when, r.clip ? [] : keys), ringing: kept.ringing };
   }
 
   function finish(build: () => { analysis: MidiAnalysis; ringing: number }, r: Run, scriptor: boolean, notices: readonly ScriptorNotice[] = []) {
@@ -447,7 +447,7 @@
           finish(
             () => {
               const raw = analyzeMidi(readSmf(bytes));
-              return r.when ? placed(analysisToTimedParts(raw), r) : { analysis: raw, ringing: 0 };
+              return r.when ? placed(analysisToTimedParts(raw), r, analysisToTimedKeys(raw)) : { analysis: raw, ringing: 0 };
             },
             r,
             true,

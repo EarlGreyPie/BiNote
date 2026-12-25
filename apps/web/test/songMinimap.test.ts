@@ -1,6 +1,6 @@
 import { rat, toFloat, type Note, type TimeSigEvent } from "@mmlce/core";
 import { describe, expect, it } from "vitest";
-import { clampStart, dragStart, FRAME_MIN, frameBox, minimapBar, minimapEnd, minimapShape, minimapSketch, pitchSpan, timeAt, xAt } from "../src/lib/songMinimap";
+import { clampStart, dragStart, FRAME_MIN, frameBox, minimapBar, minimapEnd, minimapShape, minimapSketch, minimapWanted, pitchSpan, timeAt, xAt } from "../src/lib/songMinimap";
 
 const four: TimeSigEvent[] = [{ at: rat(0), beats: 4, unit: 4 }];
 const note = (i: number, start: number, dur: number, pitch: number): Note => ({ id: `n${i}`, start: rat(start, 64), dur: rat(dur, 64), pitch, vol: 8, tie: "none" });
@@ -81,6 +81,18 @@ describe("음 그림", () => {
     const track = (notes: Note[]) => ({ notes }) as unknown as Parameters<typeof pitchSpan>[0][number];
     expect(pitchSpan([track([note(1, 0, 1, 50)]), track([note(2, 0, 1, 80), note(3, 1, 1, 40)])])).toEqual([40, 80]);
     expect(pitchSpan([track([])])).toBeUndefined();
+  });
+});
+
+describe("띠의 처음 값", () => {
+  it("고른 적이 없으면 PC와 태블릿은 켬, 폰은 끔", () => {
+    expect(minimapWanted(undefined, 80)).toBe(true);
+    expect(minimapWanted(undefined, 37.5)).toBe(true);
+    expect(minimapWanted(undefined, 24)).toBe(false);
+  });
+  it("직접 고른 것은 화면 폭과 상관없이 지킨다", () => {
+    expect(minimapWanted(false, 80)).toBe(false);
+    expect(minimapWanted(true, 24)).toBe(true);
   });
 });
 

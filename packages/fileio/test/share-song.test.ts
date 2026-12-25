@@ -103,6 +103,13 @@ describe("공유 링크의 글", () => {
     expect({ people: b.people, props: b.props, seconds: b.seconds, bars: b.bars, tempo: b.tempo, over: b.over.length }).toEqual({ people: a.people, props: a.props, seconds: a.seconds, bars: a.bars, tempo: a.tempo, over: a.over.length });
   });
 
+  it("둘이 나눠 연주하는 악보는 받은 쪽도 두 장으로 나뉜다. 켜지 않은 악보에는 아무것도 적지 않는다", () => {
+    const base = mixed();
+    const song = { ...base, players: base.players.map((p, i) => (i === 0 ? { ...p, duoPlay: true as const } : p)) };
+    expect(readShareText(written(song)).players.map((p) => p.duoPlay)).toEqual([true, undefined, undefined]);
+    expect(written(base)).not.toContain('"d":1');
+  });
+
   it("작업 메모, 맡을 사람, 사운드팩 이름, 뮤트는 담지 않는다", () => {
     const text = written(mixed());
     for (const secret of ["비밀 메모", "홍길동", "내 팩"]) expect(text).not.toContain(secret);

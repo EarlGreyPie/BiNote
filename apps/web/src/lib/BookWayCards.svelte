@@ -5,6 +5,7 @@
   import { numberRanges } from "./ensembleText";
   import { t } from "./i18n.svelte";
   import { lostText } from "./splitView";
+  import { wayKey } from "./bookWaysView.svelte";
 
   /**
    * 연주 방법 선택 (실험실 bookPeople, 글자 수 맞추기 → 악보책 나누기 맨 위): "혼자 2권", "둘이 1권" 카드를 인원이 적은 것부터 나란히 둔다.
@@ -39,10 +40,16 @@
   const movedOf = (way: BookWay) => way.plan.spread?.moved ?? 0;
   const changeText = (way: BookWay) => {
     const moved = movedOf(way);
-    if (way.added.length > 0) return t("ui.bookWayAdded", { numbers: numberRanges([...new Set(way.added.map((x) => x.number))]), count: moved });
-    return moved > 0 ? t("ui.bookWayMoved", { count: moved }) : t("ui.bookWaySame");
+    const notes = way.added.length > 0 ? t("ui.bookWayAdded", { numbers: numberRanges([...new Set(way.added.map((x) => x.number))]), count: moved }) : moved > 0 ? t("ui.bookWayMoved", { count: moved }) : undefined;
+    return [notes, way.duo ? t("ui.bookWayDuoOn") : undefined].filter((x) => x !== undefined).join(" · ") || t("ui.bookWaySame");
   };
-  const last = $derived(ways[ways.length - 1]!);
+  /** 두 사람이 한 장씩 붙여넣는 악보가 든 방법 (지금 곡에 이미 켜 둔 것도) */
+  const shared = (way: BookWay) => way.summary.scores.some((s) => s.duo);
+  /** 나눠 연주로 바꾸지 않은 방법들 (나눠 연주는 같은 나누기라 뺀다). 트랙을 가장 많이 더한 것이 last */
+  const plain = $derived(ways.filter((w) => !w.duo));
+  const last = $derived(plain.reduce((a, b) => (b.added.length > a.added.length ? b : a)));
+  /** 켜 둔 나눠 연주는 첫 연주자가 늘 게임 규칙만큼 맡는다 */
+  const seatFixed = $derived(plain.some((w) => w.added.length === 0 && shared(w)));
 </script>
 
 <section class="ways" aria-label={t("ui.bookWay")}>
@@ -50,20 +57,21 @@
     <h3>{t("ui.bookWay")}</h3>
     <label>
       {t("ui.bookWayFirst")}
-      <select value={firstSeat} onchange={(e) => onfirstseat(Number(e.currentTarget.value))}>
+      <select value={firstSeat} disabled={seatFixed} onchange={(e) => onfirstseat(Number(e.currentTarget.value))}>
         {#each Array.from({ length: firstMax }, (_, k) => firstMax - k) as n (n)}<option value={n}>{n}</option>{/each}
       </select>
     </label>
   </div>
-  <p class="muted">{t("ui.bookWayHelp")}</p>
+  <p class="muted">{t("ui.bookWayHelp")}{#if ways.some(shared)}&nbsp;{t("ui.bookWayDuoHelp", { count: firstMax })}{/if}</p>
 
   <div class="cards" role="radiogroup" aria-label={t("ui.bookWay")}>
-    {#each ways as way (way.added.length)}
+    {#each ways as way (wayKey(way))}
       <label class="way" class:on={way === chosen}>
         <span class="name">
           <input type="radio" name="book-way" checked={way === chosen} onchange={() => onpick(way)} />
           <strong>{nameOf(way)}</strong>
-          {#if way.added.length === 0}<span class="badge">{t("ui.bookWayNow")}</span>{/if}
+          {#if way.added.length === 0 && !way.duo}<span class="badge">{t("ui.bookWayNow")}</span>{/if}
+          {#if shared(way)}<span class="badge">{t("ui.bookWayDuo")}</span>{/if}
         </span>
         <span class="row"><span class="muted">{t("ui.bookWayPeople")}</span><span>{t("ui.bookWayPeopleN", { count: way.people })}</span></span>
         <span class="row"><span class="muted">{t("ui.bookWayBooks")}</span><span>{t("ui.bookWayBooksN", { count: way.books })}</span></span>
@@ -75,12 +83,12 @@
   {#if adding !== undefined}
     <p class="muted" role="status">{t("ui.bookWaySearching", { count: adding })}</p>
   {:else}
-    <p class="muted">{ways.length === 1 ? t("ui.bookWayNoMore") : t("ui.bookWayOmitted", { name: nameOf(last) })}</p>
+    <p class="muted">{plain.length === 1 ? t("ui.bookWayNoMore") : t("ui.bookWayOmitted", { name: nameOf(last) })}</p>
   {/if}
 
   <EnsembleCard song={chosen.plan.song} summary={chosen.summary} {profile} rows {listening} {onlisten} />
 
-  {#if chosen.added.length > 0}
+  {#if chosen.added.length > 0 || chosen.duo}
     {#if chosen.toBack > 0}<p class="warn">{t("ui.bookWaySilent", { first: firstSeat + 1, count: chosen.toBack })}</p>{/if}
     <div class="apply">
       <button class="primary" onclick={() => onapply(chosen)}>{t("ui.bookWayApply", { name: nameOf(chosen) })}</button>

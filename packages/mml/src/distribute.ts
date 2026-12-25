@@ -1,4 +1,4 @@
-import { toGame, add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { duoPlays, toGame, add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { chordsPerScore, scoreChunks } from "./clipboard.js";
 import { frontSeats, placeTempoByScore, scoreTrackIds } from "./tempo-placement.js";
 import { tempoTrackScores } from "./tempo-track.js";
@@ -58,10 +58,11 @@ export function distributeChords(song: Song, profile: GameProfile, options: Dist
   return free.over.length < careful.over.length ? free : careful;
 }
 
-/** 악보마다 앞자리(frontSeats) 트랙 id. 자리를 가리지 않는 게임이면 모든 트랙 */
+/** 악보마다 앞자리(frontSeats) 트랙 id. 자리를 가리지 않는 게임이면 모든 트랙. 둘이 나눠 연주하는 악보는 뒤 트랙도 둘째 사람의 앞자리라 모두 든다 */
 export function frontTracks(song: Song, profile: GameProfile): Set<string> {
   const seats = frontSeats(profile);
-  return new Set(scoreTrackIds(song, chordsPerScore(song, profile)).flatMap((ids) => ids.slice(0, seats)));
+  const playerOf = new Map(song.tracks.map((t) => [t.id, t.playerId]));
+  return new Set(scoreTrackIds(song, chordsPerScore(song, profile)).flatMap((ids) => (duoPlays(song, playerOf.get(ids[0]!)!, profile) ? ids : ids.slice(0, seats))));
 }
 
 /**

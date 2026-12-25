@@ -20,6 +20,8 @@ export interface RollView {
   readonly pxPerKey: number;
   /** 건반 띠 두께 */
   readonly keyboard: number;
+  /** 가로 롤 건반 띠의 검은건반이 바깥쪽(왼쪽 끝)에 붙는다 (마비꼬 방식). 없으면 음 쪽(오른쪽). 세로 롤에는 걸리지 않는다 */
+  readonly blackKeysOutside?: boolean;
   /**
    * 음 축 끝에 떼어 둔 음량 레인 두께 (값 칸 + 시간 스크롤바 칸, 없으면 0).
    * 가로 롤은 아래, 세로 롤은 오른쪽이고 음은 그 안쪽까지만 그린다
@@ -465,13 +467,13 @@ export function dragKeyLine(
 }
 
 /**
- * 건반 띠에서 누른 건반. 그린 모양과 같게 판정한다: 롤 쪽 BLACK_KEY_LENGTH 안에서는 검은건반(칸 가운데 80%),
+ * 건반 띠에서 누른 건반. 그린 모양과 같게 판정한다: 검은건반이 붙은 쪽(blackKeysOutside) BLACK_KEY_LENGTH 안에서는 검은건반(칸 가운데 80%),
  * 그 밖은 흰건반 (위로 검은건반이 붙은 흰건반은 그 검은건반 칸 가운데까지 넓다)
  */
 export function keyAt(v: RollView, x: number, y: number): number {
   const horizontal = v.orientation === "horizontal";
   const u = horizontal ? v.edgePitch + 1 - y / v.pxPerKey : v.edgePitch + x / v.pxPerKey;
-  const depth = horizontal ? v.keyboard - x : y - (v.height - v.keyboard);
+  const depth = horizontal ? (v.blackKeysOutside ? x : v.keyboard - x) : y - (v.height - v.keyboard);
   const p = Math.floor(u);
   const frac = u - p;
   if (depth <= v.keyboard * BLACK_KEY_LENGTH && isBlackKey(p) && frac >= 0.1 && frac <= 0.9) return p;

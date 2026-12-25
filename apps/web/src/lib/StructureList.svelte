@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
   import TrackMenu from "./TrackMenu.svelte";
+  import type { PartTag } from "./duoPlay";
   import type { ScoreGroup } from "./scores";
   import type { TrackChecks } from "./analysis";
   import { lastTrackOf } from "./addTrackPlan";
@@ -32,6 +33,8 @@
     /** 트랙 악기 (악보 악기와 다르면 줄에 알약으로 보인다) */
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
+    /** 여러 명·여러 대가 나눠 맡는 악보의 이름표 (duoPlay.ts partTags) */
+    parts?: ReadonlyMap<string, PartTag> | undefined;
     /**
      * 새 배치의 왼쪽 트랙 목록 칸 (newLayout): 악보를 모두 펼친 채 시작하고, 한 줄에 색 점·이름·M·S·글자 수 막대만 둔다
      * (눈·잠금·악기는 줄 메뉴와 살펴보기 칸). 악보 머리 줄의 +로 그 악보에 트랙을 더한다
@@ -39,7 +42,7 @@
     side?: boolean;
   }
 
-  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, side = false }: Props = $props();
+  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, parts, side = false }: Props = $props();
 
   // 접기·펼치기: 기본은 고른 트랙이 든 악보만 펼침. 눌러서 바꾼 것은 고른 트랙이 바뀌면 되돌린다
   let collapsed = $state<ReadonlySet<number>>(new Set());
@@ -282,6 +285,8 @@
           {@const count = chars.get(id) ?? 0}
           {@const own = trackInstrument(track)}
           {@const view = actions.viewOf(id)}
+          {@const part = parts?.get(id)}
+          {#if part?.first}<div class="part" class:next={k > 0}>{part.text}</div>{/if}
           <div
             class="track-row"
             class:on={id === activeTrackId}
@@ -495,6 +500,16 @@
   .drop-blocked {
     box-shadow: inset 0 0 0 2px var(--danger);
     cursor: not-allowed;
+  }
+  /* 여기부터 다음 연주자 몫 (둘이 나눠 연주) */
+  .part {
+    padding: 4px 8px 0;
+    font-size: var(--size-caption);
+    color: var(--muted);
+  }
+  .part.next {
+    margin-top: 3px;
+    border-top: 1px dashed var(--muted);
   }
   .track-row.on {
     background: var(--accent-soft);

@@ -42,7 +42,9 @@ export interface StaffRow {
    */
   readonly octave?: "8va" | "8vb";
   /** 큰보표: 이 단에 그린 트랙들 (트랙 색을 켜면 맨 앞 칸에 이름을 각자 색으로 적는다. 가온 도로 나눴으면 모두 위 단에) */
-  readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly color: string }[];
+  readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly color: string; readonly tag?: string }[];
+  /** 이 단의 트랙을 맡은 연주자 이름표 (duoPlay.ts partTags). 단 이름 위에 적는다 */
+  readonly tags?: readonly string[];
   /** 큰보표 위 단: 단을 트랙마다 정했는지(track), 가온 도로 나눴는지(pitch). 음 넣기가 커서를 그릴 단을 고를 때 쓴다 */
   readonly split?: "track" | "pitch";
   /** 페달 넣기로 밟은 구간 (곡 시간, 온음표 단위). 이 단 아래에 Ped.와 뗌 꺾쇠를 그린다. dim이면 손댄 기록이라 흐리게 */
@@ -868,6 +870,8 @@ export function drawGutter(
     const x = rows[r - 1]?.braceDown ? pad + 4 : 4;
     lines.forEach((label, k) => {
       const y = line0 - LABEL_GAP - (lines.length - 1 - k) * LABEL_LINE;
+      // 이름표는 좁은 칸에서 줄지 않게 작은 글자로
+      ctx.setFont("sans-serif", label.tag ? 8.5 : 11, label.tag ? "normal" : "bold");
       const color = label.trackId === undefined ? ink.muted : trackColor ? trackColor(label.trackId) : row.color;
       // 다른 트랙 이름표도 음표와 같이 흐리게
       ctx.setFillStyle(label.trackId !== undefined && fade ? fade(label.trackId, color) : color);

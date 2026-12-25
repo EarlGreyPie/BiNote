@@ -1,4 +1,4 @@
-import { isSoloInstrument, type GameProfile, type Rat, type Song, type Track } from "@mmlce/core";
+import { duoPlayBlock, isSoloInstrument, withDuoPlay, type GameProfile, type Rat, type Song, type Track } from "@mmlce/core";
 import { planBooks, type BookPlan, type BookProgress } from "./books.js";
 import { movedToBack } from "./distribute.js";
 import { ensembleSummary, type EnsembleSummary } from "./ensemble.js";
@@ -33,6 +33,8 @@ export interface BookWay extends BookScore {
   /** 첫 연주자가 못 맡는 트랙으로 옮긴 음 수. 혼자 연주하면 들리지 않는다 */
   readonly toBack: number;
   readonly people: number;
+  /** 둘이 나눠 연주(Player.duoPlay)를 켜서 인원을 줄인 방법 (duoWay) */
+  readonly duo: boolean;
   readonly summary: EnsembleSummary;
 }
 
@@ -84,6 +86,7 @@ export function bookWay(song: Song, plan: BookPlan, profile: GameProfile, added:
     plan,
     summary,
     people: summary.people,
+    duo: false,
     added: added.map((id) => {
       const track = plan.song.tracks.find((t) => t.id === id)!;
       const number = plan.song.tracks.filter((t) => t.playerId === track.playerId).indexOf(track) + 1;
@@ -142,4 +145,20 @@ export function bookWays(song: Song, profile: GameProfile, current: BookScore, o
     if (done(way)) break;
   }
   return ways;
+}
+
+/**
+ * 같은 나누기 결과를 둘이 나눠 연주로 센 방법. 붙여넣는 글은 채널 차례만 달라 권 수와 끊기는 음이 같으므로 다시 나누지 않는다.
+ * 인원이 줄지 않으면(4트랙 악보, 이미 켠 악보 등) undefined
+ */
+export function duoWay(song: Song, way: BookWay, profile: GameProfile): BookWay | undefined {
+  const seats = profile.ensembleSeats;
+  if (!seats) return undefined;
+  const at = way.plan.song;
+  // 둘째 사람까지로 이미 되는 악보는 켜도 인원이 같으므로 그대로 둔다
+  const gains = (id: string) => at.tracks.filter((t) => t.playerId === id && t.notes.length > 0).length > seats.firstMax + seats.othersEach;
+  const players = at.players.map((p) => (gains(p.id) && duoPlayBlock(at, p.id, profile) === undefined ? withDuoPlay(p, true) : p));
+  if (players.every((p, i) => p === at.players[i])) return undefined;
+  const duo = bookWay(song, { ...way.plan, song: { ...at, players } }, profile, way.added.map((x) => x.id));
+  return duo.people < way.people ? { ...duo, duo: true } : undefined;
 }

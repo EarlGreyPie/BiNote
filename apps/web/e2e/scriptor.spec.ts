@@ -218,3 +218,25 @@ test("세 보기 어디서 열어도 같은 설정이 보인다", async ({ page 
     await dialog.getByRole("button", { name: "취소" }).click();
   }
 });
+
+for (const own of [false, true]) {
+  test(`지금 곡 템포에 맞춰 놓아도 ${own ? "곡에 정한 조표를 지킨다" : "받은 조표가 새 곡에 남는다"}`, async ({ page }) => {
+    // 받은 MIDI는 내림표 3개 (E♭장조)
+    const { dialog } = await connect(page, { agreed: true, key: -3 });
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await pasteAsNewSong(page, SAMPLE_MML);
+    const lock = page.getByRole("button", { name: "조표 맞춤", exact: true });
+    const key = page.getByRole("combobox", { name: "조표" });
+    await lock.click();
+    if (own) await key.selectOption("1");
+    await expect(key).toHaveValue(own ? "1" : "0");
+    await openDialog(page);
+    await dialog.locator('input[type="file"]').setInputFiles(TONE);
+    await dialog.getByLabel("지금 곡 템포에 맞춰 놓기").check();
+    await start(dialog);
+    await expect(imported(page)).toBeVisible();
+    await page.locator("dialog[open]").getByRole("button", { name: "가져오기", exact: true }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(key).toHaveValue(own ? "1" : "-3");
+  });
+}

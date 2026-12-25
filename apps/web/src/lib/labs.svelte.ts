@@ -33,14 +33,15 @@ export const PASTE_AT_ON = true;
  * 1.1.0에서도 실험실에 남는 기능 (EarlGreyPie 2026-12-22 확정, 설계 "1.1.0 실험실 정식 승급 목록").
  * 나머지 39개(고스트 노트·오선보·명령 찾기·곡 버전 …)는 1.1.0에 정식이 되어 이 목록과 labs.on 막음에서 빠졌다.
  * 실측값·실기 확인이 남았거나 더 써 봐야 하는 것만 여기 남긴다. gameProfile은 1.2로 미뤄 1.1.0에서는 실험실에서도 숨긴다 (PC_GAME_ON)
+ * 1.1.5에는 전체 백업, 설정 내보내기·가져오기, 트랙별 WAV로 저장, 곡 전체 미니맵이 정식이 되었다 (EarlGreyPie 2026-12-26)
  */
-export type LabFeatureId = "pedal" | "accomp" | "midiBudget" | "mergeScore" | "mergeTarget" | "bookPeople" | "fitTrim" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "tempoFold" | "loudnessGuide" | "gameProfile" | "pasteAt" | "syncTap" | "referenceCut" | "penInput" | "beatGrid" | "minimap" | "chordRow" | "noteSymbols" | "stemWav" | "fullBackup" | "settingsFile" | "ensembleCard" | "recordTakes" | "shareLink";
+export type LabFeatureId = "pedal" | "accomp" | "midiBudget" | "mergeScore" | "mergeTarget" | "bookPeople" | "fitTrim" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "tempoFold" | "loudnessGuide" | "gameProfile" | "pasteAt" | "syncTap" | "referenceCut" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "ensembleCard" | "duoPlay" | "recordTakes" | "shareLink";
 
 export interface LabFeature {
   readonly id: LabFeatureId;
   /** 메뉴·설정에 쓰는 이름과 설명 문구 키 */
-  readonly label: "ui.labPedal" | "ui.labAccomp" | "ui.labMidiBudget" | "ui.labMergeScore" | "ui.labMergeTarget" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labMinimap" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labStemWav" | "ui.labFullBackup" | "ui.labSettingsFile" | "ui.labEnsemble" | "ui.labRecordTakes" | "ui.labShare";
-  readonly help: "ui.labPedalHelp" | "ui.labAccompHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeScoreHelp" | "ui.labMergeTargetHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labMinimapHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labStemWavHelp" | "ui.labFullBackupHelp" | "ui.labSettingsFileHelp" | "ui.labEnsembleHelp" | "ui.labRecordTakesHelp" | "ui.shareHelp";
+  readonly label: "ui.labPedal" | "ui.labAccomp" | "ui.labMidiBudget" | "ui.labMergeScore" | "ui.labMergeTarget" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.labShare";
+  readonly help: "ui.labPedalHelp" | "ui.labAccompHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeScoreHelp" | "ui.labMergeTargetHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.shareHelp";
 }
 
 /** 실험실 기능 목록 (메뉴와 설정 설명이 이 순서를 따른다) */
@@ -86,23 +87,18 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "syncTap", label: "ui.labSyncTap", help: "ui.labSyncTapHelp" },
   // 실험실 → 가져오기·내보내기 ▸ "원곡 다듬기…", 원곡 줄의 [다듬기…], 음원을 두 개 이상 놓을 때 묻기. 원곡 파일 여러 개에서 구간을 골라 .wav 하나로 구워 원곡으로 쓴다 (곡은 바꾸지 않는다)
   { id: "referenceCut", label: "ui.labReferenceCut", help: "ui.labReferenceCutHelp" },
-  // 실험실 → 가져오기·내보내기 ▸ "트랙별 WAV로 저장…", 트랙 메뉴, 믹서 탭. 트랙마다·악보마다 WAV를 하나씩 같은 배율로 굽는다 (곡은 바꾸지 않는다, 1.1.5, 설계_트랙별_WAV_저장.md)
-  { id: "stemWav", label: "ui.labStemWav", help: "ui.labStemWavHelp" },
   // 메뉴 항목 없이 펜이 닿으면 펜 모드: 롤·타브에서 손가락은 화면 옮기기·확대만, 손바닥 터치 버림, 띄운 펜으로 미리 보기 (penMode.svelte.ts)
   { id: "penInput", label: "ui.labPenInput", help: "ui.labPenInputHelp" },
-  // 보기만: 실험실 메뉴에서 켜고 끈다. 세 보기 위에 곡 전체를 줄여 그린 띠를 두고, 누르거나 끌어 보기를 옮긴다 (1.1.5, 설계_곡전체_미니맵.md)
-  { id: "minimap", label: "ui.labMinimap", help: "ui.labMinimapHelp" },
   // 보기만: 실험실 메뉴에서 켜고 끈다. 세 보기의 음 바로 위(오선보는 보표 위)에 지금 울리는 화음 이름을 적는다 (1.1.5, 설계_화음이름_줄.md)
   { id: "chordRow", label: "ui.labChordRow", help: "ui.labChordRowHelp" },
   // 보기만: 실험실 메뉴와 오선보 머리줄에서 켜고 끈다. 만든 기록(짧게 끊기·꾸밈음·트릴·아르페지오)을 오선보와 타브에서 악보 기호로 그린다. 피아노롤은 실제 음 그대로 (1.1.5, 설계_악상기호_MusicXML_MIDI.md 7.2)
   { id: "noteSymbols", label: "ui.labNoteSymbols", help: "ui.labNoteSymbolsHelp" },
-  // 메뉴 항목 없이 설정 → 저장, 지난 작업 목록 아래, 명령 찾기, 열기와 끌어다 놓기(.zip)에서 연다. 보기와 상관없는 창이다 (1.1.5, 설계_자동버전과_전체백업.md)
-  { id: "fullBackup", label: "ui.labFullBackup", help: "ui.labFullBackupHelp" },
-  // 메뉴 항목 없이 설정 → 저장에 설정 파일 묶음이 생기고, 명령 찾기에서도 찾는다. 세 보기와 상관없는 창이다 (1.1.5, 설계_설정_내보내기.md)
-  { id: "settingsFile", label: "ui.labSettingsFile", help: "ui.labSettingsFileHelp" },
   // 실험실 → 합주 안내…, 살펴보기 칸의 곡 묶음, 명령 찾기, MML로 내보내기 창 위의 접는 띠. 세 보기에서 같은 창이다 (1.1.5, 설계_합주안내_카드와_공유링크.md)
   // 붙여넣은 직후와 공유받은 곡을 연 직후의 요약 알림도 이 기능에 든다 (1.1.5)
   { id: "ensembleCard", label: "ui.labEnsemble", help: "ui.labEnsembleHelp" },
+  // 실험실 → 가져오기·내보내기 ▸ 둘이 나눠 연주(선택한 트랙의 악보), MML로 내보내기 창, 악보책 연주 방법, 명령 찾기. 악보마다 켜고 .mme에 남는다. 악보를 나눠 맡는 게임(모바일)에서만
+  // (승급하면 곡 메뉴로 옮긴다, 1.1.5, 설계 "둘이 나눠 연주 (3+3)")
+  { id: "duoPlay", label: "ui.duoPlay", help: "ui.labDuoPlayHelp" },
   // MIDI 건반 녹음 줄에 구간만 녹음·반복 녹음이 생기고, 둘째 줄에서 여러 번 친 녹음 가운데 하나(또는 마디마다)를 선택한다. 세 보기 모두, 오선보는 치는 동안 음을 그리지 않는다 (1.1.5, 설계_건반녹음_여러번_고르기.md)
   { id: "recordTakes", label: "ui.labRecordTakes", help: "ui.labRecordTakesHelp" },
   // 실험실 → 가져오기·내보내기 ▸ 공유…, 명령 찾기, MML로 내보내기 창의 합주 안내 띠. 짧은 곡을 주소 하나에 담는다. 받는 화면은 실험실을 꺼도 뜬다

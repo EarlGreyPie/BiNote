@@ -1000,6 +1000,12 @@ function grandTrackSides(groups: readonly (readonly Note[])[]): { upper: Note[][
   return { upper: upper.map((t) => [...t.notes]), lower: lower.map((t) => [...t.notes]), upperTracks: upper.map((t) => t.i), lowerTracks: lower.map((t) => t.i) };
 }
 
+/** 큰보표 단마다 그릴 트랙 (트랙 자리). 트랙대로 나누지 못해 가온 도로 나누면 undefined: 모든 트랙이 두 단에 섞인다 */
+export function staffGrandSides(groups: readonly (readonly Note[])[]): { readonly upper: readonly number[]; readonly lower: readonly number[] } | undefined {
+  const sides = grandTrackSides(groups);
+  return sides && { upper: sides.upperTracks, lower: sides.lowerTracks };
+}
+
 /** 같은 자리·같은 길이·같은 붙임(&)인가 */
 const sameShape = (a: Note, b: Note) => cmp(a.start, b.start) === 0 && cmp(a.dur, b.dur) === 0 && (a.tie ?? null) === (b.tie ?? null);
 

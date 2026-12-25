@@ -1,4 +1,4 @@
-import { INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
+import { duoPlays, staffGrandSides, staffKindOf, INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { type Diagnostic, type ParseResult } from "./parser.js";
 import { canWriteExactly, mmlPitchRange } from "./printer.js";
@@ -326,6 +326,14 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
       } else if (isSoloInstrument(profile, own)) {
         out.push({ level: "warning", code: "solo-instrument-track", trackId: track.id, playerId: player.id });
       }
+    }
+
+    // 둘이 나눠 연주하는 악보의 큰보표 한 단에 두 사람 몫이 섞였다. 오선보만 보고 치면 누구 음인지 알 수 없다
+    if (duoPlays(song, player.id, profile) && staffKindOf(player.instrument.canonical) === "grand") {
+      const size = profile.ensembleSeats!.firstMax;
+      const sides = staffGrandSides(tracks.map((t) => t.notes));
+      const mixed = (at: readonly number[]) => at.some((i) => i < size) && at.some((i) => i >= size);
+      if (!sides || mixed(sides.upper) || mixed(sides.lower)) out.push({ level: "info", code: "duo-grand-staff", trackId: tracks[size]!.id, playerId: player.id });
     }
 
     // 범위 밖 음도 게임은 받아 주지만 옥타브째 접어 다른 높이로 낸다 (악기는 트랙마다).

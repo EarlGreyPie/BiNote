@@ -1,4 +1,4 @@
-import { add, carryPlayed, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
+import { withDuoPlay, add, carryPlayed, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
 import { keepTextEnd, restoreSong, setTracksNotes } from "./edit.js";
 import { newTrackColor, paintByScore, paintSixColors, withScoreTone } from "./track-color.js";
 
@@ -790,6 +790,14 @@ export function setPlayerTab(playerId: string, tab: PlayerTab, label = "튜닝")
     const next: PlayerTab = { tuning: tab.tuning, capo: tab.capo, ...(tab.tuning === "custom" && tab.strings ? { strings: [...tab.strings] } : {}) };
     if (!player || samePlayerTab(player.tab, next)) return song;
     return { ...song, players: song.players.map((p) => (p === player ? { ...p, tab: next } : p)) };
+  });
+}
+
+/** 악보를 두 사람이 나눠 연주하게 켜거나 끈다 (Player.duoPlay). 음과 글은 그대로 */
+export function setDuoPlay(playerId: string, on: boolean, label = "둘이 나눠 연주"): Command {
+  return replaceWith(label, (song) => {
+    const players = song.players.map((p) => (p.id === playerId ? withDuoPlay(p, on) : p));
+    return players.every((p, i) => p === song.players[i]) ? song : { ...song, players };
   });
 }
 

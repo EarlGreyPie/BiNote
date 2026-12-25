@@ -1,6 +1,7 @@
 import { roleOf, type Song } from "@mmlce/core";
 import type { MessageKey, Params } from "@mmlce/i18n";
-import type { EnsembleSeat, EnsembleSummary } from "@mmlce/mml";
+import { duoPlayerText } from "./duoPlay";
+import type { EnsembleScore, EnsembleSeat, EnsembleSummary } from "@mmlce/mml";
 
 /**
  * 합주 안내(실험실 ensembleCard)의 글: 한 줄 요약, 자리 이름, 역할표. 값은 @mmlce/mml ensembleSummary가 세고 여기서는 글로만 옮긴다.
@@ -71,6 +72,12 @@ export function seatTracks(seat: EnsembleSeat, { say }: Pick<EnsembleWords, "say
   return say("ui.ensembleNumbers", { numbers: numberRanges(seat.tracks.map((x) => x.number)) });
 }
 
+/** 자리 이름: "트랙 4". 둘이 나눠 연주하는 악보는 앞에 "둘째 연주자 · "를 붙인다 */
+export function seatName(score: EnsembleScore, seat: EnsembleSeat, words: Pick<EnsembleWords, "say">): string {
+  const tracks = seatTracks(seat, words);
+  return score.duo ? `${duoPlayerText(score.seats.indexOf(seat) + 1, words.say)} · ${tracks}` : tracks;
+}
+
 const cut = (text: string, max: number) => ([...text].length > max ? `${[...text].slice(0, max - 1).join("")}…` : text);
 
 /**
@@ -88,11 +95,12 @@ export function roleTable(song: Song, s: EnsembleSummary, words: EnsembleWords, 
     ];
     for (const score of s.scores) {
       lines.push(say("ui.scoreN", { n: score.number }));
+      if (score.duo) lines.push(say("ui.duoStart"));
       for (const seat of score.seats) {
         const who = roleOf(song, seat.id);
         // 장식품은 사람이 없어도 되므로 이름을 적었을 때만 붙인다
         const tail = who ? `: ${name(who)}` : seat.prop ? "" : `: ${say("ui.ensembleNobody")}`;
-        lines.push(`- ${brief ? "" : `${seatTracks(seat, words)} `}${instrument(seat.instrument)}${tail}`);
+        lines.push(`- ${brief ? "" : `${seatName(score, seat, words)} `}${instrument(seat.instrument)}${tail}`);
       }
     }
     return lines.join("\n");

@@ -1,4 +1,4 @@
-import { add, cmp, DEFAULT_BPM, normalizeTempo, positionToSeconds, secondsToWhole, toFloat, ZERO, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { add, barAt, barBounds, cmp, DEFAULT_BPM, normalizeTempo, positionToSeconds, rat, secondsToWhole, toFloat, ZERO, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import { analyzeMidi, type MidiAnalysis } from "./analyze.js";
 import type { Smf, SmfEvent } from "./smf.js";
 
@@ -28,6 +28,12 @@ export interface TimedPart {
   readonly notes: readonly TimedNote[];
 }
 
+/** 받은 MIDI의 조표 하나. 자리는 음원 기준 초 */
+export interface TimedKey {
+  readonly seconds: number;
+  readonly fifths: number;
+}
+
 /** 음을 놓을 시간 틀 */
 export interface TranscribeTiming {
   readonly tempo: readonly TempoEvent[];
@@ -37,6 +43,8 @@ export interface TranscribeTiming {
    * 원곡이 아닌 음원은 0
    */
   readonly offsetSeconds: number;
+  /** 지금 곡의 조표. 있으면 그대로 지키고 받은 조표는 쓰지 않는다. 없거나 비면 받은 조표를 곡 자리로 옮겨 쓴다 */
+  readonly keys?: readonly KeyEvent[] | undefined;
 }
 
 export const TRANSCRIBE_PPQ = 480;
@@ -112,18 +120,51 @@ export function analysisToTimedParts(analysis: MidiAnalysis): TimedPart[] {
   }));
 }
 
+/** 불러온 MIDI의 조표를 초로 되돌린다 (analysisToTimedParts의 조표판) */
+export function analysisToTimedKeys(analysis: MidiAnalysis): TimedKey[] {
+  return (analysis.keys ?? []).map((k) => ({ seconds: positionToSeconds(analysis.tempo, k.at), fifths: k.fifths }));
+}
+
+/**
+ * 받은 조표를 곡 자리로 옮긴다. 자리는 가장 가까운 마디선에 맞춘다: 음처럼 시각이 조금 흔들려 마디선 바로 뒤로 가면
+ * 오선보가 한 마디 늦게 바꾼다. 음원 처음부터 걸린 조표는 원곡 어긋남과 상관없이 곡 처음에 둔다.
+ * end(마지막 음 끝, 온음표 단위)부터의 조표는 버린다
+ */
+function placeKeys(keys: readonly TimedKey[], timing: TranscribeTiming, end: number): KeyEvent[] {
+  const out: KeyEvent[] = [];
+  for (const k of [...keys].sort((a, b) => a.seconds - b.seconds)) {
+    const whole = k.seconds <= 0 ? 0 : secondsToWhole(timing.tempo, k.seconds - timing.offsetSeconds);
+    if (whole > 0 && whole >= end) break;
+    const at = whole <= 0 ? ZERO : nearestBarLine(timing.timeSig, whole);
+    // 같은 마디선에 모이면 나중 것
+    if (out.length > 0 && cmp(out.at(-1)!.at, at) === 0) out.pop();
+    // 앞과 같은 조(곡 처음의 다장조 포함)는 적지 않는다
+    if ((out.at(-1)?.fifths ?? 0) !== k.fifths) out.push({ at, fifths: k.fifths });
+  }
+  return out;
+}
+
+function nearestBarLine(timeSig: readonly TimeSigEvent[], whole: number): Rat {
+  const [from, to] = barBounds(timeSig, barAt(timeSig, rat(Math.floor(whole * 1024), 1024)));
+  return whole - toFloat(from) <= toFloat(to) - whole ? from : to;
+}
+
 /**
  * 받아 적은 음을 MIDI 가져오기 창에 넘길 분석 결과로. 시간 틀을 주면 템포·박자는 곡의 것을 분수 그대로 넘기고
- * (PPQ 480 tick으로 반올림하지 않는다, keepTiming) 음만 tick 자리로 놓는다. 음은 가져오기에서 어차피 격자에 맞춘다
+ * (PPQ 480 tick으로 반올림하지 않는다, keepTiming) 음만 tick 자리로 놓는다. 음은 가져오기에서 어차피 격자에 맞춘다.
+ * 조표는 곡에 있으면 곡의 것을, 없으면 받은 것(keys)을 넘긴다
  */
-export function timedPartsToAnalysis(parts: readonly TimedPart[], timing?: TranscribeTiming): MidiAnalysis {
+export function timedPartsToAnalysis(parts: readonly TimedPart[], timing?: TranscribeTiming, received: readonly TimedKey[] = []): MidiAnalysis {
   const analysis = analyzeMidi(timedPartsToSmf(parts, timing, ANALYSIS_PPQ));
   if (!timing) return analysis;
   const tempo = normalizeTempo(timing.tempo);
   // 곡 첫 박자표가 0이 아니면 그 앞은 곡과 같이 기본 4/4다 (가져오기가 첫 박자표를 0으로 당기지 않게 앞에 둔다)
   const timeSig = timing.timeSig.length > 0 && cmp(timing.timeSig[0]!.at, ZERO) !== 0 ? [{ at: ZERO, beats: 4, unit: 4 }, ...timing.timeSig] : [...timing.timeSig];
+  const end = analysis.parts.reduce((m, p) => p.notes.reduce((x, n) => Math.max(x, toFloat(n.start) + toFloat(n.dur)), m), 0);
+  const keys = timing.keys && timing.keys.length > 0 ? timing.keys : placeKeys(received, timing, end);
   return {
     ...analysis,
+    ...(keys.length > 0 ? { keys } : {}),
     tempo: tempo.length > 0 && cmp(tempo[0]!.at, ZERO) === 0 ? tempo : [{ at: ZERO, bpm: DEFAULT_BPM }, ...tempo],
     timeSig,
     keepTiming: true,

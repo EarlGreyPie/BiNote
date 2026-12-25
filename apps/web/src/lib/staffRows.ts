@@ -1,4 +1,5 @@
 import { staffGrand, staffWithSymbols, staffJoins, staffKindOf, staffOctaveOf, staffTrack, toFloat, trackInstrument, type MadeSymbols, type Note, type PedalMark, type Song, type StaffBar, type StaffTrack } from "@mmlce/core";
+import type { PartTag } from "./duoPlay";
 import type { StaffPedal, StaffRow } from "./staffDraw";
 
 /**
@@ -11,6 +12,7 @@ import type { StaffPedal, StaffRow } from "./staffDraw";
  * 옥타브 표시(staffOctaveOf): 기타는 한 옥타브 높여 적고 8vb, 한 옥타브 높게 소리 나는 악기(soundingOctave)는 8va.
  * &로 이은 음(붙임줄·이음줄)은 트랙마다 따로 찾는다 (큰보표에서 다른 트랙 음과 잇지 않게).
  * 기호(symbols, madeSymbols): 있으면 song은 기호로 묶은 곡이고, 음에 붙은 기호를 조각에 붙인다.
+ * 이름표(parts): 여러 명·여러 대가 나눠 맡는 악보면 단 이름 위에 누구 몫인지 적는다. 큰보표 한 단에 두 몫이 섞이면 몫끼리 모아 적는다.
  * 페달 표시(pedals, 만든 기록 pedal에서 읽은 것): 그 트랙이 든 단 아래에 그린다. 큰보표는 아래 단에 한 번
  */
 export function staffRows(
@@ -22,6 +24,7 @@ export function staffRows(
   soundingOctave: Readonly<Record<string, number>> = {},
   pedals: readonly PedalMark[] = [],
   symbols?: Pick<MadeSymbols, "marks">,
+  parts?: ReadonlyMap<string, PartTag>,
 ): StaffRow[] {
   const rows: StaffRow[] = [];
   /** 트랙들에 걸린 페달 구간 (같은 구간은 하나로) */
@@ -41,6 +44,14 @@ export function staffRows(
     }
     return out.length > 0 ? { pedal: out.sort((a, b) => a.from - b.from) } : {};
   };
+  const byPart = (ids: readonly string[]) => [...ids].sort((a, b) => (parts?.get(a)?.part ?? 0) - (parts?.get(b)?.part ?? 0));
+  /** 그 단에 든 몫의 이름표들 */
+  const tagsOf = (ids: readonly string[]): { tags?: readonly string[] } => {
+    const tags = [...new Set(byPart(ids).flatMap((id) => parts?.get(id)?.text ?? []))];
+    return tags.length > 0 ? { tags } : {};
+  };
+  /** 트랙마다 한 단이면 그 몫의 첫 트랙에만 적는다 (트랙 목록과 같다) */
+  const firstTag = (id: string) => (parts?.get(id)?.first ? tagsOf([id]) : {});
   /** 큰보표로 이미 그린 (악보, 악기) */
   const merged = new Set<string>();
   const picked = new Set(trackIds);
@@ -66,18 +77,23 @@ export function staffRows(
       const g = staffGrand(perTrack.flat(), bars, volume, staffJoins(group.map((t) => t.notes)), perTrack);
       // 묶인 트랙 이름 (트랙 색을 켜면 맨 앞 칸에 각자 색으로 적어 범례로 쓴다). 트랙대로 나눴으면 트랙이 그려진 단에 적는다
       const legendOf = (sides: readonly number[]) =>
-        sides.map((i) => group[i]!).map((t) => ({ trackId: t.id, name: t.name, color: colors.get(t.id) ?? "currentColor" }));
-      rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices.map(signed), braceDown: true, legend: legendOf(g.trackSides.upper), split: g.split, ...mark });
-      rows.push({ trackId: id, name: "", color, clef: "bass", voices: g.lower.voices.map(signed), legend: legendOf(g.trackSides.lower), ...mark, ...pedalOf(group.map((t) => t.id)) });
+        byPart(sides.map((i) => group[i]!.id)).map((id, k, ids) => {
+          const tag = parts?.get(id);
+          const t = group.find((x) => x.id === id)!;
+          return { trackId: id, name: t.name, color: colors.get(id) ?? "currentColor", ...(tag && tag.part !== parts!.get(ids[k - 1] ?? "")?.part ? { tag: tag.text } : {}) };
+        });
+      const tagsAt = (sides: readonly number[]) => tagsOf(sides.map((i) => group[i]!.id));
+      rows.push({ trackId: id, name: player?.name ?? tr.name, color, clef: "treble", voices: g.upper.voices.map(signed), braceDown: true, legend: legendOf(g.trackSides.upper), ...tagsAt(g.trackSides.upper), split: g.split, ...mark });
+      rows.push({ trackId: id, name: "", color, clef: "bass", voices: g.lower.voices.map(signed), legend: legendOf(g.trackSides.lower), ...tagsAt(g.trackSides.lower), ...mark, ...pedalOf(group.map((t) => t.id)) });
       continue;
     }
     if (kind === "percussion") {
       const view = staffTrack(tr.notes, bars, volume, { clef: "percussion" });
-      rows.push({ trackId: id, name: tr.name, color, clef: view.clef, voices: [signed(view)] });
+      rows.push({ trackId: id, name: tr.name, color, clef: view.clef, voices: [signed(view)], ...firstTag(id) });
       continue;
     }
     const view = staffTrack(written(tr.notes), bars, volume, octave.clef ? { clef: octave.clef } : {});
-    rows.push({ trackId: id, name: tr.name, color, clef: view.clef, voices: [signed(view)], ...mark, ...pedalOf([id]) });
+    rows.push({ trackId: id, name: tr.name, color, clef: view.clef, voices: [signed(view)], ...firstTag(id), ...mark, ...pedalOf([id]) });
   }
   return rows;
 }

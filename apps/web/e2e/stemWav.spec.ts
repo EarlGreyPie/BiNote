@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Download, Page } from "@playwright/test";
 import { exportMml, expect, focusRoll, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
-// 트랙별 WAV로 저장 (실험실 stemWav, 1.1.5). 세 보기에서 같은 창. 곡은 바꾸지 않는다
+// 트랙별 WAV로 저장 (1.1.5). 세 보기에서 같은 창. 곡은 바꾸지 않는다
 
 const SONG = "MML@t120v12l8cdef,v12l4c,v12l2e;";
 const dialog = (page: Page) => page.locator("dialog.stem-dialog[open]");
@@ -10,7 +10,6 @@ const jobs = (page: Page) => page.locator(".job-toast");
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("mmlce.labs", "1");
     localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "new" }));
     // 공유 창이 있는 환경에서도 다운로드로 (공유 길은 "저장…" 버튼을 거친다)
     localStorage.setItem("mmlce.saveShare", "0");
@@ -34,7 +33,7 @@ async function openSong(page: Page, mml = SONG) {
   await focusRoll(page);
 }
 const openDialog = async (page: Page) => {
-  await menu(page, "실험실", "가져오기·내보내기", /트랙별 WAV로 저장/);
+  await menu(page, "파일", "다른 형식으로 저장", /트랙별 WAV로 저장/);
   await expect(dialog(page)).toBeVisible();
 };
 
@@ -236,7 +235,7 @@ test.describe("폰", () => {
   test("좁은 화면의 메뉴에서도 열리고, 창이 화면을 넘지 않는다", async ({ page }) => {
     await openSong(page);
     await page.locator(".topbar").getByRole("button", { name: "메뉴", exact: true }).tap();
-    for (const name of [/^실험실/, /^가져오기·내보내기/, /트랙별 WAV로 저장/]) await page.getByRole("menuitem", { name }).first().tap();
+    for (const name of [/^파일/, /^다른 형식으로 저장/, /트랙별 WAV로 저장/]) await page.getByRole("menuitem", { name }).first().tap();
     await expect(dialog(page)).toBeVisible();
     const box = (await dialog(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -245,13 +244,4 @@ test.describe("폰", () => {
     await save.scrollIntoViewIfNeeded();
     await expect(save).toBeInViewport();
   });
-});
-
-test("실험실을 끄면 트랙 메뉴에 보이지 않는다", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "0"));
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openSong(page);
-  await trackMenu(page);
-  await expect(page.getByRole("menuitem", { name: "트랙 이름 바꾸기" }).first()).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "이 트랙만 WAV로 저장" })).toHaveCount(0);
 });

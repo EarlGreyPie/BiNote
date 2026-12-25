@@ -24,18 +24,21 @@ export const LABEL_LINE = 16;
 export interface StaffLabelRow {
   readonly trackId: string;
   readonly name: string;
-  readonly legend?: readonly { readonly trackId: string; readonly name: string }[];
+  readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly tag?: string }[];
+  /** 이 단의 트랙을 맡은 연주자 이름표 (트랙 색을 켠 큰보표는 legend의 tag를 쓴다) */
+  readonly tags?: readonly string[];
 }
 
 /**
- * 맨 앞 칸에서 단 위에 적을 이름들 (위에서 아래 순서). trackId가 없으면 악보 이름(흐린 글자).
+ * 맨 앞 칸에서 단 위에 적을 이름들 (위에서 아래 순서). trackId가 없으면 악보 이름(흐린 글자), tag면 연주자 이름표(더 작은 글자).
  * 트랙 색을 켜면 큰보표는 악보 이름 밑에 그 단에 그린 트랙 이름을 쌓는다 (트랙대로 나눴으면 아래 단 트랙은 아래 단 위에)
  */
-export function staffRowLabels(row: StaffLabelRow, trackColors: boolean): { readonly name: string; readonly trackId?: string }[] {
+export function staffRowLabels(row: StaffLabelRow, trackColors: boolean): { readonly name: string; readonly trackId?: string; readonly tag?: true }[] {
   const legendMode = trackColors && row.legend !== undefined;
-  const out: { name: string; trackId?: string }[] = [];
+  const out: { name: string; trackId?: string; tag?: true }[] = [];
+  if (!legendMode) for (const name of row.tags ?? []) out.push({ name, tag: true });
   if (row.name) out.push(legendMode ? { name: row.name } : { name: row.name, trackId: row.trackId });
-  if (legendMode) for (const t of row.legend!) out.push({ name: t.name, trackId: t.trackId });
+  if (legendMode) for (const t of row.legend!) out.push(...(t.tag ? [{ name: t.tag, tag: true as const }] : []), { name: t.name, trackId: t.trackId });
   return out;
 }
 /** 오선 다섯 줄의 높이 */
@@ -122,7 +125,7 @@ export function staffGeom(
       }
     });
     // 맨 앞 칸 이름이 위 단 음자리표·줄에 겹치지 않게: 이름 줄 수만큼 위를 비운다
-    const labels = row.trackId === undefined ? 0 : staffRowLabels({ trackId: row.trackId, name: row.name ?? "", ...(row.legend ? { legend: row.legend } : {}) }, trackColors).length;
+    const labels = row.trackId === undefined ? 0 : staffRowLabels({ trackId: row.trackId, name: row.name ?? "", ...(row.legend ? { legend: row.legend } : {}), ...(row.tags ? { tags: row.tags } : {}) }, trackColors).length;
     const labelRoom = labels === 0 ? 0 : LABEL_GAP + (labels - 1) * LABEL_LINE + 12;
     above = Math.max(MIN_ABOVE, above + 4, labelRoom);
     let under = Math.max(MIN_BELOW, below + 4);

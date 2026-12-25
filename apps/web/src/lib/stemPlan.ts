@@ -3,7 +3,7 @@ import type { StemTrackInfo } from "./engine";
 import { safeNamePart, uniqueNames } from "./entryNames";
 import type { ScoreGroup } from "./scores";
 
-/** 트랙별 WAV: 무엇을 어떤 이름의 파일로 구울지 정하는 순수 셈 (실험실 stemWav, 설계_트랙별_WAV_저장.md) */
+/** 트랙별 WAV: 무엇을 어떤 이름의 파일로 구울지 정하는 순수 셈 (설계_트랙별_WAV_저장.md) */
 
 /** 파일 하나 */
 export interface StemUnit {

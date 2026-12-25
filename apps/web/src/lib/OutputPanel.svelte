@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isSoloInstrument, type GameProfile, type Rat, type Song, type TempoEvent } from "@mmlce/core";
+  import { duoPlayBlock, duoPlays, isSoloInstrument, type GameProfile, type Rat, type Song, type TempoEvent } from "@mmlce/core";
   import { gamePaste, pasteTempoChoices, slotLimitsDiffer, widestLimit, type UnwritableSpot } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
   import { instrumentName, t } from "./i18n.svelte";
@@ -8,6 +8,7 @@
   import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, trackStamp, type ExportResume, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
   import { looseCounts, sumOf } from "./looseLength";
   import { tick, untrack, type Snippet } from "svelte";
+  import { duoBlockText, duoPlayerText } from "./duoPlay";
   import { flip } from "svelte/animate";
   import { scaleText, tempoConvertNotice, tempoConvertPlan, type TempoConvertOutcome } from "./tempoConvert";
 
@@ -49,12 +50,15 @@
     /** 막힌 트랙의 게임 밖 길이를 고치러 간다 (이 창은 닫힌다). 고치면 resume으로 다시 열려 하려던 복사를 이어서 한다 */
     onfixlengths: (trackIds: readonly string[], resume: ExportResume) => void;
     resume?: ExportResume | undefined;
+    /** 악보를 둘이 나눠 연주하게 켜고 끈다 (실험실 duoPlay). 실험실을 끄면 주지 않고, 이미 켠 악보에만 끄는 칸을 둔다 */
+    onduo: (playerId: string, on: boolean) => void;
+    duoLab: boolean;
     /** 창 맨 위의 합주 안내 띠 (실험실 ensembleCard). 창을 닫고 할 일을 넘길 길을 받는다 */
     ensemble?: Snippet<[(run: () => void) => void]> | undefined;
     onclose: () => void;
   }
 
-  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, ensemble, onclose }: Props = $props();
+  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, onduo, duoLab, ensemble, onclose }: Props = $props();
   const limit = $derived(widestLimit(profile));
   /** 자리마다 한도가 다른 게임(PC)은 붙이는 순서 = 자리라서 순서를 바꾸면 한도가 달라진다. 늘 곡 순서로만 붙인다 */
   const fixedOrder = $derived(slotLimitsDiffer(profile));
@@ -106,6 +110,18 @@
     picked = ids.every((id) => chosen.includes(id)) ? pasteOrderRemove(order, ids, songIds) : pasteOrderAdd(order, ids, songIds);
   }
   const scoreRoom = (row: OutputRow) => chosen.length + trackIdsOf(row).filter((id) => !chosen.includes(id)).length <= pickLimit;
+
+  /** 둘이 나눠 연주 칸을 두는 줄: 그 악보의 첫 줄. 악보를 나눠 맡지 않는 게임(PC)에는 두지 않는다 */
+  const duoShown = (row: OutputRow) => row.index === 0 && profile.ensembleSeats !== undefined && (duoLab || song.players.find((p) => p.id === row.playerId)?.duoPlay === true);
+  async function toggleDuo(row: OutputRow, on: boolean) {
+    justCopied = 0;
+    onduo(row.playerId, on);
+    // 붙여넣는 장이 바뀌므로 다 복사해 접은 악보를 펴고, 다음에 복사할 장을 다시 선택한다
+    collapsed = new Set([...collapsed].filter((key) => !key.startsWith(`${row.playerId}:`)));
+    await tick();
+    picked = { ids: nextExportPick(rows.map((r) => ({ trackIds: trackIdsOf(r) })), done, pickLimit), custom: false };
+  }
+  const scoreName = (row: OutputRow) => (row.person ? `${t("ui.scoreN", { n: row.number })} · ${duoPlayerText(row.person, t)}` : t("ui.scoreN", { n: row.number }));
 
   // 악보 접기: 기본은 모두 펼침. 다 복사한 악보는 복사할 때 접는다 (다시 펼칠 수 있다)
   let collapsed = $state<ReadonlySet<string>>(new Set());
@@ -256,9 +272,13 @@
   const showOrder = $derived(slotsLab ? chosen.length > 0 && (twoCol || lines.length > 1) : pasteOrder.length > 1);
   /** 고르는 목록의 칸 번호: 실험실이면 실제 붙는 칸, 아니면 고른 트랙 사이 차례 */
   const slotOf = (id: string) => (slotsLab && paste ? paste.pasted.indexOf(id) : pasteOrder.indexOf(id)) + 1;
+  /** 고른 트랙이 둘이 나눠 연주하는 악보의 한 사람 몫과 같다: 나머지 트랙은 소리 없이 붙는다 */
+  const duoSheet = $derived(rows.find((r) => r.person !== undefined && r.tracks.length === chosen.length && r.tracks.every((tr) => chosen.includes(tr.trackId))));
+  const silentHint = $derived(duoSheet ? t("ui.duoSilentHint") : t("ui.pasteSilentHint"));
   const soloSize = $derived(Math.min(...song.players.filter((p) => isSoloInstrument(profile, p.instrument.canonical)).map((p) => chordsOf(p.id))));
-  /** 오르골·축음기가 든 붙여넣기에서 소리가 나는 앞 칸 수 (그 뒤에 선을 긋는다) */
+  /** 오르골·축음기나 한 사람 몫만 든 붙여넣기에서 소리가 나는 앞 칸 수 (그 뒤에 선을 긋는다) */
   const soundEnd = $derived(
+    duoSheet ? profile.ensembleSeats?.firstMax :
     slotsLab && paste && paste.trackIds.some((id) => isSoloInstrument(profile, song.players.find((p) => p.id === song.tracks.find((tr) => tr.id === id)?.playerId)?.instrument.canonical))
       ? soloSize
       : undefined,
@@ -282,7 +302,7 @@
   );
 
   const tempoText = (list: readonly TempoEvent[]) => (list.length === 0 ? "t120" : list.length === 1 ? `t${list[0]!.bpm}` : `t${list[0]!.bpm} → …`);
-  const scoreList = (scores: readonly number[]) => scores.map((k) => rows[k]?.number ?? k + 1).join("·");
+  const scoreList = (scores: readonly number[]) => scores.map((k) => k + 1).join("·");
 
   async function copy() {
     // 고른 것을 바꾸면 paste가 다시 계산되므로 복사한 글을 붙잡아 둔다
@@ -342,6 +362,8 @@
 
   /** 게임 길이로 쓸 수 없는 조각이 있어 넣을 수 없는 악보 */
   const cannot = (r: OutputRow) => r.over || r.errors > 0 || r.blocked.length > 0;
+  /** 악보 수 (둘이 나눠 연주하는 악보의 두 장은 하나로 센다) */
+  const scoreCount = $derived(new Set(rows.map((r) => r.number)).size);
   const overCount = $derived(rows.filter((r) => r.over).length);
   const fixCount = $derived(rows.filter(cannot).length);
   const allCopied = $derived(rows.length > 0 && rows.every((r) => trackIdsOf(r).every(done)));
@@ -407,7 +429,7 @@
             </li>
           {:else if line.kind === "silent"}
             {@const score = scoreNumberOf(line.id)}
-            <li class="ghost" title={t("ui.pasteSilentHint")}>
+            <li class="ghost" title={silentHint}>
               <span class="slot">{k + 1}</span>
               <span class="dot" style:background={colors?.get(line.id) ?? "var(--line)"}></span>
               {#if score !== undefined}<span>{t("ui.scoreN", { n: score })}</span>{/if}
@@ -432,7 +454,7 @@
   <header>
     <h2>{t("ui.outputTitle")}</h2>
     <span class="muted">
-      {fixCount === 0 && tempo.length === 0 ? t("ui.outputSummaryOk", { count: rows.length }) : t("ui.outputSummaryFix", { count: rows.length, fix: fixCount })}
+      {fixCount === 0 && tempo.length === 0 ? t("ui.outputSummaryOk", { count: scoreCount }) : t("ui.outputSummaryFix", { count: scoreCount, fix: fixCount })}
     </span>
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
@@ -485,7 +507,7 @@
           </button>
           <label class="pick" title={!all && !scoreRoom(row) ? t("ui.exportLimit", { max: pickLimit }) : undefined}>
             <input type="checkbox" checked={all} indeterminate={some} disabled={!all && !scoreRoom(row)} onchange={() => toggleScore(row)} />
-            <strong>{t("ui.scoreN", { n: row.number })}</strong>
+            <strong>{scoreName(row)}</strong>
           </label>
           <span>{instrumentName(row.instrument)}</span>
           <span class="muted">{t("ui.outputTracks", { count: row.tracks.length, max: row.maxChords })}</span>
@@ -494,6 +516,16 @@
           {#if row.errors > 0}<button class="badge bad link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputErrors", { count: row.errors })}</button>{/if}
           {#if row.warnings > 0}<button class="badge warn link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputWarnings", { count: row.warnings })}</button>{/if}
         </div>
+        {#if duoShown(row)}
+          {@const block = duoPlayBlock(song, row.playerId, profile)}
+          <div class="duo">
+            <label class="pick" class:off={block !== undefined}>
+              <input type="checkbox" checked={duoPlays(song, row.playerId, profile)} disabled={block !== undefined} onchange={(e) => toggleDuo(row, e.currentTarget.checked)} />
+              {t("ui.duoPlay")}
+            </label>
+            <span class="muted">{duoBlockText(block, profile, t) ?? t("ui.duoPlayHelp", { count: profile.ensembleSeats?.firstMax ?? 0 })}</span>
+          </div>
+        {/if}
         {#if open}
           <div class="tracks">
             {#each row.tracks as tr (tr.trackId)}
@@ -547,6 +579,7 @@
     {/if}
     {#if !twoCol}{@render orderPanel()}{/if}
     {#if silent.length > 0 && !slotsLab}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
+    {#if duoSheet && silent.length > 0}<p class="muted note">{t("ui.pasteSilent", { count: silent.length })} · {silentHint}</p>{/if}
     {#if paste?.tempoTrack !== undefined}<p class="muted note tempo-track">{t("ui.tempoTrackAdded", { limit })}</p>{/if}
     {#if silentOver.length > 0}<p class="note bad">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
     {#if soloMuted.length > 0}<p class="note warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
@@ -623,6 +656,16 @@
   .row {
     border-top: 1px solid var(--line);
     padding: 6px 0;
+  }
+  .duo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    padding-left: 28px;
+  }
+  .duo .off {
+    color: var(--muted);
   }
   .badge {
     font-size: var(--size-caption);

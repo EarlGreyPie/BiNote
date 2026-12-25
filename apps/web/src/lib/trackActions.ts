@@ -67,7 +67,7 @@ export interface TrackActions {
   /** 음량 레인에 고른 트랙과 같이 그리는 트랙인지, 넣고 빼기 (트랙 목록 Ctrl+클릭, 터치는 길게 눌러 메뉴) */
   inLane?: ((trackId: string) => boolean) | undefined;
   toggleLane?: ((trackId: string) => void) | undefined;
-  /** 이 트랙만 WAV로 저장 (실험실 stemWav). blocked: 지금 할 수 없는 까닭. 없으면 메뉴에 안 보인다 */
+  /** 이 트랙만 WAV로 저장. blocked: 지금 할 수 없는 까닭. 없으면 메뉴에 안 보인다 */
   readonly saveStem?: { run(trackId: string): void; blocked(trackId: string): string | undefined } | undefined;
   /** 이 트랙을 아래 편집기(편집기 둘 나란히)에 연다. 없으면 메뉴에 안 보인다 */
   openSecond?: ((trackId: string) => void) | undefined;

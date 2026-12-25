@@ -1,5 +1,5 @@
 /**
- * 트랙별 WAV 저장(실험실 stemWav)의 숫자. 기기 한도는 실기 확인 전 값이라 원곡 다듬기와 같은 값을 쓴다
+ * 트랙별 WAV 저장의 숫자. 기기 한도는 실기 확인 전 값이라 원곡 다듬기와 같은 값을 쓴다
  * (pending: EarlGreyPie 아이패드·폰 실기 시험 뒤 이 파일 한 곳만 고친다)
  */
 import { referenceCutLimits, type ReferenceCutLimits } from "./referenceCutLimits";

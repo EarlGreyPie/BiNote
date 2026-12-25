@@ -1,4 +1,4 @@
-import { add, cmp, maxChordsOf, songProfile, ZERO, type GameProfile, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, duoPlays, maxChordsOf, songProfile, ZERO, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import { fillEmptyChannels } from "./fill-channels.js";
 
 /**
@@ -45,6 +45,25 @@ export function scoreChunks(song: Song, maxChords: number | ((playerId: string) 
     for (let i = 0; i * size < mine.length; i++) out.push({ playerId: player.id, index: i, trackIds: mine.slice(i * size, (i + 1) * size) });
   }
   return out;
+}
+
+/** 둘이 나눠 연주하는 악보의 한 장: 소리 내는 트랙(trackIds)과 붙여넣는 채널 */
+export interface DuoChunk extends ScoreChunk {
+  readonly pasted: readonly (string | null)[];
+}
+
+/**
+ * 둘이 나눠 연주하는 악보(Player.duoPlay)면 붙여넣는 두 장, 아니면 undefined. 글은 악보 하나로 쓴 것을 그대로 쓰고 채널 차례만 돌린다
+ * (6트랙: 1~6 / 4·5·6·1·2·3). 두 장이 같은 글을 모두 담으므로 길이와 템포가 늘 같다: 악보책으로 이어 칠 때 한 장이 먼저 끝나면
+ * 그 사람의 다음 권이 그만큼 일찍 시작해 어긋난다 (2026-12-25 게임 확인)
+ */
+export function duoChunks(song: Song, chunk: ScoreChunk, profile: GameProfile): readonly DuoChunk[] | undefined {
+  if (!profile.ensembleSeats || !duoPlays(song, chunk.playerId, profile)) return undefined;
+  const size = profile.ensembleSeats.firstMax;
+  return [0, 1].map((index) => {
+    const sheet = { playerId: chunk.playerId, index, trackIds: chunk.trackIds.slice(index * size, (index + 1) * size) };
+    return { ...sheet, pasted: pasteTrackIds(song, sheet, size, profile.maxChordsPerPlayer) };
+  });
 }
 
 /**
@@ -97,19 +116,21 @@ export function playerScores(
   pasteLimit?: number,
   /** 악보(첫 트랙 id)마다 맨 뒤에 더할 템포 트랙의 글 (SplitPart.tempoTracks) */
   tempoTracks?: ReadonlyMap<string, string>,
+  profile: GameProfile = songProfile(song),
 ): PlayerScore[] {
   const textOf = (id: string) => texts.find((x) => x.trackId === id);
   const has = (x: { trackId: string; text: string } | undefined): x is { trackId: string; text: string } => x !== undefined;
-  const profile = songProfile(song);
-  return scoreChunks(song, maxChords).flatMap((chunk) => {
+  const sheets = scoreChunks(song, maxChords).flatMap((chunk): readonly (ScoreChunk | DuoChunk)[] => duoChunks(song, chunk, profile) ?? [chunk]);
+  return sheets.flatMap((chunk) => {
     const mine = chunk.trackIds.map(textOf).filter(has);
-    if (mine.length === 0) return [];
-    const pasted = pasteTrackIds(song, chunk, maxChords, pasteLimit);
+    const pasted = "pasted" in chunk ? chunk.pasted : pasteTrackIds(song, chunk, maxChords, pasteLimit);
+    // 둘이 나눠 치는 악보는 맡은 트랙의 글이 없어도 장을 낸다 (그 사람도 이 권만큼 기다려야 다음 권이 맞는다)
+    if (mine.length === 0 && !("pasted" in chunk && pasted.some((id) => id !== null && textOf(id)))) return [];
     const tempoTrack = tempoTracks?.get(chunk.trackIds[0]!);
     const more = tempoTrack === undefined ? [] : [tempoTrack];
-    if (pasted === chunk.trackIds) return [{ ...chunk, trackIds: mine.map((x) => x.trackId), text: mmlAt([...mine.map((x) => x.text), ...more], profile), silent: 0 }];
+    if (pasted === chunk.trackIds) return [{ playerId: chunk.playerId, index: chunk.index, trackIds: mine.map((x) => x.trackId), text: mmlAt([...mine.map((x) => x.text), ...more], profile), silent: 0 }];
     // 소리 칸 자리가 밀리지 않게 글이 없는 트랙·빈 채널도 자리를 지킨다
     const silent = pasted.filter((id) => id !== null && !chunk.trackIds.includes(id) && textOf(id)).length;
-    return [{ ...chunk, trackIds: mine.map((x) => x.trackId), text: mmlAt(pasted.map((id) => (id === null ? "" : (textOf(id)?.text ?? ""))), profile), silent }];
+    return [{ playerId: chunk.playerId, index: chunk.index, trackIds: mine.map((x) => x.trackId), text: mmlAt(pasted.map((id) => (id === null ? "" : (textOf(id)?.text ?? ""))), profile), silent }];
   });
 }

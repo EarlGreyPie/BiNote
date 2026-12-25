@@ -1,7 +1,7 @@
 <script lang="ts">
   import { roleOf, type GameProfile, type Song } from "@mmlce/core";
   import type { EnsembleNotice, EnsembleSeat, EnsembleSummary } from "@mmlce/mml";
-  import { clocks, ensembleLine, lengthText, ROLE_TABLE_LIMIT, roleTable, seatTracks } from "./ensembleText";
+  import { clocks, ensembleLine, lengthText, ROLE_TABLE_LIMIT, roleTable, seatName } from "./ensembleText";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
 
@@ -109,9 +109,10 @@
     {#each summary.scores as score (score.number)}
       <section aria-label={t("ui.scoreN", { n: score.number })}>
         <h3>{t("ui.scoreN", { n: score.number })} <span class="muted">{lengthText(score.seconds, words)}</span></h3>
+        {#if score.duo}<p class="note muted">{t("ui.duoStart")}</p>{/if}
         <ul>
           {#each score.seats as seat (seat.id)}
-            {@const where = { score: t("ui.scoreN", { n: score.number }), tracks: seatTracks(seat, words) }}
+            {@const where = { score: t("ui.scoreN", { n: score.number }), tracks: seatName(score, seat, words) }}
             {@const over = seat.tracks.some((x) => x.chars > x.limit)}
             <li>
               {@render listen(seat.id, t("ui.ensembleListen", where), seat.tracks.map((x) => x.id))}
