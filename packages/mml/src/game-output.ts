@@ -80,7 +80,7 @@ export interface GameScore extends ScoreChunk {
   readonly texts: readonly { readonly trackId: string; readonly text: string; readonly limit: number }[];
   /** 붙여넣을 글 전체 (MML@트랙1,트랙2,...;). 오르골·축음기는 소리 내지 않는 나머지 트랙도 뒤에 붙는다 (pasteTrackIds) */
   readonly text: string;
-  /** 붙여넣는 글의 채널 (null은 빈 채널). 오르골·축음기는 소리 칸 뒤에 소리 내지 않는 나머지 트랙이 붙는다 */
+  /** 붙여넣는 글의 채널 (null은 빈 채널, 글에는 쉼표로 채운다). 오르골·축음기는 소리 칸 뒤에 소리 내지 않는 나머지 트랙이 붙는다 */
   readonly pasted: readonly (string | null)[];
   /** 출력기로 정확히 쓸 수 없어 화면의 글을 그대로 쓴 트랙 (템포가 빠졌을 수 있다) */
   readonly asIs: readonly string[];
@@ -144,7 +144,7 @@ export function gameScores(
     const texts = chunk.trackIds.map((trackId, k) => ({ trackId, text: written.get(trackId)!.text, limit: limits[k]! }));
     const asIs = chunk.trackIds.filter((id) => written.get(id)!.asIs);
     const pasted = pastedOf.get(chunk)!;
-    return { ...chunk, texts, text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!.text))), pasted, asIs, blocked: blockedTracks(song, pasted.filter((id): id is string => id !== null && outside.has(id)), lengths), moved: moved.get(chunk.trackIds[0]!) ?? [] };
+    return { ...chunk, texts, text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!.text)), profile), pasted, asIs, blocked: blockedTracks(song, pasted.filter((id): id is string => id !== null && outside.has(id)), lengths), moved: moved.get(chunk.trackIds[0]!) ?? [] };
   });
 }
 
@@ -185,7 +185,7 @@ export interface GamePaste {
   readonly texts: readonly { readonly trackId: string; readonly text: string }[];
   /** 붙여넣을 글 전체 (MML@...;) */
   readonly text: string;
-  /** 붙여넣는 글의 채널 (null은 빈 채널). 오르골·축음기 악보 하나를 통째로 고르면 소리 없는 나머지 트랙도 붙는다 */
+  /** 붙여넣는 글의 채널 (null은 빈 채널, 글에는 쉼표로 채운다). 오르골·축음기 악보 하나를 통째로 고르면 소리 없는 나머지 트랙도 붙는다 */
   readonly pasted: readonly (string | null)[];
   /** 붙여넣는 모든 채널의 글 (소리 없는 트랙 포함) */
   readonly written: ReadonlyMap<string, string>;
@@ -278,7 +278,7 @@ export function gamePaste(
   return {
     trackIds,
     texts: trackIds.map((trackId) => ({ trackId, text: written.get(trackId)! })),
-    text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!))),
+    text: mmlAt(pasted.map((id) => (id === null ? "" : written.get(id)!)), profile),
     pasted,
     written,
     limits: new Map(ids.map((id, k) => [id, slots[k]!])),

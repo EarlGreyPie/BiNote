@@ -132,6 +132,8 @@
 
   /** 창이 닫히면 false. 닫힌 뒤 끝난 길이 읽기·풀기는 세션(다시 열면 이어 쓰는 목록)을 건드리지 않는다 */
   let alive = true;
+  /** 창이 열려 있는지. 닫은 뒤 닫힘 이벤트가 올 때까지 몇 밀리초 동안은 alive가 아직 true라 창 상태도 함께 본다 */
+  const isOpen = () => alive && dialog.open;
 
   $effect(() => {
     dialog.showModal();
@@ -218,7 +220,7 @@
   let queued: File[] = [];
 
   async function addFiles(files: readonly File[], fresh = true) {
-    if (!alive || done || locked()) return;
+    if (!isOpen() || done || locked()) return;
     if (importing) {
       queued.push(...files);
       return;
@@ -244,7 +246,7 @@
     if (fresh) notes = [];
     for (const file of files) {
       const seconds = await probeSeconds(file);
-      if (!alive) return;
+      if (!isOpen()) return;
       const why = sourceProblem(limits, { bytes: file.size, seconds }, plan.sources.length);
       if (why) {
         notes = [...notes, sourceNote(file.name, why)];
@@ -264,7 +266,7 @@
       // 앞에 풀어 둔 원본을 먼저 버린다 (한 번에 하나만)
       cache = undefined;
       const buffer = await decodeChecked(file);
-      if (!alive) return;
+      if (!isOpen()) return;
       if (!buffer) continue;
       const source = sourceFromFile(file, buffer.duration, buffer.numberOfChannels);
       const peaks = computePeaks(channelsOf(buffer), buffer.sampleRate, 100);
@@ -310,7 +312,7 @@
     }
     cache = undefined;
     const buffer = await decodeChecked(file);
-    if (!alive || !buffer) return;
+    if (!isOpen() || !buffer) return;
     if (!matchesSource(want, { name: file.name, duration: buffer.duration })) {
       notes = [t("ui.cutRelinkWrong", { name: file.name, want: `${want.name} ${clock(want.duration)}` })];
       return;
@@ -497,7 +499,7 @@
       const had = session.plan.pieces.some((p) => p.kind === "clip");
       const before = new Set(session.plan.pieces.map((p) => p.id));
       const file = await onbakesong();
-      if (!alive) return;
+      if (!isOpen()) return;
       if (typeof file === "string") {
         notes = [file];
         return;

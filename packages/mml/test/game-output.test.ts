@@ -192,11 +192,11 @@ describe("gameScores 오르골·축음기 붙여넣기", () => {
     expect(scores[1]!.texts.map((x) => x.trackId)).toEqual(["d", "e", "f"]);
   });
 
-  it("4·5트랙 오르골은 2장의 빈 소리 칸을 빈 채널로 두어 앞 트랙이 두 번 나지 않는다", () => {
+  it("4·5트랙 오르골은 2장의 빈 소리 칸을 쉼표로 채워 앞 트랙이 두 번 나지 않는다", () => {
     const keep = (ids: string[]) => ({ ...six(), tracks: six().tracks.filter((t) => ids.includes(t.id)) });
     const four = gameScores(keep(["a", "b", "c", "d", "x"]), chords, 6);
     expect(four.map((x) => x.pasted)).toEqual([["a", "b", "c", "d"], ["d", null, null, "a", "b", "c"], ["x"]]);
-    expect(four[1]!.text.split(",").slice(1, 3)).toEqual(["", ""]);
+    expect(four[1]!.text.split(",").slice(1, 3)).toEqual(["r2r2", "r2r2"]);
     const five = gameScores(keep(["a", "b", "c", "d", "e", "x"]), chords, 6);
     expect(five.map((x) => x.pasted)).toEqual([["a", "b", "c", "d", "e"], ["d", "e", null, "a", "b", "c"], ["x"]]);
     // 소리 칸(앞 3)에 든 트랙은 곡 전체에서 한 번씩

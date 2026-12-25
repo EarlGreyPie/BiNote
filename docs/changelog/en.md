@@ -2,6 +2,16 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.3 (2026-12-25)
+
+Fixes tracks shifting out of place in the code you paste into the game, and corrects the app text and guidebooks in English, Japanese and Chinese (Traditional and Simplified).
+
+- **Empty tracks in game code** — the game skips an empty track in the middle of the code and pulls the later tracks forward. This could make the wrong track sound in the second paste of a music box or gramophone score with 4 or 5 tracks, in a book of a split song where a track has already ended, and in a score with an empty track in the middle. Empty tracks are now filled with rests so every track keeps its place. If this applies to your song, update and paste it into the game again. Saved song files don't need to change.
+- **Translation fixes** — the app text and guidebooks in these four languages now use one term for each thing, and awkward wording has been smoothed out. Some button and menu names may look slightly different. In English, for example, "picked" is now "selected".
+- **Guidebook** — added explanations that were only in the Korean guidebook, and corrected ones that no longer matched the app. The missing Chords entry is now in the settings table in all five languages.
+- **Quick links by task** — in the guidebook, **Find by what you want to do** is now **Quick links by task**, and table headings are clearer. Click a chapter number in that table to go to the chapter.
+- Fixed places in the guidebooks where `**` marks showed instead of bold text.
+
 ## 1.1.2 (2026-12-25)
 
 Adds two darker backgrounds and fixes tempo that could go missing from the code for the game.

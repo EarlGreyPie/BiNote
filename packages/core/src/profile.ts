@@ -92,6 +92,11 @@ export interface GameProfile {
   /** 게임에 붙여넣는 형식. "mml-at" = 악보 하나를 MML@트랙1,트랙2,...; 로 (PC와 같음, 2026-10-14 확인) */
   readonly clipboardFormat: "mml-at";
   /**
+   * 붙여넣은 글 가운데의 빈 채널(`,,`)을 게임이 없는 것으로 보고 뒤 채널을 앞으로 당기는지. true면 빈 채널을 쉼표로 채워 내보낸다.
+   * 모바일은 당긴다 (2026-12-25 오르골 실측). PC는 재지 않아 지금까지처럼 빈 채널로 둔다
+   */
+  readonly emptyChannelsPulled: boolean;
+  /**
    * 트릴·트레몰로 창의 빠름 안내: 초당 이만큼보다 자주 다시 치면 게임에서 흐려진다고 알린다 (막지는 않는다).
    * 악기(canonical)별로 더 일찍 흐려지면 ornamentFastRateByInstrument에 둔다
    */
@@ -386,6 +391,7 @@ export const MOBILE_PROFILE: GameProfile = {
   },
   chordAttenuation: { perDoublingDb: 3 },
   clipboardFormat: "mml-at",
+  emptyChannelsPulled: true,
   // 트레몰로 실측(2026-10-27, 피아노·류트·만돌린·바이올린·플루트·하프): 뜯는 악기는 초당 16번까지 다시 치는 게 들리고
   // 20번 넘으면 흐려지며 27번부터 거의 한 음. 바이올린·플루트는 12번에서 이미 약하고 16번부터 거의 안 들림
   ornamentFastRate: 20,
@@ -521,6 +527,7 @@ export const PC_PROFILE: GameProfile = {
   scoreBookGapMs: 0,
   scoreBook: { perPart: true, maxScores: 10, choices: [5, 10] },
   maxChordsPerPlayer: 3,
+  emptyChannelsPulled: false,
   ensembleChordHint: [3, 6, 9, 12],
   // 가장 짧은 길이 l128 (모바일은 l64, l96부터 오류). 공개 강좌(마비컴포즈 MML 강좌)와 EarlGreyPie가 전한 말을 따른 값 (pending shortestLength)
   length: { ...MOBILE_PROFILE.length, max: 128, ticks: { perWhole: 384, rounding: "floor" } },
