@@ -5,7 +5,7 @@ import { canWriteExactly, mmlPitchRange } from "./printer.js";
 import { scoreTrackIds } from "./tempo-placement.js";
 import { tempoMismatch } from "./tempo-text.js";
 import { widestLimit } from "./track-limits.js";
-import { unwritableSpots, type UnwritableSpot } from "./unwritable.js";
+import { trackUnwritableSpots, unwritableSpots, type UnwritableSpot } from "./unwritable.js";
 
 const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 
@@ -524,7 +524,7 @@ function sameNoteOverlaps(aNotes: readonly Note[], bNotes: readonly Note[]): Not
 
 /** 이 트랙에서 곡의 길이 셈으로 정확히 쓸 수 없는 음 (길이나 앞 쉼표를 쓸 수 없음). 판정은 unwritableSpots 하나다 */
 export function unwritableNotes(track: Track, limit: LengthLimit): Note[] {
-  const spots = unwritableSpots(track.notes, limit);
+  const spots = trackUnwritableSpots(track.notes, limit);
   if (spots.length === 0) return [];
   const at = new Set(spots.map((s) => ratKey(s.kind === "n" ? s.at : add(s.at, s.len))));
   return [...track.notes].sort((a, b) => cmp(a.start, b.start)).filter((n) => at.has(ratKey(n.start)));

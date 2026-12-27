@@ -211,9 +211,10 @@ When you have no soundpack, you can use the free **basic sound** (about 1.7 MB).
 - Instruments written only as a Mabiicco number (e.g. `#40.3`) don't use the basic sound and stay unresolved, because the number alone doesn't tell which instrument it is.
 - A WAV saved with the basic sound also differs from the game. MML, MIDI and Mabiicco export and the score checks are the same with or without it.
 - If you load a downloaded basic sound file (`binote-basic.sf3` or `binote-basic.dls`) as a sound pack, it is not added as a pack; the app's basic sound is turned on instead (it is recognized by the name inside the file, even if you rename it). So the basic sound always stays behind your other sound packs.
-- Using it in other programs (1.1.0): the basic sound is released separately from the program under CC BY 4.0.
-  - With credit, other programs may load it or modify it.
-  - A DLS version of the same sound (`binote-basic.dls`, about 20 MB) is at https://binote.pages.dev/sounds/binote-basic.dls for programs that read DLS.
+- The basic sound works only in BiNote. Other programs such as 3MLE and MabiIcco are not supported, and its instruments may not appear there even if you register the file.
+- Sound files and license (1.1.0): the basic sound is released separately from the program under CC BY 4.0.
+  - With credit, you may modify or redistribute the files.
+  - A DLS version of the same sound (`binote-basic.dls`, about 20 MB) is at https://binote.pages.dev/sounds/binote-basic.dls.
   - In both files, notes outside an instrument's range fold by octaves into the range, as in the game.
   - It is not the game's sound, and it is a different file from DLS packs made from the game's sounds.
 - Pre-added daegeum and geomungo (1.1.0): the basic sound already has the daegeum and geomungo, which are expected to be added to the game, made from National Gugak Center recordings (KOGL Type 1) (program 44 Daegeum, 45 Geomungo). Pick **Daegeum** or **Geomungo** in the track instrument list to hear them. If your soundpack has a daegeum or geomungo, that one comes first. Game values such as range and sample zones are measured after the instruments arrive in the game; until then they are treated as unmeasured.
@@ -526,6 +527,7 @@ Turn on Tools → **Connect MIDI keyboard** and connect a MIDI keyboard to use s
   - If there are not enough following tracks, tracks are added up to the score's track limit; notes beyond the limit are not entered and a message says so.
 - While MIDI keys are on, number keys pick the new note length directly: 1–6 are whole, half, quarter, 8th, 16th and 32nd notes, 7 and 8 are 8th and 16th triplets, 0 is a rest (moves the cursor on by the new note length) and . toggles a dot. Number keys then change the new note length instead of the grid (not in text fields).
 - The first time you turn on MIDI keys, BiNote asks once whether to use key velocity as v. You can change it later in Settings → Input → "Velocity → v".
+- In Chrome and Edge on Windows, turn off Tools → **Connect MIDI keyboard** before you unplug the keyboard. Unplugging it while connected can freeze the browser. If that happens, end the browser in Task Manager and open it again.
 
 > [!NOTE]
 > We recommend Chrome or Edge on PC. MIDI keyboards do not work in Safari (Mac and iPad) or in other browsers on iPad.
@@ -2153,7 +2155,7 @@ MabiIcco counts a quarter note as 96 ticks, so tuplets that don't fit them, such
 
 Use **Report a problem or translation** at the bottom of Settings, or open an [issue](https://github.com/EarlGreyPie/BiNote/issues/new/choose) in the repository.
 
-- Press ? → **About BiNote** → **Copy diagnostics** to copy the version, build, browser, Labs features turned on and recent errors. Paste it into your report (the diagnostics field of the bug report form). Song content is not included. If copying does not work, select the text shown in the window and copy it yourself.
+- Press ? → **About BiNote** → **Copy diagnostics** to copy the version, build, browser, Labs features turned on, note and track counts, screen freezes with what was being done at the time, and recent errors. Paste it into your report (the diagnostics field of the bug report form). Song content is not included. If copying does not work, select the text shown in the window and copy it yourself.
 - If you cannot attach diagnostics, it helps to include the version info (at the bottom of Settings: "BiNote v… · commit …") and your device and browser.
 - If a song is needed, MML@ text or a short example is enough. Do not attach sound pack files.
 - If a translation is wrong or awkward, choose "translation report". Telling us the official in-game term is especially helpful.

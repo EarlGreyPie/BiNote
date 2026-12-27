@@ -1,5 +1,5 @@
 import type { LengthLimit, Note, Song } from "@mmlce/core";
-import { mmlPitchRange, unwritableSpots, type UnwritableSpot } from "@mmlce/mml";
+import { mmlPitchRange, trackUnwritableSpots, unwritableSpots, type UnwritableSpot } from "@mmlce/mml";
 
 export { unwritableSpots, type UnwritableSpot };
 
@@ -33,12 +33,7 @@ export interface NewUnwritable {
  * 경고에 "어디서" 생기는지 보이려고 쓴다
  */
 export function newUnwritable(before: Song, after: Song, limit: LengthLimit): NewUnwritable | undefined {
-  const cache = new Map<Notes, UnwritableSpot[]>();
-  const of = (notes: Notes) => {
-    let v = cache.get(notes);
-    if (!v) cache.set(notes, (v = unwritableSpots(notes, limit)));
-    return v;
-  };
+  const of = (notes: Notes) => trackUnwritableSpots(notes, limit);
   const count = new Map<string, number>();
   for (const tr of before.tracks) for (const s of of(tr.notes)) count.set(spotKey(s), (count.get(spotKey(s)) ?? 0) + 1);
   const added = new Map<string, number>();

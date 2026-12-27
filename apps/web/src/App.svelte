@@ -280,6 +280,7 @@
   import { barBeat, mergeBars, mergeBarsResult, shiftBarLine, shiftBarLineResult, type BarLineResult } from "@mmlce/mml";
   import type { GhostNote } from "./lib/rollDraw";
   import { trimmedTail, type MergeMarks } from "./lib/mergeReport";
+  import { AnalysisGate } from "./lib/analysisGate";
   import { analyzeSong, heaviestLevel, noteSpan, spanAt, textCursorAt, textTimeline, trackChecks } from "./lib/analysis";
   import { heldLossDb, noteEndFadeDb, trackSoundingRange, type CanonicalOf } from "./lib/instrumentRange";
   import { emptyViewMemory, fromCurrentView, rememberView, type ViewPlace } from "./lib/viewCarry";
@@ -378,6 +379,7 @@
   import { booksJob, splitJob, wavJob } from "./lib/jobs";
   import { BookWaysView, type WaysInput } from "./lib/bookWaysView.svelte";
   import { errorLog, errorText, watchUncaught } from "./lib/diagnostics";
+  import { setSongSize, sizeOf, stallLog, watchStalls } from "./lib/stalls";
   import ViewGuard from "./lib/ViewGuard.svelte";
   import NoteList from "./lib/NoteList.svelte";
   import Inspector from "./lib/Inspector.svelte";
@@ -1561,9 +1563,61 @@
     return (instrument, program, pack) => engine.canonicalOf(instrument, program, pack);
   });
   // 실험실: 소리 줄어듦 알림(fadeDb)과 연주 누락음 위험(fastRunDrop)은 켰을 때만 검사에 더한다
-  const analysis = $derived(
-    song ? analyzeSong(song, profile, { canonicalOf, ...(fadeOn() ? { fadeDb: FADE_DB } : {}), fastRunDrop: true, ...(tempoFoldOn() ? { tempoAtLimit: true } : {}) }) : undefined,
-  );
+  // 음이 많은 곡에서는 잇달아 고치는 동안 검사를 미루고 손이 멈추면 한 번만 한다 (AnalysisGate). 그동안 MML 글과 검사 목록은 바로 전 것을 보인다
+  const analysisGate = new AnalysisGate<{ readonly profile: GameProfile; readonly canonicalOf: CanonicalOf; readonly fade: boolean; readonly tempoFold: boolean }, ReturnType<typeof analyzeSong>>();
+  let analysisTurn = $state(0);
+  const analyzed = $derived.by(() => {
+    void analysisTurn;
+    if (!song) return undefined;
+    const s = song;
+    const key = { profile, canonicalOf, fade: fadeOn(), tempoFold: tempoFoldOn() };
+    // 글이나 결과를 바로 쓰는 창이 열려 있으면 미루지 않는다. 편집기에서 치는 중이면 옛 글이 친 글과 섞이지 않게 늘 바로 한다
+    const mayHold = !outputOpen && !fitOpen && !document.activeElement?.closest(".cm-editor");
+    return analysisGate.read(
+      s,
+      key,
+      (a, b) => a.profile === b.profile && a.canonicalOf === b.canonicalOf && a.fade === b.fade && a.tempoFold === b.tempoFold,
+      mayHold,
+      () => {
+        stallLog.action("check");
+        return analyzeSong(s, key.profile, { canonicalOf: key.canonicalOf, ...(key.fade ? { fadeDb: FADE_DB } : {}), fastRunDrop: true, ...(key.tempoFold ? { tempoAtLimit: true } : {}) });
+      },
+    );
+  });
+  const analysis = $derived(analyzed?.result);
+  $effect(() => {
+    void [song, analyzed];
+    if (!analysisGate.held) return;
+    const timer = setTimeout(() => {
+      analysisGate.release();
+      analysisTurn++;
+    }, analysisGate.wait);
+    return () => clearTimeout(timer);
+  });
+  /** 미뤄 둔 검사를 지금 한다: 롤 밖을 누르거나(단추를 키로 누를 때도) MML 편집기로 들어가기 앞, 글 자리를 셈하기 앞 (옛 글을 보고 고치면 방금 넣은 음을 잃는다) */
+  function settleAnalysis() {
+    if (!analysisGate.held) return;
+    analysisGate.release();
+    analysisTurn++;
+    flushSync();
+  }
+  $effect(() => {
+    const onpress = (e: Event) => {
+      if (!(e.target instanceof HTMLCanvasElement)) settleAnalysis();
+    };
+    const onfocus = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(".cm-editor")) settleAnalysis();
+    };
+    window.addEventListener("pointerdown", onpress, true);
+    // Enter·Space로 누른 단추에는 pointerdown이 없다 (MML 키판은 편집기에 초점을 주지 않고 글을 넣는다)
+    window.addEventListener("click", onpress, true);
+    window.addEventListener("focusin", onfocus, true);
+    return () => {
+      window.removeEventListener("pointerdown", onpress, true);
+      window.removeEventListener("click", onpress, true);
+      window.removeEventListener("focusin", onfocus, true);
+    };
+  });
   // 악보 하나에 담는 트랙 수는 악기마다 (오르골 3)
   const chordsOf = $derived((playerId: string) => maxChordsOf(profile, song?.players.find((p) => p.id === playerId)?.instrument.canonical));
   const groups = $derived(song ? scoreGroups(song, chordsOf) : []);
@@ -1774,11 +1828,13 @@
   const playingSpans = $derived.by(() => {
     const out = new Map<string, readonly [number, number]>();
     const at = markAt;
-    if (!song || at === undefined) return out;
+    // 편집기에 보이는 글의 곡으로 셈한다 (검사를 미루는 동안은 바로 전 곡)
+    const shown = analyzed?.song;
+    if (!shown || at === undefined) return out;
     // 편집기에 열린 트랙만 (고른 트랙 + 아래 편집기들)
     for (const id of [activeTrackId, ...extraTrackIds]) {
-      const tr = song.tracks.find((x) => x.id === id);
-      const span = tr ? spanAt(textTimeline(song, tr), at) : undefined;
+      const tr = shown.tracks.find((x) => x.id === id);
+      const span = tr ? spanAt(textTimeline(shown, tr), at) : undefined;
       if (tr && span) out.set(tr.id, span);
     }
     return out;
@@ -2012,6 +2068,7 @@
     // 영상 속도를 재는 동안에는 곡을 바꾸지 않는다: run()을 거치지 않는 메뉴·창도 여기서 막힌다 (speedPickAllows와 같은 규칙)
     if (!history || picking) return undefined;
     looseNotice = undefined;
+    stallLog.action(playing ? `edit:${viewMode} (playing)` : `edit:${viewMode}`);
     const next = options?.replace ? history.replaceLast(options.replace, command) : history.run(command, options);
     // 검사가 거절했으면 검사가 이미 까닭을 알렸다. 계산 범위를 넘어 거절했으면 여기서 알린다
     if (history.refusal === "range") error = t("ui.rangeEdit");
@@ -3247,6 +3304,7 @@
     clearTimeout(autosaveTimer);
     autosaveTimer = undefined;
     return autosaveQueue.flush(autosaveState(), (state) => {
+      stallLog.action("autosave");
       const record = workRecord(state);
       // 보낸 순서대로 적는다: 늦게 끝난 앞 저장이 뒤 저장을 덮지 않게
       return () => saveWork(record).then(noteAutosave);
@@ -3343,6 +3401,12 @@
       });
     }),
   );
+
+  // 화면이 멈춘 시간과 그때 곡 크기 (진단 정보 복사에 담긴다)
+  $effect(() => {
+    setSongSize(() => (history ? sizeOf(history.song) : undefined));
+    return watchStalls();
+  });
 
   /** 오류 경계(ViewGuard)가 받은 오류: 적고 바로 보존한다. 안내는 그 자리에 경계가 보인다 */
   function viewFailed(where: string): (e: unknown) => void {
@@ -3471,6 +3535,7 @@
   }
 
   function openSong(opened: Song, name: string, file?: FileSystemFileHandle, media: OpenMedia = {}) {
+    stallLog.action("open");
     // 트랙 색을 트랙마다 정해 두지 않은 예전 곡은 지금까지 보이던 색으로 한 번 맞춘다 (그 뒤로는 트랙을 옮겨도 그대로)
     const openedProfile = songProfile(opened);
     // 곡은 파일에 적힌 그대로 연다 (PC 곡도 틱 칸에 맞추지 않는다. 틱 모양은 글을 쓸 때 계산한다)
@@ -5073,7 +5138,27 @@
 
   // 피아노롤에서 고른 음을 MML 글에서 보여 준다. 고른 트랙만 보는 중이 아니면 그 트랙이 보이게 고른다
   let reveal = $state<{ trackId: string; from: number; to: number; focus: boolean; nonce: number } | undefined>(undefined);
+  /** 검사를 미루는 동안 고른 음. 검사한 뒤 글에서 보여 준다 (그사이 다른 트랙을 골랐거나 음이 사라졌으면 그만둔다) */
+  let latePick: { readonly trackId: string; readonly noteId: string } | undefined;
+  $effect(() => {
+    void analyzed;
+    if (analysisGate.held || !latePick) return;
+    const { trackId, noteId } = latePick;
+    latePick = undefined;
+    untrack(() => {
+      const note = trackId === activeTrackId ? song?.tracks.find((tr) => tr.id === trackId)?.notes.find((n) => n.id === noteId) : undefined;
+      if (note) pickNote(trackId, note, false);
+    });
+  });
   function pickNote(trackId: string, note: Note, focus: boolean) {
+    // 검사를 미루는 중이면 트랙만 바로 고르고, 글 자리는 검사할 때 보인다. 글로 가는 요청(두 번 누르기)은 지금 검사한다
+    if (analysisGate.held && !focus) {
+      activeTrackId = trackId;
+      latePick = { trackId, noteId: note.id };
+      return;
+    }
+    settleAnalysis();
+    latePick = undefined;
     const track = song?.tracks.find((tr) => tr.id === trackId);
     if (!song || !track) return;
     const span = noteSpan(song, track, note);
@@ -10244,6 +10329,7 @@
 
   /** 명령 실행. 할 일이 없었으면 false (키를 브라우저에 그대로 넘긴다). 주제가 떠 있으면 한 일을 센다 (키·메뉴·단추 모두, 걸음의 ui.commands) */
   function run(command: CommandId): boolean {
+    stallLog.action(command);
     const ok = runCommand(command);
     if (ok && guideRun) guideCount(command);
     return ok;

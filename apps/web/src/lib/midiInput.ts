@@ -190,6 +190,43 @@ export function pedalAfter(down: boolean, value: number): boolean {
   return down ? value >= PEDAL_UP : value >= PEDAL_DOWN;
 }
 
+/**
+ * 윈도우의 Chrome·Edge인지. 여기서는 연결을 끊을 때 건반 장치까지 바로 놓아야 한다 (requestAccess).
+ * 브라우저가 연 건반을 뽑으면 브라우저의 MIDI 처리가 막혀 브라우저가 통째로 멈출 수 있다
+ */
+export function holdsMidiPorts(platform: string | undefined, userAgent: string): boolean {
+  // platform은 없어질 예정인 값이라 비어 있을 수 있다. 그때는 보통 방법으로 연결한다
+  return !!platform?.startsWith("Win") && /Chrome\//.test(userAgent);
+}
+
+type MidiNavigator = Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
+
+/**
+ * MIDI 접근을 얻고, 접근과 놓는 함수를 돌려준다. Chrome·Edge는 접근을 얻으면 모든 건반을 열어 두고, 포트를 닫아도(close) 놓지 않으며,
+ * 접근을 얻은 문서가 사라져야 놓는다. 그래서 윈도우에서는 숨은 iframe에서 접근을 얻고, 끊을 때 iframe을 지운다
+ */
+async function requestAccess(): Promise<{ access: MIDIAccess; release: () => void }> {
+  const nav = navigator as MidiNavigator;
+  if (!nav.requestMIDIAccess) throw new Error("no-web-midi");
+  if (holdsMidiPorts(nav.platform, nav.userAgent)) {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    document.body.append(frame);
+    try {
+      const inner = frame.contentWindow?.navigator as MidiNavigator | undefined;
+      if (inner?.requestMIDIAccess) return { access: await inner.requestMIDIAccess(), release: () => frame.remove() };
+    } catch (e) {
+      // 사용자가 허용하지 않았으면 다시 묻지 않는다. 다른 까닭이면 아래에서 보통 방법으로 얻는다
+      if ((e as { name?: string } | undefined)?.name === "NotAllowedError") {
+        frame.remove();
+        throw e;
+      }
+    }
+    frame.remove();
+  }
+  return { access: await nav.requestMIDIAccess(), release: () => {} };
+}
+
 /** Web MIDI 연결. 건반 이벤트를 넘기고, 끊을 함수를 돌려준다 */
 export async function connectMidi(handlers: {
   onNoteOn: (pitch: number, velocity: number) => void;
@@ -198,9 +235,7 @@ export async function connectMidi(handlers: {
   onPedal?: (value: number) => void;
   onDevices: (names: string[]) => void;
 }): Promise<() => void> {
-  const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
-  if (!nav.requestMIDIAccess) throw new Error("no-web-midi");
-  const access = await nav.requestMIDIAccess();
+  const { access, release } = await requestAccess();
   const listen = (e: MIDIMessageEvent) => {
     const data = e.data;
     if (!data || data.length < 3) return;
@@ -222,5 +257,6 @@ export async function connectMidi(handlers: {
   return () => {
     access.inputs.forEach((input) => (input.onmidimessage = null));
     access.onstatechange = null;
+    release();
   };
 }

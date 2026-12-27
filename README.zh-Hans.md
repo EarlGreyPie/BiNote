@@ -74,5 +74,5 @@ BiNote 以 [GNU GPL v3](LICENSE)（GPL-3.0-only）发布。分发修改版时，
 
 - 内含库（SpessaSynth Apache-2.0，CodeMirror、Svelte、VexFlow MIT 等）的声明在 [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt)，字体声明（OFL）在 [`fonts.txt`](apps/web/public/licenses/fonts.txt)。
 - 只有两个包采用 MIT：界面组件包 [`packages/ui`](packages/ui)（[`LICENSE`](packages/ui/LICENSE)）与曲目文件（.mme）读取包 [`packages/mme`](packages/mme)（[`LICENSE`](packages/mme/LICENSE)），以便其他程序共用并读取 BiNote 曲目；BiNote 其余部分（包括写入曲目文件）仍为 GPL-3.0-only。.mme 格式本身不受任何许可约束，可以用自己写的代码读写。
-- 免费的基本音色 **BINOTE BASIC**（`binote-basic.sf3`，以及供 3MLE 等使用的 DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls)）与程序分开授权，采用 [CC BY 4.0](apps/web/public/sounds/LICENSE.txt)。注明出处即可在其他程序中使用。钢琴 Salamander Grand Piano（CC BY 3.0）、吉他 Martin HD28（CC0）、大笒和玄琴 韩国国立国乐院（국립국악원）“国乐器数字音源”（公共努里第1类型），其余为 BiNote 制作的合成音。
+- 免费的基本音色 **BINOTE BASIC**（`binote-basic.sf3`，以及 DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls)）与程序分开授权，采用 [CC BY 4.0](apps/web/public/sounds/LICENSE.txt)。注明出处即可修改或再分发。仅可在 BiNote 中使用，不支持 3MLE、MabiIcco 等其他程序。钢琴 Salamander Grand Piano（CC BY 3.0）、吉他 Martin HD28（CC0）、大笒和玄琴 韩国国立国乐院（국립국악원）“国乐器数字音源”（公共努里第1类型），其余为 BiNote 制作的合成音。
 - 《玛奇 Mobile》音色包、乐器名称等游戏资产的权利归 Nexon 所有，不包含在本仓库中。

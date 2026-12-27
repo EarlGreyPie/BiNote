@@ -1310,7 +1310,7 @@ export const zhTW: Partial<Record<MessageKey, string>> = {
   "ui.aboutCredit": "製作：EarlGreyPie",
   "ui.basicSoundName": "基本音色 (BiNote)",
   "ui.basicSoundNote": "與遊戲聲音不同。除了鋼琴和吉他，其他都是模仿出來的聲音。加入的音色包永遠優先，只有音色包裡沒有的樂器才用基本音色。只以 Mabiicco 編號寫的樂器（例：#40.3）不會用基本音色發聲。已預先加入預期會在遊戲中推出的大笒、玄琴（國立國樂院錄音）。在樂器清單中選擇大笒、玄琴即可聽到；遊戲的取樣區間在樂器推出後實測再對齊。",
-  "ui.basicSoundFiles": "也可以把同樣的聲音下載成檔案，在其他程式（如 3MLE）中使用：",
+  "ui.basicSoundFiles": "基本音色僅可在 BiNote 中使用，不支援 3MLE、MabiIcco 等其他程式。音色檔案：",
   "ui.basicSoundDls": "下載 DLS 版（約 20 MB）",
   "ui.basicSoundSf3": "下載 sf3 版",
   "ui.basicSoundGet": "取得基本音色（約 {mb} MB）",

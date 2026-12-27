@@ -306,7 +306,7 @@ export const en: Partial<Record<MessageKey, string>> = {
   "ui.aboutCredit": "Made by EarlGreyPie",
   "ui.basicSoundName": "Basic sound (BiNote)",
   "ui.basicSoundNote": "Not the game's sound. Apart from piano and guitar, the instruments are rough imitations. Your soundpacks always come first; only instruments missing from them use the basic sound. Instruments written only as a Mabiicco number (e.g. #40.3) don't use the basic sound. Daegeum and geomungo (recordings by the National Gugak Center) are already included because they are expected to be added to the game. Pick Daegeum or Geomungo in the instrument list to hear them; their game zones are measured and matched after they arrive.",
-  "ui.basicSoundFiles": "You can also download the same sound as a file for other programs (3MLE and others):",
+  "ui.basicSoundFiles": "The basic sound works only in BiNote. Other programs such as 3MLE and MabiIcco are not supported. Sound files:",
   "ui.basicSoundDls": "Download DLS (about 20 MB)",
   "ui.basicSoundSf3": "Download sf3",
   "ui.basicSoundGet": "Get basic sound (about {mb} MB)",

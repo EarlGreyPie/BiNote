@@ -47,6 +47,17 @@ export function unwritableSpots(notes: readonly Piece[], limit: LengthLimit): Un
   return out;
 }
 
+/** 곡 트랙의 음 목록 → 자리. 곡은 바뀌지 않는 객체라 편집마다 안 바뀐 트랙까지 다시 셈하지 않는다 */
+const trackSpots = new WeakMap<readonly Piece[], { readonly limit: LengthLimit; readonly spots: readonly UnwritableSpot[] }>();
+/** unwritableSpots와 같고, 같은 음 목록(곡 트랙의 notes)이면 앞 결과를 쓴다. 뒤에 고칠 배열에는 쓰지 않는다 */
+export function trackUnwritableSpots(notes: readonly Piece[], limit: LengthLimit): readonly UnwritableSpot[] {
+  const hit = trackSpots.get(notes);
+  if (hit && hit.limit === limit) return hit.spots;
+  const spots = unwritableSpots(notes, limit);
+  trackSpots.set(notes, { limit, spots });
+  return spots;
+}
+
 /** 게임이 못 읽는 길이 때문에 내보낼 수 없는 트랙과 그 자리 */
 export interface BlockedTrack {
   readonly trackId: string;

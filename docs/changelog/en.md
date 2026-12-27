@@ -2,6 +2,21 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.5 (2026-12-28)
+
+The fifth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
+
+### Changes and improvements
+
+- **Copy diagnostics** now includes the number of notes and tracks in the current song, how long the screen froze, and what was being done at the time. Song content and file names are not included. Freezes are measured only in Chrome and Edge.
+- In Chrome and Edge on Windows, turning off **Connect MIDI keyboard** now releases the keyboard right away. Unplugging a keyboard while it is connected can freeze the browser, so turn the connection off first.
+- Added a note that the built-in sound **BINOTE BASIC** works only in BiNote. Other programs such as 3MLE and MabiIcco are not supported.
+
+### Fixes
+
+- Fixed the screen freezing and catching up much later in a song with many notes when you add or edit notes quickly, or change the volume of selected notes quickly with Alt+wheel or Alt+↑/↓. In such songs the MML code and song check results now update when you pause briefly, and about once a second while you keep editing.
+- Fixed a note that kept sounding, and kept growing during recording, when a MIDI keyboard was unplugged with a key held down.
+
 ## 1.1.5-beta.4 (2026-12-27)
 
 The fourth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev). It fixes usability problems before the 1.1.5 release.
@@ -287,7 +302,7 @@ If you cannot find a feature in the menus, press **Ctrl+K** and search for its n
 - **Daegeum and Geomungo** — Two instruments that are expected to be added to the game are already in the instrument list. Details such as their ranges will be measured and filled in after they are added to the game.
 - **MusicXML** — Import and export are supported.
 - **MIDI** — Importing a file now also reads channel volume and key signatures. You can also choose how to handle notes lengthened by the pedal.
-- **BINOTE BASIC** — A separate DLS file is available for use in other programs. It is licensed under CC BY 4.0, and the daegeum and geomungo sounds use the National Gugak Center (국립국악원) "Korean traditional instrument digital sound source" (KOGL Type 1). See the [license file](https://binote.pages.dev/sounds/LICENSE.txt) for all sound sources.
+- **BINOTE BASIC** — A separate DLS file is also available. It works only in BiNote; other programs are not supported. It is licensed under CC BY 4.0, and the daegeum and geomungo sounds use the National Gugak Center (국립국악원) "Korean traditional instrument digital sound source" (KOGL Type 1). See the [license file](https://binote.pages.dev/sounds/LICENSE.txt) for all sound sources.
 
 #### Playing techniques and score editing
 
@@ -900,7 +915,7 @@ The sixth beta of 1.1. It is released only on the beta page (beta.binote.pages.d
 - **Score color tones**: in songs with two or more scores, each score gets its own color tone. Score 1 keeps today's 6 colors (base), score 2 is light, score 3 is deep, score 4 is in-between (a hue between two neighboring colors), and it repeats from the fifth score. Tracks inside one score are still told apart by the 6 colors.
   - Songs with one score look exactly as before.
   - Each score starts its colors one step later, so in songs with one track per part the melodies also get different colors.
-  - New tracks, new scores, duplicated tracks, imported songs (MIDI, MusicXML, MML text, 3MLE, Mabiicco) and added songs get these colors. If an added song uses a tone this song already uses, it moves to an unused tone.
+  - New tracks, new scores, duplicated tracks, imported songs (MIDI, MusicXML, MML text, 3MLE, MabiIcco) and added songs get these colors. If an added song uses a tone this song already uses, it moves to an unused tone.
   - The color is saved on the track as before, so moving or reordering tracks keeps it. Track colors you picked yourself always stay.
   - Existing songs stay as they are when opened. **Labs → Select & fix ▸ Color by score** recolors them at once, and **Recolor with 6 colors** goes back (one undo).
   - **Track list**: a score color stripe on the left of each score row and its track rows, and a color dot before the score name. Click the dot to pick that score's tone (base, light, deep, in-between). The score row menu also has **Score color tone…**.

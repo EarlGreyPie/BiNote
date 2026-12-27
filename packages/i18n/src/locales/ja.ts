@@ -1310,7 +1310,7 @@ export const ja: Partial<Record<MessageKey, string>> = {
   "ui.aboutCredit": "作者 EarlGreyPie",
   "ui.basicSoundName": "基本の音 (BiNote)",
   "ui.basicSoundNote": "ゲームの音とは違います。ピアノ・ギター以外は似せて作った音です。追加したサウンドパックがいつも優先され、パックにない楽器だけ基本の音で鳴ります。マビッコ番号だけで書かれた楽器（例: #40.3）は基本の音では鳴らしません。ゲームに追加されると見込まれるテグム・コムンゴ（国立国楽院の録音）を先に入れました。楽器一覧でテグム・コムンゴを選ぶと鳴り、ゲームの区間は楽器が入ってから実測して合わせます。",
-  "ui.basicSoundFiles": "ほかのプログラム（3MLE など）で使えるよう、同じ音をファイルでダウンロードできます:",
+  "ui.basicSoundFiles": "基本の音は BiNote でのみ動作します。3MLE、マビッコなどほかのプログラムには対応していません。音のファイル:",
   "ui.basicSoundDls": "DLS 版をダウンロード（約 20 MB）",
   "ui.basicSoundSf3": "sf3 版をダウンロード",
   "ui.basicSoundGet": "基本の音を取得（約 {mb} MB）",

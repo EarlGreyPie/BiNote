@@ -158,14 +158,9 @@ export class MidiKeys {
           if (session === this.session) this.keyDown(pitch, velocity);
         },
         onNoteOff: (pitch) => {
+          if (session === this.session) return this.keyUp(pitch);
           this.held.delete(pitch);
-          // 페달을 밟은 동안에는 손을 떼도 소리를 이어 가다가 페달을 뗄 때 끈다
-          if (session === this.session && this.pedalDown && (this.on.sustain?.() ?? true)) this.sustained.add(pitch);
-          else this.on.previewOff(pitch);
-          if (session !== this.session || this.paused) return;
-          if (this.capture) return this.capture.off(pitch);
-          const chord = this.chords.up(pitch);
-          if (chord) this.on.chord({ pitches: [...chord.pitches], velocity: chord.velocity });
+          this.on.previewOff(pitch);
         },
         onPedal: (value) => {
           if (session !== this.session) return;
@@ -175,10 +170,12 @@ export class MidiKeys {
         },
         onDevices: (names) => {
           if (session !== this.session) return;
-          // 장치가 끊기면 페달을 뗀 것으로 본다 (그 장치의 페달 뗌은 오지 않는다)
+          // 장치가 끊기면 페달과 누르고 있던 건반을 뗀 것으로 본다 (그 장치의 뗌은 오지 않는다. 두면 소리가 계속 울리고
+          // 녹음 중이면 그 음이 끝없이 길어진다). 페달을 먼저 떼야 건반 소리가 페달로 이어지지 않는다
           if (names.length < this.deviceCount) {
             this.pedalRaw = undefined;
             this.setPedal(false);
+            for (const pitch of [...this.held]) this.keyUp(pitch);
           }
           this.deviceCount = names.length;
           if (this.status) this.status = { ...this.status, devices: names };
@@ -203,6 +200,17 @@ export class MidiKeys {
       this.sustained.clear();
     }
     if (!this.paused) this.captureTo?.pedal(down);
+  }
+
+  private keyUp(pitch: number): void {
+    this.held.delete(pitch);
+    // 페달을 밟은 동안에는 손을 떼도 소리를 이어 가다가 페달을 뗄 때 끈다
+    if (this.pedalDown && (this.on.sustain?.() ?? true)) this.sustained.add(pitch);
+    else this.on.previewOff(pitch);
+    if (this.paused) return;
+    if (this.capture) return this.capture.off(pitch);
+    const chord = this.chords.up(pitch);
+    if (chord) this.on.chord({ pitches: [...chord.pitches], velocity: chord.velocity });
   }
 
   private keyDown(pitch: number, velocity: number): void {

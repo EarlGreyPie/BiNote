@@ -74,5 +74,5 @@ BiNoteは[GNU GPL v3](LICENSE)(GPL-3.0-only)で公開しています。改変し
 
 - 同梱ライブラリ(SpessaSynth Apache-2.0、CodeMirror・Svelte・VexFlow MIT など)の表示は[`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt)、フォント(OFL)の表示は[`fonts.txt`](apps/web/public/licenses/fonts.txt)にあります。
 - 画面部品パッケージ[`packages/ui`](packages/ui)([`LICENSE`](packages/ui/LICENSE))と曲ファイル(.mme)読み込みパッケージ[`packages/mme`](packages/mme)([`LICENSE`](packages/mme/LICENSE))の二つだけは MIT です。ほかのアプリでも使い、BiNote の曲を読めるように分けてあり、BiNote のほかの部分(曲ファイルの書き出しを含む)は GPL-3.0-only のままです。.mme 形式そのものはどの条件にも縛られないので、自分で書いたコードで読み書きしてかまいません。
-- 無料の基本の音 **BINOTE BASIC**(`binote-basic.sf3`、3MLE などで使う DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls))は、プログラムとは別に [CC BY 4.0](apps/web/public/sounds/LICENSE.txt) です。出典を書けばほかのプログラムでも使えます。ピアノ Salamander Grand Piano(CC BY 3.0)、ギター Martin HD28(CC0)、大笒・玄琴 国立国楽院(국립국악원)「国楽器デジタル音源」(公共ヌリ第1類型)、ほかは BiNote が作った合成音です。
+- 無料の基本の音 **BINOTE BASIC**(`binote-basic.sf3`、DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls))は、プログラムとは別に [CC BY 4.0](apps/web/public/sounds/LICENSE.txt) です。出典を書けば改変や再配布ができます。BiNote でのみ動作し、3MLE、マビッコなどほかのプログラムには対応していません。ピアノ Salamander Grand Piano(CC BY 3.0)、ギター Martin HD28(CC0)、大笒・玄琴 国立国楽院(국립국악원)「国楽器デジタル音源」(公共ヌリ第1類型)、ほかは BiNote が作った合成音です。
 - マビノギモバイルのサウンドパックや楽器名などゲーム資産の権利はネクソンにあり、このリポジトリには含まれていません。

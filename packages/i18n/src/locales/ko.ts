@@ -1308,7 +1308,7 @@ export const ko = {
   "ui.aboutCredit": "만든 사람 EarlGreyPie",
   "ui.basicSoundName": "기본 소리 (BiNote)",
   "ui.basicSoundNote": "게임 소리와 다릅니다. 피아노·기타 말고는 비슷하게 흉내 낸 소리입니다. 올린 사운드팩이 늘 먼저이고, 팩에 없는 악기만 기본 소리로 들립니다. 마비꼬 번호로만 적힌 악기(예: #40.3)는 기본 소리로 내지 않습니다. 게임에 추가될 것으로 예상되는 대금·거문고(국립국악원 녹음)를 미리 넣었습니다. 악기 목록에서 대금·거문고로 선택하면 들리고, 게임 구간은 악기가 들어온 뒤 실측해 맞춥니다.",
-  "ui.basicSoundFiles": "다른 프로그램(3MLE 등)에서 쓸 수 있게 같은 소리를 파일로 받을 수 있습니다:",
+  "ui.basicSoundFiles": "기본 소리는 바이노트에서만 작동합니다. 3MLE, 마비꼬 등 다른 프로그램은 지원하지 않습니다. 소리 파일:",
   "ui.basicSoundDls": "DLS판 받기(약 20 MB)",
   "ui.basicSoundSf3": "sf3판 받기",
   "ui.basicSoundGet": "기본 소리 받기 (약 {mb} MB)",
