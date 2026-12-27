@@ -90,6 +90,7 @@ export const MENU_SLOTS = [
   "edit.paste",
   "edit.pasteInPlace",
   "edit.duplicate",
+  "edit.deleteTrack",
   "edit.selectAll",
   "edit.selectScore",
   "edit.selectShown",
@@ -329,6 +330,9 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "edit.paste",
     "edit.pasteInPlace",
     "edit.duplicate",
+    "-",
+    // 새 배치의 트랙 줄에는 ⋯ 단추가 없다 (오른쪽 클릭·길게 누르기). 메뉴에서 찾을 수 있게 둔다
+    "edit.deleteTrack",
     "-",
     {
       group: "edit.select",

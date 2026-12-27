@@ -106,7 +106,7 @@ test("실험실 템포 창: t300을 길이로 풀어 넣으면 t150과 반 길�
   await page.keyboard.press("Alt+B");
   const dialog = page.locator("dialog[open]");
   await dialog.locator("input[type=number]").first().fill("300");
-  await expect(dialog.getByText(/t150로 넣을 수 있습니다/)).toBeVisible();
+  await expect(dialog.getByText(/t150 템포를 넣을 수 있습니다/)).toBeVisible();
   await dialog.getByRole("button", { name: "길이로 풀어 넣기" }).click();
   await expect(dialog).toHaveCount(0);
   const out = await exportMml(page);
@@ -150,7 +150,7 @@ test("실험실 처음 값: 베타 판은 켬이고 끄면 그대로 남는다",
     expect(await page.evaluate(() => localStorage.getItem("mmlce.labs"))).toBeNull();
     if (beta) {
       // 실험실이 켜진 베타는 새 시작 화면이고, 맨 위 베타 안내가 보인다
-      await expect(page.getByText("바이노트의 신기능을 사용하실 수 있습니다.", { exact: false })).toBeVisible();
+      await expect(page.getByText("새 기능을 먼저 쓸 수 있습니다.", { exact: false })).toBeVisible();
       await page.getByRole("button", { name: "설정", exact: true }).click();
       const dialog = page.locator("dialog[open]");
       await dialog.getByRole("button", { name: "실험실", exact: true }).click();

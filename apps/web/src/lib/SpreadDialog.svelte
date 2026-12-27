@@ -1,15 +1,18 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { autoSpreadSpans, findSpreadSpans, frontSeats, movedToBack, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadSong, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
+  import { autoSpreadSpans, findSpreadSpans, frontSeats, movedToBack, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadRoom, spreadSong, withSpreadTrack, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { previewRows } from "./output";
+  import { nextTrackName } from "./trackName";
   import SlotSwapNote from "./SlotSwapNote.svelte";
   import { defaultSpreadSource, gameCharsOf, songEnd, spanX } from "./chordTools";
 
   /**
    * 화음 분산 창 (곡 메뉴, MML로 내보내기 창의 [화음 분산…]). 글자 수가 넘치는 트랙에서 다른 트랙으로 마디 구간째 음을 옮긴다.
    * 받을 트랙을 고르면 "빈 곳 찾기"가 옮길 수 있는 구간을 늘어놓고, 사용자가 구간을 체크하거나 "넘친 만큼 고르기"로 고른다.
+   * 악보에 빈 자리가 있으면 맨 위 "빈 트랙을 더해 나누기"가 받을 빈 트랙을 더하고 구간까지 고른다. 더한 트랙은 적용하기 전에는
+   * 이 창에만 있어서(work), 닫으면 남지 않고 적용은 실행 취소 한 칸이다.
    * 체크를 바꿀 때마다 적용한 결과(글자 수 전후)를 다시 계산해 보여 준다. 음은 빼지 않는다 (자리만 바꾼다)
    */
   interface Props {
@@ -22,11 +25,7 @@
     initialSource?: string | undefined;
     /** 트랙 이름 앞에 붙일 악보 이름 */
     where: (trackId: string) => string;
-    /** 이 연주자가 트랙을 더하면 악보가 하나 더 생기는지 */
-    newScoreOnAdd: (playerId: string) => boolean;
     onseek: (at: Rat) => void;
-    /** 보내는 트랙과 같은 악보에 빈 트랙을 더한다 (실행 취소 한 칸, 창은 그대로) */
-    onaddtrack: (playerId: string) => void;
     onsplit: () => void;
     /** 글자 수 조정하기 칸으로 (실험실 fitTrim. 없으면 링크를 두지 않는다) */
     ontrim?: (() => void) | undefined;
@@ -36,26 +35,38 @@
     embedded?: boolean;
   }
 
-  let { song, colors, profile, locked, initialSource, where, newScoreOnAdd, onseek, onaddtrack, onsplit, ontrim, onapply, onclose, embedded = false }: Props = $props();
+  let { song, colors, profile, locked, initialSource, where, onseek, onsplit, ontrim, onapply, onclose, embedded = false }: Props = $props();
 
   let dialog: HTMLElement;
   /** 창을 닫는다 (글자 수 맞추기 창 안이면 닫지 않는다: 곡이 바뀌면 그 창이 이 칸을 새로 만든다) */
   function finish() {
     if (!embedded) (dialog as HTMLDialogElement).close();
   }
+  // svelte-ignore state_referenced_locally
+  let source = $state(defaultSpreadSource(song, (id) => limitOf(trackLimits(song, profile), id, profile), locked, initialSource, gameCharsOf(song, profile)) ?? "");
+  /** 이 창에서 더한 빈 받을 트랙 수. 적용할 때 분산과 함께 곡에 넣는다 */
+  let added = $state(0);
+  function withBlanks(base: Song, sourceId: string, count: number): Song {
+    let next = base;
+    const player = base.tracks.find((tr) => tr.id === sourceId)?.playerId;
+    for (let k = 0; k < count && player !== undefined; k++) next = withSpreadTrack(next, sourceId, nextTrackName(next, player, undefined, (n) => t("ui.newTrackName", { n })));
+    return next;
+  }
+  /** 이 창이 다루는 곡: 곡 + 더한 빈 트랙 */
+  const work = $derived(added > 0 ? withBlanks(song, source, added) : song);
   /** 트랙마다 자리 글자 수 한도 (자리마다 다를 수 있다) */
-  const limits = $derived(trackLimits(song, profile));
+  const limits = $derived(trackLimits(work, profile));
   const limitFor = (id: string) => limitOf(limits, id, profile);
   /**
    * 트랙 글자 수는 게임 글자 수 (가장 짧게 다시 쓴 글, 창 위 막대와 같은 수)로 본다. 분산은 옮긴 트랙을 가장 짧게 다시 쓰므로
    * 원문 글자 수로 넘침을 보면, 원문만 길고 게임에서는 한도 안인 트랙을 넘친다고 하고 자동 고르기는 아무것도 못 고른다
    */
-  const chars = $derived(gameCharsOf(song, profile));
-  // svelte-ignore state_referenced_locally
-  let source = $state(defaultSpreadSource(song, (id) => limitOf(trackLimits(song, profile), id, profile), locked, initialSource, gameCharsOf(song, profile)) ?? "");
+  const chars = $derived(gameCharsOf(work, profile));
   /** 보내는 트랙 자리의 글자 수 한도 */
   const limit = $derived(limitFor(source));
-  const candidates = $derived(source ? spreadCandidates(song, profile, source, locked) : []);
+  const candidates = $derived(source ? spreadCandidates(work, profile, source, locked) : []);
+  /** 보내는 트랙의 악보에 빈 트랙을 더할 자리가 있나 */
+  const room = $derived(source ? spreadRoom(work, profile, source) : false);
   /** 받을 트랙 (처음엔 받을 수 있는 트랙 모두) */
   let targets = $state<string[]>([]);
   /** 이미 본 받을 수 있는 트랙 (새로 생긴 트랙만 저절로 체크한다) */
@@ -69,7 +80,7 @@
       for (const id of open) known.add(id);
     });
   });
-  const spans = $derived(source ? findSpreadSpans(song, source, targets) : []);
+  const spans = $derived(source ? findSpreadSpans(work, source, targets) : []);
   /** 체크한 구간 id */
   let picked = $state<string[]>([]);
   const pickedSpans = $derived(spans.filter((s) => picked.includes(s.id)));
@@ -81,8 +92,8 @@
     });
   });
 
-  const name = (id: string) => song.tracks.find((tr) => tr.id === id)?.name ?? "";
-  const color = (id: string) => colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--muted)";
+  const name = (id: string) => work.tracks.find((tr) => tr.id === id)?.name ?? "";
+  const color = (id: string) => colors?.get(id) ?? work.tracks.find((tr) => tr.id === id)?.color ?? "var(--muted)";
   const blockText = { locked: "ui.spreadBlockLocked", score: "ui.spreadBlockScore", sound: "ui.spreadBlockSound" } as const;
 
   /** 적용한 결과 (체크를 바꾸면 잠깐 뒤에 다시 센다: 출력기로 모든 트랙을 다시 써 봐야 해서 느리다) */
@@ -94,7 +105,7 @@
     const fit = slots;
     const chosen = pickedSpans;
     const from = source;
-    const base = song;
+    const base = work;
     if (chosen.length === 0 || !from) {
       result = undefined;
       busy = false;
@@ -107,10 +118,12 @@
     }, 120);
     return () => clearTimeout(timer);
   });
-  const rows = $derived(result && result.moved > 0 ? previewRows(song, result.song, profile, (s) => (s === song ? chars : gameCharsOf(s, profile))) : []);
+  const rows = $derived(result && result.moved > 0 ? previewRows(work, result.song, profile, (s) => (s === work ? chars : gameCharsOf(s, profile))) : []);
   const sourceChars = $derived(source ? chars(source) : 0);
   /** 앞자리에서 4번 이후 트랙으로 간 음 수 (혼자 치면 들리지 않는다) */
-  const toBack = $derived(result && result.moved > 0 ? movedToBack(song, result.song, profile) : 0);
+  const toBack = $derived(result && result.moved > 0 ? movedToBack(work, result.song, profile) : 0);
+  /** 고른 구간을 옮긴 뒤 보내는 트랙이 아직 넘치나 */
+  const sourceOver = $derived((rows.find((r) => r.trackId === source)?.after ?? sourceChars) > limit);
   const stillOver = $derived(result && result.moved > 0 ? rows.filter((r) => r.after > r.limit).length : sourceChars > limit ? 1 : 0);
 
   let picking = $state(false);
@@ -123,18 +136,60 @@
     // 계산이 길 수 있어 "고르는 중"을 먼저 그린 뒤 고른다
     setTimeout(() => {
       const before = pickedSpans.length;
-      const chosen = autoSpreadSpans(song, profile, source, spans, locked, pickedSpans);
+      const chosen = autoSpreadSpans(work, profile, source, spans, locked, pickedSpans);
       picked = chosen.map((s) => s.id);
       autoNone = chosen.length === before;
       picking = false;
     }, 20);
   }
 
+  /** 빈 트랙을 더해 나누어 봤는데도 넘친다 (마디선을 걸치는 음이 많은 곡 등). 고르기를 바꾸면 지운다 */
+  let blankShort = $state(false);
+  /** "빈 트랙을 더해 나누기"를 보일 때. 악보책 나누기는 이 길이 없을 때만 권한다 */
+  const offerBlank = $derived(sourceOver && room && !blankShort);
+  /** 빈 트랙 더하기 + 자동으로 선택. 하나로 모자라면 자리가 있는 만큼 더하고, 더 줄지 않으면 멈춘다. 적용은 직접 누른다 */
+  function spreadToBlank() {
+    if (!source || picking) return;
+    picking = true;
+    autoNone = false;
+    setTimeout(() => {
+      const from = source;
+      let best: { count: number; chars: number; targets: string[]; spans: string[] } | undefined;
+      for (let count = added + 1; ; count++) {
+        const base = withBlanks(song, from, count - 1);
+        if (!spreadRoom(base, profile, from)) break;
+        const next = withBlanks(song, from, count);
+        const blanks = next.tracks.filter((tr) => !work.tracks.some((o) => o.id === tr.id)).map((tr) => tr.id);
+        const receive = [...targets, ...blanks];
+        const chosen = autoSpreadSpans(next, profile, from, findSpreadSpans(next, from, receive), locked);
+        const after = spreadResult(next, profile, from, chosen, locked, slots);
+        const left = gameCharsOf(after.song, profile)(from);
+        if (after.moved === 0 || (best && left >= best.chars)) break;
+        best = { count, chars: left, targets: receive, spans: chosen.map((s) => s.id) };
+        if (left <= limitOf(trackLimits(after.song, profile), from, profile)) break;
+      }
+      if (best) {
+        added = best.count;
+        targets = best.targets;
+        for (const id of best.targets) known.add(id);
+        picked = best.spans;
+      }
+      blankShort = !best || best.chars > limit;
+      autoNone = !best;
+      picking = false;
+    }, 20);
+  }
 
-  /** 고르기를 모두 지운다 (보내는 트랙·받을 트랙을 바꿀 때도) */
+  /** 고르기를 모두 지운다 (받을 트랙을 바꿀 때도) */
   function unpick() {
     picked = [];
     autoNone = false;
+    blankShort = false;
+  }
+  /** 보내는 트랙을 바꾸면 더한 빈 트랙도 치운다 (그 트랙의 악보와 소리에 맞춰 더한 것이라) */
+  function changeSource() {
+    added = 0;
+    unpick();
   }
 
   function toggle(span: SpreadSpan, on: boolean) {
@@ -145,7 +200,6 @@
   const clash = (span: SpreadSpan) => pickedSpans.some((p) => p.id !== span.id && spansOverlap(p, span));
 
   const end = $derived(songEnd(song));
-  const player = $derived(song.tracks.find((tr) => tr.id === source)?.playerId);
 
   $effect(() => {
     if (!embedded) (dialog as HTMLDialogElement).showModal();
@@ -153,7 +207,9 @@
 
   function apply() {
     if (!result || result.moved === 0 || busy) return;
-    onapply(spreadSong(profile, source, pickedSpans, locked, t("ui.distribute"), slots));
+    const from = source;
+    const count = added;
+    onapply(spreadSong(profile, from, pickedSpans, locked, t("ui.distribute"), slots, (base) => withBlanks(base, from, count)));
     finish();
   }
 </script>
@@ -164,13 +220,20 @@
 
   <label class="row">
     {t("ui.spreadSource")}
-    <select bind:value={source} onchange={unpick}>
+    <select bind:value={source} onchange={changeSource}>
       {#each song.tracks.filter((tr) => !locked.has(tr.id)) as tr (tr.id)}
         {@const count = chars(tr.id)}
         <option value={tr.id}>{where(tr.id)} {tr.name} · {t("ui.spreadChars", { count })}{count > limitFor(tr.id) ? " ⚠" : ""}</option>
       {/each}
     </select>
   </label>
+
+  {#if offerBlank}
+    <div class="blank-offer">
+      <p>{t("ui.spreadBlankOffer")}</p>
+      <button class="primary" disabled={picking} onclick={spreadToBlank}>{picking ? t("ui.spreadPicking") : t("ui.spreadToBlank")}</button>
+    </div>
+  {/if}
 
   <fieldset>
     <legend>{t("ui.spreadTargets")}</legend>
@@ -185,18 +248,20 @@
         {#if c.block}<span class="muted">({t(blockText[c.block])})</span>{/if}
       </label>
     {/each}
-    {#if player}
+    {#if source}
       <div class="row">
         <!-- 악보가 꽉 차면 더한 트랙은 다음 악보로 가서 받을 수 없다 -->
-        {#if newScoreOnAdd(player)}
-          <span class="muted small">{t("ui.previewAddTrackNewScore")}</span>
+        {#if room}
+          <button class="small" onclick={() => (added += 1)}>{t("ui.spreadAddTrack")}</button>
         {:else}
-          <button class="small" onclick={() => onaddtrack(player)}>{t("ui.spreadAddTrack")}</button>
+          <span class="muted small">{t("ui.previewAddTrackNewScore")}</span>
         {/if}
       </div>
     {/if}
   </fieldset>
 
+  <!-- 옮길 곳이 없어도 빈 트랙을 더하면 되면 "없습니다"라고 하지 않는다 (위의 단추가 그 길이다) -->
+  {#if spans.length > 0 || !offerBlank}
   <fieldset>
     <legend>{t("ui.spreadFind")} <span class="muted">({spans.length})</span></legend>
     {#if spans.length === 0}
@@ -239,6 +304,7 @@
       </ul>
     {/if}
   </fieldset>
+  {/if}
 
   {#if busy}
     <p class="muted">{t("ui.spreadCounting")}</p>
@@ -247,7 +313,7 @@
   {:else if result && result.moved > 0}
     <p>{t("ui.spreadSummary", { moved: result.moved })}</p>
     {#if toBack > 0}<p class="warn small" role="status">{t("ui.spreadToBack", { count: toBack, seat: frontSeats(profile) + 1 })}</p>{/if}
-    <SlotSwapNote {profile} swaps={result.swaps} name={(id) => song.tracks.find((tr) => tr.id === id)?.name ?? id} bind:on={slots} />
+    <SlotSwapNote {profile} swaps={result.swaps} name={(id) => name(id) || id} bind:on={slots} />
     <table>
       <thead>
         <tr><th>{t("ui.previewTrack")}</th><th>{t("ui.previewBefore")}</th><th>{t("ui.previewAfter")}</th></tr>
@@ -255,7 +321,7 @@
       <tbody>
         {#each rows as r (r.trackId)}
           <tr>
-            <td><span class="muted">{where(r.trackId)}</span> {r.name}</td>
+            <td><span class="muted">{where(r.trackId) || where(source)}</span> {r.name}</td>
             <td class="num" class:full={r.before > r.limit}>{r.before}</td>
             <td class="num" class:full={r.after > r.limit}>{r.after} <span class="muted">({r.after - r.before >= 0 ? "+" : ""}{r.after - r.before})</span></td>
           </tr>
@@ -263,7 +329,7 @@
       </tbody>
     </table>
   {/if}
-  {#if !busy && stillOver > 0}
+  {#if !busy && !picking && stillOver > 0 && (!room || blankShort)}
     <p class="warn">
       {t("ui.previewStillOver", { count: stillOver, limit: source ? limitFor(source) : widestLimit(profile) })}
       <button class="small" onclick={onsplit}>{t("ui.split")}…</button>
@@ -325,6 +391,17 @@
     fill: var(--line);
     opacity: 0.4;
   }
+  .blank-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin: 8px 0;
+  }
+  .blank-offer p {
+    margin: 0;
+    flex: 1 1 260px;
+  }
   .spans {
     list-style: none;
     margin: 0;
@@ -368,10 +445,16 @@
   .small {
     font-size: var(--size-label);
   }
+  /* 구간이 많아도 적용이 늘 보이게 창 아래에 붙여 둔다. 창 안쪽 여백까지 덮어 밑으로 글이 비치지 않게 한다 */
   footer {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 12px;
+    margin: 12px -16px -16px;
+    position: sticky;
+    bottom: -16px;
+    padding: 8px 16px 16px;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
   }
 </style>

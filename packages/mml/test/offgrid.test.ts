@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, eq, getProfile, History, rat, type Song } from "@mmlce/core";
-import { cleanPieces, customOffgrid, findOffgrid, findTrackOffgrid, findTrackOffgridMabiicco, fixOffgrid, mabiiccoTicks, offgridMixed, offgridLengthText, parseOffgridLength, parseTrackText } from "../src/index.js";
+import { cleanPieces, customOffgrid, findOffgrid, findTrackOffgrid, findTrackOffgridMabiicco, findTrackOffgridTicks, fixOffgrid, mabiiccoTicks, offgridMixed, offgridLengthText, parseOffgridLength, parseTrackText, spliceOffgrid } from "../src/index.js";
 
 const limit = getProfile("mobile").length;
 const find = (text: string) => findTrackOffgrid(text, limit).map((f) => f.edits.map((e) => `${e.from}→${e.to}`).join(" "));
@@ -315,6 +315,127 @@ describe("마비꼬 .mmi 트랙 (마비꼬가 다시 적은 길이를 원래 값
       ["붙임줄이 든 l10 다섯잇단", `l16${"c".repeat(64)}l10c&ccrc c4`],
     ])("그대로 정확히 돌아오는 잇단음은 건드리지 않는다: %s", (_name, text) => {
       expect(findM(text)).toEqual([]);
+    });
+  });
+
+  describe("음이 칸에 놓이지 않은 악보는 마비꼬 틱 그대로 (한 박이 95.4틱쯤인 곡)", () => {
+    // 세 트랙 모두 마비꼬 틱으로는 한 마디가 286틱이다. 분수로 읽으면 앞 두 트랙은 288틱이고(c5&c20은 꼭 4분음표라 어긋난 줄 모른다),
+    // 쉼표 세 마디(858틱)를 적은 r1r1r5r27은 859틱이라 셋째 트랙만 다르게 밀린다
+    const bars = 12;
+    const melody = "c5&c20d4e5&e20".repeat(bars);
+    const long = "g4&g5.&g5".repeat(bars);
+    const rests = "r1r1r5r27a4&a5.&a5".repeat(bars / 4);
+    const tail = "v12c4d8e8";
+    const at = (s: Song, k: number) => s.tracks[k]!.notes.filter((_, i, all) => !(i > 0 && all[i - 1]!.tie === "next" && all[i - 1]!.pitch === all[i]!.pitch)).map((n) => (n.start.n * 384) / n.start.d);
+    const fixed = (...texts: string[]) => {
+      const s = mabiicco(...texts);
+      return fixOffgrid(findOffgrid(s)).apply(s);
+    };
+
+    it("트랙마다 다르게 밀리지 않고 모두 마비꼬 틱 자리에 놓인다", () => {
+      const s = fixed(melody + tail, long + tail, rests + tail);
+      const bar = (k: number) => Array.from({ length: bars }, (_, i) => i * 286 + k);
+      const end = [bars * 286, bars * 286 + 96, bars * 286 + 144];
+      expect(at(s, 0)).toEqual([...bar(0).flatMap((x) => [x, x + 95, x + 191]), ...end]);
+      expect(at(s, 1)).toEqual([...bar(0), ...end]);
+      expect(at(s, 2)).toEqual([...bar(0).filter((_, i) => i % 4 === 3), ...end]);
+      // 다시 찾으면 고칠 곳이 없다
+      expect(findOffgrid(s)).toEqual([]);
+      for (const t of s.tracks) expect(t.mml!.text.endsWith(tail)).toBe(true);
+    });
+
+    it("하나씩 고쳐도 모두 고친 것과 같다", () => {
+      let s = mabiicco(melody + tail, long + tail, rests + tail);
+      for (let left = 200; left > 0; left--) {
+        const [first] = findOffgrid(s);
+        if (!first) break;
+        s = fixOffgrid([first]).apply(s);
+      }
+      const all = fixed(melody + tail, long + tail, rests + tail);
+      expect(s.tracks.map((t) => t.mml!.text)).toEqual(all.tracks.map((t) => t.mml!.text));
+    });
+
+    it("먼저 고친 트랙 때문에 견준 수가 비겨도 남은 트랙을 끝까지 틱으로 고친다 (Codex 지적)", () => {
+      const start = mabiicco("f19c5c8", "d4f19c8");
+      const all = fixOffgrid(findOffgrid(start)).apply(start);
+      let s = start;
+      for (let left = 10, [first] = findOffgrid(s); first && left > 0; left--, [first] = findOffgrid(s)) s = fixOffgrid([first]).apply(s);
+      expect(s.tracks.map((t) => t.mml!.text)).toEqual(all.tracks.map((t) => t.mml!.text));
+      expect(s.tracks[1]!.mml!.text).toBe("d4f32&f48c8");
+    });
+
+    it("되살린 잇단음은 다시 고치지 않는다. 고치는 차례와도 상관없다 (Codex 지적)", () => {
+      const start = mabiicco("f19c5c8l20cdefg19 c4", "d4f19c8");
+      const all = fixOffgrid(findOffgrid(start)).apply(start);
+      expect(all.tracks[0]!.mml!.text).toContain("l20cdefg20 c4");
+      expect(findOffgrid(all)).toEqual([]);
+      // 저장했다가 다시 연 곡처럼 새 원문이어도 그대로다
+      expect(findOffgrid(mabiicco(...all.tracks.map((t) => t.mml!.text)))).toEqual([]);
+      for (const pick of [0, -1]) {
+        let s = start;
+        for (let left = 20; left > 0; left--) {
+          const fix = findOffgrid(s).at(pick);
+          if (!fix) break;
+          // 옮긴 자리가 지금 곡의 음 자리를 가리킨다
+          expect(s.tracks.find((t) => t.id === fix.trackId)!.notes.some((n) => eq(n.start, fix.at))).toBe(true);
+          s = fixOffgrid([fix]).apply(s);
+        }
+        expect(findOffgrid(s)).toEqual([]);
+        expect(s.tracks.map((t) => t.mml!.text)).toEqual(all.tracks.map((t) => t.mml!.text));
+      }
+    });
+
+    it("아주 긴 쉼표가 붙어 있어도 느려지지 않는다 (Codex 지적)", () => {
+      const t0 = performance.now();
+      const long400 = "r1".repeat(400);
+      const found = findOffgrid(mabiicco(melody + tail + long400, long + tail + long400, rests + tail + long400));
+      expect(found.length).toBe(findOffgrid(mabiicco(melody + tail, long + tail, rests + tail)).length);
+      // 틱마다 토막을 다 풀어 두면 4초가 넘는다
+      expect(performance.now() - t0).toBeLessThan(2000);
+    });
+
+    it("잇단음이 되지 않는 같은 길이가 길게 이어져도 느려지지 않는다 (Codex 지적)", () => {
+      const start = mabiicco("f19c5c8l19" + "cdef".repeat(400), "d4f19c8");
+      const t0 = performance.now();
+      const found = findOffgrid(start);
+      const all = fixOffgrid(found).apply(start);
+      expect(found.length).toBeGreaterThan(1600);
+      expect(findOffgrid(all)).toEqual([]);
+      // 음마다 남은 음을 끝까지 훑으면 몇 초가 걸린다
+      expect(performance.now() - t0).toBeLessThan(2000);
+    });
+
+    it("견줄 다른 트랙이 없으면 전처럼 칸에 맞춘다", () => {
+      const own = findOffgrid(mabiicco(melody + tail)).map((f) => f.edits);
+      expect(own).toEqual(findTrackOffgridMabiicco(melody + tail, limit).map((f) => f.edits));
+    });
+
+    const ticks = (text: string) => findTrackOffgridTicks(text, limit).map((f) => f.edits.map((e) => `${e.from}→${e.to}`).join(" "));
+
+    it("사이에 명령이 낀 이음과 쉼표는 명령을 그대로 두고 토막마다 고친다", () => {
+      const text = spliceOffgrid("g5&t100g20v9c4", findTrackOffgridTicks("g5&t100g20v9c4", limit).flatMap((f) => f.edits));
+      expect(text).toMatch(/^g6&g32&t100g\d+/);
+      expect(text).toContain("v9c");
+    });
+
+    it("토막으로 쓸 수 없는 틱은 가까운 값으로 적고 바로 뒤에서 되돌린다 (13틱)", () => {
+      const text = "c29d4e4";
+      const out = spliceOffgrid(text, findTrackOffgridTicks(text, limit).flatMap((f) => f.edits));
+      const starts = parseTrackText("t1", { text: out }).notes.filter((n) => n.pitch !== 60 || n.start.n === 0).map((n) => [n.pitch, (n.start.n * 384) / n.start.d]);
+      expect(starts.find(([p]) => p === 62)![1]).toBeGreaterThanOrEqual(12);
+      expect(starts.find(([p]) => p === 62)![1]).toBeLessThanOrEqual(14);
+      expect(starts.find(([p]) => p === 64)![1]).toBe(109);
+    });
+
+    it("n 음표는 앞에 l을 적어 고치고, 쓰던 l로 돌려놓는다. 길이만 바꿔 적을 수는 없다", () => {
+      const text = "l18n60d4";
+      const [fix] = findTrackOffgridTicks(text, limit);
+      expect(fix!.edits).toEqual([{ span: [3, 6], from: "n60", to: "l32n60&l64.n60l18" }]);
+      expect(offgridMixed({ ...fix!, trackId: "t1" })).toBe(true);
+    });
+
+    it("합이 잇단 숫자로 떨어지는 이웃 음은 잇단음으로 적는다 (l20 넷 + c19)", () => {
+      expect(ticks("l20cdefg19 c4")).toEqual(["g19→g20"]);
     });
   });
 

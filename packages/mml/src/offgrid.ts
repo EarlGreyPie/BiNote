@@ -1,4 +1,4 @@
-import { add, cmp, eq, sameCount, isGameLength, usesTicks, lengthTicks, normalizeTempo, noteLengthValue, rat, sub, toFloat, songProfile, type Command, type LengthLimit, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, eq, sameCount, isGameLength, usesTicks, lengthTicks, normalizeTempo, noteLengthValue, rat, sub, toFloat, songProfile, type Command, type LengthLimit, type Rat, type Song, type TrackText } from "@mmlce/core";
 import { parseMml } from "./parser.js";
 import { parseTrackText, setTrackText } from "./edit.js";
 
@@ -121,11 +121,7 @@ function rewrite(text: string, el: Element, pieces: readonly string[]): string |
  * 서로소 길이가 쌓여 분수가 너무 커지면 그 트랙은 찾지 않는다
  */
 export function findTrackOffgrid(text: string, limit: LengthLimit, offset?: Rat): Omit<OffgridFix, "trackId">[] {
-  const parsed = parseMml(text, { lengths: limit });
-  const els: Element[] = [
-    ...parsed.notes.map((n) => ({ kind: "note" as const, start: n.start, dur: n.dur, pitch: n.pitch, span: n.span })),
-    ...parsed.rests.map((r) => ({ kind: "rest" as const, start: r.start, dur: r.dur, span: r.span })),
-  ].sort((a, b) => a.span[0] - b.span[0]);
+  const els = elementsOf(text, limit);
   const base = offset ?? rat(0);
   const out: Omit<OffgridFix, "trackId">[] = [];
   try {
@@ -275,12 +271,108 @@ export function findOffgrid(song: Song): OffgridFix[] {
   // 길이 숫자를 정수 틱으로 읽는 게임(PC 등)의 곡은 마비꼬와 같은 셈으로 이미 읽으므로 고칠 "어긋난 길이"가 없다
   // (그 곡의 잇단음은 일부러 틱으로 나눈 것이다: l20ccc19cc)
   if (usesTicks(limit)) return [];
+  planTicks(song, limit);
   return song.tracks.flatMap((t) => {
     // 지금 게임 셈으로 쓴 원문만 본다 (틱 셈 원문은 화면에 곡에서 쓴 글이 보인다)
     if (!t.mml || !sameCount(t.mml, limit)) return [];
+    const plan = t.mmlDialect === "mabiicco" ? tickPlans.get(t.mml) : undefined;
+    if (plan?.limit === limit) return plan.fixes.map((f) => ({ ...f, trackId: t.id }));
     const find = t.mmlDialect === "mabiicco" ? findTrackOffgridMabiicco : findTrackOffgrid;
     return find(t.mml.text, limit, t.mml.offset).map((f) => ({ ...f, trackId: t.id }));
   });
+}
+
+type TrackFix = Omit<OffgridFix, "trackId">;
+
+/**
+ * 마비꼬 틱 그대로 되살리기로 정한 원문에서 아직 고치지 않은 고침들.
+ * 고침은 처음 원문에서 한 번만 찾고, 고친 원문에는 남은 고침을 옮겨 준다 (carryPlan). 반쯤 고친 원문에는 마비꼬가 적은 길이(틱)와
+ * 우리가 적은 길이(분수)가 섞여 있어, 다시 틱으로 읽으면 이미 고친 잇단음을 또 고치거나 견준 수가 비겨 칸 맞추기로 돌아간다
+ */
+const tickPlans = new WeakMap<TrackText, { readonly limit: LengthLimit; readonly fixes: readonly TrackFix[] }>();
+
+/** 틱 그대로 되살려야 하는 곡이면 아직 계획이 없는 마비꼬 트랙의 고침을 찾아 둔다 */
+function planTicks(song: Song, limit: LengthLimit): void {
+  const fresh = song.tracks.flatMap((t) => (t.mml && t.mmlDialect === "mabiicco" && sameCount(t.mml, limit) && tickPlans.get(t.mml)?.limit !== limit ? [t.mml] : []));
+  if (fresh.length === 0 || !tickAligned(song, limit)) return;
+  for (const mml of fresh) tickPlans.set(mml, { limit, fixes: findTrackOffgridTicks(mml.text, limit, mml.offset) });
+}
+
+/** 고친 원문에 남은 고침을 옮긴다: 고친 자리의 고침은 빼고, 나머지는 글 자리와 곡 위치를 고친 글에 맞춘다 */
+function carryPlan(from: TrackText, to: TrackText, applied: readonly OffgridEdit[]): void {
+  const plan = tickPlans.get(from);
+  if (!plan) return;
+  const starts = new Map(elementsOf(to.text, plan.limit).map((el) => [el.span[0], el.start]));
+  const sorted = [...applied].sort((a, b) => a.span[0] - b.span[0]);
+  const done = new Set(sorted.map((a) => a.span[0]));
+  // 남은 고침은 글 순서라, 앞에서 고친 글자 수를 한 번만 훑으며 더한다
+  let moved = 0;
+  let k = 0;
+  const fixes = plan.fixes.flatMap((f): TrackFix[] => {
+    if (f.edits.some((e) => done.has(e.span[0]))) return [];
+    const edits = f.edits.map((e): OffgridEdit => {
+      for (; k < sorted.length && sorted[k]!.span[0] < e.span[0]; k++) moved += sorted[k]!.to.length - sorted[k]!.from.length;
+      return { ...e, span: [e.span[0] + moved, e.span[1] + moved] };
+    });
+    const start = starts.get(edits[0]!.span[0]);
+    return start && edits.every((e) => to.text.slice(...e.span) === e.from) ? [{ ...f, at: add(to.offset ?? rat(0), start), edits }] : [];
+  });
+  tickPlans.set(to, { limit: plan.limit, fixes });
+}
+
+/**
+ * 마비꼬 트랙들을 칸 짐작이 아니라 마비꼬 틱 그대로 되살려야 하는 곡인지 (아래 설명의 5).
+ * 트랙끼리 같은 순간에 시작하는 음을 세어, 틱으로 읽을 때가 칸에 맞춰 고친 뒤보다 많으면 그렇다.
+ * 견줄 다른 트랙이 없거나 같으면 아니다 (칸에 맞춰 고치는 것으로 충분하다)
+ */
+function tickAligned(song: Song, limit: LengthLimit): boolean {
+  const texts = song.tracks.flatMap((t) => (t.mml && t.mmlDialect === "mabiicco" && sameCount(t.mml, limit) ? [t.mml] : []));
+  if (texts.length < 2) return false;
+  const byTicks: string[][] = [];
+  const byGrid: string[][] = [];
+  try {
+    for (const { text, offset } of texts) {
+      const base = offset ?? rat(0);
+      const els = elementsOf(text, limit);
+      const ticks = elementTicks(text, els);
+      if (!isClean(base) || ticks.some((t) => !Number.isInteger(t))) return false;
+      byTicks.push(attacks(text, els, base, ticks.map((t) => rat(t, OFFGRID_CLEAN))));
+      const fixed = spliceOffgrid(text, findTrackOffgridMabiicco(text, limit, offset).flatMap((f) => f.edits));
+      const after = elementsOf(fixed, limit);
+      byGrid.push(attacks(fixed, after, base, after.map((el) => el.dur)));
+    }
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+    return false;
+  }
+  return together(byTicks) > together(byGrid);
+}
+
+/** 원문의 음과 쉼표를 글 순서대로 */
+function elementsOf(text: string, limit: LengthLimit): Element[] {
+  const parsed = parseMml(text, { lengths: limit });
+  return [
+    ...parsed.notes.map((n) => ({ kind: "note" as const, start: n.start, dur: n.dur, pitch: n.pitch, span: n.span })),
+    ...parsed.rests.map((r) => ({ kind: "rest" as const, start: r.start, dur: r.dur, span: r.span })),
+  ].sort((a, b) => a.span[0] - b.span[0]);
+}
+
+/** 요소마다 길이가 durs일 때 소리가 새로 나는 자리들 (&로 이은 같은 음의 뒤 토막은 뺀다) */
+function attacks(text: string, els: readonly Element[], base: Rat, durs: readonly Rat[]): string[] {
+  const out: string[] = [];
+  let at = base;
+  els.forEach((el, k) => {
+    if (el.kind === "note" && !(k > 0 && joins(text, els[k - 1]!, el))) out.push(`${at.n}/${at.d}`);
+    at = add(at, durs[k]!);
+  });
+  return out;
+}
+
+/** 다른 트랙의 음과 똑같은 순간에 시작하는 음의 수 */
+function together(tracks: readonly (readonly string[])[]): number {
+  const count = new Map<string, number>();
+  for (const track of tracks) for (const at of new Set(track)) count.set(at, (count.get(at) ?? 0) + 1);
+  return tracks.reduce((s, track) => s + track.filter((at) => count.get(at)! > 1).length, 0);
 }
 
 /** 글 범위 고치기 (뒤에서부터 바꿔 앞 범위가 밀리지 않게) */
@@ -305,7 +397,10 @@ export function fixOffgrid(fixes: readonly OffgridFix[], label = "어긋난 길�
         const track = next.tracks.find((t) => t.id === trackId);
         if (!track?.mml) continue;
         const text = spliceOffgrid(track.mml.text, edits);
-        if (text !== track.mml.text) next = setTrackText(trackId, text).apply(next);
+        if (text === track.mml.text) continue;
+        next = setTrackText(trackId, text).apply(next);
+        const fixed = next.tracks.find((t) => t.id === trackId)?.mml;
+        if (fixed?.text === text) carryPlan(track.mml, fixed, edits);
       }
       return mabiiccoTempo(song, next, [...byTrack.keys()]);
     },
@@ -357,6 +452,8 @@ export function parseOffgridLength(input: string, limit: LengthLimit): { pieces:
 
 /** 묶음 안 자리마다 고칠 길이가 다른 고침 (마비꼬 트랙의 r4.r7 + c8&c9 등). 길이 하나를 적어 모두에 쓸 수 없다 */
 export function offgridMixed(fix: OffgridFix): boolean {
+  // n 음표는 앞에 l을 붙여 고치므로 길이만 바꿔 적을 수 없다
+  if (fix.edits.some((e) => /^n/i.test(e.from))) return true;
   return new Set(fix.edits.map(offgridLengthText)).size > 1;
 }
 
@@ -421,6 +518,12 @@ export function customOffgrid(fix: OffgridFix, input: string, limit: LengthLimit
  *    - 묶음의 칸에 안 맞는 음이 서로 1틱 안쪽으로 같고 합이 잇단 숫자 하나로 떨어지면 잇단음으로 (19·19·19·19·20틱 → l20 다섯).
  *    - 그대로 정확히 칸에 돌아오는 진짜 잇단음(l20 다섯, l7 일곱 등)과 틱으로는 칸에 닿지 않는 묶음(3MLE 글을 마비꼬로 옮겨 숫자가 바뀐
  *      잇단음: l42 둘 + l20 + l10 넷)은 여기서 다루지 않고 위 1~3으로 넘긴다.
+ *
+ * 5. (2026-12-27) 음이 칸에 놓이지 않은 악보: 원곡 빠르기와 조금 다른 템포로 옮긴 곡(t163 곡을 t162 칸에 놓아 한 박이 95.4틱)은
+ *    박이 칸에서 조금씩 밀려나 위 0~4로는 닿을 칸이 없다. 고칠 값을 못 찾은 자리를 새 기준으로 삼는 동안 트랙마다 다르게 밀리고,
+ *    c5&c20(95틱)은 분수로는 꼭 4분음표라 고칠 곳으로 보이지도 않는다. 마비꼬 안에서는 모든 트랙이 틱으로 맞아 있으므로,
+ *    트랙끼리 같이 시작하는 음이 틱으로 읽을 때 더 많은 곡이면 모든 자리를 마비꼬 틱 그대로 적는다 (findTrackOffgridTicks).
+ *    3MLE 글을 마비꼬로 옮긴 곡(Blackbird)은 틱으로 읽으면 트랙끼리 어긋나므로 여기에 들지 않는다.
  */
 
 /** 마비꼬 트랙에서 원래 값 후보로 보는 잇단 숫자의 홀수 몫 */
@@ -629,6 +732,18 @@ function tickConsistent(els: readonly Element[], ticks: readonly number[], base:
 
 /** 요소마다 마비꼬가 읽는 틱. 숫자가 없으면 그 자리의 l 값을 쓴다 (파서와 같은 규칙). 읽을 수 없으면 NaN */
 function elementTicks(text: string, els: readonly Element[]): number[] {
+  const defaults = defaultLengths(text, els);
+  return els.map((el, k) => {
+    const own = /^(?:[a-g][+#-]*|r)(\d*)(\.*)$/i.exec(text.slice(...el.span));
+    const current = defaults[k]!;
+    const length = own?.[1] ? Number(own[1]) : current.length;
+    const dots = own && (own[1] || own[2]) ? own[2]!.length : current.dots;
+    return length >= 1 ? mabiiccoTicks(length, dots) : NaN;
+  });
+}
+
+/** 요소마다 그 자리에서 쓰이는 l 기본 길이 */
+function defaultLengths(text: string, els: readonly Element[]): { length: number; dots: number }[] {
   // 파서처럼 /* */ 주석(닫히지 않으면 끝까지) 안의 l은 읽지 않는다: 자리를 지키려고 같은 길이의 빈칸으로 바꿔 찾는다
   const live = text.replace(/\/\*(?:[\s\S]*?\*\/|[\s\S]*$)/g, (c) => " ".repeat(c.length));
   const defaults = [...live.matchAll(/l(\d+)(\.*)/gi)].map((m) => ({ at: m.index, length: Number(m[1]), dots: m[2]!.length })).filter((d) => d.length >= 1);
@@ -636,10 +751,7 @@ function elementTicks(text: string, els: readonly Element[]): number[] {
   let current = { length: 4, dots: 0 };
   return els.map((el) => {
     while (next < defaults.length && defaults[next]!.at < el.span[0]) current = defaults[next++]!;
-    const own = /^(?:[a-g][+#-]*|r)(\d*)(\.*)$/i.exec(text.slice(...el.span));
-    const length = own?.[1] ? Number(own[1]) : current.length;
-    const dots = own && (own[1] || own[2]) ? own[2]!.length : current.dots;
-    return length >= 1 ? mabiiccoTicks(length, dots) : NaN;
+    return { length: current.length, dots: current.dots };
   });
 }
 
@@ -776,11 +888,7 @@ function scanMabiiccoTicks(
 
 /** 마비꼬 트랙 원문 하나에서 고칠 자리를 찾는다 (위 설명의 규칙) */
 export function findTrackOffgridMabiicco(text: string, limit: LengthLimit, offset?: Rat): Omit<OffgridFix, "trackId">[] {
-  const parsed = parseMml(text, { lengths: limit });
-  const els: Element[] = [
-    ...parsed.notes.map((n) => ({ kind: "note" as const, start: n.start, dur: n.dur, pitch: n.pitch, span: n.span })),
-    ...parsed.rests.map((r) => ({ kind: "rest" as const, start: r.start, dur: r.dur, span: r.span })),
-  ].sort((a, b) => a.span[0] - b.span[0]);
+  const els = elementsOf(text, limit);
   const chunks = chunksOf(text, els);
   const ticks = elementTicks(text, els);
   const base = offset ?? rat(0);
@@ -962,4 +1070,122 @@ function scanMabiicco(
     last: best.last,
     values,
   };
+}
+
+/** 마비꼬 틱 하나하나를 적을 때 쓰는 길이 토막 (점은 하나까지) */
+function tickTable(limit: LengthLimit): { text: string; ticks: number }[] {
+  const out: { text: string; ticks: number }[] = [];
+  for (const n of CLEAN_LENGTHS) {
+    if (n < limit.min || n > limit.max) continue;
+    for (let dots = 0; dots <= Math.min(1, limit.dots); dots++) {
+      const v = noteLengthValue(n, dots, limit);
+      if (isClean(v)) out.push({ text: `${n}${".".repeat(dots)}`, ticks: (v.n * OFFGRID_CLEAN) / v.d });
+    }
+  }
+  return out;
+}
+
+/**
+ * 틱 수를 주면 글자가 가장 적은 토막들 (긴 것 먼저). 토막으로 쓸 수 없는 틱(13 등)은 undefined. max틱까지.
+ * 표에는 마지막 토막만 두고 토막들은 물을 때 푼다 (긴 쉼표가 있는 곡에서 틱마다 다 풀어 두면 길이의 제곱으로 느려진다)
+ */
+function tickPieces(limit: LengthLimit, max: number): (ticks: number) => readonly string[] | undefined {
+  const table = tickTable(limit).sort((a, b) => b.ticks - a.ticks);
+  const best: ({ chars: number; piece: { text: string; ticks: number } | undefined } | undefined)[] = [{ chars: 0, piece: undefined }];
+  for (let t = 1; t <= max; t++) {
+    for (const piece of table) {
+      const rest = t >= piece.ticks ? best[t - piece.ticks] : undefined;
+      // 토막마다 음 이름과 &로 두 글자쯤 더 든다
+      const chars = rest && rest.chars + piece.text.length + 2;
+      if (chars !== undefined && (!best[t] || chars < best[t]!.chars)) best[t] = { chars, piece };
+    }
+  }
+  return (t) => {
+    if (!best[t]?.piece) return undefined;
+    const out: { text: string; ticks: number }[] = [];
+    for (let left = t; left > 0; left -= out.at(-1)!.ticks) out.push(best[left]!.piece!);
+    return out.sort((x, y) => y.ticks - x.ticks).map((p) => p.text);
+  };
+}
+
+/**
+ * 마비꼬 트랙 원문을 모두 마비꼬 틱 그대로 적는 고침 (위 설명의 5). 자리마다 "마비꼬에서 그 음이 끝나는 틱"에 맞춘다.
+ * 토막으로 쓸 수 없는 틱(13틱 등)은 가장 가까운 값으로 적고 남은 1-3틱은 바로 다음 음이나 쉼표가 받아, 뒤로 쌓이지 않는다
+ */
+export function findTrackOffgridTicks(text: string, limit: LengthLimit, offset?: Rat): Omit<OffgridFix, "trackId">[] {
+  const els = elementsOf(text, limit);
+  const ticks = elementTicks(text, els);
+  const defaults = defaultLengths(text, els);
+  const base = offset ?? rat(0);
+  if (!isClean(base) || ticks.some((t) => !Number.isInteger(t))) return [];
+  // 사이에 명령이 없는 붙은 쉼표와 같은 음 붙임은 한 덩어리로 (글자가 적게 든다). 명령이 끼었으면 토막마다 고쳐 명령 자리를 지킨다
+  const plain = (a: Element, b: Element) => joins(text, a, b) && text.slice(a.span[1], b.span[0]).trim() === (a.kind === "rest" ? "" : "&");
+  const groups: number[][] = [];
+  els.forEach((el, k) => {
+    const last = groups.at(-1);
+    if (last && plain(els[last.at(-1)!]!, el)) last.push(k);
+    else groups.push([k]);
+  });
+  const sum = (ids: readonly number[]) => ids.reduce((s, k) => s + ticks[k]!, 0);
+  const pieces = tickPieces(limit, Math.max(0, ...groups.map(sum)) + 8);
+  const write = (ids: readonly number[], to: readonly string[]): string | undefined => {
+    const el = els[ids[0]!]!;
+    const number = /^n\d+/i.exec(text.slice(...el.span))?.[0];
+    if (!number) return rewrite(text, el, to);
+    // n 음표에는 길이를 붙일 수 없어 앞에 l을 적고, 끝나면 쓰던 l로 돌려놓는다
+    const back = defaults[ids.at(-1)!]!;
+    return `${to.map((p) => `l${p}${number}`).join("&")}l${back.length}${".".repeat(back.dots)}`;
+  };
+  const out: Omit<OffgridFix, "trackId">[] = [];
+  /** 고친 글에서 지금 자리와, 마비꼬에서 이 덩어리가 끝나는 자리 (틱) */
+  let pos = (base.n * OFFGRID_CLEAN) / base.d;
+  let target = pos;
+  for (let g = 0; g < groups.length; g++) {
+    const ids = groups[g]!;
+    // 1틱 안쪽으로 같은 음들의 합이 잇단 숫자 하나로 떨어지면 잇단음 (l20 넷 + c19 → l20 다섯).
+    // 잇단음은 온음표 안에서 한 번 떨어지므로(l5 다섯, l7 일곱) 거기까지만 본다
+    const run: { j: number; ticks: number }[] = [];
+    let tuplet: number | undefined;
+    let runTicks = 0;
+    for (let j = g; pos === target && !tuplet && j < groups.length && groups[j]!.length === 1 && !isClean(els[groups[j]![0]!]!.dur); j++) {
+      const t = sum(groups[j]!);
+      runTicks += t;
+      if (runTicks > OFFGRID_CLEAN || run.some((o) => Math.abs(o.ticks - t) > 1)) break;
+      run.push({ j, ticks: t });
+      tuplet = tupletNumber(run, limit);
+    }
+    if (tuplet) {
+      const members = run.flatMap((o) => groups[o.j]!);
+      const edits: OffgridEdit[] = [];
+      for (const k of members) {
+        if (eq(els[k]!.dur, rat(1, tuplet))) continue;
+        const to = write([k], [String(tuplet)]);
+        if (to) edits.push({ span: els[k]!.span, from: text.slice(...els[k]!.span), to });
+      }
+      const start = rat(pos, OFFGRID_CLEAN);
+      target = pos += run.reduce((s, o) => s + o.ticks, 0);
+      if (edits.length > 0) {
+        const head = els.find((el) => el.span === edits[0]!.span)!;
+        out.push({ kind: "tuplet", at: add(base, head.start), pitch: head.pitch, start, landing: rat(pos, OFFGRID_CLEAN), edits });
+      }
+      g += run.length - 1;
+      continue;
+    }
+    target += sum(ids);
+    const written = ids.reduce((s, k) => add(s, els[k]!.dur), rat(0));
+    if (eq(written, rat(target - pos, OFFGRID_CLEAN))) {
+      pos = target;
+      continue;
+    }
+    let want = target - pos;
+    for (let away = 1; !pieces(want); away++) want = pieces(target - pos - away) ? target - pos - away : target - pos + away;
+    const first = els[ids[0]!]!;
+    const span: [number, number] = [first.span[0], els[ids.at(-1)!]!.span[1]];
+    const to = write(ids, pieces(want)!);
+    if (!to) return out;
+    const start = rat(pos, OFFGRID_CLEAN);
+    pos += want;
+    out.push({ kind: "single", at: add(base, first.start), pitch: first.pitch, start, landing: rat(pos, OFFGRID_CLEAN), edits: [{ span, from: text.slice(...span), to }] });
+  }
+  return out;
 }

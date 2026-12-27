@@ -2,6 +2,28 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.4 (2026-12-27)
+
+The fourth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev). It fixes usability problems before the 1.1.5 release.
+
+### Changes and improvements
+
+- **Add empty track and spread** — If a score over the character limit has room for another track, **Distribute chords** shows this button first. It adds an empty track and picks the spans to move; check the result and press **Apply**. If you close without applying, the added track is not kept. Splitting into score books is suggested only when an empty track is not enough.
+- The **Apply** button in **Distribute chords** stays visible without scrolling.
+- If you select only some tracks of a score in **Export MML** and notes would be left out, the names of those tracks appear above the copy button.
+- When you open a song, the piano roll starts at the height of the notes on the first screen. If you select a track and none of its notes is visible because of the height, the roll moves to where they are. It does not move during playback or while you drag notes.
+- Added **Delete track** to the **Edit** menu. It deletes the selected track, and command search finds it too.
+- **Command search** now finds features with words such as revert, remove, import midi, game and copy.
+- Unified the wording of on-screen messages and the guide (Korean).
+
+### Fixes
+
+- Fixed notes missing from the copy when Distribute chords added a new track while the **Export MML** window was open. The new track was not selected. Tracks you unticked yourself stay off. If you copied a song this way in an earlier version, copy it again after updating.
+- Fixed high notes hidden behind the bar number and tempo rows after pressing **Fit whole song**.
+- Fixed **Import MusicXML** replacing the song without asking. It now asks first if there are changes, and then tells you how to reopen the previous song.
+- Fixed tracks drifting apart later in the song even after opening a MabiIcco file (.mmi) and pressing **Fix all** in **Find off-beat lengths**. This happened in scores moved to a tempo slightly different from the original. Such scores are now matched exactly to where MabiIcco plays them. If you fixed a song in an earlier version, open the original .mmi again and fix it.
+- Fixed tempo marks that are not in the original being added when opening a MabiIcco file with short tempo changes.
+
 ## 1.1.5-beta.3 (2026-12-26)
 
 The third 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).

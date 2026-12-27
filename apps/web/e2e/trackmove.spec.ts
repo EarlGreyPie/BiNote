@@ -6,8 +6,9 @@ import { expect, exportMml, noteCount, openApp, pasteAsNewSong, SAMPLE_MML, test
 /** 두 트랙 모두 롤에 보이는 높이(o4)인 곡: 첫 마디에 4분음표 넷씩 */
 const TWO_TRACKS = "MML@l4cdef,l4gab>c;";
 
-/** 피아노롤 기본 화면(1280×800, 가로 롤)에서 음의 가운데: 온음표 160px, 반음 12px, o4c 줄이 y 386 */
-const noteAt = (quarter: number, semitonesAboveC4: number) => ({ x: 53 + quarter * 40 + 20, y: 386 - semitonesAboveC4 * 12 });
+/** 피아노롤 기본 화면(1280×800, 가로 롤)에서 음의 가운데: 온음표 160px, 반음 12px, o4c 줄은 y 350
+ * (곡을 열면 첫 화면 음 o4c-o5c의 가운데 높이로 맞춘다. 더 높은 음이 있는 곡은 c4Y를 따로 준다) */
+const noteAt = (quarter: number, semitonesAboveC4: number, c4Y = 350) => ({ x: 53 + quarter * 40 + 20, y: c4Y - semitonesAboveC4 * 12 });
 
 /** 마우스로 누른 채 여러 걸음에 나눠 끌고 놓는다 (한 번에 건너뛰면 끌기 문턱·놓을 자리 계산을 지나치지 않는다) */
 async function dragMouse(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
@@ -104,7 +105,7 @@ test("여러 트랙 끌기에서 옮긴 자리에 있던 고르지 않은 음은
   // 첫 마디에서 시작하는 음만 고른다: 둘째 트랙 둘째 마디의 d는 고르지 않는다
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Alt+A");
-  const d = noteAt(1, 2);
+  const d = noteAt(1, 2, 362);
   await dragMouse(page, d, { x: d.x + 160, y: d.y });
   // 둘째 트랙에서 옮겨 온 g가 그 자리에 있던 d를 먹는다. 첫 트랙에는 먹힐 음이 없다
   await expect(page.getByText("겹친 음 1개가 지워졌습니다")).toBeVisible();

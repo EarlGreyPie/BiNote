@@ -122,7 +122,7 @@ test("읽을 수 없는 파일은 까닭을 알리고, 실험실이 꺼져 있�
   await input.setInputFiles({ name: "keys.json", mimeType: "application/json", buffer: Buffer.from('{"format":"binote-keymap","version":1}') });
   await expect(dialog.getByRole("alert")).toContainText("설정 → 단축키에서 가져오세요");
   await input.setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("[]") });
-  await expect(dialog.getByRole("alert")).toContainText("BiNote 설정 파일이 아닙니다");
+  await expect(dialog.getByRole("alert")).toContainText("바이노트 설정 파일이 아닙니다");
   await input.setInputFiles(FILE({ "mmlce.keyLock": "1" }));
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await importNow(page);

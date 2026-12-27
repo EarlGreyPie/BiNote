@@ -5,7 +5,7 @@
   import { instrumentName, t } from "./i18n.svelte";
   import BlockedNote from "./BlockedNote.svelte";
   import Icon from "./Icon.svelte";
-  import { isCopied, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, trackStamp, type ExportResume, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
+  import { isCopied, newTracksToPick, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, tracksLeftOut, trackStamp, type ExportResume, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
   import { looseCounts, sumOf } from "./looseLength";
   import { tick, untrack, type Snippet } from "svelte";
   import { duoBlockText, duoPlayerText } from "./duoPlay";
@@ -98,8 +98,28 @@
   /** 방금 복사한 트랙 수 (복사했다는 알림. 고른 것을 바꾸면 지운다) */
   let justCopied = $state(0);
 
+  /** 사용자가 직접 뺀 트랙 (새로 생긴 트랙을 함께 고를 때 다시 켜지 않는다) */
+  const off = new Set<string>();
+  const scoreIds = $derived(rows.map((r) => ({ trackIds: trackIdsOf(r) })));
+  // 창을 띄운 채 화음 분산으로 트랙이 늘면, 고른 악보의 새 트랙은 함께 고른다 (안 고르면 옮긴 음이 복사에서 빠진다)
+  let before: ReadonlySet<string> = new Set(untrack(() => songIds));
+  $effect(() => {
+    const scores = scoreIds;
+    untrack(() => {
+      const add = newTracksToPick(scores, before, chosen, off, pickLimit);
+      before = new Set(songIds);
+      if (add.length === 0) return;
+      justCopied = 0;
+      picked = pasteOrderAdd(order, add, songIds);
+    });
+  });
+  /** 악보 일부만 골라 복사에서 빠지는, 음이 있는 트랙 */
+  const leftOut = $derived(tracksLeftOut(scoreIds, chosen, (id) => (song.tracks.find((tr) => tr.id === id)?.notes.length ?? 0) > 0, done));
+
   function toggleTrack(id: string) {
     justCopied = 0;
+    if (chosen.includes(id)) off.add(id);
+    else off.delete(id);
     if (chosen.includes(id)) picked = pasteOrderRemove(order, [id], songIds);
     else if (!full) picked = pasteOrderAdd(order, [id], songIds);
   }
@@ -107,7 +127,12 @@
   function toggleScore(row: OutputRow) {
     justCopied = 0;
     const ids = trackIdsOf(row);
-    picked = ids.every((id) => chosen.includes(id)) ? pasteOrderRemove(order, ids, songIds) : pasteOrderAdd(order, ids, songIds);
+    const all = ids.every((id) => chosen.includes(id));
+    for (const id of ids) {
+      if (all) off.add(id);
+      else off.delete(id);
+    }
+    picked = all ? pasteOrderRemove(order, ids, songIds) : pasteOrderAdd(order, ids, songIds);
   }
   const scoreRoom = (row: OutputRow) => chosen.length + trackIdsOf(row).filter((id) => !chosen.includes(id)).length <= pickLimit;
 
@@ -586,6 +611,11 @@
     {#if paste}<BlockedNote {song} blocked={paste.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
     {#if paste && paste.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
     {#if paste && paste.moved.length > 0}<p class="muted note">{t("ui.outputTempoMoved", { count: paste.moved.length })}</p>{/if}
+    {#if leftOut.length > 0}
+      <p class="note warn left-out" role="status">
+        {t("ui.exportLeftOut", { names: leftOut.map((id) => (scoreCount > 1 ? `${t("ui.scoreN", { n: scoreNumberOf(id) ?? 1 })} ${nameOf(id)}` : nameOf(id))).join(", ") })}
+      </p>
+    {/if}
     <div class="copy-row">
       <span class="muted">{chosen.length === 0 && allCopied ? t("ui.exportAllCopied") : t("ui.exportPicked", { count: chosen.length, max: pickLimit })}</span>
       {#if justCopied > 0}<span class="badge ok">{t("ui.exportDone", { count: justCopied })}</span>{/if}

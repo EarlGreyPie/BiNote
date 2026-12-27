@@ -51,6 +51,16 @@ describe("명령 찾기 규칙", () => {
     expect(ids("실행")).toEqual(["undo", "redo"]);
   });
 
+  it("다른 이름이 친 말과 똑같은 명령은 이름에 그 말이 섞인 명령보다 위", () => {
+    const run = () => {};
+    const list: CommandEntry[] = [
+      { id: "reset", label: "모든 설정을 기본값으로 되돌리기", path: [], run },
+      { id: "undo", label: "실행 취소", path: [], keywords: ["되돌리기"], run },
+    ];
+    expect(searchCommands(list, "되돌리기").map((e) => e.id)).toEqual(["undo", "reset"]);
+    expect(searchCommands(list, "설정").map((e) => e.id)).toEqual(["reset"]);
+  });
+
   it("맞지 않으면 빠진다", () => {
     expect(ids("없는명령")).toEqual([]);
     expect(commandRank(ENTRIES[0]!, "템포")).toBeUndefined();

@@ -193,7 +193,8 @@ test.describe("실험실 끔", () => {
     await expect(shared(page)).toContainText(LINE);
     await shared(page).getByRole("button", { name: "닫기" }).click();
     await expect(shared(page)).toHaveCount(0);
-    expect(new URL(page.url()).hash).toBe("");
+    // 주소는 창이 닫힌 바로 뒤의 close 이벤트에서 떼므로 잠깐 기다린다
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
     await expect(trackEditor(page)).toContainText("g+g+g+g+");
 
     await follow(page, link);
@@ -213,7 +214,7 @@ test.describe("실험실 끔", () => {
     const whole = testLink(2000, new URL("/", page.url()).href);
     const cases: [string, string][] = [
       ["#s=1.zz.abc0", "링크가 잘렸거나 손상됐습니다"],
-      ["#s=9.3.abc0", "더 새 버전의 BiNote에서 만든 링크입니다"],
+      ["#s=9.3.abc0", "더 새 버전의 바이노트에서 만든 링크입니다"],
       [whole, "시험 링크를 온전하게 받았습니다"],
       [whole.slice(0, 1200), "시험 링크가 잘렸거나 바뀌었습니다"],
     ];

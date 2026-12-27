@@ -3,6 +3,7 @@ import { chordsPerScore } from "./clipboard.js";
 import { limitOf, trackLimits } from "./track-limits.js";
 import { frontTracks, soundGroups } from "./distribute.js";
 import { restoreSong } from "./edit.js";
+import { addTrack } from "./structure.js";
 import { settleMove } from "./settle.js";
 import { type SlotSwap } from "./slot-fit.js";
 import { noteChains } from "./merge.js";
@@ -218,11 +219,38 @@ export function spreadResult(song: Song, profile: GameProfile, sourceId: string,
   return { song: next, moved: swapped.moved, ...(swaps ? { swaps } : {}) };
 }
 
-/** 화음 분산 창의 명령 (spreadResult). 실행 취소하면 분산 전 곡으로 돌아간다 */
-export function spreadSong(profile: GameProfile, sourceId: string, spans: readonly SpreadSpan[], locked?: ReadonlySet<string>, label = "화음 분산", slots = true): Command {
+/**
+ * 보내는 트랙과 같은 연주자에 빈 받을 트랙을 하나 더한 곡. 소리 설정(악기·끄기·솔로·채널 볼륨·팬)을 보내는 트랙과 같게 두어 받을 수 있게 한다.
+ * 악보에 자리가 있는지는 spreadRoom으로 먼저 본다
+ */
+export function withSpreadTrack(song: Song, sourceId: string, name: string): Song {
+  const source = song.tracks.find((t) => t.id === sourceId);
+  if (!source) return song;
+  const added = addTrack(source.playerId, name).apply(song);
+  const { instrument, mix, mute, solo } = source;
+  return {
+    ...added,
+    tracks: added.tracks.map((t) => (song.tracks.some((o) => o.id === t.id) ? t : { ...t, mute, solo, ...(instrument ? { instrument } : {}), ...(mix ? { mix } : {}) })),
+  };
+}
+
+/** 보내는 트랙의 악보에 빈 트랙을 더할 자리가 있나 (꽉 찬 악보면 더한 트랙이 다음 악보로 가서 받지 못한다) */
+export function spreadRoom(song: Song, profile: GameProfile, sourceId: string): boolean {
+  const added = withSpreadTrack(song, sourceId, "");
+  return spreadCandidates(added, profile, sourceId).some((c) => !c.block && !song.tracks.some((t) => t.id === c.trackId));
+}
+
+/**
+ * 화음 분산 창의 명령 (spreadResult). 실행 취소하면 분산 전 곡으로 돌아간다.
+ * prepare: 분산하기 전에 곡에 할 일 (받을 빈 트랙 더하기). 옮긴 음이 없으면 이것도 하지 않는다
+ */
+export function spreadSong(profile: GameProfile, sourceId: string, spans: readonly SpreadSpan[], locked?: ReadonlySet<string>, label = "화음 분산", slots = true, prepare: (song: Song) => Song = (song) => song): Command {
   return {
     label,
-    apply: (song) => spreadResult(song, profile, sourceId, spans, locked, slots).song,
+    apply: (song) => {
+      const result = spreadResult(prepare(song), profile, sourceId, spans, locked, slots);
+      return result.moved > 0 ? result.song : song;
+    },
     invert: (before) => restoreSong(before),
   };
 }

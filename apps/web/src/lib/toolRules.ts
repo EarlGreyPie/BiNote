@@ -102,6 +102,8 @@ export const NOT_PICKED_SLOTS: ReadonlySet<MenuSlot> = new Set<MenuSlot>([
   "edit.selectBefore",
   "edit.selectAfter",
   "edit.pickBackground",
+  // 고른 음이 아니라 지금 트랙을 통째로
+  "edit.deleteTrack",
   "song.info",
   // 고른 음이 아니라 지금 트랙 전체
   "song.trackVolumeUp",

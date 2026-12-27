@@ -2357,17 +2357,6 @@
   }
 
 
-  /** 분산 창의 [빈 트랙 더하기]: 그 연주자 마지막 트랙 뒤에 빈 트랙 (실행 취소 한 칸) */
-  function addSpreadTrack(playerId: string) {
-    if (!history) return;
-    commit(addTrack(playerId, nextTrackName(history.song, playerId, undefined, (n) => t("ui.newTrackName", { n })), t("ui.addTrack")));
-  }
-
-  /** 트랙 수가 화음 수의 배수면 트랙을 더할 때 악보가 하나 더 생긴다 (게임에서 같이 칠 사람이 한 명 는다) */
-  function newScoreOnAdd(playerId: string): boolean {
-    return !!song && song.tracks.filter((tr) => tr.playerId === playerId).length % chordsOf(playerId) === 0;
-  }
-
   function applyOptimize() {
     if (!history || !song || !optimizing || optimizing.before !== song) return;
     const before = totalChars(song);
@@ -2836,7 +2825,8 @@
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (file) await openMusicXml(file);
+    // 다른 열기와 같게 먼저 묻는다 (끌어다 놓기와 악보 열기는 그 길에서 이미 물었다)
+    if (file && (picking || (await askReplaceSong({ name: file.name })))) await openMusicXml(file);
   }
 
   /** symbols = 만든 음(짧게 끊기·꾸밈음·트릴·트레몰로·아르페지오)을 악보 기호로 묶어 적는다 (실험실) */
@@ -9140,6 +9130,10 @@
     "edit.paste": () => ({ label: t("ui.pasteNotes"), title: t("ui.pasteNotesHelp"), hint: keyOf("edit.paste"), disabled: !song || !noteClipboard.clip || !viewAllows(viewMode, "edit.paste"), run: () => run("edit.paste") }),
     "edit.pasteInPlace": () => ({ label: t("ui.pasteInPlace"), title: t("ui.pasteInPlaceHelp"), hint: keyOf("edit.pasteInPlace"), disabled: !song || !noteClipboard.clip || !viewAllows(viewMode, "edit.pasteInPlace"), run: () => run("edit.pasteInPlace") }),
     "edit.duplicate": () => ({ label: t("ui.duplicateNotes"), title: t("ui.duplicateNotesHelp"), hint: keyOf("edit.duplicate"), disabled: !song || !viewAllows(viewMode, "edit.duplicate"), run: () => run("edit.duplicate") }),
+    "edit.deleteTrack": () => {
+      const track = song?.tracks.find((tr) => tr.id === activeTrackId);
+      return { label: t("ui.removeTrack"), title: track ? t("ui.removeTrackHelp", { name: track.name }) : "", disabled: !track, run: () => track && deleteTrack(track) };
+    },
     "edit.selectAll": () => ({ label: t("ui.selectAll"), title: t("ui.selectHelp"), hint: keyOf("edit.selectAll"), disabled: !song || !viewAllows(viewMode, "edit.selectAll"), run: () => run("edit.selectAll") }),
     "edit.selectScore": () => ({ label: t("cmd.edit.selectScore"), hint: keyOf("edit.selectScore"), disabled: !song, run: () => run("edit.selectScore") }),
     "edit.selectShown": () => ({ label: t("cmd.edit.selectShown"), hint: keyOf("edit.selectShown"), disabled: !song || viewMode === "tab", run: () => run("edit.selectShown") }),
@@ -11132,6 +11126,7 @@
         return;
       }
       const align = midi?.alignReference;
+      const left = !!midi?.musicXml && !!history?.canUndo && !savedAsProject();
       // 열린 원곡을 받아 적은 곡이면 원곡·영상을 그대로 두고 견준다. MIDI·MusicXML 파일에서 가져온 곡은 다른 곡이라 닫는다.
       // 다만 그 파일과 함께 놓은 원곡은 새 곡 것이라 둔다
       openSong(importColors(next), midi?.name.replace(/\.(midi?|musicxml|mxl|xml)$/i, ".mml") ?? "", undefined, {
@@ -11148,6 +11143,7 @@
       // 실험실 beatGrid: 허용 오차를 넘은 템포 자리와 박자가 바뀌는 마디도 같은 목록에 (자리로 가서 손본다)
       const lost = [...(midi?.analysis.losses ?? []), ...(extra ?? [])];
       if (lost.length > 0) losses = { title: t("ui.lossMidiImport"), items: lost };
+      if (left) flash(t("ui.previousSongKept"));
       guideCount("midi.import");
     }}
     onclose={() => (midi = undefined)}
@@ -13151,11 +13147,9 @@
     onapplyway={applyWay}
     spreadSource={fitOpen.source}
     where={scoreLabel}
-    {newScoreOnAdd}
     onseek={seekTo}
     onspot={(trackId, spot) => void goToUnwritable({ trackId, ...spot })}
     onfixlengths={(ids, back) => openLoose(ids, back ? { kind: "split" } : undefined)}
-    onaddtrack={addSpreadTrack}
     onapply={(command, task) => {
       stopPreview();
       applyChordTool(command, task);

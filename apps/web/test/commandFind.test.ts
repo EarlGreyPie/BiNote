@@ -70,6 +70,41 @@ describe("명령 찾기 목록 (실험실 commandFind)", () => {
     }
   });
 
+  it("되돌리기·삭제·미디 가져오기·게임·복사로 찾는다. 되돌리기는 실행 취소가 설정 되돌리기보다 위", () => {
+    const keys: MessageKey[] = ["ui.settingsReset", "ui.deleteNotes", "ui.removeTrack", "ui.openFile", "ui.outputMenu", "ui.undo"];
+    const cases: [string, MessageKey[]][] = [
+      ["되돌리기", ["ui.undo"]],
+      ["revert", ["ui.undo"]],
+      ["取り消し", ["ui.undo"]],
+      ["撤銷", ["ui.undo"]],
+      ["回退", ["ui.undo"]],
+      ["삭제", ["ui.deleteNotes", "ui.removeTrack"]],
+      ["delete", ["ui.deleteNotes", "ui.removeTrack"]],
+      ["削除", ["ui.deleteNotes", "ui.removeTrack"]],
+      ["刪除", ["ui.deleteNotes", "ui.removeTrack"]],
+      ["删除", ["ui.deleteNotes", "ui.removeTrack"]],
+      ["트랙 삭제", ["ui.removeTrack"]],
+      ["미디 가져오기", ["ui.openFile"]],
+      ["import midi", ["ui.openFile"]],
+      ["MIDIを読み込む", ["ui.openFile"]],
+      ["匯入MIDI", ["ui.openFile"]],
+      ["导入MIDI", ["ui.openFile"]],
+      ["게임", ["ui.outputMenu"]],
+      ["복사", ["ui.outputMenu"]],
+      ["game", ["ui.outputMenu"]],
+      ["ゲーム", ["ui.outputMenu"]],
+      ["遊戲", ["ui.outputMenu"]],
+      ["游戏", ["ui.outputMenu"]],
+    ];
+    for (const locale of LOCALES) {
+      const list = menuCommands([{ label: "", items: keys.map((k) => ({ label: translate(locale, k), run: noop })) }], { locale });
+      for (const [query, want] of cases) {
+        const found = searchCommands(list, query).map((e) => e.label);
+        expect(found.slice(0, want.length).sort(), `${locale} ${query}`).toEqual(want.map((k) => translate(locale, k)).sort());
+      }
+    }
+  });
+
   it("메뉴를 메뉴 차례대로 펼치고, 하위 메뉴 이름을 자리로 붙인다. 줄 긋기는 뺀다", () => {
     const run = noop;
     const items: MenuItem[] = [

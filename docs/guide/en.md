@@ -4,7 +4,7 @@ How to use BiNote, an MML score editor for Mabinogi Mobile. This guide is writte
 
 Game limits in this guide were measured on the Korean server, and some translations of game terms are provisional.
 
-> An unofficial fan-made tool, not affiliated with Nexon or Mabinogi Mobile. Rights to game names, instrument names and sounds belong to Nexon.
+> This is an unofficial, user-made tool and is not affiliated with Nexon or devCAT. Rights to game names, instrument names and sounds belong to Nexon.
 
 ## Contents
 
@@ -35,7 +35,7 @@ If you are new, this chapter alone gets you one score ready for the game. Button
 1. New score: on the start screen, click **New score** (while editing, File → New score). You start with one piano score and one empty track. More → chapter 1
 2. Enter notes: click an empty cell in the piano roll to add a note. To write text instead, type `t120o4l4v8cdefgab>c` into the MML editor. More → chapter 4
 3. Listen: press **Play** (Space). If there is no sound, press **Get basic sound** in the notice that appears, or add a sound pack. You can edit and export without sound. More → chapter 1, Sound packs
-4. Change the instrument: press the instrument button on a score row or track row of the structure list, or use **Score instrument…** in the track menu (⋯). For one track only, use **Track instrument…**. The **Instrument and sound** window opens. More → chapter 1, Instrument and sound window, and chapter 3, Track panel
+4. Change the instrument: press the instrument button on a score row or track row of the structure list, or use **Score instrument…** in the track menu (right-click on a PC, long press on touch). For one track only, use **Track instrument…**. The **Instrument and sound** window opens. More → chapter 1, Instrument and sound window, and chapter 3, Track panel
 5. Add tracks and scores: a track plays one note at a time, so chord and accompaniment lines go into added **tracks**.
    - Another instrument (another player) is an added **score**.
    - Use the `+` button at the end of the track strip or in the structure list, or Song → **Add track** / **Add score…**.
@@ -260,7 +260,7 @@ These limits are BiNote's current check values, measured on the Korean server (a
 | Menu | Contents |
 |---|---|
 | File | New score, Open score, Paste MML@, Restore recent work, **Import ▸** (Load original, Load background video, Import MusicXML), Save as project (.mme) and Save as, **Save in another format ▸** (3MLE, MabiIcco, MIDI, WAV, tracks as WAV, MusicXML), **Versions & templates ▸** (Save version, Versions, New from template, Track templates), Export MML |
-| Edit | Undo and Redo, delete, Cut, Copy, paste, Paste in place, Duplicate notes, **Select ▸** (Select all, Select all tracks in range, select all notes before / at and after the edit cursor, Click other tracks' notes to switch, Select notes by condition, Snap selected notes to grid, Play selected notes only), **Edit notes ▸** (Length ×2 and ½, dot, Set selected note length, Triplet on/off, volume and octave up/down, tie, split, glue), **Techniques & ornaments ▸** (Arpeggio, Slide, Grace notes, Trill / tremolo, Ghost notes, Harmonics, Cut short, Extend to next note, Bend, Restore original and Edit again, Recognize as arpeggio) |
+| Edit | Undo and Redo, delete, Cut, Copy, paste, Paste in place, Duplicate notes, Delete track, **Select ▸** (Select all, Select all tracks in range, select all notes before / at and after the edit cursor, Click other tracks' notes to switch, Select notes by condition, Snap selected notes to grid, Play selected notes only), **Edit notes ▸** (Length ×2 and ½, dot, Set selected note length, Triplet on/off, volume and octave up/down, tie, split, glue), **Techniques & ornaments ▸** (Arpeggio, Slide, Grace notes, Trill / tremolo, Ghost notes, Harmonics, Cut short, Extend to next note, Bend, Restore original and Edit again, Recognize as arpeggio) |
 | Song | Song info, Add track, Add score…, **Change all at once ▸** (Transpose, Fit to key signature, Major/minor change, Adjust volume, Chord attenuation), **Bars & time signature ▸** (Change time signature, Insert bar, Delete bar, Delete bars, Duplicate section, Go to bar, Add note), **Tempo ▸** (Tap tempo, Clear tempos, Change all tempos, Gradual tempo, Copy tempo to every score, Fermata and breath mark, Match note starts to the reference, Tidy tempos), **Tracks & scores ▸** (Split / merge tracks, Color by score, Recolor with 6 colors), **Checks ▸** (Song checks, Fix missing notes, Find off-beat lengths, Fold review, Restore tuplets), **Fit the character limit ▸** (Distribute chords, Merge chords and Split into score books open that tab of the Fit the character limit window; Tidy MML text) |
 | View | Piano roll/Tab/Staff, **Layout ▸** (New layout, Previous layout, Track list pane, Inspector pane, Fold bottom pane, Mixer, Panel below/beside, Side by side, Vertical roll, 1–4 editors), **Show ▸** (Song minimap, Staff view, Events, Note row, Show score book cuts, Mark stop position in MML, Follow cursor, Model score band), **Panels ▸** (Note list, Tempo list, Marker list, Work notes, Playback volume), **Input pads ▸** (MML keypad, Tab fret pad), **Language ▸** |
 | Tools | Connect MIDI keyboard, MIDI keyboard recording, Record roll, Dynamics vs. original, Add sound pack |
@@ -296,11 +296,11 @@ You can also move the play cursor with the keyboard.
 - Structure list: shows scores, then the tracks in each. Only the score with the selected track is open; click a score row to fold or unfold it.
 - Adding tracks and scores: each open score has a `+ Track` button below its last track, and `+ Score` sits at the end of the list.
   - With the panel below the roll, use the `+` at the end of the track strip above the editor.
-  - The track menu (⋯, right-click, long press) has **Add track below** on track rows and **Add track to this score** / **Add score…** on score rows, and the Song menu has **Add track** / **Add score…**.
+  - The track menu (right-click on a PC, long press on touch; phones and the previous layout also have a ⋯ button at the end of the row) has **Add track below** on track rows and **Add track to this score** / **Add score…** on score rows, and the Song menu has **Add track** / **Add score…**.
   - If the score you add to already holds its limit, BiNote asks you to choose **Add new score** (same instrument) or **Add anyway** (the extra track moves to the next score).
   - Neither command has a default key; you can set one in Shortcuts.
-- Track rows: M (mute) and S (solo), a character-count bar, an eye (hide in roll), a lock and a ⋯ menu (Move up, Move down, Duplicate track, Add track below, Move to another score, Move to a new score / Copy to a new score, Hide in roll). A track with MML checks shows a red dot and the count next to its name.
-- Muting many tracks: use **Mute all tracks**, **Unmute all tracks** (clears mute and solo) or **Unmute only this track** in the ⋯ menu, or Shift+click M on a PC.
+- Track rows: M (mute) and S (solo), and a character-count bar. The eye (hide in roll) and lock buttons are on the row on phones and in the previous layout, and in the track menu in the new layout. The track menu has Move up, Move down, Duplicate track, Add track below, Move to another score, Move to a new score / Copy to a new score, Hide in roll and Delete track. You can also delete the selected track with **Edit → Delete track**. A track with MML checks shows a red dot and the count next to its name.
+- Muting many tracks: use **Mute all tracks**, **Unmute all tracks** (clears mute and solo) or **Unmute only this track** in the track menu, or Shift+click M on a PC.
 - Character count: the track character count is the count when exported (the text that goes into the game). Comments, line breaks, spaces and repeated v·l are dropped on export, so it can be shorter than the editor text; when they differ, the editor header also shows the source count. It turns red only when the exported count is over the limit.
 - Double-click a name to rename it (Enter to confirm, Esc to cancel).
 - Drag a track to reorder it or move it to another score. With a mouse, press and drag a track row in the structure list or a track button on the track strip above the editor; with a finger or pen, drag the handle on the left of the row (Esc cancels while dragging). On touch, long-press a track to open its menu.
@@ -391,6 +391,7 @@ Changes made in the piano roll, the MML editor, the tab and the staff all apply 
   - Both start as **Match key set**: when your key set is MabiIcco compatible, the black keys are on the left and the wheel moves up and down; otherwise the black keys are on the right and the wheel moves left and right. You can change just one of them.
   - The wheel in the vertical roll, tab and staff does not change. In the vertical roll, and with a background video fitted to the keys, the black keys are always on the note side.
 - The buttons in the lower-right corner of the roll also zoom (⇆−/+ narrower/wider bars, ⇅−/+ smaller/bigger keys) and fit the whole song (in the vertical roll, at the right just above the keyboard strip). They stay faint until you hover them. Turn on **Show button names** in Settings → Labs to see each button's name above it when you hover with a mouse or a hovering pen (Apple Pencil hover, S Pen Air view) or reach it with the keyboard; on touch, long-press (a long press does not count as a press). on a very narrow screen, use smaller/bigger keys from the toolbar or the ⋯ menu
+- When you open a song, the roll starts at the height of the notes on the first screen. If you select a track and none of its notes is visible because of the height, the roll moves to where they are. It does not move during playback.
 - Turn on Settings → Display → **Note volume numbers** to show the volume above the selected track's notes, like `v12` (to the right of the note start in the vertical roll).
   - **Changes only** writes it on notes whose volume differs from the previous note and on the first note on screen; **All notes** writes it on every note.
   - Notes tied with `&` after the first are skipped, and overlapping numbers are skipped when crowded (zoom in to see them)
@@ -843,6 +844,7 @@ Song → Tempo → Tap tempo. Play the original (or a video) and press the T key
   - When you open a 3MLE or MabiIcco file or MML@ text that has such spots, this window opens by itself.
   - Tracks read from a MabiIcco .mmi are matched against the way MabiIcco rewrites lengths (`e32.` → `e21`, `l28` → `l29`, `l36` → `l38`, `l40` → `l42`, and so on) to recover the original values.
   - Numbers such as `r7`, `r19`, `g19.` and `d21` in a score made in MabiIcco are its piano-roll steps (96 per quarter note) written as one number, so they are not guessed: they are written out exactly as MabiIcco reads them (`r7` → `r8r64`, `r19` → `r32r48`, `g19.` → `g16&g64`, `d21` → `d32.`).
+  - If a score was moved to a tempo slightly different from the original, its notes sit a little off the beat. Such a score is not snapped to the beat: every note is written exactly where MabiIcco plays it. BiNote decides this by comparing notes that start together across tracks. Lengths are written in several pieces, so the character count can grow.
   - Tuplets written with mixed numbers to fit the steps (four `l20` + `c19`) become plain tuplets (five `l20`).
   - Notes written with the same number get the same value, and a fix is offered only when exactly one combination lands on the beat.
   - Rests and notes cut where the tempo changes are fixed with the tempo marks left in place, and fixing the track that carries the tempo (the melody of the first mml-track) moves the song tempo with it.
@@ -946,6 +948,7 @@ Like the structure list, each score row has its track rows under it, and every t
 - If the selected scores have different tempos (scores whose own text has a different t), you choose which tempo to use, and the window keeps using it for later copies until it closes. BiNote keeps one tempo map per song, so this rarely appears.
 - Picking a whole music box or gramophone score adds the player's other tracks as silent channels, as before, so the song length and tempo match. If a music box track ends up outside the first 3 channels because you mixed it with another score's tracks, BiNote tells you it won't sound.
 - Tracks over the character limit turn red, and the button changes to "Copy selected tracks (over limit)".
+- If Distribute chords adds a track while the window is open, the new track of a selected score is selected too. A track you unticked yourself stays off. If you select only some tracks of a score and notes would be left out, the names of those tracks appear above the copy button.
 - The output MML is rewritten to use fewer characters. For each track, though, if the source text (with only the tempos fixed and comments and spaces removed) is shorter and has the same sound and tempo, the source is used, so the output is never longer than the source. The text in the editor is not changed. The trailing rest is kept to match the longest selected track.
 - Bass drum and cymbal sound the same in game at any pitch, so in the output MML every bass drum and cymbal note is written at the single pitch o4c, with no octave commands or sharps and flats (Send to game, Export MML, score books). The notes in the editor and saved files stay as they are.
 - In the code for the mobile game, tempo goes on track 4 and later of a score first. When you play alone on a 3-chord instrument, you can't hear the notes on those tracks, but the tempo written there still applies to the whole score. Tempo also goes on tracks 1 to 3 when there is no track 4 or later, when those tracks can't hold it at the exact spot, or when they would go over the character limit.
@@ -986,7 +989,8 @@ Picking Distribute chords, Merge chords or Split into score books under Song men
    - When the sending track is one of tracks 1 to 3 of the score, **Pick as much as needed** picks receiving tracks among 1 to 3 first and uses track 4 or later only when those are not enough. If you play alone on a 3-chord instrument, you can't hear track 4 and later. If notes moved to track 4 or later, the result shows how many. Distributing before a score book split follows the same order.
    - Tick spans yourself or press **Pick as much as needed**; every change shows the character counts after the move.
    - It never cuts where a note or & chain crosses a bar line, drops no notes, and keeps the sound (checked by re-reading the game output).
-   - If you need another receiving track, **Add empty track** adds one to the same score.
+   - If the score has room for another track, **Add empty track and spread** appears at the top. It adds an empty track and picks the spans to move. Check the result, then press **Apply**. If you close without applying, the added track is not kept.
+   - To add a receiving track yourself, **Add empty track** adds one to the same score.
    - If the score's tracks are already full, adding a track creates one more score for the same instrument (one more person plays in game), so use Split into score books to play it alone.
 2. Split into score books: cuts all tracks at the same point into several books.
    - Choose how to play (1.1.5, Labs): when a song splits into two or more books, compare the number of players and books, such as 1 player, 2 book(s) and **2 players, 1 book(s)**. It appears only with the mobile rules, and the piano roll, tab and staff share the same window.
@@ -2153,3 +2157,7 @@ Use **Report a problem or translation** at the bottom of Settings, or open an [i
 - If you cannot attach diagnostics, it helps to include the version info (at the bottom of Settings: "BiNote v… · commit …") and your device and browser.
 - If a song is needed, MML@ text or a short example is enough. Do not attach sound pack files.
 - If a translation is wrong or awkward, choose "translation report". Telling us the official in-game term is especially helpful.
+
+---
+
+This is an unofficial, user-made tool and is not affiliated with Nexon or devCAT.

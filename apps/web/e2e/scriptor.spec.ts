@@ -137,7 +137,7 @@ test("악기 분리 안내를 거절하면 자동은 분리하지 않고 끝나 
 test("그래픽 메모리가 모자라 실패하면 악기 분리를 끄는 버튼이 보인다", async ({ page }) => {
   const { dialog, port } = await connect(page, { agreed: true, fail: "vram_short" });
   await start(dialog);
-  await expect(dialog.getByText("Basic Scriptor에서 실패했습니다: 그래픽 메모리가 부족합니다")).toBeVisible();
+  await expect(dialog.getByText("베이직 스크립터에서 받아 적지 못했습니다: 그래픽 메모리가 부족합니다")).toBeVisible();
   await dialog.getByRole("button", { name: "악기 분리 끄기" }).click();
   await expect(dialog.locator("summary")).toHaveText("고급 설정: 악기 분리 끄기");
   await start(dialog);

@@ -79,6 +79,7 @@
   import { CUT_LABEL_BOX, cutLabelAt, labelMeasure, waveCuts } from "./referenceCutMarks";
   import { agreeSpeed, fallShift, fallSpeed, rowDiff, sameFrame, SPEED_FRAME_GAP, SPEED_FRAME_WIDTH, SPEED_PICK_GAP, SPEED_RETRY_AFTER, SPEED_ROW_SCALE, speedBand, speedPairTimes, speedPickLost, speedPickPress, speedPickWheel, toGray } from "./videoSpeed";
   import {
+    clampEdge,
     clampPitchView,
     dragKeyLine,
     fillStretch,
@@ -94,6 +95,12 @@
     snapDown,
     snapNearest,
     visiblePitch,
+    clearPitch,
+    centerPitch,
+    fitPitch,
+    openingPitch,
+    trackPitch,
+    headSize,
     visibleTime,
     videoMatrix,
     type BackgroundVideo,
@@ -352,6 +359,8 @@
   const head = $derived(playhead ?? videoHead);
 
   const KEYBOARD = 44;
+  /** 원곡 파형 줄 두께 */
+  const WAVE = 32;
   const eraser = $derived(tool === "eraser");
   const DEFAULT_VOLUME = 8;
 
@@ -363,6 +372,8 @@
   // 보기를 바꾸기 전 자리에서 시작한다 (만들 때 한 번만 읽는다). 시작 시간은 화면 크기를 안 뒤 재생 위치가 보이게 다시 맞춘다
   const carry = untrack(() => ({ place: memory?.place, zoom: memory?.roll, cursor, work }));
   let carryPending = !!carry.place;
+  /** 크기를 알면 음이 있는 높이로 옮길지. 크기를 안 뒤에는 "sized" (기억한 높이가 있으면 옮기지 않는다) */
+  let heightPending: boolean | "sized" = !carry.zoom;
   let start = $state(carry.place?.start ?? 0);
   let pxPerWhole = $state(carry.zoom?.pxPerWhole ?? 160);
   let pxPerKey = $state(carry.zoom?.pxPerKey ?? 12);
@@ -469,7 +480,7 @@
   function laneRoom(): number {
     return Math.min(LANE_MAX, (orientation === "horizontal" ? height : width) - LANE_GUTTER - 120);
   }
-  const view = $derived<RollView>({
+  const bareView = $derived<RollView>({
     orientation,
     width,
     height,
@@ -489,6 +500,8 @@
     // 화음 이름 줄: 가로 롤은 이벤트 줄 한 칸 높이, 세로 롤은 이름 하나(F#m7 ?)가 들어가는 폭
     chordRow: chords ? (orientation === "horizontal" ? 1 : 3.5) * eventRowFor(scaledPx(tabEventPrefs.font)) : 0,
   });
+  /** 머리 줄 전체 두께는 여기 한 곳에서만 정한다 (그리기, 누르기, 곡 전체 보기, 음이 있는 높이로 옮기기가 모두 이 값) */
+  const view = $derived<RollView>({ ...bareView, head: headSize(bareView, showEvents, wave ? WAVE : 0) });
   /** 화음 이름 놓은 자리 (곡 전체, 배율이 바뀔 때만 다시 셈한다). 세로 롤은 이름을 세로로 쌓으므로 글자 높이만 본다 */
   const chordFit = $derived.by(() => {
     if (!chords) return undefined;
@@ -900,6 +913,22 @@
     saveVolumeLane({ state: volumeLane.state, size: volumeLane.size });
   }
 
+  /** 곡을 열거나 롤 방향을 바꾼 직후: 첫 화면에 있는 음의 높이에 맞춘다. 건반에 맞춘 배경 영상이 있으면 그 자리를 지킨다 */
+  function openAtNotes() {
+    if (video?.fit) return;
+    edgePitch = openingPitch(view, song.tracks.flatMap((tr) => tr.notes), active?.notes ?? []) ?? edgePitch;
+  }
+  // 트랙을 바꾸면: 보이는 시간에 그 트랙 음이 있는데 높이 때문에 하나도 안 보일 때만 옮긴다 (재생, 녹음, 끌기 중에는 옮기지 않는다)
+  let lastTrackId = untrack(() => activeTrackId);
+  $effect(() => {
+    if (activeTrackId === lastTrackId) return;
+    lastTrackId = activeTrackId;
+    untrack(() => {
+      if (heightPending !== "sized" || head !== undefined || seconds !== undefined || drag || video?.fit || !active) return;
+      edgePitch = trackPitch(view, active.notes) ?? edgePitch;
+    });
+  });
+
   // 방향을 바꾸면 음 축의 기준을 그 방향에 맞는 자리로 옮긴다. 실제로 바뀔 때만
   // (기억한 확대로 다시 만들었으면 그때 방향에서 시작해, 같은 방향이면 기억한 음 자리를 덮지 않는다)
   let lastOrientation: Orientation | undefined = carry.zoom?.orientation;
@@ -907,6 +936,8 @@
     if (orientation === lastOrientation) return;
     lastOrientation = orientation;
     edgePitch = orientation === "horizontal" ? 84 : 36;
+    if (heightPending === "sized") untrack(openAtNotes);
+    else heightPending = true;
     // 건반에 맞춘 영상이 있으면 바꾼 방향에서도 롤을 영상 건반에 맞춘다 (영상을 열 때와 같게)
     if (video?.fit && videoSize) fitVideo();
   });
@@ -941,6 +972,11 @@
         carryPending = false;
         const [from, to] = visibleTime(view);
         start = carryViewStart(carry.place, to - from, carry.cursor);
+      }
+      if (heightPending !== "sized") {
+        const open = heightPending;
+        heightPending = "sized";
+        if (open) openAtNotes();
       }
     });
     observer.observe(host);
@@ -1296,7 +1332,7 @@
           cursorAt: undefined,
           range: undefined,
           colors,
-          ruler: (recordEvents ? eventsBottom(rv) : barBottom(rv)) + (wave ? WAVE : 0) + chordRowSize(rv),
+          ruler: headSize(rv, recordEvents, wave ? WAVE : 0),
           chords: recordChords,
           look,
           showEvents: recordEvents,
@@ -1339,8 +1375,6 @@
     return { ...at, pitch: Math.max(pitchRange[0], Math.min(pitchRange[1], at.pitch)) };
   }
 
-  /** 원곡 파형 띠 두께 */
-  const WAVE = 32;
   /** 마디 번호 줄 두께 (이벤트를 켜면 두 줄) */
   function eventsSize(): number {
     return showEvents ? eventsBottom(view) : barBottom(view);
@@ -1522,7 +1556,7 @@
   }
   /** 누르면 그 자리로 가는 줄 전체: 마디 번호(+ 이벤트) + 원곡 파형 */
   function rulerSize(): number {
-    return eventsSize() + (wave ? WAVE : 0) + chordRowSize(view);
+    return view.head ?? 0;
   }
 
   function stripKey(e: PointerEvent): number {
@@ -1631,7 +1665,7 @@
       ? s.edgePitch - f.mid0[1] / s.pxPerKey + f.mid[1] / k
       : s.edgePitch + f.mid0[0] / s.pxPerKey - f.mid[0] / k;
     pxPerKey = k;
-    edgePitch = Math.min(127, Math.max(0, Math.round(next)));
+    edgePitch = clampEdge(next);
   }
 
   /** 지우개로 문지르는 중 */
@@ -2282,9 +2316,8 @@
     const [from, to] = visibleTime(view);
     if (time < from || time > to - (to - from) * 0.1) start = Math.max(0, time - (to - from) * 0.15);
     if (pitch !== undefined) {
-      const [low, high] = visiblePitch(view);
-      const span = high - low;
-      if (pitch < low + 2 || pitch > high - 2) edgePitch = orientation === "horizontal" ? Math.min(127, pitch + Math.floor(span / 2)) : Math.max(0, pitch - Math.floor(span / 2));
+      const [low, high] = clearPitch(view);
+      if (pitch < low + 2 || pitch > high - 2) edgePitch = centerPitch(view, pitch);
     }
     if (noteId) selectOnly(noteId);
   }
@@ -2752,9 +2785,9 @@
     start = 0;
     const low = Math.min(...notes.map((n) => n.pitch)) - 2;
     const high = Math.max(...notes.map((n) => n.pitch)) + 2;
-    const pitchAxis = orientation === "horizontal" ? axes(view).pitch - 28 : axes(view).pitch;
-    pxPerKey = clampKeyZoom(Math.floor(pitchAxis / (high - low + 1)));
-    edgePitch = orientation === "horizontal" ? Math.min(127, high) : Math.max(0, low);
+    const fit = fitPitch(view, low, high);
+    pxPerKey = fit.pxPerKey;
+    edgePitch = fit.edgePitch;
   }
 
   /** 스크롤바 이름: 지금 휠 방향을 같이 적는다 */
@@ -2825,7 +2858,7 @@
     if (pan.pitch !== 0) {
       const { keys, rest } = pitchWheelKeys(wheelPitch + pan.pitch);
       wheelPitch = rest;
-      if (keys !== 0) edgePitch = Math.min(127, Math.max(0, edgePitch + (orientation === "horizontal" ? -keys : keys)));
+      if (keys !== 0) edgePitch = clampEdge(edgePitch + (orientation === "horizontal" ? -keys : keys));
     }
   }
 </script>
@@ -3042,8 +3075,8 @@
     type="range"
     aria-label={pitchScrollLabel}
     title={pitchScrollLabel}
-    min={orientation === "horizontal" ? pitchRange[0] + pitchSpan : pitchRange[0]}
-    max={orientation === "horizontal" ? pitchRange[1] : pitchRange[1] - pitchSpan}
+    min={orientation === "horizontal" ? pitchRange[0] + pitchSpan : clampPitchView({ ...view, edgePitch: clampEdge(-Infinity) }, ...pitchRange).edgePitch}
+    max={orientation === "horizontal" ? clampPitchView({ ...view, edgePitch: clampEdge(Infinity) }, ...pitchRange).edgePitch : pitchRange[1] - pitchSpan}
     step="1"
     value={edgePitch}
     oninput={(e) => (edgePitch = Number(e.currentTarget.value))}

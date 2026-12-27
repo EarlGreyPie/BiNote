@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, rat, type Song, type Track } from "@mmlce/core";
 import { parseTrackText } from "@mmlce/mml";
 import { analyzeSong } from "../src/lib/analysis";
-import { isCopied, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, pasteSlots, previewRows, songOrdered, tempoAdvice, trackStamp, type PasteOrder } from "../src/lib/output";
+import { isCopied, newTracksToPick, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, pasteSlots, previewRows, songOrdered, tempoAdvice, trackStamp, tracksLeftOut, type PasteOrder } from "../src/lib/output";
 
 function track(id: string, playerId: string, text: string): Track {
   return { id, playerId, name: id, color: "", role: "free", mute: false, solo: false, notes: parseTrackText(id, { text }).notes, spelling: {} };
@@ -231,5 +231,27 @@ describe("붙여넣는 순서 끌어 옮기기·칸 목록 (1.1)", () => {
       { kind: "silent", id: "c" },
       { kind: "empty" },
     ]);
+  });
+});
+
+describe("창을 띄운 채 생긴 새 트랙과 빠진 트랙 알림", () => {
+  const scores = [{ trackIds: ["a", "b", "new"] }, { trackIds: ["x", "new2"] }];
+  const before = new Set(["a", "b", "x"]);
+  it("고른 악보에 생긴 새 트랙만 함께 고른다", () => {
+    expect(newTracksToPick(scores, before, ["a"], new Set(), 6)).toEqual(["new"]);
+    expect(newTracksToPick(scores, before, [], new Set(), 6)).toEqual([]);
+    // 원래 있던 트랙(b)은 켜지 않는다
+    expect(newTracksToPick(scores, new Set(["a", "b", "x", "new", "new2"]), ["a"], new Set(), 6)).toEqual([]);
+  });
+  it("직접 뺀 트랙은 다시 켜지 않고, 한도를 넘지 않는다", () => {
+    expect(newTracksToPick(scores, before, ["a"], new Set(["new"]), 6)).toEqual([]);
+    expect(newTracksToPick(scores, before, ["a", "b"], new Set(), 2)).toEqual([]);
+    expect(newTracksToPick(scores, before, ["a", "x"], new Set(), 3)).toEqual(["new"]);
+  });
+  it("일부만 고른 악보에서 음이 있고 아직 복사하지 않은 트랙을 알린다", () => {
+    const sounds = (id: string) => id !== "new";
+    expect(tracksLeftOut(scores, ["a"], sounds, () => false)).toEqual(["b"]);
+    expect(tracksLeftOut(scores, ["a"], sounds, (id) => id === "b")).toEqual([]);
+    expect(tracksLeftOut(scores, ["a", "b", "new"], sounds, () => false)).toEqual([]);
   });
 });

@@ -116,6 +116,21 @@ describe("writeMmi 왕복 보존", () => {
     expect(b.tempo).toEqual(a.tempo);
   });
 
+  it("[time-signature]에 곡 처음 박자가 있으면 머리의 time= 대신 그 박자만 둔다", () => {
+    const a = readMmi("[mml-score]\ntime=4/4\nmml-track=MML@c1c1,,;\nname=t\nprogram=0\n[time-signature]\n0=3/4\n").song;
+    expect(a.timeSig).toEqual([{ at: rat(0), beats: 3, unit: 4 }]);
+  });
+
+  it("글을 분수로 읽어 밀린 되풀이 템포가 지나간 템포를 다시 켜지 않는다", () => {
+    // c5&c20 = 95틱(분수로는 96)이 네 번: 마비꼬 자리는 380틱, 404틱인데 분수로 읽으면 384틱, 408틱이다
+    const text = "t162c5&c20d5&d20e5&e20f5&f20t100g16t162a4";
+    const file = `[mml-score]\ntempo=0T162,380T100,404T162\nmml-track=MML@${text},,;\nname=t\nprogram=0\n`;
+    expect(readMmi(file).song.tempo.map((e) => [(e.at.n * 384) / e.at.d, e.bpm])).toEqual([[0, 162], [380, 100], [404, 162]]);
+    // tempo= 줄에 없는 템포는 그대로 읽는다
+    const more = readMmi(file.replace("a4,,", "a4t90b4,,")).song.tempo;
+    expect(more.map((e) => e.bpm)).toEqual([162, 100, 162, 90]);
+  });
+
   it("곡 중간 박자 변화를 [time-signature]로 남긴다", () => {
     const a = readMmi("[mml-score]\ntime=4/4\nmml-track=MML@c1c1,,;\nname=t\nprogram=0\n[time-signature]\n384=3/4\n").song;
     const b = readMmi(writeMmi(a).text).song;

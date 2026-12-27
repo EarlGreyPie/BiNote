@@ -85,7 +85,13 @@ const KEY_WORDS = ["조옮김", "이조", "전조", "키 변경", "키 바꾸기
 const STACCATO = ["스타카토", "staccato", "スタッカート", "斷奏", "断奏"];
 const CHOPPY = ["끊김", "choppy", "途切れ", "斷開", "断开"];
 const TAKES = ["테이크", "takes", "テイク"];
+const DELETE = ["삭제", "delete", "remove", "消去", "削除", "刪除", "移除", "删除"];
 const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
+  "ui.undo": ["되돌리기", "취소", "revert", "go back", "取り消し", "アンドゥ", "撤銷", "還原", "上一步", "回退", "还原"],
+  "ui.deleteNotes": [...DELETE, "음 삭제"],
+  "ui.removeTrack": [...DELETE, "트랙 삭제", "remove track"],
+  "ui.openFile": ["미디 가져오기", "미디 열기", "MIDI 가져오기", "import midi", "open midi", "MIDIを読み込む", "MIDI 読み込み", "匯入 MIDI", "导入 MIDI"],
+  "ui.outputMenu": ["게임", "복사", "게임에 넣기", "game", "copy", "paste into game", "ゲーム", "コピー", "遊戲", "複製", "游戏", "复制"],
   "ui.transpose": KEY_WORDS,
   "ui.keyMode": KEY_WORDS,
   "ui.addTrackMenu": ["트랙 추가", "new track"],

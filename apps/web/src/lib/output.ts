@@ -201,6 +201,31 @@ export function nextExportPick(scores: readonly { readonly trackIds: readonly st
 }
 
 /**
+ * 창을 띄운 채 곡에 새로 생긴 트랙(화음 분산이 더한 트랙)을 함께 고른다: 그 악보의 다른 트랙을 고른 상태일 때만, 한도(limit) 안에서.
+ * before = 바로 전 곡의 트랙, off = 사용자가 직접 뺀 트랙 (다시 켜지 않는다)
+ */
+export function newTracksToPick(
+  scores: readonly { readonly trackIds: readonly string[] }[],
+  before: ReadonlySet<string>,
+  chosen: readonly string[],
+  off: ReadonlySet<string>,
+  limit: number,
+): string[] {
+  const fresh = scores.flatMap((s) => (s.trackIds.some((id) => before.has(id) && chosen.includes(id)) ? s.trackIds.filter((id) => !before.has(id) && !chosen.includes(id) && !off.has(id)) : []));
+  return fresh.slice(0, Math.max(0, limit - chosen.length));
+}
+
+/** 악보 일부만 골라 복사에서 빠지는 트랙: 음이 있고(sounds) 아직 복사하지 않은 것. 하나도 고르지 않은 악보는 보지 않는다 */
+export function tracksLeftOut(
+  scores: readonly { readonly trackIds: readonly string[] }[],
+  chosen: readonly string[],
+  sounds: (trackId: string) => boolean,
+  copied: (trackId: string) => boolean,
+): string[] {
+  return scores.flatMap((s) => (s.trackIds.some((id) => chosen.includes(id)) ? s.trackIds.filter((id) => !chosen.includes(id) && sounds(id) && !copied(id)) : []));
+}
+
+/**
  * MML로 내보내기 창의 "붙여넣는 순서" (MML@ 글의 칸 차례). custom이 아니면 늘 곡 순서(악보 차례, 그 안에서 트랙 차례)이고,
  * 체크를 어떤 차례로 누르든 껐다 켜든 같다. 순서 목록에서 직접 옮겼을 때만 custom이 되어 그 순서를 따른다
  */

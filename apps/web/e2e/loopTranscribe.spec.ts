@@ -205,7 +205,7 @@ test("원곡이 없는 마디나 떨어진 마디를 적으면 까닭을 알리�
   await expect(range).toContainText("이 구간에는 원곡이 없습니다");
   await expect(dialog.getByRole("button", { name: "받아 적기", exact: true })).toBeDisabled();
   await bars.fill("1, 3");
-  await expect(range).toContainText("이어진 마디 하나만 적어 주세요");
+  await expect(range).toContainText("이어진 마디 하나만 적으세요");
 });
 
 test("폰 너비에서도 받아 적을 곳이 창을 넘치지 않는다", async ({ page }) => {

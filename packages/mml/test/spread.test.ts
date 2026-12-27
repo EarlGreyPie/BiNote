@@ -10,9 +10,11 @@ import {
   parseTrackText,
   spreadCandidates,
   spreadResult,
+  spreadRoom,
   spreadSong,
   swapSpans,
   trackSource,
+  withSpreadTrack,
 } from "../src/index.js";
 
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
@@ -157,5 +159,37 @@ describe("다시 쓰는 편집에서 실험실 표시를 지킨다", () => {
     expect(labs.map((x) => x.split(":").slice(2)[0] + "@" + x.split(":")[1]).sort()).toEqual(want.sort());
     // 옮긴 음(3·4마디)은 받는 트랙에서 표시를 가진다
     expect(labs.some((x) => x.startsWith("b:"))).toBe(true);
+  });
+});
+
+describe("받을 빈 트랙 더하기 (withSpreadTrack, spreadRoom)", () => {
+  it("더한 트랙은 보내는 트랙과 소리 설정이 같아 받을 수 있다", () => {
+    const s = song([track("a", melody, { mix: { volume: 80 }, instrument: { canonical: "lute" } })]);
+    expect(spreadRoom(s, MOBILE_PROFILE, "a")).toBe(true);
+    const next = withSpreadTrack(s, "a", "트랙 2");
+    expect(next.tracks).toHaveLength(2);
+    expect(next.tracks[1]).toMatchObject({ name: "트랙 2", notes: [], mix: { volume: 80 }, instrument: { canonical: "lute" } });
+    expect(spreadCandidates(next, MOBILE_PROFILE, "a")).toEqual([{ trackId: next.tracks[1]!.id }]);
+  });
+
+  it("악보가 꽉 차면 자리가 없다. 앞 악보의 트랙도 새 트랙을 받지 못한다", () => {
+    const max = MOBILE_PROFILE.maxChordsPerPlayer;
+    const full = Array.from({ length: max }, (_, k) => track(`t${k}`, melody));
+    expect(spreadRoom(song(full), MOBILE_PROFILE, "t0")).toBe(false);
+    expect(spreadRoom(song([...full, track("next", melody)]), MOBILE_PROFILE, "t0")).toBe(false);
+    expect(spreadRoom(song([...full, track("next", melody)]), MOBILE_PROFILE, "next")).toBe(true);
+  });
+
+  it("빈 트랙 더하기와 분산이 명령 하나다. 옮길 것이 없으면 트랙도 더하지 않는다", () => {
+    const s = song([track("a", melody)]);
+    const prepare = (x: Song) => withSpreadTrack(x, "a", "트랙 2");
+    const spans = findSpreadSpans(prepare(s), "a", [prepare(s).tracks[1]!.id]).slice(0, 1);
+    const command = spreadSong(MOBILE_PROFILE, "a", spans, undefined, "화음 분산", true, prepare);
+    const next = command.apply(s);
+    expect(next.tracks).toHaveLength(2);
+    expect(next.tracks[1]!.notes.length).toBeGreaterThan(0);
+    expect(sound(next)).toEqual(sound(s));
+    expect(command.invert(s).apply(next).tracks).toEqual(s.tracks);
+    expect(spreadSong(MOBILE_PROFILE, "a", [], undefined, "화음 분산", true, prepare).apply(s)).toBe(s);
   });
 });

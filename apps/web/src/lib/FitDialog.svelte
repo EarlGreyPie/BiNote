@@ -46,9 +46,7 @@
     /** 화음 분산 칸에서 처음 고를 보내는 트랙 */
     spreadSource?: string | undefined;
     where: (trackId: string) => string;
-    newScoreOnAdd: (playerId: string) => boolean;
     onseek: (at: Rat) => void;
-    onaddtrack: (playerId: string) => void;
     /** task: 큰 작업 전 자동 버전에 적을 작업 (자리 맞추기는 트랙 차례만 바꿔 없다) */
     onapply: (command: Command, task?: AutoTask) => void;
     onclose: () => void;
@@ -206,9 +204,7 @@
           locked={p.locked}
           initialSource={p.spreadSource}
           where={p.where}
-          newScoreOnAdd={p.newScoreOnAdd}
           onseek={p.onseek}
-          onaddtrack={p.onaddtrack}
           onsplit={() => p.ontab("split")}
           ontrim={trimOn ? () => p.ontab("trim") : undefined}
           onapply={(command) => p.onapply(command, "spread")}

@@ -99,7 +99,7 @@ test("조각 목록이 적힌 .wav를 원곡으로 열면 목록이 되살아나
   const dialog = cutDialog(page);
   await expect(dialog.locator(".row")).toHaveCount(2);
   await expect(dialog.locator(".row").first().locator(".time").first()).toHaveText("0:01.00 - 0:03.00");
-  await expect(dialog.getByText("원본 파일을 다시 선택해 주세요")).toBeVisible();
+  await expect(dialog.getByText("원본 파일을 다시 선택하세요")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "합쳐서 원곡으로 쓰기" })).toBeDisabled();
 
   // 이름이나 길이가 다른 파일은 받지 않는다
@@ -265,11 +265,11 @@ test("구운 원곡에 영상 조각이 있으면 영상 띄우기가 원본 영
   await start(page, { name: "mix.wav", buffer: bakedWithVideo() });
   await page.getByRole("button", { name: "영상 띄우기" }).first().click();
   const panel = page.getByRole("dialog", { name: "원곡 영상" });
-  await expect(panel.getByText(/원본 영상을 다시 선택해 주세요: tone-video\.webm/)).toBeVisible();
+  await expect(panel.getByText(/원본 영상을 다시 선택하세요: tone-video\.webm/)).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
   await panel.getByRole("button", { name: "영상 선택…" }).click();
   await (await chooser).setFiles(fileURLToPath(new URL("./assets/tone-video.webm", import.meta.url)));
-  await expect(panel.getByText(/원본 영상을 다시 선택해 주세요/)).toHaveCount(0);
+  await expect(panel.getByText(/원본 영상을 다시 선택하세요/)).toHaveCount(0);
 
   const offset = page.getByLabel("어긋남(ms, 원곡이 늦으면 +)", { exact: true });
   const shown = () => page.evaluate(() => {
