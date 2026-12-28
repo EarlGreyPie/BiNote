@@ -12,7 +12,7 @@ import {
   quantize,
   readSmf,
   shareChords,
-  suggestDrop,
+  suggestDrops,
   suggestPlan,
   writeSmf,
   type GridNote,
@@ -21,6 +21,7 @@ import {
   type MidiAnalysis,
   type SmfEvent,
 } from "../src/index.js";
+import { songImportance } from "../src/importance.js";
 
 // 곡 전체 화음 새로 나누기 (실험실 midiBudget): 새 음 먼저, 같은 악기는 한 연주자, 덜 빠지는 쪽에 한 칸씩, 파트끼리 겹친 음 하나로.
 // 시험 곡은 모두 여기서 만든 합성 데이터다
@@ -208,7 +209,7 @@ describe("같은 게임 악기는 한 연주자로", () => {
 });
 
 describe("덜 빠지는 쪽에 한 칸씩 (allocateByLoss)", () => {
-  const curve = (loss: number[], lost = loss): LossCurve => ({ notes: lost[0]!, loss, lost });
+  const curve = (loss: number[], lost = loss): LossCurve => ({ notes: lost[0]!, loss, lost, score: loss });
 
   it("한 칸으로 손실이 가장 많이 주는 연주자에게 주고, 줄 것이 없으면 예산을 남긴다", () => {
     expect(shareChords([curve([10, 5, 4.5, 4]), curve([10, 6, 1, 0]), curve([3, 0])], [{}, {}, {}], 5)).toEqual([1, 3, 1]);
@@ -260,7 +261,7 @@ describe("덜 빠지는 쪽에 한 칸씩 (allocateByLoss)", () => {
   });
 });
 
-describe("빼면 좋은 악기 (권유만)", () => {
+describe("빼도 괜찮은 악기 (권유만)", () => {
   /** 음이 몇 개뿐인 악기 셋과, 화음이 모자란 피아노 */
   const crowded = song([
     { name: "piano", program: 0, notes: thick },
@@ -272,37 +273,148 @@ describe("빼면 좋은 악기 (권유만)", () => {
     expect(chordsOf(allocateByLoss(crowded, fresh(crowded), 4, P).plan).every((n) => n >= 1)).toBe(true);
   });
 
-  it("빼면 가장 덜 잃는 악기와 살아나는 음 수를 알리고, 빼도 됨을 켜면 그만큼 준다", () => {
+  it("중요도가 낮은 악기와 살아나는 다른 악기의 음 수를 알리고, 빼도 됨을 켜면 그만큼 살아난다", () => {
     const { plan, curves } = allocateByLoss(crowded, fresh(crowded), 4, P);
-    const found = suggestDrop(curves, plan.players, chordsOf(plan), 4)!;
+    const found = suggestDrops(curves, plan.players, chordsOf(plan), 4)[0]!;
     expect(plan.players[found.player]!.name).toBe("box");
-    const noFill = (p: ImportPlan) => lostOf(midiToSong(crowded, { ...p, fill: false }, P));
+    const othersLost = (p: ImportPlan) => midiToSong(crowded, { ...p, fill: false }, P).compressed.filter((c) => c.plan !== found.player).reduce((s, c) => s + c.lost, 0);
     const next = allocateByLoss(crowded, { ...plan, players: plan.players.map((p, k) => (k === found.player ? { ...p, droppable: true } : p)) }, 4, P).plan;
     expect(chordsOf(next)[found.player]).toBe(0);
-    expect(noFill(plan) - noFill(next)).toBe(found.saved);
+    expect(found.regained).toBeGreaterThan(0);
+    expect(othersLost(plan) - othersLost(next)).toBe(found.regained);
     const r = midiToSong(crowded, next, P);
     expect(r.song.players.map((p) => p.instrument.canonical)).not.toContain("music-box");
     expect(r.compressed.find((c) => c.plan === found.player)).toMatchObject({ player: "", notes: 2, lost: 2 });
     // 이미 빼도 됨으로 둔 악기는 다시 권하지 않는다
-    expect(suggestDrop(curves, next.players, chordsOf(next), 4)?.player).not.toBe(found.player);
+    expect(suggestDrops(curves, next.players, chordsOf(next), 4).map((x) => x.player)).not.toContain(found.player);
   });
 
   it("자리가 넉넉하거나 악기가 하나면 권하지 않는다", () => {
     const wide = allocateByLoss(crowded, fresh(crowded), 24, P);
-    expect(suggestDrop(wide.curves, wide.plan.players, chordsOf(wide.plan), 24)).toBeUndefined();
+    expect(suggestDrops(wide.curves, wide.plan.players, chordsOf(wide.plan), 24)).toEqual([]);
     const one = song([{ name: "piano", program: 0, notes: thick }]);
     const solo = allocateByLoss(one, fresh(one), 3, P);
-    expect(suggestDrop(solo.curves, solo.plan.players, chordsOf(solo.plan), 3)).toBeUndefined();
+    expect(suggestDrops(solo.curves, solo.plan.players, chordsOf(solo.plan), 3)).toEqual([]);
+  });
+
+  it("여럿이면 중요도가 낮은 순으로 셋까지 권한다", () => {
+    const curve = (score: number, notes: number): LossCurve => ({ notes, loss: [score, 0], lost: [notes, 0], score: [score, 0] });
+    /** 화음을 줄수록 덜 잃는 큰 악기 하나와 작은 악기 다섯 */
+    const big: LossCurve = { notes: 1000, loss: [1000, 700, 500, 400, 330, 280, 240], lost: [1000, 700, 500, 400, 330, 280, 240], score: [1000, 700, 500, 400, 330, 280, 240] };
+    const curves = [big, curve(40, 40), curve(10, 30), curve(30, 5), curve(20, 60), curve(290, 9)];
+    const players = curves.map(() => ({}));
+    const chords = [1, 1, 1, 1, 1, 1];
+    const found = suggestDrops(curves, players, chords, 6);
+    expect(found.map((x) => x.player)).toEqual([2, 4, 3]);
+    expect(found[0]).toMatchObject({ regained: 200 });
+    // 마지막 악기는 잃는 점수(290)가 살아나는 점수(200)보다 커서 어떤 경우에도 들지 않는다
+    expect(suggestDrops(curves, players.map((_, k) => ({ droppable: k > 0 && k < 5 })), chords, 6)).toEqual([]);
+  });
+
+  /** 두꺼운 피아노에 음 몇 개짜리 악기 하나를 얹은 곡에서 권하는 악기 이름 */
+  const suggested = (stem: Stem) => {
+    const a = song([{ name: "piano", program: 0, notes: thick }, { name: "strings", program: 48, notes: melody }, stem]);
+    const { plan, curves } = allocateByLoss(a, fresh(a), 4, P);
+    return suggestDrops(curves, plan.players, chordsOf(plan), 4).map((x) => plan.players[x.player]!.name);
+  };
+
+  it("멜로디나 베이스를 맡은 악기는 권하지 않는다: 이름, GM 번호, 치는 높이로 가린다", () => {
+    const notes: N[] = [[0, 2, 63], [8, 2, 66]];
+    expect(suggested({ name: "box", program: 10, notes })).toContain("box");
+    expect(suggested({ name: "bassoon", program: 10, notes })).toContain("bassoon");
+    for (const name of ["bass", "electric_bass", "베이스", "vocals", "멜로디"]) expect(suggested({ name, program: 10, notes }), name).not.toContain(name);
+    expect(suggested({ name: "x", program: 33, notes })).not.toContain("x");
+    // 이름이 없어도 곡에서 가장 높거나 낮은 음을 주로 치면 멜로디·베이스다. 화음으로 쳐도 같다
+    expect(suggested({ name: "x", program: 10, notes: [[0, 2, 96], [8, 2, 98]] })).not.toContain("x");
+    expect(suggested({ name: "x", program: 10, notes: [[0, 2, 30], [0, 2, 63], [0, 2, 66], [8, 2, 31], [8, 2, 63], [8, 2, 66]] })).not.toContain("x");
+  });
+
+  it("베이스가 섞인 묶음도 권하지 않는다", () => {
+    const a = song([
+      { name: "piano", program: 0, notes: thick },
+      { name: "strings", program: 48, notes: melody },
+      { name: "guitar", program: 25, notes: [[0, 2, 63]] },
+      { name: "bass", program: 33, notes: [[8, 2, 66]] },
+    ]);
+    const { plan, curves } = allocateByLoss(a, fresh(a), 4, P);
+    const k = plan.players.findIndex((p) => p.parts.length === 2);
+    expect(curves[k]!.lead).toBe("bass");
+    expect(suggestDrops(curves, plan.players, chordsOf(plan), 4).map((x) => x.player)).not.toContain(k);
+  });
+
+  it("타악기 음은 화음 가운데 음만큼만 친다: 높이로 맨아래음이 되지 않는다", () => {
+    const n = (pitch: number, start = 0) => ({ part: "p", start: rat(start), dur: rat(1, 4), pitch, velocity: 100 }) as GridNote;
+    const bass = n(40);
+    const drum = n(30);
+    const sig = [{ at: rat(0), beats: 4, unit: 4 }];
+    const alone = songImportance([[bass, n(60), n(70)]], [], sig);
+    const both = songImportance([[bass, n(60), n(70)]], [drum], sig);
+    expect(both.of(bass)).toBe(alone.of(bass));
+    expect(both.of(drum)).toBeGreaterThan(0);
+    expect(both.of(drum)).toBeLessThan(both.of(bass) / 2);
+  });
+});
+
+describe("중요도 낮은 음부터 (preset score)", () => {
+  const scored = (p: ImportPlan, chords: number): ImportPlan => ({ ...p, fill: false, players: p.players.map((x) => ({ ...x, chords, preset: "score" as const })) });
+  const of = (s: Song, name: string) => onsets(s).filter((x) => x.startsWith(name)).map((x) => Number(x.split(":")[1])).sort((a, b) => a - b);
+
+  it("화음이 모자라면 다른 악기가 같은 높이로 치는 음부터 빼고, 자리가 있으면 겹친 음도 남긴다", () => {
+    const a = song([
+      { name: "piano", program: 0, notes: [[0, 4, 48], [0, 4, 60], [0, 4, 64], [0, 4, 67], [0, 4, 76]] },
+      { name: "strings", program: 48, notes: [[0, 4, 60], [0, 4, 67]] },
+    ]);
+    expect(of(midiToSong(a, scored(fresh(a), 3), P).song, "piano")).toEqual([48, 64, 76]);
+    expect(of(midiToSong(a, scored(fresh(a), 5), P).song, "piano")).toEqual([48, 60, 64, 67, 76]);
+  });
+
+  it("두 악기가 겹친 음을 서로 믿고 함께 빼지 않는다", () => {
+    const notes: N[] = [[0, 4, 50], [0, 4, 62], [0, 4, 78]];
+    const a = song([{ name: "piano", program: 0, notes }, { name: "strings", program: 48, notes }]);
+    const { song: s } = midiToSong(a, scored(fresh(a), 2), P);
+    expect(new Set([...of(s, "piano"), ...of(s, "violin")])).toEqual(new Set([50, 62, 78]));
+  });
+
+  it("한 화음짜리 악기는 그 악기의 맨위음보다 곡의 베이스를 남긴다", () => {
+    const a = song([
+      { name: "piano", program: 0, notes: [[0, 4, 72], [0, 4, 84]] },
+      { name: "strings", program: 48, notes: [[0, 4, 36], [0, 4, 60]] },
+    ]);
+    const r = midiToSong(a, scored(fresh(a), 1), P);
+    expect(of(r.song, "violin")).toEqual([36]);
+    expect(of(r.song, "piano")).toEqual([84]);
+  });
+
+  it("점수를 주지 않으면 가운데부터 빼기와 같다", () => {
+    const n = (pitch: number) => ({ part: "p", start: rat(0), dur: rat(1, 4), pitch, velocity: 100 }) as GridNote;
+    const notes = [40, 47, 52, 60, 71].map(n);
+    expect(compressChords(notes, { max: 3, order: "fresh", preset: "score" }).notes).toEqual(compressChords(notes, { max: 3, order: "fresh", preset: "outer" }).notes);
   });
 });
 
 describe("파트끼리 겹친 같은 음 하나로 (dedupeAcrossParts)", () => {
-  it("50ms 안의 같은 높이는 가장 센 파트의 음만 남긴다", () => {
+  /** 계획의 모든 연주자를 피아노로 (같은 게임 악기로 가는 파트들) */
+  const allPiano = (plan: ImportPlan): ImportPlan => ({ ...plan, players: plan.players.map((p) => ({ ...p, instrument: { canonical: "piano" } })) });
+
+  it("같은 게임 악기로 가면 50ms 안의 같은 높이는 가장 센 파트의 음만 남긴다", () => {
     const a = song(doubled());
-    const r = midiToSong(a, fresh(a, { dedupeAcrossParts: true }), P);
+    const r = midiToSong(a, allPiano(fresh(a, { dedupeAcrossParts: true })), P);
     expect(r.doubled).toBe(32 * 3);
-    expect(new Set(onsets(r.song).map((x) => x.split(" ")[0]))).toEqual(new Set(["piano"]));
-    expect(midiToSong(a, fresh(a), P).doubled).toBeUndefined();
+    expect(new Set(r.song.players.map((p) => p.name))).toEqual(new Set(["piano"]));
+    expect(midiToSong(a, allPiano(fresh(a)), P).doubled).toBeUndefined();
+  });
+
+  it("다른 게임 악기로 가는 음은 겹쳐도 지우지 않는다", () => {
+    const a = song([...doubled(), { name: "strings 2", program: 49, notes: melody }]);
+    const plan = fresh(a, { dedupeAcrossParts: true });
+    const r = midiToSong(a, plan, P);
+    // 현 둘만 같은 바이올린이라 하나로. 피아노·관·기타는 제 음을 모두 가진다
+    expect(plan.players).toHaveLength(4);
+    expect(r.doubled).toBe(32);
+    const count = new Map<string, number>();
+    for (const x of onsets(r.song)) count.set(x.split(" ")[0]!, (count.get(x.split(" ")[0]!) ?? 0) + 1);
+    expect([...count.values()]).toEqual([32, 32, 32, 32]);
+    expect(lostOf(r)).toBe(0);
   });
 
   it("50ms 넘게 떨어진 음, 다른 높이, 같은 파트의 되풀이, 드럼은 그대로 둔다", () => {
@@ -323,7 +435,7 @@ describe("파트끼리 겹친 같은 음 하나로 (dedupeAcrossParts)", () => {
 
   it("뺀 악기에 가장 센 음이 있어도 다른 파트의 같은 음은 지우지 않는다", () => {
     const a = song(doubled());
-    const plan = fresh(a, { dedupeAcrossParts: true });
+    const plan = allPiano(fresh(a, { dedupeAcrossParts: true }));
     const out: ImportPlan = { ...plan, players: plan.players.map((p) => (p.name === "piano" ? { ...p, droppable: true, chords: 0 } : p)) };
     const r = midiToSong(a, out, P);
     expect(r.doubled).toBe(32 * 2);

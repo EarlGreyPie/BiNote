@@ -53,8 +53,14 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.menuWindows": ["창·판"],
   "ui.menuInputs": ["창·판"],
   "ui.timeScale": ["더블 타임", "하프 타임", "두배", "절반", "음 길이", "템포 두 배", "표기", "double time", "half time", "note values", "倍テンポ", "ハーフタイム", "音の長さ", "兩倍", "一半", "音長", "两倍", "音长"],
+  "ui.tempoFit": ["템포 자동 교정", "원곡 싱크", "어긋남", "템포 맞추기", "박자 맞추기", "tempo match", "sync to original", "drift", "原曲に合わせる", "ずれ", "對齊原曲", "对齐原曲"],
   "ui.duoPlay": ["3+3", "둘이 3+3", "두 명이 나눠 연주", "2인 연주", "duo", "two players", "2人", "两人", "兩人"],
   "ui.pickCommand": ["트랙 악기", "사운드팩 선택", "듣기 소리"],
+  // 1.1.5-beta.6에서 이름을 바꿨다 (진하게 → 없음, 윤곽만 → 강하게)
+  "ui.otherTracks": ["다른 트랙 진하기", "Other tracks", "他のトラックの濃さ", "其他音轨浓淡", "其他音軌濃淡"],
+  "ui.otherTracksAllViewsCmd": ["다른 트랙 진하기", "Other tracks", "他のトラックの濃さ", "其他音轨浓淡", "其他音軌濃淡"],
+  "ui.otherTracks.strong": ["진하게", "Strong", "濃く", "浓", "濃"],
+  "ui.otherTracks.outline": ["윤곽만", "Outline", "輪郭のみ", "仅轮廓", "僅輪廓"],
 };
 const OLD_BY_TEXT: readonly (readonly [RegExp, readonly string[]])[] = [
   [/음 입력기/, ["MML 키판", "키판"]],

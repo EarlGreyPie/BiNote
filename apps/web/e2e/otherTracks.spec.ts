@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
 
-// 다른 트랙 진하기 (설계_고른트랙_시인성 6장): 설정 → 화면 네 줄(모두 같이 + 롤·타브·오선보), 각 보기 ⋯ 메뉴, 명령 찾기가 같은 값을 보이고 바꾼다
+// 선택한 트랙 강조 (설계_고른트랙_시인성 6장): 설정 → 화면 네 줄(모두 같이 + 롤·타브·오선보), 각 보기 ⋯ 메뉴, 명령 찾기가 같은 값을 보이고 바꾼다
 
 const attrs = (page: Page) =>
   page.evaluate(() => {
@@ -38,18 +38,18 @@ async function otherNotePixel(page: Page): Promise<number[]> {
   });
 }
 
-test("처음 값: 롤 윤곽만, 타브·오선보 보통. 모두 같이 줄은 고른 칸이 없다", async ({ page }) => {
+test("처음 값: 롤 강하게, 타브·오선보 보통. 모두 같이 줄은 고른 칸이 없다", async ({ page }) => {
   await openApp(page);
   expect(await attrs(page)).toEqual({ roll: "outline", tab: "normal", staff: "normal" });
   const dialog = await openDisplaySettings(page);
-  const group = (name: string) => dialog.getByRole("group", { name: `다른 트랙 진하기: ${name}` });
+  const group = (name: string) => dialog.getByRole("group", { name: `선택한 트랙 강조: ${name}` });
   await expect(group("모두 같이").getByRole("button", { pressed: true })).toHaveCount(0);
-  await expect(group("피아노롤").getByRole("button", { name: "윤곽만" })).toHaveAttribute("aria-pressed", "true");
+  await expect(group("피아노롤").getByRole("button", { name: "강하게" })).toHaveAttribute("aria-pressed", "true");
   await expect(group("타브").getByRole("button", { name: "보통" })).toHaveAttribute("aria-pressed", "true");
   await expect(group("오선보").getByRole("button", { name: "보통" })).toHaveAttribute("aria-pressed", "true");
 
   // 한 보기만 바꾸면 나머지는 그대로
-  await group("타브").getByRole("button", { name: "진하게" }).click();
+  await group("타브").getByRole("button", { name: "없음" }).click();
   expect(await attrs(page)).toEqual({ roll: "outline", tab: "strong", staff: "normal" });
   // 모두 같이: 세 보기가 한꺼번에, 그 칸이 고른 모양
   await group("모두 같이").getByRole("button", { name: "보통" }).click();
@@ -67,20 +67,20 @@ test("⋯ 메뉴는 지금 보기 값만 바꾸고, 롤 그림이 바로 바뀐�
   await pasteAsNewSong(page, SAMPLE_MML);
   const before = await otherNotePixel(page);
   await page.locator(".toolbar .more-end").getByRole("button").first().click();
-  await page.getByRole("menuitem", { name: /다른 트랙 진하기/ }).click();
-  await page.getByRole("menuitem", { name: /^✓?\s*진하게$/ }).click();
+  await page.getByRole("menuitem", { name: /선택한 트랙 강조/ }).click();
+  await page.getByRole("menuitem", { name: /^✓?\s*없음$/ }).click();
   expect(await attrs(page)).toEqual({ roll: "strong", tab: "normal", staff: "normal" });
   await expect.poll(() => otherNotePixel(page)).not.toEqual(before);
 
   // 타브로 가서 바꾸면 타브만
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "타브" }).click();
   await page.locator(".toolbar .more-end").getByRole("button").first().click();
-  await page.getByRole("menuitem", { name: /다른 트랙 진하기/ }).click();
-  await page.getByRole("menuitem", { name: /^✓?\s*윤곽만$/ }).click();
+  await page.getByRole("menuitem", { name: /선택한 트랙 강조/ }).click();
+  await page.getByRole("menuitem", { name: /^✓?\s*강하게$/ }).click();
   expect(await attrs(page)).toEqual({ roll: "strong", tab: "outline", staff: "normal" });
 });
 
-test("오선보: 트랙 색을 꺼도 보통이면 다른 트랙 음표를 흐리게, 진하게면 모두 먹색", async ({ page }) => {
+test("오선보: 트랙 색을 꺼도 보통이면 다른 트랙 음표를 흐리게, 없음이면 모두 먹색", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await page.addInitScript(() => localStorage.setItem("mmlce.staffTrackColors", "0"));
   await openApp(page);
@@ -94,8 +94,8 @@ test("오선보: 트랙 색을 꺼도 보통이면 다른 트랙 음표를 흐�
   // 보통: 먹색 + 흐린 먹색
   await expect.poll(fills).toBeGreaterThanOrEqual(2);
   await page.locator(".toolbar .more-end").getByRole("button").first().click();
-  await page.getByRole("menuitem", { name: /다른 트랙 진하기/ }).click();
-  await page.getByRole("menuitem", { name: /^✓?\s*진하게$/ }).click();
+  await page.getByRole("menuitem", { name: /선택한 트랙 강조/ }).click();
+  await page.getByRole("menuitem", { name: /^✓?\s*없음$/ }).click();
   expect(await attrs(page)).toEqual({ roll: "outline", tab: "normal", staff: "strong" });
   await expect.poll(fills).toBe(1);
 });

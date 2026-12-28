@@ -482,6 +482,10 @@
   import type { RampTarget } from "./lib/BarTargetRow.svelte";
   import TempoSnapDialog, { type TempoSnapPreview, type TempoSnapSettings } from "./lib/TempoSnapDialog.svelte";
   import TimeScaleDialog from "./lib/TimeScaleDialog.svelte";
+  import TempoFitDialog, { type TempoFitPreview } from "./lib/TempoFitDialog.svelte";
+  import { barDrifts, driftBeyond, firstDriftBars, offsetDrift, tempoFitView, type BarDrift, type FitSource, type FitUnit } from "./lib/tempoFit";
+  import { tempoGapText } from "./lib/tempoGap";
+  import type { VolumeFit } from "./lib/volumeFit";
   import { timeScaleDoneText, timeScaleView, type TimeScaleView } from "./lib/timeScaleView";
   import { movedSpot, restoredSpot, type ViewSpot } from "./lib/viewSpot";
   import TempoLengthDialog, { type TempoLengthPreview, type TempoLengthSettings } from "./lib/TempoLengthDialog.svelte";
@@ -577,7 +581,7 @@
   import type { ReferencePower } from "./lib/loudnessCompare";
   import { fitGuide, guideOnsets } from "./lib/loudnessGuide";
   import { volumeLane } from "./lib/volumeLane.svelte";
-  import type { AlignFeatures } from "./lib/tempoAlign";
+  import { HOP_SECONDS, type AlignFeatures } from "./lib/tempoAlign";
   import { reverbPrefs, stampTail } from "./lib/reverbPrefs.svelte";
   import { FADE_DB, fadeOn, importGameId, LAB_FEATURES, labs, liveEditOn, PASTE_AT_ON, PC_GAME_ON, setImportGame, tempoFoldOn } from "./lib/labs.svelte";
   /** 고른 음을 바꾸는 창(LabNoteDialog)으로 여는 손질: 고스트 노트·하모닉스 */
@@ -3459,6 +3463,7 @@
     tempoSnapOpen = undefined;
     tempoLengthOpen = false;
     timeScaleOpen = false;
+    tempoFitOpen = false;
     foldOpen = false;
     fastRunOpen = false;
     offgridOpen = false;
@@ -3644,6 +3649,7 @@
     tempoSnapOpen = fresh.tempoSnapOpen;
     tempoLengthOpen = fresh.tempoLengthOpen;
     timeScaleOpen = fresh.timeScaleOpen;
+    tempoFitOpen = fresh.tempoFitOpen;
     offgridOpen = fresh.offgridOpen;
     meterOpen = fresh.meterOpen;
     songInfoOpen = fresh.songInfoOpen;
@@ -6568,21 +6574,114 @@
       ...(outOfRange && outOfRange.length > 0 ? { outOfRange } : {}),
     };
   }
-  async function applyTempoSnap(kind: "snap" | "tidy", target: TempoTarget, settings: TempoSnapSettings) {
+  /** 창이 닫혀도 되면 true. 크게 벌어진 구간이면 넣기 전에 묻는다 (취소하면 창에 남는다) */
+  async function applyTempoSnap(kind: "snap" | "tidy", target: TempoTarget, settings: TempoSnapSettings): Promise<boolean> {
     const s = history?.song;
-    if (!s) return;
+    if (!s) return true;
     const r = tempoSnapPlan(s, kind, target, settings);
-    if (!r) return;
+    if (!r) return true;
+    const far = kind === "snap" ? tempoSnapFar(target, settings.window) : undefined;
+    if (far) {
+      const body = t("ui.tempoSnapFar", { bar: far.bar, gap: tempoGapText(far.most, t), ms: Math.round(settings.window * 1000) });
+      if (!(await askSong({ title: t("ui.tempoSnapFarAsk"), body, action: t("ui.eventApply") }))) return false;
+    }
     const task: AutoTask | undefined = target.kind !== "all" ? undefined : kind === "snap" ? "tempoSnap" : "tempoTidy";
     if (kind === "snap" && settings.fold) {
       const fr = foldSnap(s, r.plan);
-      if (!fr || fr.failed.length > 0) return;
+      if (!fr || fr.failed.length > 0) return true;
       const why = await commitFolded(s, fr.song, t("ui.tempoSnap"), task);
       if (why === undefined && fr.folded.length > 0) flash(foldDoneText(s, fr, t));
       else if (why) error = why;
-      return;
+      return true;
     }
-    runIfChanged(setTempos(r.plan.set, r.plan.remove, t(kind === "snap" ? "ui.tempoSnap" : "ui.tempoTidy")), task);
+    const done = runIfChanged(setTempos(r.plan.set, r.plan.remove, t(kind === "snap" ? "ui.tempoSnap" : "ui.tempoTidy")), task);
+    if (done && far) flash(t("ui.tempoSnapEnds", { before: s.tempo.length, after: done.tempo.length }));
+    return true;
+  }
+
+  /** 원곡과 견줄 곡과 원곡 (음 시작 맞추기의 경고, 원곡에 템포 맞추기). 원곡 모양은 처음 쓸 때 만들므로 창의 단추·타이머에서만 부른다 */
+  function fitSource(s: Song): FitSource | undefined {
+    if (!reference || !referencePeaks) return undefined;
+    referenceAlign ??= engine.referenceAlignFeatures();
+    if (!referenceAlign) return undefined;
+    const peaks = referencePeaks;
+    const offset = reference.offsetMs / 1000;
+    return {
+      song: s,
+      // 끈 트랙의 음은 보지 않는다 (음 시작 맞추기와 같다)
+      tracks: s.tracks.filter((tr) => !tr.mute),
+      reference: referenceAlign,
+      offset,
+      onset: (seconds, window) => {
+        const o = onsetNear(peaks, seconds + offset, window);
+        return o === undefined ? undefined : o - offset;
+      },
+    };
+  }
+  /** 마디마다 원곡과 벌어진 양. 곡·원곡·어긋남이 그대로면 다시 세지 않는다 */
+  let driftCache: { song: Song; reference: AlignFeatures; offset: number; bars: BarDrift[] } | undefined;
+  function songDrift(s: Song): readonly BarDrift[] {
+    const source = fitSource(s);
+    if (!source) return [];
+    if (driftCache?.song !== s || driftCache.reference !== source.reference || driftCache.offset !== source.offset) driftCache = { song: s, reference: source.reference, offset: source.offset, bars: barDrifts(source) };
+    return driftCache.bars;
+  }
+  /** 음 시작 맞추기가 찾는 창으로는 못 고칠 만큼 벌어진 구간인지. 어긋남 계산의 눈금 한 칸만큼은 봐준다 */
+  function tempoSnapFar(target: TempoTarget, window: number) {
+    const s = history?.song;
+    const far = s && driftBeyond(songDrift(s), tempoSpansOf(s, target), window + HOP_SECONDS);
+    if (!far) return undefined;
+    const offset = offsetHint(s);
+    return { ...far, ...(offset ? { offset } : {}) };
+  }
+  /** 처음 여러 마디가 고르게 벌어져 있으면, 템포보다 원곡 어긋남을 먼저 맞추라는 안내 */
+  function offsetHint(s: Song): string | undefined {
+    const off = offsetDrift(songDrift(s));
+    if (off === undefined || !reference) return undefined;
+    return t("ui.tempoFitOffset", { seconds: Math.abs(off).toFixed(2), ms: Math.round(reference.offsetMs + off * 1000) });
+  }
+
+  /**
+   * 실험실 원곡에 템포 맞추기 (tempoFit.ts): 원곡 대조가 찾은 어긋남을 마디 템포로 바꿔 넣는다. 곡 템포 지도만 바꾸므로 세 보기에서 같다.
+   * 창은 미리 보기에서 센 계획을 그대로 넣는다 (실행 취소 한 칸, 구간만 맞춰도 자동 버전을 남긴다)
+   */
+  let tempoFitOpen = $state(false);
+  let tempoFitSong: Song | undefined;
+  /** 창이 처음 고를 마디. 없으면 창이 반복 구간이나 템포 차이가 나기 시작하는 마디부터 고른다 */
+  let tempoFitBars = $state.raw<BarRange | undefined>(undefined);
+  function openTempoFit(bars?: BarRange) {
+    tempoFitBars = bars;
+    tempoFitOpen = true;
+  }
+  function previewTempoFit(target: TempoTarget, unit: FitUnit, snap: boolean): TempoFitPreview | undefined {
+    const s = history?.song;
+    if (!s) return undefined;
+    tempoFitSong = s;
+    const spans = tempoSpansOf(s, target);
+    const empty = { tempos: { before: s.tempo.length, after: s.tempo.length }, most: 0, rows: [] };
+    if (spans.length === 0) return { ...empty, none: t("ui.tempoChangeNoBars") };
+    const source = fitSource(s);
+    const view = source && tempoFitView(source, spans, unit, profile.tempo, snap);
+    if (!view) return { ...empty, none: t("ui.tempoFitFailed") };
+    // 곡 처음부터면 앞 마디가 없고, 첫 음 앞에서는 어긋남도 믿을 수 없어 알리지 않는다
+    const start = spans.some(([from]) => cmp(from, rat(0)) > 0) && Math.abs(view.fit.startDrift) > FIT_START_SECONDS ? view.fit.startDrift : undefined;
+    const offset = offsetHint(s);
+    const next = setTempos(view.plan.set, view.plan.remove).apply(s);
+    return {
+      view,
+      ...(next === s ? { none: t("ui.tempoFitNone") } : {}),
+      tempos: { before: s.tempo.length, after: next.tempo.length },
+      most: maxOnsetShift(s.tracks, s.tempo, next.tempo),
+      rows: next === s ? [] : previewRows(s, next, profile),
+      ...(offset ? { offset } : start !== undefined ? { start } : {}),
+    };
+  }
+  /** 구간 첫 자리가 이만큼(초) 넘게 벌어져 있으면 더 앞에서 시작하라고 알린다 */
+  const FIT_START_SECONDS = 0.3;
+  function applyTempoFit({ view }: TempoFitPreview) {
+    if (!view) return;
+    if (history?.song !== tempoFitSong) return flash(t("ui.askSongMoved"));
+    if (runIfChanged(setTempos(view.plan.set, view.plan.remove, t("ui.tempoFit")), "tempoFit")) flash(t("ui.tempoFitDone", { bars: view.bars.filter((b) => b.changed).length }));
   }
 
   /**
@@ -6701,6 +6800,7 @@
   $effect(() => {
     if (!labs.on && tempoLengthOpen) tempoLengthOpen = false;
     if (!labs.on && timeScaleOpen) timeScaleOpen = false;
+    if (!labs.on && tempoFitOpen) tempoFitOpen = false;
   });
 
   /** 실험실 박자 두 배·반으로 바꾸기 (timeScaleView.ts). 음 길이와 템포를 함께 바꿔 들리는 빠르기는 그대로다. 세 보기에서 같다 */
@@ -8904,6 +9004,13 @@
     return { count, changed, clamped, limited, viaTie, before, after, ...(chars ? { chars } : {}) };
   }
 
+  /** 실험실 원곡에 볼륨 맞추기 (원곡 대조 셈여림 창의 모두 맞추기). 실행 취소 한 칸. 잠근 트랙을 바꾸지 않겠다고 하면 false */
+  async function applyVolumeFit(fit: VolumeFit): Promise<boolean> {
+    const locked = lockedNames(fit.changes.map((c) => c.trackId));
+    if (locked && !(await askLocked(locked))) return false;
+    if (commit(setTracksNotes(fit.changes, t("ui.volumeFit")))) flash(t("ui.volumeFitDone", { n: fit.notes }));
+    return true;
+  }
   async function applyVolume(scope: TransposeScope, change: VolumeChange, bars?: VolumeWhere) {
     if (!history) return;
     const targets = volumeTargets(scope, bars);
@@ -9357,6 +9464,7 @@
     // 글자 수 맞추기 창의 네 번째 칸. 악보책을 한 권씩 넣는 게임(모바일)에서만
     "lab.fitTrim": () => (profile.scoreBook.perPart ? undefined : { label: t("ui.fitTrim") + "…", title: t("ui.fitTrimHelp"), disabled: !song, run: () => openFit("trim") }),
     "lab.timeScale": () => ({ label: t("ui.timeScale") + "…", title: t("ui.timeScaleHelp"), hint: keyOf("song.timeScale"), disabled: !song, run: () => void openTimeScale() }),
+    "lab.tempoFit": () => ({ label: t("ui.tempoFit") + "…", title: reference ? t("ui.tempoFitHelp") : t("ui.tempoSnapNoReference"), disabled: !song || !reference || !referencePeaks, run: () => openTempoFit() }),
     "edit.pickNotes": () => (pickNotesItem),
     "edit.snapNotes": () => (snapItem),
     "lab.clearPlayed": () => ({ label: t("ui.clearPlayed"), title: t("ui.clearPlayedHelp"), disabled: !song || pickedNotes().every((n) => !playedOf(n)), run: () => clearPlayedNotes(true) }),
@@ -11454,8 +11562,11 @@
     offsetMs={reference?.offsetMs ?? 0}
     {loop}
     now={nowAt}
+    {playing}
     onseek={seekTo}
     onfix={openVolumeFor}
+    onfitall={labs.on ? applyVolumeFit : undefined}
+    onfittempo={labs.on ? (from, to) => openTempoFit([from, to ?? songDrift(song!).at(-1)?.bar ?? from]) : undefined}
     onclose={() => (loudnessOpen = false)}
   />
 {/if}
@@ -12053,9 +12164,30 @@
     tempoRange={profile.tempo}
     preview={(target, settings) => previewTempoSnap(kind, target, settings)}
     onapply={(target, settings) => applyTempoSnap(kind, target, settings)}
+    measure={kind === "snap" ? tempoSnapFar : undefined}
+    onfit={labs.on
+      ? () => {
+          tempoSnapOpen = undefined;
+          openTempoFit();
+        }
+      : undefined}
     canFold={tempoFoldOn()}
     onjump={seek}
     onclose={() => (tempoSnapOpen = undefined)}
+  />
+{/if}
+{#if tempoFitOpen && song && labs.on}
+  <TempoFitDialog
+    bars={tempoFitBars}
+    loopBars={tempoChangeLoop?.bars}
+    loopRange={tempoChangeLoop?.range}
+    limit={widestLimit(profile)}
+    tempoRange={profile.tempo}
+    firstBars={() => (history ? firstDriftBars(songDrift(history.song)) : undefined)}
+    preview={previewTempoFit}
+    onapply={applyTempoFit}
+    onjump={seekTo}
+    onclose={() => (tempoFitOpen = false)}
   />
 {/if}
 {#if timeScaleOpen && song && labs.on}

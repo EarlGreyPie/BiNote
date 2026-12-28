@@ -61,7 +61,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("tools", "chordAtt", "voice", "notePick", "noteSnap", "lengthSet.mode", "legato.scope", "legato.gap", "songFix", "autoVersion"),
   ...portable("tools", "mergeChoose", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
   ...portable("tools", "mmiExportQuick", "mmiExportTicks", "mmiImportQuick"),
-  ...portable("tools", "tempoSnap.window", "tempoSnap.snapTolerance", "tempoSnap.tidyTolerance"),
+  ...portable("tools", "tempoSnap.window", "tempoSnap.snapTolerance", "tempoSnap.tidyTolerance", "tempoFit.unit"),
   ...portable("tools", "tempoLength.unit", "tempoLength.grid", "tempoLength.tolerance", "tempoLength.lockScale"),
   ...portable("tools", "rollRecord.lead", "rollRecord.marks", "rollRecord.scene", "rollRecord.size", "videoBarsSpeed"),
 

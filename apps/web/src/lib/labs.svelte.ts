@@ -35,13 +35,13 @@ export const PASTE_AT_ON = true;
  * 실측값·실기 확인이 남았거나 더 써 봐야 하는 것만 여기 남긴다. gameProfile은 1.2로 미뤄 1.1.0에서는 실험실에서도 숨긴다 (PC_GAME_ON)
  * 1.1.5에는 전체 백업, 설정 내보내기·가져오기, 트랙별 WAV로 저장, 곡 전체 미니맵이 정식이 되었다 (EarlGreyPie 2026-12-26)
  */
-export type LabFeatureId = "pedal" | "accomp" | "midiBudget" | "mergeScore" | "mergeTarget" | "bookPeople" | "fitTrim" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "tempoFold" | "loudnessGuide" | "gameProfile" | "pasteAt" | "syncTap" | "referenceCut" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "ensembleCard" | "duoPlay" | "recordTakes" | "shareLink";
+export type LabFeatureId = "pedal" | "accomp" | "midiBudget" | "mergeScore" | "mergeTarget" | "bookPeople" | "fitTrim" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "tempoFit" | "tempoFold" | "volumeFit" | "loudnessGuide" | "gameProfile" | "pasteAt" | "syncTap" | "referenceCut" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "ensembleCard" | "duoPlay" | "recordTakes" | "shareLink";
 
 export interface LabFeature {
   readonly id: LabFeatureId;
   /** 메뉴·설정에 쓰는 이름과 설명 문구 키 */
-  readonly label: "ui.labPedal" | "ui.labAccomp" | "ui.labMidiBudget" | "ui.labMergeScore" | "ui.labMergeTarget" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.labShare";
-  readonly help: "ui.labPedalHelp" | "ui.labAccompHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeScoreHelp" | "ui.labMergeTargetHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.shareHelp";
+  readonly label: "ui.labPedal" | "ui.labAccomp" | "ui.labMidiBudget" | "ui.labMergeScore" | "ui.labMergeTarget" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.tempoFit" | "ui.volumeFit" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.labShare";
+  readonly help: "ui.labPedalHelp" | "ui.labAccompHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeScoreHelp" | "ui.labMergeTargetHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labTempoFitHelp" | "ui.labVolumeFitHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.shareHelp";
 }
 
 /** 실험실 기능 목록 (메뉴와 설정 설명이 이 순서를 따른다) */
@@ -50,7 +50,7 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "pedal", label: "ui.labPedal", help: "ui.labPedalHelp" },
   // 실험실 → 주법·꾸밈 ▸ 화음 반주 넣기 (beta.10). 멜로디를 보고 칸마다 화음을 골라 새 트랙에 반주를 깐다 (세 보기 같은 창, 만든 기록에 남아 되돌리기·다시 고치기)
   { id: "accomp", label: "ui.labAccomp", help: "ui.labAccompHelp" },
-  // 메뉴 항목 없이 MIDI·MusicXML 가져오기 창의 "곡 전체 화음" 옆에 나누는 법(새 방식·예전 방식), 빠지는 음 칸, 빼도 됨·빼면 좋은 악기 권유가 생긴다 (beta.12)
+  // 메뉴 항목 없이 MIDI·MusicXML 가져오기 창의 "곡 전체 화음" 옆에 나누는 법(새 방식·예전 방식), 빠지는 음 칸, 빼도 됨·빼도 괜찮은 악기 권유가 생긴다 (beta.12)
   { id: "midiBudget", label: "ui.labMidiBudget", help: "ui.labMidiBudgetHelp" },
   // 메뉴 항목 없이 MIDI 가져오기 창에 템포 받는 방식(오차 묶기)과 격자 "박마다 고르기"가 생긴다. Basic Scriptor 마디별 템포 파일(kind=variable, bars=beats)은
   // 처음부터 둘 다 켜고 연다. 실험실 메뉴에 연주 시각·마디선 고치기 항목. 끄면 가져오기는 전과 한 글자도 다르지 않다 (beta.13, 설계_마디별템포_격자맞추기.md)
@@ -75,6 +75,10 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "tempoLength", label: "ui.labTempoLength", help: "ui.labTempoLengthHelp" },
   // 실험실 → 템포 ▸ 에 박자 두 배·반으로 바꾸기. 음 길이와 템포를 함께 바꿔 들리는 빠르기는 그대로 둔다. 승급하면 곡 → 템포 ▸ 로 옮긴다 (1.1.5, 설계_박자_두배_반.md)
   { id: "timeScale", label: "ui.labTimeScale", help: "ui.labTimeScaleHelp" },
+  // 실험실 → 템포 ▸ 원곡에 템포 맞추기와 음 시작 맞추기 창의 단추. 원곡 대조가 찾은 어긋남을 마디 템포로 바꿔 넣는다. 승급하면 곡 → 템포 ▸ 로 옮긴다 (1.1.5, 설계_원곡에_템포_볼륨_맞추기.md)
+  { id: "tempoFit", label: "ui.tempoFit", help: "ui.labTempoFitHelp" },
+  // 메뉴 항목 없이 원곡 대조 셈여림 창의 표 위에 "모두 맞추기…" 단추가 생긴다. 칸마다 나온 차이를 v로 한 번에 옮긴다 (1.1.5, 같은 설계)
+  { id: "volumeFit", label: "ui.volumeFit", help: "ui.labVolumeFitHelp" },
   // 메뉴 항목 없이 탭 템포·마디선 끌기·템포 창·음 시작 맞추기가 범위 밖 템포를 음 길이로 풀고, 곡 검사에 끝값에 닿은 템포를 정보로 더한다
   { id: "tempoFold", label: "ui.labTempoFold", help: "ui.labTempoFoldHelp" },
   // 보기만: 메뉴 항목 없이 음량 레인(펼침)에 "원곡 세기" 단추가 생긴다 (원곡을 불러온 곡에서). 단추는 기본 끔

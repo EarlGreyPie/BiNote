@@ -30,6 +30,12 @@ describe("명령 찾기 목록 (실험실 commandFind)", () => {
     expect(searchCommands(list, "창·판").map((e) => e.label)).toEqual(["MML 음 입력기"]);
   });
 
+  it("선택한 트랙 강조는 옛 이름(다른 트랙 진하기)으로도 찾힌다", () => {
+    expect(otherNames("선택한 트랙 강조", "ko")).toContain("다른 트랙 진하기");
+    expect(otherNames("選択中のトラックの強調", "ja")).toContain("他のトラックの濃さ");
+    expect(otherNames("Selected track emphasis (all views)", "en")).toContain("Other tracks");
+  });
+
   it("표준 용어로 바꾼 이름은 옛 낱말(고르기·고른·음량)로도 찾힌다", () => {
     expect(otherNames("모두 선택", "ko")).toContain("모두 고르기");
     expect(otherNames("선택한 음 지우기", "ko")).toContain("고른 음 지우기");

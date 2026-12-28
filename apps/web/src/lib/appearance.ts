@@ -79,6 +79,7 @@ export const EDITOR_FONT_SIZES = [12, 13, 14, 15, 16, 18, 20, 22, 24] as const;
 
 /**
  * 다른 트랙 진하기 (설계_고른트랙_시인성 6장). strong = 1.1.0-beta.11까지의 값, normal = 가안, outline = 다른 트랙은 윤곽만(나안).
+ * 화면 이름은 1.1.5-beta.6부터 "선택한 트랙 강조"의 없음(strong) / 보통(normal) / 강하게(outline). 저장 값과 코드 이름은 그대로다.
  * 값마다 실제 진하기는 app.css가 data-other-roll·-tab·-staff를 보고 정한다
  */
 export type OtherTone = "strong" | "normal" | "outline";

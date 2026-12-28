@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { screenRatio } from "./screenRatio.svelte";
   import { structureMarkers, toFloat, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { clampStart, dragStart, frameBox, minimapBar, minimapEnd, minimapSketch, pitchSpan, timeAt, xAt } from "./songMinimap";
@@ -74,8 +75,8 @@
   // 음 그림: 곡·폭·범위·고른 트랙·색이 바뀔 때만, 한 프레임에 한 번
   $effect(() => {
     const [tracks, total, span, w, h, active, palette, shown, small] = [song.tracks, end, pitches, width, height, activeTrackId, colors, trackIds && new Set(trackIds), thin];
+    const dpr = screenRatio.value;
     const id = requestAnimationFrame(() => {
-      const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       const g = canvas.getContext("2d");

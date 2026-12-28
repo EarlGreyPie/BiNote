@@ -34,6 +34,8 @@ export const AUTO_TASKS = {
   timeScale: "ui.autoVersion.timeScale",
   /** 음 시작을 원곡에 맞추기, 곡 전체 */
   tempoSnap: "ui.autoVersion.tempoSnap",
+  /** 원곡에 템포 맞추기 (실험실 tempoFit. 구간만 맞춰도 남긴다) */
+  tempoFit: "ui.autoVersion.tempoFit",
   /** 템포 정리, 곡 전체 */
   tempoTidy: "ui.autoVersion.tempoTidy",
   /** 악보책 권 수 줄이기 */

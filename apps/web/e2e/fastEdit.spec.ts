@@ -74,11 +74,15 @@ test("Alt+휠을 빠르게 굴리면 받은 칸만큼 v가 바뀌고, 손을 멈
   const box = (await page.getByTestId("piano-roll").boundingBox())!;
   const notch = { type: "mouseWheel" as const, x: box.x + box.width / 2, y: box.y + box.height / 2, deltaX: 0, deltaY: 100, modifiers: 1 };
   await Promise.all([1, 2, 3, 4, 5].map(() => cdp.send("Input.dispatchMouseEvent", notch)));
-  // 브라우저는 밀린 휠을 하나로 합치기도 해서 앱이 받은 수로 센다
-  const wheels = await page.evaluate(() => (window as unknown as { __seen: { wheels: number } }).__seen.wheels);
-  expect(wheels).toBeGreaterThan(0);
-  await expect(trackEditor(page)).toContainText(`v${8 - wheels}`);
-  expect((await exportMml(page)).slice("MML@".length).split(",")[0]).toContain(`v${8 - wheels}`);
+  // 브라우저는 밀린 휠을 하나로 합치기도 하고 늦게 넘기기도 해서, 앱이 지금까지 받은 수로 센다
+  const wheels = () => page.evaluate(() => (window as unknown as { __seen: { wheels: number } }).__seen.wheels);
+  await expect(async () => {
+    const seen = await wheels();
+    expect(seen).toBeGreaterThan(0);
+    expect(await trackEditor(page).textContent()).toContain(`v${8 - seen}`);
+  }).toPass({ timeout: 10_000 });
+  const part = (await exportMml(page)).slice("MML@".length).split(",")[0];
+  expect(part).toContain(`v${8 - (await wheels())}`);
 });
 
 test.describe("검사가 아직 밀려 있을 때", () => {

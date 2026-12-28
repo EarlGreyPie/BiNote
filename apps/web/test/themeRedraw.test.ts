@@ -25,7 +25,7 @@ describe("테마가 바뀌면 캔버스를 다시 그린다", () => {
       for (const block of text.split("$effect(").slice(1)) {
         const body = block.split(/\n  (?:function |\$effect|export )/)[0] ?? "";
         const usesCss = /\bcss(Var)?\b/.test(body);
-        const draws2d = body.includes('getContext("2d")') || body.includes("drawRoll(");
+        const draws2d = body.includes('getContext("2d")') || body.includes("sharpContext(") || body.includes("drawRoll(");
         if (!usesCss || !draws2d) continue;
         draws++;
         expect(body, f).toContain("void themeKey;");

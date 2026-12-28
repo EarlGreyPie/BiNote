@@ -11,7 +11,7 @@
     midiToSong,
     readMusicXml,
     shortGaps,
-    suggestDrop,
+    suggestDrops,
     suggestPlan,
     type CompressPreset,
     type ImportPlan,
@@ -80,7 +80,9 @@
   const BUDGETS = [3, 6, 12, 18, 24];
   const PRESETS: CompressPreset[] = ["outer", "top", "bottom", "strong", "long"];
   /** 새 방식(실험실 midiBudget)에서만 고르는 빼는 순서 */
-  const FRESH_PRESETS: CompressPreset[] = [...PRESETS, "doubled"];
+  const FRESH_PRESETS: CompressPreset[] = ["score", ...PRESETS, "doubled"];
+  const defaultPreset = (kind: "fresh" | "classic"): CompressPreset => (kind === "fresh" ? "score" : "outer");
+  const PRESET_HELP: Partial<Record<CompressPreset, MessageKey>> = { score: "ui.midiPresetScoreHelp", doubled: "ui.midiPresetDoubledHelp" };
 
   let dialog: HTMLDialogElement;
   /**
@@ -91,7 +93,7 @@
   // 창을 연 뒤에는 실험실 스위치를 따라 바꾸지 않는다 (창이 떠 있는 동안 설정을 열 수 없다)
   const lab = labs.on;
   let way = $state<Way>(lab ? "fresh" : "classic");
-  /** 여러 파트에 겹친 같은 음은 하나만 (새 방식). Basic Scriptor가 스템마다 받아 적은 파일만 처음부터 켠다: 보통 MIDI에서는 일부러 겹친 음일 수 있다 */
+  /** 같은 악기로 가는 여러 파트에 겹친 같은 음은 하나만 (새 방식). Basic Scriptor가 스템마다 받아 적은 파일만 처음부터 켠다: 보통 MIDI에서는 일부러 겹친 음일 수 있다 */
   // svelte-ignore state_referenced_locally
   let dedupe = $state(!musicXml && !!analysis.bs);
 
@@ -108,7 +110,7 @@
         name: DRUMS.has(p.instrument.canonical) ? instrumentName(p.instrument.canonical) : p.name,
         canonical: p.instrument.canonical,
         chords: p.chords,
-        preset: "outer",
+        preset: defaultPreset(kind),
         dropFirst: "both",
         protect: "",
         droppable: false,
@@ -125,8 +127,12 @@
   // svelte-ignore state_referenced_locally
   const bsVariable = labsOn && !musicXml && !analysis.keepTiming && beatGridByDefault(analysis.bs);
   let grid = $state<number | "auto" | "beat">(bsVariable ? "beat" : "auto");
-  /** 템포 받는 방식 (실험실 beatGrid). 받은 템포에 소수가 있을 때만 보인다 */
-  let tempoMode = $state<"fit" | "round">(bsVariable ? "fit" : "round");
+  /**
+   * 템포 받는 방식 (실험실 beatGrid). 받은 템포에 소수가 있을 때만 보인다. Basic Scriptor 파일은 음 시각이 원곡 그대로라
+   * 템포가 하나뿐이어도 오차 묶기로 연다 (155.3을 155로만 받으면 곡 끝이 0.4초쯤 밀린다)
+   */
+  // svelte-ignore state_referenced_locally
+  let tempoMode = $state<"fit" | "round">(analysis.bs ? "fit" : "round");
   const TOLERANCES = [20, 30, 50];
   let toleranceMs = $state(30);
   const decimalTempo = $derived(labsOn && !musicXml && !analysis.keepTiming && analysis.tempo.some((e) => !Number.isInteger(e.bpm)));
@@ -231,9 +237,9 @@
 
   /** 잰 손실 곡선 몇 벌 (새 방식). 화음 수나 예산만 바꿀 때 다시 재지 않는다 */
   const measured: { readonly analysis: MidiAnalysis; readonly key: string; readonly curves: readonly LossCurve[] }[] = [];
-  /** 손실 곡선에 드는 것만 남긴 계획: 화음 수는 뺐는지(0)만, 그것도 겹친 음을 지울 때만 본다 */
+  /** 손실 곡선에 드는 것만 남긴 계획: 화음 수는 뺐는지(0)만 본다 (빠진 악기는 겹친 음과 음 점수에 들지 않는다) */
   function curveKey(p: ImportPlan): string {
-    const players = p.players.map((x) => ({ ...x, name: "", droppable: undefined, chords: p.dedupeAcrossParts ? Math.min(1, x.chords) : 1 }));
+    const players = p.players.map((x) => ({ ...x, name: "", droppable: undefined, chords: Math.min(1, x.chords) }));
     return JSON.stringify({ ...p, fill: undefined, merge: undefined, attenuate: undefined, slurs: undefined, graces: undefined, players });
   }
   function curvesOf(p: ImportPlan): readonly LossCurve[] {
@@ -261,11 +267,11 @@
     }
   });
 
-  /** 빼면 좋은 악기 하나 (새 방식). 알려 주기만 하고, 빼는 것은 사용자가 누른다 */
-  const suggestion = $derived.by(() => {
-    if (!curves) return undefined;
-    const found = suggestDrop(curves, players, players.map(chordsOf), budget);
-    return found && { ...found, row: players[found.player]!, notes: curves[found.player]!.notes };
+  /** 빼도 괜찮은 악기, 중요도가 낮은 순 (새 방식). 알려 주기만 하고, 빼는 것은 사용자가 누른다 */
+  const suggestions = $derived.by(() => {
+    const at = curves;
+    if (!at) return [];
+    return suggestDrops(at, players, players.map(chordsOf), budget).map((s) => ({ ...s, row: players[s.player]!, notes: at[s.player]!.notes }));
   });
   function setDedupe(on: boolean) {
     dedupe = on;
@@ -277,7 +283,7 @@
   }
 
   function addPlayer() {
-    players = [...players, { key: `k${Date.now()}`, name: t("ui.midiNewPlayer", { n: players.length + 1 }), canonical: "piano", chords: 3, preset: "outer", dropFirst: "both", protect: "", droppable: false }];
+    players = [...players, { key: `k${Date.now()}`, name: t("ui.midiNewPlayer", { n: players.length + 1 }), canonical: "piano", chords: 3, preset: defaultPreset(way), dropFirst: "both", protect: "", droppable: false }];
   }
 
   const total = $derived(
@@ -557,7 +563,7 @@
             {#if DRUMS.has(p.canonical)}
               <span class="muted">—</span>
             {:else}
-              <select bind:value={p.preset} aria-label={t("ui.midiPreset")} title={p.preset === "doubled" ? t("ui.midiPresetDoubledHelp") : undefined}>
+              <select bind:value={p.preset} aria-label={t("ui.midiPreset")} title={PRESET_HELP[p.preset] && t(PRESET_HELP[p.preset]!)}>
                 {#each way === "fresh" ? FRESH_PRESETS : PRESETS as preset (preset)}<option value={preset}>{t(`ui.midiPreset.${preset}` as MessageKey)}</option>{/each}
               </select>
               {#if p.preset === "outer" || p.preset === "doubled"}
@@ -594,11 +600,18 @@
     </tbody>
   </table>
 
-  {#if suggestion}
-    <p class="row suggestion" data-testid="midi-suggest">
-      <span>{t("ui.midiSuggest", { name: suggestion.row.name, notes: suggestion.notes, saved: suggestion.saved })}</span>
-      <button class="small" onclick={() => setDroppable(suggestion.row.key, true)}>{t("ui.midiSuggestDo")}</button>
-    </p>
+  {#if suggestions.length > 0}
+    <section class="suggestion" data-testid="midi-suggest">
+      <p title={t("ui.midiSuggestHelp")}>{t("ui.midiSuggest")}</p>
+      <ul>
+        {#each suggestions as s (s.row.key)}
+          <li class="row">
+            <span>{t("ui.midiSuggestItem", { name: s.row.name, notes: s.notes, share: percent(s.share, 1), regained: s.regained })}</span>
+            <button class="small" aria-label={t("ui.midiSuggestDoName", { name: s.row.name })} onclick={() => setDroppable(s.row.key, true)}>{t("ui.midiSuggestDo")}</button>
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 
   <footer class="actions">
@@ -711,6 +724,17 @@
   }
   .suggestion {
     margin: 8px 0 0;
+  }
+  .suggestion p {
+    margin: 0;
+  }
+  .suggestion ul {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .suggestion li + li {
+    margin-top: 6px;
   }
   .warn {
     color: var(--danger);

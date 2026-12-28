@@ -45,6 +45,7 @@
   import { volumeLabels } from "./volumeLabels.svelte";
   import { timbreZones } from "./timbreZones.svelte";
   import { fonts } from "./fonts.svelte";
+  import { screenRatio } from "./screenRatio.svelte";
   import { noteClipboard } from "./noteClipboard.svelte";
   import { rollFlow } from "./rollFlow.svelte";
   import { rollKeySide, rollWheel } from "./rollHabit.svelte";
@@ -365,7 +366,8 @@
   const DEFAULT_VOLUME = 8;
 
   let host: HTMLDivElement;
-  let canvas: HTMLCanvasElement;
+  // 롤 뒤가 비쳐야 할 때와 아닐 때 캔버스를 새로 만들므로 $state (아래 {#key seeThrough})
+  let canvas: HTMLCanvasElement = $state()!;
   let width = $state(600);
   let height = $state(320);
 
@@ -980,11 +982,8 @@
       }
     });
     observer.observe(host);
-    // 휠로 화면을 움직일 때 페이지가 같이 스크롤되지 않게 (passive가 아닌 리스너가 필요)
-    canvas.addEventListener("wheel", onwheel, { passive: false });
     return () => {
       observer.disconnect();
-      canvas.removeEventListener("wheel", onwheel);
       // 사라질 때(곡을 다시 열거나 타브로 바꿀 때) 이벤트 줄 길게 누르기 타이머를 지운다 (옛 곡 자리로 창이 열리지 않게)
       endEventPress();
     };
@@ -1049,6 +1048,17 @@
     if (done !== false && loss.cut.size + loss.removed.size > 0) ontrim?.(loss);
   }
 
+  // 휠로 화면을 움직일 때 페이지가 같이 스크롤되지 않게 (passive가 아닌 리스너가 필요)
+  $effect(() => {
+    const c = canvas;
+    if (!c) return;
+    c.addEventListener("wheel", onwheel, { passive: false });
+    return () => c.removeEventListener("wheel", onwheel);
+  });
+
+  /** 롤 뒤에 영상이나 배경이 있어 롤 바탕을 비우는지 */
+  const seeThrough = $derived.by(() => !!video || stageBehind);
+
   $effect(() => {
     void fonts.loaded;
     void showEvents;
@@ -1068,7 +1078,8 @@
       box: boxing?.from ? undefined : boxing,
       head,
       division,
-      overVideo: !!video || stageBehind,
+      overVideo: seeThrough,
+      screen: screenRatio.value,
       cursorAt: cursor,
       range: marking ?? loop,
       bands,
@@ -1114,7 +1125,7 @@
     void themeKey;
     const image = stageImage;
     if (!image) return undefined;
-    const ratio = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+    const ratio = screenRatio.value;
     const w = Math.max(1, Math.round(width * ratio));
     const h = Math.max(1, Math.round(height * ratio));
     return { width: w, height: h, baked: bakeBackdrop(image.bitmap, { width: w, height: h }, image.look, cssVar("--bg")), zoom: false, focus: image.look.focus };
@@ -1124,7 +1135,7 @@
     const front = stageFront;
     if (!stage || (!back && !front)) return;
     void themeKey;
-    const ratio = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+    const ratio = screenRatio.value;
     const w = Math.max(1, Math.round(width * ratio));
     const h = Math.max(1, Math.round(height * ratio));
     const backdrop = stageBackdrop;
@@ -2886,12 +2897,11 @@
     <canvas class="stage" bind:this={stageBack} data-testid="roll-stage" style:width="{width}px" style:height="{height}px"></canvas>
   {/if}
   <!-- data-testid: 화면 연기 시험(e2e)이 롤을 찾는 이름 -->
+  {#key seeThrough}
   <canvas
     bind:this={canvas}
     data-testid="piano-roll"
     title={memoHover}
-    style:width="{width}px"
-    style:height="{height}px"
     {onpointerdown}
     {onpointermove}
     {onpointerup}
@@ -2934,6 +2944,7 @@
       }
     }}
   ></canvas>
+  {/key}
   {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} {width} />{/if}
   {#if chords?.sparse}
     {@const at = rulerSize() - chordRowSize(view)}

@@ -11,6 +11,9 @@
   import { typeFretDigit, type DigitNote, pinShownStrings, placeTabNote, removeTabNote, setTabNoteLength, shownStrings, tieTabNote, type TabEdit } from "./tabInput";
   import { onMount, untrack } from "svelte";
   import { fonts } from "./fonts.svelte";
+  import { screenRatio } from "./screenRatio.svelte";
+  import { sharpContext } from "./sharpCanvas";
+  import { cellColor } from "./staffColor";
   import { loadStored, saveStored } from "./persist";
   import VolumeBox from "./VolumeBox.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
@@ -260,7 +263,8 @@
   }
   let host: HTMLDivElement;
   let wrap: HTMLDivElement;
-  let canvas: HTMLCanvasElement;
+  // 녹화를 시작하고 마칠 때 캔버스를 새로 만들므로 $state (아래 {#key recording})
+  let canvas: HTMLCanvasElement = $state()!;
   let width = $state(600);
   // 보기를 바꾸기 전 자리에서 시작한다 (만들 때 한 번만 읽는다). 시작 시간은 화면 폭을 안 뒤 재생 위치가 보이게 다시 맞춘다
   const carry = untrack(() => ({ place: memory?.place, tab: memory?.tab, cursor: playCursor, at: place, work }));
@@ -1630,12 +1634,8 @@
     if (!c || laneHeight <= 0) return;
     void fonts.loaded;
     void themeKey;
-    const ratio = window.devicePixelRatio || 1;
-    c.width = width * ratio;
-    c.height = laneHeight * ratio;
-    const g = c.getContext("2d");
+    const g = sharpContext(c, width, laneHeight, screenRatio.value, !recording);
     if (!g) return;
-    g.setTransform(ratio, 0, 0, ratio, 0, 0);
     // 그 연주자 트랙만 옅은 선으로 같이 보인다 (타브에 나오는 트랙과 같게)
     drawVolumeLane(g, { view: laneView, song: { ...song, tracks: song.tracks.filter((t) => t.playerId === player || laneTracks.some((l) => l.id === t.id)) }, activeId: activeTrackId, selected: new Set(), colors, range: volumeRange, css }, { ...lane.draw(laneList), label: t("ui.laneName"), beatLines: true, guide: loudnessGuide && volumeLane.guide ? loudnessGuide(loop ?? visibleTime(laneView)) : undefined });
     // 타브 커서 칸: 위 지판과 같은 세로 띠 (음량 막대와 커서 자리를 맞춰 보게)
@@ -1717,17 +1717,15 @@
 
   $effect(() => {
     if (!canvas) return;
-    const ratio = window.devicePixelRatio || 1;
-    canvas.width = width * ratio;
-    canvas.height = height * ratio;
-    const g = canvas.getContext("2d");
+    const ratio = screenRatio.value;
+    const g = sharpContext(canvas, width, height, ratio, !recording);
     if (!g) return;
-    g.setTransform(ratio, 0, 0, ratio, 0, 0);
     void fonts.loaded;
     void themeKey;
     g.fillStyle = css("--panel");
     g.fillRect(0, 0, width, height);
-    const x = (t: number) => LEFT + (t - start) * pxPerWhole;
+    // 기기 픽셀에 맞춘 자리: 점선으로 긋는 세로선도 번지지 않게
+    const x = (t: number) => Math.round((LEFT + (t - start) * pxPerWhole) * ratio) / ratio;
     const y = (string: number) => TOP + (string - 1) * gap;
     const end = start + (width - LEFT) / pxPerWhole;
 
@@ -2003,6 +2001,16 @@
     const tintOther = alphaOf("--tab-tint", 0.16);
     const ownBold = Number.parseFloat(css("--tab-own-weight")) >= 600;
     const panelColor = css("--panel");
+    /** 고른 트랙 숫자 색. 어두운 화면에서는 밝은 칸에 검은 숫자 (--tab-own-ink) */
+    const ownInk = css("--tab-own-ink");
+    const inkFlipped = ownInk !== css("--text");
+    /** 고른 트랙 칸 색 (트랙 색마다 한 번만 센다) */
+    const ownCells = new Map<string, string>();
+    const ownCell = (tint: string) => {
+      let cell = ownCells.get(tint);
+      if (cell === undefined) ownCells.set(tint, (cell = cellColor(tint, tintOwn, panelColor, ownInk)));
+      return cell;
+    };
     const fontNormal = `${fontPx}px "D2Coding", ui-monospace, Consolas, monospace`;
     const fontBold = `bold ${fontNormal}`;
     for (const f of marks.frets) {
@@ -2013,9 +2021,9 @@
       const tint = tabTint.on && tracks.length > 1 && owner ? colors?.get(owner) : undefined;
       const own = owner === activeTrackId;
       if (tint) {
-        g.globalAlpha = own ? tintOwn : tintOther;
+        g.globalAlpha = own ? 1 : tintOther;
         if (g.globalAlpha > 0) {
-          g.fillStyle = tint;
+          g.fillStyle = own ? ownCell(tint) : tint;
           box(f.string, f.left, f.width);
         }
         g.globalAlpha = 1;
@@ -2026,13 +2034,22 @@
         g.fillStyle = css("--accent");
         box(f.string, f.left, f.width);
         g.globalAlpha = 1;
+        // 칸이 이미 밝으면 덧칠이 잘 안 보이므로 테두리도 두른다
+        if (tint && own && inkFlipped) {
+          g.strokeStyle = css("--text");
+          g.lineWidth = 1.5;
+          g.strokeRect(f.left - 0.5, y(f.string) - fontPx / 2 - 1.5, f.width + 1, fontPx + 3);
+        }
       }
-      g.fillStyle = css((tint && !own) || f.ids.every((id) => ghosts?.has(id)) ? "--muted" : "--text");
+      const isGhostCell = f.ids.every((id) => ghosts?.has(id));
+      g.fillStyle = tint && own ? ownInk : css(tint || isGhostCell ? "--muted" : "--text");
+      if (tint && own && isGhostCell) g.globalAlpha = 0.6;
       // 고른 트랙 숫자는 굵게 (--tab-own-weight. 트랙 색을 칠할 때만: 한 트랙만 보이면 모두 같은 굵기)
       const bold = !!tint && own && ownBold;
       if (bold) g.font = fontBold;
       g.fillText(f.text, f.left + 2, y(f.string) + fontPx * 0.36);
       if (bold) g.font = fontNormal;
+      g.globalAlpha = 1;
       if (mergeMarks) {
         const top = y(f.string) - fontPx / 2 - 1;
         if (f.ids.some((id) => mergeMarks.dropped.has(id))) {
@@ -2208,13 +2225,16 @@
   <div class="canvas-wrap" bind:this={wrap} data-align={align} style:min-height={padOpen ? `min(${height}px, 45%)` : undefined}>
     <!-- 캔버스와 그 위에 겹치는 게임 밖 길이 표시를 한 칸에 묶는다 (지판 위치를 옮겨도 같이 움직인다) -->
     <div class="sheet" style:width="{width}px" style:height="{height}px">
+    <!-- 영상에는 ClearType의 색 번짐이 들어가지 않게, 녹화 중에는 글자를 회색조로 그리는 캔버스로 바꾼다 (sharpContext의 opaque) -->
+    {#key recording}
     <canvas
       bind:this={canvas}
       class:event-hover={!!eventHover || rulerHover || cutHover}
       class:wave-hover={waveHover || !!waveDrag}
       title={memoHover ? memoHover.text : cutHover ? t("ui.cutPieceOpen") : rulerHover ? t("ui.tabRulerHelp") : eventHover ? (eventHover.kind === "marker" ? t("ui.tabMarkerEdit", { name: markerName(eventHover) }) : t(eventHover.kind === "tempo" ? "ui.tabTempoEdit" : eventHover.kind === "key" ? "ui.tabKeyEdit" : "ui.tabMeterEdit")) : bandHover !== undefined ? t(bandHover === 0 ? "ui.tabTempoAdd" : "ui.tabMarkerAdd") : undefined}
       {ondblclick}
-      onpointerleave={() => (chordHover(undefined), (memoHover = undefined), (eventHover = undefined), (bandHover = undefined), (rulerHover = false), (waveHover = false), (cutHover = false), (hoverCell = undefined))} style:width="{width}px" style:height="{height}px" {onpointerdown} {onpointermove} {onpointerup} onpointercancel={onpointerup} oncontextmenu={(e) => (memoRowAt(e) || inChordRow(e.offsetX, e.offsetY)) && e.preventDefault()}></canvas>
+      onpointerleave={() => (chordHover(undefined), (memoHover = undefined), (eventHover = undefined), (bandHover = undefined), (rulerHover = false), (waveHover = false), (cutHover = false), (hoverCell = undefined))} {onpointerdown} {onpointermove} {onpointerup} onpointercancel={onpointerup} oncontextmenu={(e) => (memoRowAt(e) || inChordRow(e.offsetX, e.offsetY)) && e.preventDefault()}></canvas>
+    {/key}
     {#if chords?.sparse}<ChordRowHint style="left:{LEFT - 20}px;top:{CHORD_TOP + 1}px" />{/if}
     {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} {width} />{/if}
     </div>
@@ -2233,11 +2253,10 @@
       onpointercancel={onresizeup}
       ondblclick={() => saveVolumeLane({ state: volumeLane.state === "expanded" ? "compact" : "expanded" })}
     ><span class="grip"></span></div>
+    {#key recording}
     <canvas
       class="lane"
       bind:this={laneCanvas}
-      style:width="{width}px"
-      style:height="{laneHeight}px"
       title={t("ui.laneHelp")}
       onpointerdown={onlanedown}
       onpointermove={onlanemove}
@@ -2255,6 +2274,7 @@
         if (!lane.drag) lane.hover = undefined;
       }}
     ></canvas>
+    {/key}
   {/if}
   {#if padOpen}
     <!-- 프렛 숫자판: 화면 키보드가 없는 터치 기기에서 타브 입력.

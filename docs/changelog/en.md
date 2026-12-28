@@ -2,6 +2,30 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.6 (2026-12-28)
+
+The sixth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
+
+### Changes and improvements
+
+- In dark themes, the tab view now shows the selected track's fret numbers in black on a brighter box. Boxes for dark track colors are lightened a little so the numbers stay readable.
+- Settings → Display → **Other tracks** is now called **Selected track emphasis**, and its values are **None** (was Strong), **Normal**, and **Strong** (was Outline). The display and your saved setting stay the same. Command search still finds the old names.
+- When a MIDI or MusicXML import runs short of chords, the least important notes are dropped first. The top and bottom notes of the song are kept, and notes doubled by another instrument go first. To import as before, set **Drop order** to **Middle first (keep outer)** (Labs).
+- When chords are short, up to 3 instruments that are **fine to leave out** are listed, least important first. Instruments that carry the melody or bass are not suggested. Nothing is left out until you press [Leave out] (Labs).
+- **Match tempo to the reference** (Labs → Tempo ▸): finds bars with a tempo gap from the original and writes tempos so they meet the original there. You can also open it with the button next to the tempo gap notice in Dynamics vs. original. A table shows the tempo gap and the new tempos bar by bar before you apply. Some bars may be matched wrongly, so listen along with the original afterwards.
+- **Match volume to the reference** (Labs): added a **Match all…** button above the table in Dynamics vs. original. It raises and lowers v by each bar's difference, all at once. Volume differences between notes inside a bar are kept.
+- **Drift** in Dynamics vs. original is now called **Tempo gap** and reads like "2.79 s ahead" or "0.12 s behind" instead of + and −. Ahead means your song runs before the original.
+- The table in Dynamics vs. original now follows the current bar during playback. If you scroll it yourself, it follows again after 4 seconds.
+
+### Fixes
+
+- Fixed smudged bold text in the tab view: the selected track's fret numbers and the chord names. Bold text in the piano roll and the MML editor is sharper too.
+- Fixed blurry text and lines in the piano roll, tab, and volume lane when the browser zoom is not 100%, such as 90% or 125%. Fret boxes and note edges are now crisp at 100% as well. Staff view was not affected.
+- Fixed many notes being left out when importing MIDI made by Basic Scriptor because another instrument had the same pitch. **Keep one of the same note across parts** now compares only parts played by the same instrument (Labs).
+- Fixed Basic Scriptor MIDI with a single decimal tempo drifting away from the original recording toward the end of the song. **Tempo import** now starts on **Fit within tolerance**, which splits the tempo into several whole-number tempos to keep the original timing (Labs).
+- Songs imported with an earlier version do not change. Import the MIDI again to get the missing notes back.
+- Fixed **Match note starts to the reference** giving no notice when the chosen bars have a large tempo gap from the original, where it could match the wrong notes and make the tempo worse. It now shows the bar where the gap starts and its largest value, and asks once more before applying.
+
 ## 1.1.5-beta.5 (2026-12-28)
 
 The fifth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).

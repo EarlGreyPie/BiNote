@@ -72,6 +72,8 @@
   --tab-tint: 0.16;
   --tab-tint-own: 0.62;
   --tab-own-weight: 600;
+  /* 고른 트랙 숫자 색. 어두운 화면은 아래에서 밝은 칸에 검은 숫자로 바꾼다 (EarlGreyPie 2026-12-28) */
+  --tab-own-ink: var(--text);
   /* 오선보 다른 트랙: 바탕 쪽으로 섞는 양, 1이면 트랙 색 대신 회색(글자 보조색)에서 섞는다 */
   --staff-other-dim: 0.5;
   --staff-other-grey: 0;
@@ -520,9 +522,21 @@
 :root[data-light-bg="darkgray"] input.scroll {
   mix-blend-mode: multiply;
 }
+:root[data-theme="dark"],
+:root[data-theme="modern-minimal-dark"] {
+  --tab-tint-own: 0.9;
+  --tab-own-ink: #121212;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --tab-tint-own: 0.9;
+    --tab-own-ink: #121212;
+  }
+}
 :root[data-other-tab="strong"] {
   --tab-tint: 0.32;
   --tab-tint-own: 0.32;
+  --tab-own-ink: var(--text);
   --tab-own-weight: 400;
 }
 :root[data-calm][data-other-tab="strong"] {

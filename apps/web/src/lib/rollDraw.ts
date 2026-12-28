@@ -57,6 +57,7 @@ import {
 } from "./roll";
 import { memoDotSplit, TRACK_DOT } from "./memoRow";
 import { drawChordRow, type ChordFit } from "./chordRow";
+import { sharpContext } from "./sharpCanvas";
 
 /**
  * 녹음 중 미리 보이는 음 (아직 곡에 넣지 않았다). kind: placed = 넣을 음(color = 들어갈 트랙 색),
@@ -149,7 +150,9 @@ export interface RollDrawOptions {
   /** 연주 시각 눈금 (실험실 beatGrid, 기본 끔) */
   readonly playedTicks?: boolean | undefined;
   readonly css: (name: string) => string;
-  /** 캔버스 배율 (화면 1px = 캔버스 몇 px). 없으면 기기 배율(devicePixelRatio). 롤 녹화는 출력 크기에 맞춘 값을 준다 */
+  /** 화면에 보이는 롤: 기기 배율(screenRatio). 기기 픽셀에 맞춰 또렷하게 그린다 (sharpContext) */
+  readonly screen?: number | undefined;
+  /** 롤 녹화: 출력 크기에 맞춘 캔버스 배율 (화면 1px = 캔버스 몇 px). 부드럽게 흘러가게 자리를 맞추지 않는다 */
   readonly ratio?: number | undefined;
   /** 모든 트랙을 고른 트랙처럼 진하게 (롤 녹화: 영상에서 트랙마다 진하기가 다르지 않게) */
   readonly allActive?: boolean | undefined;
@@ -264,6 +267,14 @@ export function rollTone(css: (name: string) => string): RollTone {
   };
 }
 
+function plainContext(canvas: HTMLCanvasElement, width: number, height: number, ratio: number): CanvasRenderingContext2D | null {
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const g = canvas.getContext("2d");
+  g?.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return g;
+}
+
 export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   const v = o.view;
   const s = o.song;
@@ -274,12 +285,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   const overVideo = o.overVideo;
   const cursorAt = o.cursorAt;
   const range = o.range;
-  const ratio = o.ratio ?? (window.devicePixelRatio || 1);
-  canvas.width = v.width * ratio;
-  canvas.height = v.height * ratio;
-  const g = canvas.getContext("2d");
+  const g = o.screen !== undefined ? sharpContext(canvas, v.width, v.height, o.screen, !overVideo) : plainContext(canvas, v.width, v.height, o.ratio ?? 1);
   if (!g) return;
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
   const bg = o.css("--panel");
   const line = o.css("--line");
   // 격자·검은건반 줄·다른 트랙 음의 진하기 (app.css의 --roll-* 값, 차분하게 보기에서 옅어진다)

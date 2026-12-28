@@ -42,6 +42,7 @@ import type { MidiAnalysis, MidiPart } from "./analyze.js";
 import { fitGridNotes } from "./writable.js";
 import { compressChords, type CompressOptions, type CompressOrder, type CompressPreset } from "./compress.js";
 import { drumInstrument } from "./gm.js";
+import { songImportance, type SongImportance } from "./importance.js";
 import { prepareQuantize, tidy, type GridNote, type PreparedQuantize, type QuantizeOptions, type QuantizeResult } from "./quantize.js";
 import { assignVoices } from "./voices.js";
 import { prepareBeatQuantize, type BeatGridStats } from "./beatGrid.js";
@@ -104,7 +105,7 @@ export interface ImportPlan {
    * 두 손 구분은 같은 악기 번호의 두 파트(또는 악보의 큰보표)일 때만 파트로 한다
    */
   readonly order?: CompressOrder;
-  /** 여러 파트에 겹친 같은 음은 하나만: 같은 높이가 DOUBLE_SECONDS 안에 다른 파트에도 있으면 가장 센 음만 남긴다 (드럼 제외, 기본 끔) */
+  /** 여러 파트에 겹친 같은 음은 하나만: 같은 높이가 DOUBLE_SECONDS 안에 같은 게임 악기로 가는 다른 파트에도 있으면 가장 센 음만 남긴다 (드럼 제외, 기본 끔) */
   readonly dedupeAcrossParts?: boolean;
   /**
    * 악보(MusicXML)의 이음줄 (1.1.5, 기본 keep). exact 가져오기에서만 쓴다.
@@ -135,16 +136,19 @@ const DOUBLE_SECONDS = 0.05;
 
 /**
  * 여러 파트가 함께 가진 같은 음(한 소리를 스템마다 받아 적은 것 등)을 하나만 남긴다: 가장 센 음, 세기가 같으면 음이 더 많은 파트의 음.
- * 드럼은 그대로 둔다. 같은 파트 안의 되풀이는 지우지 않는다. ignore는 곡에 넣지 않을 파트 (거기 있는 음 때문에 다른 파트 음을 지우지 않게)
+ * 드럼은 그대로 둔다. 같은 파트 안의 되풀이는 지우지 않는다. groupOf가 같은 파트끼리만 견준다 (가져오기는 게임 악기: 다른 악기로 가는
+ * 음까지 지우면 베이스 음이 현 음으로 바뀌는 것처럼 그 악기의 음이 사라진다). ignore는 곡에 넣지 않을 파트 (거기 있는 음 때문에 다른 파트 음을 지우지 않게)
  */
-export function dedupeParts(parts: readonly MidiPart[], ignore: ReadonlySet<string> = new Set()): { parts: MidiPart[]; removed: number } {
-  const byPitch = new Map<number, { readonly part: MidiPart; readonly note: MidiPart["notes"][number] }[]>();
+export function dedupeParts(parts: readonly MidiPart[], ignore: ReadonlySet<string> = new Set(), groupOf: (part: MidiPart) => string = () => ""): { parts: MidiPart[]; removed: number } {
+  const byPitch = new Map<string, { readonly part: MidiPart; readonly note: MidiPart["notes"][number] }[]>();
   for (const part of parts) {
     if (part.drum || ignore.has(part.id)) continue;
+    const group = groupOf(part);
     for (const note of part.notes) {
-      const list = byPitch.get(note.pitch);
+      const key = `${note.pitch}:${group}`;
+      const list = byPitch.get(key);
       if (list) list.push({ part, note });
-      else byPitch.set(note.pitch, [{ part, note }]);
+      else byPitch.set(key, [{ part, note }]);
     }
   }
   const drop = new Set<MidiPart["notes"][number]>();
@@ -397,7 +401,8 @@ function planParts(analysis: MidiAnalysis, plan: ImportPlan): { parts: MidiPart[
   let doubled = 0;
   if (plan.dedupeAcrossParts) {
     const kept = new Set(plan.players.filter((p) => !isDropped(p)).flatMap((p) => p.parts));
-    const out = dedupeParts(parts, new Set([...used].filter((id) => !kept.has(id))));
+    const instrument = new Map(plan.players.flatMap((p) => p.parts.map((id) => [id, p.instrument.canonical] as const)));
+    const out = dedupeParts(parts, new Set([...used].filter((id) => !kept.has(id))), (p) => instrument.get(p.id) ?? "");
     parts = out.parts;
     doubled = out.removed;
   }
@@ -696,9 +701,23 @@ function playerHands(pp: PlayerPlan, partOf: ReadonlyMap<string, MidiPart>, orde
   return handsOf(parts);
 }
 
-function compressOptions(pp: PlayerPlan, partOf: ReadonlyMap<string, MidiPart>, profile: GameProfile, order: CompressOrder | undefined): CompressOptions {
+/** 연주자마다의 음으로 곡 전체 음 점수를 준비한다. 뺀 연주자의 음은 세지 않고, 타악기는 높이로 견주지 않는다 */
+function importanceOf(plan: ImportPlan, notes: readonly (readonly GridNote[])[], timeSig: readonly TimeSigEvent[]): SongImportance {
+  const playing = notes.map((list, k) => (isDropped(plan.players[k]!) ? [] : list));
+  const drum = plan.players.map((pp) => !!drumKindOf(pp));
+  return songImportance(playing.map((list, k) => (drum[k] ? [] : list)), playing.filter((_, k) => drum[k]).flat(), timeSig);
+}
+
+function compressOptions(
+  pp: PlayerPlan,
+  partOf: ReadonlyMap<string, MidiPart>,
+  profile: GameProfile,
+  order: CompressOrder | undefined,
+  weigh?: CompressOptions["weigh"],
+): CompressOptions {
   const hands = playerHands(pp, partOf, order);
   return {
+    ...(weigh ? { weigh } : {}),
     ...(order ? { order, holds: holdsTone(profile, pp.instrument.canonical) } : {}),
     max: pp.chords,
     ...(pp.preset ? { preset: pp.preset } : {}),
@@ -774,6 +793,8 @@ function assemble(
 
   // 연주자 악기로 바꾼 뒤 합쳐진 음 (드럼 높이를 타악기 한 높이로 바꾼 뒤 등)
   let instrumentMerged = 0;
+  const gathered = plan.players.map((pp) => playerNotes(pp, byPart, partOf, profile, plan.order));
+  const importance = importanceOf(plan, gathered.map((g) => g.notes), analysis.timeSig);
   plan.players.forEach((pp, planIndex) => {
     const drumKind = drumKindOf(pp);
     for (const id of pp.parts) {
@@ -781,7 +802,7 @@ function assemble(
       countedDrums.add(id);
       unmappedDrums += (byPart.get(id) ?? []).filter((n) => drumInstrument(n.pitch) === undefined).length;
     }
-    const { notes, merged: mergedHere } = playerNotes(pp, byPart, partOf, profile, plan.order);
+    const { notes, merged: mergedHere } = gathered[planIndex]!;
     if (isDropped(pp)) {
       if (notes.length > 0) compressed.push({ plan: planIndex, player: "", dropped: notes.length, shortened: 0, filled: 0, merged: 0, tailsTrimmed: 0, notes: notes.length, lost: notes.length });
       return;
@@ -790,7 +811,8 @@ function assemble(
     if (notes.length === 0) return;
 
     const hands = playerHands(pp, partOf, plan.order);
-    const result = compressChords(notes, compressOptions(pp, partOf, profile, plan.order));
+    const result = compressChords(notes, compressOptions(pp, partOf, profile, plan.order, (n, sounding) => importance.within(n, planIndex, sounding)));
+    importance.drop(result.dropped);
     // 화음감쇠: 손마다 함께 치는 음 수만큼 v를 낮춘다
     const volumeOf = (n: GridNote) => velocityToVolume(n.velocity, profile);
     const volumes = drumKind || plan.attenuate === false ? undefined : attenuateChords(result.notes, volumeOf, profile, hands);
@@ -984,6 +1006,32 @@ export interface LossCurve {
   readonly loss: readonly number[];
   /** 시작을 잃는 음 수 */
   readonly lost: readonly number[];
+  /** 잃는 음 점수 (importance.ts: 곡의 선율·베이스가 크고 다른 악기와 겹친 음이 작다). 화음을 나누는 데는 쓰지 않고, 빼도 괜찮은 악기를 견주는 데 쓴다 */
+  readonly score: readonly number[];
+  /** 이 연주자가 멜로디나 베이스를 맡는다 (leadOf). 빼라고 권하지 않는다 */
+  readonly lead?: "melody" | "bass";
+}
+
+/** 파트 이름과 GM 번호로 아는 베이스·노래 파트. bassoon·bass drum·bass clarinet은 베이스 파트로 보지 않는다 */
+const BASS_NAME = /\bbass(?!\s*(?:drum|clarinet))(?![a-z])|contrabass|베이스|ベース(?!ドラム)|贝斯|貝斯/i;
+const MELODY_NAME = /vocal|voice|melody|\blead\b|보컬|노래|멜로디|선율|ボーカル|メロディ|主旋律|人声|人聲/i;
+const isBassPart = (p: MidiPart) => !p.drum && ((p.program >= 32 && p.program <= 39) || p.program === 43 || BASS_NAME.test(p.name.replace(/_/g, " ")));
+const isMelodyPart = (p: MidiPart) => !p.drum && ((p.program >= 52 && p.program <= 54) || MELODY_NAME.test(p.name.replace(/_/g, " ")));
+/** 치는 순간의 이 비율을 넘게 곡의 맨위음(맨아래음)을 치면 멜로디(베이스)로 본다. 화음 병합의 "선율로 보입니다"와 같은 문턱 */
+const LEAD_SHARE = 0.5;
+
+/** 연주자가 멜로디나 베이스를 맡는지: 그런 파트가 하나라도 섞였거나, 치는 순간의 절반 넘게 곡의 맨위음·맨아래음을 친다 */
+function leadOf(pp: PlayerPlan, partOf: ReadonlyMap<string, MidiPart>, notes: readonly GridNote[], importance: SongImportance): "melody" | "bass" | undefined {
+  if (drumKindOf(pp) || notes.length === 0) return undefined;
+  const parts = pp.parts.flatMap((id) => partOf.get(id) ?? []);
+  if (parts.some(isBassPart)) return "bass";
+  if (parts.some(isMelodyPart)) return "melody";
+  // 음 수가 아니라 치는 순간으로 센다: 화음으로 치는 악기는 끝 음 말고도 음이 많아 비율이 묽어진다
+  const momentOf = (n: GridNote) => `${n.start.n}/${n.start.d}`;
+  const moments = new Set(notes.map(momentOf)).size;
+  const share = (side: "top" | "bottom") => new Set(notes.filter((n) => importance.edge(n)[side]).map(momentOf)).size / moments;
+  if (share("top") > LEAD_SHARE) return "melody";
+  return share("bottom") > LEAD_SHARE ? "bass" : undefined;
 }
 
 /** 끝이 잘린 음은 통째로 빠진 음보다 이만큼만 아프다 (음은 치지만 여운이 짧다) */
@@ -1001,20 +1049,27 @@ export function lossCurves(analysis: MidiAnalysis, plan: ImportPlan, profile: Ga
   // 칸 맞춤은 실제 가져오기와 같은 길로 (박마다 고르기면 박 격자)
   const placed = plan.quantize?.exact ? exactPlace(foldParts(parts, profile).parts) : (beatQuantizer(base, parts, plan) ?? prepareQuantize(parts, base.tempo, plan.quantize)).place();
   const byPart = groupByPart(placed.notes);
-  return plan.players.map((pp) => {
-    const { notes } = playerNotes(pp, byPart, partOf, profile, plan.order);
-    const loss = [notes.reduce((s, n) => s + n.velocity / 127, 0)];
+  const gathered = plan.players.map((pp) => playerNotes(pp, byPart, partOf, profile, plan.order).notes);
+  const importance = importanceOf(plan, gathered, base.timeSig);
+  const loudness = (n: GridNote) => n.velocity / 127;
+  return plan.players.map((pp, k) => {
+    const notes = gathered[k]!;
+    const loss = [notes.reduce((s, n) => s + loudness(n), 0)];
+    const score = [notes.reduce((s, n) => s + importance.of(n), 0)];
     const lost = [notes.length];
-    if (notes.length === 0) return { notes: 0, loss, lost };
-    const options = compressOptions(pp, partOf, profile, plan.order);
+    if (notes.length === 0) return { notes: 0, loss, lost, score };
+    const options = compressOptions(pp, partOf, profile, plan.order, (n, sounding) => importance.within(n, k, sounding));
     const most = drumKindOf(pp) ? 1 : profile.maxChordsPerPlayer * 2;
     for (let max = 1; max <= most; max++) {
       const r = compressChords(notes, { ...options, max });
-      loss.push(r.dropped.reduce((s, n) => s + n.velocity / 127, 0) + r.cuts.reduce((s, c) => s + (c.note.velocity / 127) * c.ratio * CUT_WEIGHT, 0));
+      const sum = (worth: (n: GridNote) => number) => r.dropped.reduce((s, n) => s + worth(n), 0) + r.cuts.reduce((s, c) => s + worth(c.note) * c.ratio * CUT_WEIGHT, 0);
+      loss.push(sum(loudness));
+      score.push(sum(importance.of));
       lost.push(r.dropped.length);
       if (loss[max]! < NOTHING) break;
     }
-    return { notes: notes.length, loss, lost };
+    const lead = leadOf(pp, partOf, notes, importance);
+    return { notes: notes.length, loss, lost, score, ...(lead ? { lead } : {}) };
   });
 }
 
@@ -1055,35 +1110,45 @@ export function lostNotes(curves: readonly LossCurve[], chords: readonly number[
   return curves.reduce((s, c, k) => s + at(c.lost, chords[k] ?? 1), 0);
 }
 
-/** 곡 전체 음의 이 비율은 살아나야 악기를 빼라고 권한다 (몇 음 때문에 악기를 빼라고 하지 않게) */
+/** 악기를 빼서 곡 전체 음 점수의 이 비율은 더 살아나야 권한다 (몇 음 때문에 악기를 빼라고 하지 않게) */
 const SUGGEST_SHARE = 0.01;
+/** 한 번에 권하는 악기 수 */
+const SUGGEST_MAX = 3;
+
+export interface DropSuggestion {
+  readonly player: number;
+  /** 이 악기의 음이 곡 전체 음 점수에서 차지하는 비율 (0..1) */
+  readonly share: number;
+  /** 이 악기를 빼면 더 살아나는 다른 악기의 음 수 */
+  readonly regained: number;
+}
 
 /**
- * 빼면 좋은 악기 하나: 그 악기를 0화음으로 하고 다시 나누면 곡 전체 손실이 가장 많이 주는 것. 자동으로 빼지는 않는다.
- * saved = 그만큼 덜 잃는 음 수 (뺀 악기의 음을 모두 잃는 것까지 친 값). 이미 "빼도 됨"인 연주자는 보지 않는다
+ * 빼도 괜찮은 악기를 중요도(음 점수 합)가 낮은 순으로. 그 악기를 0화음으로 하고 다시 나누면 뺀 악기의 음을 모두 잃고도
+ * 곡 전체로 잃는 점수가 주는 것만 든다. 자동으로 빼지는 않는다. 이미 "빼도 됨"인 연주자와
+ * 멜로디·베이스를 맡은 연주자(lead)는 권하지 않는다
  */
-export function suggestDrop(
+export function suggestDrops(
   curves: readonly LossCurve[],
   players: readonly Pick<PlayerPlan, "droppable">[],
   chords: readonly number[],
   total: number,
-): { readonly player: number; readonly saved: number } | undefined {
-  const sum = (given: readonly number[]) => curves.reduce((s, c, k) => s + at(c.loss, given[k] ?? 1), 0);
-  const now = sum(chords);
-  const lost = lostNotes(curves, chords);
-  const enough = Math.max(1, curves.reduce((s, c) => s + c.notes, 0) * SUGGEST_SHARE);
-  let best: { player: number; saved: number; gain: number } | undefined;
+): DropSuggestion[] {
   // 연주자가 하나뿐이면 뺄 것이 없다
-  if (curves.filter((c, k) => c.notes > 0 && (chords[k] ?? 1) > 0).length < 2) return undefined;
+  if (curves.filter((c, k) => c.notes > 0 && (chords[k] ?? 1) > 0).length < 2) return [];
+  const sum = (given: readonly number[]) => curves.reduce((s, c, k) => s + at(c.score, given[k] ?? 1), 0);
+  const whole = curves.reduce((s, c) => s + c.score[0]!, 0);
+  const now = sum(chords);
+  const found: DropSuggestion[] = [];
   curves.forEach((c, k) => {
-    if (c.notes === 0 || players[k]?.droppable) return;
+    if (c.notes === 0 || c.lead || players[k]?.droppable || (chords[k] ?? 1) === 0) return;
     const given = shareChords(curves, players.map((p, i) => (i === k ? { droppable: true } : p)), total);
-    if (given[k] !== 0) return;
-    const gain = now - sum(given);
-    const saved = lost - lostNotes(curves, given);
-    if (gain > NOTHING && saved >= enough && (!best || gain > best.gain)) best = { player: k, saved, gain };
+    // 빼도 된다고 해도 나누기가 화음을 주는 악기는 [빼기]를 눌러도 빠지지 않으므로 권하지 않는다
+    if (given[k] !== 0 || now - sum(given) < Math.max(NOTHING, whole * SUGGEST_SHARE)) return;
+    const others = (g: readonly number[]) => lostNotes(curves, g) - at(c.lost, g[k] ?? 1);
+    found.push({ player: k, share: c.score[0]! / whole, regained: others(chords) - others(given) });
   });
-  return best && { player: best.player, saved: best.saved };
+  return found.sort((a, b) => a.share - b.share).slice(0, SUGGEST_MAX);
 }
 
 export interface LossAllocation {
@@ -1094,7 +1159,7 @@ export interface LossAllocation {
 
 /**
  * 곡 전체 화음 나누기의 새 방식 (실험실 midiBudget): 실제로 덜 빠지는 쪽에 한 칸씩 (lossCurves + shareChords).
- * 겹친 음 지우기를 켠 채 악기가 빠지면 그 악기에 모였던 음이 다른 파트로 돌아오므로, 빠진 악기를 두고 한 번 더 재서 나눈다
+ * 악기가 빠지면 그 악기와 겹쳐서 지웠거나 덜 중요하게 본 다른 악기의 음이 달라지므로, 빠진 악기를 두고 한 번 더 재서 나눈다
  */
 export function allocateByLoss(
   analysis: MidiAnalysis,
@@ -1108,7 +1173,7 @@ export function allocateByLoss(
   const curves = measure(start);
   const chords = shareChords(curves, plan.players, total);
   const first: ImportPlan = { ...plan, players: plan.players.map((p, k) => ({ ...p, chords: chords[k]! })) };
-  if (!plan.dedupeAcrossParts || !first.players.some(isDropped)) return { plan: first, curves };
+  if (!first.players.some(isDropped)) return { plan: first, curves };
   const again = measure(first);
   // 이미 뺀 악기는 뺀 채로 둔다
   const rest = shareChords(again.map((c, k) => (isDropped(first.players[k]!) ? { ...c, notes: 0 } : c)), plan.players, total);

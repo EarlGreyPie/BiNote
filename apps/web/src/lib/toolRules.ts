@@ -141,6 +141,7 @@ export const NOT_PICKED_SLOTS: ReadonlySet<MenuSlot> = new Set<MenuSlot>([
   "lab.videoBars",
   "lab.tempoLength",
   "lab.timeScale",
+  "lab.tempoFit",
   "lab.fitTrim",
   "lab.clearPlayedAll",
   "lab.playedTicks",

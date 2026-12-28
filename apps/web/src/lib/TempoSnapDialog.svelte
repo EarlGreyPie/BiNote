@@ -28,6 +28,7 @@
   import BarTargetRow, { barTarget, initialBarMode, type BarMode, type TempoTarget } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
+  import { tempoGapText } from "./tempoGap";
   import type { PreviewRow } from "./output";
 
   /**
@@ -41,7 +42,12 @@
     limit: number;
     tempoRange: { readonly min: number; readonly max: number };
     preview: (target: TempoTarget, settings: TempoSnapSettings) => TempoSnapPreview | undefined;
-    onapply: (target: TempoTarget, settings: TempoSnapSettings) => void;
+    /** 넣었으면 true (묻는 창에서 취소하면 창을 열어 둔다) */
+    onapply: (target: TempoTarget, settings: TempoSnapSettings) => Promise<boolean>;
+    /** 음 시작 맞추기만: 고른 자리가 찾는 창(초)보다 크게 원곡과 벌어져 있으면 그 첫 마디와 가장 큰 양(초). 원곡 어긋남부터 맞춰야 하면 offset 안내 글 */
+    measure?: ((target: TempoTarget, window: number) => { readonly bar: number; readonly most: number; readonly offset?: string } | undefined) | undefined;
+    /** 실험실: 원곡에 템포 맞추기 창으로 바꿔 열기 */
+    onfit?: (() => void) | undefined;
     /** 못 맞춘 음 자리로 가기 (창은 열어 둔다) */
     onjump: (at: number) => void;
     /** 실험실 범위 밖 템포를 길이로 풀기를 쓸 수 있는지 (못 맞춘 음 목록에 단추가 생긴다) */
@@ -49,7 +55,7 @@
     onclose: () => void;
   }
 
-  let { kind, loopBars, loopRange, limit, tempoRange, preview, onapply, onjump, canFold = false, onclose }: Props = $props();
+  let { kind, loopBars, loopRange, limit, tempoRange, preview, onapply, measure, onfit, onjump, canFold = false, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   const WINDOWS = [30, 60, 100] as const;
@@ -82,14 +88,25 @@
   const over = $derived(result?.rows.some((r) => r.after > r.limit) ?? false);
   const ready = $derived(!!target && !!result && !result.none);
 
+  /** 고른 자리가 원곡과 찾는 창보다 크게 벌어져 있는지. 처음 셀 때 오래 걸릴 수 있어 창을 그린 뒤에 센다 */
+  let far = $state.raw<{ readonly bar: number; readonly most: number; readonly offset?: string } | undefined>(undefined);
+
   $effect(() => {
     dialog.showModal();
   });
+  $effect(() => {
+    const [at, look] = [target, windowMs / 1000];
+    if (!measure || !at) {
+      far = undefined;
+      return;
+    }
+    const timer = setTimeout(() => (far = measure(at, look)), 50);
+    return () => clearTimeout(timer);
+  });
 
-  function apply() {
+  async function apply() {
     if (!ready || !target) return;
-    onapply(target, settings);
-    dialog.close();
+    if (await onapply(target, settings)) dialog.close();
   }
 </script>
 
@@ -116,6 +133,10 @@
     </div>
   </div>
   {#if kind === "snap"}<p class="muted small">{t("ui.tempoSnapLimits")}</p>{/if}
+  {#if far}
+    <p class="warn" role="status">{t("ui.tempoSnapFar", { bar: far.bar, gap: tempoGapText(far.most, t), ms: windowMs })}</p>
+    {#if far.offset}<p class="warn">{far.offset}</p>{:else if onfit}<div class="spots"><button class="small" onclick={onfit}>{t("ui.tempoFit")}…</button></div>{/if}
+  {/if}
   {#if result}
     {#if result.found}
       <p>{t("ui.tempoSnapFound", { found: result.found.found, total: result.found.total, ms: result.found.ms })}</p>

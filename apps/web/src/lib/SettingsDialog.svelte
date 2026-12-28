@@ -971,7 +971,7 @@
     font-family: "D2Coding", ui-monospace, monospace;
   }
   .other-preview.tab text.own {
-    fill: var(--text);
+    fill: var(--tab-own-ink);
   }
   .other-preview.tab text.other {
     fill: var(--muted);

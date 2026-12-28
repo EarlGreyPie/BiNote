@@ -208,6 +208,7 @@ export const MENU_SLOTS = [
   "lab.videoBars",
   "lab.tempoLength",
   "lab.timeScale",
+  "lab.tempoFit",
   "lab.fitTrim",
   "lab.clearPlayed",
   "lab.clearPlayedAll",
@@ -400,7 +401,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
   // 1.1.0에도 실험실에 남는 기능만 (실측·실기 확인이 남았거나 더 써 볼 것)
   labs: [
     { group: "lab.technique", items: ["lab.pedal", "-", "lab.accomp", "-", "lab.reverb", "lab.reverbStamp"] },
-    { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength", "lab.timeScale"] },
+    { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength", "lab.timeScale", "lab.tempoFit"] },
     { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix"] },
     { group: "lab.recordTakes", items: ["lab.loopBars", "-", "lab.recordAgain", "lab.recordPrev", "lab.recordNext", "lab.recordBase", "lab.recordBars", "-", "lab.recordDone"] },
     { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols"] },
