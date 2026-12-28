@@ -187,6 +187,8 @@ export interface StaffHit {
   readonly x1: number;
   readonly y0: number;
   readonly y1: number;
+  /** 음표 머리의 왼쪽 끝. x0은 꾸밈음과 아르페지오 물결선까지 들어 머리보다 한참 앞일 수 있다 */
+  readonly headX?: number;
   readonly trackId: string;
   readonly noteId: string;
 }
@@ -543,11 +545,11 @@ export function drawStaff(
             const ids = headsOf(item, lanes[lane]!.clef, lanes[lane]!.v, lanes[lane]!.count, bar.fifths).ids;
             note.getYs().forEach((y, k) => {
               const id = ids[k];
-              if (id !== undefined) hits.push({ x0, x1, y0: y - 6, y1: y + 6, trackId: track(id), noteId: id });
+              if (id !== undefined) hits.push({ x0, x1, headX: nx, y0: y - 6, y1: y + 6, trackId: track(id), noteId: id });
             });
           }
           // 기둥·꼬리 쪽을 누르면 대표 음
-          hits.push({ x0, x1, y0: box.getY() - 2, y1: box.getY() + box.getH() + 2, trackId: track(item.noteId), noteId: item.noteId });
+          hits.push({ x0, x1, headX: nx, y0: box.getY() - 2, y1: box.getY() + box.getH() + 2, trackId: track(item.noteId), noteId: item.noteId });
         }
       });
     }

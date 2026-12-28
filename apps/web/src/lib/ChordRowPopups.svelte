@@ -35,6 +35,7 @@
 {#if tip && pos}
   <div class="chord-tip" role="tooltip" bind:offsetWidth={width} bind:offsetHeight={height} style:left="{pos.left}px" style:top="{pos.top}px">
     <span><strong>{tip.label.text}</strong> {tip.label.tones.join(" ")}</span>
+    {#if tip.label.made}<span class="muted">{t("ui.chordRowMade")}</span>{/if}
     {#if tip.label.weak}<span class="muted">{tip.label.other ? t("ui.chordRowWeakOther", { chord: tip.label.other }) : t("ui.chordRowWeak")}</span>{/if}
   </div>
 {/if}

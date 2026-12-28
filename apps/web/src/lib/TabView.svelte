@@ -59,6 +59,7 @@
   import { arrowGoesToApp, editPicked, gluePicked, notesInRange, placeLayers, pruneSelection, scalePicked, selectionRange, tiePicked, type TrackChanges } from "./tabSelect";
   import { noteClipboard } from "./noteClipboard.svelte";
   import type { MergeMarks } from "./mergeReport";
+  import { drawTabBands } from "./mergeTechnique";
   import { rulerTicks, tabCellAt } from "./tabGrid";
   import LooseMarks from "./LooseMarks.svelte";
   import { loosePins, type PlacedPin } from "./looseLength";
@@ -2062,8 +2063,14 @@
           g.fillStyle = css("--danger");
           g.fillRect(f.left + f.width, top - 1, 2.5, fontPx + 4);
         }
+        // 앞 음이 빠져 시작이 당겨질 음은 숫자 왼쪽에
+        if (f.ids.some((id) => mergeMarks.pulled?.has(id))) {
+          g.fillStyle = css("--accent");
+          g.fillRect(f.left - 2.5, top - 1, 2.5, fontPx + 4);
+        }
       }
     }
+    if (mergeMarks?.groups) drawTabBands(g, mergeMarks.groups, { x, top: y(1) - fontPx / 2 - 5, min: labelEdge, max: width, color: css("--accent") });
     if (symbols) drawTabSymbols(g, { marks: symbols.marks, song: symbols.song, tuning, frets: marks.frets, x, y, fontPx, color: css("--text"), panel: panelColor });
     g.font = fontNormal;
     // 게임 밖 길이 (실험실 looseLength): 숫자 칸(빈틈은 앞 음 줄의 그 시간)에 겹쳐 그릴 자리. 타브로 못 치는 음이면 × 줄에

@@ -25,6 +25,8 @@ export * from "./offgrid.js";
 export * from "./spread.js";
 export * from "./merge-tracks.js";
 export { type MergeWeight, type TrimmedUnit } from "./merge-score.js";
+export type { MergeTechniques, TechniqueChange, TechniqueTag } from "./merge-groups.js";
+export { brokenByMerge } from "./merge-made.js";
 export { noteAt } from "./note-unit.js";
 export * from "./merge-target.js";
 export * from "./book-ways.js";

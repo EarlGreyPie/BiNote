@@ -1058,6 +1058,13 @@ Song menu → Fit the character limit → **Merge chords** works on a group of t
   - **Keep important notes** (default) compares the incoming note with the notes in its way and drops the less important side. Highest, lowest, long, loud and on-beat notes are kept more; notes doubled at the same pitch or an octave apart and very short notes go first. The levels keep their promises (level 2 drops doubled notes only).
   - **Previous method** drops from the track being emptied first, the same as with Labs off.
   - Try shortening note ends before dropping (on by default): nothing is dropped if shortening an end lets the note start. At least half of the note or a quarter note must remain.
+  - Keep technique notes together (1.1.5, on by default): notes made together, such as rolled chords, grace notes and trills/tremolos, are handled as one technique group. When off, every note is judged on its own.
+    - Rolled chords keep their highest and lowest notes. With shortening on, middle notes are shortened and fitted in; with it off, the remaining notes are spaced evenly again after a drop.
+    - Grace notes and trills/tremolos are never left half done. When there is no room, only the main note stays or the whole group is dropped. At level 2 the group is kept or dropped whole.
+    - With shortening on, notes lengthened by the pedal or up to the next note go back to their original length to make room. Slides keep the note they arrive at.
+    - Quiet reverb notes are dropped first, and the v of ghost notes is not raised.
+    - The result shows how many technique groups change, and each dropped or shortened note shows its technique. Notes without a record, such as in imported songs, are found by shape and labeled "looks like a rolled chord" and so on; these chords are not spaced again.
+    - If merging means some made records can no longer be restored or edited again, their number is shown.
   - Instead of **Priority**, each track has an **Importance**. **Protect** is never dropped or shortened (several tracks allowed), **High** loses fewer notes and **Low** loses notes first. A track marked as melody starts as Protect and one marked as bass as High. "Looks like melody" and "Looks like bass" are guesses and don't change the setting.
   - When two tracks become one, either the highest or the lowest note has to go, and the highest is kept by default. To keep the bass, set that track to Protect or High.
 - Target number of tracks (1.1.5, Labs): choose how many tracks to keep and BiNote finds which ones to empty. The piano roll, tab and staff views share the same window.
@@ -1469,14 +1476,26 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - The **tab** shows `let ring` with a dashed bracket under the fretboard, and `let ring throughout` once for a whole song span. The piano roll has no mark; you see the lengthened notes themselves.
   - If you edit a lengthened note yourself, the mark becomes faint. Undo or **Restore original** removes it, and it is hidden while Labs is off.
 - Add chord accompaniment (1.1.0, Labs → Techniques & ornaments ▸ → **Add chord accompaniment…**): adds an accompaniment to a melody. It fills each bar (or half bar) with a chord found in the song or one that fits the melody, and lays an accompaniment on new tracks from those chords. It is the same menu and window in the piano roll, tab and staff views.
-  - Pick the melody track and the **range** (bars of selected notes, selected bars, whole song). The **key** is guessed from the key signature and the melody, and you can change it. **Chord range** is Easy (I, IV, V) or Wider (adds ii, iii, vi, V7).
+  - Pick the melody track and the **range** (bars of selected notes, selected bars, whole song). The **key** is guessed from the key signature and the melody, and you can change it.
+  - **Chord range** is Easy (I, IV, V), Wider (adds ii, iii, vi, V7) or Jazz (seventh chords, 1.1.5). Jazz fills the cells with seventh and sixth chords such as Dm7, G7 and CM7.
+  - Tensions (1.1.5): tensions are the 9th, 11th and 13th added on top of a chord. **Auto** adds only tensions that are in the key and do not clash with the chord. It turns on when you set the chord range to Jazz; in the other ranges the default is None.
+  - Clashes with the melody (1.1.5): with **Avoid** on, accompaniment notes a half step away from a melody note on a strong beat or a long melody note are avoided. CM7 becomes C6 and G7 becomes G7sus4; when there is no chord to switch to, only that note is left out. Changed cells show ◆. Click the cell to see the reason, and use the **Keep** button to fix the original chord. Cells you picked yourself are not changed; they only show ◇ and the reason.
   - Starting chords (1.1.5): **Chords found in the song** (default) fills the cells with the chords of the tracks that are sounding now, read with the same method as the chord name row. Cells where the chord is not certain are suggested from the melody and shown dimmed. A cell with more than one chord uses the one that lasts longest, so for songs that change chords often, set **Change chords** to **Every half bar**. To use only the melody as before, choose **Suggest from the melody**.
-  - Click a **chord per cell** button for three suggestions (share of melody notes that are chord tones), a chord you pick yourself (root + type), or a rest. Cells you pick are underlined and only the others are chosen again. Cells without melody keep the previous chord, and a pickup bar starts as a rest.
-  - Pattern: Hold or Every beat (3 tracks, 2 with the fifth dropped), Broken (1 track), Bass + chord (3 tracks), Bass only (1 track). Broken and Bass + chord work in 2/4, 3/4, 4/4 and 6/8.
-  - The accompaniment is stacked closely below the lowest melody note of each cell, moving as little as possible from the previous chord and staying in the instrument's range. Notes on the same pitch at the same time are left out.
-  - Place: the melody's score (when it has free tracks) or a new score (pick the instrument). Patterns that need more tracks cannot be picked. Each new track shows its game character count and limit, in red when over (it does not block).
-  - **Listen** plays it with the melody and **Add** puts it in (one undo step). Existing notes are left alone. Select the accompaniment notes and open the same menu for **Edit chord accompaniment again**; **Restore original** in that window removes the tracks it made (with the score, if it made a new one). In the piano roll and tab, Restore and Edit again in the Edit menu also work.
-  - Only fixed rules are used, so the same song always gives the same result. It does not make genre-style accompaniments or tension chords.
+  - Click a **chord per cell** button for three suggestions (share of melody notes that are chord tones), a chord you pick yourself (root + type + tensions), or a rest. Cells you pick are underlined and only the others are chosen again. Cells without melody keep the previous chord, and a pickup bar starts as a rest. Tensions that clash are dimmed; hover over or click one to see why. The **Current chord** line shows the notes you actually hear in that cell (1.1.5).
+  - **Rhythm** (1.1.5): pick one from the list. Each row shows the meters it works in, a suitable tempo, and the number of tracks and people needed. Rhythms that do not fit the song's meter are dimmed and show the reason. The song's tempo is not changed.
+    - Basic: Hold, Every beat and Bass only work in any meter. Broken and Bass + chord work in 2/4, 3/4, 4/4, 2/2, 6/8, 9/8 and 12/8.
+    - Pop (4/4): Ballad, 8-beat, Shuffle
+    - Jazz: Swing Charleston, Reverse Charleston, Swing every beat, Walking bass only, Bossa nova (4/4), Jazz waltz (3/4)
+    - Dance: March and polka (2/4)
+    - Korean (Gugak): Gutgeori (12/8), Semachi (9/8)
+    - Japanese: Ondo (4/4, 2/2), Matsuri (4/4)
+  - Swing rhythms have a **Swing ratio** (2:1, 3:1, 3:2). In Swing Charleston and Swing every beat, **Anticipate the next chord** plays the first chord of a bar early, on the last eighth note of the bar before (1.1.5).
+  - The accompaniment is stacked closely below the lowest melody note of each cell, moving as little as possible from the previous chord and staying in the instrument's range. Notes on the same pitch at the same time are left out. New rhythms with a separate bass use the 3rd and 7th of the chord first, then tensions and the 5th if there is room.
+  - **Players** (1.1.5): **Solo** adds to the melody's score and **Duo** adds a new score (pick the instrument). One person plays only tracks 1 to 3 of a score, so solo means one melody track and two accompaniment tracks. With more tracks, it does not block; it tells you how many people are needed. If the melody's score has no free track, a new score is used.
+  - **Chord notes** (1.1.5) is how many chord notes are played at once (2, 3 or 4). The default is 2 for solo and 3 for duo. Rhythms where the bass and the chord take turns put both on one track to save tracks. How this sounds has not been checked in the game yet.
+  - Each new track shows its game character count and limit, in red when over (it does not block).
+  - **Listen** plays it with the melody (change the rhythm or a chord while listening and it continues from there, 1.1.5) and **Add** puts it in (one undo step). Existing notes are left alone. Select the accompaniment notes and open the same menu for **Edit chord accompaniment again**; **Restore original** in that window removes the tracks it made (with the score, if it made a new one). In the piano roll and tab, Restore and Edit again in the Edit menu also work.
+  - It uses fixed rules only, so the same song with the same settings always gives the same result.
 - Bend: joins the selected notes (the notes at the cursor if nothing is selected) with semitone steps and & to imitate a guitar bend.
   - Game MML has no pitch bend, but notes of different pitch joined with & change pitch without being played again, so fast bends sound quite convincing.
   - **Shape** is Bend up (7b9), Bend and release (7b9r7) or Pre-bend and release (7pb9r7), and **Width** is a half step, a full step (default), 1½ or 2 steps.
@@ -1687,7 +1706,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - There are two ways to transcribe. Basic Scriptor (PC) appears only on the beta page opened on a PC (it is being tested) and sends the audio to the separate Basic Scriptor program (transcription with MuScriptor or basic-pitch, velocity refined with sfproxy).
   - The window finds Basic Scriptor by itself once it is running; the first time, enter the pairing number shown in the Basic Scriptor window.
   - You pair again each time BiNote restarts. If Chrome asks about local network access, allow it.
-  - Basic Scriptor settings (1.1.5) appear once you have paired. Your choices stay until you close BiNote; only the instruments go back to **Auto** when you change the audio. They are the same from piano roll, tab and staff.
+  - Basic Scriptor settings (1.1.5, beta page only) appear once you have paired. Your choices stay until you close BiNote; only the instruments go back to **Auto** when you change the audio. They are the same from piano roll, tab and staff.
     - Instruments: **Auto**, **Solo piano**, **Solo guitar** or **Choose**. If you are sure which instruments play, press **Choose** and pick them from the list. If not, leave it on **Auto**.
     - **Advanced settings** → **Separate instruments** splits a mix into one sound per instrument before transcribing. Choose **On** if an ensemble comes out as one instrument, and **Off** if a solo takes too long or there isn't enough graphics memory.
     - **Advanced settings** → **Piano engine** sets whether piano is transcribed with a piano-only engine (Transkun). It isn't available when transcribing a solo instrument.
@@ -1698,8 +1717,8 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - It works best on single-instrument audio such as piano; mixed instruments give many wrong notes and overtones.
   - Adjust it with **Notes to find** (Fewer, Normal, More) and **Shortest note**.
   - Audio can be up to 10 minutes (200 MB). If a song is open and its tempo is aligned to the original (with Tap tempo etc.), turn on **Place on the song's tempo** to place notes with that tempo and the original's offset so bar lines match the original.
-  - Off, In browser places notes on one t120 and Basic Scriptor keeps the tempo it sent (audio 0 s = start of the song), and when you transcribed the original its offset is set to 0 after import.
-  - Key signature (1.1.5): with **Place on the song's tempo** on, the new song keeps the key signature set in the current song. If the current song has none (or is in C major), the key signature sent by Basic Scriptor goes to the nearest bar line. That key is estimated from the audio and can be wrong, so check it in the staff view. The notes and the MML for the game are the same either way. In browser does not estimate a key.
+  - Off, In browser places notes on one t120 and Basic Scriptor (beta page only) keeps the tempo it sent (audio 0 s = start of the song), and when you transcribed the original its offset is set to 0 after import.
+  - Key signature (1.1.5): with **Place on the song's tempo** on, the new song keeps the key signature set in the current song. If the current song has none (or is in C major), the key signature sent by Basic Scriptor (beta page only) goes to the nearest bar line. That key is estimated from the audio and can be wrong, so check it in the staff view. The notes and the MML for the game are the same either way. In browser does not estimate a key.
   - Range to transcribe (1.1.5): when you transcribe the loaded original, choose **Whole song**, **Selected bars only**, **Loop range as is** or **Type bars**. With a range, the notes go to the same place in this song instead of opening as a new song.
     - Transcribe loop range only: set a loop range, then press Labs → Import & export ▸ → **Transcribe loop range only…**. The same window opens with that range chosen. Use it to redo a hard solo or replace a few awkward bars.
     - The menu and windows are the same in the piano roll, tab and staff. The staff does not show the loop range, so there use **Type bars**, for example `12-16`.
@@ -1769,6 +1788,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - When listening to After, dropped notes are dimmed; for Dropped only and Highlight, the rest is dimmed.
   - Clicking a dropped note highlights its row in the list (view only).
   - While the tab is open, notes to be dropped get a red dashed outline on the piano roll and tab, and a red notehead on the staff.
+  - Technique groups that change (1.1.5) get a pale blue box on the piano roll and a blue bracket above the notes on the tab and staff. Notes that will start earlier get a faint dashed outline at the new start on the piano roll, and a blue bar to their left on the tab and staff.
   - The song is not changed.
 
 ### Recording, video & listening
@@ -1967,6 +1987,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
 - Chord name row (1.1.5, Labs → **Chord name row**): shows the names of the chords sounding at each point (C, Am, G7) in one row in the piano roll, tab and staff. It is on from the start when Labs is on. It is display only, so the song and the undo list do not change.
   - The row is at the bottom of the ruler in the piano roll and tab, and above the top staff of each line in the staff. In the vertical piano roll it is at the note side of the ruler.
   - Only tracks you can hear are read. The names change when you mute or solo a track. Percussion is left out.
+  - Where Add chord accompaniment made the notes, the row shows the chord that was chosen instead of guessing from the sounding notes. A Dm9 without its root no longer appears as FM7. If you edit the made notes in a cell, that cell is read from the sounding notes again.
   - Faint text with ? marks an uncertain chord. Places where no chord can be recognized stay empty.
   - Hover over or long-press a name to see the notes in the chord. For an uncertain chord, the next candidate is shown too.
   - When you zoom out and space runs short, the first chord of each bar is kept first and … marks hidden names. Zoom in to see them all.

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
+import { acceptAsks, expect, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
 
 // 화음 이름 줄 (실험실 chordRow, 1.1.5): 세 보기에 그 자리의 화음 이름을 적는다. 곡은 바꾸지 않는다
 
@@ -121,4 +121,28 @@ test("실험실을 끄면 줄이 없고 MML 글도 같다", async ({ page }) => 
   expect(await trackEditor(page).innerText()).toBe(on);
   await openView(page, "오선보");
   await expect(page.locator(".chord-band")).toHaveCount(0);
+});
+
+test("근음 없이 만든 재즈 반주는 세 보기에서 울리는 음이 아니라 만든 화음으로 적는다", async ({ page }) => {
+  test.slow();
+  await acceptAsks(page);
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t132o5l4dfa>c<gfd<b>cegbc1;");
+  await menu(page, "실험실", "주법·꾸밈", /^화음 반주 넣기/);
+  const dialog = page.locator("dialog[open]");
+  await dialog.getByRole("radio", { name: /^재즈/ }).check();
+  await dialog.getByRole("checkbox", { name: "피하기" }).uncheck();
+  await dialog.getByRole("option", { name: /^스윙 찰스턴/ }).click();
+  await dialog.getByRole("radio", { name: /^둘이/ }).check();
+  await dialog.getByRole("button", { name: "넣기", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  for (const view of VIEWS) {
+    await openView(page, view);
+    // 음만 보면 F C E라 FM7로 읽히던 자리
+    await expect.poll(async () => (await readNames(page, view)).slice(0, 3), { timeout: 30_000 }).toEqual(["Dm9", "G13", "CM9"]);
+    const at = (await firstSpot(page, view))!;
+    await page.mouse.move(at.x, at.y + 200);
+    await page.mouse.move(at.x, at.y);
+    await expect(tip(page)).toContainText("D F A C E");
+  }
 });

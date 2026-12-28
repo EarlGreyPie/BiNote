@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TechniqueBand } from "./mergeTechnique";
   import type { RecordBand } from "./record/bands";
   import { scopeCommandOf } from "./activeKeys.svelte";
   import { editPickedNotes, gluePickedNotes, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
@@ -157,6 +158,8 @@
     ghost?: readonly GhostNote[];
     /** 건반 녹음 구간 띠 */
     bands?: readonly RecordBand[] | undefined;
+    /** 화음 병합 칸이 열려 있는 동안 바뀔 주법 묶음의 자리 */
+    techniqueBands?: readonly TechniqueBand[] | undefined;
     activeTrackId: string | undefined;
     orientation: Orientation;
     /** 격자: 온음표의 1/division */
@@ -295,7 +298,7 @@
     playedTicks?: boolean;
   }
 
-  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], bands, activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, chords, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false }: Props =
+  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], bands, techniqueBands, activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, chords, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false }: Props =
     $props();
 
   /** 레이어: 고른 트랙이 든 보기만 그리고 다루는 곡 (나머지 트랙은 롤에서 보이지도 눌리지도 않는다) */
@@ -1083,6 +1086,7 @@
       cursorAt: cursor,
       range: marking ?? loop,
       bands,
+      techniqueBands,
       books,
       bookLabel: (n: number) => t("ui.splitPart", { n }),
       colors,

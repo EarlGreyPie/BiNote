@@ -208,6 +208,20 @@ describe("fitTrim", () => {
     expect(command.apply(other)).toBe(other);
   });
 
+  it("굴린 화음은 먼저 난 음도 화음 전체로 본다: 맨 위와 맨 아래 음을 지키고 가운데 음부터 뺀다", () => {
+    // 마디마다 32분음표씩 늦게 나서 함께 끝나는 화음. 나는 순간만 보면 모든 음이 맨 위나 맨 아래라 하나도 못 뺀다
+    const roll = (pitches: readonly number[]) =>
+      song(pitches.map((pitch, i) => ({ ...track(`t${i}`, ""), notes: Array.from({ length: 12 }, (_, k): Note => ({ id: `t${i}-${k}`, start: add(rat(k, 2), rat(i, 32)), dur: rat(16 - i, 32), pitch: pitch + (i === 1 || i === 2 ? (k * 5) % 7 : 0), vol: 10, tie: "none" })) })));
+    for (const pitches of [[72, 64, 55, 48], [48, 55, 64, 72]]) {
+      const s = roll(pitches);
+      const result = fitTrim(s, limit(45));
+      const inner = result.levels.find((l) => l.level === "inner");
+      expect(inner?.fits).toBe(true);
+      expect(inner!.dropped.length).toBeGreaterThan(0);
+      for (const d of inner!.dropped) expect([1, 2]).toContain(Number(d.trackId.slice(1)));
+    }
+  });
+
   it("화음 분산과 화음 병합은 이 계산을 부르지 않아 음을 더 빼지 않는다", () => {
     const s = dense(2);
     const p = limit(Math.floor(Math.max(...[...measureTracks(s, MOBILE_PROFILE).values()].map((m) => m.chars)) * 0.8));

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { barBeatAt, cmp, maxChordsOf, rat, toFloat, type Command, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-  import { mergeTracksResult, mergeTracksSong, targetPossible, targetWeights, type DroppedNote, type MergeLevel, type MergeTargetOptions, type MergeTargetProgress, type MergeTargetWay, type MergeTracksOptions, type MergeTracksResult, type MergeWeight, type TrimmedUnit } from "@mmlce/mml";
+  import { mergeTracksResult, mergeTracksSong, targetPossible, targetWeights, type MergeLevel, type MergeTargetOptions, type MergeTargetProgress, type MergeTargetWay, type MergeTracksOptions, type MergeTracksResult, type MergeWeight } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { DropListen } from "./dropListen.svelte";
   import DropListenRow from "./DropListenRow.svelte";
@@ -26,6 +26,7 @@
     type DropReason,
     type MergeChoose,
   } from "./mergeReport";
+  import { accompTracks, changedCounts, MERGE_GROUPS_KEY, parseMergeGroups, pulledUnits, reshapedNotes, tagLabel, techniqueBands, type MergeShown } from "./mergeTechnique";
   import { previewRows } from "./output";
   import SlotSwapNote from "./SlotSwapNote.svelte";
   import { loadStored, saveStored } from "./persist";
@@ -55,6 +56,7 @@
    * 우선 트랙 음은 빼지 않는다. 뺄 음은 수와 자리(마디·박·높이)를 모두 보여 주고, 띠에 빨갛게 표시한다.
    * 실험실 mergeScore를 켜면 우선 트랙 대신 트랙마다 중요도를 고르고, 자리가 없을 때 뺄 음을 점수로 고르거나 끝을 줄여 넣는다.
    * 실험실 mergeTarget: 목표 트랙 수를 고르면 비울 트랙 조합을 워커에서 찾아 역할 표를 채운다. 역할을 직접 바꾸면 직접 선택으로 돌아간다.
+   * 주법으로 만든 음은 묶음으로 다루기(처음 값 켬): 굴린 화음·꾸밈음·떨기를 함께 다루고, 바뀐 묶음 수와 음마다 꼬리표를 보인다.
    * 들어 보기: 적용하기 전에 병합 전·병합 후·빠지는 음만을 들려준다 (곡은 바꾸지 않는다). 곡 전체를 커서부터 듣거나,
    * 빠지는 음이 있는 마디만 되풀이해 듣는다 (앱의 반복 구간·커서는 건드리지 않는다)
    */
@@ -83,8 +85,8 @@
     lab?: boolean;
     /** 미리 듣는 중인 곡 자리 (온음표, 띠 재생선) */
     listenAt?: number | undefined;
-    /** 빠지는 음과 끝이 줄어드는 음이 바뀔 때마다 알린다 (세 보기에 표시하기). 칸이 사라지면 빈 목록 */
-    ondropped?: ((dropped: readonly DroppedNote[], trimmed: readonly TrimmedUnit[]) => void) | undefined;
+    /** 빠지는 음, 끝이 줄어드는 음, 바뀌는 주법 묶음이 바뀔 때마다 알린다 (세 보기에 표시하기). 칸이 사라지면 없음 */
+    ondropped?: ((shown: MergeShown | undefined) => void) | undefined;
     /** 처음 목표 트랙 수 (악보책 나누기 칸의 "트랙 수 줄이기"로 왔을 때) */
     initialTarget?: number | undefined;
   }
@@ -111,6 +113,8 @@
   let weights = $state<Record<string, MergeWeight>>({});
   let choose = $state<MergeChoose>(loadStored(MERGE_CHOOSE_KEY, parseMergeChoose));
   let trim = $state(loadStored(MERGE_TRIM_KEY, parseMergeTrim));
+  /** 주법으로 만든 음은 묶음으로 다루기 */
+  let grouped = $state(loadStored(MERGE_GROUPS_KEY, parseMergeGroups));
   const WEIGHT_LABEL = { guard: "ui.mergeWeightGuard", high: "ui.mergeWeightHigh", normal: "ui.mergeWeightNormal", low: "ui.mergeWeightLow" } as const satisfies Record<MergeWeight, string>;
   const REASON_LABEL = { doubled: "ui.mergeReasonDoubled", middle: "ui.mergeReasonMiddle", room: "ui.mergeReasonRoom" } as const satisfies Record<DropReason, string>;
   /** 어느 트랙이 선율·베이스로 보이는지 (알려 주기만 한다) */
@@ -122,6 +126,10 @@
   function setTrim(on: boolean) {
     trim = on;
     saveStored(MERGE_TRIM_KEY, on ? "1" : "0");
+  }
+  function setGrouped(on: boolean) {
+    grouped = on;
+    saveStored(MERGE_GROUPS_KEY, on ? "1" : "0");
   }
   // svelte-ignore state_referenced_locally
   let startTarget = initialTarget;
@@ -153,7 +161,7 @@
     level,
     // 목표 트랙 수로 찾을 때는 트랙을 다 비우는 것이 목적이라 일부만 몰지 않는다
     partial: partial && target === undefined,
-    ...(scoring ? { choose, trim, weights: $state.snapshot(weights) } : { priority: priority || undefined }),
+    ...(scoring ? { choose, trim, groups: grouped, weights: $state.snapshot(weights) } : { priority: priority || undefined }),
   });
   const ready = $derived(options.keep.length > 0 && options.remove.length > 0 && (target === undefined || picked !== undefined));
 
@@ -169,7 +177,7 @@
   const shown = $derived(shownWays(ways));
   /** 제외한 트랙. 역할 표를 채워도 바뀌지 않는 글이라 찾기를 다시 부르지 않는다 */
   const skipKey = $derived(ids.filter((id) => roles[id] === "skip").join("\n"));
-  const targetOptions = $derived<MergeTargetOptions>({ level, choose, trim, weights: $state.snapshot(weights), skip: skipKey ? skipKey.split("\n") : [] });
+  const targetOptions = $derived<MergeTargetOptions>({ level, choose, trim, groups: grouped, weights: $state.snapshot(weights), skip: skipKey ? skipKey.split("\n") : [] });
   const canTarget = (n: number) => targetPossible(ids, n, target === undefined ? { ...targetOptions, weights: targetWeights(song, ids, targetOptions.weights ?? {}) } : targetOptions);
   /** 이 악보에서 한 명이 맡는 트랙 수. 음이 있는 트랙이 모두 이 묶음에 있고 이 수까지 줄이면 혼자 연주할 수 있다 */
   const soloMax = $derived(profile.ensembleSeats && song.tracks.every((x) => x.notes.length === 0 || ids.includes(x.id)) ? profile.ensembleSeats.firstMax : 0);
@@ -282,8 +290,13 @@
   /** 끝을 줄여 넣은 음 (시간 순)과 사라지는 끝부분 */
   const trimmed = $derived(changed && result ? result.trimmed : []);
   const tails = $derived(trimmed.map((unit) => ({ unit, notes: trimmedTail(unit) })));
-  /** 빠지는 음과 사라지는 끝부분 (들어 보기 마디) */
-  const lostNotes = $derived([...dropped.map((d) => d.note), ...tails.flatMap((x) => x.notes)]);
+  /** 바뀐 주법 묶음 (묶음으로 다룰 때만) */
+  const techniques = $derived(result?.techniques);
+  const groupCounts = $derived(changed && techniques ? changedCounts(techniques.changes) : []);
+  /** 화음 반주로 만든 트랙: 음을 빼는 것보다 다시 만드는 쪽이 낫다고 알린다 */
+  const accomp = $derived(scoring && choose === "score" && grouped ? accompTracks(song, [...options.remove, ...options.keep]) : []);
+  /** 빠지는 음과 사라지는 끝부분, 당겨지거나 접힌 음 (들어 보기 마디) */
+  const lostNotes = $derived([...new Set([...dropped.map((d) => d.note), ...tails.flatMap((x) => x.notes), ...(changed && result ? reshapedNotes(result).flatMap((x) => x.notes) : [])])]);
   const loss = $derived(scoring && changed && result && dropped.length > 0 ? mergeLoss(song, result, ids) : undefined);
   const droppedBy = $derived(
     ids.map((id) => ({ id, count: dropped.filter((d) => d.trackId === id).length })).filter((x) => x.count > 0),
@@ -298,9 +311,16 @@
     const gone = new Set(result.dropped.map((d) => d.note));
     const cuts = trimmedCuts(result.trimmed);
     /** 끝이 줄어드는 음은 남는 길이만 그린다 */
-    const span = (n: Note) => ({ x: spanX(n.start, end), w: cuts.has(n) ? spanX(cuts.get(n)!, end) - spanX(n.start, end) : spanX(n.dur, end) });
+    /** 시작이 당겨지는 음은 새 시작부터 */
+    const heads = new Map(pulledUnits(result).map((u) => [u.notes[0]!, u.kept[0]!.start]));
+    const span = (n: Note) => {
+      const x = spanX(heads.get(n) ?? n.start, end);
+      return { x, w: cuts.has(n) ? spanX(cuts.get(n)!, end) - x : spanX(n.start, end) + spanX(n.dur, end) - x };
+    };
     return options.keep.map((id) => {
-      const own = (song.tracks.find((x) => x.id === id)?.notes ?? []).filter((n) => !gone.has(n)).map((n) => ({ ...span(n), by: "" }));
+      // 남길 트랙의 음이 다른 남길 트랙으로 옮겨 가기도 한다 (자리를 바꿔 넣기)
+      const left = new Set(result!.moves.filter((m) => m.from === id).map((m) => m.note));
+      const own = (song.tracks.find((x) => x.id === id)?.notes ?? []).filter((n) => !gone.has(n) && !left.has(n)).map((n) => ({ ...span(n), by: "" }));
       const came = result!.moves.filter((m) => m.to === id).map((m) => ({ ...span(m.note), by: m.from }));
       return { id, notes: [...own, ...came] };
     });
@@ -366,11 +386,10 @@
   const headX = $derived(lab && listening && listenAt !== undefined && toFloat(end) > 0 ? Math.min(1, Math.max(0, listenAt / toFloat(end))) : undefined);
   // 세 보기에 빠지는 음과 끝이 줄어드는 음을 표시하게 알린다
   $effect(() => {
-    const d = lab && canListen ? dropped : [];
-    const cut = lab && canListen ? trimmed : [];
-    untrack(() => ondropped?.(d, cut));
+    const shown = lab && canListen && result ? { dropped, trimmed, pulled: pulledUnits(result), bands: techniqueBands(result) } : undefined;
+    untrack(() => ondropped?.(shown));
   });
-  $effect(() => () => untrack(() => ondropped?.([], [])));
+  $effect(() => () => untrack(() => ondropped?.(undefined)));
   // 고르기(남기기·비우기·제외, 우선 트랙, 단계, 몰기, 묶음)를 바꾸거나 결과가 바뀌면 멈춘다. 옛 결과를 계속 들려주지 않는다
   $effect(() => {
     void options;
@@ -548,6 +567,11 @@
           {t("ui.mergeTrim")}
           <span class="muted small">{t("ui.mergeTrimHelp")}</span>
         </label>
+        <label class="partial">
+          <input type="checkbox" checked={grouped} onchange={(e) => setGrouped(e.currentTarget.checked)} />
+          {t("ui.mergeGroups")}
+          <span class="muted small">{t("ui.mergeGroupsHelp")}</span>
+        </label>
       {/if}
     {/if}
     <label class="partial">
@@ -563,6 +587,7 @@
     {:else if result?.kept}
       <p class="warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
     {:else if result}
+      {#if level > 1 && accomp.length > 0}<p class="muted">{t("ui.mergeAccomp", { names: accomp.map(name).join(", ") })}</p>{/if}
       {#each result.stuck as s (s.trackId)}
         {#if result.partial.includes(s.trackId)}
           <p>{t("ui.mergePartialLeft", { name: name(s.trackId), moved: movedFrom(s.trackId), count: s.left })}</p>
@@ -570,17 +595,25 @@
           <p class="warn">{t(level === 1 ? "ui.mergeStuck1" : "ui.mergeStuck", { name: name(s.trackId), count: s.left })}</p>
         {/if}
       {/each}
+      {#if (techniques?.blocking ?? 0) > 0}<p class="muted">{t("ui.mergeExtendedBlock", { count: techniques!.blocking })}</p>{/if}
       {#if changed}
         <p>
           {#if result.emptied.length > 0}{t("ui.mergeSummary", { moved: result.moved, removed: result.emptied.length })}{/if}
           {#if dropped.length > 0}
             <strong class="warn">{t("ui.mergeDropped", { count: dropped.length })}</strong>
             {#if loss}<span class="muted">{t("ui.mergeLoss", { top: loss.top, bottom: loss.bottom, names: loss.names })}</span>{/if}
-          {:else if trimmed.length === 0}
+          {:else if trimmed.length === 0 && groupCounts.length === 0}
             <span class="muted">{t("ui.mergeNoDrop")}</span>
           {/if}
           {#if trimmed.length > 0}<strong>{t("ui.mergeTrimmed", { count: trimmed.length })}</strong>{/if}
         </p>
+        {#if groupCounts.length > 0 && techniques}
+          <p class="group-counts">
+            {t("ui.mergeGroupsChanged", { total: techniques.total, count: techniques.changes.length })}
+            <span class="muted">({groupCounts.map((x) => t(x.label, { count: x.count })).join(" · ")})</span>
+          </p>
+        {/if}
+        {#if (result.brokenMade ?? 0) > 0}<p class="warn">{t("ui.mergeBrokenMade", { count: result.brokenMade! })}</p>{/if}
         <SlotSwapNote {profile} swaps={result.swaps} {name} bind:on={slots} />
         {#if canListen}
           <DropListenRow {ear} modes={LISTEN_MODES.map((id) => ({ id, label: LISTEN_LABEL[id] }))} {listening} {silent}>
@@ -633,7 +666,7 @@
                 {/if}
                 <button class="small link" onclick={() => onseek(d.note.start)}>{place(d.note.start)}</button>
                 <span class="dot" style:background={color(d.trackId)}></span>
-                {name(d.trackId)} · {pitchLabel(d.note.pitch)} <span class="muted">v{d.note.vol}{#if loss?.reasons.has(d.note)}{" · "}{t(REASON_LABEL[loss.reasons.get(d.note)!])}{/if}</span>
+                {name(d.trackId)} · {pitchLabel(d.note.pitch)} <span class="muted">v{d.note.vol}{#if loss?.reasons.has(d.note)}{" · "}{t(REASON_LABEL[loss.reasons.get(d.note)!])}{/if}{#if techniques?.tags.has(d.note)}{" · "}{t(tagLabel(techniques.tags.get(d.note)!))}{/if}</span>
               </li>
             {/each}
           </ul>
@@ -652,7 +685,7 @@
                   {/if}
                   <button class="small link" onclick={() => onseek(head.start)}>{place(head.start)}</button>
                   <span class="dot" style:background={color(unit.trackId)}></span>
-                  {name(unit.trackId)} · {pitchLabel(head.pitch)} <span class="muted">v{head.vol} · {t("ui.mergeTrimmedBy", { percent: trimmedPercent(unit) })}</span>
+                  {name(unit.trackId)} · {pitchLabel(head.pitch)} <span class="muted">v{head.vol} · {t("ui.mergeTrimmedBy", { percent: trimmedPercent(unit) })}{#if techniques?.tags.has(head)}{" · "}{t(tagLabel(techniques.tags.get(head)!))}{/if}</span>
                 </li>
               {/each}
             </ul>

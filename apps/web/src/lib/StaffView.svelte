@@ -19,6 +19,7 @@
   import { noteClipboard } from "./noteClipboard.svelte";
   import { boxHits, boxHitsAll, drawnNoteIds, REPITCH_LABEL, hitBoxes, neighborNote, parseStaffTap, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
   import type { MergeMarks } from "./mergeReport";
+  import { staffBrackets } from "./mergeTechnique";
   import { staffRows, staffTrackOf } from "./staffRows";
   import { noteSymbolsOn, setNoteSymbols, symbolsOf } from "./noteSymbols.svelte";
   import { dimColor, readableColor } from "./staffColor";
@@ -1213,7 +1214,7 @@
       for (const [i, a] of c.drawn.anchors) all.set(i, a);
       // 한 줄 배치: 그림 칸이 음자리표 칸 오른쪽. 줄바꿈 배치: 줄 몸통이 줄 위치 + 음자리표 칸 오른쪽
       const dy = wrapped ? k * systemHeight : 0;
-      for (const h of c.drawn.hits) hits.push({ ...h, part: k, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, y0: h.y0 + dy, y1: h.y1 + dy });
+      for (const h of c.drawn.hits) hits.push({ ...h, part: k, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, ...(h.headX === undefined ? {} : { headX: h.headX + STAFF_GUTTER }), y0: h.y0 + dy, y1: h.y1 + dy });
       for (const h of c.drawn.runHits) runs.push({ ...h, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, y0: h.y0 + dy, y1: h.y1 + dy });
       for (const h of c.drawn.chordHits) names.push({ ...h, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, y0: h.y0 + dy, y1: h.y1 + dy });
     }
@@ -1643,16 +1644,20 @@
   /** 고른 음 상자 (오선보 탭은 고른 음, 위 칸은 아래 편집기에서 고른 음) */
   const boxIds = $derived(editing ? new Set([...selectedNotes.map((n) => n.id), ...(wideOn ? wide : [])]) : (highlight ?? new Set<string>()));
   const pickBoxes = $derived(boxIds.size === 0 ? [] : hitBoxes(placedHits, new Set([...boxIds].map(shownId))));
-  /** 병합에서 끝이 줄어들 음의 머리 (붙임줄로 나뉜 음표는 첫 머리만) */
-  const trimBoxes = $derived.by(() => {
-    if (!mergeMarks || mergeMarks.trimmed.size === 0) return [];
+  /** 음표 머리 상자 (붙임줄로 나뉜 음표는 첫 머리만) */
+  function headBoxes(ids: ReadonlySet<string> | undefined): PlacedHit[] {
+    if (!ids || ids.size === 0) return [];
     const first = new Map<string, PlacedHit>();
-    for (const b of hitBoxes(placedHits, new Set([...mergeMarks.trimmed].map(shownId)))) {
+    for (const b of hitBoxes(placedHits, new Set([...ids].map(shownId)))) {
       const was = first.get(b.noteId);
       if (!was || b.part < was.part || (b.part === was.part && b.x0 < was.x0)) first.set(b.noteId, b);
     }
     return [...first.values()];
-  });
+  }
+  /** 병합에서 끝이 줄어들 음과 시작이 당겨질 음의 머리, 바뀌는 주법 묶음의 꺾쇠 */
+  const trimBoxes = $derived(headBoxes(mergeMarks?.trimmed));
+  const pullBoxes = $derived(headBoxes(mergeMarks?.pulled));
+  const groupBrackets = $derived((mergeMarks?.groups ?? []).flatMap((band) => staffBrackets(hitBoxes(placedHits, new Set(band.ids.map(shownId))), systemHeight)));
   /** 높이만 다시 넣기의 바꿀 음 상자 */
   const targetBoxes = $derived(targetIds.size === 0 ? [] : hitBoxes(placedHits, targetIds));
   /** 음 넣기의 방금 넣은 음 상자 */
@@ -1771,6 +1776,12 @@
   {/each}
   {#each trimBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
     <div class="merge-trim" data-note={b.noteId} style:left="{b.x1 + 1}px" style:top="{b.y0}px" style:height="{b.y1 - b.y0}px"></div>
+  {/each}
+  {#each pullBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
+    <div class="merge-trim pull" data-note={b.noteId} style:left="{(b.headX ?? b.x0) - 5}px" style:top="{b.y0}px" style:height="{b.y1 - b.y0}px"></div>
+  {/each}
+  {#each groupBrackets as b, i (i)}
+    <div class="merge-group" style:left="{b.left}px" style:top="{b.top}px" style:width="{b.width}px"></div>
   {/each}
   {#each targetBoxes as b, i (`${b.noteId}@${b.x0}@${b.y0}`)}
     <div class="target" style:left="{b.x0}px" style:top="{b.y0}px" style:width="{b.x1 - b.x0}px" style:height="{b.y1 - b.y0}px"></div>
@@ -2060,12 +2071,23 @@
     pointer-events: none;
     z-index: 1;
   }
+  .merge-group {
+    position: absolute;
+    height: 6px;
+    border: 2px solid var(--accent);
+    border-bottom: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
   .merge-trim {
     position: absolute;
     width: 3px;
     background: var(--danger);
     pointer-events: none;
     z-index: 1;
+  }
+  .merge-trim.pull {
+    background: var(--accent);
   }
   /* 음 넣기: 방금 넣은 음 (고른 음 상자와 다른 색) */
   .entered {

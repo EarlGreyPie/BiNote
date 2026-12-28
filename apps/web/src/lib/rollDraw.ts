@@ -1,3 +1,4 @@
+import type { TechniqueBand } from "./mergeTechnique";
 import { drawRecordBands, type RecordBand } from "./record/bands";
 import type { BookMark } from "./splitView";
 import { DEFAULT_APPEARANCE, type NoteLook } from "./appearance";
@@ -104,6 +105,8 @@ export interface RollDrawOptions {
   readonly range: readonly [number, number] | undefined;
   /** 건반 녹음 구간 띠 (마디 번호 줄) */
   readonly bands?: readonly RecordBand[] | undefined;
+  /** 화음 병합 칸이 열려 있는 동안 바뀔 주법 묶음 */
+  readonly techniqueBands?: readonly TechniqueBand[] | undefined;
   /** 악보책 예상 분할 위치: 지연 구간을 옅게 칠하고(소리가 잘리면 경고 색), 자르는 자리에 선과 "n권" */
   readonly books?: readonly BookMark[] | undefined;
   /** 권 표시 글 ("2권") */
@@ -584,6 +587,25 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
         else g.fillRect(r.x - 1, r.y - 0.5, r.w + 2, 1.5);
       }
     }
+  }
+
+  // 화음 병합에서 바뀔 주법 묶음: 묶음 전체에 옅은 띠
+  if (o.techniqueBands && o.techniqueBands.length > 0) {
+    g.fillStyle = o.css("--accent");
+    g.strokeStyle = o.css("--accent");
+    g.lineWidth = 1;
+    for (const band of o.techniqueBands) {
+      if (band.from > to || band.to < from || band.low > high || band.high < low) continue;
+      const a = noteRect(v, band.from, band.to - band.from, band.low);
+      const b = noteRect(v, band.from, band.to - band.from, band.high);
+      const [x, y] = [Math.min(a.x, b.x) - 2, Math.min(a.y, b.y) - 2];
+      const [w, h] = [Math.max(a.x + a.w, b.x + b.w) + 2 - x, Math.max(a.y + a.h, b.y + b.h) + 2 - y];
+      g.globalAlpha = 0.16;
+      g.fillRect(x, y, w, h);
+      g.globalAlpha = 0.6;
+      g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+    g.globalAlpha = 1;
   }
 
   // 녹음 중 친 음 (곡 음 위에): 넣을 음은 들어갈 트랙 색으로 옅게 채우고 녹음 색 테두리,

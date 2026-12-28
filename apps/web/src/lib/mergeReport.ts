@@ -1,4 +1,5 @@
 import { add, cmp, sub, toFloat, type Note, type Rat, type Song } from "@mmlce/core";
+import type { TechniqueBand } from "./mergeTechnique";
 import { noteAt, noteChains, type MergeTracksPlan, type MergeWeight, type TrimmedUnit } from "@mmlce/mml";
 
 /**
@@ -46,6 +47,10 @@ const groupNotes = (song: Song, ids: readonly string[]) => ids.flatMap((id) => s
 export interface MergeMarks {
   readonly dropped: ReadonlySet<string>;
   readonly trimmed: ReadonlySet<string>;
+  /** 앞 음이 빠져 시작을 당기는 음 */
+  readonly pulled?: ReadonlySet<string>;
+  /** 바뀌는 주법 묶음 */
+  readonly groups?: readonly TechniqueBand[];
 }
 
 /** 빠진 까닭: 겹친 음(같은 음 이름이 함께 울림), 가운데 음, 바깥 음이지만 자리가 없음 */
@@ -60,7 +65,7 @@ export interface MergeLoss {
   readonly reasons: ReadonlyMap<Note, DropReason>;
 }
 
-export function mergeLoss(song: Song, result: Pick<MergeTracksPlan, "song" | "dropped">, ids: readonly string[]): MergeLoss {
+export function mergeLoss(song: Song, result: Pick<MergeTracksPlan, "song" | "dropped" | "techniques">, ids: readonly string[]): MergeLoss {
   const before = groupNotes(song, ids);
   const after = groupNotes(result.song, ids);
   const reasons = new Map<Note, DropReason>();
@@ -68,13 +73,15 @@ export function mergeLoss(song: Song, result: Pick<MergeTracksPlan, "song" | "dr
   let bottom = 0;
   let names = 0;
   for (const { note } of result.dropped) {
-    const others = othersAt(before, note.start, note);
+    // 굴린 화음의 음은 화음 전체와 견준다 (나는 순간에는 나머지 음이 아직 울리지 않는다)
+    const mates = result.techniques?.tags.get(note)?.mates ?? [];
+    const others = [...othersAt(before, note.start, note), ...mates];
     const highest = others.length > 0 && others.every((p) => p < note.pitch);
     const lowest = others.length > 0 && others.every((p) => p > note.pitch);
     if (highest) top++;
     if (lowest) bottom++;
     const same = (p: number) => (p - note.pitch) % 12 === 0;
-    if (!othersAt(after, note.start, note).some(same)) names++;
+    if (![...othersAt(after, note.start, note), ...mates].some(same)) names++;
     reasons.set(note, others.some(same) ? "doubled" : highest || lowest || others.length === 0 ? "room" : "middle");
   }
   return { top, bottom, names, reasons };

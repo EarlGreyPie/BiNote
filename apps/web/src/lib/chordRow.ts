@@ -1,4 +1,4 @@
-import { chordName, chordPitchClasses, toFloat, type AccompChord, type NamedChord } from "@mmlce/core";
+import { chordName, chordTones, toFloat, type AccompChord, type NamedChord, type Tension } from "@mmlce/core";
 
 /**
  * 화음 이름 줄 (실험실 chordRow, 설계_화음이름_줄.md 6절)의 순수 셈: 적을 이름 고르기, 자리가 모자랄 때 줄이기, 캔버스 그리기.
@@ -16,6 +16,8 @@ export interface ChordLabel {
   readonly weak: boolean;
   /** 화음 음 이름 (근음부터) */
   readonly tones: readonly string[];
+  /** 화음 반주 넣기의 기록에서 읽은 화음 */
+  readonly made?: true | undefined;
   /** 애매할 때 다음 후보 이름 */
   readonly other?: string | undefined;
   /** 자리가 모자랄 때 남길 순서 (작을수록 먼저): 마디 첫 화음(16·8·4·2마디마다, 나머지), 반 마디, 그 밖의 박 */
@@ -32,12 +34,14 @@ export interface ChordRowOptions {
 const BAR_STEPS = [16, 8, 4, 2, 1];
 const HALF_RANK = BAR_STEPS.length;
 
-const triadOf = (c: AccompChord): AccompChord => (c.kind === "7" || c.kind === "M7" ? { root: c.root, kind: "major" } : c.kind === "m7" ? { root: c.root, kind: "minor" } : c);
+const TRIAD_OF: Partial<Readonly<Record<AccompChord["kind"], AccompChord["kind"]>>> = { "7": "major", M7: "major", "6": "major", add9: "major", m7: "minor", m6: "minor", m7b5: "dim", dim7: "dim", "7sus4": "sus4" };
+const triadOf = (c: AccompChord): AccompChord => ({ root: c.root, kind: TRIAD_OF[c.kind] ?? c.kind });
+const tensionText = (c: AccompChord) => String(c.tensions ?? "");
 
 /** 설정에 맞춰 적을 이름 목록. 3화음만 적으면 같은 이름이 이어질 수 있어 다시 합친다 */
 export function chordLabels(chords: readonly NamedChord[], options: ChordRowOptions): ChordLabel[] {
   const out: ChordLabel[] = [];
-  let before: { readonly chord: AccompChord; readonly weak: boolean } | undefined;
+  let before: { readonly chord: AccompChord; readonly weak: boolean; readonly made: true | undefined } | undefined;
   for (const c of chords) {
     const weak = c.sure === "weak";
     if (weak && !options.weak) {
@@ -49,11 +53,11 @@ export function chordLabels(chords: readonly NamedChord[], options: ChordRowOpti
     const at = toFloat(c.start);
     const end = toFloat(c.end);
     const last = out[out.length - 1];
-    if (last && before && Math.abs(last.end - at) < 1e-9 && before.chord.root === chord.root && before.chord.kind === chord.kind && before.weak === weak) {
+    if (last && before && Math.abs(last.end - at) < 1e-9 && before.chord.root === chord.root && before.chord.kind === chord.kind && tensionText(before.chord) === tensionText(chord) && before.weak === weak && before.made === c.made) {
       out[out.length - 1] = { ...last, end };
       continue;
     }
-    before = { chord, weak };
+    before = { chord, weak, made: c.made };
     const name = chordName(chord, c.flat);
     const other = weak && c.other ? chordName(simple(c.other), c.flat) : undefined;
     out.push({
@@ -62,7 +66,8 @@ export function chordLabels(chords: readonly NamedChord[], options: ChordRowOpti
       bar: c.bar,
       text: weak ? `${name} ?` : name,
       weak,
-      tones: chordPitchClasses(chord).map((root) => chordName({ root, kind: "major" }, c.flat)),
+      tones: chordTones(chord, Array.isArray(chord.tensions) ? (chord.tensions as readonly Tension[]) : []).map((x) => x.pc).map((root) => chordName({ root, kind: "major" }, c.flat)),
+      ...(c.made ? { made: c.made } : {}),
       other,
       rank: c.place === "bar" ? BAR_STEPS.findIndex((n) => (c.bar - 1) % n === 0) : c.place === "half" ? HALF_RANK : HALF_RANK + 1,
     });

@@ -12,6 +12,14 @@ export function saveBaseName(fileName: string): string {
 }
 
 /**
+ * MIDI·MusicXML에서 가져온 곡의 이름. 그 형식으로는 다시 저장하지 않으므로 저장할 프로젝트 확장자로 바꿔 보인다
+ * (전에는 .mml로 바꿔, 저장은 프로젝트로 되는데 창 제목은 MML 파일처럼 보였다). 다른 확장자는 그대로 둔다
+ */
+export function importedName(fileName: string, projectExtension: string): string {
+  return fileName.replace(/\.(midi?|musicxml|mxl|xml)$/i, projectExtension);
+}
+
+/**
  * 폴더에 없는 첫 이름을 고른다: `base.ext`, `base 2.ext`, `base 3.ext` …
  * 상한까지 모두 있으면 undefined (있는 파일에 덮어쓰지 않게 저장을 멈춘다).
  */

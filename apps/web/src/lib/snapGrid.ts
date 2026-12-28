@@ -19,7 +19,10 @@ import {
   type Note,
   type Rat,
   type Song,
+  type SwingRatio,
   type TimeSigEvent,
+  swingOffset,
+  swingParts,
 } from "@mmlce/core";
 import { beatGrid, type BeatGrid } from "@mmlce/midi";
 
@@ -34,7 +37,7 @@ import { beatGrid, type BeatGrid } from "@mmlce/midi";
 
 /** both: 시작과 끝을 따로 맞춘다 (실험실 beatGrid. 연주 시각에서 다시 맞출 때 가져오기와 같은 결과) */
 export type SnapWhat = "start" | "move" | "end" | "both";
-export type SwingRatio = "2:1" | "3:1" | "3:2";
+export type { SwingRatio };
 
 export interface SnapOptions {
   /** 격자 한 칸 (온음표 단위). 스윙을 켜면 쓰지 않는다 */
@@ -72,12 +75,10 @@ function keepPlayed(before: Note, after: Note): Note {
 /** 1/128·1/96은 가장 짧은 길이가 l128인 게임(PC)에서만 보인다 (창이 곡 프로필로 거른다) */
 export const SNAP_GRIDS: readonly Rat[] = [rat(1, 4), rat(1, 8), rat(1, 16), rat(1, 32), rat(1, 64), rat(1, 128), rat(1, 12), rat(1, 24), rat(1, 48), rat(1, 96)];
 
-const RATIOS: Record<SwingRatio, readonly [number, number]> = { "2:1": [2, 1], "3:1": [3, 1], "3:2": [3, 2] };
-
 /** 세기가 100이 아닐 때 다시 반올림할 가장 촘촘한 격자: 셋잇단 계열 48분, 5잇단 스윙 40분, 그 밖 64분 (고른 격자가 더 촘촘하면(PC 1/96·1/128) 그 격자) */
 export function fineGrid(options: Pick<SnapOptions, "grid" | "swing">): Rat {
   if (options.swing) {
-    const [a, b] = RATIOS[options.swing.ratio];
+    const [a, b] = swingParts(options.swing.ratio);
     if (a + b === 3) return rat(1, 48);
     if (a + b === 5) return rat(1, 40);
     return rat(1, 64);
@@ -108,12 +109,11 @@ function nearestOnGrid(at: Rat, bar: readonly [Rat, Rat], cell: Rat): Rat {
 /** 스윙 자리: 쌍 [처음, 끝)마다 처음 · 뒤 음 자리 · 끝 가운데 가장 가까운 곳 */
 function nearestSwing(at: Rat, bar: readonly [Rat, Rat], swing: NonNullable<SnapOptions["swing"]>): Rat {
   const pair = rat(2, swing.unit);
-  const [a, b] = RATIOS[swing.ratio];
   const q = div(sub(at, bar[0]), pair);
   const base = add(bar[0], mul(pair, rat(Math.floor(q.n / q.d))));
   let stop = add(base, pair);
   if (cmp(stop, bar[1]) > 0) stop = bar[1];
-  const off = add(base, mul(pair, rat(a, a + b)));
+  const off = add(base, swingOffset(pair, swing.ratio));
   const candidates = [base, ...(cmp(off, stop) < 0 ? [off] : []), stop];
   let best = candidates[0]!;
   for (const c of candidates) {

@@ -59,7 +59,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   // ── 도구 창에서 마지막에 고른 값 ──
   ...portable("tools", "arpeggio", "trill", "slide", "grace", "labBend", "labGate", "labReverb", "labChoice", "pedal", "pedal.tab", "accomp"),
   ...portable("tools", "chordAtt", "voice", "notePick", "noteSnap", "lengthSet.mode", "legato.scope", "legato.gap", "songFix", "autoVersion"),
-  ...portable("tools", "mergeChoose", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
+  ...portable("tools", "mergeChoose", "mergeGroups", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
   ...portable("tools", "mmiExportQuick", "mmiExportTicks", "mmiImportQuick"),
   ...portable("tools", "tempoSnap.window", "tempoSnap.snapTolerance", "tempoSnap.tidyTolerance", "tempoFit.unit"),
   ...portable("tools", "tempoLength.unit", "tempoLength.grid", "tempoLength.tolerance", "tempoLength.lockScale"),

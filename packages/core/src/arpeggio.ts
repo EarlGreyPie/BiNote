@@ -29,9 +29,15 @@ export const CHORD_KINDS = {
   dim: [0, 3, 6],
   aug: [0, 4, 8],
   add9: [0, 4, 7, 14],
+  "6": [0, 4, 7, 9],
+  m6: [0, 3, 7, 9],
+  m7b5: [0, 3, 6, 10],
+  dim7: [0, 3, 6, 9],
+  "7sus4": [0, 5, 7, 10],
 } as const satisfies Record<string, readonly number[]>;
 export type ChordKind = keyof typeof CHORD_KINDS;
-export const CHORD_KIND_IDS = Object.keys(CHORD_KINDS) as ChordKind[];
+/** 종류 목록. 차례를 적어 둔다: "6"과 "7"은 정수 꼴 열쇠라 Object.keys로는 맨 앞에 온다 */
+export const CHORD_KIND_IDS: readonly ChordKind[] = ["major", "minor", "7", "M7", "m7", "6", "m6", "m7b5", "dim7", "7sus4", "sus4", "sus2", "dim", "aug", "add9"];
 
 export interface ArpOptions {
   readonly source: ArpSource;

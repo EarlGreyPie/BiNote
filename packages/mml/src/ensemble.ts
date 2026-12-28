@@ -156,6 +156,16 @@ export function songSpan(song: Song, profile: GameProfile = songProfile(song)): 
 }
 
 /**
+ * 악보 악기만 쓰는 악보의 트랙 count개를 모두 들려주는 데 필요한 사람 수. seatsOf와 같은 규칙이다
+ * (아직 넣지 않은 반주처럼 곡 없이 셀 때 쓴다). 장식품은 혼자 치는 한 대로 센다
+ */
+export function scorePeople(profile: GameProfile, instrument: string, count: number): number {
+  const shape = profile.ensembleSeats;
+  if (!shape || isSoloInstrument(profile, instrument)) return 1;
+  return 1 + Math.ceil(Math.max(0, count - shape.firstMax) / shape.othersEach);
+}
+
+/**
  * 한 악보의 자리들. 첫 연주자는 악보 앞쪽 firstMax개 트랙 가운데 악보 악기를 쓰는 것을 맡고, 그 뒤 트랙과 악기를 따로 정한
  * 트랙은 othersEach개마다 한 명이다. 혼자 치면 firstMax 뒤 트랙은 소리 나지 않으므로(profile.ts 실측) 같은 악기여도 사람이 더 필요하다
  */

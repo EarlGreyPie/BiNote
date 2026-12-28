@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  CHORD_KIND_IDS,
   accompTracks,
   add,
   chordName,
@@ -114,12 +115,14 @@ describe("화음 후보 내기", () => {
     const plan = planAccomp(optionsFor(melody, timeSig, s, { pattern: "bassChord" }), newId);
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
-    expect(plan.tracks).toHaveLength(3);
-    // 마디마다 베이스 1박 + 화음 2박
+    expect(plan.tracks).toHaveLength(2);
+    // 마디마다 베이스 1박 + 화음 2박. 화음 한 음은 베이스 트랙의 빈 박에 접혀 있다
+    expect(plan.folded).toBe(true);
     for (const c of s.slice(1)) {
       const bass = plan.tracks[0]!.filter((n) => cmp(n.start, c.cell.start) >= 0 && cmp(n.start, c.cell.end) < 0);
       const chord = plan.tracks[1]!.filter((n) => cmp(n.start, c.cell.start) >= 0 && cmp(n.start, c.cell.end) < 0);
-      expect(bass).toHaveLength(1);
+      expect(bass).toHaveLength(3);
+      expect(bass[0]!.vol).toBe(bass[1]!.vol + 1);
       expect(chord).toHaveLength(2);
     }
     // 못갖춘마디에는 반주가 없다
@@ -192,9 +195,9 @@ describe("반주 깔기", () => {
   });
 
   it("트랙 수: 남는 트랙이 1이면 3트랙 모양은 거절되고 까닭이 돌아온다", () => {
-    expect(accompTracks("hold", false)).toBe(3);
-    expect(accompTracks("hold", true)).toBe(2);
-    expect(accompTracks("broken", false)).toBe(1);
+    expect(accompTracks("hold", 3)).toBe(3);
+    expect(accompTracks("hold", 2)).toBe(2);
+    expect(accompTracks("broken", 3)).toBe(1);
     const plan = planAccomp(optionsFor(melody, song.timeSig, suggestion, { pattern: "hold", maxTracks: 1 }), newId);
     expect(plan).toEqual({ ok: false, reason: "tracks", need: 3 });
     expect(planAccomp(optionsFor(melody, song.timeSig, suggestion, { pattern: "broken", maxTracks: 1 }), newId).ok).toBe(true);
@@ -267,5 +270,38 @@ describe("만든 기록", () => {
     expect(sameNotes(back, song0)).toBe(true);
     // 다시 고치기에 쓰는 옵션이 그대로 남는다
     expect(made.made![0]!.options).toEqual(options);
+  });
+});
+
+describe("화음 종류마다 음이 들어가는지", () => {
+  const melody = melodyOf([[0, 4, 79]]);
+  const cell = { start: rat(0), end: rat(1), bar: 1, pickup: false };
+  const planOf = (choice: CellChoice, extra: Partial<AccompOptions>) => {
+    const plan = planAccomp({ ...optionsFor(melody, FOUR, [], extra), cells: [{ cell, choice }] }, newId);
+    if (!plan.ok) throw new Error(plan.reason);
+    return plan;
+  };
+  /** 첫 박에 함께 울리는 화음 음 (낮은 것부터) */
+  const firstChord = (tracks: readonly (readonly Note[])[]) => tracks.flatMap((t) => t.filter((n) => cmp(n.start, rat(0)) === 0).map((n) => n.pitch)).sort((a, b) => a - b);
+
+  it("모든 종류·근음 12개·모양 다섯에서 빈 칸이 없다", () => {
+    for (const kind of CHORD_KIND_IDS)
+      for (let root = 0; root < 12; root++)
+        for (const pattern of ["hold", "beat", "broken", "bassChord", "bass"] as const)
+          for (const thin of [false, true]) {
+            const plan = planOf({ root, kind }, { pattern, thin });
+            const name = `${root} ${kind} ${pattern} ${thin}`;
+            expect(plan.skipped, name).toEqual({ low: 0, unison: 0, unwritable: 0 });
+            expect(plan.tracks.every((t) => t.length > 0), name).toBe(true);
+          }
+  });
+
+  it("add9는 근음·3음·9음을 한 옥타브 안에 쌓는다", () => {
+    for (const pattern of ["hold", "beat"] as const)
+      for (let root = 0; root < 12; root++) {
+        const chord = firstChord(planOf({ root, kind: "add9" }, { pattern }).tracks);
+        expect(new Set(chord.map((p) => (p - root) % 12))).toEqual(new Set([0, 2, 4]));
+        expect(chord[2]! - chord[0]!).toBeLessThan(12);
+      }
   });
 });

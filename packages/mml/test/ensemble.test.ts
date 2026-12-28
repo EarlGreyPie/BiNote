@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, PC_PROFILE, rat, type GameProfile, type Player, type Song, type Track } from "@mmlce/core";
-import { ensembleSummary, parseTrackText, songSpan } from "../src/index.js";
+import { ensembleSummary, parseTrackText, scorePeople, songSpan } from "../src/index.js";
 
 const player = (id: string, canonical: string): Player => ({ id, name: canonical, instrument: { canonical } });
 function track(id: string, text: string, own?: string, playerId = "p1"): Track {
@@ -107,5 +107,12 @@ describe("ensembleSummary: 알림", () => {
 
   it("실측 전인 것은 알리지 않는다: 연주자끼리 같은 음 겹침", () => {
     expect(kinds(song([track("a", "c1"), track("b", "c1", "flute")]))).toEqual([]);
+  });
+});
+
+describe("scorePeople: 아직 넣지 않은 트랙까지 센 사람 수", () => {
+  it("트랙을 실제로 둔 악보의 자리 수와 같다", () => {
+    for (let n = 1; n <= ids.length; n++) expect(scorePeople(MOBILE_PROFILE, "piano", n)).toBe(ensembleSummary(song(ids.slice(0, n).map((id) => track(id, "c1"))), MOBILE_PROFILE).people);
+    expect([1, 3, 4, 6].map((n) => scorePeople(MOBILE_PROFILE, "piano", n))).toEqual([1, 1, 2, 4]);
   });
 });

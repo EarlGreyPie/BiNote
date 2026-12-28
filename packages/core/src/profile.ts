@@ -195,7 +195,8 @@ export type PendingKey =
   | "tieSplit"
   | "shortestLength"
   | "newInstrumentValues"
-  | "ensembleSeats";
+  | "ensembleSeats"
+  | "accompFold";
 
 /**
  * 실측 전 항목이 걸린 곳.
@@ -458,6 +459,12 @@ export const MOBILE_PROFILE: GameProfile = {
       instruments: ["daegeum", "geomungo"],
       note: "게임에 아직 들어오지 않은 새 악기(대금·거문고). 음역·샘플 길이·음색 경계·감쇠를 모르므로 다른 악기와 같은 음역(o1e~o7e)으로 보고 샘플 길이 제한 없이 듣는다. 들어오면 한 번에 실측한다",
       since: "2026-12-17",
+    },
+    {
+      key: "accompFold",
+      scope: "sound",
+      note: "낮은 베이스와 높은 화음 음을 한 트랙에서 번갈아 칠 때(화음 반주 넣기) 음이 빠지거나 음색이 달라지지 않는지",
+      since: "2026-12-28",
     },
     {
       key: "tieBendLimit",

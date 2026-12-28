@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, focusRoll, openApp, pasteAsNewSong, test } from "./fixtures";
+import { expect, focusRoll, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
 /**
  * 화음 병합 칸 "들어 보기" (rc.4). 곡·반복 구간을 바꾸지 않고 병합 전·후·빠지는 음만을 듣고, 마디로 되풀이해 듣고,
@@ -133,6 +133,61 @@ test("실험실 중요한 음 남기기: 중요도·고르는 법·끝 줄이기
       break;
     }
     await dialog.getByRole("button", { name: "닫기" }).first().click();
+  }
+});
+
+// 2분음표 4음 화음 넷
+const ROLL_SONG = "MML@t120o3c2f2c2g2,o3g2>c2<g2>d2,o4e2a2e2b2,o5c2f2c2g2;";
+
+test("실험실 주법 묶음: 굴려 친 화음을 접어 넣거나 간격을 다시 맞추고, 세 보기에 표시한다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, ROLL_SONG);
+  await focusRoll(page);
+  await page.keyboard.press("Control+a");
+  await menu(page, "편집", "주법·꾸밈", /^아르페지오…/);
+  const arp = page.locator("dialog[open]");
+  await arp.getByText("굴려 치기 (원래 길이 그대로)").click();
+  await arp.getByRole("button", { name: "적용", exact: true }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const shot = async (name: string) => {
+    if (process.env.MERGE_SCORE_SHOT) await page.screenshot({ path: `${process.env.MERGE_SCORE_SHOT}/group-${name}.png` });
+  };
+  const views = page.locator(".toolbar .seg").first();
+  for (const view of ["피아노롤", "타브", "오선보"] as const) {
+    if (view !== "피아노롤") await views.getByRole("button", { name: view }).click();
+    const dialog = await openMerge(page);
+    const box = dialog.getByRole("checkbox", { name: /주법으로 만든 음은 묶음으로 다루기/ });
+    if (view === "피아노롤") {
+      await expect(box).toHaveCount(0);
+      await dialog.getByText("3단계").click();
+      await expect(box).toBeChecked();
+      // 끝 줄이기를 켜면 접어 넣어 빠지는 음이 없다
+      await expect(dialog.locator(".group-counts")).toHaveText(/주법 묶음 4개 중 4개가 바뀝니다\. \(접어 넣음 4\)/);
+      await expect(dialog.getByText("음 4개의 끝을 줄입니다.")).toBeVisible();
+      await shot("접기");
+      await dialog.getByText("빼기 전에 음 끝을 줄여 넣어 보기").click();
+    }
+    await expect(dialog.locator(".group-counts")).toHaveText(/간격 다시 맞춤 4/);
+    await expect(dialog.getByText("음 4개를 뺍니다.")).toBeVisible();
+    await expect(dialog.locator(".gone-list li").first()).toContainText("굴려 치기");
+    if (view === "오선보") {
+      await expect(page.locator(".staff.full .merge-group").first()).toBeVisible();
+      await expect(page.locator(".staff.full .merge-trim.pull").first()).toBeVisible();
+    }
+    await shot(view);
+    if (view !== "오선보") {
+      await dialog.getByRole("button", { name: "닫기" }).first().click();
+      continue;
+    }
+    // 끄면 음을 하나씩 견주고 표시도 사라진다. 고른 것은 기억한다
+    await box.click();
+    await expect(dialog.locator(".group-counts")).toHaveCount(0);
+    await expect(page.locator(".merge-group")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("mmlce.mergeGroups"))).toBe("0");
+    await box.click();
+    await dialog.getByRole("button", { name: "음 4개 빼고 적용" }).click();
+    await expect(page.locator(".merge-group")).toHaveCount(0);
   }
 });
 

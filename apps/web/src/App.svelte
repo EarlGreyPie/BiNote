@@ -261,8 +261,6 @@
     lastTextFrozen,
     restoreTuplets,
     restoreTupletsSong,
-    type DroppedNote,
-    type TrimmedUnit,
     gameCharCounts,
     trackLimits,
     ensembleSummary,
@@ -279,7 +277,8 @@
   } from "@mmlce/mml";
   import { barBeat, mergeBars, mergeBarsResult, shiftBarLine, shiftBarLineResult, type BarLineResult } from "@mmlce/mml";
   import type { GhostNote } from "./lib/rollDraw";
-  import { trimmedTail, type MergeMarks } from "./lib/mergeReport";
+  import type { MergeMarks } from "./lib/mergeReport";
+  import { mergeGhosts, mergeMarksOf, type MergeShown } from "./lib/mergeTechnique";
   import { AnalysisGate } from "./lib/analysisGate";
   import { analyzeSong, heaviestLevel, noteSpan, spanAt, textCursorAt, textTimeline, trackChecks } from "./lib/analysis";
   import { heldLossDb, noteEndFadeDb, trackSoundingRange, type CanonicalOf } from "./lib/instrumentRange";
@@ -307,7 +306,7 @@
     type SaveData,
     type SavedFile,
   } from "./lib/saveTarget.svelte";
-  import { saveBaseName } from "./lib/saveName";
+  import { importedName, saveBaseName } from "./lib/saveName";
   import { hasNoTitleBar, songLabel, windowTitle } from "./lib/windowTitle";
   import { restoreWorkFile, sameAutosave, type AutosaveState as WorkAutosave } from "./lib/workFile";
   import { flushAllEditors, searchEditor } from "./lib/MmlEditor.svelte";
@@ -6915,15 +6914,20 @@
   function listenExcerpt(target: Song, from: Rat, to: Rat) {
     clearTimeout(offgridTimer);
     offgridTimer = undefined;
-    const seconds = positionToSeconds(target.tempo, to) - positionToSeconds(target.tempo, from);
-    void playback.play(target, toFloat(from), undefined, 1, undefined, { noClicks: true, gameSound: true }).then((ok) => {
-      if (!ok) return;
-      const run = playback.runs;
-      clearTimeout(offgridTimer);
-      offgridTimer = setTimeout(() => {
-        if (playback.runs === run) stop();
-      }, Math.max(0, seconds) * 1000 + 150);
+    return playback.play(target, toFloat(from), undefined, 1, undefined, { noClicks: true, gameSound: true }).then((ok) => {
+      if (!ok) return false;
+      stopExcerptAt(target, from, to);
+      return true;
     });
+  }
+  /** 지금 재생(from에 있다)을 to에서 멈추게 한다. 앞서 건 멈춤은 버린다 */
+  function stopExcerptAt(target: Song, from: Rat, to: Rat) {
+    const seconds = positionToSeconds(target.tempo, to) - positionToSeconds(target.tempo, from);
+    const run = playback.runs;
+    clearTimeout(offgridTimer);
+    offgridTimer = setTimeout(() => {
+      if (playback.runs === run) stop();
+    }, Math.max(0, seconds) * 1000 + 150);
   }
   /**
    * 병합 칸 "들어 보기": 지금 곡이 아닌 곡(병합 전·후·빠지는 음만)을 들려준다. 곡·실행 취소·반복 구간·커서는 바꾸지 않는다.
@@ -6952,23 +6956,20 @@
     if (ok) previewRun = playback.runs;
     return ok;
   }
-  /** 1.1 mergeListen: 병합 칸이 알린 빠질 음. 병합 칸이 열려 있는 동안 롤에 경고 색 점선 테로 겹쳐 그린다 */
-  let mergeDropped = $state.raw<readonly DroppedNote[]>([]);
-  /** 실험실 mergeScore: 병합 칸이 알린, 끝을 줄여 넣을 음 */
-  let mergeTrimmed = $state.raw<readonly TrimmedUnit[]>([]);
+  /** 1.1 mergeListen: 병합 칸이 알린 빠질 음, 끝이 줄어들 음, 바뀔 주법 묶음. 병합 칸이 열려 있는 동안 세 보기에 표시한다 */
+  let mergeShown = $state.raw<MergeShown | undefined>(undefined);
   /** 실험실 fitTrim: 글자 수 조정하기 칸이 알린, 세 보기에 표시할 것 (칸이 열려 있고 결과가 있을 때만) */
   let trimView = $state.raw<TrimMarks | undefined>(undefined);
   const trimShown = $derived(fitOpen?.tab === "trim" ? trimView : undefined);
   const mergeGhost = $derived<readonly GhostNote[]>(
     fitOpen?.tab === "merge"
-      ? [...mergeDropped.map((d) => d.note), ...mergeTrimmed.flatMap(trimmedTail)].map((n) => ({ start: n.start, dur: n.dur, pitch: n.pitch, kind: "dropped", alert: true }))
+      ? (mergeShown ? mergeGhosts(mergeShown) : [])
       : (trimShown?.ghosts ?? []).map((n) => ({ start: n.start, dur: n.dur, pitch: n.pitch, kind: "dropped", alert: true })),
   );
-  /** 타브·오선보에 표시할 음 id: 빠질 음, 끝이 줄어들 음 */
+  /** 타브·오선보에 표시할 음 id: 빠질 음, 끝이 줄어들 음, 당겨질 음. 바뀌는 주법 묶음의 띠는 세 보기 모두 */
   const mergeMarks = $derived.by<MergeMarks | undefined>(() => {
-    if (trimShown) return trimShown;
-    if (fitOpen?.tab !== "merge" || (mergeDropped.length === 0 && mergeTrimmed.length === 0)) return undefined;
-    return { dropped: new Set(mergeDropped.map((d) => d.note.id)), trimmed: new Set(mergeTrimmed.map((u) => u.notes[0]!.id)) };
+    if (trimShown) return { dropped: trimShown.dropped, trimmed: trimShown.trimmed };
+    return fitOpen?.tab === "merge" && mergeShown ? mergeMarksOf(mergeShown) : undefined;
   });
   /** 롤·타브에 겹쳐 보일 음: 녹음 중인 음, 병합 미리 보기, 버전 비교, 올려 본 녹음 */
   const viewGhosts = $derived(mergeGhost.length + versionGhost.length + takeGhost.length > 0 ? [...recordLive, ...mergeGhost, ...versionGhost, ...takeGhost] : recordLive);
@@ -8235,13 +8236,81 @@
     const targets = { picked: undefined, bars: undefined, song: undefined, ...(range ? { [made.choice.scope]: { range } } : {}) } as Record<AccompScope, AccompTarget | undefined>;
     accomp = { targets, trackId, redo, initial: made };
   }
-  function listenAccomp(preview: Song, range: readonly [Rat, Rat]) {
-    if (playback.playing) stop();
+  /** 화음 반주 들어 보기로 시작한 재생 번호. 창에서 바꾼 것을 이 재생에만 이어 붙인다 */
+  let accompRun = $state<number | undefined>(undefined);
+  const accompListening = $derived(playback.playing && accompRun !== undefined && accompRun === playback.runs);
+  let accompFollow: { timer: ReturnType<typeof setTimeout> | undefined; busy: boolean; next: (() => Promise<void>) | undefined } = { timer: undefined, busy: false, next: undefined };
+  /** 마지막으로 요청한 반주 들어 보기 곡. 소리를 준비하는 사이 창을 닫거나 멈춰도 그 요청을 멈추려고 둔다 (previewPending과 같다) */
+  let accompPending: Song | undefined;
+  /** 지금 들려주는 구간. 창에서 넣을 범위를 바꾸면 멈출 자리도 바꾼다 */
+  let accompRange: readonly [Rat, Rat] | undefined;
+  function stopAccomp() {
+    clearTimeout(accompFollow.timer);
+    accompFollow = { timer: undefined, busy: false, next: undefined };
+    const preparing = accompPending !== undefined && playback.pending?.song === accompPending;
+    accompPending = undefined;
+    if (accompListening || preparing) stop();
+    accompRun = undefined;
+  }
+  /**
+   * 들어 보는 중에 창에서 바꾸면 멈추지 않고 이어 간다. 트랙 수가 같으면 재생 엔진이 약 0.3초 뒤부터 새 음으로 갈아 끼우고,
+   * 트랙 수가 달라졌으면 지금 들리던 자리부터 새 반주로 다시 재생한다. 범위를 바꾸면 새 범위의 끝에서 멈추고,
+   * 들리던 자리가 새 범위 밖이면 새 범위의 처음부터 듣는다. 잇달아 바꾸면 마지막 것만 넣는다
+   */
+  function followAccomp(preview: Song, range: readonly [Rat, Rat]) {
+    if (!accompListening) return;
+    const run = accompFollow;
+    const work = async () => {
+      if (!accompListening) return;
+      const heard = accompHeard(preview);
+      const again = async (from: Rat) => {
+        accompPending = heard;
+        accompRange = range;
+        await listenExcerpt(heard, from, range[1]);
+        if (run === accompFollow && playback.playing) accompRun = playback.runs;
+      };
+      const moved = !accompRange || cmp(accompRange[0], range[0]) !== 0 || cmp(accompRange[1], range[1]) !== 0;
+      const before = playback.playhead(heard);
+      if (moved && before !== undefined && (before < toFloat(range[0]) || before >= toFloat(range[1]))) return again(range[0]);
+      const result = await playback.swap(heard);
+      if (run !== accompFollow || result === "idle" || !accompListening) return;
+      const at = playback.playhead(heard);
+      if (at === undefined || at >= toFloat(range[1])) return;
+      if (result === "restart") return again(asRat(at));
+      if (moved) stopExcerptAt(heard, asRat(at), range[1]);
+      accompRange = range;
+    };
+    run.next = work;
+    clearTimeout(run.timer);
+    const step = async () => {
+      if (run.busy || !run.next) return;
+      const next = run.next;
+      run.next = undefined;
+      run.busy = true;
+      try {
+        await next();
+      } finally {
+        run.busy = false;
+      }
+      if (run === accompFollow && run.next) void step();
+    };
+    run.timer = setTimeout(() => void step(), 120);
+  }
+  function accompHeard(preview: Song): Song {
     // 들려주는 사본에서만: 새 반주 트랙은 곡의 솔로·음소거에 가려지지 않게 (솔로가 있으면 반주도 솔로로 함께 든다)
     const old = new Set((song?.tracks ?? []).map((tr) => tr.id));
     const anySolo = preview.tracks.some((tr) => tr.solo);
-    const heard: Song = { ...preview, tracks: preview.tracks.map((tr) => (old.has(tr.id) ? tr : { ...tr, mute: false, solo: anySolo })) };
-    listenExcerpt(heard, range[0], range[1]);
+    return { ...preview, tracks: preview.tracks.map((tr) => (old.has(tr.id) ? tr : { ...tr, mute: false, solo: anySolo })) };
+  }
+  async function listenAccomp(preview: Song, range: readonly [Rat, Rat]) {
+    stopAccomp();
+    if (playback.playing) stop();
+    const run = accompFollow;
+    const heard = accompHeard(preview);
+    accompPending = heard;
+    accompRange = range;
+    const ok = await listenExcerpt(heard, range[0], range[1]);
+    if (ok && run === accompFollow) accompRun = playback.runs;
   }
   function applyAccomp(result: { command: Command; made: AccompMade; trackId: string; picked: readonly string[]; tracks: number }) {
     const target = accomp;
@@ -8251,6 +8320,7 @@
       trackId: result.made.trackId,
       range: result.made.range ? [`${result.made.range[0].n}/${result.made.range[0].d}`, `${result.made.range[1].n}/${result.made.range[1].d}`] : undefined,
       pinned: result.made.pinned,
+      cells: result.made.cells,
     };
     const before = history.song;
     const next = commit(madeCommand(result.command, { tool: "accomp", options, trackId: result.trackId, picked: result.picked }, redoBase(target.redo)));
@@ -11323,7 +11393,7 @@
       const left = !!midi?.musicXml && !!history?.canUndo && !savedAsProject();
       // 열린 원곡을 받아 적은 곡이면 원곡·영상을 그대로 두고 견준다. MIDI·MusicXML 파일에서 가져온 곡은 다른 곡이라 닫는다.
       // 다만 그 파일과 함께 놓은 원곡은 새 곡 것이라 둔다
-      openSong(importColors(next), midi?.name.replace(/\.(midi?|musicxml|mxl|xml)$/i, ".mml") ?? "", undefined, {
+      openSong(importColors(next), importedName(midi?.name ?? "", PROJECT_EXTENSION), undefined, {
         sameSource: !!midi?.fromReference,
         // 구간 마커(BS:clip)의 원본이 이미 열린 원곡이면 그 원곡도 새 곡 것이라 둔다
         withReference: midi?.withReference ?? clipKeepsReference(midi?.analysis.clip, reference?.name),
@@ -11837,9 +11907,15 @@
     title={ac.redo?.title}
     onrestore={ac.redo ? () => restoreFromDialog(ac.redo) : undefined}
     canWrite={(d) => canWriteExactly(d, profile.length)}
-    onlisten={listenAccomp}
+    listening={accompListening}
+    onlisten={(preview, range) => void listenAccomp(preview, range)}
+    onfollow={followAccomp}
+    onstop={stopAccomp}
     onapply={applyAccomp}
-    onclose={() => (accomp = undefined)}
+    onclose={() => {
+      stopAccomp();
+      accomp = undefined;
+    }}
   />
 {/if}
 {#if pedal && song}
@@ -13022,6 +13098,7 @@
           playedTicks={labs.on && playedTicks}
           ghost={viewGhosts}
           bands={recordBands}
+          techniqueBands={mergeMarks?.groups}
           {activeTrackId}
           {orientation}
           {division}
@@ -13375,10 +13452,7 @@
     listening={previewing}
     mergeLab
     listenAt={previewing ? playhead : undefined}
-    ondropped={(dropped, trimmed) => {
-      mergeDropped = dropped;
-      mergeTrimmed = trimmed;
-    }}
+    ondropped={(shown) => (mergeShown = shown)}
     trimLab={labs.on}
     ontrimmarks={(marks) => (trimView = marks)}
     onlisten={listenPreview}
@@ -13386,8 +13460,7 @@
     onclose={() => {
       stopPreview();
       trimView = undefined;
-      mergeDropped = [];
-      mergeTrimmed = [];
+      mergeShown = undefined;
       fitOpen = undefined;
       bookWaysView.reset();
       booksRunner.cancel();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { autoSpreadSpans, findSpreadSpans, frontSeats, movedToBack, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadRoom, spreadSong, withSpreadTrack, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
+  import { autoSpreadSpans, brokenByMerge, findSpreadSpans, frontSeats, movedToBack, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadRoom, spreadSong, withSpreadTrack, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { previewRows } from "./output";
@@ -122,6 +122,8 @@
   const sourceChars = $derived(source ? chars(source) : 0);
   /** 앞자리에서 4번 이후 트랙으로 간 음 수 (혼자 치면 들리지 않는다) */
   const toBack = $derived(result && result.moved > 0 ? movedToBack(work, result.song, profile) : 0);
+  /** 옮기면 원래대로 되돌리기와 다시 고치기를 못 하게 되는 만든 기록 수 */
+  const broken = $derived(result && result.moved > 0 ? brokenByMerge(work, result.song) : 0);
   /** 고른 구간을 옮긴 뒤 보내는 트랙이 아직 넘치나 */
   const sourceOver = $derived((rows.find((r) => r.trackId === source)?.after ?? sourceChars) > limit);
   const stillOver = $derived(result && result.moved > 0 ? rows.filter((r) => r.after > r.limit).length : sourceChars > limit ? 1 : 0);
@@ -313,6 +315,7 @@
   {:else if result && result.moved > 0}
     <p>{t("ui.spreadSummary", { moved: result.moved })}</p>
     {#if toBack > 0}<p class="warn small" role="status">{t("ui.spreadToBack", { count: toBack, seat: frontSeats(profile) + 1 })}</p>{/if}
+    {#if broken > 0}<p class="warn small" role="status">{t("ui.spreadBrokenMade", { count: broken })}</p>{/if}
     <SlotSwapNote {profile} swaps={result.swaps} name={(id) => name(id) || id} bind:on={slots} />
     <table>
       <thead>

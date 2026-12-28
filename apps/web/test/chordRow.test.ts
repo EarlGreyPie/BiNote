@@ -19,6 +19,13 @@ const width = (text: string) => text.length * 6;
 const texts = (labels: readonly ChordLabel[]) => labels.map((l) => l.text);
 
 describe("적을 이름", () => {
+  it("화음 반주를 만든 기록의 텐션까지 적고, 7화음 표시를 끄면 3화음 이름만 적는다", () => {
+    const Dm9: AccompChord = { root: 2, kind: "m7", tensions: ["9"] };
+    const list = [named(0, 4, Dm9, { made: true }), named(4, 8, { root: 2, kind: "m7" }, { made: true })];
+    expect(texts(chordLabels(list, ON))).toEqual(["Dm9", "Dm7"]);
+    expect(chordLabels(list, ON)[0]).toMatchObject({ made: true, weak: false, tones: ["D", "F", "A", "C", "E"] });
+    expect(texts(chordLabels(list, { ...ON, sevenths: false }))).toEqual(["Dm"]);
+  });
   it("애매한 화음은 ?를 붙이고 다음 후보를 준다. 끄면 뺀다", () => {
     const list = [named(0, 4, C), named(4, 8, G7, { sure: "weak", other: { root: 2, kind: "minor" } })];
     expect(texts(chordLabels(list, ON))).toEqual(["C", "G7 ?"]);

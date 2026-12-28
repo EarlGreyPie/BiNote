@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type DroppedNote, type FewerBooks, type TrimmedUnit, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type FewerBooks, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import LooseMark from "./LooseMark.svelte";
   import { looseView } from "./looseView.svelte";
@@ -14,6 +14,7 @@
   import type { AutoTask } from "./autoVersion";
   import type { FitTab } from "./splitView";
   import TrimPanel from "./TrimPanel.svelte";
+  import type { MergeShown } from "./mergeTechnique";
   import type { TrimMarks } from "./trimPlan";
 
   /**
@@ -86,7 +87,7 @@
     trimLab?: boolean;
     /** 글자 수 조정하기 칸에서 세 보기에 표시할 것이 바뀔 때마다 (칸이 사라지면 undefined) */
     ontrimmarks?: (marks: TrimMarks | undefined) => void;
-    ondropped?: (dropped: readonly DroppedNote[], trimmed: readonly TrimmedUnit[]) => void;
+    ondropped?: (shown: MergeShown | undefined) => void;
   }
 
   let p: Props = $props();

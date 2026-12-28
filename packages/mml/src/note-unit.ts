@@ -11,6 +11,24 @@ export const unitEnd = (unit: readonly Note[]): Rat => noteEnd(unit[unit.length 
 /** 묶음 길이 (온음표 단위 소수. 견주는 데만 쓴다) */
 export const unitLength = (unit: readonly Note[]): number => toFloat(sub(unitEnd(unit), unit[0]!.start));
 
+/** 묶음에서 높이가 마지막으로 바뀐 자리 (높이가 한 가지면 묶음 시작). 슬라이드·벤딩의 도착 음이 시작하는 자리다 */
+export function lastPitchStart(unit: readonly Note[]): Rat {
+  let i = unit.length - 1;
+  while (i > 0 && unit[i - 1]!.pitch === unit[i]!.pitch) i--;
+  return unit[i]!.start;
+}
+
+/** 묶음에서 가장 오래 나는 높이의 첫 음 (같으면 먼저 나는 높이). 미끄러져 들어가는 슬라이드의 첫 음은 짧은 사이 음이다 */
+export function mainPitchNote(unit: readonly Note[]): Note {
+  const first = unit[0]!;
+  if (unit.every((n) => n.pitch === first.pitch)) return first;
+  const total = new Map<number, number>();
+  for (const n of unit) total.set(n.pitch, (total.get(n.pitch) ?? 0) + toFloat(n.dur));
+  let best = first;
+  for (const n of unit) if (total.get(n.pitch)! > total.get(best.pitch)! + 1e-9) best = n;
+  return best;
+}
+
 /** at에 울리는 음 (track은 시작 순이고 겹치지 않는다) */
 export function noteAt(track: readonly Note[], at: Rat): Note | undefined {
   let lo = 0;

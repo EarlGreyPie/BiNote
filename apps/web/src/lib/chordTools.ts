@@ -1,5 +1,6 @@
 import { volumeForDb, dbOfVolume, add, barAt, barBounds, cmp, gridLines, positionToSeconds, toFloat, ZERO, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { trimmedCuts, trimmedTail } from "./mergeReport";
+import { reshapedNotes } from "./mergeTechnique";
 import { chordsPerScore, gameCharCounts, soundGroups, trackSource, widestLimit, type MergeLevel, type MergeTracksPlan } from "@mmlce/mml";
 
 /**
@@ -132,12 +133,12 @@ const audible = (t: Track): Track => (t.mute || t.solo ? { ...t, mute: false, so
 /**
  * 병합 칸에서 들을 곡. 곡은 바꾸지 않고 새 곡을 만든다 (음 객체와 시간은 그대로 쓴다, 다시 셈하거나 반올림하지 않는다).
  * - before: 지금 곡, after: 병합 결과 곡 (빠진 음과 v를 올린 음이 함께 들린다)
- * - dropped: 묶음 트랙마다 빠지는 음과 줄어드는 끝부분만 남긴 지금 곡 (원래 트랙의 악기·v 그대로)
+ * - dropped: 묶음 트랙마다 빠지는 음, 줄어드는 끝부분, 당겨진 시작, 접은 떨기만 남긴 지금 곡 (원래 트랙의 악기·v 그대로)
  * groupOnly(이 트랙들만)거나 dropped면 묶음 밖 트랙은 빼고 묶음 트랙은 끄기·솔로를 푼다. 템포·박자·연주자는 그대로
  */
 export function mergeListenSong(
   song: Song,
-  result: Pick<MergeTracksPlan, "song" | "dropped"> & Partial<Pick<MergeTracksPlan, "trimmed">>,
+  result: Pick<MergeTracksPlan, "song" | "dropped"> & Partial<Pick<MergeTracksPlan, "trimmed" | "reshaped">>,
   ids: readonly string[],
   mode: MergeListenMode,
   groupOnly: boolean,
@@ -159,12 +160,14 @@ export function mergeListenSong(
   }
   if (mode === "dropped") {
     const gone = new Set(result.dropped.map((d) => d.note));
+    const changed = reshapedNotes(result);
     const tracks = song.tracks
       .filter((t) => group.has(t.id))
       .map((t) => {
         const { mml: _mml, ...rest } = t;
         const tails = (result.trimmed ?? []).filter((u) => u.trackId === t.id).flatMap(trimmedTail);
-        const notes = [...t.notes.filter((n) => gone.has(n)), ...tails].sort((a, b) => cmp(a.start, b.start));
+        const shaped = changed.filter((u) => u.trackId === t.id).flatMap((u) => u.notes.filter((n) => !gone.has(n)));
+        const notes = [...t.notes.filter((n) => gone.has(n)), ...tails, ...shaped].sort((a, b) => cmp(a.start, b.start));
         return audible({ ...rest, notes });
       });
     return { ...song, tracks };

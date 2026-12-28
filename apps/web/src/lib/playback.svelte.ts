@@ -220,6 +220,19 @@ export class Playback {
   }
 
   /**
+   * 미리 듣기처럼 고친 것을 따라가지 않는 재생에서, 들리는 곡을 부르는 쪽이 직접 갈아 끼운다.
+   * restart면 트랙 구성이 달라 이어 붙이지 못한 것이다 (부르는 쪽이 지금 자리부터 다시 재생한다)
+   */
+  async swap(song: Song): Promise<"live" | "restart" | "idle"> {
+    const generation = this.generation;
+    if (!this.playing || this.pending) return "idle";
+    const done = await this.engine.update(song);
+    if (generation !== this.generation) return "idle";
+    if (done.result === "live") this.unresolved = done.unresolved;
+    return done.result;
+  }
+
+  /**
    * 재생 볼륨: 트랙마다 더할 dB를 바꾼다. 재생 중이면 멈추지 않고 들리는 곡을 다시 넣어 바로 듣게 한다
    * (넣지 못하면 다음 재생부터). 곡·MML·WAV는 바뀌지 않는다
    */

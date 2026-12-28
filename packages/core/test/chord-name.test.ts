@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  ACCOMP_PATTERNS,
+  accompRecordCells,
   add,
   barBounds,
   barAt,
@@ -16,6 +16,7 @@ import {
   nameChords,
   planAccomp,
   rat,
+  recordMade,
   songChordNames,
   sub,
   suggestChords,
@@ -136,7 +137,7 @@ describe("화음 반주 넣기 되짚기", () => {
     let all = 0;
     for (const span of ["bar", "half"] as const) {
       const cells = suggestChords(melody.notes, { timeSig: song.timeSig, keys: song.keys, range: [rat(0), songEnd(melody.notes)], span, width: "full" });
-      for (const pattern of ACCOMP_PATTERNS) {
+      for (const pattern of ["hold", "beat", "broken", "bassChord", "bass"] as const) {
         const plan = planAccomp(
           { timeSig: song.timeSig, cells: cells.map((s) => ({ cell: s.cell, choice: s.choice })), melody: melody.notes, pattern, thin: false, tie: false, range: { low: 28, high: 100 }, vol: 8, bassVol: 8, maxTracks: 6 } as Parameters<typeof planAccomp>[0],
           () => `a${++ids}`,
@@ -198,5 +199,93 @@ describe("곡에서 찾은 화음으로 반주 칸 채우기 (1.1.5)", () => {
     expect(pinned[0]).toMatchObject({ choice: null, found: false, pinned: true });
     // 찾은 화음이 없으면 예전과 같다
     expect(suggestChords(melody, { ...base, found: new Map() })).toEqual(suggestChords(melody, base));
+  });
+});
+
+describe("화음 반주로 만든 화음은 기록에서 읽는다", () => {
+  const bars = [
+    { root: 2, kind: "m7", tensions: ["9"] },
+    { root: 7, kind: "7", tensions: ["13"] },
+    { root: 0, kind: "M7", tensions: ["9"] },
+  ] as const;
+  const base = () => songOf([track("mel", chords([[0, 12, [88]]]))]);
+  /** 근음 없는 재즈 반주를 넣고 기록을 남긴 곡 */
+  function jazz(withCells = true, push = false): Song {
+    const song = base();
+    const cells = bars.map((choice, i) => ({ cell: { start: rat(i), end: rat(i + 1), bar: i + 1, pickup: false }, choice: choice as AccompChord }));
+    const plan = planAccomp({ timeSig: FOUR, cells, melody: song.tracks[0]!.notes, pattern: "charleston", push, count: 3, tie: false, range: { low: 28, high: 100 }, vol: 8, bassVol: 8, maxTracks: 6 }, () => `acc${++ids}`);
+    if (!plan.ok) throw new Error(plan.reason);
+    const after = { ...song, tracks: [...song.tracks, ...plan.tracks.map((notes, i) => track(`t${i}`, notes))] };
+    return recordMade(song, after, { tool: "accomp", options: withCells ? { cells: accompRecordCells(plan.cells, () => false) } : {}, picked: [] });
+  }
+  const edit = (song: Song, f: (t: Track) => Track): Song => ({ ...song, tracks: song.tracks.map((t) => (t.id === "mel" ? t : f(t))) });
+
+  it("근음을 뺀 Dm9 G13 CM9가 그 이름으로 나온다. 기록에 칸이 없으면 예전처럼 울리는 음으로 짚는다", () => {
+    const list = songChordNames(jazz());
+    expect(text(list)).toEqual(["Dm9", "G13", "CM9"]);
+    expect(list.every((c) => c.made && c.sure === "sure")).toBe(true);
+    expect(list.map((c) => `${c.bar} ${c.place}`)).toEqual(["1 bar", "2 bar", "3 bar"]);
+    expect(songChordNames(jazz(false)).some((c) => c.made)).toBe(false);
+  });
+
+  it("저장했다가 연 기록(JSON)도 같다", () => {
+    expect(text(songChordNames(JSON.parse(JSON.stringify(jazz())) as Song))).toEqual(["Dm9", "G13", "CM9"]);
+  });
+
+  it("손으로 고친 칸만 울리는 음으로 짚는다", () => {
+    const song = jazz();
+    const id = song.tracks[2]!.notes.find((n) => n.start.n / n.start.d >= 1)!.id;
+    const list = songChordNames(edit(song, (t) => ({ ...t, notes: t.notes.map((n) => (n.id === id ? { ...n, pitch: n.pitch + 1 } : n)) })));
+    expect(list.filter((c) => c.made).map((c) => chordName(c.chord))).toEqual(["Dm9", "CM9"]);
+  });
+
+  it("당겨 친 화음을 고치면 앞 칸이 아니라 그 화음의 칸만 울리는 음으로 짚는다", () => {
+    const song = jazz(true, true);
+    expect(text(songChordNames(song))).toEqual(["Dm9", "G13", "CM9"]);
+    // 1마디 끝(11/12)에서 미리 친 G13
+    const early = song.tracks.slice(1).flatMap((t) => t.notes).filter((n) => cmp(n.start, rat(11, 12)) === 0);
+    expect(early.length).toBeGreaterThan(0);
+    const ids = new Set(early.map((n) => n.id));
+    const list = songChordNames(edit(song, (t) => ({ ...t, notes: t.notes.map((n) => (ids.has(n.id) ? { ...n, pitch: n.pitch + 1 } : n)) })));
+    expect(list.filter((c) => c.made).map((c) => chordName(c.chord))).toEqual(["Dm9", "CM9"]);
+    // 앞 칸(Dm9)의 음을 고치면 앞 칸만
+    const own = song.tracks[2]!.notes.find((n) => cmp(n.start, rat(0)) === 0)!.id;
+    const other = songChordNames(edit(song, (t) => ({ ...t, notes: t.notes.map((n) => (n.id === own ? { ...n, pitch: n.pitch + 1 } : n)) })));
+    expect(other.filter((c) => c.made).map((c) => chordName(c.chord))).toEqual(["G13", "CM9"]);
+  });
+
+  it("반 마디 칸 둘에 걸친 베이스를 고치면 걸친 칸이 모두 울리는 음으로 짚인다", () => {
+    const song = songOf([track("mel", chords([[0, 8, [88]]]))]);
+    const choices: AccompChord[] = [{ root: 0, kind: "major" }, { root: 0, kind: "minor" }, { root: 7, kind: "major" }, { root: 0, kind: "major" }];
+    const cells = choices.map((choice, i) => ({ cell: { start: rat(i, 2), end: rat(i + 1, 2), bar: Math.floor(i / 2) + 1, pickup: false }, choice }));
+    const plan = planAccomp({ timeSig: FOUR, cells, melody: song.tracks[0]!.notes, pattern: "ballad", count: 3, tie: false, range: { low: 28, high: 100 }, vol: 8, bassVol: 8, maxTracks: 6 }, () => `acc${++ids}`);
+    if (!plan.ok) throw new Error(plan.reason);
+    const after = { ...song, tracks: [...song.tracks, ...plan.tracks.map((notes, i) => track(`t${i}`, notes))] };
+    const made = recordMade(song, after, { tool: "accomp", options: { cells: accompRecordCells(plan.cells, () => false) }, picked: [] });
+    const names = (s: Song) => songChordNames(s).filter((c) => c.made).map((c) => chordName(c.chord));
+    expect(names(made)).toEqual(["C", "Cm", "G", "C"]);
+    // C와 Cm이 함께 쓰는 긴 베이스 도
+    const bass = made.tracks.slice(1).flatMap((t) => t.notes).find((n) => cmp(n.start, rat(0)) === 0 && cmp(n.dur, rat(1, 2)) > 0)!;
+    expect(bass).toBeDefined();
+    expect(names(edit(made, (t) => ({ ...t, notes: t.notes.filter((n) => n.id !== bass.id) })))).toEqual(["G", "C"]);
+    expect(names(edit(made, (t) => ({ ...t, notes: t.notes.map((n) => (n.id === bass.id ? { ...n, pitch: n.pitch - 3 } : n)) })))).toEqual(["G", "C"]);
+  });
+
+  it("반주를 통째로 옮기거나 조를 옮기면 이름도 따라간다", () => {
+    const moved = edit(jazz(), (t) => ({ ...t, notes: t.notes.map((n) => ({ ...n, start: add(n.start, rat(1)), pitch: n.pitch + 2 })) }));
+    const list = songChordNames(moved).filter((c) => c.made);
+    expect(text(list)).toEqual(["Em9", "A13", "DM9"]);
+    expect(list[0]!.start).toEqual(rat(1));
+  });
+
+  it("꺼 둔 트랙과 지운 트랙의 기록은 쓰지 않는다", () => {
+    const song = jazz();
+    expect(songChordNames(edit(song, (t) => ({ ...t, mute: true }))).some((c) => c.made)).toBe(false);
+    expect(songChordNames({ ...song, tracks: [song.tracks[0]!] }).some((c) => c.made)).toBe(false);
+  });
+
+  it("다시 넣을 때 곡에서 찾은 화음이 텐션까지 그대로다", () => {
+    const found = chordsForCells(songChordNames(jazz()), chordCells(FOUR, [rat(0), rat(3)], "bar"));
+    expect([...found.values()].map((c) => chordName(c.chord))).toEqual(["Dm9", "G13", "CM9"]);
   });
 });

@@ -309,6 +309,26 @@ describe("끝 줄여 넣기 (trim)", () => {
     expect(sound(r.song)).toEqual(["0/1:67:5/8:8", "0/1:72:1/1:8", "5/8:64:3/8:8"]);
   });
 
+  it("슬라이드(높이가 다른 &)는 도착 음 안에서만 끊는다: 도착 음이 사라지는 자리에서는 줄이지 않는다", () => {
+    // 가: 2분음표 도에서 미끄러져 미에 닿는다. 다: 미끄러지기 시작하는 자리에 들어올 음
+    const slide = song([track("a", "o4 c2&c+32&d32&d+32&e4&e8&e32"), track("b", "o3 c1"), track("c", "r2 o5 c2")]);
+    const options = { keep: ["a", "b"], remove: ["c"], level: 3 as const, choose: "score" as const, trim: true, weights: { b: "guard" as const } };
+    const early = planTrackMerge(slide, options);
+    expect(early.trimmed).toEqual([]);
+    expect(early.dropped.length).toBeGreaterThan(0);
+    // 도착 음이 넉넉히 난 뒤에 들어오면 그 끝만 줄인다
+    const late = planTrackMerge(song([track("a", "o4 c16&d16&e2.&e8"), track("b", "o3 c1"), track("c", "r2. o5 c4")]), options);
+    expect(late.dropped).toEqual([]);
+    expect(late.trimmed[0]!.kept.map((n) => n.pitch)).toEqual([60, 62, 64]);
+  });
+
+  it("슬라이드 점수는 가장 오래 나는 높이로 매긴다: 짧은 첫 음이 맨 위여도 맨 위 음으로 보지 않는다", () => {
+    // 가: o5e에서 미끄러져 내려와 o4e(가운데 음)로 오래 난다. 다: 그 뒤에 들어올 맨 위 음 o5c
+    const s = song([track("a", "o5 e32&d32&o4 e2...&e32&e32"), track("b", "o3 c1"), track("c", "r16 o5 c2...")]);
+    const r = planTrackMerge(s, { keep: ["a", "b"], remove: ["c"], level: 3, choose: "score" });
+    expect(r.dropped.map((d) => d.note.pitch)).toEqual([76, 74, 64, 64, 64]);
+  });
+
   it("절반도 남지 않고 4분음표보다 짧아지면 줄이지 않는다", () => {
     const s = song([track("a", "o5 c1"), track("b", "o4 e4 r2."), track("c", "r16 o4 g4 r2r8r16")]);
     const r = mergeTracksResult(s, MOBILE_PROFILE, base);

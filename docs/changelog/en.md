@@ -2,6 +2,32 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.7 (2026-12-29)
+
+The seventh 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
+
+### Changes and improvements
+
+- **Add chord accompaniment** has 14 new rhythms, including ballad, 8-beat, shuffle, swing, bossa nova, jazz waltz, march and polka, Gutgeori, Semachi, Ondo and Matsuri. Pick one from the **Rhythm** list. It also works in 9/8, 12/8 and 2/2. Rhythms that do not fit the song's meter are dimmed and show the reason (Labs).
+- **Chord range** now has **Jazz (seventh chords)**. Tensions can be added automatically or picked cell by cell, and with **Avoid** on, accompaniment notes a half step away from the melody are avoided. Cells whose chord was changed show ◆; click one to see why (Labs).
+- In the accompaniment window, where to put the tracks is now **Players** (Solo, Duo), and leaving out the 5th is now **Chord notes** (2, 3, 4). It tells you beforehand how many tracks and people are needed. Rhythms where the bass and the chord take turns put both on one track. How that sounds has not been checked in the game yet (Labs).
+- When you change the rhythm or a chord while listening to the accompaniment, playback continues from where you were (Labs).
+- Added **Keep technique notes together** to **Keep important notes** in **Merge chords** (Labs, on by default). Notes made together are handled as one group instead of being judged one by one. Turn it off for the same result as before.
+  - Rolled chords keep their highest and lowest notes. With **Try shortening note ends before dropping** on, middle notes are shortened and fitted in as well. When a note is dropped, the remaining notes are spaced evenly again.
+  - Grace notes and trills/tremolos are never left half done. When there is no room, only the main note stays or the whole group is dropped.
+  - Notes lengthened by the pedal or up to the next note go back to their original length to make room.
+  - The window shows how many groups change and which technique each note belongs to. The piano roll, tab and staff mark the changing groups and the notes that will start earlier in blue.
+  - Notes without a record, such as in imported songs, are found by their shape and labeled "looks like a rolled chord" and so on.
+- **Merge chords** and **Distribute chords** now tell you beforehand how many made records can no longer be restored or edited again after notes move.
+- **Adjust to the limit** now treats a rolled chord as a whole and drops its middle notes first. Before, no note of a rolled chord could be dropped (Labs).
+
+### Fixes
+
+- Fixed Add chord accompaniment leaving a cell empty when you picked add9 with **Hold** or **Every beat**. Accompaniment you already added stays empty there until you add it again (Labs).
+- Fixed the chord name row showing a different name for chords made with Add chord accompaniment. For example, a Dm9 without its root no longer appears as FM7 (Labs).
+- Fixed songs imported from MIDI and MusicXML showing `.mml` in the window title. They are saved as a project (.mme), as before.
+- In Merge chords with **Try shortening note ends before dropping** on, a slide could be cut before the note it arrives at, and that note disappeared without notice. Fixed (Labs).
+
 ## 1.1.5-beta.6 (2026-12-28)
 
 The sixth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).

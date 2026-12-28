@@ -14,7 +14,7 @@ import { mergeTracksResult, planTrackMerge, type MergeTracksOptions, type MergeT
 /** 순위 목록에서 끝까지 확인해 보여 줄 조합 수 */
 export const TARGET_SHOWN = 3;
 
-export interface MergeTargetOptions extends Pick<MergeTracksOptions, "level" | "choose" | "weights" | "trim"> {
+export interface MergeTargetOptions extends Pick<MergeTracksOptions, "level" | "choose" | "weights" | "trim" | "groups"> {
   /** 제외한 트랙: 음을 주지도 받지도 않고 그대로 남는다 (남는 트랙 수에는 든다) */
   readonly skip?: readonly string[] | undefined;
 }

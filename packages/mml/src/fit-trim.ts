@@ -8,6 +8,7 @@ import {
   holdsTone,
   noteWeight,
   sub,
+  techniqueGroups,
   toFloat,
   toGame,
   trackInstrument,
@@ -234,6 +235,8 @@ interface PlayerUnits {
   /** 들리는 음이 시작하는 자리들 (앞자리 트랙만, 모든 트랙) */
   readonly frontOnsets: number[];
   readonly onsets: number[];
+  /** 굴린 화음의 음 → 같은 화음의 다른 음들. 먼저 난 음도 곧 함께 울릴 화음으로 점수를 매긴다 */
+  readonly mates: Map<Unit, readonly Unit[]>;
 }
 
 /** 조정하는 동안의 묶음 상태 */
@@ -356,7 +359,7 @@ function prepare(original: Song, song: Song, profile: GameProfile, options: Trim
     const chains = new Map(mine.map((t) => [t.id, noteChains(sorted(t.notes))]));
     const vols = [...chains.values()].flatMap((list) => list.map((c) => c[0]!.vol)).sort((a, b) => a - b);
     const last = Math.max(0, ...[...chains.values()].flatMap((list) => list.map((c) => toFloat(unitEnd(c)))));
-    const p: PlayerUnits = { tracks: [], refVol: vols[vols.length >> 1] ?? 1, frontOnsets: [], onsets: [] };
+    const p: PlayerUnits = { tracks: [], refVol: vols[vols.length >> 1] ?? 1, frontOnsets: [], onsets: [], mates: new Map() };
     players.set(player, p);
     for (const t of mine) {
       const inst = trackInstrument(song, t).canonical;
@@ -407,6 +410,12 @@ function prepare(original: Song, song: Song, profile: GameProfile, options: Trim
         p.onsets.push(u.from);
         if (track.front) p.frontOnsets.push(u.from);
       }
+    }
+    const heads = new Map(p.tracks.filter((t) => t.heard).flatMap((t) => t.units.map((u) => [u.notes[0]!, u] as const)));
+    for (const g of techniqueGroups(song, p.tracks.filter((t) => t.heard).map((t) => t.track.id)).groups) {
+      if (g.kind !== "roll") continue;
+      const rolled = g.members.flatMap((m) => heads.get(m.notes[0]!) ?? []);
+      for (const u of rolled) p.mates.set(u, rolled.filter((m) => m !== u));
     }
     p.onsets.sort((a, b) => a - b);
     p.frontOnsets.sort((a, b) => a - b);
@@ -461,6 +470,12 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
     }
     return out;
   };
+  /** at에 난 묶음과 견줄 다른 음과 높이. 굴린 화음이면 아직 나지 않은 같은 화음의 음도 넣는다 */
+  const around = (u: Unit, at: number): { readonly unit: Unit; readonly pitch: number }[] => {
+    const now = sounding(u.track.player, at, u);
+    const later = at === u.from ? (u.track.player.mates.get(u) ?? []).filter((m) => (of(m).alive || of(m).why === "join") && !now.includes(m)) : [];
+    return [...now.map((unit) => ({ unit, pitch: pitchAt(unit, at) })), ...later.map((unit) => ({ unit, pitch: unit.notes[0]!.pitch }))];
+  };
   /** 겹친 음의 짝이 될 수 있는 트랙: 같은 소리이고, 혼자 쳐도 들리는 음의 짝은 혼자 쳐도 들려야 한다 */
   const pairs = (u: Unit, m: Unit) => m.track.sound === u.track.sound && (!u.track.front || m.track.front);
   const sameName = (a: number, b: number) => (a - b) % 12 === 0;
@@ -488,8 +503,7 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
       const at = toFloat(n.start);
       let top = true;
       let bottom = true;
-      for (const m of sounding(u.track.player, at, u)) {
-        const pitch = pitchAt(m, at);
+      for (const { unit: m, pitch } of around(u, at)) {
         if (pitch > n.pitch || (pitch === n.pitch && pairs(u, m))) top = false;
         if (pitch < n.pitch || (pitch === n.pitch && pairs(u, m))) bottom = false;
       }
@@ -516,10 +530,10 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
 
   /** 음 점수 × 트랙 중요도 */
   const weigh = (u: Unit): number => {
-    const all = sounding(u.track.player, u.from, u);
+    const all = around(u, u.from);
     const pitch = u.notes[0]!.pitch;
     // 짝이 될 수 없는 겹친 음은 점수를 깎지 않는다
-    const others = all.filter((m) => pairs(u, m) || !sameName(pitchAt(m, u.from), pitch)).map((m) => pitchAt(m, u.from));
+    const others = all.filter((m) => pairs(u, m.unit) || !sameName(m.pitch, pitch)).map((m) => m.pitch);
     const before = u.track.units[u.index - 1];
     const score = noteWeight({ pitch, length: u.to - u.from, vol: u.notes[0]!.vol }, { others, place: u.place, refVol: u.track.player.refVol, hole: before !== undefined && !of(before).alive, alone: true });
     return score * u.track.weight;

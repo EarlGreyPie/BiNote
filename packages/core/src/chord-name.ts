@@ -1,4 +1,5 @@
 import { add, cmp, div, mul, rat, sub, toFloat, ZERO, type Rat } from "./rat.js";
+import { accompRecordChords, type AccompRecordChord } from "./accomp-record.js";
 import type { ChordKind } from "./arpeggio.js";
 import { chordPitchClasses, flatKey, ratKey, type AccompChord, type ChordCell } from "./chord-suggest.js";
 import { INSTRUMENTS } from "./instruments.js";
@@ -28,6 +29,8 @@ export interface NamedChord {
   readonly sure: "sure" | "weak";
   /** 내림표로 적는지 (조표, 없으면 짐작한 조) */
   readonly flat: boolean;
+  /** 화음 반주 넣기의 기록에서 읽은 화음이면 true (울리는 음으로 짚은 것이 아니다) */
+  readonly made?: true | undefined;
 }
 
 /** 점수 표. 공개 피아노 편곡 묶음과 화음 반주 넣기 되짚기를 반씩 놓고 맞춘 값이다 (설계 3, 4절) */
@@ -243,7 +246,7 @@ function bestChord(weight: Float64Array, bass: Float64Array, beats: number, key:
   return { chord: CANDIDATES[first]!.chord, other: CANDIDATES[second]?.chord, score, margin: score - secondScore };
 }
 
-const same = (a: AccompChord | undefined, b: AccompChord | undefined) => (a && b ? a.root === b.root && a.kind === b.kind : a === b);
+const same = (a: AccompChord | undefined, b: AccompChord | undefined) => (a && b ? a.root === b.root && a.kind === b.kind && String(a.tensions ?? "") === String(b.tensions ?? "") : a === b);
 
 /**
  * 소리 나는 음 목록에서 화음 칸을 짚는다. 박 경계에서만 바뀌고, 같은 화음이 이어지면 한 칸으로 합친다.
@@ -340,11 +343,53 @@ export function chordTracks(song: Pick<Song, "players" | "tracks">): Track[] {
 }
 
 /** 곡에서 지금 울리는 화음 칸 */
-export function songChordNames(song: Pick<Song, "players" | "tracks" | "timeSig" | "keys">): NamedChord[] {
-  return nameChords(
-    chordTracks(song).flatMap((t) => t.notes),
+export function songChordNames(song: Pick<Song, "players" | "tracks" | "timeSig" | "keys"> & Partial<Pick<Song, "made">>): NamedChord[] {
+  const tracks = chordTracks(song);
+  const heard = nameChords(
+    tracks.flatMap((t) => t.notes),
     song,
   );
+  const made = accompRecordChords(song.made, tracks);
+  return made.length > 0 ? withRecords(heard, made, song.timeSig) : heard;
+}
+
+/** 자리가 마디 첫 박인지, 반 마디인지, 그 밖의 박인지 */
+function placeOf(timeSig: readonly TimeSigEvent[], at: Rat): Pick<NamedChord, "bar" | "place"> {
+  const bar = barAt(timeSig, at);
+  const [from] = barBounds(timeSig, bar);
+  const half = add(from, mul(meterGrid(meterAt(timeSig, from)).measure, rat(1, 2)));
+  return { bar, place: cmp(at, from) === 0 ? "bar" : cmp(at, half) === 0 ? "half" : "beat" };
+}
+
+/** 기록의 화음이 있는 구간은 그 화음을 쓰고, 나머지 구간만 울리는 음으로 짚은 화음을 남긴다 */
+function withRecords(heard: readonly NamedChord[], made: readonly AccompRecordChord[], timeSig: readonly TimeSigEvent[]): NamedChord[] {
+  const parts: NamedChord[] = [];
+  let free = ZERO;
+  for (const m of made) {
+    // 같은 자리에 반주를 두 번 넣었으면 먼저 것만
+    if (cmp(m.start, free) < 0) continue;
+    free = m.end;
+    parts.push({ start: m.start, end: m.end, ...placeOf(timeSig, m.start), chord: m.chord, sure: "sure", flat: m.flat, made: true });
+  }
+  const covers = [...parts];
+  for (const c of heard) {
+    let at = c.start;
+    for (const m of covers) {
+      if (cmp(m.end, at) <= 0) continue;
+      if (cmp(m.start, c.end) >= 0) break;
+      if (cmp(m.start, at) > 0) parts.push({ ...c, start: at, end: m.start, ...placeOf(timeSig, at) });
+      at = m.end;
+    }
+    if (cmp(at, c.end) < 0) parts.push(cmp(at, c.start) === 0 ? c : { ...c, start: at, ...placeOf(timeSig, at) });
+  }
+  parts.sort((a, b) => cmp(a.start, b.start));
+  const out: NamedChord[] = [];
+  for (const p of parts) {
+    const last = out[out.length - 1];
+    if (last && last.made === p.made && cmp(last.end, p.start) === 0 && same(last.chord, p.chord)) out[out.length - 1] = { ...last, end: p.end };
+    else out.push(p);
+  }
+  return out;
 }
 
 /** 화음 반주 넣기의 칸 하나에 쓸, 곡에서 찾은 화음 */

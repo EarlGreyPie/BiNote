@@ -34,8 +34,8 @@ describe("반주 트랙 더하기", () => {
     const command = madeCommand(addAccompTracks({ playerId: "p1" }, specs(), "화음 반주 넣기"), { tool: "accomp", options: {}, picked: MELODY.map((n) => n.id) });
     h.run(command);
     const after = h.song;
-    expect(after.tracks.map((t) => t.playerId)).toEqual(["p1", "p1", "p1", "p1"]);
-    expect(after.tracks.slice(1).map((t) => t.role)).toEqual(["bass", "harmony", "harmony"]);
+    expect(after.tracks.map((t) => t.playerId)).toEqual(["p1", "p1", "p1"]);
+    expect(after.tracks.slice(1).map((t) => t.role)).toEqual(["bass", "harmony"]);
     expect(after.tracks[0]!.notes).toBe(MELODY);
     const plan = restoreMade(after, [after.made![0]!.id]);
     if (!plan.ok) throw new Error("restore");
@@ -52,11 +52,11 @@ describe("반주 트랙 더하기", () => {
     h.run(command);
     expect(h.song.players.map((p) => p.instrument.canonical)).toEqual(["piano", "harp"]);
     const added = h.song.tracks.filter((t) => t.playerId !== "p1");
-    expect(added).toHaveLength(3);
+    expect(added).toHaveLength(2);
     expect(added.every((t) => t.notes.length > 0 && t.notes.every((n) => n.made !== undefined))).toBe(true);
     const plan = restoreMade(h.song, [h.song.made![0]!.id]);
     if (!plan.ok) throw new Error("restore");
-    expect(plan.removeTracks).toHaveLength(3);
+    expect(plan.removeTracks).toHaveLength(2);
     h.run(restoreMadeCommand(plan, "원래대로"));
     expect(h.song.players.map((p) => p.id)).toEqual(["p1"]);
     expect(h.song.tracks.map((t) => t.id)).toEqual(["t1"]);

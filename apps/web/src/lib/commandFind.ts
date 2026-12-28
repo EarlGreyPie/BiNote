@@ -55,6 +55,8 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.timeScale": ["더블 타임", "하프 타임", "두배", "절반", "음 길이", "템포 두 배", "표기", "double time", "half time", "note values", "倍テンポ", "ハーフタイム", "音の長さ", "兩倍", "一半", "音長", "两倍", "音长"],
   "ui.tempoFit": ["템포 자동 교정", "원곡 싱크", "어긋남", "템포 맞추기", "박자 맞추기", "tempo match", "sync to original", "drift", "原曲に合わせる", "ずれ", "對齊原曲", "对齐原曲"],
   "ui.duoPlay": ["3+3", "둘이 3+3", "두 명이 나눠 연주", "2인 연주", "duo", "two players", "2人", "两人", "兩人"],
+  // 1.1.5-beta.7에서 창 안의 이름을 바꿨다 (반주 모양 → 리듬, 5음 빼기 → 화음 음 수, 놓을 곳 → 연주 방식)
+  "ui.labAccomp": ["반주 모양", "5음 빼기", "놓을 곳", "재즈 반주", "스윙", "보사노바", "텐션", "워킹 베이스", "굿거리", "세마치", "backing", "jazz", "swing", "bossa nova", "walking bass", "tension", "伴奏の形", "ジャズ", "爵士", "伴奏型態", "伴奏型态"],
   "ui.pickCommand": ["트랙 악기", "사운드팩 선택", "듣기 소리"],
   // 1.1.5-beta.6에서 이름을 바꿨다 (진하게 → 없음, 윤곽만 → 강하게)
   "ui.otherTracks": ["다른 트랙 진하기", "Other tracks", "他のトラックの濃さ", "其他音轨浓淡", "其他音軌濃淡"],
