@@ -1,4 +1,4 @@
-import { clampFifths, cmp, LossCollector, rat, ZERO, type KeyEvent, type LossItem, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { clampFifths, cmp, LossCollector, rat, ZERO, type KeyEvent, type LossItem, type PlayerTab, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import type { Smf } from "./smf.js";
 import { suggestInstrument, suggestInstrumentByName, type InstrumentSuggestion } from "./gm.js";
 import { isClipLabel, parseClip, type BsClip } from "./bsClip.js";
@@ -30,6 +30,32 @@ export interface RawNote {
   readonly slurTo?: Rat;
   /** 이 음 앞에 붙은 꾸밈음 (MusicXML에서 읽었을 때만). 가져오기 창의 "꾸밈음 넣기"가 쓴다 (ImportPlan.graces) */
   readonly grace?: RawGrace;
+  /** 음에 붙은 주법 (기타 프로에서 읽었을 때만). 가져오기 창의 "주법 옮기기"가 쓴다 (ImportPlan.techniques) */
+  readonly tech?: RawTech;
+}
+
+/** 기타 프로 음 하나에 적힌 주법. 자리는 온음표 단위 */
+export interface RawTech {
+  readonly id: string;
+  /** 벤딩 곡선. at: 음 시작부터의 거리(소수), semitones: 올린 높이 */
+  readonly bend?: readonly { readonly at: number; readonly semitones: number }[];
+  readonly slideIn?: "below" | "above";
+  readonly slideOut?: "next" | "up" | "down" | "pick";
+  readonly hammer?: boolean;
+  /** 악보에 적힌 프렛 */
+  readonly fret?: number;
+  /** 같은 줄 다음 음의 시작 (슬라이드·해머링이 이을 음) */
+  readonly nextAt?: Rat;
+  /** pitch: 실제로 울리는 높이, fret: 누른(짚은) 프렛 */
+  readonly harmonic?: { readonly type: "natural" | "artificial" | "pinch" | "tap" | "semi" | "feedback"; readonly pitch: number; readonly fret?: number };
+  readonly palmMute?: boolean;
+  readonly staccato?: boolean;
+  readonly ghost?: boolean;
+  readonly accent?: "normal" | "heavy";
+  /** pitch: 번갈아 칠 높이, length: 음 하나 길이 (16 = 16분음표) */
+  readonly trill?: { readonly pitch: number; readonly length: number };
+  /** 트레몰로 피킹 음 하나 길이 (32 = 32분음표) */
+  readonly tremolo?: number;
 }
 
 /** 악보에서 읽은 꾸밈음 묶음: 치는 순서대로. 길이는 적혀 있지 않다 */
@@ -55,6 +81,8 @@ export interface MidiPart {
   readonly suggestion: InstrumentSuggestion;
   /** 기본 배정에서 한 연주자로 묶을 단위 (MusicXML 파트 id). 없으면 GM 번호·추천 악기가 같은 파트끼리 묶는다 */
   readonly group?: string;
+  /** 타브 튜닝·카포 (기타 프로에서 읽었을 때만). 이 파트를 받은 연주자의 튜닝(Player.tab)이 된다 */
+  readonly tab?: PlayerTab;
 }
 
 export interface MidiAnalysis {

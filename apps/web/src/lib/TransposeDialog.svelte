@@ -23,18 +23,21 @@
     initialScope: TransposeScope;
     /** 반복 구간이 걸친 마디 [첫, 끝]. 반복 구간이 없으면 undefined */
     loopBars?: BarRange | undefined;
+    /** 곡에 조표가 있는지 (곡 전체를 옮길 때 조표도 함께 옮길지 묻는다) */
+    hasKeys: boolean;
     /** bars: 옮길 마디 범위 (undefined면 모든 마디). 고른 음 범위에는 쓰지 않는다 */
     check: (scope: TransposeScope, semitones: number, bars: readonly BarRange[] | undefined) => TransposeCheck;
-    onapply: (scope: TransposeScope, semitones: number, bars: readonly BarRange[] | undefined) => void;
+    onapply: (scope: TransposeScope, semitones: number, bars: readonly BarRange[] | undefined, withKeys: boolean) => void;
     onclose: () => void;
   }
 
-  let { scopes, initialScope, loopBars, check, onapply, onclose }: Props = $props();
+  let { scopes, initialScope, loopBars, hasKeys, check, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
   let scope = $state<TransposeScope>(initialScope);
   let semitones = $state(0);
+  let withKeys = $state(true);
   // 마디: 모든 마디 / 선택 마디(반복 구간) / 적은 마디 (볼륨 일괄 조정과 같다)
   let barMode = $state<"all" | "loop" | "typed">("all");
   let barText = $state("");
@@ -55,7 +58,7 @@
 
   function apply() {
     if (semitones === 0 || result.invalid || result.count === 0) return;
-    onapply(scope, semitones, bars);
+    onapply(scope, semitones, bars, scope === "song" && hasKeys && withKeys);
     dialog.close();
   }
 </script>
@@ -105,6 +108,9 @@
     <button onclick={() => nudge(1)}>+1</button>
     <button onclick={() => nudge(12)}>{t("ui.octaveUp")}</button>
   </div>
+  {#if scope === "song" && hasKeys}
+    <div class="row"><label><input type="checkbox" bind:checked={withKeys} /> {t("ui.transposeKeys")}</label></div>
+  {/if}
   <p class="muted">{t("ui.transposeCount", { count: result.count })}</p>
   {#if result.invalid}
     <p class="warn">{t("ui.transposeInvalid")}</p>

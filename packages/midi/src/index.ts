@@ -17,3 +17,7 @@ export * from "./musicxmlWrite.js";
 export * from "./transcribe.js";
 export * from "./beatGrid.js";
 export * from "./shortGaps.js";
+export * from "./gp/gpScore.js";
+export * from "./gp/gpUnroll.js";
+export * from "./gp/gpAnalysis.js";
+export { bendShapeOf, GP_CONVERTS, type GpConvert, type GpTechniqueResult } from "./gp/gpTechniques.js";

@@ -660,11 +660,12 @@ test("녹화 표시와 가운데 물결: 템포 선은 위 줄에만 남기고, 
         const root = getComputedStyle(document.documentElement);
         const full = rgbOf(root.getPropertyValue("--ev-tempo").trim());
         const panel = rgbOf(root.getPropertyValue("--panel").trim());
-        // 롤을 가로지르는 선은 반투명(0.5)이라 바탕과 반씩 섞인 색으로 찍힌다
-        const tempo = [0, 1, 2].map((k) => (full[k]! + panel[k]!) / 2);
+        // 롤을 가로지르는 선은 반투명(0.5)이라 밑에 있는 색(바탕이나 마디선)과 반씩 섞인 색으로 찍힌다
+        const barLine = rgbOf(root.getPropertyValue("--line").trim());
+        const tempos = [panel, barLine].map((under) => [0, 1, 2].map((k) => (full[k]! + under[k]!) / 2));
         const body = g.getImageData(0, Math.round(h * 0.3), w, Math.round(h * 0.7)).data;
         let tempoInk = 0;
-        for (let i = 0; i < body.length; i += 4) if (Math.abs(body[i]! - tempo[0]!) + Math.abs(body[i + 1]! - tempo[1]!) + Math.abs(body[i + 2]! - tempo[2]!) < 24) tempoInk++;
+        for (let i = 0; i < body.length; i += 4) if (tempos.some((c) => Math.abs(body[i]! - c[0]!) + Math.abs(body[i + 1]! - c[1]!) + Math.abs(body[i + 2]! - c[2]!) < 24)) tempoInk++;
         const mid = g.getImageData(0, Math.round(h * 0.38), w, Math.round(h * 0.24)).data;
         let center = 0;
         for (let i = 0; i < mid.length; i += 4) if (Math.abs(mid[i]! - panel[0]!) + Math.abs(mid[i + 1]! - panel[1]!) + Math.abs(mid[i + 2]! - panel[2]!) > 30) center++;

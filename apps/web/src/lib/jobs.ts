@@ -1,8 +1,14 @@
+import { countRows, type CountedRow, type CountRequest } from "./instrumentKeyJob";
+import { computeSoundMap, type MapChunk, type MapRequest } from "./soundMap";
 import type { GameProfile, Song } from "@mmlce/core";
-import type { BookPlan, BookProgress, BookWay, BookWaysProgress, FewerBooks, MergeTargetProgress, MergeTargets, TrimProgress, TrimResult } from "@mmlce/mml";
+import type { BookPlan, BookProgress, BookWay, BookWaysProgress, FewerBooks, FitPlan, FitPlanProgress, MergeTargetProgress, MergeTargets, TrimProgress, TrimResult } from "@mmlce/mml";
 import { planWays, type WaysRequest } from "./bookWaysPlan";
+import { workOrder, type OrderReply, type OrderRequest } from "./sectionOrder";
+import { workSpans, type SpansReply, type SpansRequest } from "./similarSpans";
 import { planTrim, type TrimRequest } from "./trimPlan";
+import { planFit, type FitPlanRequest } from "./fitPlanJob";
 import { planTargets, type TargetRequest } from "./mergeTargetPlan";
+import { planMergeResult, type MergeResultReply, type MergeResultRequest } from "./mergeResultPlan";
 import { fewerOf, planSplit, type BooksRequest, type SplitRequest } from "./splitPlan";
 
 export { fewerOf, planSplit, type BooksRequest, type SplitRequest };
@@ -10,6 +16,7 @@ import type { Schedule, SlotPatch } from "@mmlce/audio/browser";
 import { errorLog } from "./diagnostics";
 import { WorkerJob } from "./workerJob";
 import { transcribePitch, type PitchRequest } from "./pitchTranscribe";
+import { readGpFile, type GpReadResult } from "./gpRead";
 import type { TimedNote } from "@mmlce/midi";
 import { stemRenderer, type StemRequest, type StemResult } from "./stemRender";
 
@@ -33,9 +40,29 @@ export function targetJob(makeWorker = workerMaker(() => new Worker(new URL("./m
   return new WorkerJob<TargetRequest, MergeTargets, MergeTargetProgress>(makeWorker, planTargets, { name: "mergeTarget", log: errorLog });
 }
 
+/** 화음 병합 창에서 고른 대로 병합한 결과 (Web Worker). 받은 쪽은 relinkResult로 화면 쪽 곡에 다시 잇는다 */
+export function mergeResultJob(makeWorker = workerMaker(() => new Worker(new URL("./mergeResult.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<MergeResultRequest, MergeResultReply>(makeWorker, planMergeResult, { name: "mergeResult", log: errorLog });
+}
+
 /** 글자 수 한도에 맞춰 덜 음 찾기 (Web Worker, 실험실 fitTrim) */
 export function trimJob(makeWorker = workerMaker(() => new Worker(new URL("./trim.worker.ts", import.meta.url), { type: "module" }))) {
   return new WorkerJob<TrimRequest, TrimResult, TrimProgress>(makeWorker, planTrim, { name: "fitTrim", log: errorLog });
+}
+
+/** 구간 순서 바꾸기: 새 순서의 곡 만들기와 글자 수 재기 (Web Worker, 실험실 sectionOrder) */
+export function orderJob(makeWorker = workerMaker(() => new Worker(new URL("./sectionOrder.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<OrderRequest, OrderReply>(makeWorker, workOrder, { name: "sectionOrder", log: errorLog });
+}
+
+/** 비슷한 구간 찾기: 옮긴 곡 만들기와 글자 수 재기 (Web Worker, 실험실 similarSpans) */
+export function spansJob(makeWorker = workerMaker(() => new Worker(new URL("./similarSpans.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<SpansRequest, SpansReply>(makeWorker, workSpans, { name: "similarSpans", log: errorLog });
+}
+
+/** 곡 전체 트랙 수와 글자 수를 한 번에 맞추는 계획 (Web Worker, 실험실 fitPlan) */
+export function fitPlanJob(makeWorker = workerMaker(() => new Worker(new URL("./fitPlan.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<FitPlanRequest, FitPlan, FitPlanProgress>(makeWorker, planFit, { name: "fitPlan", log: errorLog });
 }
 
 export interface WavRequest {
@@ -77,6 +104,28 @@ export function pitchJob(makeWorker = workerMaker(() => new Worker(new URL("./pi
   return new WorkerJob<PitchRequest, TimedNote[]>(makeWorker, transcribePitch, { name: "transcribe", log: errorLog });
 }
 
+/** 소리 지도 (Web Worker, 실험실). 된 조각을 진행률로 받는다. 워커가 실패하면 화면 쪽에서 돈다 */
+export function soundMapJob(makeWorker = workerMaker(() => new Worker(new URL("./soundMap.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<MapRequest, true, MapChunk>(
+    makeWorker,
+    (request, onChunk) => {
+      computeSoundMap(request, onChunk);
+      return true;
+    },
+    { name: "soundMap", log: errorLog },
+  );
+}
+
+/** 악기와 조 비교의 줄마다 값 세기 (Web Worker, 실험실). 된 줄을 진행률로 받는다 */
+export function instrumentKeyJob(makeWorker = workerMaker(() => new Worker(new URL("./instrumentKey.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<CountRequest, true, CountedRow>(makeWorker, countRows, { name: "instrumentKey", log: errorLog });
+}
+
 function workerMaker(make: () => Worker): (() => Worker) | undefined {
   return typeof Worker === "undefined" ? undefined : make;
+}
+
+/** 기타 프로 파일 읽기 (Web Worker, 실험실 gpImport). 워커가 실패하면 화면 쪽에서 읽는다 */
+export function gpJob(makeWorker = workerMaker(() => new Worker(new URL("./gp.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<ArrayBuffer, GpReadResult>(makeWorker, (bytes) => readGpFile(bytes), { name: "gpImport", log: errorLog });
 }

@@ -53,7 +53,7 @@ async function openProject(page: Page) {
   await focusRoll(page);
 }
 async function openCard(page: Page) {
-  await menu(page, "실험실", /^합주 안내/);
+  await menu(page, "실험실", /^곡 전체/, /^합주 안내/);
   await expect(card(page)).toBeVisible();
 }
 const copied = (page: Page) => page.evaluate(() => window.__copied.at(-1));

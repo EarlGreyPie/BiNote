@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { BackupContent, BackupSong } from "./backupFile";
   import { i18n, t } from "./i18n.svelte";
+  import type { StoredPhrase } from "./phrases";
   import type { WorkSummary } from "./workStore";
 
   /** 백업에서 곡 열기: 백업에 든 곡을 하나씩 연다. 열면 창이 닫히고, 다시 부르면 같은 목록이 뜬다 */
@@ -12,14 +13,16 @@
     opened: ReadonlySet<BackupSong>;
     /** 연다. 못 열었으면 까닭 */
     onopen: (song: BackupSong) => Promise<string | undefined>;
+    onphrases: ((items: readonly StoredPhrase[]) => string) | undefined;
     onclose: () => void;
   }
 
-  let { fileName, content, works, opened, onopen, onclose }: Props = $props();
+  let { fileName, content, works, opened, onopen, onphrases, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let problem = $state("");
   let busy = $state(false);
+  let shelved = $state("");
   const DEVICE = { pc: "ui.backupDevicePc", tablet: "ui.backupDeviceTablet", phone: "ui.backupDevicePhone" } as const;
   const from = $derived([fileName, content.app, content.device && t(DEVICE[content.device])].filter(Boolean).join(" · "));
 
@@ -72,6 +75,13 @@
       </li>
     {/each}
   </ul>
+  {#if content.phrases.length > 0 && onphrases}
+    <div class="shelf">
+      <span>{t("ui.backupPhrasesIn", { count: content.phrases.length })}</span>
+      <button class="small" onclick={() => (shelved = onphrases(content.phrases))}>{t("ui.phraseToBank")}</button>
+    </div>
+    {#if shelved}<p role="status">{shelved}</p>{/if}
+  {/if}
   {#if content.missing > 0}<p class="warn">{t("ui.backupMissing", { count: content.missing })}</p>{/if}
   {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
   <p class="muted">{t("ui.backupOpenHelp")}</p>
@@ -131,6 +141,13 @@
   }
   .done {
     white-space: nowrap;
+  }
+  .shelf {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
   }
   .warn {
     color: var(--danger);

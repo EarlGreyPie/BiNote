@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type FewerBooks, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type FewerBooks, type ProgramForPack, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import LooseMark from "./LooseMark.svelte";
   import { looseView } from "./looseView.svelte";
@@ -13,6 +13,8 @@
   import SlotSwapNote from "./SlotSwapNote.svelte";
   import type { AutoTask } from "./autoVersion";
   import type { FitTab } from "./splitView";
+  import FitPlanPanel from "./FitPlanPanel.svelte";
+  import type { FitPlanMarks } from "./fitPlanJob";
   import TrimPanel from "./TrimPanel.svelte";
   import type { MergeShown } from "./mergeTechnique";
   import type { TrimMarks } from "./trimPlan";
@@ -20,7 +22,8 @@
   /**
    * 글자 수 맞추기 창 (곡 메뉴). 트랙마다 게임에 넣는 글자 수를 한눈에 보고, 한 창 안에서
    * 화음 분산(넘친 트랙의 음을 다른 트랙으로) → 화음 병합(트랙 줄이기) → 악보책 나누기 순으로 맞춘다.
-   * 실험실 fitTrim이면 네 번째 칸(글자 수 조정하기)에서 음을 덜어 한 권에 맞춘다.
+   * 실험실 fitTrim이면 마지막 칸(글자 수 조정하기)에서 음을 덜어 한 권에 맞춘다.
+   * 실험실 fitPlan이면 첫 칸(곡 전체 계획)에서 이 방법들을 악기마다 정해 한 번에 적용한다.
    * 칸마다 적용은 지금처럼 실행 취소 한 칸이고, 적용해도 창은 닫히지 않는다 (곡이 바뀌면 칸을 새로 만든다).
    * 글자 수 줄이기(최적화)는 넣지 않는다: 게임에 넣기·내보내기·악보책은 늘 가장 짧은 글을 쓰므로 게임 글자 수가 바뀌지 않는다
    */
@@ -49,7 +52,7 @@
     where: (trackId: string) => string;
     onseek: (at: Rat) => void;
     /** task: 큰 작업 전 자동 버전에 적을 작업 (자리 맞추기는 트랙 차례만 바꿔 없다) */
-    onapply: (command: Command, task?: AutoTask) => void;
+    onapply: (command: Command, task?: AutoTask, into?: string) => void;
     onclose: () => void;
     /** 악보책 나누기 칸: 지금 곡을 나눈 결과 (없으면 나누는 중이거나 아직) */
     split: BookPlan | undefined;
@@ -87,6 +90,12 @@
     trimLab?: boolean;
     /** 글자 수 조정하기 칸에서 세 보기에 표시할 것이 바뀔 때마다 (칸이 사라지면 undefined) */
     ontrimmarks?: (marks: TrimMarks | undefined) => void;
+    /** 실험실 fitPlan: 곡 전체 계획 칸에서 세 보기에 표시할 것이 바뀔 때마다 */
+    onplanmarks?: (marks: FitPlanMarks | undefined) => void;
+    /** 곡 전체 계획에서 악기를 바꿀 때 사운드팩에 맞는 번호 */
+    programFor?: ProgramForPack;
+    /** 트랙(악보)으로 가기 */
+    ontrack?: (trackId: string) => void;
     ondropped?: (shown: MergeShown | undefined) => void;
   }
 
@@ -121,12 +130,13 @@
   /** 악보책을 한 권씩 넣는 게임(모바일)에서만: 이어 읽는 악보책(PC)은 한 권에 맞출 일이 없다 */
   const trimOn = $derived((p.trimLab ?? false) && !perPart);
   const TABS = [
+    { id: "plan", label: "ui.fitPlan" },
     { id: "spread", label: "ui.distribute" },
     { id: "merge", label: "ui.merge" },
     { id: "split", label: "ui.split" },
     { id: "trim", label: "ui.fitTrim" },
   ] as const satisfies readonly { id: FitTab; label: string }[];
-  const tabs = $derived(TABS.filter((tab) => tab.id !== "trim" || trimOn));
+  const tabs = $derived(TABS.filter((tab) => (tab.id !== "trim" && tab.id !== "plan") || trimOn));
 </script>
 
 <dialog bind:this={dialog} onclose={p.onclose}>
@@ -135,9 +145,10 @@
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
-  <p class="muted">{t("ui.fitIntro", { limit })}</p>
+  {#if p.tab !== "plan"}<p class="muted">{t("ui.fitIntro", { limit })}</p>{/if}
 
-  <!-- 요약: 악보마다 트랙 글자 수 막대 (한도를 넘으면 경고 색) -->
+  <!-- 요약: 악보마다 트랙 글자 수 막대 (한도를 넘으면 경고 색). 곡 전체 계획은 악기 줄에 글자 수가 있어 접는다 -->
+  {#if p.tab !== "plan"}
   <section class="summary" aria-label={t("ui.fitSummary")}>
     <div class="headline">
       {#if !p.chars}
@@ -170,6 +181,7 @@
       {/each}
     </div>
   </section>
+  {/if}
 
   {#if looseView.total > 0 && p.tab !== "split"}
     <p class="loose">
@@ -231,8 +243,30 @@
           initialTarget={p.mergeTarget}
           where={p.where}
           onseek={p.onseek}
-          onapply={(command) => p.onapply(command, "merge")}
+          onapply={(command, into) => p.onapply(command, "merge", into)}
           onclose={() => {}}
+        />
+      {/key}
+    {:else if p.tab === "plan" && trimOn}
+      {#key p.song}
+        <FitPlanPanel
+          song={p.song}
+          {...p.colors ? { colors: p.colors } : {}}
+          profile={p.profile}
+          locked={p.locked}
+          activeTrackId={p.activeTrackId}
+          where={p.where}
+          cursor={p.cursor}
+          listening={p.listening ?? false}
+          listenAt={p.listenAt}
+          onlisten={p.onlisten}
+          onstoplisten={p.onstoplisten}
+          programFor={p.programFor}
+          onmarks={p.onplanmarks}
+          ontrack={p.ontrack}
+          onseek={p.onseek}
+          ontab={p.ontab}
+          onapply={(command, into) => p.onapply(command, "fitPlan", into)}
         />
       {/key}
     {:else if p.tab === "trim" && trimOn}

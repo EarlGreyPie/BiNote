@@ -3,13 +3,16 @@
   import type { BookMark } from "./splitView";
   import { drawRecordBands, type RecordBand } from "./record/bands";
   import { scopeCommandOf } from "./activeKeys.svelte";
-  import { withMembers, add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
+  import { withMembers, add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, songProfile, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
+  import { foldedNotes, strokeFoldArrow } from "./foldView";
+  import type { CanonicalOf } from "./instrumentRange";
   import { t } from "./i18n.svelte";
   import { Pinch, pinchRatio } from "./pinch";
   import { touchLike } from "./pointerKind";
   import { penHover, touchRole } from "./penMode.svelte";
   import { typeFretDigit, type DigitNote, pinShownStrings, placeTabNote, removeTabNote, setTabNoteLength, shownStrings, tieTabNote, type TabEdit } from "./tabInput";
   import { onMount, untrack } from "svelte";
+  import { coarsePointer } from "./mmlPad.svelte";
   import { fonts } from "./fonts.svelte";
   import { screenRatio } from "./screenRatio.svelte";
   import { sharpContext } from "./sharpCanvas";
@@ -23,6 +26,8 @@
   import { clipTracks } from "./multiTrack";
   import Icon from "./Icon.svelte";
   import { drawVolumeLane } from "./laneDraw";
+  import { drawLaneSpans, drawTabSpans, spanTab } from "./spanDraw";
+  import type { SpanMarks } from "./similarSpans";
   import { LaneGesture } from "./laneGesture.svelte";
   import { laneItems, type LaneTrack } from "./volumeLaneEdit";
   import { LANE_MAX, LANE_MIN, laneThickness, saveVolumeLane, volumeLane } from "./volumeLane.svelte";
@@ -71,7 +76,18 @@
     /** MIDI 건반 녹음 중 친 음 (격자에 맞춘 것). 넣기 전 미리 보기라 곡과 따로 녹음 색 숫자로 그린다 */
     /** 화음 병합 칸이 열려 있는 동안: 빠질 음(경고 색 점선 테)과 끝이 줄어들 음(오른쪽 끝 경고 색 선) */
     mergeMarks?: MergeMarks | undefined;
-    ghost?: readonly { readonly start: Rat; readonly dur: Rat; readonly pitch: number; readonly kind?: "placed" | "dropped" | "cleared" | "other" }[];
+    /** 비슷한 구간 찾기의 표시 (실험실) */
+    spans?: SpanMarks | undefined;
+    /** 번호로만 아는 악기의 실제 악기 (접혀 나는 음 표시를 재생과 같은 음역으로) */
+    canonicalOf?: CanonicalOf | undefined;
+    ghost?: readonly { readonly start: Rat; readonly dur: Rat; readonly pitch: number; readonly kind?: "placed" | "dropped" | "cleared" | "other"; readonly miss?: boolean | undefined }[];
+    /** 두드려 넣고 높이를 아직 채우지 않은 음 */
+    unfilled?: ReadonlySet<string> | undefined;
+    /** 높이만 다시 넣기가 켜져 있으면 바꿀 음. 켜져 있는 동안 음을 누르면 그 음이 바꿀 음이 된다 (onrepitchaim) */
+    repitchTarget?: ReadonlySet<string> | undefined;
+    onrepitchaim?: ((trackId: string, note: Note) => void) | undefined;
+    /** 높이만 다시 넣기에서 프렛을 눌렀다: 바꿀 높이. replace는 두 자리 프렛의 둘째 숫자일 때 방금 바꾼 음, stamp는 줄을 적는다. 바꾼 음 id를 돌려준다 */
+    onrepitch?: ((pitch: number, replace: string | undefined, stamp: (notes: Note[], ids: ReadonlySet<string>) => Note[]) => string | undefined) | undefined;
     /** 건반 녹음 구간 띠 */
     bands?: readonly RecordBand[] | undefined;
     /** 악보책 예상 분할 위치 (보기 메뉴, 피아노롤과 같은 표시) */
@@ -194,7 +210,7 @@
     padChord?: boolean;
   }
 
-  let { song, mergeMarks, ghost = [], bands, books, themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, chords, memoRow = false, oneventmove, onmemoadd, place, oncursor, onlayers, onpastenotice, onpastefull, onnotice, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false, selecting = $bindable(false), padChord = $bindable(false) }: Props = $props();
+  let { song, canonicalOf, mergeMarks, spans, ghost = [], unfilled, repitchTarget, onrepitchaim, onrepitch, bands, books, themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, chords, memoRow = false, oneventmove, onmemoadd, place, oncursor, onlayers, onpastenotice, onpastefull, onnotice, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false, selecting = $bindable(false), padChord = $bindable(false) }: Props = $props();
 
   // 위쪽에 마디 번호 줄과 변속 줄 두 칸(위 칸 템포, 아래 칸 박자·마커), 원곡이 있으면 그 아래 파형 띠를 두고 그 아래에 첫 줄
   // 숫자판을 띄운 동안은 지판 자리를 위해 띠를 숨긴다 (도구 띠를 숨기는 것과 같은 규칙)
@@ -327,16 +343,27 @@
   );
   /** 음 id → 트랙 id (여러 트랙을 모아 보일 때 숫자에 트랙 색을 칠한다) */
   const trackOf = $derived(new Map(tracks.flatMap((t) => t.notes.map((n) => [n.id, t.id] as const))));
+  /** 접혀 나는 음: 숫자 위에 화살표 */
+  const folds = $derived(foldedNotes(songProfile(song), song, tracks, canonicalOf));
   const events = $derived(tabEventsOf(drawTracks, tuning, links));
   /** 녹음 중 친 음의 줄·프렛 (곡 음과 따로 배정한다) */
   // 넣을 음만 숫자로 (빠질 음·비울 음은 피아노롤에서만 보인다)
-  const ghostTab = (kind: "placed" | "other") => {
-    const mine = ghost.filter((n) => (n.kind ?? "placed") === kind);
+  const ghostTab = (kind: "placed" | "other" | "miss") => {
+    const mine = ghost.filter((n) => (kind === "miss" ? n.kind === "dropped" && n.miss : (n.kind ?? "placed") === kind));
     return mine.length === 0 ? [] : assignTab(mine.map((n, i) => ({ id: `ghost${i}`, start: n.start, dur: n.dur, pitch: n.pitch, vol: 0, tie: "none" as const })), tuning);
   };
   const ghostEvents = $derived(ghostTab("placed"));
   /** 마우스를 올려 본 다른 녹음 (흐리게) */
   const otherEvents = $derived(ghostTab("other"));
+  /** 두드려 넣기에서 있던 음과 겹쳐 넣지 못한 두드림 (그 자리에 ×) */
+  const missEvents = $derived(ghostTab("miss"));
+  /** 비슷한 구간 찾기에서 들어올 음의 줄·프렛: 원본 음이 그려진 줄을 따른다 */
+  const spanNotes = $derived.by(() => {
+    if (!spans || spans.incoming.length === 0) return [];
+    const wanted = new Map(spans.incoming.flatMap((n) => (n.sourceId ? [[shownId(n.sourceId), n.sourceId] as const] : [])));
+    const strings = new Map(events.flatMap((e) => e.notes.flatMap(({ note, at }) => (at && wanted.has(note.id) ? [[wanted.get(note.id)!, at.string] as const] : []))));
+    return spanTab(spans, tuning, strings, new Set(tracks.map((tr) => tr.id)));
+  });
 
   /**
    * 타브 커서: 시간과 줄(1 = 가장 높은 줄). 시간은 앱의 자리(place) 그대로이고, 타브가 따로 기억하는 것은 줄뿐이다.
@@ -964,7 +991,7 @@
     }
     if (!pinch.active && e.button === 2) {
       const [cx, cy] = point(e);
-      if (inChordRow(cx, cy)) return chordDown(undefined, e);
+      if (inChordRow(cx, cy)) return chordDown(chordUnder(cx), e);
     }
     if (pinch.active || e.button !== 0) return;
     // 앞 누르기가 끝을 알리지 않고 사라졌으면 여기서 잊는다
@@ -1060,6 +1087,10 @@
     cursor = { at, string };
     if (extend) selectTo(at);
     digits = "";
+    // 높이만 다시 넣기: 음을 누르면 그 음이 바꿀 음
+    const aimed = repitchTarget && noteAtCursor();
+    const owner = aimed && trackOf.get(aimed.id);
+    if (aimed && owner) onrepitchaim?.(owner, aimed);
   }
 
   /** 커서 음을 다음 음과 &로 잇거나 푼다 (다른 높이면 슬라이드) */
@@ -1431,6 +1462,7 @@
   });
 
   function padFret(fret: number) {
+    if (repitchTarget) return repitchFret(fret);
     ensureCursorVisible();
     // 한도로 거절된 음이면 커서를 그 자리에 둔다. 넘어갈 때는 그 자리 음의 길이만큼 (4분음표면 다음 4분음표 자리).
     // 설정 → 화면에서 "아래 줄로"를 골랐으면 같은 자리 한 줄 아래로 내려가 화음을 쌓는다 (맨 아래 줄이면 그대로)
@@ -1457,8 +1489,63 @@
     return e.defaultPrevented;
   }
 
+  // ── 높이만 다시 넣기 (상태와 차례는 앱의 repitchSession). 타브는 지금 줄의 프렛 숫자로 높이를 넣는다 ──
+
+  /** 바꿀 음으로 커서를 옮긴다. first면 그 음이 보이는 줄로 (그 뒤에는 쓰던 줄을 지킨다), 터치 기기면 숫자판도 연다 */
+  export function repitchAt(note: Note, first = false): void {
+    const string = (first ? positionOf(note.id)?.string : undefined) ?? cursor?.string ?? lastString;
+    cursor = { at: note.start, string };
+    if (first && coarsePointer) touchPad = true;
+    ensureCursorVisible();
+  }
+
+  /** 두 자리 프렛의 둘째 숫자를 기다리는 시간 */
+  const REPITCH_DIGIT_MS = 350;
+  function repitchFret(digit: string | number): void {
+    const target = tracks.flatMap((tr) => tr.notes).find((n) => repitchTarget?.has(n.id));
+    const spot = cursor ?? (target && { at: target.start, string: lastString });
+    if (!spot || !onrepitch) return;
+    let fret: number;
+    let replace: string | undefined;
+    if (typeof digit === "number") {
+      fret = digit;
+      digits = "";
+      lastFretNote = undefined;
+    } else {
+      // 두 자리 프렛: 첫 숫자로 이미 다음 음에 가 있으므로, 이어 친 숫자는 방금 바꾼 음에 쓴다
+      const memo = lastFretNote && lastFretNote.string === spot.string ? { ...lastFretNote, at: spot.at } : undefined;
+      const typed = typeFretDigit(memo ? digits : "", memo, digit, spot, tuning.maxFret);
+      fret = typed.fret;
+      replace = typed.replaceId;
+      digits = typed.buffer;
+      clearTimeout(digitsTimer);
+      // 다음 음으로 바로 넘어가므로 음 넣기(0.7초)보다 짧게 기다린다: 1, 2를 차례로 친 것이 12가 되지 않게
+      if (digits) digitsTimer = setTimeout(() => (digits = ""), REPITCH_DIGIT_MS);
+    }
+    if (fret > tuning.maxFret) return;
+    const shown = shownStrings(events);
+    const id = onrepitch(tuning.strings[spot.string - 1]! + tuning.capo + fret, replace, (notes, ids) => pinShownStrings(notes, shown).map((n) => (ids.has(n.id) && n.tabString !== spot.string ? { ...n, tabString: spot.string } : n)));
+    lastFretNote = id && typeof digit === "string" ? { id, at: spot.at, string: spot.string } : undefined;
+  }
+
+  /** 켜져 있는 동안의 타브 글쇠: 프렛 숫자와 ↑↓(줄 바꾸기). 나머지는 앱이 받는다. 받았으면 true */
+  export function repitchKey(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    const digit = /^[0-9]$/.test(e.key) ? e.key : /^Numpad([0-9])$/.exec(e.code)?.[1];
+    if (digit !== undefined) repitchFret(digit);
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const string = (cursor?.string ?? lastString) + (e.key === "ArrowUp" ? -1 : 1);
+      if (cursor) cursor = { ...cursor, string: Math.min(tuning.strings.length, Math.max(1, string)) };
+      digits = "";
+    } else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
   function takeKey(e: KeyboardEvent) {
     if (e.defaultPrevented) return;
+    if (repitchTarget) return void repitchKey(e);
     const key = e.key;
     // Ctrl·Cmd·Alt 조합도 타브 범위 키로 지정할 수 있다 (Codex 지적). 프렛 숫자만 수식 키 없이
     // 프렛 숫자(고정 키, 0-9·숫자판)는 Ctrl·Alt 없이만. 다른 키는 타브 범위 키 표(keymap.ts VIEW_KEYS)로 읽는다
@@ -1639,6 +1726,7 @@
     if (!g) return;
     // 그 연주자 트랙만 옅은 선으로 같이 보인다 (타브에 나오는 트랙과 같게)
     drawVolumeLane(g, { view: laneView, song: { ...song, tracks: song.tracks.filter((t) => t.playerId === player || laneTracks.some((l) => l.id === t.id)) }, activeId: activeTrackId, selected: new Set(), colors, range: volumeRange, css }, { ...lane.draw(laneList), label: t("ui.laneName"), beatLines: true, guide: loudnessGuide && volumeLane.guide ? loudnessGuide(loop ?? visibleTime(laneView)) : undefined });
+    if (spans) drawLaneSpans(g, { view: laneView, items: laneList, marks: spans, css, range: volumeRange });
     // 타브 커서 칸: 위 지판과 같은 세로 띠 (음량 막대와 커서 자리를 맞춰 보게)
     if (shownCursor) {
       g.fillStyle = css("--accent");
@@ -2070,6 +2158,16 @@
         }
       }
     }
+    // 접혀 나는 음: 숫자 위에 옮겨 나는 쪽 화살표. 윗줄 숫자에 닿지 않게 줄 사이 빈 높이에 맞춘다 (녹화에는 넣지 않는다)
+    if (folds.size > 0 && !recording) {
+      const size = Math.min(fontPx * 0.6, Math.max(5, gap - fontPx - 3));
+      g.strokeStyle = css("--text");
+      g.lineWidth = 1.4;
+      for (const f of marks.frets) {
+        const shift = f.ids.map((id) => folds.get(id) ?? 0).find((d) => d !== 0);
+        if (shift) strokeFoldArrow(g, f.left + f.width / 2, y(f.string) - fontPx / 2 - 2 - size / 2, size, shift > 0);
+      }
+    }
     if (mergeMarks?.groups) drawTabBands(g, mergeMarks.groups, { x, top: y(1) - fontPx / 2 - 5, min: labelEdge, max: width, color: css("--accent") });
     if (symbols) drawTabSymbols(g, { marks: symbols.marks, song: symbols.song, tuning, frets: marks.frets, x, y, fontPx, color: css("--text"), panel: panelColor });
     g.font = fontNormal;
@@ -2113,6 +2211,38 @@
       g.stroke();
       g.globalAlpha = 1;
     }
+    // 두드려 넣고 높이를 아직 채우지 않은 음: 숫자에 점선 칸 / 높이만 다시 넣기에서 바꿀 음: 강조색 굵은 칸
+    if (unfilled?.size || repitchTarget?.size) {
+      for (const f of marks.frets) {
+        const top = y(f.string) - fontPx / 2 - 2;
+        if (f.ids.some((id) => repitchTarget?.has(id))) {
+          g.strokeStyle = css("--accent");
+          g.lineWidth = 2.5;
+          g.strokeRect(f.left - 2, top - 1, f.width + 4, fontPx + 6);
+        } else if (f.ids.some((id) => unfilled?.has(id))) {
+          g.strokeStyle = css("--text");
+          g.lineWidth = 1.2;
+          g.setLineDash([3, 2]);
+          g.strokeRect(f.left - 1, top, f.width + 2, fontPx + 4);
+          g.setLineDash([]);
+        }
+      }
+    }
+    g.strokeStyle = css("--danger");
+    g.lineWidth = 2;
+    for (const e of missEvents) {
+      const left = fretBoxLeft(x(toFloat(e.start)));
+      if (left > width + 20 || left < LEFT - 40) continue;
+      for (const { at } of e.notes) {
+        const [cx, cy] = [left + 6, y(at?.string ?? 1)];
+        g.beginPath();
+        g.moveTo(cx - 4, cy - 4);
+        g.lineTo(cx + 4, cy + 4);
+        g.moveTo(cx + 4, cy - 4);
+        g.lineTo(cx - 4, cy + 4);
+        g.stroke();
+      }
+    }
     // 녹음 중 친 음: 녹음 색 칸에 프렛 숫자 (곡 숫자 위에). 올려 본 다른 녹음은 흐린 칸
     g.textAlign = "left";
     for (const [e, fill] of [...otherEvents.map((e) => [e, "--muted"] as const), ...ghostEvents.map((e) => [e, "--danger"] as const)]) {
@@ -2130,6 +2260,7 @@
         g.fillText(text, left + 2, y(at.string) + fontPx * 0.36);
       }
     }
+    if (spans) drawTabSpans(g, { marks: spans, song, incoming: spanNotes, frets: marks.frets, shownId, x, y, left: fretBoxLeft, fontPx, bottom: y(tuning.strings.length) + fontPx, minX: labelEdge, maxX: width, css, laneShown: laneHeight > 0 && volumeLane.state === "expanded" });
     // 볼륨 줄: 고르는 트랙 음의 v (피아노롤 볼륨 숫자와 같은 규칙). 프렛 숫자와 같은 왼쪽 끝에, 앞 숫자와 겹치면 건너뛴다.
     // 고른 음이면 진하게. 그리기만 한다 (누르기는 지판 칸 규칙 그대로)
     const own = drawTracks.find((t) => t.id === activeTrackId);

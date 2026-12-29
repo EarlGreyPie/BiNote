@@ -77,6 +77,8 @@ export interface SuggestOptions {
   readonly pinned?: ReadonlyMap<string, CellChoice> | undefined;
   /** 곡에서 찾은 화음: 칸 시작(`n/d`) → 화음 (1.1.5, chord-name.ts의 chordsForCells). 고정한 칸이 먼저고, 나머지 칸은 이 화음들에 이어지게 고른다 */
   readonly found?: ReadonlyMap<string, AccompChord> | undefined;
+  /** 간격이 마디여도 반으로 나눌 마디의 시작(`n/d`) (화음 바꾸기) */
+  readonly halves?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -238,8 +240,8 @@ export function halfBarMeter(sig: Pick<TimeSigEvent, "beats" | "unit">): boolean
   return (sig.beats === 4 && sig.unit === 4) || (sig.beats === 2 && sig.unit === 2) || (sig.beats === 6 && sig.unit === 8) || (sig.beats === 12 && sig.unit === 8);
 }
 
-/** 구간을 칸으로 나눈다: 구간이 걸친 마디마다 한 칸 (반 마디면 둘로). 구간이 비면 빈 목록 */
-export function chordCells(timeSig: readonly TimeSigEvent[], range: readonly [Rat, Rat], span: ChordSpan): ChordCell[] {
+/** 구간을 칸으로 나눈다: 구간이 걸친 마디마다 한 칸 (반 마디면 둘로, 간격이 마디여도 halves에 든 마디는 둘로). 구간이 비면 빈 목록 */
+export function chordCells(timeSig: readonly TimeSigEvent[], range: readonly [Rat, Rat], span: ChordSpan, halves?: ReadonlySet<string>): ChordCell[] {
   if (cmp(range[1], range[0]) <= 0) return [];
   const first = barAt(timeSig, range[0]);
   const lastBar = barAt(timeSig, range[1]);
@@ -252,7 +254,7 @@ export function chordCells(timeSig: readonly TimeSigEvent[], range: readonly [Ra
     const sig = meterAt(timeSig, start);
     const whole = meterGrid(sig).measure;
     // 반 마디는 꽉 찬 마디이고 그 박자일 때만
-    if (span === "half" && !isPickup && halfBarMeter(sig) && cmp(sub(end, start), whole) === 0) {
+    if ((span === "half" || halves?.has(ratKey(start))) && !isPickup && halfBarMeter(sig) && cmp(sub(end, start), whole) === 0) {
       const mid = add(start, mul(whole, rat(1, 2)));
       out.push({ start, end: mid, bar, pickup: false }, { start: mid, end, bar, pickup: false });
     } else out.push({ start, end, bar, pickup: isPickup });
@@ -367,7 +369,7 @@ export function guessAccompKey(melody: readonly Note[], keys: readonly KeyEvent[
  * 사람이 고정한 칸은 그 값만 지나고, 멜로디 음이 없는 칸은 앞 칸 화음을 잇는다 (범위 첫 칸이면 I). 못갖춘마디 칸은 고정하지 않았으면 쉼
  */
 export function suggestChords(melody: readonly Note[], options: SuggestOptions): CellSuggestion[] {
-  const cells = chordCells(options.timeSig, options.range, options.span);
+  const cells = chordCells(options.timeSig, options.range, options.span, options.halves);
   if (cells.length === 0) return [];
   const inRange = melody.filter((n) => cmp(add(n.start, n.dur), cells[0]!.start) > 0 && cmp(n.start, cells[cells.length - 1]!.end) < 0);
   const hasKeys = !!options.keys && options.keys.length > 0;
@@ -464,6 +466,28 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
     at = step.back;
   }
   return infos.map((info, i) => ({ cell: info.cell, key: info.key, candidates: info.candidates, choice: picks[i]!, pinned: info.pinned, found: info.found, hasMelody: info.pieces.length > 0 }));
+}
+
+/** 조 안의 화음 버튼 7개 (화음으로 시작). 장조 I ii iii IV V vi V7, 단조 i III iv V VI VII V7 순서 */
+export function keyChords(key: ModeKey): { readonly chord: AccompChord; readonly roman: string }[] {
+  const table = tableOf(key, false);
+  // 단조 표는 점수 순서라 버튼은 음 높이 순서로 놓고 V7만 끝에 둔다
+  const order = key.mode === "major" ? table : [...table].sort((a, b) => (a.name === "V7" ? 12 : a.step) - (b.name === "V7" ? 12 : b.step));
+  return order.map((d) => ({ chord: { root: pc(key.tonic + d.step), kind: d.kind }, roman: d.roman }));
+}
+
+/**
+ * 앞 화음 다음에 어울리는 화음 (기본 점수 + 이어짐 점수가 높은 순, 앞과 같은 화음은 뺀다). suggestChords와 같은 점수 표를 읽는다.
+ * 앞 화음이 없으면 으뜸화음이 처음이다
+ */
+export function nextChords(prev: AccompChord | null | undefined, key: ModeKey, count = 2): AccompChord[] {
+  const from = prev ? degreeOf(prev, key, true) : undefined;
+  return tableOf(key, false)
+    .map((d, i) => ({ chord: { root: pc(key.tonic + d.step), kind: d.kind } as AccompChord, i, score: (CHORD_SCORE.prior[d.name] ?? 0) + (prev ? moveBonus(from, d, false, false) : d.name === "I" ? CHORD_SCORE.edge.firstTonic : 0) }))
+    .filter((c) => !prev || !sameChord(c.chord, prev))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, count)
+    .map((c) => c.chord);
 }
 
 /** 직접 고른 화음의 후보 표시 (점수 없이 로마 숫자·비율만) */

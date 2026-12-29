@@ -5,63 +5,41 @@
     accompRecordCells,
     accompTracks,
     add,
-    autoTensions,
-    barAt,
-    barBounds,
-    candidateOf,
-    chordCells,
     chordName,
     chordRoman,
-    chordsForCells,
     cmp,
-    defaultAccompVolume,
-    diatonic,
     flatKey,
     INSTRUMENTS,
     isPending,
     maxChordsOf,
     meterAt,
-    meterGrid,
-    modeKeyName,
-    planAccomp,
     rat,
     ratKey,
     RHYTHM_GROUPS,
     rhythmMisfit,
     rhythmOf,
     RHYTHMS,
-    songChordNames,
-    soundingRangeOf,
-    sub,
     suggestChords,
     SWING_RATIOS,
-    TENSION_NAMES,
-    tensionBlock,
-    tensionPitchClass,
-    TENSIONS,
-    timbreBoundaries,
-    toFloat,
     trackInstrument,
-    div,
     usesCount,
     type AccompCellResult,
-    type AccompChord,
     type AccompPlan,
     type CellChoice,
     type CellSuggestion,
-    type ChordCandidate,
-    type ChordKind,
     type GameProfile,
     type ModeKey,
     type Note,
     type Rat,
     type RhythmRow,
     type Song,
-    type Tension,
   } from "@mmlce/core";
   import { addAccompTracks, measureTracks, scorePeople, type AccompTrackSpec } from "@mmlce/mml";
+  import AccompCellEditor from "./AccompCellEditor.svelte";
   import { instrumentName, t } from "./i18n.svelte";
-  import { ACCOMP_COUNTS, ACCOMP_KINDS, ACCOMP_SCOPES, accompCountOf, parseAccompChoice, widthChange, type AccompChoice, type AccompMade, type AccompScope, type AccompTarget } from "./accompOptions";
+  import { accompInputs, accompNamed, accompPlan, accompSetting, accompSuggestion } from "./accompPlan";
+  import { ACCOMP_COUNTS, ACCOMP_SCOPES, parseAccompChoice, readPins, widthChange, withChanges, writePins, type AccompChoice, type AccompMade, type AccompPinState, type AccompScope, type AccompTarget } from "./accompOptions";
+  import { accompClashText, KEY_OPTIONS, keyLabel, keyValue, parseKey } from "./accompText";
   import { loadStored, parseJson, saveStored } from "./persist";
 
   /**
@@ -104,15 +82,18 @@
   // svelte-ignore state_referenced_locally
   let trackId = $state(initial?.trackId && song.tracks.some((tr) => tr.id === initial.trackId) ? initial.trackId : firstTrack);
   // svelte-ignore state_referenced_locally
-  let pinned = $state<ReadonlyMap<string, CellChoice>>(new Map(initial?.pinned ?? []));
+  const firstPins = readPins(initial ?? { pinned: [] }, song.timeSig);
+  let pinned = $state<ReadonlyMap<string, CellChoice>>(firstPins.pinned);
+  /** 화음 바꾸기로 반으로 나눈 마디 (간격이 마디일 때만 쓴다) → 나누기 전 화음 */
+  let halves = $state.raw<AccompPinState["halves"]>(firstPins.halves);
+  const halfBars = $derived(new Set(halves.keys()));
+  /** 고정한 칸을 모두 푼다 (트랙이나 범위를 바꾸면 칸이 달라진다) */
+  function unpin() {
+    pinned = new Map();
+    halves = new Map();
+  }
   /** 화음을 고르는 칸 (칸 시작 "n/d") */
   let editing = $state<string | undefined>(undefined);
-  let directRoot = $state(0);
-  let directKind = $state<ChordKind>("major");
-  /** 직접 선택의 텐션. undefined면 창의 기본값을 따른다 */
-  let directTensions = $state.raw<AccompChord["tensions"]>(undefined);
-  /** 이유를 보여 줄 흐린 텐션 버튼 (마우스를 올리거나 누른 것) */
-  let hinted = $state<Tension | undefined>(undefined);
   function set(change: Partial<AccompChoice>) {
     choice = { ...choice, ...change };
     // 저장은 창 설정만 (칸마다 고른 화음은 곡마다 달라 기억하지 않는다)
@@ -131,13 +112,10 @@
   });
   /** 곡에서 지금 울리는 확실한 화음 (화음 이름 줄의 계산, 흐린 ? 화음은 뺀다). 멜로디로만 추천할 때는 셈하지 않는다 */
   const fromSong = $derived(choice.source === "found");
-  const named = $derived(fromSong ? songChordNames(song).filter((c) => c.sure === "sure") : []);
-  const found = $derived(range && named.length > 0 ? chordsForCells(named, chordCells(song.timeSig, range, choice.span)) : undefined);
-  const suggestion = $derived(
-    range
-      ? suggestChords(melody, { timeSig: song.timeSig, keys: song.keys, range, span: choice.span, width: choice.width, key: choice.key, pinned, found: found && new Map([...found].map(([at, c]) => [at, c.chord])) })
-      : [],
-  );
+  const named = $derived(accompNamed(song, { source: choice.source }));
+  const suggested = $derived(range ? accompSuggestion(song, choice, trackId, range, pinned, halfBars, named) : undefined);
+  const found = $derived(suggested?.found);
+  const suggestion = $derived(suggested?.cells ?? []);
   const foundCount = $derived(suggestion.filter((c) => c.found).length);
   const melodyCount = $derived(suggestion.filter((c) => !c.found && !c.pinned && c.choice).length);
   const mixedCount = $derived(suggestion.filter((c) => c.found && found?.get(ratKey(c.cell.start))?.mixed).length);
@@ -147,15 +125,16 @@
   /** 곡에서 찾은 화음은 화음 이름 줄과 같은 이름으로 적는다 (♯·♭) */
   const flatOf = (c: CellSuggestion) => (c.found ? (found?.get(ratKey(c.cell.start))?.flat ?? flat) : flat);
 
-  // 반주 악기: 같은 악보면 멜로디 트랙 악기, 새 악보면 고른 악기 (없으면 멜로디 악기)
+  // 반주 악기: 같은 악보면 멜로디 트랙 악기, 새 악보면 고른 악기 (없으면 멜로디 악기). 같은 악보에 자리가 없으면 새 악보에 넣는다
   const melodyInstrument = $derived(melodyTrack ? trackInstrument(song, melodyTrack) : { canonical: "piano" });
-  const newInstrument = $derived(choice.instrument && INSTRUMENTS.some((i) => i.id === choice.instrument) ? choice.instrument : melodyInstrument.canonical);
   const sameRoom = $derived(room(trackId));
-  /** 같은 악보에 자리가 없으면 새 악보에 넣는다 */
-  const place = $derived(sameRoom === 0 ? ("new" as const) : choice.place);
-  const instrument = $derived(place === "same" ? melodyInstrument.canonical : newInstrument);
-  const maxTracks = $derived(place === "same" ? sameRoom : maxChordsOf(profile, newInstrument));
-  const count = $derived(accompCountOf({ count: choice.count, place }));
+  const setting = $derived(accompSetting(song, profile, choice, trackId, sameRoom));
+  const place = $derived(setting.place);
+  const newInstrument = $derived(setting.newInstrument);
+  const maxTracks = $derived(setting.maxTracks);
+  const count = $derived(setting.count);
+  const vol = $derived(setting.vol);
+  const bassVol = $derived(setting.bassVol);
   // 사람 수: 한 사람이 들려주는 트랙 수를 넘으면 사람이 더 필요하다. 넘어도 막지는 않는다 (GameProfile.ensembleSeats)
   const scoreInstrument = $derived(song.players.find((p) => p.id === melodyTrack?.playerId)?.instrument.canonical ?? melodyInstrument.canonical);
   /** 같은 악보에 이미 있는 트랙 수 */
@@ -163,48 +142,12 @@
   const peopleFor = (tracks: number) => scorePeople(profile, place === "same" ? scoreInstrument : newInstrument, usedTracks + tracks);
   const firstMax = $derived(profile.ensembleSeats?.firstMax);
   const soloRoom = $derived(firstMax === undefined ? sameRoom : Math.max(0, Math.min(sameRoom, firstMax - Math.max(1, maxChordsOf(profile, scoreInstrument) - sameRoom))));
-  const defaults = $derived(defaultAccompVolume(melody, profile));
-  const vol = $derived(Math.max(profile.volume.min, Math.min(profile.volume.max, choice.vol ?? defaults.vol)));
-  const bassVol = $derived(Math.max(profile.volume.min, Math.min(profile.volume.max, vol + (defaults.bassVol - defaults.vol))));
 
   const row = $derived(rhythmOf(choice.rhythm));
-  const cells = $derived(suggestion.map((c) => ({ cell: c.cell, choice: c.choice, key: c.key, pinned: c.pinned })));
+  const cells = $derived(accompInputs(suggestion));
   const plan = $derived(planOf(cells));
   function planOf(list: typeof cells): AccompPlan | undefined {
-    if (list.length === 0) return undefined;
-    // 음 ID는 곡 전체에서 겹치면 안 된다 (만든 기록 찾기·복사가 ID로 음을 모은다). 이미 있는 반주의 ac1… 를 피해 새로 짓는다
-    const used = new Set(song.tracks.flatMap((tr) => tr.notes.map((n) => n.id)));
-    let k = 0;
-    const newId = () => {
-      let id: string;
-      do id = `ac${++k}`;
-      while (used.has(id));
-      used.add(id);
-      return id;
-    };
-    return planAccomp(
-      {
-        timeSig: song.timeSig,
-        cells: list,
-        melody,
-        pattern: choice.rhythm,
-        count,
-        tension: choice.tension,
-        avoidClash: choice.avoid,
-        swing: choice.swing,
-        push: choice.push,
-        volRange: profile.volume,
-        tie: choice.tie,
-        range: soundingRangeOf(profile, instrument),
-        zones: timbreBoundaries(profile, instrument),
-        vol,
-        bassVol,
-        maxTracks,
-        avoid: place === "same" ? song.tracks.filter((tr) => tr.playerId === melodyTrack?.playerId && tr.id !== trackId).flatMap((tr) => tr.notes) : [],
-        canWrite,
-      },
-      newId,
-    );
+    return list.length === 0 ? undefined : accompPlan(song, profile, choice, trackId, setting, list, canWrite);
   }
   const specs = $derived.by((): AccompTrackSpec[] => {
     if (!plan?.ok) return [];
@@ -274,7 +217,8 @@
   });
   function apply() {
     if (!command || !ok || !range || !melodyTrack) return;
-    const made: AccompMade = { choice, trackId, range, pinned: [...pinned], cells: plan?.ok ? accompRecordCells(plan.cells, (_, i) => (suggestion[i] ? flatOf(suggestion[i]) : flat)) : undefined };
+    const pins = writePins({ pinned, halves: choice.span === "bar" ? halves : new Map() }, song.timeSig, (start) => suggestion.find((c) => ratKey(c.cell.start) === start)?.choice);
+    const made: AccompMade = { choice, trackId, range, ...pins, cells: plan?.ok ? withChanges(accompRecordCells(plan.cells, (_, i) => (suggestion[i] ? flatOf(suggestion[i]) : flat)), initial?.cells) : undefined };
     const [from, to] = range;
     const picked = melody.filter((n) => cmp(n.start, to) < 0 && cmp(add(n.start, n.dur), from) > 0).map((n) => n.id);
     onapply({ command, made, trackId, picked, tracks: specs.length });
@@ -292,112 +236,14 @@
     pinned = next;
     editing = undefined;
   }
-  function openCell(start: string, current: CellChoice) {
-    editing = editing === start ? undefined : start;
-    hinted = undefined;
-    directTensions = current?.tensions;
-    if (current) {
-      directRoot = current.root;
-      directKind = current.kind;
-    }
-  }
+  const openCell = (start: string) => (editing = editing === start ? undefined : start);
   const editingIndex = $derived(suggestion.findIndex((c) => ratKey(c.cell.start) === editing));
-  const direct = $derived<AccompChord>({ root: directRoot, kind: directKind, ...(directTensions !== undefined ? { tensions: directTensions } : {}) });
-  /** 텐션을 고르지 않은 것(창의 기본값)과 "없음"으로 고른 것([])은 다르다 */
-  const tensionKey = (x: AccompChord["tensions"]) => (Array.isArray(x) ? `[${x.join()}]` : String(x));
-  const sameAsNow = $derived.by(() => {
-    const now = suggestion[editingIndex]?.choice;
-    return !!now && now.root === direct.root && now.kind === direct.kind && tensionKey(now.tensions) === tensionKey(direct.tensions);
-  });
-  /** 여는 칸의 결과. 직접 선택을 바꾸는 중이면 정했을 때의 결과를 미리 보여 준다 */
-  const editingResult = $derived.by((): AccompCellResult | undefined => {
-    if (editingIndex < 0) return undefined;
-    const p = sameAsNow || !cells[editingIndex]?.choice ? plan : planOf(cells.map((c, i) => (i === editingIndex ? { ...c, choice: direct, pinned: true } : c)));
-    return p?.ok ? p.cells[editingIndex] : undefined;
-  });
-  /** 켜져 있는 텐션 (자동이면 자동이 고른 것) */
-  const wantedTensions = $derived(directTensions ?? choice.tension);
-  const shownTensions = $derived.by((): readonly Tension[] => {
-    if (wantedTensions === "none") return [];
-    if (wantedTensions === "auto") return autoTensions(direct, suggestion[editingIndex]?.key ?? shownKey);
-    return wantedTensions;
-  });
-  function toggleTension(x: Tension) {
-    hinted = undefined;
-    if (tensionBlock(direct, x)) {
-      hinted = x;
-      return;
-    }
-    // 자동이 고른 텐션도 켜진 것으로 보이므로, 보이는 그대로에서 켜고 끈다
-    const list = shownTensions;
-    directTensions = list.includes(x) ? list.filter((y) => y !== x) : [...list, x];
-  }
-  /** 근음이나 종류를 바꾸면 그 화음에 넣을 수 없는 텐션은 끈다 */
-  function setDirect(change: { root?: number; kind?: ChordKind }) {
-    directRoot = change.root ?? directRoot;
-    directKind = change.kind ?? directKind;
-    const now = { root: directRoot, kind: directKind };
-    if (Array.isArray(directTensions)) directTensions = (directTensions as readonly Tension[]).filter((x) => !tensionBlock(now, x));
-  }
-  const noteName = (pc: number) => chordName({ root: ((pc % 12) + 12) % 12, kind: "major" }, flat);
-  /** 근음에서 반음 수 → 몇 음인지 */
-  function roleName(root: number, kind: ChordKind, pc: number): string {
-    const step = (((pc - root) % 12) + 12) % 12;
-    if (step === 0) return t("ui.accompRoleRoot");
-    const n = step === 9 ? (kind === "dim7" ? 7 : 6) : [1, 2, 2, 3, 3, 4, 5, 5, 5, 6, 7, 7][step]!;
-    return t("ui.accompRoleNth", { n: kind === "add9" && step === 2 ? 9 : n });
-  }
-  const blockHint = $derived.by(() => {
-    const x = hinted ?? TENSIONS.find((y) => tensionBlock(direct, y)?.reason === "clash");
-    const block = x && tensionBlock(direct, x);
-    if (!x || !block) return undefined;
-    const chord = chordName({ root: directRoot, kind: directKind }, flat);
-    const tension = TENSION_NAMES[x];
-    if (block.reason === "has") return t("ui.accompBlockHas", { tension, chord });
-    const why = t("ui.accompBlockClash", { tension, note: noteName(tensionPitchClass(direct, x)), chord, role: roleName(directRoot, directKind, block.pc), tone: noteName(block.pc) });
-    if (block.kind) return `${why} ${t("ui.accompBlockKind", { kind: block.kind })}`;
-    return block.tension ? `${why} ${t("ui.accompBlockTension", { tension: TENSION_NAMES[block.tension] })}` : why;
-  });
   /** 부딪힌 칸의 이유 */
-  function clashText(r: AccompCellResult, asFlat: boolean): string | undefined {
-    const c = r.clash;
-    const chord = r.from ?? r.chord;
-    if (!c || !chord) return undefined;
-    const bar = barAt(song.timeSig, c.at);
-    const beat = Math.floor(toFloat(div(sub(c.at, barBounds(song.timeSig, bar)[0]), meterGrid(meterAt(song.timeSig, c.at)).beat)) + 1e-9) + 1;
-    const key = c.fix === "chord" ? "ui.accompClashChord" : c.fix === "omit" ? "ui.accompClashOmit" : "ui.accompClashNone";
-    return t(key, {
-      bar,
-      beat,
-      note: noteName(c.melody),
-      tone: noteName(c.pc),
-      chord: chordName(chord, asFlat),
-      role: c.tension ? t("ui.accompRoleNth", { n: TENSION_NAMES[c.tension] }) : roleName(chord.root, chord.kind, c.pc),
-      to: r.chord ? chordName(r.chord, asFlat) : "",
-    });
-  }
+  const clashText = (r: AccompCellResult, asFlat: boolean) => accompClashText(r, song.timeSig, flat, asFlat);
   const editingCell = $derived(suggestion.find((c) => ratKey(c.cell.start) === editing));
-  /** 고르는 칸의 후보 3개 (지금 고른 화음이 후보 밖이면 그것도) */
-  const editingCandidates = $derived.by((): ChordCandidate[] => {
-    const c = editingCell;
-    if (!c) return [];
-    const top = c.candidates.slice(0, 3);
-    if (c.choice && !top.some((x) => x.chord.root === c.choice!.root && x.chord.kind === c.choice!.kind)) top.push(candidateOf(c.choice, melody, c.cell, c.key, song.timeSig));
-    return top;
-  });
   const roman = (c: CellChoice, key: ModeKey) => (c ? chordRoman(c, key) : "");
-  const pct = (share: number | undefined) => (share === undefined ? undefined : Math.round(share * 100));
-  const KEY_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].flatMap((tonic) => [
-    { tonic, mode: "major" as const },
-    { tonic, mode: "minor" as const },
-  ]);
-  const keyValue = (k: ModeKey | undefined) => (k ? `${k.tonic}:${k.mode}` : "auto");
-  function keyLabel(k: ModeKey): string {
-    return t(k.mode === "major" ? "ui.accompKeyMajor" : "ui.accompKeyMinor", { name: modeKeyName(k, flatKey(k)) });
-  }
   const SCOPE_LABEL = { picked: "ui.accompScopePicked", bars: "ui.accompScopeBars", song: "ui.accompScopeSong" } as const;
   const WIDTHS = [["easy", "ui.accompWidthEasy"], ["full", "ui.accompWidthFull"], ["jazz", "ui.accompWidthJazz"]] as const;
-  const ROOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 </script>
 
 <dialog bind:this={dialog} {onclose}>
@@ -406,14 +252,14 @@
   <div class="grid">
     <span>{t("ui.accompMelody")}</span>
     <span class="row">
-      <select value={trackId} onchange={(e) => ((trackId = e.currentTarget.value), (pinned = new Map()))}>
+      <select value={trackId} onchange={(e) => ((trackId = e.currentTarget.value), unpin())}>
         {#each melodyTracks as tr (tr.id)}<option value={tr.id}>{tr.name}</option>{/each}
       </select>
     </span>
     <span>{t("ui.accompScope")}</span>
     <span class="row">
       {#each ACCOMP_SCOPES as sc (sc)}
-        <label><input type="radio" name="accomp-scope" checked={choice.scope === sc} disabled={!targets[sc]} onchange={() => ((pinned = new Map()), set({ scope: sc }))} /> {t(SCOPE_LABEL[sc])}</label>
+        <label><input type="radio" name="accomp-scope" checked={choice.scope === sc} disabled={!targets[sc]} onchange={() => (unpin(), set({ scope: sc }))} /> {t(SCOPE_LABEL[sc])}</label>
       {/each}
     </span>
     <span>{t("ui.accompKey")}</span>
@@ -421,9 +267,7 @@
       <select
         value={keyValue(choice.key)}
         onchange={(e) => {
-          const v = e.currentTarget.value;
-          const [tonic, mode] = v.split(":");
-          set({ key: v === "auto" ? undefined : { tonic: Number(tonic), mode: mode === "minor" ? "minor" : "major" } });
+          set({ key: parseKey(e.currentTarget.value) });
         }}
       >
         <option value="auto">{t("ui.accompKeyAuto", { key: autoKey ? keyLabel(autoKey) : "-" })}</option>
@@ -476,7 +320,7 @@
         {@const start = ratKey(c.cell.start)}
         {@const made = plan?.ok ? plan.cells[i] : undefined}
         {@const clash = made?.clash}
-        <button class="cell" class:pinned={c.pinned} class:guess={foundCount > 0 && !c.found && !c.pinned} class:open={editing === start} aria-expanded={editing === start} title={made && clash ? clashText(made, flatOf(c)) : c.pinned ? t("ui.accompPinnedHelp") : c.found ? t("ui.accompFoundHelp") : ""} onclick={() => openCell(start, c.choice)}>
+        <button class="cell" class:pinned={c.pinned} class:guess={foundCount > 0 && !c.found && !c.pinned} class:open={editing === start} aria-expanded={editing === start} title={made && clash ? clashText(made, flatOf(c)) : c.pinned ? t("ui.accompPinnedHelp") : c.found ? t("ui.accompFoundHelp") : ""} onclick={() => openCell(start)}>
           <span class="bar">{c.cell.bar}</span>
           <span class="name">{c.choice ? chordName(made?.chord ?? { root: c.choice.root, kind: c.choice.kind }, flatOf(c)) : t("ui.accompRest")}</span>
           <span class="roman">{roman(c.choice, c.key)}</span>
@@ -485,74 +329,23 @@
       {/each}
     </div>
     {#if editingCell && editing}
-      {@const start = editing}
-      {@const now = plan?.ok ? plan.cells[editingIndex] : undefined}
-      <div class="picker">
-        {#if now?.clash}
-          <p class="why">
-            <span aria-hidden="true">{now.clash.fix === "none" ? "◇" : "◆"}</span>
-            <span>{clashText(now, flatOf(editingCell))}</span>
-            {#if now.clash.fix !== "none" && editingCell.choice}
-              {@const keep = editingCell.choice}
-              <button class="small" onclick={() => setPin(start, keep)}>{t("ui.accompClashKeep", { chord: chordName(now.from ?? { root: keep.root, kind: keep.kind }, flatOf(editingCell)) })}</button>
-            {/if}
-          </p>
-        {/if}
-        <span class="row">
-        {#each editingCandidates as cand (`${cand.chord.root}:${cand.chord.kind}`)}
-          <button class="small cand" onclick={() => setPin(start, cand.chord)}>
-            <span class="chord">{chordName(cand.chord, flatOf(editingCell))}</span>
-            <span class="roman">{cand.roman}</span>
-            {#if pct(cand.share) !== undefined}<span class="muted">{t("ui.accompShare", { pct: pct(cand.share)! })}</span>{/if}
-          </button>
-        {/each}
-        </span>
-        {#if !editingCell.hasMelody && !editingCell.found}<p class="muted fine">{t("ui.accompNoMelody")}</p>{/if}
-        <span class="row">
-          <span>{t("ui.accompDirect")}</span>
-          <select value={directRoot} onchange={(e) => setDirect({ root: Number(e.currentTarget.value) })} aria-label={t("ui.accompRoot")}>
-            {#each ROOTS as r (r)}<option value={r}>{chordName({ root: r, kind: "major" }, flat)}</option>{/each}
-          </select>
-          <select value={directKind} onchange={(e) => setDirect({ kind: e.currentTarget.value as ChordKind })} aria-label={t("ui.accompKind")}>
-            {#each ACCOMP_KINDS as kd (kd)}<option value={kd}>{chordName({ root: directRoot, kind: kd }, flat)}</option>{/each}
-          </select>
-        </span>
-        <div class="row" role="group" aria-label={t("ui.accompTension")}>
-          <span>{t("ui.accompTension")}</span>
-          <button class="small tension" class:on={wantedTensions === "auto"} aria-pressed={wantedTensions === "auto"} onclick={() => (directTensions = "auto")}>{t("ui.accompTensionAuto")}</button>
-          <button class="small tension" class:on={shownTensions.length === 0 && wantedTensions !== "auto"} aria-pressed={shownTensions.length === 0 && wantedTensions !== "auto"} onclick={() => (directTensions = [])}>{t("ui.accompTensionCellNone")}</button>
-          {#each TENSIONS as x (x)}
-            {@const blocked = tensionBlock(direct, x) !== undefined}
-            {@const outside = !blocked && !diatonic(editingCell.key).has(tensionPitchClass(direct, x))}
-            <button
-              class="small tension"
-              class:on={shownTensions.includes(x)}
-              class:blocked
-              aria-pressed={shownTensions.includes(x)}
-              aria-disabled={blocked || undefined}
-              title={outside ? t("ui.accompOutOfKey") : undefined}
-              onpointerenter={() => (hinted = blocked ? x : undefined)}
-              onfocus={() => (hinted = blocked ? x : undefined)}
-              onclick={() => toggleTension(x)}>{TENSION_NAMES[x]}{#if outside}<span class="dot" aria-hidden="true">·</span>{/if}</button
-            >
-          {/each}
-        </div>
-        {#if blockHint}<p class="hint fine" aria-live="polite">{blockHint}</p>{/if}
-        {#if shownTensions.length > 0 && editingResult?.chord && !editingResult.chord.tensions && !editingResult.clash}<p class="muted fine">{t("ui.accompTensionSilent")}</p>{/if}
-        <span class="row now">
-          {#if editingResult?.chord}
-            <span class="muted">{t("ui.accompNow")}</span>
-            <strong>{chordName(editingResult.chord, flatOf(editingCell))}</strong>
-            <span class="muted fine">
-              {editingResult.bass !== undefined ? t("ui.accompHeardBass", { bass: noteName(editingResult.bass), tones: editingResult.tones.map(noteName).join(" ") }) : t("ui.accompHeard", { tones: editingResult.tones.map(noteName).join(" ") })}
-            </span>
-          {/if}
-          <span class="spacer"></span>
-          <button class="small" onclick={() => setPin(start, direct)}>{t("ui.accompSet")}</button>
-          <button class="small" onclick={() => setPin(start, null)}>{t("ui.accompRest")}</button>
-          {#if editingCell.pinned}<button class="small" onclick={() => setPin(start, "auto")}>{t("ui.accompAuto")}</button>{/if}
-        </span>
-      </div>
+      {#key editing}
+        <AccompCellEditor
+          cell={editingCell}
+          now={plan?.ok ? plan.cells[editingIndex] : undefined}
+          preview={(chord) => {
+            const p = planOf(cells.map((c, i) => (i === editingIndex ? { ...c, choice: chord, pinned: true } : c)));
+            return p?.ok ? p.cells[editingIndex] : undefined;
+          }}
+          {melody}
+          timeSig={song.timeSig}
+          tension={choice.tension}
+          {flat}
+          cellFlat={flatOf(editingCell)}
+          releasable={editingCell.pinned}
+          onset={(value) => editing && setPin(editing, value)}
+        />
+      {/key}
     {/if}
   {/if}
 
@@ -729,31 +522,6 @@
     line-height: 1.2;
     color: var(--warn);
   }
-  .why {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    margin: 0;
-    padding: 4px 8px;
-    border-radius: var(--radius-inner);
-    background: color-mix(in srgb, var(--warn) 12%, transparent);
-  }
-  .tension.on {
-    border-color: var(--accent-focus);
-    background: var(--accent-soft);
-  }
-  .tension.blocked {
-    border-style: dashed;
-    opacity: var(--disabled-opacity);
-  }
-  .hint {
-    margin: 0;
-    color: var(--warn);
-  }
-  .now {
-    align-self: stretch;
-  }
   .two {
     display: grid;
     grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
@@ -828,26 +596,10 @@
       display: none;
     }
   }
-  .cand {
-    gap: 6px;
-  }
-  .chord {
-    font-weight: 600;
-  }
   .bar,
   .roman {
     font-size: var(--size-caption);
     color: var(--muted);
-  }
-  .picker {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    margin: 6px 0;
-    padding: 6px 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
   }
   input[type="number"] {
     width: 4.5em;

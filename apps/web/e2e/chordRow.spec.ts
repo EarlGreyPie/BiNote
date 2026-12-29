@@ -1,10 +1,8 @@
-import type { Locator, Page } from "@playwright/test";
 import { acceptAsks, expect, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
+import { firstSpot, openView, readNames, surface, tip, VIEWS } from "./chordSpots";
 
 // 화음 이름 줄 (실험실 chordRow, 1.1.5): 세 보기에 그 자리의 화음 이름을 적는다. 곡은 바꾸지 않는다
 
-const VIEWS = ["피아노롤", "타브", "오선보"] as const;
-type View = (typeof VIEWS)[number];
 /** 마디마다 C, F, G, Am. 둘째·셋째 트랙이 화음을 채운다 */
 const SONG = "MML@t120o5l4cegefacf<gb>dg<a>cea,o4l1cfga,o4l1eabo5c;";
 
@@ -18,45 +16,6 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-async function openView(page: Page, view: View) {
-  const button = page.locator(".topbar, .toolbar").getByRole("button", { name: view, exact: true }).first();
-  await button.click();
-  await expect(button).toHaveAttribute("aria-pressed", "true");
-  if (view === "오선보") await expect(page.locator("section.staff.full .chunk svg").first()).toBeVisible({ timeout: 20_000 });
-}
-
-const surface = (page: Page, view: View): Locator =>
-  page.locator(view === "피아노롤" ? ".roll canvas" : view === "타브" ? ".tab canvas" : "section.staff.full .chord-band").first();
-const tip = (page: Page) => page.locator(".chord-tip");
-
-/** 마우스를 옮긴 자리의 풍선에 적힌 화음 이름. 없으면 undefined */
-async function nameAt(page: Page, x: number, y: number): Promise<string | undefined> {
-  await page.mouse.move(x, y);
-  return page.evaluate(() => new Promise<string | undefined>((done) => requestAnimationFrame(() => done(document.querySelector(".chord-tip strong")?.textContent ?? undefined))));
-}
-
-/** 곡 처음의 이름이 있는 자리. 줄이 없으면 undefined */
-async function firstSpot(page: Page, view: View): Promise<{ x: number; y: number } | undefined> {
-  const box = await surface(page, view).boundingBox({ timeout: 2_000 }).catch(() => null);
-  if (!box) return undefined;
-  const ys = view === "오선보" ? [box.y + box.height / 2] : Array.from({ length: 13 }, (_, i) => box.y + 32 + i * 6);
-  const xs = view === "오선보" ? Array.from({ length: 24 }, (_, i) => box.x + 4 + i * 8) : view === "피아노롤" ? [box.x + 48] : [box.x + 35];
-  for (const y of ys) for (const x of xs) if ((await nameAt(page, x, y)) !== undefined) return { x, y };
-  return undefined;
-}
-
-/** 줄을 따라가며 보이는 이름을 차례대로 모은다 */
-async function readNames(page: Page, view: View): Promise<string[]> {
-  const at = await firstSpot(page, view);
-  if (!at) return [];
-  const names: string[] = [];
-  for (let x = at.x; x < Math.min(1230, at.x + 1000); x += 7) {
-    const text = await nameAt(page, x, at.y);
-    if (text !== undefined && names.at(-1) !== text) names.push(text);
-  }
-  return names;
-}
-
 for (const view of VIEWS) {
   test(`${view}: 화음 이름과 음을 보여 주고, 눌러도 곡과 자리가 그대로다. 메뉴에서 끄면 사라진다`, async ({ page }) => {
     await openApp(page);
@@ -68,9 +27,15 @@ for (const view of VIEWS) {
     await page.mouse.move(at.x, at.y);
     await expect(tip(page)).toHaveText(/C\s+C E G/);
 
-    // 누르기는 아무것도 바꾸지 않는다
+    // 누르면 화음 바꾸기 창이 열릴 뿐 (reharm.spec), 닫으면 아무것도 바뀌지 않는다. 누른 채 끌면 열리지도 않는다
     await page.mouse.click(at.x, at.y);
-    await page.mouse.dblclick(at.x, at.y);
+    await expect(page.locator("dialog.reharm")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.reharm")).toHaveCount(0);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.locator("dialog.reharm")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /실행 취소/ }).first()).toBeDisabled();
 
     // 오른쪽 누르기 메뉴에서 숨기고, 실험실 메뉴에서 다시 켠다

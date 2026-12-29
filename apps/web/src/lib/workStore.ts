@@ -65,14 +65,23 @@ let askedPersist = false;
 /** 작업 저장 결과. quota: 저장 공간이 꽉 참, failed: 그 밖의 까닭(사생활 보호 창, 저장소 막힘 등) */
 export type WorkSaveResult = "saved" | "quota" | "failed";
 
+/** 정리하지 않을 작업: 이 탭에서 고쳤고 아직 드라이브에 올리지 못한 작업 (드라이브 자동 이어 쓰기, driveSyncStore.ts가 채운다) */
+export const guardedWorks = new Set<string>();
+/** 올리지 못했다고 적혀 있는 작업. 지난번에 앱을 닫기 전이나 다른 탭에서 고친 것까지 안다 */
+let unsentWorks: () => Promise<readonly string[]> = async () => [];
+/** 정리하기 바로 전에 부를 것을 정한다. 자동 이어 쓰기를 껐어도 부른다 (다시 켜면 올릴 곡이다) */
+export function keepUnsentWorks(read: () => Promise<readonly string[]>): void {
+  unsentWorks = read;
+}
+
 /**
- * 정리할 작업 id: 지금 적은 작업은 남기고, 최근 KEEP_WORKS개 밖인 것. 며칠 지났는지는 보지 않는다.
+ * 정리할 작업 id: 지금 적은 작업과 guarded는 남기고, 최근 KEEP_WORKS개 밖인 것. 며칠 지났는지는 보지 않는다.
  * works는 순서 상관없음
  */
-export function staleWorks(works: readonly Pick<WorkSummary, "id" | "savedAt">[], keep: string): string[] {
+export function staleWorks(works: readonly Pick<WorkSummary, "id" | "savedAt">[], keep: string, guarded: Pick<ReadonlySet<string>, "has"> = guardedWorks): string[] {
   return [...works]
     .sort((a, b) => b.savedAt - a.savedAt)
-    .filter((w, i) => w.id !== keep && i >= KEEP_WORKS)
+    .filter((w, i) => w.id !== keep && !guarded.has(w.id) && i >= KEEP_WORKS)
     .map((w) => w.id);
 }
 
@@ -83,7 +92,18 @@ export function needsSweep(keyCount: number): boolean {
   return keyCount > KEEP_WORKS;
 }
 
-/** 작업을 적는다. 오래된 것은 같이 정리한다. 실패해도 편집에는 지장 없고, 까닭을 돌려준다 */
+/** 남길 것만 남긴다. 올리지 못한 작업을 읽지 못하면 아무것도 지우지 않고 다음에 적을 때 다시 한다 */
+async function sweepWorks(keep: string): Promise<void> {
+  const unsent = new Set(await unsentWorks());
+  await run("readwrite", (s) => {
+    const all = s.getAll() as IDBRequest<WorkRecord[]>;
+    all.onsuccess = () => {
+      for (const id of staleWorks(all.result, keep, { has: (w) => unsent.has(w) || guardedWorks.has(w) })) s.delete(id);
+    };
+  });
+}
+
+/** 작업을 적는다. 오래된 것은 이어서 정리한다. 실패해도 편집에는 지장 없고, 까닭을 돌려준다 */
 export async function saveWork(record: WorkRecord): Promise<WorkSaveResult> {
   try {
     if (!askedPersist) {
@@ -91,19 +111,16 @@ export async function saveWork(record: WorkRecord): Promise<WorkSaveResult> {
       // 공간이 모자랄 때 브라우저가 먼저 지우지 않도록 요청한다 (거절돼도 저장은 된다)
       void navigator.storage?.persist?.().catch(() => {});
     }
+    let full = false;
     await run("readwrite", (s) => {
       s.put(record);
-      // 같은 트랜잭션에서 남길 것만 남긴다. 먼저 id만 세고, 넘칠 때만 본문까지 읽는다
+      // 먼저 id만 세고, 넘칠 때만 본문까지 읽는다
       const keys = s.getAllKeys();
-      keys.onsuccess = () => {
-        if (!needsSweep(keys.result.length)) return;
-        const all = s.getAll() as IDBRequest<WorkRecord[]>;
-        all.onsuccess = () => {
-          for (const id of staleWorks(all.result, record.id)) s.delete(id);
-        };
-      };
+      keys.onsuccess = () => (full = needsSweep(keys.result.length));
     });
     dropStash(record.id, record.savedAt);
+    // 정리하지 못해도 저장은 됐다
+    if (full) await sweepWorks(record.id).catch(() => undefined);
     return "saved";
   } catch (e) {
     return isQuotaError(e) ? "quota" : "failed";

@@ -1,6 +1,6 @@
 import { add, cmp, positionToSeconds, rat, secondsToWhole, sub, type Rat, type Song } from "@mmlce/core";
 import type { RecordTake } from "@mmlce/fileio";
-import { sameTake, type RecordSpan, type TakeCapture } from "../midiRecord";
+import { sameTake, type RecordSpan, type TakeCapture, type TakeKey } from "../midiRecord";
 import type { RecordRun } from "../playback.svelte";
 import { clearRange, takeGhosts, type RecordGhost } from "../recordPlan";
 import { lapAt, splitLaps, type LapWindow } from "./laps";
@@ -19,6 +19,8 @@ export interface PunchPlan {
   readonly span: RecordSpan;
   /** 시작할 때 구간의 곡 모양 (녹음하는 사이 고쳤는지 본다) */
   readonly print: string;
+  /** 한 바퀴의 건반을 녹음으로 적기 전에 다듬는다 (두드려 넣기의 음 길이). 미리 보기와 넣기가 같이 거친다 */
+  readonly shape?: (keys: readonly TakeKey[]) => TakeKey[];
 }
 
 export interface PunchOptions {
@@ -67,7 +69,7 @@ export function punchTakes(plan: PunchPlan, take: Pick<TakeCapture, "raw" | "hea
   return splitLaps(take.raw, plan.window, take.heardTo, (s) => secondsToWhole(plan.song.tempo, s)).map((lap, i) => ({
     range: plan.range,
     origin: plan.range[0],
-    keys: lap.keys,
+    keys: plan.shape?.(lap.keys) ?? lap.keys,
     ...(lap.complete ? {} : { partial: true as const }),
     at: now + i,
   }));
@@ -103,7 +105,7 @@ export class PunchPreview {
     // 곧 시작할 바퀴로 넘어간 음도 나누되, 보이는 것은 지금 바퀴뿐이다
     const mine = splitLaps(take.raw, plan.window, Infinity, (s) => secondsToWhole(plan.song.tempo, s)).find((x) => x.index === lap);
     const count = mine?.keys.length ?? 0;
-    const entry = { range: plan.range, origin: plan.range[0], keys: mine?.keys ?? [], at: 0 };
+    const entry = { range: plan.range, origin: plan.range[0], keys: (mine && plan.shape?.(mine.keys)) ?? mine?.keys ?? [], at: 0 };
     const notes = takeNotes(plan.group.options, entry);
     const last = this.last;
     if (last && last.song === song && last.lap === lap && last.count === count && sameTake(last.notes, notes)) return last;

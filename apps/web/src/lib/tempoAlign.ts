@@ -1,4 +1,5 @@
 import { add, positionToSeconds, tieChains, type Song } from "@mmlce/core";
+import { fft, fftTable, hann } from "./fft";
 
 /**
  * 원곡 대조의 템포 자동 맞추기: 곡 시각마다 원곡에서 같은 자리가 몇 초인지 찾는다.
@@ -45,38 +46,6 @@ export interface TempoAlignment {
   readonly alignedScore: number;
 }
 
-/** 크기 n(2의 거듭제곱)인 복소 FFT (제자리) */
-function fft(re: Float32Array, im: Float32Array, cos: Float32Array, sin: Float32Array): void {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      [re[i], re[j]] = [re[j]!, re[i]!];
-      [im[i], im[j]] = [im[j]!, im[i]!];
-    }
-  }
-  for (let size = 2; size <= n; size <<= 1) {
-    const half = size >> 1;
-    const step = n / size;
-    for (let i = 0; i < n; i += size) {
-      for (let k = 0; k < half; k++) {
-        const c = cos[k * step]!;
-        const s = sin[k * step]!;
-        const a = i + k;
-        const b = a + half;
-        const tr = re[b]! * c + im[b]! * s;
-        const ti = im[b]! * c - re[b]! * s;
-        re[b] = re[a]! - tr;
-        im[b] = im[a]! - ti;
-        re[a] = re[a]! + tr;
-        im[a] = im[a]! + ti;
-      }
-    }
-  }
-}
-
 /** 칸마다 크로마를 길이 1로, 온셋을 0-1로 맞춘다 */
 function normalize(chroma: Float32Array, onset: Float32Array): void {
   const frames = onset.length;
@@ -109,14 +78,8 @@ export function referenceFeatures(channels: readonly Float32Array[], sampleRate:
   const frames = Math.max(0, Math.ceil(length / hop));
   const chroma = new Float32Array(frames * 12);
   const onset = new Float32Array(frames);
-  const cos = new Float32Array(FFT_SIZE / 2);
-  const sin = new Float32Array(FFT_SIZE / 2);
-  for (let k = 0; k < FFT_SIZE / 2; k++) {
-    cos[k] = Math.cos((2 * Math.PI * k) / FFT_SIZE);
-    sin[k] = Math.sin((2 * Math.PI * k) / FFT_SIZE);
-  }
-  const window = new Float32Array(FFT_SIZE);
-  for (let i = 0; i < FFT_SIZE; i++) window[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_SIZE);
+  const { cos, sin } = fftTable(FFT_SIZE);
+  const window = hann(FFT_SIZE);
   const lo = Math.max(1, Math.floor((MIN_HZ * FFT_SIZE) / rate));
   const hi = Math.min(FFT_SIZE / 2 - 1, Math.ceil((MAX_HZ * FFT_SIZE) / rate));
   const pcOf = new Int8Array(hi + 1);

@@ -793,6 +793,28 @@ button.small {
 .app > .statusbar {
   grid-row: 4;
 }
+/* 두드려 넣기의 두드림 판: 작업 칸과 상태줄 사이. 작업 칸이 그만큼 줄어든다 */
+.app:has(> .tap-pad) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+.app > .tap-pad {
+  grid-row: 4;
+}
+.app:has(> .tap-pad) > .statusbar {
+  grid-row: 5;
+}
+/* 상태줄 위 알림이 두드림 판을 가리지 않게 판 위로 올린다 */
+.app:has(> .tap-pad) .status-panels {
+  margin-bottom: var(--tap-pad-h);
+}
+:root {
+  --tap-pad-h: 150px;
+}
+@media (max-width: 599px) {
+  :root {
+    --tap-pad-h: 120px;
+  }
+}
 .num {
   width: 3.4em;
   font: inherit;
@@ -1298,6 +1320,26 @@ input:where([type="radio"]) {
 .work.no-pane .list-pane {
   display: none;
 }
+/* 비슷한 구간 찾기: 작업 칸 오른쪽에 패널 자리를 비운다. 폰은 아래 시트이고 그동안 아래 칸(트랙·편집기)은 숨긴다 */
+.work.with-spans,
+.work.with-spans-sheet {
+  position: relative;
+}
+.work.with-spans {
+  --spans-w: min(23.75rem, 46vw);
+  padding-right: calc(var(--spans-w) + 14px);
+}
+/* 세로 화면 규칙(flex)보다 앞서게 .app을 붙인다 */
+.app > .work.with-spans-sheet {
+  --spans-h: 54%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 46fr) minmax(0, 54fr);
+}
+.work.with-spans-sheet > .pane-divider,
+.work.with-spans-sheet > .list-pane {
+  display: none;
+}
 /* 패널 아래(3MLE식): 롤 전체 폭, 그 아래 트랙 띠 + 편집기가 전체 폭 */
 .work.dock-bottom {
   grid-template-columns: minmax(0, 1fr);
@@ -1385,9 +1427,68 @@ input:where([type="radio"]) {
 }
 /* 오선보 칸이나 미니맵이 위에 있거나 본보기 띠가 아래에 있을 때 타브는 남은 높이만 쓴다 (타브는 보통 칸 높이 100%) */
 .roll-pane.with-staff > .tab,
+.roll-pane.with-beside > .tab,
 .roll-pane.with-minimap > .tab,
+.roll-pane.with-strip > .tab,
 .roll-pane.with-band > .tab {
   height: auto;
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* 소리 지도: 타브·오선보의 안내 줄과 나란히 연 피아노롤 */
+.map-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+}
+.beside-roll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  border-bottom: 1px solid var(--line);
+}
+/* 넓은 화면은 피아노롤과 보기를 좌우로 (미니맵과 본보기 띠는 위아래 전체 폭) */
+.roll-pane.beside-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.roll-pane.beside-wide.with-minimap,
+.roll-pane.beside-wide.with-staff {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.roll-pane.beside-wide.with-minimap.with-staff {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.roll-pane.beside-wide > * {
+  grid-column: 1 / -1;
+}
+.roll-pane.beside-wide > .beside-roll {
+  grid-column: 1;
+  border-right: 1px solid var(--line);
+  border-bottom: none;
+}
+.roll-pane.beside-wide > .beside-roll + * {
+  grid-column: 2;
+  height: auto;
+  min-height: 0;
+}
+.beside-roll > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+  padding: 2px var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--size-caption);
+}
+.beside-roll > .roll {
   flex: 1 1 0;
   min-height: 0;
 }
@@ -1540,6 +1641,16 @@ input:where([type="radio"]) {
 }
 .status-btn.loose svg {
   color: var(--loose);
+}
+/* 드라이브 자동 이어 쓰기: 폰 폭에서는 할 일이 있을 때만 글을 보인다 */
+.status-btn.drive.alert {
+  color: var(--danger);
+  font-weight: 600;
+}
+@media (max-width: 599.98px) {
+  .status-btn.drive:not(.alert) > span {
+    display: none;
+  }
 }
 .status-btn.unplayable {
   color: var(--danger);

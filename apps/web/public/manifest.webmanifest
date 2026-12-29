@@ -14,7 +14,8 @@
       "accept": {
         "application/x-binote-project": [".mme", ".mmlce"],
         "text/plain": [".mml", ".mmi"],
-        "audio/midi": [".mid", ".midi"]
+        "audio/midi": [".mid", ".midi"],
+        "application/x-guitar-pro": [".gp3", ".gp4", ".gp5", ".gpx", ".gp"]
       }
     }
   ],
@@ -29,7 +30,7 @@
       "files": [
         {
           "name": "files",
-          "accept": [".mme", ".mmlce", ".mml", ".mmi", ".txt", ".mid", ".midi", "text/plain", "audio/midi", "audio/x-midi", "audio/*", "video/*", "application/octet-stream"]
+          "accept": [".mme", ".mmlce", ".mml", ".mmi", ".txt", ".mid", ".midi", ".gp3", ".gp4", ".gp5", ".gpx", ".gp", "text/plain", "audio/midi", "audio/x-midi", "audio/*", "video/*", "application/octet-stream"]
         }
       ]
     }

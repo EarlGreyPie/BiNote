@@ -28,6 +28,8 @@
     /** 베타 판이면 판 번호·build (정식판은 undefined) */
     beta?: { version: string; build: string } | undefined;
     onnew: () => void;
+    /** 실험실 화음으로 시작: 새 곡과 창을 연다. 없으면(실험실을 껐으면) 칸을 두지 않는다 */
+    onchordstart?: (() => void) | undefined;
     onopen: () => void;
     onpaste: () => void;
     ontranscribe: () => void;
@@ -40,7 +42,7 @@
     ontutorial?: (() => void) | undefined;
   }
 
-  let { works, elsewhere, backup, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
+  let { works, elsewhere, backup, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onchordstart, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
 
   let width = $state(800);
   const layout = $derived(startLayout(width));
@@ -127,11 +129,17 @@
     {/if}
   </div>
 
-  <div class="starts" class:four={!!ontutorial}>
+  <div class="starts" class:four={!!ontutorial !== !!onchordstart} class:five={!!ontutorial && !!onchordstart}>
     <button class="start-btn primary" onclick={onnew} title={t("ui.newSongHelp")} aria-label={t("ui.newSong")} aria-describedby="start-new-sub">
       <span class="name">{t("ui.newSong")}</span>
       <span class="sub" id="start-new-sub">{t("ui.startNewSongSub")}</span>
     </button>
+    {#if onchordstart}
+      <button class="start-btn" onclick={onchordstart} title={t("ui.labChordStartHelp")} aria-label={t("ui.labChordStart")} aria-describedby="start-chords-sub">
+        <span class="name">{t("ui.labChordStart")}</span>
+        <span class="sub" id="start-chords-sub">{t("ui.chordStartSub")} <small class="lab">{t("ui.labBadge")}</small></span>
+      </button>
+    {/if}
     <button class="start-btn" onclick={onopen} title={t("ui.openFileHelp")} aria-label={t("ui.startOpen")} aria-describedby="start-open-sub">
       <span class="name">{t("ui.startOpen")}</span>
       <span class="sub" id="start-open-sub">{t("ui.startOpenSub")}</span>
@@ -284,6 +292,7 @@
     color: var(--muted);
     font-size: var(--size-label);
     text-wrap: balance;
+    word-break: keep-all;
   }
   /* 지난 작업이 없을 때 회색 줄은 한 줄로 (EarlGreyPie 2026-12-08) */
   .start-btn .sub.one-line {
@@ -292,6 +301,15 @@
   .start-btn.primary .sub {
     color: inherit;
     opacity: 0.85;
+  }
+  .lab {
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: var(--size-caption);
+    font-weight: 600;
+    white-space: nowrap;
   }
   .count {
     padding: 0 6px;
@@ -303,6 +321,13 @@
   /* 폰: 세 단추를 세로로 쌓고 이름 왼쪽·풀이 오른쪽 */
   .starts.four {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .starts.five {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .starts.five .start-btn {
+    padding: 8px 6px;
   }
   .phone .starts {
     grid-template-columns: minmax(0, 1fr);

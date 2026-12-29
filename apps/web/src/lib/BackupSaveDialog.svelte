@@ -5,6 +5,7 @@
   import { backupFileName, buildBackup } from "./backupFile";
   import { pcEnvironmentNow } from "./basicScriptor";
   import { i18n, t } from "./i18n.svelte";
+  import type { StoredPhrase } from "./phrases";
   import { formatBytes } from "./storageSpace";
   import { loadWork, type WorkRecord, type WorkSummary } from "./workStore";
 
@@ -14,13 +15,14 @@
    */
   interface Props {
     source: BackupSource;
+    phrases: readonly StoredPhrase[];
     appVersion: string;
     onsave: (data: Blob, name: string) => Promise<boolean>;
     onflash: (message: string) => void;
     onclose: () => void;
   }
 
-  let { source, appVersion, onsave, onflash, onclose }: Props = $props();
+  let { source, phrases, appVersion, onsave, onflash, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // 창을 연 때의 목록으로 만든다
@@ -29,10 +31,14 @@
   // svelte-ignore state_referenced_locally
   const rows: readonly WorkSummary[] = [...(current ? [current] : []), ...source.works.filter((w) => w.id !== current?.id)];
   let picked = $state.raw<ReadonlySet<string>>(new Set(rows.map((r) => r.id)));
+  let withPhrases = $state(true);
+  // 창을 연 때의 보관함
+  // svelte-ignore state_referenced_locally
+  const kept = phrases;
   /** 저장소에서 읽은 기록. null은 읽지 못한 것 */
   const loaded = new Map<string, WorkRecord | null>(current ? [[current.id, current]] : []);
 
-  type Built = { readonly kind: "making" } | { readonly kind: "failed" } | { readonly kind: "ready"; readonly file: Blob; readonly name: string; readonly songs: number; readonly unread: number };
+  type Built = { readonly kind: "making" } | { readonly kind: "failed" } | { readonly kind: "ready"; readonly file: Blob; readonly name: string; readonly songs: number; readonly phrases: number; readonly unread: number };
   let built = $state.raw<Built>({ kind: "making" });
   let saving = $state(false);
   let turn = 0;
@@ -41,12 +47,12 @@
     dialog.showModal();
   });
   $effect(() => {
-    void make(rows.filter((r) => picked.has(r.id)));
+    void make(rows.filter((r) => picked.has(r.id)), withPhrases ? kept : []);
     // 닫은 뒤에 끝난 만들기는 버린다
     return () => void turn++;
   });
 
-  async function make(chosen: readonly WorkSummary[]) {
+  async function make(chosen: readonly WorkSummary[], shelf: readonly StoredPhrase[]) {
     const mine = ++turn;
     built = { kind: "making" };
     try {
@@ -63,8 +69,8 @@
         now,
         device: deviceKind(pcEnvironmentNow(), navigator.userAgent, Math.min(screen.width, screen.height)),
         untitled: t("ui.recoverUntitled"),
-      });
-      if (mine === turn) built = { kind: "ready", file, name: backupFileName(now), songs: records.length, unread: chosen.length - records.length };
+      }, shelf);
+      if (mine === turn) built = { kind: "ready", file, name: backupFileName(now), songs: records.length, phrases: shelf.length, unread: chosen.length - records.length };
     } catch {
       if (mine === turn) built = { kind: "failed" };
     }
@@ -99,7 +105,7 @@
 <dialog bind:this={dialog} {onclose} class="backup-dialog">
   <h2>{t("ui.labFullBackup")}</h2>
   <p class="muted">{t("ui.backupIntro")}</p>
-  {#if rows.length === 0}
+  {#if rows.length === 0 && kept.length === 0}
     <p>{t("ui.backupNone")}</p>
   {:else}
     <ul>
@@ -118,18 +124,19 @@
         </li>
       {/each}
     </ul>
+    {#if kept.length > 0}<label class="shelf"><input type="checkbox" bind:checked={withPhrases} disabled={saving} /> {t("ui.backupPhrases", { count: kept.length })}</label>{/if}
     <p class="summary" role="status">
       {#if built.kind === "making"}{t("ui.backupMaking")}
       {:else if built.kind === "failed"}{t("ui.backupFailed")}
-      {:else if picked.size === 0}{t("ui.backupPick")}
-      {:else}{t("ui.backupSummary", { count: built.songs, size: formatBytes(built.file.size) })}{/if}
+      {:else if picked.size === 0 && built.phrases === 0}{t("ui.backupPick")}
+      {:else}{t("ui.backupSummary", { count: built.songs, size: formatBytes(built.file.size) })}{#if built.phrases > 0}{" · "}{t("ui.backupPhrasesIn", { count: built.phrases })}{/if}{/if}
     </p>
     {#if built.kind === "ready" && built.unread > 0}<p class="warn" role="alert">{t("ui.backupUnread", { count: built.unread })}</p>{/if}
   {/if}
   <p class="muted">{t("ui.backupLeftOut")}</p>
   <div class="actions">
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
-    <button class="primary" disabled={built.kind !== "ready" || built.songs === 0 || saving} onclick={save}>{t("ui.backupSaveFile")}</button>
+    <button class="primary" disabled={built.kind !== "ready" || built.songs + built.phrases === 0 || saving} onclick={save}>{t("ui.backupSaveFile")}</button>
   </div>
 </dialog>
 

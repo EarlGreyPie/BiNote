@@ -38,6 +38,7 @@
   import { backupDay, backupLast } from "./backup.svelte";
   import SettingsFile, { hasSettingsBackup } from "./SettingsFile.svelte";
   import Icon from "./Icon.svelte";
+  import { DEVICE_NAME_MAX, defaultDeviceName, driveAutoPrefs, driveAutoShown, setDeviceName, setDriveAuto } from "./driveAutoPrefs.svelte";
   import SettingGroup from "./SettingGroup.svelte";
   import SettingRow from "./SettingRow.svelte";
   import Switch from "./Switch.svelte";
@@ -98,6 +99,8 @@
     editorMax: number;
     editorLimit: number;
     oneditormax: (n: number) => void;
+    /** 드라이브 이어 쓰기 백업 모두 지우기 (물어본 뒤) */
+    oncleardrivebackups: () => void;
     /** 전체 백업. 없으면 버튼을 두지 않는다 */
     backup?: ReturnType<typeof Backup> | undefined;
     /** 설정 내보내기·가져오기 (App에 하나 있다. 저장 칸의 단추가 연다) */
@@ -133,6 +136,7 @@
     initialTapSync = false,
     onaudioreport,
     onaudiorebuild,
+    oncleardrivebackups,
     lightKeys,
     onlightkeys,
     midiKeys,
@@ -624,6 +628,19 @@
             <Switch id="set-auto-version" checked={autoVersionPrefs.on} onchange={setAutoVersion} />
           </SettingRow>
         </SettingGroup>
+        {#if driveAutoShown()}
+          <SettingGroup title={t("ui.driveAutoGroup")}>
+            <SettingRow label={t("ui.labDriveAuto")} for="set-drive-auto" help={t("ui.driveAutoHelp")}>
+              <Switch id="set-drive-auto" checked={driveAutoPrefs.on} onchange={setDriveAuto} />
+            </SettingRow>
+            <SettingRow label={t("ui.driveDeviceName")} for="set-device-name" help={t("ui.driveDeviceNameHelp")}>
+              <input id="set-device-name" type="text" maxlength={DEVICE_NAME_MAX} value={driveAutoPrefs.name} placeholder={defaultDeviceName()} onchange={(e) => setDeviceName(e.currentTarget.value)} />
+            </SettingRow>
+            <SettingRow label={t("ui.driveBackups")}>
+              <button onclick={oncleardrivebackups}>{t("ui.driveBackupsClear")}…</button>
+            </SettingRow>
+          </SettingGroup>
+        {/if}
         <SettingGroup title={t("ui.mmiPrefsTitle")}>
           <SettingRow label={t("ui.mmiExportQuick")} for="set-mmi-export" help={t("ui.mmiExportQuickHelp")}>
             <Switch id="set-mmi-export" checked={mmiPrefs.exportQuick} onchange={setMmiExportQuick} />

@@ -42,6 +42,8 @@ export const AUTO_TASKS = {
   splitFewer: "ui.autoVersion.splitFewer",
   /** 글자 수 조정하기 (실험실 fitTrim. 함께 한 화음 분산까지 한 버전) */
   fitTrim: "ui.autoVersion.fitTrim",
+  /** 곡 전체 계획 (실험실 fitPlan. 병합, 분산, 음 빼기를 한 버전으로) */
+  fitPlan: "ui.autoVersion.fitPlan",
 } as const satisfies Record<string, MessageKey>;
 
 export type AutoTask = keyof typeof AUTO_TASKS;

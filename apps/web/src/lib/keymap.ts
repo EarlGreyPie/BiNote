@@ -121,6 +121,8 @@ export const COMMANDS = [
   "view.chordRow",
   // 박자 두 배·반으로 바꾸기 창 (실험실). 기본 키 없이 명령만 둔다
   "song.timeScale",
+  // 악보 인쇄 창 (실험실). 실험실이 꺼져 있으면 키를 브라우저 인쇄로 넘긴다
+  "file.print",
   // 기호로 묶어 보기 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
   "view.noteSymbols",
   "help.guide",
@@ -189,7 +191,7 @@ export type Bindings = Readonly<Partial<Record<CommandId, readonly string[]>>>;
  * 같은 키가 다른 범위에 걸린 것은 겹침이 아니다(타브의 1 = 프렛, 공통의 1 = 격자). 범위 안에서 할 일이 없으면 다음 범위로 넘긴다.
  * 공통이 아닌 키는 "tab:L"처럼 범위를 앞에 붙여 적는다. "tab:"(키 없이 범위만)은 "이 범위의 키를 모두 뺐다"는 표시다 (keysOf에는 안 나온다)
  */
-export const KEY_SCOPES = ["common", "roll", "tab", "staff", "staffRe", "staffIn", "step"] as const;
+export const KEY_SCOPES = ["common", "roll", "tab", "staff", "staffRe", "staffIn", "step", "tapIn"] as const;
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
 /** 범위 키 글 ("tab" + "L" → "tab:L", 공통은 키 그대로) */
@@ -218,6 +220,8 @@ export const SCOPE_COMMANDS: Readonly<Record<Exclude<KeyScope, "common">, readon
   staffRe: ["staffRe.prev", "staffRe.next", "staffRe.sharpen", "staffRe.flatten", "staffRe.exit"],
   staffIn: ["staffIn.cursorPrev", "staffIn.cursorNext", "staffIn.lastUp", "staffIn.lastDown", "staffIn.lastOctaveUp", "staffIn.lastOctaveDown", "staffIn.extend", "staffIn.undo", "staffIn.exit"],
   step: [...STEP_LENGTHS.map((l) => `step.${l}` as const), "step.rest"],
+  // 두드려 넣기 녹음 중: F·J만 고정으로 받는다 (tapEntry.ts TAP_KEYS). 걸 수 있는 명령은 없다
+  tapIn: [],
 };
 
 /** 공통 범위에 키를 걸 수 없는 명령 (보기 안에서만 뜻이 있는 것) */
@@ -255,6 +259,7 @@ const COMMON: Bindings = {
   "file.save3mle": ["Ctrl+Alt+S"],
   "file.saveMmi": ["Ctrl+Shift+S"],
   "file.saveProject": ["Ctrl+S"],
+  "file.print": ["Ctrl+P"],
   // 다른 이름으로 저장은 기본 키를 비워 둔다 (Ctrl+Shift+S는 마비꼬 저장). 키 설정에서 정할 수 있다
   "edit.undo": ["Ctrl+Z"],
   "edit.redo": ["Ctrl+Y", "Ctrl+Shift+Z"],
@@ -600,6 +605,7 @@ export function isFixedKey(key: string): boolean {
   // 타브의 숫자는 프렛 입력, 오선보 높이만 다시 넣기·음 넣기의 A-G는 음 이름 (묶음으로 받는 키라 낱개로 바꾸지 않는다)
   if (scope === "tab" && /^(Num)?[0-9]$/.test(k)) return true;
   if ((scope === "staffRe" || scope === "staffIn") && /^(Shift\+)?[A-G]$/.test(k)) return true;
+  if (scope === "tapIn" && /^[FJ]$/.test(k)) return true;
   return /^Alt\+(Shift\+)?(Num)?[0-9]$/.test(k) || /^Alt\+(Shift\+)?`$/.test(k);
 }
 
@@ -610,7 +616,9 @@ export const FIXED_ROWS: readonly { scope: KeyScope; keys: string; what: string 
   { scope: "common", keys: "Alt+`", what: "ui.keymapFixedVolumeZero" },
   { scope: "tab", keys: "0-9", what: "ui.keymapFixedFret" },
   { scope: "staffRe", keys: "A-G", what: "ui.keymapFixedRepitch" },
+  { scope: "staffRe", keys: "0-9", what: "ui.keymapFixedRepitchFret" },
   { scope: "staffIn", keys: "A-G", what: "ui.keymapFixedInput" },
+  { scope: "tapIn", keys: "F, J", what: "ui.keymapFixedTap" },
 ];
 
 /**

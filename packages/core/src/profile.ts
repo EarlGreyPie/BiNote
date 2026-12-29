@@ -196,7 +196,8 @@ export type PendingKey =
   | "shortestLength"
   | "newInstrumentValues"
   | "ensembleSeats"
-  | "accompFold";
+  | "accompFold"
+  | "emptyFirstTrack";
 
 /**
  * 실측 전 항목이 걸린 곳.
@@ -467,6 +468,12 @@ export const MOBILE_PROFILE: GameProfile = {
       since: "2026-12-28",
     },
     {
+      key: "emptyFirstTrack",
+      scope: "sound",
+      note: "첫 트랙이 모두 쉼표인 악보를 혼자 연주할 때(화음으로 시작에서 멜로디 없이 넣은 곡) 나머지 트랙이 그대로 들리는지. 그대로 들린다고 본다",
+      since: "2026-12-29",
+    },
+    {
       key: "tieBendLimit",
       scope: "sound",
       note: "&로 이은 다른 음을 다시 치지 않는 최대 높이 차. 12반음까지 확인했고, 그보다 먼 음은 24반음까지 같다고 본다",
@@ -714,6 +721,11 @@ export function pendingItem(profile: GameProfile, key: PendingKey, instrument?: 
   if (!item) return undefined;
   if (instrument !== undefined && item.instruments && !item.instruments.includes(instrument)) return undefined;
   return item;
+}
+
+/** 음역·샘플 길이·음색 경계를 아직 재지 않은 새 악기인지. 그 값은 다른 악기의 값을 빌린 것이라 숫자로 보이면 안 된다 */
+export function valuesUnknown(profile: GameProfile, instrument: string): boolean {
+  return isPending(profile, "newInstrumentValues", instrument);
 }
 
 /** 이 곳(scope)에 걸린 실측 전 항목 */

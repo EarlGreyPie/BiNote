@@ -2,20 +2,35 @@ import {
   ACCOMP_PATTERNS,
   CHORD_KIND_IDS,
   countFromThin,
+  PROGRESSIONS,
+  START_BARS,
+  START_SOURCES,
+  barAt,
+  barBounds,
+  add,
+  mul,
   rat,
+  ratKey,
+  sub,
   SWING_RATIOS,
   TENSIONS,
+  toFloat,
+  type AccompChord,
   type AccompPattern,
   type AccompRecordCell,
+  type AccompSettled,
   type CellChoice,
   type ChordKind,
   type ChordSpan,
   type ChordWidth,
   type ModeKey,
+  type ProgressionId,
   type Rat,
+  type StartSource,
   type SwingRatio,
   type Tension,
   type TensionDefault,
+  type TimeSigEvent,
 } from "@mmlce/core";
 
 /** 반주 넣을 범위: 고른 음이 걸친 마디 / 고른 마디(반복 구간) / 곡 전체 */
@@ -51,15 +66,86 @@ export interface AccompChoice {
   readonly instrument: string;
   readonly vol: number | undefined;
 }
+/** 사람이 고정한 칸과 반으로 나눈 마디 (기록에 적는 모양) */
+export interface AccompPins {
+  /** [칸 시작 "n/d", 화음(쉼이면 null)]. 반으로 나눈 마디는 마디 시작에 나누기 전 화음을 적는다 (halves를 모르는 이전 버전은 한 칸으로 연다) */
+  readonly pinned: readonly (readonly [string, CellChoice])[];
+  /** 간격이 마디인 반주에서 이 마디만 반으로 나눔: [마디 시작, 앞 절반 화음, 뒤 절반 화음] */
+  readonly halves?: readonly (readonly [string, CellChoice, CellChoice])[] | undefined;
+}
+/**
+ * 화음으로 시작으로 만든 반주에만: 창에서 누른 화음. pinned에는 모든 칸을 실제로 쓴 화음으로 적고
+ * (start를 모르는 1.1.5가 다시 고쳐도 화음이 달라지지 않게), 어느 칸을 부딪힘 피하기가 바꿔도 되는지는 cells의 출처로 읽는다
+ */
+export interface AccompStart {
+  readonly prog?: ProgressionId | undefined;
+  readonly bars: number;
+  /** 마지막 마디는 으뜸화음으로 마치기 */
+  readonly endTonic: boolean;
+  /** 누른 화음들 (칸보다 적으면 되풀이한다) */
+  readonly presses: readonly AccompChord[];
+  /** 마디마다 화음이 온 곳과 부딪힘을 피하기 전 화음 */
+  readonly cells: readonly (readonly [StartSource, CellChoice])[];
+  /** 함께 넣은 멜로디 후보의 기록 id (tool "seed") */
+  readonly seed?: string | undefined;
+}
 /** 만든 기록(tool "accomp")의 options */
-export interface AccompMade {
+export interface AccompMade extends AccompPins {
   readonly choice: AccompChoice;
   readonly trackId: string | undefined;
   readonly range: readonly [Rat, Rat] | undefined;
-  /** 사람이 고정한 칸: [칸 시작 "n/d", 화음(쉼이면 null)] */
-  readonly pinned: readonly (readonly [string, CellChoice])[];
   /** 칸마다 실제로 쓴 화음 (화음 이름 줄이 읽는다, @mmlce/core accomp-record.ts) */
   readonly cells?: readonly AccompRecordCell[] | undefined;
+  /**
+   * 화음 바꾸기로 한 칸씩 바꾼 반주에만: 바꾸기 전에 고정했던 칸과, 바꾼 칸마다 정한 높이.
+   * 바꾸지 않은 칸의 높이는 base로 다시 계산한 것과 같고 바꾼 칸만 settled의 높이를 쓰므로, 지금 음을 그대로 다시 만들 수 있다
+   */
+  readonly base?: AccompPins | undefined;
+  readonly settled?: readonly (readonly [string, AccompSettled])[] | undefined;
+  readonly start?: AccompStart | undefined;
+}
+
+/** 마디 가운데 자리 "n/d" */
+export function halfKey(start: string, timeSig: readonly TimeSigEvent[]): string | undefined {
+  const at = ratOf(start);
+  if (!at) return undefined;
+  const [from, to] = barBounds(timeSig, barAt(timeSig, at));
+  return ratKey(add(from, mul(sub(to, from), rat(1, 2))));
+}
+
+/** 셈에 쓰는 모양: 칸 시작마다 고정한 화음과, 반으로 나눈 마디 시작 → 나누기 전 화음 */
+export interface AccompPinState {
+  readonly pinned: ReadonlyMap<string, CellChoice>;
+  readonly halves: ReadonlyMap<string, CellChoice | undefined>;
+}
+export function readPins(pins: AccompPins, timeSig: readonly TimeSigEvent[]): AccompPinState {
+  const pinned = new Map(pins.pinned);
+  const halves = new Map<string, CellChoice | undefined>();
+  for (const [start, a, b] of pins.halves ?? []) {
+    const mid = halfKey(start, timeSig);
+    if (!mid) continue;
+    halves.set(start, pinned.get(start));
+    pinned.set(start, a);
+    pinned.set(mid, b);
+  }
+  return { pinned, halves };
+}
+/** 기록에 적는 모양으로. choiceAt은 고정하지 않은 절반에 적을 화음 */
+export function writePins(state: AccompPinState, timeSig: readonly TimeSigEvent[], choiceAt: (start: string) => CellChoice | undefined = () => undefined): AccompPins {
+  const pinned = new Map(state.pinned);
+  const halves: (readonly [string, CellChoice, CellChoice])[] = [];
+  for (const [start, was] of state.halves) {
+    const mid = halfKey(start, timeSig);
+    if (!mid) continue;
+    halves.push([start, pinned.get(start) ?? choiceAt(start) ?? null, pinned.get(mid) ?? choiceAt(mid) ?? null]);
+    pinned.delete(mid);
+    if (was === undefined) pinned.delete(start);
+    else pinned.set(start, was);
+  }
+  // 바꾼 순서와 상관없이 같은 기록이 되게 자리 순서로 적는다
+  const at = (k: string) => toFloat(ratOf(k)!);
+  const sorted = <T extends readonly [string, ...unknown[]]>(list: readonly T[]) => [...list].sort((a, b) => at(a[0]) - at(b[0]));
+  return { pinned: sorted([...pinned]), ...(halves.length > 0 ? { halves: sorted(halves) } : {}) };
 }
 
 export const ACCOMP_COUNTS = [2, 3, 4] as const;
@@ -112,21 +198,74 @@ export function parseAccompChoice(raw: unknown, made = false): AccompChoice {
     vol: typeof o["vol"] === "number" && Number.isInteger(o["vol"]) ? o["vol"] : undefined,
   };
 }
+function pinsOf(raw: unknown): AccompPins {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is unknown[] => Array.isArray(x) && typeof x[0] === "string" && !!ratOf(x[0])) : []);
+  const pinned = list(o["pinned"]).flatMap((x): (readonly [string, CellChoice])[] => {
+    const c = chordOf(x[1]);
+    return c === undefined ? [] : [[x[0] as string, c] as const];
+  });
+  const halves = list(o["halves"]).flatMap((x): (readonly [string, CellChoice, CellChoice])[] => {
+    const [a, b] = [chordOf(x[1]), chordOf(x[2])];
+    return a === undefined || b === undefined ? [] : [[x[0] as string, a, b] as const];
+  });
+  return { pinned, ...(halves.length > 0 ? { halves } : {}) };
+}
+function settledOf(raw: unknown): (readonly [string, AccompSettled])[] {
+  if (!Array.isArray(raw)) return [];
+  const pitch = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 127;
+  return (raw as unknown[]).flatMap((x): (readonly [string, AccompSettled])[] => {
+    if (!Array.isArray(x) || typeof x[0] !== "string" || !ratOf(x[0]) || !x[1] || typeof x[1] !== "object") return [];
+    const o = x[1] as Record<string, unknown>;
+    const chord = chordOf(o["chord"]);
+    if (!chord) return [];
+    const tones = Array.isArray(o["tones"]) && o["tones"].length > 0 && o["tones"].every(pitch) ? (o["tones"] as number[]) : undefined;
+    return [[x[0], { chord, ...(tones ? { tones } : {}), ...(pitch(o["fold"]) ? { fold: o["fold"] } : {}), ...(o["thinned"] === true ? { thinned: true } : {}), ...(pitch(o["bass"]) ? { bass: o["bass"] } : {}) }] as const];
+  });
+}
+function startOf(raw: unknown): AccompStart | undefined {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const bars = START_BARS.find((n) => n === o["bars"]);
+  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+  const presses = list(o["presses"]).map(chordOf);
+  const cells = list(o["cells"]).map((x) => (Array.isArray(x) ? ([START_SOURCES.find((s) => s === x[0]), chordOf(x[1])] as const) : ([undefined, undefined] as const)));
+  // 하나라도 읽지 못하면 창에서 고친 것과 달라지므로 보통 반주로 다룬다
+  if (!bars || cells.length !== bars || presses.length > bars || presses.some((c) => !c) || cells.some(([s, c]) => !s || c === undefined)) return undefined;
+  const prog = PROGRESSIONS.find((p) => p.id === o["prog"])?.id;
+  return { ...(prog ? { prog } : {}), bars, endTonic: o["endTonic"] === true, presses: presses as AccompChord[], cells: cells as unknown as AccompStart["cells"], ...(typeof o["seed"] === "string" ? { seed: o["seed"] } : {}) };
+}
 export function parseAccompMade(raw: unknown): AccompMade {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const r = Array.isArray(o["range"]) ? o["range"].map(ratOf) : [];
-  const pinned = Array.isArray(o["pinned"])
-    ? o["pinned"].flatMap((x): (readonly [string, CellChoice])[] => {
-        if (!Array.isArray(x) || typeof x[0] !== "string" || !ratOf(x[0])) return [];
-        const c = chordOf(x[1]);
-        return c === undefined ? [] : [[x[0], c] as const];
-      })
-    : [];
+  const settled = settledOf(o["settled"]);
+  const start = o["start"] ? startOf(o["start"]) : undefined;
   return {
     // 1.1.5 전에 만든 기록은 멜로디로만 추천한 것이다 (다시 고치기에서 화음이 달라지지 않게)
     choice: parseAccompChoice(o["choice"], true),
     trackId: typeof o["trackId"] === "string" ? o["trackId"] : undefined,
     range: r.length === 2 && r[0] && r[1] ? ([r[0], r[1]] as const) : undefined,
-    pinned,
+    ...pinsOf(o),
+    ...(o["base"] ? { base: pinsOf(o["base"]) } : {}),
+    ...(settled.length > 0 ? { settled } : {}),
+    ...(start ? { start } : {}),
+    ...(Array.isArray(o["cells"]) ? { cells: (o["cells"] as unknown[]).filter((c): c is AccompRecordCell => !!c && typeof c === "object" && !!chordOf((c as Record<string, unknown>)["chord"])) } : {}),
   };
+}
+/** 기록에 적을 값 (시간은 "n/d" 글, 없는 칸은 적지 않는다) */
+export function accompMadeOptions(made: AccompMade): Record<string, unknown> {
+  const { range, ...rest } = made;
+  return Object.fromEntries(Object.entries({ ...rest, range: range?.map(ratKey) }).filter(([, v]) => v !== undefined));
+}
+
+/** 화음 바꾸기로 바꾼 칸은 다시 만들어도 같은 화음이면 원래 화음을 계속 적어 둔다 */
+export function withChanges(cells: readonly AccompRecordCell[], old: readonly AccompRecordCell[] | undefined): readonly AccompRecordCell[] {
+  const changed = (old ?? []).filter((c) => c.before && c.unit);
+  if (changed.length === 0) return cells;
+  const match = (a: AccompRecordCell, b: AccompRecordCell) => a.start === b.start && a.end === b.end && a.chord.root === b.chord.root && a.chord.kind === b.chord.kind;
+  // 반으로 나눈 자리는 두 칸이 모두 그대로일 때만
+  const kept = changed.filter((c) => changed.filter((x) => x.unit![0] === c.unit![0]).every((x) => cells.some((y) => match(x, y))));
+  return cells.map((c) => {
+    const was = kept.find((x) => match(x, c));
+    return was ? { ...c, before: was.before!, ...(was.beforeFlat ? { beforeFlat: true as const } : {}), ...(was.way ? { way: was.way } : {}), unit: was.unit! } : c;
+  });
 }

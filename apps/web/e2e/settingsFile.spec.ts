@@ -51,7 +51,7 @@ test("PC에서 내보낸 설정을 빈 브라우저에 가져오면 테마·단�
   await openSave(page);
   await settings(page).getByRole("button", { name: "내보내기…" }).click();
   const out = box(page, "설정 내보내기");
-  await expect(out.getByRole("checkbox")).toHaveCount(9);
+  await expect(out.getByRole("checkbox")).toHaveCount(10);
   const download = page.waitForEvent("download");
   await out.getByRole("button", { name: "파일로 저장" }).click();
   const file = await download;

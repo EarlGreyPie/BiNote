@@ -46,6 +46,10 @@ export interface SongViewReset {
   readonly tempoLengthOpen: false;
   /** 실험실 박자 두 배·반으로 바꾸기 창 */
   readonly timeScaleOpen: false;
+  /** 실험실 악기와 조 비교 창 */
+  readonly instrumentKeyOpen: false;
+  /** 실험실 악보 인쇄 창 */
+  readonly printOpen: false;
   /** 실험실 원곡에 템포 맞추기 창 */
   readonly tempoFitOpen: false;
   readonly meterOpen: false;
@@ -95,6 +99,8 @@ export function freshSongView(viewGen: number): SongViewReset {
     tempoSnapOpen: undefined,
     tempoLengthOpen: false,
     timeScaleOpen: false,
+    instrumentKeyOpen: false,
+    printOpen: false,
     tempoFitOpen: false,
     meterOpen: false,
     songInfoOpen: false,

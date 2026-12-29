@@ -45,6 +45,13 @@ export interface TakesHost {
 /** 구간 녹음을 끝낸 결과. empty: 친 음이 없다 / lost: 녹음할 자리가 없어졌다 / kept: 녹음은 묶음에 남겼지만 곡에는 넣지 않았다 */
 export type FinishResult = { readonly kind: "empty" | "lost" | "kept" } | { readonly kind: "done"; readonly group: RecordTakeGroup; readonly pick: TakePick; readonly chosen: RecordTake; readonly before: Song };
 
+/** 곡과 맞는 녹음 묶음만 (연 파일의 묶음 가운데 화면에 올릴 것) */
+export function fittingTakes(groups: readonly RecordTakeGroup[], song: Song): readonly RecordTakeGroup[] {
+  const out: RecordTakeGroup[] = [];
+  for (const g of groups) if (out.length < GROUPS_MAX && groupState(song, g).kind !== "gone" && !out.some((o) => groupsClash(o, g))) out.push(g);
+  return out;
+}
+
 /**
  * 녹음 묶음 목록 (곡 밖 상태. 곡마다 따로, .mme와 자동 보존에 함께 적는다). 곡을 바꾸는 길은 host.commit 하나고,
  * 앱은 곡이 바뀔 때마다 afterRun·afterUndo로 알려 준다: 자리가 밀리거나 트랙이 없어진 묶음을 닫고, 그 편집을 실행 취소하면 되살린다
@@ -71,9 +78,7 @@ export class RecordTakes {
 
   /** 새 곡을 열었다. 곡과 맞지 않는 묶음은 버린다 */
   load(groups: readonly RecordTakeGroup[], song: Song): void {
-    const out: RecordTakeGroup[] = [];
-    for (const g of groups) if (out.length < GROUPS_MAX && groupState(song, g).kind !== "gone" && !out.some((o) => groupsClash(o, g))) out.push(g);
-    this.groups = out;
+    this.groups = fittingTakes(groups, song);
     this.focus = undefined;
   }
 

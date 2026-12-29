@@ -64,9 +64,9 @@ export function looksLikeProject(text: string): boolean {
 /** 편집 화면 상태 (고른 트랙, 격자, 원곡 맞춤 등). BiNote가 정하고 BiNote가 검사한다 */
 export type ProjectEditor = Readonly<Record<string, unknown>>;
 
-/** 서식 파일 표시 (파일 맨 위 template 칸). song = 곡 서식, track = 트랙 서식 */
+/** 서식 파일 표시 (파일 맨 위 template 칸). song = 곡 서식, track = 트랙 서식, phrase = 악구 보관함의 악구 */
 export interface ProjectTemplateMark {
-  readonly kind: "song" | "track";
+  readonly kind: "song" | "track" | "phrase";
   readonly name: string;
 }
 
@@ -224,7 +224,7 @@ export function mmeFromObject<Tool extends string = string>(raw: unknown, option
 }
 
 function readTemplateMark(raw: unknown): ProjectTemplateMark | undefined {
-  if (!isObject(raw) || (raw.kind !== "song" && raw.kind !== "track")) return undefined;
+  if (!isObject(raw) || (raw.kind !== "song" && raw.kind !== "track" && raw.kind !== "phrase")) return undefined;
   return { kind: raw.kind, name: str(raw.name) };
 }
 

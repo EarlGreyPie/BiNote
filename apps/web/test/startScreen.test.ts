@@ -30,19 +30,19 @@ describe("시작 화면 (대문)", () => {
     expect(rows[1]!.action).toBe("paste");
   });
 
-  it("실험실 카드는 실험실을 켠 때만, 음원 한 줄", () => {
+  it("실험실 카드는 실험실을 켠 때만, 기타 프로 파일과 음원 두 줄", () => {
     expect(startLabFormats({ ...base, labs: false })).toEqual([]);
     const rows = startLabFormats(base);
-    expect(rows.map((r) => r.label)).toEqual(["ui.startFormatAudio"]);
-    expect(rows[0]!.action).toBe("transcribe");
+    expect(rows.map((r) => r.label)).toEqual(["ui.startFormatScore", "ui.startFormatAudio"]);
+    expect(rows[1]!.action).toBe("transcribe");
   });
 
   it("Basic Scriptor 문장은 주소가 있고 PC이며 켠 판일 때만", () => {
-    expect(startLabFormats(base)[0]!.scriptorUrl).toBeUndefined();
+    expect(startLabFormats(base)[1]!.scriptorUrl).toBeUndefined();
     const url = "https://example.invalid/bs";
-    expect(startLabFormats({ ...base, scriptorUrl: url })[0]!.scriptorUrl).toBe(url);
-    expect(startLabFormats({ ...base, scriptorUrl: url, pc: false })[0]!.scriptorUrl).toBeUndefined();
-    expect(startLabFormats({ ...base, scriptorUrl: url, scriptorOn: false })[0]!.scriptorUrl).toBeUndefined();
+    expect(startLabFormats({ ...base, scriptorUrl: url })[1]!.scriptorUrl).toBe(url);
+    expect(startLabFormats({ ...base, scriptorUrl: url, pc: false })[1]!.scriptorUrl).toBeUndefined();
+    expect(startLabFormats({ ...base, scriptorUrl: url, scriptorOn: false })[1]!.scriptorUrl).toBeUndefined();
   });
 
   it("Basic Scriptor 주소는 아직 비어 있다 (비면 아무것도 그리지 않는다)", () => {
@@ -54,8 +54,8 @@ describe("시작 화면 (대문)", () => {
     expect(src).toMatch(/href=\{row\.scriptorUrl\} target="_blank" rel="noopener"/);
   });
 
-  it("고르기 창: MusicXML 확장자를 더한다", () => {
-    expect(openExtensions([".mme", ".mml"])).toEqual([".mme", ".mml", ".musicxml", ".mxl", ".xml"]);
+  it("고르기 창: MusicXML과 기타 프로 확장자를 더한다", () => {
+    expect(openExtensions([".mme", ".mml"])).toEqual([".mme", ".mml", ".musicxml", ".mxl", ".xml", ".gp3", ".gp4", ".gp5", ".gpx", ".gp"]);
   });
 
   it("폭 480 미만은 폰 배치", () => {

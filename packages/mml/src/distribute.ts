@@ -45,6 +45,8 @@ export interface DistributeOptions {
   readonly fit?: BookFit;
   /** 잠근 트랙 id: 음을 빼지도 넣지도 않는다 */
   readonly locked?: ReadonlySet<string>;
+  /** 한도를 넘어도 그대로 둘 트랙 id (악기가 섞인 악보에서 다른 악기). 음을 옮기지 않고 over에도 넣지 않는다. 잠근 트랙과 달리 템포는 싣는다 */
+  readonly leave?: ReadonlySet<string> | undefined;
   /** 앞자리 트랙의 음은 앞자리끼리만 옮긴다 (못 맞추면 over에 남는다). 없으면 앞자리를 먼저 쓰고 모자랄 때 뒤 자리도 쓴다 */
   readonly frontOnly?: boolean;
 }
@@ -109,7 +111,7 @@ function moveChords(song: Song, profile: GameProfile, options: DistributeOptions
   const groups = new Map<string, number[]>();
   tracks.forEach((t, k) => {
     // 잠근 트랙은 옮기는 데 쓰지 않는다 (보내는 쪽도 받는 쪽도)
-    if (options.locked?.has(t.id)) return;
+    if (options.locked?.has(t.id) || options.leave?.has(t.id)) return;
     const key = sound.get(t.id)!;
     groups.set(key, [...(groups.get(key) ?? []), k]);
   });
@@ -189,7 +191,7 @@ function moveChords(song: Song, profile: GameProfile, options: DistributeOptions
   return {
     song: { ...song, tracks: out },
     moved,
-    over: out.filter((_, k) => over(k) > 0).map((t) => t.id),
+    over: out.filter((t, k) => over(k) > 0 && !options.leave?.has(t.id)).map((t) => t.id),
   };
 }
 

@@ -110,7 +110,7 @@ test.describe("실험실 켬", () => {
     await openApp(page);
     await pasteAsNewSong(page, SAMPLE_MML);
     await focusRoll(page);
-    await menu(page, "실험실", /^합주 안내/);
+    await menu(page, "실험실", /^곡 전체/, /^합주 안내/);
     await guide(page).getByRole("button", { name: /MML로 내보내기/ }).click();
     await page.getByRole("region", { name: "합주 안내" }).getByRole("button", { name: "공유…" }).click();
     await expect(page.locator("dialog[open]")).toHaveCount(1);

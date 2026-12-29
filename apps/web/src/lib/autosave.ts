@@ -68,6 +68,11 @@ export class AutosaveQueue<T> {
 
   constructor(private readonly tracker: AutosaveTracker<T>) {}
 
+  /** 보낸 저장이 모두 끝나기를 기다린다 (성공했는지는 묻지 않는다). 방금 닫은 곡의 기록을 읽기 전에 쓴다 */
+  async idle(): Promise<void> {
+    await this.queue;
+  }
+
   /**
    * current를 적는다. prepare는 바로 불러 적을 내용을 만들고, 돌려준 함수는 앞 저장이 끝난 뒤 부른다.
    * 적을 것이 없으면(이미 적었거나 적는 중) 그 상태를 적는 저장을 기다린다. 적지 못하면 거부된다

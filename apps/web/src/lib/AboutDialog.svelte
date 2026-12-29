@@ -2,7 +2,7 @@
   import { i18n, t } from "./i18n.svelte";
   import DiagCopy from "./DiagCopy.svelte";
   import Icon from "./Icon.svelte";
-  import { changelogUrl, guideUrl, otherSite, REPO_URL } from "./links";
+  import { changelogUrl, guideUrl, otherSite, REPO_URL, privacyUrl } from "./links";
   import { applyUpdate, checkForUpdate, pwa } from "./pwa.svelte";
 
   /**
@@ -95,6 +95,7 @@
     <a href={sourceUrl} target="_blank" rel="noopener">{t("ui.aboutSource")}</a>
     <a href="./licenses/GPL-3.0.txt" target="_blank" rel="noopener">GPL-3.0</a>
     <a href="./licenses/third-party.txt" target="_blank" rel="noopener">{t("ui.aboutLicenses")}</a>
+    <a href={privacyUrl(i18n.locale)} target="_blank" rel="noopener">{t("ui.privacy")}</a>
     <a href={`${REPO_URL}/issues/new/choose`} target="_blank" rel="noopener">{t("ui.aboutReport")}</a>
   </p>
   <!-- 다른 쪽 페이지(베타 ↔ 정식). 저장 공간이 따로라 곡이 안 보이므로 옮기는 법을 같이 적는다. 새 탭으로 열어 고치던 곡은 그대로 둔다 -->

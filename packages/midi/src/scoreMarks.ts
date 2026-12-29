@@ -109,7 +109,8 @@ function tieSlurs(song: Song, sources: Sources, profile: GameProfile): { song: S
  * 본음은 제자리다. 자리가 모자라거나 남는 길이를 쓸 수 없으면 그 묶음은 넣지 않는다.
  * 묶음마다 만든 기록(grace)을 남겨 꾸밈음 창으로 만든 것처럼 되돌리거나 다시 고칠 수 있다
  */
-export function applyGraces(song: Song, sources: Sources, profile: GameProfile): { song: Song; placed: Set<string> } {
+/** keepTies: 앞 음에서 &로 이어 받은 본음에는 넣지 않는다 (먼저 옮긴 슬라이드·해머링이 끊기지 않게) */
+export function applyGraces(song: Song, sources: Sources, profile: GameProfile, options: { readonly keepTies?: boolean } = {}): { song: Song; placed: Set<string> } {
   const placed = new Set<string>();
   const shortest = shortestLength(profile.length);
   const canWrite = (d: Rat) => canWriteExactly(d, profile.length);
@@ -121,7 +122,7 @@ export function applyGraces(song: Song, sources: Sources, profile: GameProfile):
     for (const main of index.sorted) {
       const grace = sources.get(main.id)?.grace;
       // 이음줄로 &가 걸린 본음도 받는다: 꾸밈음이 사이에 들어가면 그 &는 풀리고 본음을 새로 친다
-      if (!grace) continue;
+      if (!grace || (options.keepTies && index.isHeld(main))) continue;
       const total = mul(shortest, rat(grace.notes.length));
       const room = roomBefore(index, main, total, canWrite, shortest);
       if (!room.ok) continue;

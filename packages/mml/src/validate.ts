@@ -1,4 +1,4 @@
-import { duoPlays, staffGrandSides, staffKindOf, INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
+import { duoPlays, staffGrandSides, staffKindOf, INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type PitchRange, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { type Diagnostic, type ParseResult } from "./parser.js";
 import { canWriteExactly, mmlPitchRange } from "./printer.js";
@@ -87,6 +87,34 @@ export interface SongDiagnostic {
 
 function end(n: Pick<Note, "start" | "dur">): Rat {
   return add(n.start, n.dur);
+}
+
+/** 악기 음역 밖이라 게임에서 옥타브째 접혀 나는 음과 실제로 나는 높이 */
+export function foldedNotes(notes: readonly Note[], range: PitchRange): { readonly note: Note; readonly sounds: number }[] {
+  const out: { note: Note; sounds: number }[] = [];
+  for (const note of notes) {
+    const sounds = foldPitch(note.pitch, range);
+    if (sounds !== note.pitch) out.push({ note, sounds });
+  }
+  return out;
+}
+
+/** 쉼표 없이 이어진 두 음이 음색 경계를 사이에 둔 자리. tied면 &로 이은 자리다(곡 검사가 경고하는 자리). 음은 시작 순이어야 한다 */
+export function timbreCrossings(profile: GameProfile, instrument: string, sorted: readonly Note[], tiedOnly = false): { readonly from: Note; readonly to: Note; readonly tied: boolean }[] {
+  const out: { from: Note; to: Note; tied: boolean }[] = [];
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const from = sorted[i]!;
+    const to = sorted[i + 1]!;
+    const tied = from.tie === "next";
+    if ((tiedOnly && !tied) || from.pitch === to.pitch || cmp(end(from), to.start) !== 0) continue;
+    if (crossesTimbre(profile, instrument, from.pitch, to.pitch)) out.push({ from, to, tied });
+  }
+  return out;
+}
+
+/** 샘플이 음보다 먼저 끝나 뒷부분이 들리지 않는 음(붙임 사슬)의 수. 곡 검사의 sample-cut과 같은 수다 */
+export function sampleCuts(song: Song, track: Track, profile: GameProfile, instrument: string): number {
+  return chainsOf(song, track, soundingRangeOf(profile, instrument), profile.tieBendLimit).filter((c) => chainTail(profile, instrument, c.steps, c.startAt, c.length)?.kind === "cut").length;
 }
 
 /** 이만큼(초) 이상 울리는 음만 묻힘을 본다 */
@@ -342,13 +370,11 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
     const rangeOf = (track: Track) => soundingRangeOf(profile, instrumentOf(track));
     for (const track of tracks) {
       const range = rangeOf(track);
-      for (const n of track.notes) {
-        const folded = foldPitch(n.pitch, range);
-        if (folded === n.pitch) continue;
+      for (const { note: n, sounds } of foldedNotes(track.notes, range)) {
         out.push({
           level: "info",
           code: "pitch-fold",
-          params: { octaves: (folded - n.pitch) / 12, sounds: noteName(folded), min: noteName(range.low), max: noteName(range.high) },
+          params: { octaves: (sounds - n.pitch) / 12, sounds: noteName(sounds), min: noteName(range.low), max: noteName(range.high) },
           trackId: track.id,
           noteId: n.id,
         });
@@ -421,21 +447,15 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
     }
 
     for (const track of tracks) {
-      const instrument = instrumentOf(track);
       const notes = [...track.notes].sort((a, b) => cmp(a.start, b.start));
-      for (let i = 0; i + 1 < notes.length; i++) {
-        const a = notes[i]!;
-        const b = notes[i + 1]!;
-        if (a.tie !== "next" || a.pitch === b.pitch || cmp(end(a), b.start) !== 0) continue;
-        if (crossesTimbre(profile, instrument, a.pitch, b.pitch)) {
-          out.push({
-            level: "warning",
-            code: "tie-across-boundary",
-            params: { from: a.pitch, to: b.pitch },
-            trackId: track.id,
-            noteId: a.id,
-          });
-        }
+      for (const { from, to } of timbreCrossings(profile, instrumentOf(track), notes, true)) {
+        out.push({
+          level: "warning",
+          code: "tie-across-boundary",
+          params: { from: from.pitch, to: to.pitch },
+          trackId: track.id,
+          noteId: from.id,
+        });
       }
     }
 

@@ -6,7 +6,7 @@ import { boundLevel, changedTail, dropCount, dropsByBar, firstLevel, isShorter, 
 const track = (id: string, text: string) => ({ id, playerId: "p", name: id, color: "", role: "free" as const, mute: false, solo: false, spelling: {}, notes: parseTrackText(id, { text }).notes });
 const song: Song = { ...emptySong({ title: "", author: "", profileId: "mobile" }), players: [{ id: "p", name: "", instrument: { canonical: "piano" } }], tracks: [track("a", "c4d4e4f4g4a4b4a4"), track("b", "o3c1c1")] };
 const [c, d, e, f, g] = song.tracks[0]!.notes;
-const level = (extra: Partial<TrimLevelResult> = {}): TrimLevelResult => ({ level: "inner", fits: true, dropped: [], trimmed: [], heavy: [], chars: [], left: 0, ...extra });
+const level = (extra: Partial<TrimLevelResult> = {}): TrimLevelResult => ({ level: "inner", fits: true, dropped: [], trimmed: [], heavy: [], hits: [], chars: [], left: 0, ...extra });
 
 describe("글자 수 조정하기 칸", () => {
   it("한도에 들어가는 가장 낮은 단계를 먼저 선택하고, 없으면 가장 깊은 단계", () => {

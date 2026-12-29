@@ -1,10 +1,11 @@
-import { volumeForDb, dbOfVolume, add, cmp, sub, handSplit, songProfile, tieChains, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { volumeForDb, dbOfVolume, add, cmp, sub, handSplit, maxChordsOf, songProfile, tieChains, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { keepTextEnd, restoreSong } from "./edit.js";
 import { brokenByMerge, keepMadeTracks } from "./merge-made.js";
 import { MergeGroups, type MergeTechniques, type ReshapeKind } from "./merge-groups.js";
 import { mergeChooser, type MergeAction, type MergeWeight, type TrimmedUnit } from "./merge-score.js";
 import { noteAt, unitEnd } from "./note-unit.js";
-import { settleMove } from "./settle.js";
+import { settleMove, type JoinedScores } from "./settle.js";
+import { dropEmptyPlayer, sameInstrument, withoutInstrument } from "./structure.js";
 import { type SlotSwap } from "./slot-fit.js";
 import { mergeFit, noteChains } from "./merge.js";
 
@@ -26,6 +27,8 @@ import { mergeFit, noteChains } from "./merge.js";
  *
  * - 화음 감쇠 다시 맞추기: 2·3단계로 화음 음이 빠지면, 같은 자리에서 함께 시작하던 같은 손의 남은 음 v를 올려
  *   화음 전체 크기를 빼기 전과 맞춘다 (같은 v로 n음을 치면 perDoublingDb × log2(n) dB 커진다, 인게임 실측).
+ *
+ * - 여러 악보를 하나로(join, 실험실 mergeJoin): 같은 악기 악보 여러 개의 트랙을 한꺼번에 줄여 첫 악보 하나로 모은다.
  *
  * 받아들이는 기준: 게임 출력을 다시 읽은 결과가 "원래 곡에서 뺀 음만 지우고 (줄이거나 모양을 바꾼 음은 그렇게 하고) 남은 화음 v를 다시 맞춘 곡"과 같아야 한다.
  */
@@ -53,6 +56,12 @@ export interface MergeTracksOptions {
    * (그 트랙은 지우지 않는다). 끄면 트랙 하나를 다 비울 수 있을 때만 바꾼다
    */
   readonly partial?: boolean | undefined;
+  /**
+   * 여러 악보를 하나로: 줄이고 남은 트랙을 모두 into 악보로 모으고 from 악보를 지운다. remove와 keep에는 이 악보들의 트랙을 넣는다
+   * (둘 다 아닌 트랙은 음을 주고받지 않고 함께 옮긴다). 비울 트랙을 다 비우지 못했거나 남은 트랙이 악보 하나의 한도를 넘으면
+   * 곡을 그대로 둔다. partial은 쓰지 않는다
+   */
+  readonly join?: JoinedScores | undefined;
 }
 
 export interface DroppedNote {
@@ -352,6 +361,8 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
   const tracks: Track[] = [];
   for (const t of song.tracks) {
     const next = state.get(t.id)!;
+    // 처음부터 음이 없던 비울 트랙도 악보 한도에 들므로, 여러 악보를 모을 때는 지운다
+    if (options.join && next.length === 0 && emptied.includes(t.id)) continue;
     const was = new Set(t.notes);
     if (next.length === t.notes.length && next.every((n) => was.has(n))) {
       tracks.push(t);
@@ -426,8 +437,8 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
 }
 
 export interface MergeTracksResult extends MergeTracksPlan {
-  /** 곡을 그대로 둔 까닭: notes·tempo = 글자 수 정리를 못 함, sound = 게임 소리가 뺀 음 말고도 달라짐 */
-  readonly kept?: "notes" | "tempo" | "sound";
+  /** 곡을 그대로 둔 까닭: notes·tempo = 글자 수 정리를 못 함, sound = 게임 소리가 뺀 음 말고도 달라짐, count = 악보 하나로 모을 만큼 비우지 못함 (join) */
+  readonly kept?: "notes" | "tempo" | "sound" | "count";
   /** 화음 음이 빠져 v를 올린 음 (& 사슬은 첫 음만 센다) */
   readonly louder?: readonly { readonly note: Note; readonly vol: number }[];
   /** 병합하면 원래대로 되돌리기와 다시 고치기를 못 하게 되는 만든 기록 수 (groups일 때만) */
@@ -512,10 +523,39 @@ function withLosses(song: Song, { dropped, trimmed, reshaped = [] }: Pick<MergeT
   return { ...song, tracks: song.tracks.map((t) => (t.notes.some((n) => now.has(n)) ? { ...t, notes: t.notes.flatMap((n) => now.get(n) ?? [n]) } : t)) };
 }
 
+/** 남은 트랙을 묶음 차례 그대로 into 악보 자리에 모으고 from 악보를 지운다 (join) */
+function gather(before: Song, song: Song, { into, from }: JoinedScores): Song {
+  const joined = new Set([into, ...from]);
+  const home = song.players.find((p) => p.id === into)?.instrument;
+  const left = song.tracks.filter((t) => joined.has(t.playerId)).map((t) => {
+    if (t.playerId === into) return t;
+    // 악보에서 물려받던 악기(고른 팩과 번호까지)가 옮긴 악보의 것으로 바뀌지 않게, 다르면 트랙에 적는다
+    const own = trackInstrument(song, t);
+    return { ...(home && sameInstrument(own, home) ? withoutInstrument(t) : { ...t, instrument: own }), playerId: into };
+  });
+  // into 악보의 트랙이 모두 비워졌어도 그 악보가 있던 자리에 놓는다
+  const at = before.tracks.findIndex((t) => t.playerId === into);
+  const ahead = new Set(before.tracks.slice(0, at).map((t) => t.id));
+  const others = song.tracks.filter((t) => !joined.has(t.playerId));
+  const tracks = [...others.filter((t) => ahead.has(t.id)), ...left, ...others.filter((t) => !ahead.has(t.id))];
+  let { players } = song;
+  for (const id of from) players = dropEmptyPlayer({ players }, tracks, id);
+  // 조건이 맞지 않아 꺼져 있던 "둘이 나눠 연주"가 트랙이 바뀌며 살아나지 않게
+  return { ...song, tracks, players: players.map((p) => (p.id === into ? withDuoPlay(p, false) : p)) };
+}
+
+/** 악보 하나로 모을 수 있을 만큼 비웠는지 */
+function gathers(plan: MergeTracksPlan, { into, from }: JoinedScores, profile: GameProfile): boolean {
+  const joined = new Set([into, ...from]);
+  const left = plan.song.tracks.filter((t) => joined.has(t.playerId)).length;
+  return plan.stuck.length === 0 && left > 0 && left <= maxChordsOf(profile, plan.song.players.find((p) => p.id === into)?.instrument.canonical);
+}
+
 /**
  * 화음 병합 창의 결과: 계획대로 옮기고 뺀 뒤 바뀐 트랙을 출력기로 다시 쓴다 (잠근 트랙은 글도 그대로).
  * 게임 출력이 "원래 곡에서 뺀 음만 지우고 줄인 음만 줄인 곡"과 다르면, 비운 트랙을 빈 트랙으로 남겨 다시 보고, 그래도 다르면 곡을 그대로 둔다.
  * slots면 받아들인 뒤 자리를 맞춘다 (fitSlots: 트랙이 빠져 뒤 트랙 자리가 바뀌므로).
+ * join이면 빈 트랙을 남겨 다시 보지 않는다 (빈 트랙도 악보 한도에 든다).
  * planned: 같은 곡과 옵션으로 이미 센 계획 (planTrackMerge). 있으면 처음 계획을 다시 세지 않는다. options에 잠근 트랙이 없을 때만 넘긴다
  */
 export function mergeTracksResult(song: Song, profile: GameProfile, options: MergeTracksOptions, locked?: ReadonlySet<string>, slots = true, planned?: MergeTracksPlan): MergeTracksResult {
@@ -524,10 +564,14 @@ export function mergeTracksResult(song: Song, profile: GameProfile, options: Mer
     keep: options.keep.filter((id) => !locked?.has(id)),
     remove: options.remove.filter((id) => !locked?.has(id)),
   };
+  const { join } = safe;
   let last: MergeTracksResult | undefined;
-  for (const keepEmpty of [false, true]) {
+  for (const keepEmpty of join ? [false] : [false, true]) {
     const plan = planned && !keepEmpty ? planned : planTrackMerge(song, safe, keepEmpty);
-    if (plan.emptied.length === 0 && plan.partial.length === 0) return plan;
+    const untouched = (kept: NonNullable<MergeTracksResult["kept"]>): MergeTracksResult => ({ ...plan, song, moved: 0, dropped: [], trimmed: [], ...(plan.reshaped ? { reshaped: [] } : {}), moves: [], emptied: [], partial: [], kept });
+    if (join) {
+      if (!gathers(plan, join, profile)) return untouched("count");
+    } else if (plan.emptied.length === 0 && plan.partial.length === 0) return plan;
     // 잠근 트랙 음은 v도 바꾸지 않는다
     const lockedNotes = new Set(song.tracks.filter((t) => locked?.has(t.id)).flatMap((t) => t.notes));
     const louder = new Map([...louderAfterDrop(song, [...new Set([...safe.keep, ...safe.remove])], lostSounds(plan), profile, !!plan.techniques)].filter(([n]) => !lockedNotes.has(n)));
@@ -535,9 +579,10 @@ export function mergeTracksResult(song: Song, profile: GameProfile, options: Mer
     const heads = new Map([...plan.trimmed, ...(plan.reshaped ?? [])].map((t) => [t.notes[0]!, t.kept[0]!]));
     const vols = new Map([...louder].map(([n, vol]) => [heads.get(n) ?? n, vol]));
     const expected = withVolumes(withLosses(song, plan), vols);
-    const { song: next, kept, swaps } = settleMove(song, withVolumes(plan.song, vols), profile, { locked, expected, slots });
+    const louderSong = withVolumes(plan.song, vols);
+    const { song: next, kept, swaps } = settleMove(song, join ? gather(song, louderSong, join) : louderSong, profile, { locked, expected, slots, joined: join });
     if (!kept) return { ...plan, louder: [...louder].map(([note, vol]) => ({ note, vol })), song: next, ...(swaps ? { swaps } : {}), ...(safe.groups ? { brokenMade: brokenByMerge(song, next) } : {}) };
-    last = { ...plan, song, moved: 0, dropped: [], trimmed: [], ...(plan.reshaped ? { reshaped: [] } : {}), moves: [], emptied: [], partial: [], kept };
+    last = untouched(kept);
     // 빈 트랙을 남겨서 나아지는 것은 악보 나뉨뿐이다
     if (kept !== "sound") return last;
   }

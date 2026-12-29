@@ -1,10 +1,11 @@
 <script lang="ts">
   import { barAt, barBeatAt, toFloat, type Command, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-  import { limitOf, trackLimits, trimSong, trimWeights, widestLimit, type MergeWeight, type TrimLevel, type TrimLevelResult, type TrimProgress, type TrimResult, type TrimWhy } from "@mmlce/mml";
+  import { limitOf, trackLimits, trimSong, trimWeights, widestLimit, type HitLength, type MergeWeight, type TrimLevel, type TrimLevelResult, type TrimProgress, type TrimResult, type TrimWhy } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { barViewNotes, listenBarOf, mergeListenSong, pitchLabel, type MergeListenMode } from "./chordTools";
   import { DropListen } from "./dropListen.svelte";
   import DropListenRow from "./DropListenRow.svelte";
+  import HitFit from "./HitFit.svelte";
   import { t } from "./i18n.svelte";
   import { trimJob } from "./jobs";
   import MergeBarView from "./MergeBarView.svelte";
@@ -13,7 +14,7 @@
   import { boundLevel, dropCount, droppedNotes, dropsByBar, firstLevel, isShorter, joinCount, trimMarks, type TrimBarGroup, type TrimMarks } from "./trimPlan";
 
   /**
-   * 글자 수 조정하기 칸 (실험실 fitTrim, 글자 수 맞추기 창의 네 번째 칸). 화음 분산을 해도 한도를 넘는 곡에서 음을 덜어 한 권에 맞춘다.
+   * 글자 수 조정하기 칸 (실험실 fitTrim, 글자 수 맞추기 창의 마지막 칸). 화음 분산을 해도 한도를 넘는 곡에서 음을 덜어 한 권에 맞춘다.
    * 계산은 버튼을 눌러야 시작하고 워커에서 한다. 끝난 단계부터 보여 주고, 중요도·옵션·지키기를 바꾸면 다시 계산한다.
    * 지킨 음 목록은 이 칸이 사라지면 함께 사라진다 (곡에 저장하지 않는다). 곡은 적용을 눌러야 바뀐다
    */
@@ -44,7 +45,7 @@
     { id: "inner", label: "ui.trimLevelInner", help: "ui.trimLevelInnerHelp" },
   ] as const satisfies readonly { id: TrimLevel; label: string; help: string }[];
   const WEIGHT_LABEL = { guard: "ui.mergeWeightGuard", high: "ui.mergeWeightHigh", normal: "ui.mergeWeightNormal", low: "ui.mergeWeightLow" } as const satisfies Record<MergeWeight, string>;
-  const WHY_LABEL = { double: "ui.mergeReasonDoubled", inner: "ui.mergeReasonMiddle", high: "ui.trimReasonHigh", low: "ui.trimReasonLow", join: "ui.trimReasonJoin" } as const satisfies Record<TrimWhy, string>;
+  const WHY_LABEL = { double: "ui.mergeReasonDoubled", inner: "ui.mergeReasonMiddle", high: "ui.trimReasonHigh", low: "ui.trimReasonLow", join: "ui.trimReasonJoin", hit: "ui.trimReasonHit" } as const satisfies Record<TrimWhy, string>;
   /** 빠지는 음 목록에서 한 번에 보이는 마디 수 */
   const PAGE = 20;
 
@@ -58,6 +59,9 @@
   // svelte-ignore state_referenced_locally
   let weights = $state<Record<string, MergeWeight>>(trimWeights(song));
   let outer = $state(false);
+  let moreRest = $state(false);
+  let longer = $state<HitLength>("none");
+  let keepHits = $state.raw<ReadonlySet<string>>(new Set());
   let keep = $state.raw<ReadonlySet<string>>(new Set());
 
   // ── 계산 ──
@@ -79,7 +83,7 @@
   }
   $effect(() => {
     if (!started) return;
-    const request = { song, profile, locked: [...locked], weights: $state.snapshot(weights), keep: [...keep], outer };
+    const request = { song, profile, locked: [...locked], weights: $state.snapshot(weights), keep: [...keep], outer, moreRest, longer, keepHits: [...keepHits] };
     let live = true;
     untrack(() => {
       levels = [];
@@ -288,6 +292,29 @@
         </tbody>
       </table>
       <p class="muted small">{t("ui.trimWeightHelp")}</p>
+      <label class="outer">
+        <input type="checkbox" bind:checked={moreRest} />
+        {t("ui.trimMoreRest")}
+        <span class="muted small">{t("ui.trimMoreRestHelp")}</span>
+      </label>
+      {#if (result?.percussion?.length ?? 0) > 0 || longer !== "none"}
+        <div role="group" aria-label={t("ui.fitPlanPerc")}>
+          <h3>{t("ui.fitPlanPerc")}</h3>
+          <HitFit
+            {longer}
+            onlonger={(l) => (longer = l)}
+            lengths={result?.percussion ?? []}
+            hits={level?.hits ?? []}
+            onkeep={(key, on) => {
+              const next = new Set(keepHits);
+              if (on) next.add(key);
+              else next.delete(key);
+              keepHits = next;
+            }}
+            {name}
+          />
+        </div>
+      {/if}
       <label class="outer">
         <input type="checkbox" bind:checked={outer} />
         {t("ui.trimOuter")}

@@ -1,4 +1,5 @@
 import { diagnosticText, displayInfo, enabledLabs, errorLog } from "./diagnostics";
+import { driveLog } from "./driveLog";
 import { i18n } from "./i18n.svelte";
 import { labs } from "./labs.svelte";
 import { loadStored } from "./persist";
@@ -21,5 +22,6 @@ export function diagnosticReport(): string {
     song: songSizeNow(),
     stalls: stallLog.report(),
     errors: errorLog.list(),
+    drive: driveLog(),
   });
 }

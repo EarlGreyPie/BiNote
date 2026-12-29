@@ -332,8 +332,8 @@ function cachedTrack(t: Track, song: Song): { body: Obj; text: string } {
   return entry;
 }
 
-/** 글의 53비트 해시 (cyrb53). 트랙 이름으로만 쓰고, 겹치면 글을 견주어 이름을 바꾼다 */
-function hashText(text: string): string {
+/** 글의 53비트 해시 (cyrb53). 트랙 이름(겹치면 글을 견주어 이름을 바꾼다)과 드라이브 자동 이어 쓰기의 내용 견주기에 쓴다 */
+export function hashText(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {

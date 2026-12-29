@@ -41,6 +41,7 @@ import {
 import { textMatches } from "./compare.js";
 import { breakMade, insertTime, notesEnd, paddedText, parseTrackText, restoreSong, setTempos, textTempo, trackSource } from "./edit.js";
 import { cutBlock, shiftBlock, type Block, type BlockTrack } from "./paste-block.js";
+import { writablePitches } from "./printer.js";
 import { keepsPromise } from "./promise.js";
 import { scoreEnd, textEnd, trackEnd } from "./score-end.js";
 import { addPlayer, addTrack } from "./structure.js";
@@ -254,7 +255,7 @@ function cutNote(note: Note, a: Rat, b: Rat, freshId: () => string): Note[] {
  * 작업 곡과 끝 장부. 원문(Track.mml)을 지우기 전에 모든 트랙의 끝(끝 쉼표 포함)과 원문이 적었던 템포를 적어 두고,
  * 가운데 단계는 원문을 마음대로 지운다. closeDraft만 글을 다시 쓴다 (touched 트랙을 장부 끝까지)
  */
-interface Draft {
+export interface Draft {
   readonly song: Song;
   /** 트랙 id → 지켜야 할 끝 (게임 셈 자리) */
   readonly ends: Map<string, Rat>;
@@ -267,7 +268,7 @@ interface Draft {
   readonly noteId: () => string;
 }
 
-function openDraft(song: Song): Draft {
+export function openDraft(song: Song): Draft {
   const lengths = songProfile(song).length;
   const ends = new Map<string, Rat>();
   const tails = new Map<string, readonly Rat[]>();
@@ -284,7 +285,7 @@ function openDraft(song: Song): Draft {
 }
 
 /** 트랙 음을 바꾸고 원문을 지운다 (장부에 바뀐 트랙으로 적는다) */
-function setNotes(d: Draft, s: Song, trackId: string, notes: readonly Note[]): Song {
+export function setNotes(d: Draft, s: Song, trackId: string, notes: readonly Note[]): Song {
   d.touched.add(trackId);
   return {
     ...s,
@@ -504,7 +505,7 @@ function placeBlock(d: Draft, block: Block, source: Song, target: (id: string) =
  * 장부를 닫는다: 끊긴 만든 기록을 떼고, 바뀐 트랙마다 장부 끝이 마지막 음 끝보다 뒤면 끝 쉼표와 그 사이 템포를 되살린다.
  * 되살릴 수 없으면(다시 읽은 음이 다르거나 길이가 맞지 않음) undefined: 조용히 짧아지지 않고 붙이기를 거절한다
  */
-function closeDraft(d: Draft): Song | undefined {
+export function closeDraft(d: Draft): Song | undefined {
   let s = d.broken.size > 0 ? breakMade(d.song, d.broken) : d.song;
   const lengths = songProfile(s).length;
   for (const id of d.touched) {
@@ -512,12 +513,24 @@ function closeDraft(d: Draft): Song | undefined {
     const keep = d.ends.get(id);
     if (!track || !keep || track.mml) continue;
     if (cmp(keep, gameAt(notesEnd(track.notes), lengths)) <= 0) continue;
-    const own = (d.tails.get(id) ?? []).map((at) => ({ at, bpm: bpmAt(s.tempo, at) }));
-    const mml = paddedText(s, track, own, keep, lengths) ?? printedReaching(s, track, keep, lengths);
+    const mml = trackEndText(s, track, d.tails.get(id) ?? [], keep);
     if (!mml) return undefined;
     s = { ...s, tracks: s.tracks.map((t) => (t.id === id ? { ...track, mml } : t)) };
   }
   return s;
+}
+
+/**
+ * 원문 없는 트랙의 글을 keep(게임 셈 자리)까지 가게 쓴 것. 쓸 수 없으면(다시 읽은 음이 다르거나 끝 쉼표를 쓸 수 없음) undefined.
+ * tails: 원문이 끝 쉼표 사이에 적었던 템포 자리.
+ * 출력기는 게임이 적을 수 없는 높이(o0보다 낮은 음 등)를 옥타브째 옮겨 쓴다. 끝 쉼표가 없는 트랙도 그 글로 나가므로,
+ * 여기서도 옮긴 높이로 견준다 (그 음 때문에 끝 쉼표까지 못 쓴다고 거절하지 않는다). 음 목록의 높이는 바꾸지 않는다
+ */
+export function trackEndText(song: Song, track: Track, tails: readonly Rat[], keep: Rat): TrackText | undefined {
+  const profile = songProfile(song);
+  const own = tails.map((at) => ({ at, bpm: bpmAt(song.tempo, at) }));
+  const written: Track = { ...track, notes: writablePitches(track.notes, profile.octave) };
+  return paddedText(song, written, own, keep, profile.length) ?? printedReaching(song, written, keep, profile.length);
 }
 
 /**

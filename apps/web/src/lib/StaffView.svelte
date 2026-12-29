@@ -1,11 +1,12 @@
 <script lang="ts">
+  import type { SpanMarks } from "./similarSpans";
   import type { RecordBand } from "./record/bands";
   import type { BookMark } from "./splitView";
   import { staffGhosts } from "./record/staffGhosts";
   import type { RecordGhost } from "./recordPlan";
   import { scopeCommandOf } from "./activeKeys.svelte";
   import type { CommandId } from "./keymap";
-  import { withMembers, add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, pitchForLetter, repitch as repitchNotes, repitchGroups, repitchGroupsFrom, repitchStart, repitchStep, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, pedalMarks, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
+  import { withMembers, add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, pedalMarks, songProfile, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
   import { editPickedNotes, gluePickedNotes, hiddenLoss, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
   import { scalePicked } from "./tabSelect";
   import { notesBeside } from "./editNav";
@@ -13,11 +14,12 @@
   import { EXTEND_LABEL, extendNote, INPUT_LABEL, inputNote, inputPitch, inputReference, inputStepCursor, staffCenterPitch, stepBoundary } from "./staffInput";
   import { lengthText } from "./noteInfo";
   import StaffPad from "./StaffPad.svelte";
+  import { RepitchSession } from "./repitchSession.svelte";
   import { coarsePointer } from "./mmlPad.svelte";
   import type { NoteLength } from "./roll";
   import { snapNearest } from "./roll";
   import { noteClipboard } from "./noteClipboard.svelte";
-  import { boxHits, boxHitsAll, drawnNoteIds, REPITCH_LABEL, hitBoxes, neighborNote, parseStaffTap, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
+  import { boxHits, boxHitsAll, drawnNoteIds, hitBoxes, neighborNote, parseStaffTap, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
   import type { MergeMarks } from "./mergeReport";
   import { staffBrackets } from "./mergeTechnique";
   import { staffRows, staffTrackOf } from "./staffRows";
@@ -28,6 +30,8 @@
   import { loadStored, saveStored } from "./persist";
   import type { PartTag } from "./duoPlay";
   import { drawGutter, drawStaff, loadVexFlow, type StaffDrawn, type StaffHit, type StaffChordHit, type StaffRow, type StaffRunHit, type VexFlowModule } from "./staffDraw";
+  import { foldedNotes } from "./foldView";
+  import type { CanonicalOf } from "./instrumentRange";
   import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, linePlace, STAFF_CHORD_ROW, STAFF_GUTTER, STAFF_TOP, STAFF_ZOOM, staffGeom, timeToX, visibleBars, wrapBars, xToTime, type BarPlace, type TimeAnchors } from "./staffLayout";
   import { parseStaffTempoMode, runLabel, tempoLead, tempoReserve, tempoTexts, type StaffTempoMode } from "./staffTempo";
   import { buttonName } from "./buttonName";
@@ -52,6 +56,10 @@
     song: Song;
     /** 화음 병합 칸이 열려 있는 동안: 빠질 음은 머리를 경고 색으로, 끝이 줄어들 음은 머리 오른쪽에 경고 색 선 */
     mergeMarks?: MergeMarks | undefined;
+    /** 비슷한 구간 찾기의 표시 (실험실) */
+    spans?: SpanMarks | undefined;
+    /** 번호로만 아는 악기의 실제 악기 (접혀 나는 음 표시를 재생과 같은 음역으로) */
+    canonicalOf?: CanonicalOf | undefined;
     /** 그릴 트랙 (곡 트랙 순서) */
     trackIds: readonly string[];
     colors: ReadonlyMap<string, string>;
@@ -132,14 +140,18 @@
     bands?: readonly RecordBand[] | undefined;
     /** 악보책 예상 분할 위치 (보기 메뉴, 피아노롤과 같은 표시) */
     books?: readonly BookMark[] | undefined;
-    /** 흐리게 겹쳐 보일 음 (번호에 마우스를 올려 본 녹음) */
+    /** 흐리게 겹쳐 보일 음 (번호에 마우스를 올려 본 녹음, 두드려 넣기에서 들어갈 음과 넣지 못한 두드림) */
     ghosts?: readonly RecordGhost[] | undefined;
+    /** 두드려 넣고 높이를 아직 채우지 않은 음: 아래에 점 */
+    unfilled?: ReadonlySet<string> | undefined;
+    /** 높이만 다시 넣기로 이 음들의 높이를 정했다 */
+    onrepitched?: ((ids: readonly string[]) => void) | undefined;
     loop?: readonly [number, number] | undefined;
     /** 이 보기를 만든 보기 세대. 만들 때 한 번 읽어 onmemory에 함께 돌려준다 */
     work?: number | undefined;
   }
 
-  let { song, mergeMarks, trackIds, colors, volume, soundingOctave = {}, parts, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools, memory, onmemory, onshown, chords, ghosts = [], bands = [], books = [], loop, work }: Props = $props();
+  let { song, canonicalOf, mergeMarks, spans, trackIds, colors, volume, soundingOctave = {}, parts, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools, memory, onmemory, onshown, chords, ghosts = [], unfilled, onrepitched, bands = [], books = [], loop, work }: Props = $props();
 
   /** 오선보 탭에서만 고른다 (위 칸은 보기만) */
   const editing = $derived(full && !!onnotes);
@@ -457,18 +469,25 @@
   }
 
   // ── 높이만 다시 넣기 (2단계). 리듬·v·&는 그대로 두고 높이만 차례로 바꾼다. 셈은 core/repitch.ts ──
+  /** 상태와 차례는 피아노롤·타브와 같은 것을 쓴다 (repitchSession.svelte.ts) */
+  const session = new RepitchSession({
+    track: () => active,
+    drawn: () => drawn,
+    cursor: () => cursor,
+    // 오선보가 그 음을 적는 조표 (마디 시작의 조표)
+    fifthsAt: (note) => bars[barIndexAt(bars, toFloat(note.start))]?.fifths ?? 0,
+    put: (id, notes, label) => (onnotes ? onnotes(id, notes, label) : false),
+    preview: (pitch) => {
+      onpreview?.(pitch, true);
+      setTimeout(() => onpreview?.(pitch, false), 250);
+    },
+    select: (ids) => (selected = new Set(ids)),
+    reveal: (note) => revealAt(toFloat(note.start)),
+    filled: (ids) => onrepitched?.(ids),
+  });
+  const repitch = $derived(session.state);
   /**
-   * 켜져 있으면 바꿀 음(덩어리 대표 음 id)과 알림. 옥타브 기준은 넣을 때마다 지금 곡의 앞 음에서 읽는다.
-   * 실행 취소·다시 실행은 historyStepped가 앞뒤 곡을 견주어 바꿀 음을 맞춘다
-   */
-  let repitch = $state.raw<{ target: string | undefined; note: string } | undefined>(undefined);
-  /** 켤 때(또는 트랙을 옮길 때)의 덩어리. 입력 도중 높이가 같아져 이어진 음도 따로 넣을 수 있게 이것으로 나눈다 */
-  let repitchBase = $state.raw<Note[][]>([]);
-  const sessionGroups = (notes: readonly Note[]) => repitchGroupsFrom(repitchBase, notes);
-  /**
-   * 앱이 실행 취소·다시 실행한 뒤 부른다 (단추·단축키 모두). 그 명령이 높이 다시 넣기면 앞뒤 곡을 견주어 높이가 바뀐 음을 찾고,
-   * 실행 취소면 그 음을, 다시 실행이면 그 다음 음을 바꿀 음으로 한다. 따로 쌓아 둔 기록이 없어 몇 번을 오가도 어긋나지 않는다.
-   * ↑↓ 고침 등 다른 명령이면 그대로 (높이가 우연히 같아진 것을 실행 취소로 보지 않는다)
+   * 앱이 실행 취소·다시 실행한 뒤 부른다 (단추·단축키 모두). 음 넣기 걸음이면 커서를, 높이 다시 넣기면 바꿀 음을 맞춘다
    */
   export function historyStepped(kind: "undo" | "redo", label: string | undefined, before: Song, after: Song): void {
     if (entry && activeTrackId && (label === INPUT_LABEL || label === EXTEND_LABEL)) {
@@ -484,26 +503,23 @@
       }
       return;
     }
-    if (!repitch || label !== REPITCH_LABEL || !activeTrackId) return;
-    const was = new Map((before.tracks.find((tr) => tr.id === activeTrackId)?.notes ?? []).map((n) => [n.id, n.pitch]));
-    const notes = after.tracks.find((tr) => tr.id === activeTrackId)?.notes ?? [];
-    const changed = notes.filter((n) => was.has(n.id) && was.get(n.id) !== n.pitch).sort((a, b) => cmp(a.start, b.start))[0];
-    if (!changed) return;
-    const groups = sessionGroups(notes);
-    const group = groups.find((g) => g.some((n) => n.id === changed.id));
-    const here = group?.find((n) => drawn.has(n.id)) ?? changed;
-    const target = kind === "undo" ? here : (repitchStep(notes, drawn, here.id, 1, groups).note ?? here);
-    repitch = { ...repitch, target: target.id, note: "" };
+    session.stepped(kind, label, before, after);
   }
 
   const activePercussion = $derived(!!active && staffKindOf(trackInstrument(song, active).canonical) === "percussion");
   export function repitching(): boolean {
     return !!repitch;
   }
+  /** 이 음부터 켠다 (두드려 넣기의 높이 채우기) */
+  export function repitchFrom(id: string): void {
+    if (repitch) session.stop();
+    selected = new Set([id]);
+    toggleRepitch();
+  }
   /** 켜기·끄기 (도구 줄 단추, 단축키). 켤 수 없으면 까닭을 알린다 */
   export function toggleRepitch(): void {
     if (repitch) {
-      repitch = undefined;
+      session.stop();
       return;
     }
     if (!editing || !active) return;
@@ -511,10 +527,7 @@
     if (activePercussion) return onnotice?.(t("ui.staffRepitchPercussion"));
     entry = undefined;
     // 고른 음이 있으면 그 첫 음, 없으면 커서 자리 또는 그 뒤의 첫 음
-    const first = selectedNotes.find((n) => drawn.has(n.id)) ?? repitchStart(active.notes, drawn, cursor);
-    repitchTrack = activeTrackId;
-    repitchBase = repitchGroups(active.notes);
-    repitch = { target: first?.id, note: "" };
+    const first = session.start(selectedNotes.find((n) => drawn.has(n.id)));
     if (first) {
       selected = new Set();
       revealAt(toFloat(first.start));
@@ -522,76 +535,30 @@
   }
   // 재생을 시작하면 끈다 (재생선과 표시가 섞이지 않게)
   $effect(() => {
-    if (playhead !== undefined && untrack(() => repitch)) repitch = undefined;
+    if (playhead !== undefined && untrack(() => repitch)) session.stop();
     if (playhead !== undefined && untrack(() => entry)) entry = undefined;
   });
   // 트랙을 바꾸거나(새 트랙의 커서 자리 뒤 첫 음) 실행 취소 등으로 바꿀 음이 없어지면 다시 잡는다
-  let repitchTrack: string | undefined;
   $effect(() => {
-    const notes = active?.notes;
-    const id = activeTrackId;
+    void active?.notes;
+    void activeTrackId;
     untrack(() => {
-      if (!repitch || !notes) return;
-      const moved = id !== repitchTrack;
-      repitchTrack = id;
+      if (!repitch || !active) return;
       // 타악기 트랙으로 옮기면 (음을 눌러 옮겨도) 끈다
       if (activePercussion) {
-        repitch = undefined;
+        session.stop();
         onnotice?.(t("ui.staffRepitchPercussion"));
         return;
       }
-      if (moved) repitchBase = repitchGroups(notes);
-      if (!moved && repitch.target !== undefined && notes.some((n) => n.id === repitch!.target)) return;
-      repitch = { ...repitch, target: repitchStart(notes, drawn, cursor)?.id };
+      session.follow();
     });
   });
   /** 바꿀 음 덩어리 (표시용) */
-  const targetIds = $derived.by(() => {
-    const id = repitch?.target;
-    if (!id || !active) return new Set<string>();
-    return new Set((sessionGroups(active.notes).find((g) => g.some((n) => n.id === id)) ?? []).map((n) => n.id));
-  });
+  const targetIds = $derived(session.targets(active?.notes));
 
-  /** 바꿀 음을 이 높이로. 잠긴 트랙 등으로 거절되면 제자리에 남는다 */
-  function putPitch(pitch: number, preview = true) {
-    if (!repitch || !active || !onnotes) return;
-    const target = repitch.target ? active.notes.find((n) => n.id === repitch!.target) : undefined;
-    if (!target) return;
-    const before = active.notes;
-    const groups = sessionGroups(before);
-    const done = repitchNotes(before, target.id, pitch, groups);
-    if (!done) return;
-    if (done.ids.length > 0 && onnotes(active.id, done.notes, REPITCH_LABEL) === false) return;
-    // 미리 듣기 (짧게)
-    if (preview && onpreview) {
-      onpreview(pitch, true);
-      setTimeout(() => onpreview(pitch, false), 250);
-    }
-    // 바꾼 음(켤 때의 덩어리)이 고른 음: ↑↓·Shift+↑↓가 그 덩어리를 함께 옮긴다. 다음 음도 켤 때의 덩어리로 (새로 이어진 음을 건너뛰지 않게)
-    const group = groups.find((g) => g.some((n) => n.id === target.id)) ?? [target];
-    selected = new Set(group.map((n) => n.id));
-    const step = repitchStep(before, drawn, target.id, 1, groups);
-    const note = step.note ? (step.skipped > 0 ? t("ui.staffRepitchSkipped", { n: step.skipped }) : "") : t("ui.staffRepitchLast");
-    repitch = { target: step.note?.id ?? target.id, note };
-    if (step.note) revealAt(toFloat(step.note.start));
-  }
-
-  /** MIDI 건반 (앱이 함께 누른 건반을 화음 하나로 모아 넘긴다): 가장 높은 음 하나만. 조표를 보지 않고 v도 바꾸지 않는다. 소리는 건반이 이미 냈다 */
+  /** MIDI 건반 (앱이 함께 누른 건반을 화음 하나로 모아 넘긴다) */
   export function repitchMidi(pitches: readonly number[]): void {
-    if (!repitch || pitches.length === 0) return;
-    putPitch(Math.max(...pitches), false);
-  }
-
-  /** 높이만 다시 넣기: 바꾸지 않고 앞·뒤 음으로 (←→, 입력판) */
-  function repitchMove(dir: 1 | -1) {
-    if (!repitch?.target || !active) return;
-    const step = repitchStep(active.notes, drawn, repitch.target, dir, sessionGroups(active.notes));
-    if (!step.note) {
-      repitch = { ...repitch, note: dir > 0 ? t("ui.staffRepitchLast") : "" };
-      return;
-    }
-    repitch = { ...repitch, target: step.note.id, note: step.skipped > 0 ? t("ui.staffRepitchSkipped", { n: step.skipped }) : "" };
-    revealAt(toFloat(step.note.start));
+    session.midi(pitches);
   }
 
   const TEXT_TARGET = ".cm-editor, input, select, textarea, [contenteditable]";
@@ -604,7 +571,7 @@
     // 높이만 다시 넣기 범위 키 (keymap.ts VIEW_KEYS). A-G는 고정 키
     const command = scopeCommandOf(event, "staffRe");
     if (command === "staffRe.exit") {
-      repitch = undefined;
+      session.stop();
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -612,20 +579,12 @@
     const letter = /^Key([A-G])$/.exec(event.code)?.[1];
     if (letter && !event.shiftKey) {
       event.preventDefault();
-      const target = repitch.target ? active.notes.find((n) => n.id === repitch!.target) : undefined;
-      if (!target) return;
-      // 오선보가 그 음을 적는 조표 (마디 시작의 조표)
-      const fifths = bars[barIndexAt(bars, toFloat(target.start))]?.fifths ?? 0;
-      // 옥타브 기준 = 지금 곡에서 바꿀 음 바로 앞 음의 높이 (보통 방금 넣은 음. 따로 기억하지 않아 ↑↓·Shift+↑↓ 고침, 실행 취소 뒤에도 맞다).
-      // 앞 음이 없으면 바꿀 음의 지금 높이
-      const before = repitchStep(active.notes, drawn, target.id, -1, sessionGroups(active.notes)).note;
-      const pitch = pitchForLetter(letter, before?.pitch ?? target.pitch, fifths);
-      if (pitch !== undefined) putPitch(pitch);
+      session.letter(letter);
       return;
     }
     if (command === "staffRe.prev" || command === "staffRe.next") {
       event.preventDefault();
-      repitchMove(command === "staffRe.next" ? 1 : -1);
+      session.move(command === "staffRe.next" ? 1 : -1);
       return;
     }
     // ↑↓(반음)는 고른 음(방금 바꾼 음)에. Shift+↑↓(옥타브)는 앱 명령이 고른 음에 한다
@@ -649,7 +608,7 @@
     }
     if (!editing || !active) return;
     if (playhead !== undefined) return onnotice?.(t("ui.staffInputPlaying"));
-    repitch = undefined;
+    session.stop();
     selected = new Set();
     // 넣을 자리 = 편집 커서, 없으면 고른 트랙의 마지막 음 뒤
     if (cursorAt === undefined) oncursor?.(active.notes.reduce((m, n) => (cmp(add(n.start, n.dur), m) > 0 ? add(n.start, n.dur) : m), rat(0)));
@@ -903,7 +862,7 @@
   /** 입력판 화음 토글: 켜 두면 건반이 Shift+A-G처럼 방금 넣은 음에 쌓는다 (방금 넣은 음이 없으면 그 음을 넣는다) */
   let padChord = $state(false);
   function padKey(pitch: number) {
-    if (repitch) return putPitch(pitch);
+    if (repitch) return void session.put(pitch);
     if (!entry) return;
     if (padChord && lastNote) return stackPitch(pitch);
     onpadkey?.(pitch);
@@ -990,7 +949,9 @@
   const tempoLabels = $derived(tempoTexts(bars, tempoRuns, tempoMode));
   const tempoOptions = $derived({ mode: tempoMode, runs: tempoRuns, texts: tempoLabels });
   /** 단마다 높이 (곡 전체의 음역으로 한 번) */
-  const geom = $derived(staffGeom(rows, trackColors, !!chords));
+  /** 접혀 나는 음: 머리 옆에 화살표 */
+  const folds = $derived(foldedNotes(songProfile(song), song, song.tracks.filter((tr) => trackIds.includes(tr.id)), canonicalOf));
+  const geom = $derived(staffGeom(rows, trackColors, !!chords, folds));
   /** 화음 이름과 든 마디 순서 */
   const staffChords = $derived(chords?.labels.filter((label) => bars.length > 0 && label.at < toFloat(bars[bars.length - 1]!.end)).map((label) => ({ label, bar: barIndexAt(bars, label.at) })));
   const widths = $derived(
@@ -1161,7 +1122,7 @@
     const fade = fadeOf(colorsInk);
     const marks = mergeMarks;
     const alert = marks && marks.dropped.size > 0 ? (noteId: string) => (marks.dropped.has(noteId) ? colorsInk.danger : undefined) : undefined;
-    const base = { repeatKey, trackOf, geom, tempo: tempoOptions, chords: staffChords, fade, alert };
+    const base = { repeatKey, trackOf, geom, tempo: tempoOptions, chords: staffChords, fade, alert, folds };
     if (!trackColors) return base;
     const fixed = new Map<string, string>();
     const trackColor = (trackId: string) => {
@@ -1297,7 +1258,7 @@
   $effect(() => {
     void themeKey;
     const m = vf;
-    void [bars, place, rows, systemHeight, trackColors, trackOf, geom, tempoOptions, staffChords, activeTrackId, mergeMarks];
+    void [bars, place, rows, systemHeight, trackColors, trackOf, geom, tempoOptions, staffChords, activeTrackId, mergeMarks, folds];
     untrack(() => {
       clearChunks();
       anchors = new Map();
@@ -1380,6 +1341,16 @@
   const ghostSpots = $derived(
     staffGhosts(song, rows, geom, bars, ghosts, soundingOctave).map((g) => ({ ...g, ...spotOf(g.from), width: stretch(g.from, g.to)[0]?.width ?? 0 })),
   );
+  // 비슷한 구간 찾기 (피아노롤·타브와 같은 색과 뜻)
+  const spanSpots = $derived(
+    spans ? staffGhosts(song, rows, geom, bars, spans.incoming, soundingOctave).map((g) => ({ ...g, ...spotOf(g.from), width: stretch(g.from, g.to)[0]?.width ?? 0 })) : [],
+  );
+  const spanEdges = $derived.by(() => {
+    if (!spans) return [];
+    const boxes = stretch(toFloat(spans.from), toFloat(spans.to));
+    const last = boxes.at(-1);
+    return last ? [{ x: boxes[0]!.left, top: boxes[0]!.top }, { x: last.left + last.width, top: last.top }] : [];
+  });
   const loopBoxes = $derived(loop ? stretch(loop[0], loop[1]) : []);
   const playSpot = $derived(playhead === undefined ? undefined : spotOf(playhead));
   const cursorSpot = $derived(cursor === undefined ? undefined : spotOf(cursor));
@@ -1444,12 +1415,10 @@
       const note = song.tracks.find((tr) => tr.id === hit.trackId)?.notes.find((n) => n.id === hit.noteId);
       if (!note) return;
       if (hit.trackId !== activeTrackId) {
-        // 음을 눌러 다른 트랙으로: 그 트랙의 지금 덩어리를 켤 때의 덩어리로 (타악기면 트랙 옮김 효과가 끈다)
+        // 음을 눌러 다른 트랙으로 (타악기면 트랙 옮김 효과가 끈다)
         onselecttrack?.(hit.trackId);
-        repitchTrack = hit.trackId;
-        repitchBase = repitchGroups(song.tracks.find((tr) => tr.id === hit.trackId)?.notes ?? []);
       }
-      repitch = { target: note.id, note: "" };
+      session.aim(hit.trackId, song.tracks.find((tr) => tr.id === hit.trackId)?.notes ?? [], note);
       oncursor?.(note.start);
       return;
     }
@@ -1657,8 +1626,28 @@
   /** 병합에서 끝이 줄어들 음과 시작이 당겨질 음의 머리, 바뀌는 주법 묶음의 꺾쇠 */
   const trimBoxes = $derived(headBoxes(mergeMarks?.trimmed));
   const pullBoxes = $derived(headBoxes(mergeMarks?.pulled));
+  const spanGone = $derived(headBoxes(spans?.removed));
+  const spanChanged = $derived(headBoxes(spans?.changed));
+  /** 길이가 바뀔 음의 머리 아래 선: 새 길이만큼 (줄이 바뀌면 그 줄 끝까지) */
+  const spanLengths = $derived.by(() => {
+    if (!spans || spans.lengths.size === 0) return [];
+    const by = new Map(song.tracks.flatMap((tr) => tr.notes.filter((n) => spans.lengths.has(n.id)).map((n) => [shownId(n.id), n] as const)));
+    return headBoxes(new Set(spans.lengths.keys())).flatMap((b) => {
+      const n = by.get(b.noteId);
+      if (!n) return [];
+      const at = toFloat(n.start);
+      return [{ ...b, width: Math.max(b.x1 - b.x0, stretch(at, at + toFloat(spans.lengths.get(n.id)!))[0]?.width ?? 0) }];
+    });
+  });
+  const spanVolumes = $derived.by(() => {
+    if (!spans || spans.volumes.size === 0) return [];
+    const by = new Map([...spans.volumes].map(([id, vol]) => [shownId(id), vol] as const));
+    return headBoxes(new Set(spans.volumes.keys())).map((b) => ({ ...b, vol: by.get(b.noteId) }));
+  });
   const groupBrackets = $derived((mergeMarks?.groups ?? []).flatMap((band) => staffBrackets(hitBoxes(placedHits, new Set(band.ids.map(shownId))), systemHeight)));
   /** 높이만 다시 넣기의 바꿀 음 상자 */
+  /** 높이를 아직 채우지 않은 음의 머리 (아래에 점). 바꿀 음은 표시가 따로 있다 */
+  const unfilledBoxes = $derived(!unfilled || unfilled.size === 0 ? [] : hitBoxes(placedHits, unfilled).filter((b) => !targetIds.has(b.noteId)));
   const targetBoxes = $derived(targetIds.size === 0 ? [] : hitBoxes(placedHits, targetIds));
   /** 음 넣기의 방금 넣은 음 상자 */
   const lastBoxes = $derived(lastIds.size === 0 ? [] : hitBoxes(placedHits, lastIds));
@@ -1762,13 +1751,36 @@
   {#if ghostSpots.length > 0}
     <svg class="take-ghosts" aria-hidden="true">
       {#each ghostSpots as g, i (i)}
-        <g transform="translate({g.x} {g.top})">
+        <g class={g.mark} transform="translate({g.x} {g.top})">
+          {#if g.mark === "miss"}
+            <path d="M1 {g.y - 5}l10 10m0 -10l-10 10" />
+          {:else}
+          {#each g.ledgers as y (y)}<line x1="-4" x2="16" y1={y} y2={y} />{/each}
+          <line class="length" x1="12" x2={Math.max(12, g.width - 2)} y1={g.y} y2={g.y} />
+          <ellipse cx="6" cy={g.y} rx="6" ry="4.5" />
+          {#if g.accidental}<text x="-4" y={g.y + 5} text-anchor="end">{g.accidental}</text>{/if}
+          {/if}
+        </g>
+      {/each}
+    </svg>
+  {/if}
+  {#if spans}
+    <svg class="take-ghosts spans" aria-hidden="true">
+      {#each spanSpots as g, i (i)}
+        <g class="incoming" transform="translate({g.x} {g.top})">
           {#each g.ledgers as y (y)}<line x1="-4" x2="16" y1={y} y2={y} />{/each}
           <line class="length" x1="12" x2={Math.max(12, g.width - 2)} y1={g.y} y2={g.y} />
           <ellipse cx="6" cy={g.y} rx="6" ry="4.5" />
           {#if g.accidental}<text x="-4" y={g.y + 5} text-anchor="end">{g.accidental}</text>{/if}
         </g>
       {/each}
+      {#each spanGone as b, i (i)}
+        {#each [0, 5] as d (d)}<line class="gone" x1={(b.headX ?? b.x0) - 5 + d} x2={b.x1 + d} y1={b.y1 + 3} y2={b.y0 - 3} />{/each}
+      {/each}
+      {#each spanLengths as b, i (i)}<line class="new-length" x1={b.headX ?? b.x0} x2={(b.headX ?? b.x0) + b.width} y1={b.y1 + 4} y2={b.y1 + 4} />{/each}
+      {#each spanVolumes as b, i (i)}<text class="new-volume" x={b.x1 + 3} y={b.y0 - 2}>v{b.vol}</text>{/each}
+      {#each spanChanged as b, i (i)}<rect class="changed" x={b.x0 - 2} y={b.y0 - 2} width={b.x1 - b.x0 + 4} height={b.y1 - b.y0 + 4} />{/each}
+      {#each spanEdges as e, i (i)}<line class="edge" x1={e.x} x2={e.x} y1={e.top} y2={e.top + geom.height} />{/each}
     </svg>
   {/if}
   {#each pickBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
@@ -1782,6 +1794,9 @@
   {/each}
   {#each groupBrackets as b, i (i)}
     <div class="merge-group" style:left="{b.left}px" style:top="{b.top}px" style:width="{b.width}px"></div>
+  {/each}
+  {#each unfilledBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
+    <div class="unfilled" data-note={b.noteId} style:left="{(b.headX ?? b.x0) + 3}px" style:top="{b.y1 + 3}px"></div>
   {/each}
   {#each targetBoxes as b, i (`${b.noteId}@${b.x0}@${b.y0}`)}
     <div class="target" style:left="{b.x0}px" style:top="{b.y0}px" style:width="{b.x1 - b.x0}px" style:height="{b.y1 - b.y0}px"></div>
@@ -1915,7 +1930,7 @@
       onrest={padRest}
       onextend={extendLast}
       onback={() => onundo?.()}
-      onmove={(dir) => (entry ? entryMove(dir) : repitchMove(dir))}
+      onmove={(dir) => (entry ? entryMove(dir) : session.move(dir))}
       onshift={padShift}
       onkey={padKey}
       chord={entry ? padChord : undefined}
@@ -2196,6 +2211,64 @@
   .take-ghosts text {
     fill: var(--text);
     font-size: var(--size-body);
+  }
+  /* 두드려 넣기: 들어갈 음은 녹음 색, 넣지 못한 두드림은 × */
+  .take-ghosts .live ellipse {
+    fill: var(--danger);
+    fill-opacity: 0.45;
+    stroke: var(--danger);
+    stroke-dasharray: none;
+  }
+  .take-ghosts .live .length,
+  .take-ghosts .miss path {
+    stroke: var(--danger);
+    stroke-dasharray: none;
+  }
+  .take-ghosts .miss path {
+    fill: none;
+    stroke-width: 2;
+  }
+  /* 두드려 넣고 높이를 아직 채우지 않은 음 */
+  .unfilled {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    pointer-events: none;
+    z-index: 3;
+  }
+  /* 비슷한 구간 찾기: 들어올 음, 없어질 음, 길이가 바뀔 음, 바뀐 음, 범위의 처음과 끝 */
+  .spans ellipse {
+    stroke: var(--state-live);
+    stroke-width: 2;
+  }
+  .spans .incoming line {
+    stroke: var(--state-live);
+  }
+  .spans .incoming text {
+    fill: var(--state-live);
+  }
+  .spans .gone {
+    stroke: var(--danger);
+    stroke-width: 2;
+  }
+  .spans .new-length {
+    stroke: var(--state-stale);
+    stroke-width: 3;
+  }
+  .spans .new-volume {
+    fill: var(--state-stale);
+    font-size: var(--size-caption);
+  }
+  .spans .changed {
+    fill: none;
+    stroke: var(--state-live);
+    stroke-width: 2;
+  }
+  .spans .edge {
+    stroke: var(--accent);
+    stroke-width: 2;
   }
   /* 건반 녹음 구간: 마디 위 붉은 띠, 끝에 고른 녹음 이름 */
   .book-gap,

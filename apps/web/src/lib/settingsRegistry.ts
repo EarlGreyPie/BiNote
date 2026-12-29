@@ -13,7 +13,7 @@
 export type SettingScope = "portable" | "device" | "never";
 
 /** 창에서 한 번에 고르는 묶음. 기기마다 다른 값(device)은 어느 묶음의 값이든 "기기마다 다른 값" 하나로 고른다 */
-export const SETTING_GROUPS = ["display", "input", "tools", "playback", "keys", "templates", "labs", "guide", "device"] as const;
+export const SETTING_GROUPS = ["display", "input", "tools", "playback", "keys", "templates", "phrases", "labs", "guide", "device"] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 
 export interface SettingEntry {
@@ -23,7 +23,7 @@ export interface SettingEntry {
   /** scope가 device면 늘 "device" */
   readonly group: SettingGroup;
   /** 목록이 든 칸: 통째로 바꾸지 않고 있던 것에 더한다 */
-  readonly merge?: "keymaps" | "templates";
+  readonly merge?: "keymaps" | "templates" | "phrases";
   /** 옮겨도 되는 JSON 칸에서 기기마다 다른 값으로 떼는 속성 */
   readonly split?: readonly string[];
   /** 글자 수 한도 (없으면 SETTING_MAX) */
@@ -46,32 +46,35 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("display", "colorScheme", "locale", "showEvents", "timbreZones", "volumeLabels", "lightKeys", "selectKeys", "pauseMark", "playedTicks"),
   ...portable("display", "instrumentPick", "memoRow", "memoPanel.onlyOpen", "inspector.checksOpen", "inspector.memoOpen"),
   ...portable("display", "minimap", "chordRow", "chordRow.sevenths", "chordRow.weak"),
-  ...portable("display", "rollLayer", "rollFlow", "rollKeySide", "rollWheel"),
+  ...portable("display", "soundMapOpacity", "rollLayer", "rollFlow", "rollKeySide", "rollWheel"),
   ...portable("display", "tabTrackTint", "tabEventFont", "tabFollowCursor", "tabAlign"),
-  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols"),
+  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "print"),
 
   // ── 입력 ──
   ...portable("input", "selectMove", "keyLock", "barDragMode", "pickBackground", "referenceLock"),
   ...portable("input", "tabPad", "staffPad", "staffTap", "fretPadAdvanceDir", "lengthPadTriplets", "lengthPadTuplet", "tuplet"),
-  ...portable("input", "midiVelocity", "midiRecord", "midiMerge"),
+  ...portable("input", "midiVelocity", "midiRecord", "midiMerge", "tapEntry"),
   ...portable("input", "tapUnit", "tapMerge", "tapFlag", "tapSnap", "tapSpeed", "tapClose"),
 
   // ── 도구 창에서 마지막에 고른 값 ──
   ...portable("tools", "arpeggio", "trill", "slide", "grace", "labBend", "labGate", "labReverb", "labChoice", "pedal", "pedal.tab", "accomp"),
-  ...portable("tools", "chordAtt", "voice", "notePick", "noteSnap", "lengthSet.mode", "legato.scope", "legato.gap", "songFix", "autoVersion"),
-  ...portable("tools", "mergeChoose", "mergeGroups", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
+  ...portable("tools", "chordAtt", "voice", "notePick", "noteSnap", "lengthSet.mode", "legato.scope", "legato.gap", "songFix", "similarSpans.volumes", "phrase.mode", "phrase.volume", "autoVersion"),
+  ...portable("tools", "fitPlanTarget", "mergeChoose", "mergeGroups", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
   ...portable("tools", "mmiExportQuick", "mmiExportTicks", "mmiImportQuick"),
   ...portable("tools", "tempoSnap.window", "tempoSnap.snapTolerance", "tempoSnap.tidyTolerance", "tempoFit.unit"),
   ...portable("tools", "tempoLength.unit", "tempoLength.grid", "tempoLength.tolerance", "tempoLength.lockScale"),
   ...portable("tools", "rollRecord.lead", "rollRecord.marks", "rollRecord.scene", "rollRecord.size", "videoBarsSpeed"),
 
   // ── 재생·소리 (악기별 볼륨의 열쇠에는 사운드팩 파일 이름이 들어 있다) ──
-  ...portable("playback", "playMetronome", "playCountIn", "playSpeed"),
+  ...portable("playback", "playMetronome", "playCountIn", "playSpeed", "playKeepPitch"),
   { key: "mmlce.instrumentGains", scope: "portable", group: "playback", max: 64 * 1024 },
 
   // ── 목록: 있던 것에 더한다 ──
   { key: "mmlce.keymaps", scope: "portable", group: "keys", merge: "keymaps", max: 256 * 1024 },
   { key: "mmlce.templates", scope: "portable", group: "templates", merge: "templates", max: 1024 * 1024 },
+
+  // ── 악구 보관함 ──
+  { key: "mmlce.phrases", scope: "portable", group: "phrases", merge: "phrases", max: 1024 * 1024 },
 
   ...portable("labs", "labs", "labs.buttonNames", "labs.fade", "labs.liveEdit", "labs.importGame"),
   ...portable("guide", "firstSteps.closed", "guide.progress"),
@@ -93,6 +96,10 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...never("keymap"),
   // 이 브라우저에서 마지막으로 백업한 날. 옮기면 백업한 적 없는 기기에 날짜가 보인다
   ...never("backup.last"),
+  // 이 기기에서만 켜는 자동 올리기라, 남이 준 설정 파일이나 다른 기기의 설정이 켜면 안 된다. 기기 이름과 권한 적 있는지도 이 기기의 것이다
+  ...never("driveAuto", "deviceName", "driveAuto.offered", "driveLogin"),
+  // 드라이브 맞추기 기록 (진단 정보)
+  ...never("driveLog"),
   // 가져오기 전 설정 한 벌
   ...never("settingsBackup"),
 ];

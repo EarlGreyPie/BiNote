@@ -26,9 +26,8 @@ export function gameChars(song: Song, profile: GameProfile): Map<string, number>
   }
 }
 
-/** 게임 글자 수로 세는 함수 (없는 트랙은 원문 글자 수) */
-export function gameCharsOf(song: Song, profile: GameProfile): (id: string) => number {
-  const counts = gameChars(song, profile);
+/** 게임 글자 수로 세는 함수 (없는 트랙은 원문 글자 수). counts는 이미 센 글자 수 (gameChars) */
+export function gameCharsOf(song: Song, profile: GameProfile, counts: ReadonlyMap<string, number> = gameChars(song, profile)): (id: string) => number {
   return (id) => counts.get(id) ?? trackChars(song, id);
 }
 

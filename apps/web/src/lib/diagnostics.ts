@@ -110,6 +110,8 @@ export interface DiagnosticInfo {
   readonly song?: SongSize | undefined;
   /** 화면이 멈춘 기록 */
   readonly stalls?: StallReport | undefined;
+  /** 드라이브 맞추기 기록 (자동 이어 쓰기를 쓴 기기만) */
+  readonly drive?: readonly string[] | undefined;
 }
 
 const sizeText = (s: SongSize) => `${s.tracks} tracks, ${s.notes} notes (max ${s.most} in a track)`;
@@ -153,6 +155,7 @@ export function diagnosticText(info: DiagnosticInfo): string {
       if (e.stack) for (const line of e.stack.split("\n").slice(1)) lines.push(`    ${line.trim()}`);
     }
   }
+  if (info.drive?.length) lines.push(`drive sync (${info.drive.length}):`, ...info.drive.map((l) => `- ${l}`));
   return lines.join("\n");
 }
 

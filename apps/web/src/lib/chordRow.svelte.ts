@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { songChordNames, toFloat, type NamedChord, type Song } from "@mmlce/core";
 import { chordLabels, chordRowSparse, type ChordLabel } from "./chordRow";
 import { labs } from "./labs.svelte";
@@ -74,6 +75,16 @@ export function createChordRow(song: () => Song | undefined, work: () => unknown
   });
   const labels = $derived(named ? chordLabels(named.chords, chordRowPrefs) : []);
   const view = $derived<ChordRowView | undefined>(named && chordRowOn() ? { labels, sparse: chordRowSparse(labels, named.end) } : undefined);
+  // 이름을 다시 읽었는데 풍선이 옛 이름을 보이고 있으면 같은 자리의 새 이름으로 바꾼다 (화음을 바꾼 뒤 마우스가 그대로 있을 때)
+  $effect(() => {
+    const list = labels;
+    untrack(() => {
+      const tip = chordTip.now;
+      if (!tip || list.includes(tip.label)) return;
+      const label = list.find((l) => l.at === tip.label.at);
+      chordTip.now = label && { ...tip, label };
+    });
+  });
   return {
     get view() {
       return view;
@@ -85,7 +96,10 @@ export function createChordRow(song: () => Song | undefined, work: () => unknown
 
 export const chordTip = $state<{ now: { readonly label: ChordLabel; readonly x: number; readonly y: number } | undefined }>({ now: undefined });
 /** hint = 이름이 거의 없는 곡의 안내에서 열었다 */
-export const chordMenu = $state<{ now: { readonly x: number; readonly y: number; readonly hint: boolean } | undefined }>({ now: undefined });
+export const chordMenu = $state<{ now: { readonly x: number; readonly y: number; readonly hint: boolean; readonly label?: ChordLabel | undefined } | undefined }>({ now: undefined });
+
+/** 이름을 누르면 (마우스 클릭, 손가락·펜으로 짧게) 할 일. 화음 바꾸기(실험실 reharm)를 쓸 수 있을 때 App이 넣는다 */
+export const chordPick = $state<{ run: ((label: ChordLabel, x: number, y: number) => void) | undefined }>({ run: undefined });
 
 const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 8;
@@ -97,31 +111,42 @@ export function chordHover(label: ChordLabel | undefined, e?: PointerEvent): voi
   chordTip.now = label && e ? { label, x: e.clientX, y: e.clientY } : undefined;
 }
 
-/** 줄 안을 눌렀다. 오른쪽 누르기는 메뉴, 손가락·펜으로 이름을 길게 누르면 풍선. 그 밖에는 아무 일도 하지 않는다 */
+/** 줄 안을 눌렀다. 오른쪽 누르기는 메뉴, 이름을 짧게 누르면 화음 바꾸기, 손가락·펜으로 길게 누르면 풍선. 끌면 아무 일도 하지 않는다 */
 export function chordDown(label: ChordLabel | undefined, e: PointerEvent): void {
   if (e.button === 2) {
     chordTip.now = undefined;
-    chordMenu.now = { x: e.clientX, y: e.clientY, hint: false };
+    chordMenu.now = { x: e.clientX, y: e.clientY, hint: false, label };
     return;
   }
-  if (!label || e.pointerType === "mouse") return;
+  if (!label || e.button !== 0) return;
   const { clientX: x, clientY: y } = e;
-  const timer = setTimeout(() => {
+  const id = e.pointerId;
+  const mouse = e.pointerType === "mouse";
+  const timer = mouse
+    ? undefined
+    : setTimeout(() => {
+        stop();
+        chordTip.now = { label, x, y };
+      }, LONG_PRESS_MS);
+  const up = (u: PointerEvent) => {
+    if (u.pointerId !== id) return;
     stop();
-    chordTip.now = { label, x, y };
-  }, LONG_PRESS_MS);
+    chordTip.now = undefined;
+    // 보기가 떼기를 다 처리한 뒤에 연다
+    setTimeout(() => chordPick.run?.(label, x, y));
+  };
   const moved = (m: PointerEvent) => {
     if (Math.hypot(m.clientX - x, m.clientY - y) > PRESS_SLOP) stop();
   };
   const stop = () => {
     clearTimeout(timer);
     window.removeEventListener("pointermove", moved, true);
-    window.removeEventListener("pointerup", stop, true);
+    window.removeEventListener("pointerup", up, true);
     window.removeEventListener("pointercancel", stop, true);
     window.removeEventListener("pointerdown", stop, true);
   };
   window.addEventListener("pointermove", moved, true);
-  window.addEventListener("pointerup", stop, true);
+  window.addEventListener("pointerup", up, true);
   window.addEventListener("pointercancel", stop, true);
   // 둘째 손가락이 닿으면(집기) 그만둔다. 지금 누르기는 이미 지나갔다
   setTimeout(() => window.addEventListener("pointerdown", stop, true));

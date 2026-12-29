@@ -19,7 +19,7 @@ Scores for **Mabinogi** (the PC game) may have some **compatibility problems**. 
 ## Before you start
 
 - **Soundpack**: You can edit scores without a soundpack. To hear sound right away, get the free basic sound **BINOTE BASIC** in the app (it is not the game's sound). To hear the game's sound, get a Mabinogi soundpack (.dls) yourself and load it in the app. Mabinogi soundpacks are Nexon assets, so BiNote does not include them and this repository does not distribute them.
-- **Storage**: Songs and soundpack files are not uploaded to any server. They stay in the browser on your device. The app has no analytics or ad scripts. Browser cleanup can delete them, so save songs you want to keep as a project (.mme) file.
+- **Storage**: Songs and soundpack files are not uploaded to a BiNote server. They are stored in the browser on your device. A song is also saved to your Google Drive only when you press **Save to Drive** (1.1.5, Labs) or turn on automatic Drive sync (1.1.5, Labs) ([privacy policy](https://binote.pages.dev/privacy#en)). The app has no ad scripts. The pages use cookie-free visit statistics (Cloudflare Web Analytics). Browser cleanup can delete them, so save songs you want to keep as a project (.mme) file.
 - **Languages**: 한국어, English, 日本語, 繁體中文, 简体中文.
 - **Translation**: Translations other than Korean are not fully reviewed by people. Some names, such as instruments whose official names we could not find on the Japan and Taiwan servers, are temporary. Please report wrong or awkward text with "Translation report" in the [issues](../../issues/new/choose). Official in-game names are a great help.
 

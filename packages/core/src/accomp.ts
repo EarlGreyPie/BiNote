@@ -1,11 +1,12 @@
 import { add, cmp, div, mul, rat, sub, toFloat, type Rat } from "./rat.js";
 import { accompTracks, countFromThin, rhythmMisfit, rhythmOf, type AccompPattern, type ChordHit, type Meter, type TableRow } from "./accomp-rhythms.js";
-import { beatStrength, CHORD_SCORE, type AccompChord, type CellChoice, type ChordCell } from "./chord-suggest.js";
+import type { AccompChord, CellChoice, ChordCell } from "./chord-suggest.js";
 import { chordTones, diatonic, pickTones, tensionsOf, type ChordTone, type Tension, type TensionDefault, type ToneRole } from "./chord-tones.js";
 import { barAt, barBounds, meterAt, meterGrid } from "./meter.js";
 import type { ModeKey } from "./mode.js";
 import type { Note, TimeSigEvent } from "./model.js";
 import type { GameProfile, PitchRange } from "./profile.js";
+import { strongMelody } from "./reharm.js";
 import { swingOffset, type SwingRatio } from "./swing.js";
 
 /**
@@ -59,6 +60,24 @@ export interface AccompOptions {
   readonly avoid?: readonly Note[] | undefined;
   /** 게임 글로 정확히 쓸 수 있는 길이인지 (가장 짧은 길이 등, GameProfile). 못 쓰는 음은 넣지 않고 센다 */
   readonly canWrite?: ((dur: Rat) => boolean) | undefined;
+  /**
+   * 칸마다 고정할 화음과 높이 (화음 바꾸기: 바꾸지 않는 칸의 자리바꿈과 베이스가 앞 칸을 따라 달라지지 않게). cells와 같은 순서이고
+   * 없는 칸은 지금처럼 앞 칸에서 가장 적게 움직이는 것으로 정한다. 앞 계획의 settled에서 읽는다
+   */
+  readonly keep?: readonly (AccompSettled | undefined)[] | undefined;
+}
+
+/** 칸 하나를 정한 결과: 화음, 쌓은 높이, 베이스 근음 높이. 다음 계획의 keep에 그대로 넘긴다 */
+export interface AccompSettled {
+  readonly chord: AccompChord;
+  /** 쌓은 화음 (낮은 음부터). 화음을 쌓지 않는 리듬이거나 자리가 없으면 없음 */
+  readonly tones?: readonly number[] | undefined;
+  /** 쌓은 음 가운데 베이스 트랙에 접을 음 */
+  readonly fold?: number | undefined;
+  readonly thinned?: boolean | undefined;
+  readonly bass?: number | undefined;
+  readonly from?: AccompChord | undefined;
+  readonly clash?: AccompClash | undefined;
 }
 
 /** 멜로디와 부딪힌 곳 (칸마다 처음 하나) */
@@ -97,6 +116,8 @@ export type AccompPlan =
       /** 트랙마다 역할 (베이스·화음) */
       readonly roles: readonly ("bass" | "harmony")[];
       readonly cells: readonly AccompCellResult[];
+      /** 칸마다 정한 높이 (쉬는 칸은 없음) */
+      readonly settled: readonly (AccompSettled | undefined)[];
       /** 베이스 트랙에 화음 음을 접어 넣었는지 */
       readonly folded: boolean;
       readonly skipped: {
@@ -130,6 +151,8 @@ export type AccompPlan =
  */
 const CHORD_WINDOW: PitchRange = { low: 50, high: 69 };
 const BASS_TARGET = 41;
+/** 멜로디가 비었으면(화음으로 시작) 그 자리에 올 멜로디를 o4b쯤으로 보고 반주를 그 아래에 둔다 */
+const NO_MELODY_MID = 71;
 /** 워킹 베이스의 사이 음이 베이스 자리에서 내려갈 수 있는 폭 (o1a까지) */
 const WALK_BELOW = 8;
 
@@ -396,7 +419,7 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
 
   // 중심: 기본 묶음은 멜로디 가운데 음에서 한 옥타브 아래, 리듬 표는 o3d~o4a의 가운데
   const heights = options.melody.map((n) => n.pitch).sort((a, b) => a - b);
-  const mid = heights.length > 0 ? heights[Math.floor((heights.length - 1) / 2)]! : Math.round((range.low + range.high) / 2);
+  const mid = heights.length > 0 ? heights[Math.floor((heights.length - 1) / 2)]! : Math.max(range.low, Math.min(range.high, NO_MELODY_MID));
   let window = range;
   let up = 0;
   if (table) {
@@ -440,9 +463,7 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
   };
 
   /** 부딪힘을 살필 멜로디 음: 박 머리에서 시작하거나 한 박 이상 이어지는 음 */
-  const strongNotes = options.avoidClash
-    ? options.melody.filter((m) => beatStrength(timeSig, m.start) > CHORD_SCORE.strength.off || cmp(m.dur, meterGrid(meterAt(timeSig, m.start)).beat) >= 0)
-    : [];
+  const strongNotes = options.avoidClash ? strongMelody(options.melody, timeSig) : [];
   const overlaps = (a: { start: Rat; end: Rat }, n: Note) => cmp(n.start, a.end) < 0 && cmp(end(n), a.start) > 0;
   const beatLength = rat(1, 4);
   const coincides = (i: number, at: Rat) => {
@@ -489,6 +510,14 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
     const here = options.melody.filter((n) => overlaps({ start: early, end: cell.end }, n));
     const ceiling = here.length > 0 ? Math.min(...here.map((n) => n.pitch)) : ceilingBefore;
     ceilingBefore = ceiling;
+    const kept = options.keep?.[i];
+    if (kept) {
+      const tones = chordTones(kept.chord, Array.isArray(kept.chord.tensions) ? (kept.chord.tensions as readonly Tension[]) : []);
+      const voiced: Voiced | undefined = kept.tones && { tones, pitches: kept.tones, thinned: kept.thinned ?? false, fold: kept.fold };
+      if (voiced) prevVoicing = voiced.pitches;
+      if (voiced?.thinned) adjusted.thinned++;
+      return { chord: kept.chord, voiced, ceiling, ...(kept.from ? { from: kept.from } : {}), ...(kept.clash ? { clash: kept.clash } : {}) };
+    }
     const asked: AccompChord = { root: pc(choice.root), kind: choice.kind, tensions: tensionsOf(choice, options.tension ?? "none", key) };
     if (!needsVoicing) return { chord: { ...asked, tensions: [] }, voiced: undefined, ceiling };
     let chord = asked;
@@ -524,7 +553,9 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
   let prevBass: number | undefined;
   plans.forEach((p, i) => {
     let at: number | undefined;
-    if (p && hasBass) {
+    const kept = options.keep?.[i];
+    if (p && kept) at = kept.bass;
+    else if (p && hasBass) {
       const low = p.voiced?.pitches[0];
       if (needsVoicing) at = low === undefined ? undefined : pickBass(p.chord.root, low, range, table ? BASS_TARGET + up : low - 12, prevBass);
       else {
@@ -672,6 +703,7 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
     folded: placed > 0,
     skipped,
     adjusted,
+    settled: plans.map((p, i) => p && { chord: p.chord, tones: p.voiced?.pitches, fold: p.voiced?.fold, thinned: p.voiced?.thinned, bass: roots[i], from: p.from, clash: p.clash }),
     cells: cells.map(({ cell }, i) => {
       const p = plans[i];
       const early = p?.voiced && hits[i]!.chord.find((s) => cmp(s.start, cell.start) < 0)?.start;

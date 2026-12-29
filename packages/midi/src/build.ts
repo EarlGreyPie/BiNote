@@ -48,6 +48,7 @@ import { assignVoices } from "./voices.js";
 import { prepareBeatQuantize, type BeatGridStats } from "./beatGrid.js";
 import { fillRests } from "./fill.js";
 import { applyGraces, applySlurs, type SlurMode, type SlurReport } from "./scoreMarks.js";
+import { accentParts, applyTechniques, type GpConvert, type GpTechniqueResult } from "./gp/gpTechniques.js";
 import { attenuateChords, fillVolume } from "./attenuate.js";
 import { canWriteExactly, gameTimeline, gameTimelineOf, measureTracks, mergeVoices, outgrown, timelineCovers, timelineText } from "@mmlce/mml";
 
@@ -116,6 +117,8 @@ export interface ImportPlan {
   readonly slurs?: SlurMode;
   /** 악보의 꾸밈음을 본음 앞에 가장 짧은 음으로 넣는다 (1.1.5, 기본 끔). exact 가져오기에서만 쓴다 */
   readonly graces?: boolean;
+  /** 기타 프로의 주법을 앱의 주법 도구로 옮긴다 (실험실 gpImport, 기본은 옮기지 않음). exact 가져오기에서만 쓴다 */
+  readonly techniques?: readonly GpConvert[];
 }
 
 /** 템포 받기 결과 (ImportPlan.tempoFit이 있고 받은 템포에 소수가 있을 때) */
@@ -229,6 +232,8 @@ export interface ImportResult {
   readonly slurs?: SlurReport;
   /** 넣은 꾸밈음 묶음 (ImportPlan.graces). RawGrace.id 목록이고, 나머지는 자리가 없거나 음이 빠져 넣지 못했다 */
   readonly graces?: ReadonlySet<string>;
+  /** 옮긴 주법 (ImportPlan.techniques) */
+  readonly techniques?: GpTechniqueResult;
   /** 박마다 격자로 맞췄을 때 칸별 박 수와 음이 옮겨진 거리 */
   readonly beatGrid?: BeatGridStats;
 }
@@ -427,9 +432,13 @@ function foldParts(parts: readonly MidiPart[], profile: GameProfile): { parts: M
   /** 꾸밈음은 본음을 접은 만큼 함께 옮긴 뒤, 그래도 밖이면 따로 접는다 */
   const foldNote = (n: MidiPart["notes"][number]) => {
     const pitch = fold(n.pitch);
-    if (!n.grace) return { ...n, pitch };
+    const by = pitch - n.pitch;
+    // 주법에 적힌 높이(트릴 상대 음, 하모닉스)도 본음을 접은 만큼 함께 옮겨 간격을 지킨다
+    const tech = n.tech && by !== 0 ? { ...n.tech, ...(n.tech.trill ? { trill: { ...n.tech.trill, pitch: n.tech.trill.pitch + by } } : {}), ...(n.tech.harmonic ? { harmonic: { ...n.tech.harmonic, pitch: n.tech.harmonic.pitch + by } } : {}) } : n.tech;
+    const body = { ...n, pitch, ...(tech ? { tech } : {}) };
+    if (!n.grace) return body;
     const notes = n.grace.notes.map((g) => ({ ...g, pitch: fold(g.pitch + pitch - n.pitch) }));
-    return { ...n, pitch, grace: { ...n.grace, notes } };
+    return { ...body, grace: { ...n.grace, notes } };
   };
   return { parts: parts.map((p) => (p.drum ? p : { ...p, notes: p.notes.map((n) => (n.pitch < low || n.pitch > high || n.grace ? foldNote(n) : n)) })), folded };
 }
@@ -444,7 +453,8 @@ function buildPlain(
 ): ImportResult {
   if (plan.quantize?.exact) {
     // 프로필 옥타브(o0~o9 등)로 적을 수 없는 높이는 옥타브째 접는다 (o-1로 잘못 쓰이거나 버려지지 않게). 드럼은 타악기 높이로 바뀌니 그대로
-    const { parts: inRange, folded } = foldParts(parts, profile);
+    const techniques = plan.techniques?.length ? plan.techniques : undefined;
+    const { parts: inRange, folded } = foldParts(techniques?.includes("accent") ? accentParts(parts) : parts, profile);
     const exactPartOf = new Map(inRange.map((p) => [p.id, p]));
     const sources = new Map<string, GridNote>();
     const result = assemble(analysis, plan, profile, title, exactPartOf, exactPlace(inRange), true, sources);
@@ -460,7 +470,9 @@ function buildPlain(
     song = slurred?.song ?? song;
     const graced = plan.graces ? applyGraces(song, sources, profile) : undefined;
     song = graced?.song ?? song;
-    return { ...result, song, fitted, folded, ...(slurred ? { slurs: plan.slurs === "tie" ? { ...slurred.report, made: song.tracks.reduce((s, t) => s + t.notes.filter((n) => n.tie === "next").length, 0) } : slurred.report } : {}), ...(graced ? { graces: graced.placed } : {}) };
+    const technique = techniques && applyTechniques(song, sources, techniques, profile);
+    song = technique?.song ?? song;
+    return { ...result, song, fitted, folded, ...(technique ? { techniques: technique.result } : {}), ...(slurred ? { slurs: plan.slurs === "tie" ? { ...slurred.report, made: song.tracks.reduce((s, t) => s + t.notes.filter((n) => n.tie === "next").length, 0) } : slurred.report } : {}), ...(graced ? { graces: graced.placed } : {}) };
   }
   const beat = beatQuantizer(analysis, parts, plan);
   if (beat) {
@@ -516,6 +528,7 @@ function exactPlace(parts: readonly MidiPart[]): QuantizeResult {
         ...(n.hand !== undefined ? { hand: n.hand } : {}),
         ...(n.slurTo !== undefined ? { slurTo: n.slurTo } : {}),
         ...(n.grace !== undefined ? { grace: n.grace } : {}),
+        ...(n.tech !== undefined ? { tech: n.tech } : {}),
       }),
     ),
   );
@@ -735,7 +748,7 @@ function assemble(
   partOf: ReadonlyMap<string, MidiPart>,
   q: QuantizeResult,
   exact = false,
-  /** 있으면 이음줄·꾸밈음이 달린 음을 곡의 음 id로 적어 둔다 (scoreMarks.ts) */
+  /** 있으면 이음줄·꾸밈음이 달린 음을 곡의 음 id로 적어 둔다 (scoreMarks.ts). 주법을 옮길 때는 이을 음도 찾아야 해서 모든 음을 적는다 */
   sources?: Map<string, GridNote>,
 ): ImportResult {
   const byPart = groupByPart(q.notes);
@@ -827,7 +840,7 @@ function assemble(
     });
     const toNote = (n: GridNote): Note => {
       const note = toNoteOnly(n);
-      if (sources && (n.slurTo || n.grace)) sources.set(note.id, n);
+      if (sources && (n.slurTo || n.grace || plan.techniques?.length)) sources.set(note.id, n);
       return keepPlayed && n.received ? withPlayed(note, n.received.start, n.received.end) : note;
     };
     let voices: Note[][] = assignVoices(result.notes, pp.chords).map((voice) => voice.map(toNote));
@@ -888,9 +901,11 @@ function assemble(
     // 한 연주자는 maxChordsPerPlayer 트랙까지. 그보다 많이 주면 같은 악기 연주자를 더 만든다
     const size = profile.maxChordsPerPlayer;
     const groups = Math.ceil(voices.length / size);
+    // 튜닝이 다른 파트를 한 연주자에 모으면 첫 파트의 튜닝을 쓴다 (가져오기 창이 알린다)
+    const tab = pp.parts.map((id) => partOf.get(id)?.tab).find((t) => t !== undefined);
     for (let g = 0; g < groups; g++) {
       const name = groups > 1 ? `${pp.name} (${g + 1})` : pp.name;
-      const player: Player = { id: `p${players.length + 1}`, name, instrument: pp.instrument };
+      const player: Player = { id: `p${players.length + 1}`, name, instrument: pp.instrument, ...(tab ? { tab } : {}) };
       players.push(player);
       const mine = voices.slice(g * size, (g + 1) * size);
       mine.forEach((voice, v) => {

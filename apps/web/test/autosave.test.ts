@@ -195,6 +195,21 @@ describe("AutosaveQueue", () => {
     await expect(back).resolves.toBeUndefined();
     expect(tracker.dirty("A")).toBe(false);
   });
+
+  it("idle은 다른 곡을 연 뒤에도 앞 곡의 저장이 끝나기를 기다린다", async () => {
+    const tracker = new AutosaveTracker<string>();
+    tracker.reset("open");
+    const q = new AutosaveQueue(tracker);
+    let finish!: (ok: boolean) => void;
+    q.flush("A", () => () => new Promise<boolean>((r) => (finish = r))).catch(() => {});
+    tracker.reset("other");
+    let idle = false;
+    const waited = q.idle().then(() => (idle = true));
+    await new Promise((r) => setTimeout(r));
+    expect(idle).toBe(false);
+    finish(false);
+    await waited;
+  });
 });
 
 describe("자동 보존 상태 (보존 안 됨 배지)", () => {

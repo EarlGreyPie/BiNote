@@ -57,6 +57,18 @@ const DYNAMIC_PAD = 8;
 const PEDAL_DROP = 10;
 const PEDAL_PAD = 8;
 
+/** 타브 단 (악보 인쇄): 줄 사이, 오선 단 아래로 띄우는 거리, 맨 아랫줄 밑 여백과 리듬 기둥 자리, 타브만 있을 때 맨 윗줄 위 여백 */
+export const TAB_LINE_GAP = 13;
+const TAB_DROP = 14;
+const TAB_PAD = 12;
+const TAB_STEM_ROOM = 48;
+const TAB_ABOVE = 14;
+
+/** 접힘 화살표: 음 머리 가운데에서 화살표 가운데까지, 화살표 높이, 머리 밖으로 드는 자리 */
+export const STAFF_FOLD_DROP = 14;
+export const STAFF_FOLD_SIZE = 10;
+const STAFF_FOLD_ROOM = STAFF_FOLD_DROP + STAFF_FOLD_SIZE / 2 + 2;
+
 /** 음자리표마다 맨 위 줄·맨 아래 줄의 온음 자리 (옥타브 × 7 + 글자 순서. 높은음자리표 F5·E4, 낮은음자리표 A3·G2) */
 const LINES: Readonly<Record<StaffClef, { readonly top: number; readonly bottom: number }>> = {
   treble: { top: 38, bottom: 30 },
@@ -73,6 +85,8 @@ export interface StaffGeom {
   readonly dynamicY: readonly (number | undefined)[];
   /** 단마다 페달 줄(Ped. 글자 바닥선). 페달 표시가 없는 단은 undefined (페달 넣기 G-2) */
   readonly pedalY: readonly (number | undefined)[];
+  /** 단마다 아래에 붙는 타브 단의 맨 윗줄 (악보 인쇄에서만. 타브가 없는 단은 undefined) */
+  readonly tabY?: readonly (number | undefined)[];
   /** 줄 하나의 높이 (템포 줄 + 모든 단, 줄 사이 여백 빼고) */
   readonly height: number;
 }
@@ -83,17 +97,34 @@ export interface StaffGeom {
  * 템포 줄은 맨 위 단 위 STAFF_TOP 안에 있고, 맨 위 단의 높은 음은 그 아래 여백 안에 든다
  */
 export function staffGeom(
-  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[] } & Partial<StaffLabelRow>)[],
+  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[]; readonly tab?: { readonly lines: number }; readonly tabOnly?: boolean } & Partial<StaffLabelRow>)[],
   /** 트랙 색을 켰나 (켜면 큰보표 단 위에 트랙 이름을 쌓으므로 그만큼 비운다) */
   trackColors = false,
   /** 화음 이름 줄을 두나 */
   chordRow = false,
+  /** 접혀 나는 음 (foldView.ts). 화살표가 들어갈 자리를 낸다 */
+  folds?: ReadonlyMap<string, number>,
 ): StaffGeom {
   const staveY: number[] = [];
   const dynamicY: (number | undefined)[] = [];
   const pedalY: (number | undefined)[] = [];
+  const tabY: (number | undefined)[] = [];
   let y = STAFF_TOP + (chordRow ? STAFF_CHORD_ROW : 0);
+  /** 맨 앞 칸 이름이 위 단에 겹치지 않게 비울 높이: 이름 줄 수만큼 */
+  const labelRoomOf = (row: (typeof rows)[number]) => {
+    const labels = row.trackId === undefined ? 0 : staffRowLabels({ trackId: row.trackId, name: row.name ?? "", ...(row.legend ? { legend: row.legend } : {}), ...(row.tags ? { tags: row.tags } : {}) }, trackColors).length;
+    return labels === 0 ? 0 : LABEL_GAP + (labels - 1) * LABEL_LINE + 12;
+  };
   for (const row of rows) {
+    if (row.tabOnly && row.tab) {
+      const line0 = y + Math.max(TAB_ABOVE, labelRoomOf(row));
+      staveY.push(line0 - STAVE_LINE0);
+      dynamicY.push(undefined);
+      pedalY.push(undefined);
+      tabY.push(line0);
+      y = line0 + (row.tab.lines - 1) * TAB_LINE_GAP + TAB_STEM_ROOM;
+      continue;
+    }
     const { top, bottom } = LINES[row.clef];
     const middle = (top + bottom) / 2;
     let above = 0;
@@ -116,6 +147,13 @@ export function staffGeom(
           const down = count > 1 ? v > 0 : !up;
           above = Math.max(above, (hi - top) * STEP + (up ? STEM : STEP * 2));
           below = Math.max(below, (bottom - lo) * STEP + (down ? STEM : STEP * 2));
+          if (folds && folds.size > 0) {
+            for (const id of [it.noteId, ...(it.chord ?? []).map((c) => c.noteId)]) {
+              const shift = id === undefined ? 0 : (folds.get(id) ?? 0);
+              if (shift < 0) above = Math.max(above, (hi - top) * STEP + STAFF_FOLD_ROOM);
+              else if (shift > 0) below = Math.max(below, (bottom - lo) * STEP + STAFF_FOLD_ROOM);
+            }
+          }
           if (it.symbols) {
             const room = symbolRoom(it.symbols, (hi - top) * STEP + (up ? STEM : STEP * 2), (bottom - lo) * STEP + (down ? STEM : STEP * 2), top, bottom);
             above = Math.max(above, room.above);
@@ -124,10 +162,7 @@ export function staffGeom(
         }
       }
     });
-    // 맨 앞 칸 이름이 위 단 음자리표·줄에 겹치지 않게: 이름 줄 수만큼 위를 비운다
-    const labels = row.trackId === undefined ? 0 : staffRowLabels({ trackId: row.trackId, name: row.name ?? "", ...(row.legend ? { legend: row.legend } : {}), ...(row.tags ? { tags: row.tags } : {}) }, trackColors).length;
-    const labelRoom = labels === 0 ? 0 : LABEL_GAP + (labels - 1) * LABEL_LINE + 12;
-    above = Math.max(MIN_ABOVE, above + 4, labelRoom);
+    above = Math.max(MIN_ABOVE, above + 4, labelRoomOf(row));
     let under = Math.max(MIN_BELOW, below + 4);
     const line0 = y + above;
     staveY.push(line0 - STAVE_LINE0);
@@ -143,8 +178,13 @@ export function staffGeom(
       under = base - line0 - STAFF_LINES + PEDAL_PAD;
     } else pedalY.push(undefined);
     y = line0 + STAFF_LINES + under;
+    if (row.tab) {
+      y += TAB_DROP;
+      tabY.push(y);
+      y += (row.tab.lines - 1) * TAB_LINE_GAP + TAB_PAD;
+    } else tabY.push(undefined);
   }
-  return { staveY, dynamicY, pedalY, height: y + 8 };
+  return { staveY, dynamicY, pedalY, ...(tabY.some((t) => t !== undefined) ? { tabY } : {}), height: y + 8 };
 }
 
 /**

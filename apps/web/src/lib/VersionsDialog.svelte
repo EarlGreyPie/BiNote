@@ -2,6 +2,7 @@
   import ListPanel from "@mmlce/ui/ListPanel.svelte";
   import ListRow from "@mmlce/ui/ListRow.svelte";
   import type { ProjectSnapshot } from "@mmlce/fileio";
+  import type { Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import { SNAPSHOT_AUTO_MAX, SNAPSHOT_NAME_MAX, SNAPSHOT_NAMED_MAX, snapshotCounts } from "./snapshots";
   import type { TrackDiff, VersionDiff } from "./versionCompare";
@@ -46,6 +47,8 @@
     redoLabels: readonly string[];
     /** steps < 0: 그만큼 실행 취소, > 0: 그만큼 다시 실행 */
     onstep: (steps: number) => void;
+    /** 버전 목록 아래에 더할 묶음 (이어 쓰기 백업) */
+    extra?: Snippet | undefined;
   }
 
   let {
@@ -71,6 +74,7 @@
     undoLabels,
     redoLabels,
     onstep,
+    extra,
   }: Props = $props();
 
   /** 견주기 칸을 연 판 */
@@ -224,6 +228,7 @@
       <p class="muted small">{[diff.meterDiffers ? t("ui.versionDiffMeter") : "", diff.tempoDiffers ? t("ui.versionDiffTempo") : "", diff.gameDiffers ? t("ui.versionDiffGame") : ""].filter(Boolean).join(" ")}</p>
     {/if}
   {/if}
+  {@render extra?.()}
   <ListPanel title={t("ui.undoHistoryTitle")} empty={undoLabels.length + redoLabels.length === 0} emptyText={t("ui.undoHistoryEmpty")}>
     <ListRow size="dense" selected={undoLabels.length === 0} focusable={undoLabels.length === 0} onselect={() => undoLabels.length > 0 && onstep(-undoLabels.length)}>
       <span class="muted">{t("ui.undoHistoryStart")}</span>

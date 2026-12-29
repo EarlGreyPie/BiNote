@@ -122,3 +122,9 @@ export async function readMxl(bytes: Uint8Array, limits: MxlLimits = LIMITS): Pr
   if (!target) throw new MxlError("zip 안에 악보 XML이 없습니다");
   return decodeXml(await readEntry(bytes, target, limits));
 }
+
+/** zip 안에서 이름이 name인 항목의 바이트. 없으면 undefined. 상한은 .mxl과 같다 */
+export async function readZipEntry(bytes: Uint8Array, name: string, limits: MxlLimits = LIMITS): Promise<Uint8Array | undefined> {
+  const entry = entries(bytes, limits).find((e) => e.name === name);
+  return entry && readEntry(bytes, entry, limits);
+}

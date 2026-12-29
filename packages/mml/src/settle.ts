@@ -1,7 +1,7 @@
-import { type GameProfile, type Song } from "@mmlce/core";
+import { cmp, ZERO, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { compactResult } from "./edit.js";
-import { gameTimeline } from "./game-timeline.js";
+import { gameTimeline, gameTimelineOf, joinTimelines, timelineText } from "./game-timeline.js";
 import { trackEnd } from "./score-end.js";
 import { fitSlots, type SlotSwap } from "./slot-fit.js";
 import { scoreTrackIds } from "./tempo-placement.js";
@@ -16,6 +16,19 @@ export interface SettleOptions {
   readonly expected?: Song | undefined;
   /** 받아들인 뒤 자리를 맞춘다 (fitSlots, 자리마다 한도가 다른 게임만) */
   readonly slots?: boolean | undefined;
+  /**
+   * 여러 악보를 하나로 모은 곡이면 (화음 병합의 "여러 악보를 하나로 병합"): from 악보의 트랙이 into로 옮겨지고 from은 없어졌다.
+   * 이 악보들은 연주자마다 견주지 않고, 견줄 곡의 악보들을 하나로 합친 소리(joinTimelines)와 견준다
+   */
+  readonly joined?: JoinedScores | undefined;
+}
+
+/** 하나로 모으는 악보들 (연주자 id) */
+export interface JoinedScores {
+  /** 결과가 되는 악보 */
+  readonly into: string;
+  /** 없어지는 악보 */
+  readonly from: readonly string[];
 }
 
 export interface Settled {
@@ -57,6 +70,23 @@ export function settleMove(before: Song, moved: Song, profile: GameProfile, opti
   const changed = new Set(moved.tracks.filter((t) => was.get(t.id) !== t).map((t) => t.id));
   // 음을 옮긴 트랙은 원문이 지워지므로, 옮기기 전 트랙 길이(원문 끝 쉼표 포함)를 지킬 길이로 넘긴다
   const ends = new Map(before.tracks.map((t) => [t.id, trackEnd(t, profile.length)]));
+  const expected = options.expected ?? before;
+  const { joined } = options;
+  const together = new Set(joined ? [joined.into, ...joined.from] : []);
+  if (joined) {
+    // 가장 늦게 끝나던 악보의 트랙이 모두 없어져도 합친 악보가 그 끝까지 가게 한다
+    let last: Rat = ZERO;
+    for (const t of expected.tracks) {
+      if (!together.has(t.playerId)) continue;
+      const end = trackEnd(t, profile.length);
+      ends.set(t.id, end);
+      if (cmp(end, last) > 0) last = end;
+    }
+    const first = moved.tracks.find((t) => t.playerId === joined.into);
+    if (first) ends.set(first.id, last);
+  }
+
+  const gathered = new Set(moved.tracks.filter((t) => together.has(t.playerId)).map((t) => t.id));
 
   const key = (ids: readonly string[]) => JSON.stringify(ids);
   const oldScores = new Set(scoreTrackIds(before, chordsPerScore(before, profile)).map(key));
@@ -64,21 +94,31 @@ export function settleMove(before: Song, moved: Song, profile: GameProfile, opti
   const still = (whole: boolean) => {
     const out = new Set(options.locked);
     for (const ids of scoreTrackIds(moved, chordsPerScore(moved, profile))) {
-      const rewritten = ids.some((id) => changed.has(id) && !options.locked?.has(id));
+      // 여러 악보를 모은 악보는 남은 트랙의 음이 그대로여도 끝과 템포가 달라질 수 있어 whole이면 다시 쓴다
+      const rewritten = ids.some((id) => changed.has(id) && !options.locked?.has(id)) || (whole && !!joined && ids.some((id) => gathered.has(id)));
       // 트랙을 지워 묶음만 달라진 악보는 지운 트랙이 싣던 템포를 넘겨받을 트랙이 없으므로 통째로 쓴다
       const open = rewritten ? whole : !oldScores.has(key(ids));
       if (!open) for (const id of ids) if (!changed.has(id)) out.add(id);
     }
     return out;
   };
+  const joinedText = (song: Song, players: Iterable<string>) => {
+    const timeline = joinTimelines([...players].map((id) => gameTimelineOf(song, profile, id)), joined!.into);
+    return timeline && timelineText(timeline);
+  };
+  const wanted = joined && joinedText(expected, together);
+  if (joined && wanted === undefined) return { song: before, kept: "tempo" };
+  const joinedSame = (song: Song) => !joined || joinedText(song, [joined.into]) === wanted;
   let compact = compactResult(moved, profile, still(false), ends);
-  if (compact.kept === "tempo") compact = compactResult(moved, profile, still(true), ends);
+  // 여러 악보를 모을 때는 글을 그대로 둔 트랙 때문에 소리가 맞지 않아도 악보를 통째로 다시 써 본다
+  if (compact.kept === "tempo" || (joined && !compact.kept && !joinedSame(compact.song))) compact = compactResult(moved, profile, still(true), ends);
   if (compact.kept) return { song: before, kept: compact.kept };
+  if (!joinedSame(compact.song)) return { song: before, kept: "sound" };
 
   const now = new Set(moved.tracks.map((t) => t.id));
   const players = new Set([...moved.tracks.filter((t) => changed.has(t.id)), ...before.tracks.filter((t) => !now.has(t.id))].map((t) => t.playerId));
-  const expected = options.expected ?? before;
   for (const player of players) {
+    if (together.has(player)) continue;
     if (gameTimeline(compact.song, profile, player) !== timelineOf(expected, profile, player)) return { song: before, kept: "sound" };
   }
   if (!options.slots) return { song: compact.song };

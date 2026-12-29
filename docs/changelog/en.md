@@ -2,6 +2,72 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.8 (2026-12-30)
+
+The eighth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
+
+### New features
+
+- Added **Whole-song plan** (Labs, the first tab of Fit the character limit). Choose 3, 6, 12, 18, or 24 total tracks, or enter a number, and merging, distributing, and dropping notes are worked out per instrument and applied together. The piano roll, tab, and staff use the same window.
+  - Choose **Suggested** or **By hand** for each instrument. Instruments set by hand stay fixed and only the rest are worked out again. With **Protect** on, no tracks are removed and no notes are dropped.
+  - Try a different instrument for a score. You are told how many notes fall outside its range and change octave.
+  - Bass drum and cymbals stay on one track or split to another. Hits at the same place in each bar are dropped together, and each group can be turned off. **Lengthen notes** removes rests without dropping notes, but the hits ring longer.
+  - Listen before applying, and see the dropped notes in all three views. One undo brings everything back.
+- **Merge several scores into one** (Labs, Fit the character limit → Merge chords): choose several scores of the same instrument in **Track group** to reduce all their tracks together into one score. Fewer notes are dropped than when each score is merged separately. Compare the dropped notes and characters of each plan in **Merge plans**, and listen before applying. Scores that can't be merged together, for example because volume or pan differs, show the reason.
+- **Google Drive** (Labs → Import & export ▸ **Save to Drive**, **Open from Drive…**): saves a song to your Google Drive so you can continue on another device, such as an iPad or a PC. You sign in to Google once on each device. Songs go into a **BiNote** folder created in My Drive. It saves only when you press the button. A newer version saved from another device is not overwritten, and you can keep both versions. Sound packs and original audio are not saved.
+- **Automatic Drive sync** (Labs, turned on in Settings → Saving, off by default): a song saved in Drive is uploaded each time you edit it, and it is replaced automatically with changes from your other devices. Turn it on on every device you use. Nothing is replaced during playback or input, and one undo brings the old song back.
+  - Before replacing a song you edited on this device, a **sync backup** is kept. Restore it or open it as a new song in the **Versions** window. Backups exist only on this device, up to 5 recent ones per song.
+  - If a song was edited separately on two devices, nothing is replaced until you choose. Whichever you choose, the other song is kept as a backup or a new file.
+  - The status bar shows whether the song is the same as in Drive or not uploaded yet.
+- Added **Import Guitar Pro files** (Labs). Open a Guitar Pro 3 to 8 file (.gp3, .gp4, .gp5, .gpx, .gp) in File → **Open score**, or drop it on the window. The first time needs an internet connection.
+  - Strings, frets, tuning and capo go to the tab as they are, and repeats are written out in playing order.
+  - Techniques such as bends, slides, hammer-ons and pull-offs, harmonics, palm mutes and trills are carried over too. See how many there are of each and choose whether to bring them in.
+  - Techniques that cannot be carried over, such as vibrato and tapping, are counted and can be left as memos at their places.
+- **Print score** (Labs → **Print…**, Ctrl+P): lays out staff notation, tab and chord names on A4 pages to print or save as a PDF. What you see in the preview is what prints.
+  - Choose **Staff**, **Tab** or **Staff and tab**. Tab prints the tuning and capo, fret numbers and rhythm stems. Bends and slides aren't printed yet.
+  - With several scores, print them together, or separately with each score starting on a new page so you can hand them out.
+  - Choose from three note sizes, and print in track colors if you like. To make a PDF, select “Save as PDF” in the printer list on the print screen.
+- **Tap in rhythm** (Labs): tap the F or J key or the screen while you listen to the original, and notes are entered in that rhythm. If you slow down playback to tap, the notes still go where they belong at the original speed. It works in the piano roll, tab and staff.
+- Added **Start from chords**. Press chords to lay down an accompaniment, then listen to melody options and pick one to start a new song. It appears on the start screen and under Labs → Techniques & ornaments ▸. Melody options are starting points to rework, and the melody with the same number may change in a later version (Labs).
+- Added **Reharmonize**. Click a chord name to listen to other chords that fit there and swap one in. It works on accompaniment made with Add chord accompaniment and on accompaniment already in the song, and the melody does not change (Labs).
+- Added **Rearrange sections** (Labs → **Whole song ▸** → **Rearrange sections…**). Move, take out or repeat the sections made by structure markers, and open the result as a new song. The current song is not changed. Piano roll, tab and staff use the same window.
+  - Length, bar count and characters per track are shown next to the current song while you change the order. Taking sections out gives you a short version.
+  - For a song without structure markers, split every few bars or type the bars to split at. You can also split at a beat inside a bar.
+  - **Suggested cuts**: select a place where sections were newly joined to see nearby places where the chords carry on. You can listen to 2 bars on each side before choosing.
+  - You can add a rest of 1 beat, half a bar or 1 bar at a join.
+- Added **Find similar passages** (Labs → **Select & fix ▸** → **Find similar passages…**). Use a passage you have fixed as the source to find places in the same track with the same or similar notes, then copy it to the places you select in one go. Piano roll, tab and staff use the same panel and the same marks.
+  - Each place shows how many pitches, lengths and volumes differ, and the notes coming in and going away are marked in the editing view. Check the result first with **After copying** and **Listen to the result**.
+  - The volume already at each place is kept. Choose **Notes and volume** to copy it as well.
+  - One undo step reverts the copy, even to several places. The places are not linked to the source afterwards.
+- Added **Phrase shelf** (Labs → **Select & fix ▸** → **Phrase shelf…**). Keep passages you use often under a name and insert them at the cursor in any song. Piano roll, tab and staff use the same panel and the same marks.
+  - Select notes and choose **Save as phrase…** to keep up to 6 tracks of one score together.
+  - Check the notes coming in, the notes going away and the character count first, and hear it with **Listen to the result**. One undo step reverts it.
+  - Pitch is fitted to the key signature and can be changed by semitones or octaves. Choose between overwriting and inserting.
+  - The shelf is stored on this device and is included in Export settings and full backups. A single phrase can also be shared as an .mme file.
+- Added **Compare instruments and keys** (Labs). See how notes heard in another octave, timbre boundary crossings, long notes that end early, and character counts change across 13 keys and every instrument. The piano roll, tab, and staff use the same window.
+  - Up to 3 instruments whose range and sound length fit are marked **Suggested**. Listen before applying to check whether the timbre suits the song.
+  - Applying changes the notes, instruments, and key signature together. One undo brings everything back.
+- **Keep original pitch**: the original no longer drops in pitch when you lower the playback speed. Turn it on or off under **Playback speed** in the menu next to the play button (on by default). While the tap tempo bar is open, the original plays like tape as before (Labs).
+- **Pitch** in the original bar: raises or lowers the original in semitones and cents as you listen. The value is remembered for each original, and the song and the MML do not change (Labs).
+- **Sound map**: draws behind the piano roll notes which pitches sound in the original and when. Turn it on with the **Sound map** button in the original bar and change its strength under **⋯**. With the select tool, click an empty spot to hear that note. In tab and staff, you can open the piano roll alongside (Labs).
+
+### Changes and improvements
+
+- In the piano roll, press an empty cell and drag up or down to choose the pitch of the new note by ear. Dragging sideways still sets the length, and the pitch does not change if your hand shakes a little while you do.
+- **Re-enter pitches** (Alt+E) now also works in the piano roll and tab (Labs). After tapping, press **Fill in pitches** to enter pitches one by one from the first note. Use A-G or the left keyboard in the piano roll and fret numbers in the tab. MIDI keys work in every view.
+- **Adjust to the limit** can now drop bass drum and cymbal notes. **Lengthen notes** and **Fill longer rests** were added too (Labs).
+- **Merge chords** freezes the screen for less time when you choose tracks or a merge plan, and when you apply it. The merge results are the same as before.
+- **Transpose** now moves the key signature too when you move the whole song. To move only the notes, turn off **Move the key signature too**.
+- Notes outside the instrument's range, which fold by octaves, are easier to spot. The piano roll now draws them with bold stripes, and the tab and staff, which had no mark, show an arrow (↑ ↓) pointing the way the note folds. Bass drum and cymbals are not marked because they sound the same at any pitch.
+- With Settings → Display → **Show timbre zones** on, the piano roll also shows the folding areas with gray hatching and a thick line.
+- On phones and iPad, Pitch, Sound map and Waveform in the original bar are now inside one **Listen & view** button (Labs).
+- Drawing the chord name row takes less work in long songs (Labs).
+- Added a privacy policy. Open it from the ? menu → About BiNote.
+
+### Fixes
+
+- Fixed **Join another song** and **Duplicate section** refusing some sections when a track had very low notes (below o0).
+
 ## 1.1.5-beta.7 (2026-12-29)
 
 The seventh 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).

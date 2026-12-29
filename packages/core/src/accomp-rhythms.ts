@@ -70,6 +70,8 @@ interface RowBase {
   readonly push?: true;
   /** 어울리는 템포 (보여 주기만 한다) */
   readonly tempo?: readonly [number, number];
+  /** 화음으로 시작에서 이 리듬을 고를 때의 템포. 없으면 어울리는 템포의 가운데 (rhythmTempo) */
+  readonly start?: number;
 }
 export interface BasicRow extends RowBase {
   readonly id: AccompBasic;
@@ -104,11 +106,11 @@ export const RHYTHMS: readonly RhythmRow[] = [
   { id: "bass", group: "basic", voices: "single" },
 
   {
-    id: "ballad", group: "pop", voices: "line", meters: FOUR, tempo: [60, 90], grid: EIGHTH, bars: 1,
+    id: "ballad", group: "pop", voices: "line", meters: FOUR, tempo: [60, 90], start: 84, grid: EIGHTH, bars: 1,
     bass: [root(0, 6), fifth(6, 2, 1)],
     chord: (["low", "mid", "high", "mid", "low", "mid", "high", "mid"] as const).map((tones, at) => one(at, tones)),
   },
-  { id: "eightBeat", group: "pop", voices: "fold", meters: FOUR, tempo: [90, 140], grid: EIGHTH, bars: 1, bass: [root(0, 2), root(3, 1), root(4, 2)], chord: [hit(2, 1), hit(6, 1)] },
+  { id: "eightBeat", group: "pop", voices: "fold", meters: FOUR, tempo: [90, 140], start: 112, grid: EIGHTH, bars: 1, bass: [root(0, 2), root(3, 1), root(4, 2)], chord: [hit(2, 1), hit(6, 1)] },
   {
     id: "shuffle", group: "pop", voices: "line", meters: FOUR, swing: true, tempo: [80, 130], grid: EIGHTH, bars: 1,
     bass: [0, 1, 2, 3, 4, 5, 6, 7].map((at) => root(at, 1, at % 2 === 0 ? 0 : 2)),
@@ -120,7 +122,7 @@ export const RHYTHMS: readonly RhythmRow[] = [
   { id: "swingBeats", group: "jazz", voices: "fold", meters: FOUR, swing: true, push: true, tempo: [100, 200], grid: EIGHTH, bars: 1, bass: "walk", chord: [hit(0, 1, 2), hit(2, 1), hit(4, 1, 2), hit(6, 1)] },
   { id: "walking", group: "jazz", voices: "single", meters: FOUR, tempo: [100, 200], grid: EIGHTH, bars: 1, bass: "walk", chord: [] },
   {
-    id: "bossa", group: "jazz", voices: "fold", meters: FOUR, tempo: [110, 140], grid: EIGHTH, bars: 2,
+    id: "bossa", group: "jazz", voices: "fold", meters: FOUR, tempo: [110, 140], start: 126, grid: EIGHTH, bars: 2,
     bass: [root(0, 2), fifth(4, 2), root(8, 2), fifth(12, 2)],
     chord: [hit(0, 1), hit(3, 1), hit(6, 1), hit(10, 1), hit(13, 2)],
   },
@@ -147,6 +149,14 @@ export const ACCOMP_PATTERNS: readonly AccompPattern[] = RHYTHMS.map((r) => r.id
 
 export function rhythmOf(id: AccompPattern): RhythmRow {
   return BY_ID.get(id)!;
+}
+
+/** 어울리는 템포가 없는 리듬(기본 묶음)의 처음 템포 */
+const PLAIN_TEMPO = 84;
+/** 이 리듬으로 새 곡을 시작할 때의 템포 (화음으로 시작) */
+export function rhythmTempo(id: AccompPattern): number {
+  const { start, tempo } = rhythmOf(id);
+  return start ?? (tempo ? Math.round((tempo[0] + tempo[1]) / 2) : PLAIN_TEMPO);
 }
 
 /** 이 박자에서 쓸 수 있는지 */

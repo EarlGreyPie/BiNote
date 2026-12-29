@@ -278,6 +278,29 @@ describe("만든 기록", () => {
     expect(r.brokenMade).toBe(1);
   });
 
+  it("여러 악보를 하나로 모을 때도 되돌리기가 이어지고, 되돌리면 겹칠 기록은 되돌릴 수 없는 것으로 센다", () => {
+    const two = (s: Song, second: readonly string[]): Song => ({
+      ...s,
+      players: [...s.players, { id: "p2", name: "피아노 2", instrument: { canonical: "piano" } }],
+      tracks: s.tracks.map((t) => (second.includes(t.id) ? { ...t, playerId: "p2" } : t)),
+    });
+    const join = { into: "p1", from: ["p2"] };
+    // 뒤 악보의 트릴이 앞 악보 트랙으로 옮겨 간다
+    const s0 = song({ top: "o5 g2 r2", bass: "o3 c1", mid: "r2 o4 e2" });
+    const kept = two(trill(s0, notesOf(s0, "mid")), ["mid"]);
+    const r = merge(kept, "mid", { join });
+    expect(r.brokenMade).toBe(0);
+    const back = restoreMade(r.song, [kept.made![0]!.id]);
+    expect(back.ok && back.changes.find((c) => c.trackId === "top")!.notes.map((n) => n.pitch)).toEqual([79, 64]);
+    // 굴린 화음이 두 악보에 걸쳐 있고, 뒤 악보의 음을 앞 악보 트랙에 접어 넣는다
+    const rolled = two(roll(song({ bass: "o3 c2", high: "o4 e2", top: "o5 c2", low: "o3 g2" }), "bass"), ["low"]);
+    const folded = merge(rolled, "low", { join, trim: true });
+    expect(folded.dropped).toEqual([]);
+    expect(folded.song.players).toHaveLength(1);
+    expect(restoreMade(folded.song, [rolled.made![0]!.id]).ok).toBe(false);
+    expect(folded.brokenMade).toBe(1);
+  });
+
   it("끊기는 기록 수를 알린다", () => {
     const s0 = song({ top: "o5 g4 r4", mid: "o4 e2", bass: "o3 c2" });
     const r = merge(trill(s0, notesOf(s0, "mid")), "mid");

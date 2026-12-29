@@ -14,6 +14,9 @@
     suggestDrops,
     suggestPlan,
     type CompressPreset,
+    GP_CONVERTS,
+    type GpConvert,
+    type GpReport,
     type ImportPlan,
     type ImportResult,
     type LossCurve,
@@ -34,6 +37,9 @@
   import type { ScriptorNotice } from "./basicScriptor";
   import ScriptorNotices from "./ScriptorNotices.svelte";
   import { cropToSpan, type LoopSpan } from "./loopTranscribe";
+  import GpNotes from "./GpNotes.svelte";
+  import GpTechniques from "./GpTechniques.svelte";
+  import { gpCounts, gpMarkMemos, keptFrets, mixedTuning, tuningText } from "./gpImport";
 
   interface Props {
     analysis: MidiAnalysis;
@@ -42,6 +48,8 @@
     musicXml?: MusicXmlReport | undefined;
     /** MusicXML 글. 스타카토·악센트 스위치를 끄고 켤 때 다시 읽는다 */
     musicXmlSource?: string | undefined;
+    /** 기타 프로 파일에서 읽었으면 그 보고 (MusicXML처럼 적힌 길이 그대로, 실험실 gpImport) */
+    gp?: GpReport | undefined;
     profile: GameProfile;
     /** 실험실을 켰는지: 템포 받는 방식·격자 "박마다 고르기"를 보인다 (beatGrid). 끄면 창과 결과가 전과 같다 */
     labsOn?: boolean;
@@ -50,11 +58,16 @@
     /** 원곡의 한 구간만 받아 적은 결과면 그 구간과 표시. 새 곡으로 열지 않고 그 구간 안 음만 onimport로 넘긴다 */
     insert?: (LoopSpan & { readonly label: string; readonly ringing: number }) | undefined;
     /** extra: 가져온 뒤 자리로 갈 수 있게 보일 목록 (허용 오차를 넘은 템포 자리, 박자가 바뀌는 마디) */
-    onimport: (song: Song, extra?: readonly LossItem[]) => void;
+    /** done: 가져온 뒤 한 줄로 알릴 글 (기타 프로) */
+    onimport: (song: Song, extra?: readonly LossItem[], done?: string) => void;
     onclose: () => void;
   }
 
-  let { analysis: given, name, musicXml, musicXmlSource, profile, labsOn = false, notices = [], insert, onimport, onclose }: Props = $props();
+  let { analysis: given, name, musicXml, musicXmlSource, gp, profile, labsOn = false, notices = [], insert, onimport, onclose }: Props = $props();
+
+  /** 적힌 길이를 그대로 쓰는 악보인지 (MusicXML·기타 프로). 격자, 짧은 틈, 겹친 음 정리가 뜻이 없다 */
+  // svelte-ignore state_referenced_locally
+  const exact = !!musicXml || !!gp;
 
   /** MusicXML 스타카토·악센트를 길이·세기로 굽기 (결정 6.5, 기본 켬) */
   let articulations = $state(true);
@@ -74,6 +87,8 @@
     protect: string;
     /** 새 방식: 곡 전체 화음을 나눌 때 0화음까지 줄여도(악기를 빼도) 된다 */
     droppable: boolean;
+    /** 타악기 파트를 받으려고 만든 연주자인지 (기타 프로는 드럼 트랙을 가져올 때만 보인다) */
+    drum: boolean;
   }
 
   const DRUMS = new Set(["bass-drum", "cymbal"]);
@@ -95,7 +110,7 @@
   let way = $state<Way>(lab ? "fresh" : "classic");
   /** 같은 악기로 가는 여러 파트에 겹친 같은 음은 하나만 (새 방식). Basic Scriptor가 스템마다 받아 적은 파일만 처음부터 켠다: 보통 MIDI에서는 일부러 겹친 음일 수 있다 */
   // svelte-ignore state_referenced_locally
-  let dedupe = $state(!musicXml && !!analysis.bs);
+  let dedupe = $state(!exact && !!analysis.bs);
 
   // svelte-ignore state_referenced_locally
   const suggested = suggestPlan(analysis, profile);
@@ -114,8 +129,9 @@
         dropFirst: "both",
         protect: "",
         droppable: false,
+        drum: DRUMS.has(p.instrument.canonical),
       })),
-      assign: Object.fromEntries(analysis.parts.map((part) => [part.id, part.drum ? "drums" : `k${from.players.findIndex((p) => p.parts.includes(part.id))}`])),
+      assign: Object.fromEntries(analysis.parts.map((part) => [part.id, part.drum ? (gp ? "" : "drums") : `k${from.players.findIndex((p) => p.parts.includes(part.id))}`])),
     };
   }
   // svelte-ignore state_referenced_locally
@@ -125,7 +141,7 @@
   let assign = $state<Record<string, string>>(initial.assign);
   /** Basic Scriptor 마디별 템포 파일(kind=variable, bars=beats)은 실험실이 켜져 있으면 박마다 고르기·오차 묶기로 연다 */
   // svelte-ignore state_referenced_locally
-  const bsVariable = labsOn && !musicXml && !analysis.keepTiming && beatGridByDefault(analysis.bs);
+  const bsVariable = labsOn && !exact && !analysis.keepTiming && beatGridByDefault(analysis.bs);
   let grid = $state<number | "auto" | "beat">(bsVariable ? "beat" : "auto");
   /**
    * 템포 받는 방식 (실험실 beatGrid). 받은 템포에 소수가 있을 때만 보인다. Basic Scriptor 파일은 음 시각이 원곡 그대로라
@@ -135,7 +151,7 @@
   let tempoMode = $state<"fit" | "round">(analysis.bs ? "fit" : "round");
   const TOLERANCES = [20, 30, 50];
   let toleranceMs = $state(30);
-  const decimalTempo = $derived(labsOn && !musicXml && !analysis.keepTiming && analysis.tempo.some((e) => !Number.isInteger(e.bpm)));
+  const decimalTempo = $derived(labsOn && !exact && !analysis.keepTiming && analysis.tempo.some((e) => !Number.isInteger(e.bpm)));
   const beatMode = $derived(labsOn && grid === "beat");
   let triplets = $state(true);
   let straighten = $state(false);
@@ -190,6 +206,8 @@
   /** 이 연주자의 화음 수. 새 방식에서 "빼도 됨"이면 0(뺌)도 된다 */
   const chordsOf = (p: PlayerRow) => validChords(p.chords, way === "fresh" && p.droppable ? 0 : 1);
 
+  /** 옮기지 않기로 고른 기타 프로 주법 (처음에는 옮길 수 있는 것을 모두 옮긴다) */
+  let techniquesOff = $state.raw<readonly GpConvert[]>([]);
   function plan(): ImportPlan {
     return {
       players: players.map((p) => ({
@@ -205,15 +223,15 @@
         dropFirst: p.dropFirst,
         ...(p.protect ? { protect: [p.protect] } : {}),
       })),
-      quantize: musicXml ? { exact: true } : beatMode ? { grid: "beat" } : { grid: grid === "beat" ? "auto" : grid, triplets, straighten: triplets && straighten },
+      quantize: exact ? { exact: true } : beatMode ? { grid: "beat" } : { grid: grid === "beat" ? "auto" : grid, triplets, straighten: triplets && straighten },
       ...(decimalTempo ? { tempoFit: { mode: tempoMode, toleranceMs } } : {}),
       ...(labsOn ? { dropBsStatus: true, keepPlayed: true } : {}),
       fill,
       merge: chordPrefs.merge,
       pedal,
       controllers,
-      ...(musicXml ? { attenuate, slurs, graces } : {}),
-      ...(way === "fresh" ? { order: "fresh" as const, dedupeAcrossParts: dedupe && !musicXml } : {}),
+      ...(musicXml ? { attenuate, slurs, graces } : gp ? { attenuate, techniques: GP_CONVERTS.filter((k) => !techniquesOff.includes(k)) } : {}),
+      ...(way === "fresh" ? { order: "fresh" as const, dedupeAcrossParts: dedupe && !exact } : {}),
     };
   }
 
@@ -240,7 +258,7 @@
   /** 손실 곡선에 드는 것만 남긴 계획: 화음 수는 뺐는지(0)만 본다 (빠진 악기는 겹친 음과 음 점수에 들지 않는다) */
   function curveKey(p: ImportPlan): string {
     const players = p.players.map((x) => ({ ...x, name: "", droppable: undefined, chords: Math.min(1, x.chords) }));
-    return JSON.stringify({ ...p, fill: undefined, merge: undefined, attenuate: undefined, slurs: undefined, graces: undefined, players });
+    return JSON.stringify({ ...p, fill: undefined, merge: undefined, attenuate: undefined, slurs: undefined, graces: undefined, techniques: undefined, players });
   }
   function curvesOf(p: ImportPlan): readonly LossCurve[] {
     const key = curveKey(p);
@@ -254,7 +272,7 @@
 
   // 처음 화음 수는 곡 전체 예산을 나눈 값 (예전 방식은 rowsOf에서 이미 나눴다)
   // svelte-ignore state_referenced_locally
-  if (way === "fresh") rebalance();
+  if (way === "fresh" || gp) rebalance();
 
   /** 지금 계획의 손실 곡선 (새 방식). 재다 실패하면(아주 큰 곡에서 메모리 등) 창은 그대로 두고 미리보기가 실패를 알린다 */
   const curves = $derived.by(() => {
@@ -283,7 +301,7 @@
   }
 
   function addPlayer() {
-    players = [...players, { key: `k${Date.now()}`, name: t("ui.midiNewPlayer", { n: players.length + 1 }), canonical: "piano", chords: 3, preset: defaultPreset(way), dropFirst: "both", protect: "", droppable: false }];
+    players = [...players, { key: `k${Date.now()}`, name: t("ui.midiNewPlayer", { n: players.length + 1 }), canonical: "piano", chords: 3, preset: defaultPreset(way), dropFirst: "both", protect: "", droppable: false, drum: false }];
   }
 
   const total = $derived(
@@ -302,10 +320,10 @@
     const p = plan();
     if (p.players.every((x) => x.parts.length === 0)) return undefined;
     try {
-      const whole = midiToSong(analysis, p, profile, musicXml?.title || name);
+      const whole = midiToSong(analysis, p, profile, musicXml?.title || gp?.title || name);
       // 한 구간만 받아 적었으면 틈을 세기 전에 구간 안으로 자른다: 구간 밖 틈을 세거나 끝 음을 구간 밖으로 늘이지 않게
       const built = insert ? { ...whole, song: cropToSpan(whole.song, insert, profile) } : whole;
-      const short = musicXml ? undefined : shortGaps(built.song, profile);
+      const short = exact ? undefined : shortGaps(built.song, profile);
       const gaps = short?.many ? short.count : 0;
       const result = join && gaps > 0 ? { ...built, song: short!.joined } : built;
       // 게임에 넣는 글(내보내기와 같은 글)로 트랙마다 그 자리 한도와 견준다
@@ -350,10 +368,32 @@
     return spots.map((s, i) => ({ id: `mark${i + 1}`, at: s.at, label: s.names.join(", "), kind: "memo" }));
   }
 
+  // ── 기타 프로 ──
+  /** 가져오기 칸을 끄기 전의 연주자 (다시 켜면 그 연주자로) */
+  const wasTo: Record<string, string> = {};
+  function setTake(part: MidiAnalysis["parts"][number], on: boolean) {
+    if (!on) wasTo[part.id] = assign[part.id]!;
+    const back = [wasTo[part.id], initial.assign[part.id]].find((key) => key && players.some((p) => p.key === key));
+    assign[part.id] = !on ? "" : part.drum ? "drums" : (back ?? players.find((p) => !DRUMS.has(p.canonical))?.key ?? "");
+    // 드럼은 처음에 꺼져 있어 화음 자리를 받지 못했다
+    if (part.drum) rebalance();
+  }
+  const drumsOn = $derived(analysis.parts.some((part) => part.drum && assign[part.id] === "drums"));
+  const shownPlayers = $derived(players.map((p, k) => ({ p, k })).filter(({ p }) => !gp || !p.drum || drumsOn));
+  /** 가져오는 트랙에 적힌 것만 (뺀 트랙의 주법은 세지 않는다) */
+  const gpMarks = $derived((gp?.marks ?? []).filter((m) => assign[m.part]));
+  const gpAll = $derived(gpCounts(gpMarks));
+  /** 옮기고 남은 주법 (옮기지 않기로 했거나, 옮길 수 없거나, 음이 빠졌거나) */
+  const gpLeftMarks = $derived(gpMarks.filter((m) => !preview?.result.techniques?.placed.has(m.id)));
+  const gpLeft = $derived(gpCounts(gpLeftMarks));
+  const gpMixed = $derived(!!gp && mixedTuning(analysis.parts, assign));
+  const gpFrets = $derived(gp && preview ? keptFrets(preview.result.song) : 0);
+
   function finish() {
     if (!preview) return;
     const made = preview.result.song;
-    const song = memos && leftMarks.length > 0 ? { ...made, markers: [...made.markers, ...memosOf(leftMarks)] } : made;
+    const notes = !memos ? [] : gp ? gpMarkMemos(gpLeftMarks, analysis.parts, t) : memosOf(leftMarks);
+    const song = notes.length > 0 ? { ...made, markers: [...made.markers, ...notes] } : made;
     // 가져온 뒤 손볼 자리: 허용 오차를 넘은 템포 자리, 박마다 고르기면 박자가 바뀌는 마디
     const extra: LossItem[] = [];
     if (preview.result.tempoFit && preview.result.tempoFit.over.count > 0) extra.push(preview.result.tempoFit.over);
@@ -362,19 +402,19 @@
       if (changes.count > 0) extra.push(changes);
     }
     // MusicXML 작곡자는 곡 정보로 (내보내기의 creator와 짝)
-    onimport(musicXml?.composer ? { ...song, meta: { ...song.meta, author: musicXml.composer } } : song, extra);
+    onimport(musicXml?.composer ? { ...song, meta: { ...song.meta, author: musicXml.composer } } : song, extra, gp && t("ui.gpDone", { tracks: song.tracks.length, left: gpLeft.total }));
     dialog.close();
   }
 </script>
 
 <dialog bind:this={dialog} {onclose}>
   <header>
-    <h2>{t(musicXml ? "ui.musicXmlImport" : "ui.midiImport")}</h2>
-    <span class="muted">{name}</span>
+    <h2>{t(gp ? "ui.gpImport" : musicXml ? "ui.musicXmlImport" : "ui.midiImport")}</h2>
+    <span class="muted">{name}{gp ? ` · ${gp.format}` : ""}</span>
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
-  <p class="muted">{t(musicXml ? "ui.musicXmlHelp" : "ui.midiHelp")}</p>
+  <p class="muted">{t(gp ? "ui.gpHelp" : musicXml ? "ui.musicXmlHelp" : "ui.midiHelp")}</p>
   {#if insert}
     <p class="muted" data-testid="midi-insert">{t("ui.midiInsertHelp", { range: insert.label })}{#if insert.ringing > 0}{" "}{t("ui.midiInsertRinging", { count: insert.ringing })}{/if}</p>
   {/if}
@@ -400,7 +440,7 @@
           <option value="classic">{t("ui.midiWayClassic")}</option>
         </select>
       </label>
-      {#if way === "fresh" && !musicXml}
+      {#if way === "fresh" && !exact}
         <label title={t("ui.midiDedupeHelp")}><input type="checkbox" checked={dedupe} onchange={(e) => setDedupe(e.currentTarget.checked)} data-testid="midi-dedupe" /> {t("ui.midiDedupe")}</label>
       {/if}
       {#if lostTotal}<span class="muted" data-testid="midi-lost">{t("ui.midiLostTotal", { ...lostTotal, percent: percent(lostTotal.lost, lostTotal.notes) })}</span>{/if}
@@ -426,6 +466,8 @@
       {#if (musicXml?.marks.length ?? 0) > 0}
         <label title={t("ui.musicXmlMemosHelp")}><input type="checkbox" bind:checked={memos} disabled={leftMarks.length === 0} data-testid="xml-memos" /> {t("ui.musicXmlMemos")}</label>
       {/if}
+    {:else if gp}
+      <label title={t("ui.musicXmlAttenuateHelp")}><input type="checkbox" bind:checked={attenuate} /> {t("ui.musicXmlAttenuate")}</label>
     {:else}
       <label>
         {t("ui.midiGrid")}
@@ -443,12 +485,13 @@
       <label title={t("ui.midiControllersHelp")}><input type="checkbox" bind:checked={controllers} /> {t("ui.midiControllers")}</label>
     {/if}
     {#if hasPedal}
-      <label title={t("ui.midiImportPedalHelp")}>
-        {t("ui.midiRecordPedal")}
+      <!-- 기타 프로의 렛 링은 손을 뗀 뒤 페달로 울리는 것과 같은 계산이다 (적힌 길이 = 손을 뗀 자리) -->
+      <label title={t(gp ? "ui.gpLetRingHelp" : "ui.midiImportPedalHelp")}>
+        {t(gp ? "ui.gpLetRing" : "ui.midiRecordPedal")}
         <select bind:value={pedal} data-testid="midi-import-pedal">
-          <option value="keep">{t("ui.midiRecordPedalKeep")}</option>
-          <option value="trim">{t("ui.midiRecordPedalTrim")}</option>
-          <option value="ignore">{t("ui.midiRecordPedalIgnore")}</option>
+          <option value="keep">{t(gp ? "ui.gpLetRingKeep" : "ui.midiRecordPedalKeep")}</option>
+          <option value="trim">{t(gp ? "ui.gpLetRingTrim" : "ui.midiRecordPedalTrim")}</option>
+          <option value="ignore">{t(gp ? "ui.gpLetRingIgnore" : "ui.midiRecordPedalIgnore")}</option>
         </select>
       </label>
     {/if}
@@ -488,12 +531,16 @@
     </section>
   {/if}
 
-  <h3>{t(musicXml ? "ui.musicXmlParts" : "ui.midiParts")}</h3>
+  {#if gp}<GpNotes {gp} counts={gpAll} mixed={gpMixed} />{/if}
+
+  <h3>{t(gp ? "ui.gpTracks" : musicXml ? "ui.musicXmlParts" : "ui.midiParts")}</h3>
   {#if losses && losses.length > 0}<div class="muted"><LossList title={t(musicXml ? "ui.lossMusicXmlImport" : "ui.lossMidiImport")} items={losses} timeSig={analysis.timeSig} /></div>{/if}
-  <table data-guide="midiImport.parts">
+  <table class="parts" data-guide="midiImport.parts">
     <thead>
       <tr>
-        <th>{t("ui.midiPart")}</th>
+        {#if gp}<th>{t("ui.gpTake")}</th>{/if}
+        <th>{t(gp ? "ui.gpTrack" : "ui.midiPart")}</th>
+        {#if gp}<th>{t("ui.gpTuning")}</th>{/if}
         <th>{t("ui.midiNotes")}</th>
         <th>{t("ui.midiRange")}</th>
         <th>{t("ui.midiPoly")}</th>
@@ -503,15 +550,17 @@
     <tbody>
       {#each analysis.parts as part (part.id)}
         <tr>
-          <td>
-            {part.name} <span class="muted">{musicXml ? "" : `ch${part.channel + 1} `}{part.drum ? t("ui.midiDrum") : `#${part.program}`}</span>
+          {#if gp}<td><input type="checkbox" aria-label={t("ui.gpTakeTrack", { name: part.name })} checked={assign[part.id] !== ""} onchange={(e) => setTake(part, e.currentTarget.checked)} /></td>{/if}
+          <td class="part">
+            {part.name} <span class="muted">{exact ? "" : `ch${part.channel + 1} `}{part.drum ? t("ui.midiDrum") : `#${part.program}`}</span>
             {#if !part.drum && !part.suggestion.matched}<span class="warn" title={t("ui.midiNoMatchHelp")}>{t("ui.midiNoMatch")}</span>{/if}
           </td>
-          <td>{part.notes.length}</td>
-          <td>{pitch(part.low)}–{pitch(part.high)}</td>
-          <td>{part.polyphony}</td>
-          <td>
-            <select bind:value={assign[part.id]}>
+          {#if gp}<td class="tuning">{part.tab ? tuningText(part.tab, t) : "—"}</td>{/if}
+          <td class="second" data-label={t("ui.midiNotes")}>{part.notes.length}</td>
+          <td class="second" data-label={t("ui.midiRange")}>{pitch(part.low)}–{pitch(part.high)}</td>
+          <td class="second" data-label={t("ui.midiPoly")}>{part.polyphony}</td>
+          <td class="second to">
+            <select bind:value={assign[part.id]} aria-label={`${part.name} · ${t("ui.midiTo")}`}>
               <option value="">{t("ui.midiSkip")}</option>
               {#if part.drum}
                 <option value="drums">{t("ui.midiToDrums")}</option>
@@ -538,7 +587,7 @@
       </tr>
     </thead>
     <tbody>
-      {#each players as p, k (p.key)}
+      {#each shownPlayers as { p, k } (p.key)}
         {@const result = preview?.result.compressed.find((c) => c.plan === k)}
         <tr>
           <td><input class="name" bind:value={p.name} /></td>
@@ -579,7 +628,7 @@
             {#if !DRUMS.has(p.canonical)}
               <select bind:value={p.protect}>
                 <option value="">{t("ui.midiProtectNone")}</option>
-                {#each partsOf(p.key) as part (part.id)}<option value={part.id}>{part.name}{musicXml ? "" : ` ch${part.channel + 1}`}</option>{/each}
+                {#each partsOf(p.key) as part (part.id)}<option value={part.id}>{part.name}{exact ? "" : ` ch${part.channel + 1}`}</option>{/each}
               </select>
             {/if}
             {#if result && result.player !== "" && (result.dropped > 0 || result.filled > 0)}
@@ -614,11 +663,13 @@
     </section>
   {/if}
 
+  {#if gp && gpAll.total > 0}<GpTechniques counts={gpAll} left={gpLeft} result={preview?.result.techniques} bind:off={techniquesOff} bind:memos />{/if}
+
   <footer class="actions">
     {#if previewFailed}<span class="warn">{t("ui.midiBuildFailed")}</span>{/if}
     {#if preview}
       <span class="muted">
-        {#if musicXml}
+        {#if exact}
           {t("ui.musicXmlSummary", { tracks: preview.result.song.tracks.length })}
         {:else if preview.result.beatGrid}
           {@const counts = preview.result.beatGrid.counts}
@@ -657,13 +708,16 @@
       {#if musicXml.cue > 0}<span class="muted">{t("ui.musicXmlCue", { count: musicXml.cue })}</span>{/if}
       {#if musicXml.repeats > 0}<span class="warn">{t("ui.musicXmlRepeats", { count: musicXml.repeats })}</span>{/if}
       {#if musicXml.silent > 0}<span class="muted">{t("ui.musicXmlSilent", { count: musicXml.silent })}</span>{/if}
-      {#if preview?.result.folded}<span class="warn">{t("ui.musicXmlFolded", { count: preview.result.folded })}</span>{/if}
       {#if musicXml.microtones > 0}<span class="warn">{t("ui.musicXmlMicrotones", { count: musicXml.microtones })}</span>{/if}
+      {#if musicXml.tabStrings > 0}<span class="muted">{t("ui.musicXmlTabs", { count: musicXml.tabStrings })}</span>{/if}
+    {/if}
+    {#if exact}
+      {#if preview?.result.folded}<span class="warn">{t("ui.musicXmlFolded", { count: preview.result.folded })}</span>{/if}
       {#if preview?.result.fitted}<span class="warn">{t("ui.musicXmlFitted", { count: preview.result.fitted })}</span>{/if}
       {#if preview?.result.tempoFixed?.clamped}<span class="warn">{t("ui.musicXmlTempoClamped", { count: preview.result.tempoFixed.clamped, min: profile.tempo.min, max: profile.tempo.max })}</span>{/if}
       {#if preview?.result.tempoFixed?.rounded}<span class="muted">{t("ui.musicXmlTempoRounded", { count: preview.result.tempoFixed.rounded })}</span>{/if}
-      {#if musicXml.tabStrings > 0}<span class="muted">{t("ui.musicXmlTabs", { count: musicXml.tabStrings })}</span>{/if}
     {/if}
+    {#if gpFrets > 0}<span class="muted" data-testid="gp-frets">{t("ui.gpFrets", { count: gpFrets })}</span>{/if}
     <span class="spacer"></span>
     <button data-guide="midiImport.import" onclick={finish} disabled={!preview || nothing}>{insert ? t("ui.loopInsertNext") + "…" : t("ui.midiDoImport")}</button>
   </footer>
@@ -738,5 +792,42 @@
   }
   .warn {
     color: var(--danger);
+  }
+  /* 폰: 파트 표를 파트마다 두 줄로 (이름·튜닝 / 음 수·음역·동시음·연주자). 칸 이름은 값 앞에 붙인다 */
+  @media (max-width: 600px) {
+    .parts,
+    .parts tbody {
+      display: block;
+    }
+    .parts thead {
+      display: none;
+    }
+    .parts tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 10px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    /* 첫 줄과 둘째 줄을 가른다 */
+    .parts tr::after {
+      content: "";
+      flex-basis: 100%;
+      order: 1;
+    }
+    .parts td {
+      padding: 0;
+    }
+    .parts .second {
+      order: 2;
+    }
+    .parts .second[data-label]::before {
+      content: attr(data-label) " ";
+      color: var(--muted);
+    }
+    .parts .to {
+      margin-left: auto;
+    }
   }
 </style>

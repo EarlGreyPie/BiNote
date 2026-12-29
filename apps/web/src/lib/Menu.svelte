@@ -269,7 +269,7 @@
     onpointerenter={row === undefined ? undefined : (e) => onrowenter(row, e)}
   >
     <span class="check">{item.checked ? "✓" : ""}</span>
-    <span class="label">{item.label}</span>
+    <span class="label">{item.label}{#if item.note}<small class="note">{item.note}</small>{/if}</span>
     {#if item.hint}<span class="hint">{item.hint}</span>{/if}
   </button>
 {/snippet}
@@ -443,6 +443,12 @@
   }
   .label {
     flex: 1;
+  }
+  .note {
+    display: block;
+    max-width: 24em;
+    color: var(--text-secondary);
+    font-size: var(--size-caption);
   }
   .hint {
     color: var(--text-tertiary);

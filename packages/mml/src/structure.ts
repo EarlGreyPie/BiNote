@@ -17,7 +17,7 @@ function nextId(prefix: string, used: readonly string[]): string {
  * 트랙이 다 빠진 연주자를 지운다. 지운 악보를 원래 악보(splitFrom)로 가리키던 악보는 그 연결을 지운다
  * (나중에 같은 id로 만든 새 악보를 원래 악보로 잘못 보지 않게)
  */
-function dropEmptyPlayer(song: Song, tracks: readonly Track[], playerId: string): readonly Player[] {
+export function dropEmptyPlayer(song: Pick<Song, "players">, tracks: readonly Track[], playerId: string): readonly Player[] {
   if (tracks.some((t) => t.playerId === playerId)) return song.players;
   return song.players.filter((p) => p.id !== playerId).map((p) => (p.splitFrom === playerId ? withoutSplitFrom(p) : p));
 }
@@ -27,7 +27,7 @@ function withoutSplitFrom(player: Player): Player {
   return rest;
 }
 
-function sameInstrument(a: Player["instrument"], b: Player["instrument"]): boolean {
+export function sameInstrument(a: Player["instrument"], b: Player["instrument"]): boolean {
   return a.canonical === b.canonical && a.packId === b.packId && a.program === b.program;
 }
 
@@ -191,7 +191,7 @@ export function mergeSplitBack(song: Song, playerId: string, split: SoloSplit): 
   };
 }
 
-function withoutInstrument(track: Track): Track {
+export function withoutInstrument(track: Track): Track {
   const { instrument: _own, ...rest } = track;
   return rest;
 }

@@ -68,6 +68,16 @@ function intoWritable(pitch: number, range: { readonly low: number; readonly hig
   return pitch;
 }
 
+/**
+ * 쓸 수 없는 높이의 음만 쓸 수 있는 높이로 옮긴 목록 (출력기가 쓴 글을 다시 읽으면 나오는 높이). 모두 쓸 수 있으면 받은 목록 그대로.
+ * `o0c<`처럼 원문으로만 적을 수 있는 낮은 음이 든 트랙을 출력기로 다시 쓸 때, 다시 읽은 음과 견주는 쪽에 쓴다
+ */
+export function writablePitches<T extends { readonly pitch: number }>(notes: readonly T[], octaves: GameProfile["octave"]): readonly T[] {
+  const range = mmlPitchRange(octaves);
+  if (notes.every((n) => n.pitch >= range.low && n.pitch <= range.high)) return notes;
+  return notes.map((n) => ({ ...n, pitch: intoWritable(n.pitch, range) }));
+}
+
 /** 옥타브 범위 안에서 이 음을 쓰는 옥타브와 이름. 범위 끝 음(o0c-, o9b+)은 c-·b+로 쓴다 */
 function spell(pitch: number, octaves: GameProfile["octave"]): { readonly octave: number; readonly name: string } {
   const octave = Math.floor(pitch / 12) - 1;

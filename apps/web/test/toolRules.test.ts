@@ -47,6 +47,9 @@ describe("도구는 고른 음을 picked.ts로만 받는다", () => {
       "const at = editCursor() ?? beside.selection()[0]?.start;",
       "const nowPicked = pickedKey(roll.selection().map((n) => n.id));",
       "const picked = editor.selection().filter((n) => track.notes.some((x) => x.id === n.id));",
+      // 높이만 다시 넣기: 지금 트랙에서 시작할 음 하나와, 방금 바꾼 음(스스로 선택해 둔 것)의 반음 고침
+      "const from = repitchHere.start(first ?? editor?.selection().find((n) => track.notes.some((x) => x.id === n.id)));",
+      "const picked = editor?.selection() ?? [];",
     ];
     expect(lines.filter((l) => /\b(selection|wideSelection)\(\)/.test(l)).filter((l) => !allowed.includes(l))).toEqual([]);
   });

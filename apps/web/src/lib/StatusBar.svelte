@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** 상태줄 위로 펼쳐지는 패널 */
-  export type StatusPanel = "checks" | "help" | "sound";
+  export type StatusPanel = "checks" | "help" | "sound" | "drive";
 </script>
 
 <script lang="ts">
@@ -61,9 +61,12 @@
     selection?: Snippet | undefined;
     checks?: Snippet | undefined;
     help?: Snippet | undefined;
+    /** 드라이브 자동 이어 쓰기 상태 글 (이어진 곡이 아니면 없음). alert: 할 일이 있다 */
+    drive?: { readonly text: string; readonly alert: boolean } | undefined;
+    drivePanel?: Snippet | undefined;
   }
 
-  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help }: Props = $props();
+  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help, drive, drivePanel }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
 
@@ -106,6 +109,7 @@
     {#if messages}<div class="status-panel messages">{@render messages()}</div>{/if}
     {#if panel === "checks" && checks}<div class="status-panel checks-panel">{@render checks()}</div>{/if}
     {#if panel === "sound" && sound}<div class="status-panel sound-panel">{@render sound()}</div>{/if}
+    {#if panel === "drive" && drive && drivePanel}<div class="status-panel sound-panel drive-panel">{@render drivePanel()}</div>{/if}
     {#if panel === "help" && help}<div class="status-panel help-panel">{@render help()}</div>{/if}
     {#if flash && flashLifted}<div class="status-panel flash-line" role="status">{flash}</div>{/if}
   </div>
@@ -142,6 +146,11 @@
   {#if checkCount > 0}
     <button class="status-btn checks {checkLevel ?? 'info'}" data-guide="status.checks" class:on={panel === "checks"} title={t("ui.statusChecksHelp")} onclick={() => toggle("checks")}>
       <Icon name="alert-triangle" size={14} />{t("ui.statusChecks", { count: checkCount })}
+    </button>
+  {/if}
+  {#if drive}
+    <button class="status-btn drive" class:alert={drive.alert} class:on={panel === "drive"} aria-haspopup="true" aria-expanded={panel === "drive"} aria-label={drive.text} title={t("ui.driveStateHelp")} onclick={() => toggle("drive")}>
+      <Icon name={drive.alert ? "alert-triangle" : "cloud"} size={14} /><span>{drive.text}</span>
     </button>
   {/if}
   {#if listen}

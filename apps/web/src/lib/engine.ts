@@ -24,6 +24,9 @@ import processorUrl from "spessasynth_lib/dist/spessasynth_processor.min.js?url"
 import { computePeaks, type Peaks } from "./waveform";
 import { computePower, type ReferencePower } from "./loudnessCompare";
 import { referenceFeatures, type AlignFeatures } from "./tempoAlign";
+import { needsStretch, type ReferenceTone } from "./referencePitch";
+import { STRETCH_LEAD, StretchVoice } from "./referenceStretch";
+import { pcEnvironmentNow } from "./basicScriptor";
 import { previewPitch } from "./instrumentRange";
 import { PreviewVoices } from "./previewVoices";
 import { preparePlay } from "./playPlan";
@@ -652,6 +655,9 @@ export class Engine {
     this.master = undefined;
     this.referenceGain = undefined;
     this.referenceTap = undefined;
+    // 늘이기 노드는 버리는 오디오에 붙어 있다. 새 오디오에서는 다시 만들어 본다
+    this.dropStretch();
+    this.stretchBroken = false;
     this.limiter = undefined;
     // 녹화 중이던 소리 갈래는 버리는 오디오와 함께 끊긴다: 녹화를 멈추게 알린다
     if (this.capture) {
@@ -806,6 +812,8 @@ export class Engine {
       // 신스 시계가 뒤처져 있으면 음이 재생선보다 그만큼 늦게 난다. 음을 준비한 뒤 시작 바로 전에 재서 맞춘다
       prepare: async ({ schedule, patches }) => {
         await this.prepareVoices(schedule, patches);
+        // 원곡을 늘여 재생할 차례면 노드를 먼저 만들어 둔다 (만들지 못하면 테이프 방식으로 시작한다)
+        if (!noReference && this.wantsStretch(rate)) await this.prepareStretch();
         await this.measureSynthLag();
       },
       packVersion: () => this.packVersion,
@@ -817,7 +825,10 @@ export class Engine {
     const { patches, unresolved } = ready;
     const schedule = lead?.endless ? { ...ready.schedule, duration: Infinity } : ready.schedule;
     this.playingPatches = patches;
-    const delay = lead ? (cold ? COLD_START_DELAY : START_DELAY) + Math.max(0, lead.leadIn) : cold ? COLD_START_DELAY : undefined;
+    // 원곡을 늘여 재생하면 처리기가 앞서 받아 둘 시간만큼 조금 늦게 시작한다 (첫 음의 앞머리가 뭉개지지 않게)
+    const stretched = !noReference && this.stretchReady(rate);
+    const base = cold ? COLD_START_DELAY : stretched ? STRETCH_LEAD : START_DELAY;
+    const delay = lead ? base + Math.max(0, lead.leadIn) : cold || stretched ? base : undefined;
     // 앞 재생이 여기서 멈춘다: 그 순간 들리던 자리를 알린다 (녹음). 앞 재생에 예약해 둔 딸깍도 끈다
     this.noticeStopping();
     this.stopClicks();
@@ -1277,12 +1288,15 @@ export class Engine {
     await this.live();
     const context = this.context!;
     this.reference = await context.decodeAudioData(await file.arrayBuffer());
+    // 앞 원곡을 담은 늘이기 노드는 버린다 (다음에 쓸 때 새 원곡으로 만든다)
+    this.dropStretch();
     if (this.playing) this.startReference();
     return this.reference.duration;
   }
 
   clearReference(): void {
     this.stopReference();
+    this.dropStretch();
     this.reference = undefined;
   }
 
@@ -1588,22 +1602,104 @@ export class Engine {
   /** 이번 재생은 원곡을 틀지 않는다 (play의 noReference). 반복 경계·어긋남 바꾸기·원곡 열기에서도 틀지 않는다 */
   private noReference = false;
 
+  /** 실험실 원곡 음높이 지키기: 느릴 때 음높이를 지킬지와 옮길 반음 수. 둘 다 없으면 아래 노드를 만들지 않는다 */
+  private tone: ReferenceTone = { keep: false, shift: 0 };
+  /** 원곡을 담은 늘이기 노드 (쓸 때만 만든다) */
+  private stretch: StretchVoice | undefined;
+  /** 늘이기 노드로 울리는 중인지 (아니면 테이프 방식이거나 멈춤) */
+  private stretching = false;
+  /** 이 오디오에서 노드를 만들지 못했거나 쓰다가 멈췄다: 테이프 방식으로만 튼다 */
+  private stretchBroken = false;
+  private stretchPreparing: { source: AudioBuffer; done: Promise<void> } | undefined;
+  /** 늘이기를 쓸 수 없어 테이프 방식으로 바꿨을 때 (오디오마다 한 번) */
+  onstretchfail: (() => void) | undefined;
+
+  /** 원곡 음높이 지키기와 음높이 조절. 재생 중이면 지금 자리에서 바로 바꾼다 */
+  setReferenceTone(keep: boolean, shift: number): void {
+    if (this.tone.keep === keep && this.tone.shift === shift) return;
+    this.tone = { keep, shift };
+    if (this.playing && !this.noReference) this.startReference();
+    // 둘 다 끄면 노드에 담은 원곡도 놓아 준다
+    if (!keep && shift === 0) this.dropStretch();
+  }
+
+  private wantsStretch(rate: number): boolean {
+    return !!this.reference && !this.stretchBroken && needsStretch(rate, this.tone);
+  }
+
+  private stretchReady(rate: number): boolean {
+    return this.wantsStretch(rate) && this.stretch?.source === this.reference;
+  }
+
+  /** 지금 원곡을 담은 노드를 만든다. 이미 있으면 그대로 둔다. 만들지 못하면 알리고 테이프 방식으로 남는다 */
+  private async prepareStretch(): Promise<void> {
+    const context = this.context;
+    const source = this.reference;
+    if (!context || !source || this.stretchBroken || this.stretch?.source === source) return;
+    if (this.stretchPreparing?.source === source) return this.stretchPreparing.done;
+    const fail = (e?: unknown) => {
+      if (this.context !== context || this.stretchBroken) return;
+      this.stretchBroken = true;
+      const was = this.stretching;
+      this.dropStretch();
+      if (e) console.warn("reference stretch unavailable", e);
+      this.onstretchfail?.();
+      if (was && this.playing) this.startReference();
+    };
+    const job = { source, done: Promise.resolve() };
+    this.stretchPreparing = job;
+    job.done = (async () => {
+      try {
+        const voice = await StretchVoice.create(context, source, pcEnvironmentNow(), this.referenceOut(context), () => fail());
+        // 기다리는 사이 원곡이나 오디오가 바뀌었거나, 음높이 지키기를 모두 껐으면 버린다
+        if (this.context !== context || this.reference !== source || this.stretchPreparing !== job) voice.close();
+        else this.stretch = voice;
+      } catch (e) {
+        if (this.stretchPreparing === job) fail(e);
+      } finally {
+        if (this.stretchPreparing === job) this.stretchPreparing = undefined;
+      }
+    })();
+    return job.done;
+  }
+
+  private dropStretch(): void {
+    this.stretch?.close();
+    this.stretch = undefined;
+    this.stretching = false;
+    this.stretchPreparing = undefined;
+  }
+
   private startReference(wrapAt?: number): void {
-    if (this.noReference) {
+    const context = this.context;
+    const origin = wrapAt ?? this.player?.startTime;
+    if (this.noReference || !context || !this.reference || origin === undefined) {
       this.stopReference(wrapAt);
       return;
     }
+    const rate = this.player?.speed ?? 1;
+    // 지금(아직 시작 전이면 곡 시작 시각) 곡이 있을 자리에 원곡을 맞춘다. 반복으로 돌아갈 때는 그 경계 시각에 맞춘다
+    const ready = this.stretchReady(rate);
+    // 테이프로 울리던 중에 늘이기로 바꿀 때는 처리기가 받아 둘 시간만큼 뒤에서 이어 준다 (그때까지 테이프가 울린다)
+    const handover = ready && wrapAt === undefined && !this.stretching && this.referenceSource !== undefined && origin < context.currentTime;
+    const at = wrapAt ?? Math.max(context.currentTime + (handover ? STRETCH_LEAD : 0), origin);
+    const want = this.fromSeconds + (wrapAt === undefined ? 0 : this.loopFrom) + (at - origin) * rate + this.referenceOffset;
+    if (ready) {
+      this.stopTape(handover ? at : wrapAt);
+      this.stretch!.play(at, want, rate, this.tone.shift, this.stretching);
+      this.stretching = true;
+      return;
+    }
+    // 재생 중에 음높이 지키기를 켰다: 노드가 준비될 때까지 테이프 방식으로 이어 가다가 바꾼다
+    if (this.wantsStretch(rate)) {
+      void this.prepareStretch().then(() => {
+        if (this.playing && !this.stretching && this.stretchReady(this.player?.speed ?? 1)) this.startReference();
+      });
+    }
     // 반복 경계 알림은 미리 예약하느라 경계보다 조금 먼저 온다. 지금 원곡은 경계에서 멈추게 예약한다
     this.stopReference(wrapAt);
-    const context = this.context;
-    const origin = wrapAt ?? this.player?.startTime;
-    if (!context || !this.reference || origin === undefined) return;
     const out = this.referenceOut(context);
-    // 지금(아직 시작 전이면 곡 시작 시각) 곡이 있을 자리에 원곡을 맞춘다. 반복으로 돌아갈 때는 그 경계 시각에 맞춘다.
     // 느리게 재생하면 원곡도 같은 속도로 돈다 (테이프처럼 음 높이도 내려가지만, 박 자리는 샘플 단위로 맞는다)
-    const rate = this.player?.speed ?? 1;
-    const at = wrapAt ?? Math.max(context.currentTime, origin);
-    const want = this.fromSeconds + (wrapAt === undefined ? 0 : this.loopFrom) + (at - origin) * rate + this.referenceOffset;
     const source = context.createBufferSource();
     source.buffer = this.reference;
     source.playbackRate.value = rate;
@@ -1613,8 +1709,17 @@ export class Engine {
     this.referenceSource = source;
   }
 
-  /** at을 주면 그 오디오 시각에 멈추게 예약하고(연결은 소리가 끝날 때 끊긴다), 없으면 바로 멈춘다 */
+  /** 원곡을 멈춘다. at을 주면 그 오디오 시각에, 없으면 바로 */
   private stopReference(at?: number): void {
+    if (this.stretching) {
+      this.stretch?.silence(at);
+      this.stretching = false;
+    }
+    this.stopTape(at);
+  }
+
+  /** 테이프 방식 원곡: at을 주면 그 오디오 시각에 멈추게 예약하고(연결은 소리가 끝날 때 끊긴다), 없으면 바로 멈춘다 */
+  private stopTape(at?: number): void {
     const source = this.referenceSource;
     this.referenceSource = undefined;
     const halt = (s: AudioBufferSourceNode, when = 0) => {

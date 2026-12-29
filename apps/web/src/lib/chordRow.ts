@@ -18,6 +18,8 @@ export interface ChordLabel {
   readonly tones: readonly string[];
   /** 화음 반주 넣기의 기록에서 읽은 화음 */
   readonly made?: true | undefined;
+  /** 화음 바꾸기로 바꾼 자리면 원래 화음 이름 */
+  readonly was?: string | undefined;
   /** 애매할 때 다음 후보 이름 */
   readonly other?: string | undefined;
   /** 자리가 모자랄 때 남길 순서 (작을수록 먼저): 마디 첫 화음(16·8·4·2마디마다, 나머지), 반 마디, 그 밖의 박 */
@@ -41,7 +43,7 @@ const tensionText = (c: AccompChord) => String(c.tensions ?? "");
 /** 설정에 맞춰 적을 이름 목록. 3화음만 적으면 같은 이름이 이어질 수 있어 다시 합친다 */
 export function chordLabels(chords: readonly NamedChord[], options: ChordRowOptions): ChordLabel[] {
   const out: ChordLabel[] = [];
-  let before: { readonly chord: AccompChord; readonly weak: boolean; readonly made: true | undefined } | undefined;
+  let before: { readonly chord: AccompChord; readonly weak: boolean; readonly made: true | undefined; readonly was: string | undefined } | undefined;
   for (const c of chords) {
     const weak = c.sure === "weak";
     if (weak && !options.weak) {
@@ -50,14 +52,15 @@ export function chordLabels(chords: readonly NamedChord[], options: ChordRowOpti
     }
     const simple = (x: AccompChord) => (options.sevenths ? x : triadOf(x));
     const chord = simple(c.chord);
+    const was = c.changed ? chordName(simple(c.changed.before), c.changed.beforeFlat) : undefined;
     const at = toFloat(c.start);
     const end = toFloat(c.end);
     const last = out[out.length - 1];
-    if (last && before && Math.abs(last.end - at) < 1e-9 && before.chord.root === chord.root && before.chord.kind === chord.kind && tensionText(before.chord) === tensionText(chord) && before.weak === weak && before.made === c.made) {
+    if (last && before && Math.abs(last.end - at) < 1e-9 && before.chord.root === chord.root && before.chord.kind === chord.kind && tensionText(before.chord) === tensionText(chord) && before.weak === weak && before.made === c.made && before.was === was) {
       out[out.length - 1] = { ...last, end };
       continue;
     }
-    before = { chord, weak, made: c.made };
+    before = { chord, weak, made: c.made, was };
     const name = chordName(chord, c.flat);
     const other = weak && c.other ? chordName(simple(c.other), c.flat) : undefined;
     out.push({
@@ -68,6 +71,7 @@ export function chordLabels(chords: readonly NamedChord[], options: ChordRowOpti
       weak,
       tones: chordTones(chord, Array.isArray(chord.tensions) ? (chord.tensions as readonly Tension[]) : []).map((x) => x.pc).map((root) => chordName({ root, kind: "major" }, c.flat)),
       ...(c.made ? { made: c.made } : {}),
+      ...(was !== undefined ? { was } : {}),
       other,
       rank: c.place === "bar" ? BAR_STEPS.findIndex((n) => (c.bar - 1) % n === 0) : c.place === "half" ? HALF_RANK : HALF_RANK + 1,
     });
@@ -191,9 +195,11 @@ export function drawChordRow(g: CanvasRenderingContext2D, o: ChordRowDraw): void
   const base = o.at + Math.round((o.size + o.font) / 2) - 1;
   for (const { label } of o.fit.spots) {
     const p = o.screenOf(label.at);
+    // 가로는 바뀌는 자리 오른쪽에, 세로 롤은 시간이 위로 가므로 바로 위에.
+    // 재생하는 동안 프레임마다 그리므로, 화면 밖이 뻔한 이름은 글자 폭을 재기 전에 거른다 (한 글자는 글자 높이의 두 배보다 넓지 않다)
+    if (o.horizontal ? p > hi || p + label.text.length * o.font * 2 < lo - 4 : p < lo || p - o.font > hi) continue;
     const w = g.measureText(label.text).width;
-    // 가로는 바뀌는 자리 오른쪽에, 세로 롤은 시간이 위로 가므로 바로 위에
-    if (o.horizontal ? p + w < lo - 4 || p > hi : p < lo || p - o.font > hi) continue;
+    if (o.horizontal && p + w < lo - 4) continue;
     if (o.horizontal) put(label.text, p + 3, base, w, label.weak ? WEAK_ALPHA : 1);
     else put(label.text, o.at + 2, p - 3, w, label.weak ? WEAK_ALPHA : 1);
   }

@@ -1,5 +1,5 @@
 import { add, cmp, div, mul, rat, sub, toFloat, ZERO, type Rat } from "./rat.js";
-import { accompRecordChords, type AccompRecordChord } from "./accomp-record.js";
+import { recordChords, type AccompRecordChord, type ChordChange } from "./accomp-record.js";
 import type { ChordKind } from "./arpeggio.js";
 import { chordPitchClasses, flatKey, ratKey, type AccompChord, type ChordCell } from "./chord-suggest.js";
 import { INSTRUMENTS } from "./instruments.js";
@@ -31,6 +31,11 @@ export interface NamedChord {
   readonly flat: boolean;
   /** 화음 반주 넣기의 기록에서 읽은 화음이면 true (울리는 음으로 짚은 것이 아니다) */
   readonly made?: true | undefined;
+  /** 그 기록의 id와 종류 */
+  readonly record?: string | undefined;
+  readonly tool?: "accomp" | "reharm" | undefined;
+  /** 화음 바꾸기로 바꾼 자리면 원래 화음과 함께 바꾼 구간 */
+  readonly changed?: ChordChange | undefined;
 }
 
 /** 점수 표. 공개 피아노 편곡 묶음과 화음 반주 넣기 되짚기를 반씩 놓고 맞춘 값이다 (설계 3, 4절) */
@@ -349,7 +354,7 @@ export function songChordNames(song: Pick<Song, "players" | "tracks" | "timeSig"
     tracks.flatMap((t) => t.notes),
     song,
   );
-  const made = accompRecordChords(song.made, tracks);
+  const made = recordChords(song.made, tracks);
   return made.length > 0 ? withRecords(heard, made, song.timeSig) : heard;
 }
 
@@ -369,7 +374,7 @@ function withRecords(heard: readonly NamedChord[], made: readonly AccompRecordCh
     // 같은 자리에 반주를 두 번 넣었으면 먼저 것만
     if (cmp(m.start, free) < 0) continue;
     free = m.end;
-    parts.push({ start: m.start, end: m.end, ...placeOf(timeSig, m.start), chord: m.chord, sure: "sure", flat: m.flat, made: true });
+    parts.push({ start: m.start, end: m.end, ...placeOf(timeSig, m.start), chord: m.chord, sure: "sure", flat: m.flat, made: true, record: m.record, tool: m.tool, ...(m.changed ? { changed: m.changed } : {}) });
   }
   const covers = [...parts];
   for (const c of heard) {
@@ -386,10 +391,56 @@ function withRecords(heard: readonly NamedChord[], made: readonly AccompRecordCh
   const out: NamedChord[] = [];
   for (const p of parts) {
     const last = out[out.length - 1];
-    if (last && last.made === p.made && cmp(last.end, p.start) === 0 && same(last.chord, p.chord)) out[out.length - 1] = { ...last, end: p.end };
+    if (last && last.made === p.made && last.record === p.record && sameChange(last.changed, p.changed) && cmp(last.end, p.start) === 0 && same(last.chord, p.chord)) out[out.length - 1] = { ...last, end: p.end };
     else out.push(p);
   }
   return out;
+}
+
+const sameChange = (a: ChordChange | undefined, b: ChordChange | undefined) => (a && b ? cmp(a.start, b.start) === 0 : a === b);
+
+/** 화음 바꾸기의 한 칸: 그 화음이 울리는 구간 가운데 한 마디 안의 부분. 이미 바꾼 자리는 함께 바꾼 구간이 한 칸이다 */
+export interface ChordUnit {
+  readonly start: Rat;
+  readonly end: Rat;
+  readonly bar: number;
+  /** 지금 화음 (반으로 나눈 자리는 둘). 이름을 읽지 못한 칸은 빈 목록 */
+  readonly now: readonly NamedChord[];
+  readonly changed?: ChordChange | undefined;
+}
+
+/** 곡의 화음 이름을 화음 바꾸기의 칸으로 나눈다. 이름이 없는 자리도 마디마다 한 칸으로 넣는다 (songEnd까지) */
+export function chordUnits(chords: readonly NamedChord[], timeSig: readonly TimeSigEvent[], songEnd: Rat): ChordUnit[] {
+  const out: ChordUnit[] = [];
+  /** 이름 없는 구간을 마디로 나눠 넣는다 */
+  const blank = (from: Rat, to: Rat) => slice(timeSig, from, to, (start, end, bar) => out.push({ start, end, bar, now: [] }));
+  const changes = new Map(chords.flatMap((c) => (c.changed ? [[ratKey(c.changed.start), c.changed] as const] : [])));
+  const inside = (at: Rat) => [...changes.values()].find((x) => cmp(x.start, at) <= 0 && cmp(at, x.end) < 0);
+  let at = ZERO;
+  for (const c of chords) {
+    if (cmp(c.start, at) > 0 && !inside(at)) blank(at, c.start);
+    if (cmp(c.end, at) > 0) at = c.end;
+    slice(timeSig, c.start, c.end, (start, end, bar) => {
+      // 바꾼 자리 안에 든 화음은 그 자리 한 칸에 모은다
+      const changed = inside(start);
+      const last = out[out.length - 1];
+      if (!changed) out.push({ start, end, bar, now: [c] });
+      else if (last?.changed === changed) out[out.length - 1] = { ...last, now: [...last.now, c] };
+      else out.push({ start: changed.start, end: changed.end, bar: barAt(timeSig, changed.start), now: [c], changed });
+    });
+  }
+  if (cmp(songEnd, at) > 0) blank(at, songEnd);
+  return out;
+}
+
+function slice(timeSig: readonly TimeSigEvent[], from: Rat, to: Rat, put: (start: Rat, end: Rat, bar: number) => void): void {
+  for (let at = from; cmp(at, to) < 0; ) {
+    const bar = barAt(timeSig, at);
+    const edge = barBounds(timeSig, bar)[1];
+    const end = cmp(edge, to) < 0 ? edge : to;
+    put(at, end, bar);
+    at = end;
+  }
 }
 
 /** 화음 반주 넣기의 칸 하나에 쓸, 곡에서 찾은 화음 */

@@ -1,6 +1,7 @@
 import type { DeviceKind } from "./deviceKind";
 import { loadStore, newKeymapId, parseStore, uniqueName, USER_KEYMAP_LIMIT, FRESH_STORE, type ActiveKeymap, type KeymapStore, type UserKeymap } from "./keymapStore";
 import { parseJson } from "./persist";
+import { mergePhrases, parsePhrases, PHRASES_KEY, phrasesText, type StoredPhrase } from "./phrases";
 import { SETTING_GROUPS, SETTING_MAX, settingOf, SETTINGS, type SettingEntry, type SettingGroup } from "./settingsRegistry";
 import { parseTemplates, readStoredTemplate, TEMPLATE_MAX, templateId, type StoredTemplate } from "./templates";
 
@@ -199,23 +200,33 @@ export function groupsIn(file: SettingsFile): SettingGroup[] {
 /** 처음 고를 묶음: 기기마다 다른 값은 기기 종류가 같을 때만 */
 export const initialGroups = (file: SettingsFile, here: DeviceKind): SettingGroup[] => groupsIn(file).filter((g) => g !== "device" || file.device === here);
 
-/** 되돌리기 한 벌. 목록 칸은 통째로 남기지 않고 더한 것만 적는다: 그 뒤에 새로 만든 키 설정과 서식은 되돌려도 남는다 */
+/** 되돌리기 한 벌. 목록 칸은 통째로 남기지 않고 더한 것과 바꾼 것만 적는다: 그 뒤에 새로 만든 키 설정과 서식은 되돌려도 남는다 */
 interface Backup {
   readonly v: 1;
   /** 바꾸기 전 저장 칸의 글 (null: 없었음) */
   readonly values: Readonly<Record<string, string | null>>;
-  /** 더한 내 키 설정·서식의 id */
+  /** 더한 내 키 설정·서식·악구의 id (악구는 1.1.5부터. 그 앞에 남긴 되돌리기에는 없다) */
   readonly keymaps: readonly string[];
   readonly templates: readonly string[];
+  readonly phrases?: readonly string[];
+  /** 파일의 더 새로운 것으로 바꾼 악구: 바꾸기 전의 것(was)과 들인 것을 고친 시각(at). 그 뒤에 이 기기에서 또 고쳤으면 되돌리지 않는다 */
+  readonly replaced?: readonly ReplacedPhrase[];
   /** 바꾸기 전에 쓰던 키 설정 */
   readonly active?: ActiveKeymap;
+}
+
+interface ReplacedPhrase {
+  readonly was: StoredPhrase;
+  readonly at: number;
 }
 
 export interface SettingsPlan {
   /** 칸 이름 → 새 글 (null: 지운다) */
   readonly changes: ReadonlyMap<string, string | null>;
-  /** 한도 때문에 넣지 못하는 내 키 설정·서식 이름 */
+  /** 한도 때문에 넣지 못하는 내 키 설정·서식·악구 이름 */
   readonly dropped: readonly string[];
+  /** 이 기기에서 지운 뒤라 더하지 않는 악구 수 */
+  readonly deletedPhrases: number;
 }
 
 /** 이름 끝의 " (2)"를 뗀다: 같은 파일을 다시 가져와도 같은 것을 또 더하지 않게 */
@@ -279,20 +290,29 @@ function joined(e: SettingEntry, now: string | null, picked: string | null | und
   return rest.length + own_.length === 0 ? null : JSON.stringify(Object.fromEntries([...rest, ...own_]));
 }
 
-function planOf(get: SettingsStorage["getItem"], fresh: Map<string, string | null>, lists: { keymaps?: string[]; templates?: string[]; active?: ActiveKeymap }, dropped: string[]): SettingsPlan {
+interface AddedLists {
+  keymaps?: readonly string[];
+  templates?: readonly string[];
+  phrases?: readonly string[];
+  replaced?: readonly ReplacedPhrase[];
+  active?: ActiveKeymap;
+}
+
+function planOf(get: SettingsStorage["getItem"], fresh: Map<string, string | null>, lists: AddedLists, dropped: string[], deletedPhrases = 0): SettingsPlan {
   const changes = new Map([...fresh].filter(([key, v]) => v !== get(key)));
   const values = Object.fromEntries([...changes.keys()].filter((k) => !settingOf(k)?.merge).map((k) => [k, get(k)]));
-  const backup: Backup = { v: 1, values, keymaps: lists.keymaps ?? [], templates: lists.templates ?? [], ...(lists.active ? { active: lists.active } : {}) };
+  const backup: Backup = { v: 1, values, keymaps: lists.keymaps ?? [], templates: lists.templates ?? [], phrases: lists.phrases ?? [], ...(lists.replaced?.length ? { replaced: lists.replaced } : {}), ...(lists.active ? { active: lists.active } : {}) };
   // 바뀌는 것이 없으면 앞서 남긴 되돌리기를 덮지 않는다
   if (changes.size > 0) changes.set(BACKUP_KEY, JSON.stringify(backup));
-  return { changes, dropped };
+  return { changes, dropped, deletedPhrases };
 }
 
 /** 고른 묶음을 가져오면 바뀌는 칸 */
 export function planImport(file: SettingsFile, groups: ReadonlySet<SettingGroup>, get: SettingsStorage["getItem"], newId: () => string = newKeymapId): SettingsPlan {
   const fresh = new Map<string, string | null>();
   const dropped: string[] = [];
-  const lists: { keymaps?: string[]; templates?: string[]; active?: ActiveKeymap } = {};
+  const lists: AddedLists = {};
+  let deleted = 0;
   for (const e of SETTINGS) {
     if (e.scope === "never") continue;
     // undefined: 이 칸은 건드리지 않는다
@@ -316,12 +336,19 @@ export function planImport(file: SettingsFile, groups: ReadonlySet<SettingGroup>
       if (m.added.length > 0) fresh.set(e.key, JSON.stringify(m.list));
       lists.templates = m.added;
       dropped.push(...m.dropped);
+    } else if (e.merge === "phrases") {
+      const m = mergePhrases(parsePhrases(get(PHRASES_KEY)), parsePhrases(picked).items);
+      if (m.added.length + m.replaced > 0) fresh.set(e.key, phrasesText(m.store));
+      lists.phrases = m.added;
+      lists.replaced = m.before.map((was) => ({ was, at: m.store.items.find((x) => x.id === was.id)!.updatedAt }));
+      dropped.push(...m.dropped);
+      deleted = m.deleted;
     } else fresh.set(e.key, picked);
   }
-  return planOf(get, fresh, lists, dropped);
+  return planOf(get, fresh, lists, dropped, deleted);
 }
 
-/** 모두 기본값으로. 화면 언어, 안내를 본 기록, 내 키 설정과 서식은 남기고 고른 키 설정만 처음 것으로 */
+/** 모두 기본값으로. 화면 언어, 안내를 본 기록, 내 키 설정, 서식과 악구는 남기고 고른 키 설정만 처음 것으로 */
 export function planReset(get: SettingsStorage["getItem"]): SettingsPlan {
   const fresh = new Map<string, string | null>();
   for (const e of SETTINGS) if (e.scope !== "never" && !e.merge && !RESET_KEEPS.has(e.key)) fresh.set(e.key, null);
@@ -350,8 +377,23 @@ export function planRestore(get: SettingsStorage["getItem"]): SettingsPlan | und
   }
   const gone = ids(b.templates);
   if (gone.size > 0) changes.set(TEMPLATES, JSON.stringify(parseTemplates(get(TEMPLATES)).filter((x) => !gone.has(x.id))));
+  const phrases = ids(b.phrases);
+  const replaced = (Array.isArray(b.replaced) ? b.replaced : []).flatMap((r: unknown) => {
+    // 저장 칸을 읽을 때와 같은 검사를 거친다
+    const [was] = isObject(r) ? parsePhrases(JSON.stringify({ v: 1, items: [r.was] })).items : [];
+    return was ? [{ was, at: (r as JsonObject).at }] : [];
+  });
+  if (phrases.size + replaced.length > 0) {
+    // 되돌리기는 지우기가 아니라서 지운 기록을 남기지 않는다 (같은 파일을 다시 가져올 수 있게)
+    const now = parsePhrases(get(PHRASES_KEY));
+    const back = (x: StoredPhrase): StoredPhrase => {
+      const r = replaced.find((y) => y.was.id === x.id && y.at === x.updatedAt);
+      return r ? { ...r.was, usedAt: Math.max(r.was.usedAt, x.usedAt) } : x;
+    };
+    changes.set(PHRASES_KEY, phrasesText({ ...now, items: now.items.filter((x) => !phrases.has(x.id)).map(back) }));
+  }
   changes.set(BACKUP_KEY, null);
-  return { changes, dropped: [] };
+  return { changes, dropped: [], deletedPhrases: 0 };
 }
 
 /** 모두 적거나 하나도 안 적는다. 적다가 실패하면(공간 부족 등) 처음 글로 되돌리고 false */

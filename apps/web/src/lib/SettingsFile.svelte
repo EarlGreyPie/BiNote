@@ -48,6 +48,7 @@
     playback: "ui.settingsGroupPlayback",
     keys: "ui.settingsGroupKeys",
     templates: "ui.settingsGroupTemplates",
+    phrases: "ui.settingsGroupPhrases",
     labs: "ui.settingsGroupLabs",
     guide: "ui.settingsGroupGuide",
     device: "ui.settingsGroupDevice",
@@ -212,7 +213,7 @@
               {#if g === "device"}
                 <small>{t("ui.settingsGroupDeviceHelp")}</small>
                 {#if mode === "import" && read?.file.device !== here}<small>{t("ui.settingsImportOtherDevice")}</small>{/if}
-              {:else if mode === "import" && (g === "keys" || g === "templates")}
+              {:else if mode === "import" && (g === "keys" || g === "templates" || g === "phrases")}
                 <small>{t("ui.settingsImportAdds")}</small>
               {:else if mode === "import" && g === "labs" && read?.file.values.get("mmlce.labs") === "1" && !labs.on}
                 <small>{t("ui.settingsImportLabsOn")}</small>
@@ -227,6 +228,7 @@
     {:else if read}
       {#if read.file.skipped > 0}<p class="muted">{t("ui.settingsImportSkipped", { count: read.file.skipped })}</p>{/if}
       {#if plan && plan.dropped.length > 0}<p class="muted">{t("ui.settingsImportDropped", { names: plan.dropped.join(", ") })}</p>{/if}
+      {#if plan && plan.deletedPhrases > 0}<p class="muted">{t("ui.phrasesDeletedHere", { count: plan.deletedPhrases })}</p>{/if}
       {#if plan && plan.changes.size === 0 && groups.length > 0}<p class="muted">{t("ui.settingsImportSame")}</p>{/if}
       <p>{t("ui.settingsImportReload")}</p>
       {#if unsaved}

@@ -24,6 +24,8 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "file.saveProject",
   "file.saveProjectAs",
   "file.saveStems",
+  // 인쇄는 곡을 바꾸지 않고, 세 보기에서 같은 창이다
+  "file.print",
   "edit.undo",
   "edit.redo",
   "edit.find",
@@ -93,7 +95,7 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "note.volumeUp",
   "note.volumeDown",
   "note.tie",
-  // 높이만 다시 넣기(2단계): 리듬은 둔 채 높이만 차례로 바꾼다. 피아노롤·타브에서는 할 일이 없다
+  // 높이만 다시 넣기(2단계): 리듬은 둔 채 높이만 차례로 바꾼다. 피아노롤·타브에서는 실험실(두드려 넣기)을 켰을 때만
   "staff.repitch",
   // 음 넣기(3-나): 편집 커서 자리에 음 이름·건반으로 한 음씩 넣는다. 피아노롤·타브에서는 할 일이 없다
   "staff.input",

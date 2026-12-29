@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { barBeatAt, cmp, maxChordsOf, rat, toFloat, type Command, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-  import { mergeTracksResult, mergeTracksSong, targetPossible, targetWeights, type MergeLevel, type MergeTargetOptions, type MergeTargetProgress, type MergeTargetWay, type MergeTracksOptions, type MergeTracksResult, type MergeWeight } from "@mmlce/mml";
+  import { barBeatAt, cmp, maxChordsOf, rat, samePlayerTab, toFloat, type Command, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+  import { limitOf, mergeTracksSong, trackLimits, targetPossible, targetWeights, type MergeLevel, type MergeTargetOptions, type MergeTargetProgress, type MergeTargetWay, type MergeTracksOptions, type MergeTracksResult, type MergeWeight } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { DropListen } from "./dropListen.svelte";
   import DropListenRow from "./DropListenRow.svelte";
   import EmptyingMark from "./EmptyingMark.svelte";
   import { emptyingTracks } from "./emptyingTracks.svelte";
   import { t } from "./i18n.svelte";
-  import { targetJob } from "./jobs";
+  import { mergeResultJob, targetJob } from "./jobs";
   import MergeBarView from "./MergeBarView.svelte";
+  import { BLOCK_LABEL, joinedScores, mergeJoinGroups, removedText, WAY_KIND, type JoinGroup, type JoinScore } from "./mergeJoin";
   import { labs } from "./labs.svelte";
+  import { relinkResult, reuseResult } from "./mergeResultPlan";
   import { shownWays, wayKey } from "./mergeTargetPlan";
   import {
     defaultMergeWeights,
@@ -56,6 +58,8 @@
    * 우선 트랙 음은 빼지 않는다. 뺄 음은 수와 자리(마디·박·높이)를 모두 보여 주고, 띠에 빨갛게 표시한다.
    * 실험실 mergeScore를 켜면 우선 트랙 대신 트랙마다 중요도를 고르고, 자리가 없을 때 뺄 음을 점수로 고르거나 끝을 줄여 넣는다.
    * 실험실 mergeTarget: 목표 트랙 수를 고르면 비울 트랙 조합을 워커에서 찾아 역할 표를 채운다. 역할을 직접 바꾸면 직접 선택으로 돌아간다.
+   * 실험실 mergeJoin: 트랙 묶음에서 같은 악기 악보 여러 개를 고르면 모든 트랙을 함께 줄여 첫 악보 하나로 만든다. 늘 목표 트랙 수(한도)로 시작하고,
+   * 조합 목록은 "병합 계획"이 된다.
    * 주법으로 만든 음은 묶음으로 다루기(처음 값 켬): 굴린 화음·꾸밈음·떨기를 함께 다루고, 바뀐 묶음 수와 음마다 꼬리표를 보인다.
    * 들어 보기: 적용하기 전에 병합 전·병합 후·빠지는 음만을 들려준다 (곡은 바꾸지 않는다). 곡 전체를 커서부터 듣거나,
    * 빠지는 음이 있는 마디만 되풀이해 듣는다 (앱의 반복 구간·커서는 건드리지 않는다)
@@ -70,7 +74,8 @@
     activeTrackId?: string | undefined;
     where: (trackId: string) => string;
     onseek: (at: Rat) => void;
-    onapply: (command: Command) => void;
+    /** into: 여러 악보를 하나로 모았으면 결과 악보 (고른 트랙이 없어졌을 때 그 악보를 고르게) */
+    onapply: (command: Command, into?: string) => void;
     onclose: () => void;
     /** 글자 수 맞추기 창의 한 칸으로 넣는다: 따로 창을 띄우지 않고, 적용해도 닫지 않는다 (취소 단추 없음) */
     embedded?: boolean;
@@ -104,8 +109,45 @@
   // svelte-ignore state_referenced_locally
   const groups = mergeGroups(song, profile, locked);
   // svelte-ignore state_referenced_locally
+  const joins = labs.on ? mergeJoinGroups(song, profile, locked) : { groups: [], blocked: [] };
+  // 여러 악보 묶음은 한 악보 묶음들 뒤에 둔다. 처음에는 한 악보 묶음을 고른다
+  // svelte-ignore state_referenced_locally
   let groupIndex = $state(Math.max(0, groups.findIndex((g) => !!activeTrackId && g.includes(activeTrackId))));
-  const ids = $derived(groups[groupIndex] ?? []);
+  const joinGroup = $derived<JoinGroup | undefined>(joins.groups[groupIndex - groups.length]);
+  /** 함께 줄이지 않기로 끈 악보 */
+  let joinOff = $state.raw<ReadonlySet<string>>(new Set());
+  const joinScores = $derived(joinGroup?.filter((s) => !joinOff.has(s.playerId)));
+  const join = $derived(joinScores && joinedScores(joinScores));
+  const ids = $derived(joinScores?.flatMap((s) => s.ids) ?? groups[groupIndex] ?? []);
+  /** 여러 악보: 악보 하나에 들어가는 트랙 수 */
+  const joinMax = $derived(join ? maxChordsOf(profile, song.players.find((p) => p.id === join.into)?.instrument.canonical) : 0);
+  /** 악보 이름. 같은 이름이 또 있으면 악보 번호를 앞에 붙인다 */
+  function scoreName(playerId: string): string {
+    const called = song.players.find((p) => p.id === playerId)?.name ?? "";
+    if (song.players.filter((p) => p.name === called).length < 2) return called;
+    const first = song.tracks.find((x) => x.playerId === playerId);
+    return first ? `${where(first.id)} ${called}` : called;
+  }
+  const scoreNames = (players: readonly string[]) => players.map(scoreName).join(", ");
+  function joinLabel(scores: readonly JoinScore[]): string {
+    const tracks = scores.reduce((sum, s) => sum + s.ids.length, 0);
+    const first = scoreName(scores[0]!.playerId);
+    return scores.length === 2
+      ? t("ui.mergeJoinGroup", { first, second: scoreName(scores[1]!.playerId), tracks })
+      : t("ui.mergeJoinGroupMore", { first, count: scores.length - 1, scores: scores.length, tracks });
+  }
+  function toggleScore(playerId: string, on: boolean) {
+    const next = new Set(joinOff);
+    if (on) next.delete(playerId);
+    else next.add(playerId);
+    joinOff = next;
+  }
+  /** 악보마다 타브 튜닝이 다르면 첫 악보 것을 쓴다고 알린다 */
+  const tabsDiffer = $derived.by(() => {
+    if (!join) return false;
+    const tab = (id: string) => song.players.find((p) => p.id === id)?.tab;
+    return join.from.some((id) => !samePlayerTab(tab(join.into), tab(id)));
+  });
   let roles = $state<Record<string, MergeRole>>({});
   let priority = $state<string>("");
   // ── 실험실 mergeScore: 트랙 중요도, 뺄 음 고르는 법, 끝 줄여 넣기 ──
@@ -140,8 +182,10 @@
       roles = defaultMergeRoles(song, now);
       priority = defaultPriority(song, now) ?? "";
       weights = defaultMergeWeights(song, now);
+      // 여러 악보는 늘 악보 하나의 한도까지 줄이는 계획부터 보인다
+      if (join) setTarget(Math.min(joinMax, now.length));
       // 처음 한 번만: 묶음을 바꾸면 직접 선택으로 돌아간다
-      if (startTarget !== undefined && labs.on && canTarget(startTarget)) setTarget(startTarget);
+      else if (startTarget !== undefined && labs.on && canTarget(startTarget)) setTarget(startTarget);
       startTarget = undefined;
     });
   });
@@ -160,10 +204,13 @@
     remove: ids.filter((id) => roles[id] === "remove"),
     level,
     // 목표 트랙 수로 찾을 때는 트랙을 다 비우는 것이 목적이라 일부만 몰지 않는다
-    partial: partial && target === undefined,
+    partial: partial && target === undefined && !join,
+    ...(join ? { join } : {}),
     ...(scoring ? { choose, trim, groups: grouped, weights: $state.snapshot(weights) } : { priority: priority || undefined }),
   });
-  const ready = $derived(options.keep.length > 0 && options.remove.length > 0 && (target === undefined || picked !== undefined));
+  /** 여러 악보를 직접 고를 때 한도보다 많이 남긴 트랙 수 */
+  const tooMany = $derived(join ? Math.max(0, ids.length - options.remove.length - joinMax) : 0);
+  const ready = $derived(options.keep.length > 0 && (options.remove.length > 0 || !!join) && tooMany === 0 && (target === undefined || picked !== undefined));
 
   // ── 실험실 mergeTarget: 목표 트랙 수 ──
   const targets = targetJob();
@@ -171,16 +218,21 @@
   /** 찾는 중이면 어디까지 왔는지 */
   let search = $state.raw<Pick<MergeTargetProgress, "done" | "total"> | undefined>(undefined);
   /** 찾기를 마친 상태: 다 셌음, 멈췄음(센 수), 실패 */
-  let ended = $state.raw<{ readonly kind: "all" | "stopped" | "failed"; readonly done: number; readonly total: number; readonly reachable?: number | undefined } | undefined>(undefined);
+  let ended = $state.raw<{ readonly kind: "all" | "stopped" | "failed"; readonly done: number; readonly total: number; readonly reachable?: number | undefined; readonly sampled?: number | undefined } | undefined>(undefined);
   /** 사용자가 직접 선택한 조합이면 찾기가 끝나도 추천으로 바꾸지 않는다 */
   let pickedByHand = false;
-  const shown = $derived(shownWays(ways));
+  /** 고를 수 있는 조합: 하나라도 비운다. 여러 악보는 다 비워야 악보 하나로 모을 수 있다 */
+  const pickable = (w: MergeTargetWay) => (join ? w.emptied === w.remove.length && !w.kept : w.emptied > 0);
+  const shown = $derived(shownWays(ways).filter(pickable));
   /** 제외한 트랙. 역할 표를 채워도 바뀌지 않는 글이라 찾기를 다시 부르지 않는다 */
   const skipKey = $derived(ids.filter((id) => roles[id] === "skip").join("\n"));
-  const targetOptions = $derived<MergeTargetOptions>({ level, choose, trim, groups: grouped, weights: $state.snapshot(weights), skip: skipKey ? skipKey.split("\n") : [] });
+  const targetOptions = $derived<MergeTargetOptions>({ level, choose, trim, groups: grouped, weights: $state.snapshot(weights), skip: skipKey ? skipKey.split("\n") : [], ...(join ? { join } : {}) });
   const canTarget = (n: number) => targetPossible(ids, n, target === undefined ? { ...targetOptions, weights: targetWeights(song, ids, targetOptions.weights ?? {}) } : targetOptions);
   /** 이 악보에서 한 명이 맡는 트랙 수. 음이 있는 트랙이 모두 이 묶음에 있고 이 수까지 줄이면 혼자 연주할 수 있다 */
   const soloMax = $derived(profile.ensembleSeats && song.tracks.every((x) => x.notes.length === 0 || ids.includes(x.id)) ? profile.ensembleSeats.firstMax : 0);
+  /** 고를 수 있는 가장 큰 목표: 한 트랙은 비운다. 여러 악보는 비우지 않고 모으기만 해도 된다 */
+  const targetMax = $derived(join ? Math.min(joinMax, ids.length) : ids.length - 1);
+  const waysTitle = $derived(t(join ? "ui.mergeJoinPlans" : "ui.mergeTargetWays"));
   /** 트랙 목록과 같은 악보 안 차례 */
   const numberOf = (id: string) => {
     const playerId = song.tracks.find((x) => x.id === id)?.playerId;
@@ -209,7 +261,7 @@
   /** 찾기가 끝나거나 멈췄을 때: 직접 선택했거나 듣는 중이 아니면 첫 조합으로 채운다 */
   function settlePick() {
     const best = ways[0];
-    if (best && best.emptied > 0 && !pickedByHand && !(listening && picked !== undefined) && wayKey(best) !== picked) pickWay(best, false);
+    if (best && pickable(best) && !pickedByHand && !(listening && picked !== undefined) && wayKey(best) !== picked) pickWay(best, false);
   }
   function stopSearch() {
     const at = search;
@@ -246,7 +298,7 @@
           return;
         }
         ways = found.ways;
-        ended = { kind: "all", done: found.total, total: found.total, reachable: found.reachable };
+        ended = { kind: "all", done: found.total, total: found.total, reachable: found.reachable, sampled: found.sampled };
         settlePick();
       });
     return () => {
@@ -262,29 +314,58 @@
     emptyingTracks.ids = new Set();
   });
 
-  /** 계산 결과 (고르기를 바꾸면 잠깐 뒤에 다시 센다) */
+  /** 계산 결과 (고르기를 바꾸면 잠깐 뒤에 워커에서 다시 센다) */
+  const results = mergeResultJob();
   let result = $state.raw<MergeTracksResult | undefined>(undefined);
+  /** 병합한 곡의 게임 글자 수 (결과와 함께 온다) */
+  let resultChars = $state.raw<ReadonlyMap<string, number> | undefined>(undefined);
   let busy = $state(false);
   /** 자리 맞추기 (자리마다 한도가 다른 게임만) */
   let slots = $state(true);
   $effect(() => {
-    const fit = slots;
-    const opts = options;
-    const base = song;
     if (!ready) {
       result = undefined;
       busy = false;
       return;
     }
+    const base = song;
+    const request = { song: base, profile, options, locked: [...locked], slots };
+    let live = true;
     busy = true;
-    const timer = setTimeout(() => {
-      result = mergeTracksResult(base, profile, opts, locked, fit);
+    const timer = setTimeout(async () => {
+      const reply = await results.run(request);
+      if (!live) return;
+      result = reply && relinkResult(reply, base);
+      resultChars = reply?.chars;
       busy = false;
     }, 120);
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      results.cancel();
+    };
   });
-  const changed = $derived(!!result && !result.kept && (result.emptied.length > 0 || result.partial.length > 0));
-  const rows = $derived(changed && result ? previewRows(song, result.song, profile, (s) => (s === song ? chars : gameCharsOf(s, profile))) : []);
+  $effect(() => () => results.dispose());
+  const changed = $derived(!!result && !result.kept && (result.emptied.length > 0 || result.partial.length > 0 || !!join));
+  /** 여러 악보: 모은 악보의 트랙마다 게임 글자 수 */
+  const joinChars = $derived.by(() => {
+    if (!changed || !result || !join) return [];
+    const count = gameCharsOf(result.song, profile, resultChars);
+    const limits = trackLimits(result.song, profile);
+    return result.song.tracks.filter((x) => x.playerId === join.into).map((x) => ({ chars: count(x.id), limit: limitOf(limits, x.id, profile) }));
+  });
+  /** 고른 계획의 차례를 한 줄로 */
+  const steps = $derived.by(() => {
+    if (!changed || !result || !join) return "";
+    const parts = [
+      ...(result.emptied.length > 0 ? [t("ui.mergeJoinStepMove", { tracks: result.emptied.length })] : []),
+      ...(dropped.length > 0 ? [t("ui.mergeJoinStepDrop", { count: dropped.length })] : []),
+      ...(trimmed.length > 0 ? [t("ui.mergeJoinStepTrim", { count: trimmed.length })] : []),
+      t("ui.mergeJoinStepGather", { into: scoreName(join.into), from: scoreNames(join.from) }),
+    ];
+    return parts.map((part, i) => `${"①②③④"[i]} ${part}`).join(" → ");
+  });
+  const rows = $derived(changed && result ? previewRows(song, result.song, profile, (s) => (s === song ? chars : gameCharsOf(s, profile, resultChars))) : []);
   /** 뺀 음 (시간 순) */
   const dropped = $derived(changed && result ? [...result.dropped].sort((a, b) => cmp(a.note.start, b.note.start)) : []);
   /** 끝을 줄여 넣은 음 (시간 순)과 사라지는 끝부분 */
@@ -303,6 +384,8 @@
   );
 
   const name = (id: string) => song.tracks.find((tr) => tr.id === id)?.name ?? "";
+  /** 악보가 여럿이면 어느 악보의 트랙인지 함께 적는다 */
+  const placeName = (id: string) => (join ? `${scoreName(song.tracks.find((tr) => tr.id === id)?.playerId ?? "")} ${name(id)}` : name(id));
   const color = (id: string) => colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--muted)";
   const end = $derived(songEnd(song));
   /** 띠: 남는 트랙마다 한 줄 (원래 음은 흐리게, 다른 트랙에서 온 음은 그 트랙 색), 맨 아래 줄은 뺀 음 */
@@ -417,28 +500,45 @@
   });
 
   function apply() {
-    if (!changed || busy) return;
-    onapply(mergeTracksSong(profile, options, locked, t("ui.merge"), slots));
+    if (!changed || !result || busy) return;
+    onapply(reuseResult(mergeTracksSong(profile, options, locked, t("ui.merge"), slots), song, result), join?.into);
     finish();
   }
 </script>
 
 <svelte:element this={embedded ? "div" : "dialog"} bind:this={dialog} class:embedded {...embedded ? {} : { onclose }}>
   {#if !embedded}<h2>{t("ui.merge")}</h2>{/if}
-  <p class="muted">{t("ui.mergeIntro")}</p>
+  <p class="muted">{t(joins.groups.length > 0 ? "ui.mergeJoinIntro" : "ui.mergeIntro")}</p>
 
-  {#if groups.length === 0}
-    <p class="warn">{t("ui.mergeNoGroups")}</p>
+  {#if groups.length + joins.groups.length === 0}
+    <p class="warn">{t(labs.on ? "ui.mergeJoinNoGroups" : "ui.mergeNoGroups")}</p>
   {:else}
-    {#if groups.length > 1}
+    {#if groups.length + joins.groups.length > 1 || joinGroup}
       <label class="row">
         {t("ui.mergeGroup")}
         <select bind:value={groupIndex}>
           {#each groups as g, i (g.join())}
             <option value={i}>{where(g[0]!)} · {g.map(name).join(", ")}</option>
           {/each}
+          {#each joins.groups as g, i (g[0]!.playerId)}
+            <option value={groups.length + i}>{joinLabel(g)}</option>
+          {/each}
         </select>
       </label>
+    {/if}
+
+    {#if joinGroup && joinScores && join}
+      <section class="join" aria-label={t("ui.mergeJoinScores")}>
+        <div class="row">
+          <strong>{t("ui.mergeJoinScores")}</strong>
+          {#each joinGroup as s (s.playerId)}
+            {@const on = !joinOff.has(s.playerId)}
+            <label><input type="checkbox" checked={on} disabled={on && joinScores.length <= 2} onchange={(e) => toggleScore(s.playerId, e.currentTarget.checked)} /> {t("ui.mergeJoinScore", { name: scoreName(s.playerId), count: s.ids.length })}</label>
+          {/each}
+        </div>
+        <p class="small">{t("ui.mergeJoinInto", { scores: joinScores.length, tracks: ids.length, name: scoreName(join.into) })}</p>
+        {#if tabsDiffer}<p class="small">{t("ui.mergeJoinTab", { name: scoreName(join.into) })}</p>{/if}
+      </section>
     {/if}
 
     {#if labs.on}
@@ -446,24 +546,24 @@
         <strong>{t("ui.mergeTarget")}</strong>
         <span class="seg" role="group" aria-label={t("ui.mergeTarget")}>
           <button class="small" class:on={target === undefined} aria-pressed={target === undefined} onclick={() => setTarget(undefined)}>{t("ui.mergeTargetManual")}</button>
-          {#each { length: ids.length - 1 } as _, i (i)}
-            {@const n = ids.length - 1 - i}
+          {#each { length: targetMax } as _, i (i)}
+            {@const n = targetMax - i}
             <button class="small" class:on={target === n} aria-pressed={target === n} aria-label={t("ui.mergeTargetN", { count: n })} disabled={target !== n && !canTarget(n)} onclick={() => setTarget(n)}>{n}</button>
           {/each}
         </span>
         {#if target !== undefined}
           <span class="muted small">
-            {t("ui.mergeTargetFromTo", { from: ids.length, to: target })}
+            {join ? t("ui.mergeJoinLimit", { from: ids.length, to: target, max: joinMax }) : t("ui.mergeTargetFromTo", { from: ids.length, to: target })}
             {#if target <= soloMax}{t("ui.mergeTargetSolo", { count: soloMax })}{/if}
           </span>
         {/if}
       </div>
       {#if target !== undefined}
-        <section class="ways" aria-label={t("ui.mergeTargetWays")}>
+        <section class="ways" aria-label={waysTitle}>
           <div class="row" role="status">
-            <strong>{t("ui.mergeTargetWays")}</strong>
+            <strong>{waysTitle}</strong>
             {#if search}
-              <progress max={Math.max(1, search.total)} value={search.done} aria-label={t("ui.mergeTargetWays")}></progress>
+              <progress max={Math.max(1, search.total)} value={search.done} aria-label={waysTitle}></progress>
               <span class="muted small">{search.total > 0 && search.done === search.total ? t("ui.mergeTargetVerify") : t("ui.mergeTargetProgress", { done: search.done, total: search.total })}</span>
               <button class="small" onclick={stopSearch}>{t("ui.mergeTargetStop")}</button>
             {:else if ended?.kind === "failed"}
@@ -471,29 +571,36 @@
             {:else if ended?.total === 0 && ended.kind === "all"}
               <span class="warn">{t("ui.mergeTargetGuarded")}</span>
             {:else if ended}
-              <span class="muted small">{ended.kind === "stopped" ? t("ui.mergeTargetStopped", { done: ended.done, total: ended.total }) : t("ui.mergeTargetAll", { total: ended.total })}</span>
+              <span class="muted small">{ended.kind === "stopped" ? t("ui.mergeTargetStopped", { done: ended.done, total: ended.total }) : ended.sampled !== undefined ? t("ui.mergeJoinSampled", { total: ended.sampled, count: ended.total }) : t("ui.mergeTargetAll", { total: ended.total })}</span>
             {/if}
           </div>
           {#if ended?.reachable !== undefined}
             <p class="warn">
-              {ended.reachable < ids.length ? t("ui.mergeTargetReach", { count: ended.reachable }) : t("ui.mergeTargetReachNone")}
+              {join && ended.reachable > joinMax ? t("ui.mergeJoinReach", { level, count: ended.reachable, max: joinMax }) : ended.reachable < ids.length ? t("ui.mergeTargetReach", { count: ended.reachable }) : t("ui.mergeTargetReachNone")}
               {#if level < 3}<button class="small" onclick={() => setLevel(3)}>{t("ui.mergeTargetLevel3")}</button>{/if}
             </p>
           {/if}
-          {#if shown.some((w) => w.emptied > 0)}
-            <div role="radiogroup" aria-label={t("ui.mergeTargetWays")} class="way-list">
-              {#each shown.filter((w) => w.emptied > 0) as way (wayKey(way))}
+          {#if join && ended && ended.reachable === undefined && ended.total > 0 && shown.length === 0}<p class="warn">{t("ui.mergeJoinNoPlan")}</p>{/if}
+          {#if shown.length > 0}
+            <div role="radiogroup" aria-label={waysTitle} class="way-list" class:wide={!!join}>
+              {#each shown as way (wayKey(way))}
                 {@const full = way.emptied === way.remove.length}
                 <label class="way" class:on={picked === wayKey(way)}>
                   <input type="radio" name="merge-way" checked={picked === wayKey(way)} onchange={() => pickWay(way, true)} />
-                  <span><strong>{t("ui.mergeTargetWay", { tracks: way.remove.map(numberOf).join(" · ") })}</strong> <span class="muted small">{way.remove.map(name).join(", ")}</span></span>
-                  <span>{way.dropped > 0 ? t("ui.mergeTargetDrop", { count: way.dropped }) : t("ui.mergeTargetNoDrop")}</span>
+                  {#if joinScores}
+                    <span><strong>{way.remove.length > 0 ? t("ui.mergeTargetWay", { tracks: removedText(joinScores, way.remove, scoreName) }) : t("ui.mergeJoinKeepAll")}</strong> {#if way.kind}<span class="muted small">{t(WAY_KIND[way.kind])}</span>{/if}</span>
+                  {:else}
+                    <span><strong>{t("ui.mergeTargetWay", { tracks: way.remove.map(numberOf).join(" · ") })}</strong> <span class="muted small">{way.remove.map(name).join(", ")}</span></span>
+                  {/if}
+                  <span>{way.dropped > 0 ? t("ui.mergeTargetDrop", { count: way.dropped }) : t("ui.mergeTargetNoDrop")}{#if join && way.trimmed > 0}<span class="muted small">{" · "}{t("ui.mergeJoinTrim", { count: way.trimmed })}</span>{/if}</span>
                   <span class="muted small">
                     {#if ended?.kind === "all" && way === ways[0] && full && !way.kept}<span class="best">{t("ui.mergeTargetBest")}</span>{/if}
                     {#if !full}{t("ui.mergeTargetPart", { count: way.emptied })}{/if}
-                    {#if way.back}{t("ui.mergeTargetBack")}{/if}
+                    {#if way.back && !join}{t("ui.mergeTargetBack")}{/if}
+                    {#each way.over ?? [] as o (o.n)}<span class="warn">{t("ui.mergeJoinOver", { n: o.n, chars: o.chars, limit: o.limit })}</span>{" "}{/each}
                   </span>
                 </label>
+                {#if picked === wayKey(way) && steps}<p class="steps small">{steps}</p>{/if}
               {/each}
             </div>
           {/if}
@@ -507,6 +614,10 @@
       </thead>
       <tbody>
         {#each ids as id (id)}
+          {@const score = joinScores?.find((s) => s.ids[0] === id)}
+          {#if score && join}
+            <tr class="score"><td colspan="5"><strong>{scoreName(score.playerId)}</strong>{#if score.playerId !== join.into}<span class="muted small">{" · "}{t("ui.mergeJoinGone")}</span>{/if}</td></tr>
+          {/if}
           <tr>
             <td>
               <span class="dot" style:background={color(id)}></span>
@@ -574,16 +685,23 @@
         </label>
       {/if}
     {/if}
-    <label class="partial">
+    {#if !join}<label class="partial">
       <input type="checkbox" checked={partial && target === undefined} disabled={target !== undefined} onchange={(e) => setPartial(e.currentTarget.checked)} />
       {t("ui.mergePartial")}
       <span class="muted small">{t("ui.mergePartialHelp")}</span>
-    </label>
+    </label>{/if}
 
-    {#if !ready}
+    {#if tooMany > 0}
+      <p class="warn">{t("ui.mergeJoinTooMany", { max: joinMax, count: tooMany })}</p>
+    {:else if !ready}
       {#if target === undefined}<p class="muted">{t("ui.mergePickBoth")}</p>{/if}
     {:else if busy}
       <p class="muted">{t("ui.spreadCounting")}</p>
+    {:else if result?.kept === "count"}
+      {#each result.stuck as s (s.trackId)}
+        <p class="warn">{t(level === 1 ? "ui.mergeStuck1" : "ui.mergeStuck", { name: placeName(s.trackId), count: s.left })}</p>
+      {/each}
+      <p class="warn">{t("ui.mergeJoinStuck")}</p>
     {:else if result?.kept}
       <p class="warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
     {:else if result}
@@ -599,6 +717,7 @@
       {#if changed}
         <p>
           {#if result.emptied.length > 0}{t("ui.mergeSummary", { moved: result.moved, removed: result.emptied.length })}{/if}
+          {#if joinScores}<strong>{t("ui.mergeJoinSummary", { from: joinScores.length })}</strong>{/if}
           {#if dropped.length > 0}
             <strong class="warn">{t("ui.mergeDropped", { count: dropped.length })}</strong>
             {#if loss}<span class="muted">{t("ui.mergeLoss", { top: loss.top, bottom: loss.bottom, names: loss.names })}</span>{/if}
@@ -607,6 +726,13 @@
           {/if}
           {#if trimmed.length > 0}<strong>{t("ui.mergeTrimmed", { count: trimmed.length })}</strong>{/if}
         </p>
+        {#if steps && target === undefined}<p class="small"><strong>{t("ui.mergeJoinCustom")}</strong> {steps}</p>{/if}
+        {#if joinChars.length > 0}
+          <p class="small" class:warn={joinChars.some((x) => x.chars > x.limit)}>
+            {t("ui.mergeJoinChars", { list: joinChars.map((x) => x.chars.toLocaleString()).join(" · "), limit: Math.max(...joinChars.map((x) => x.limit)).toLocaleString() })}
+            {#if joinChars.some((x) => x.chars > x.limit)}{t("ui.mergeJoinSpread")}{/if}
+          </p>
+        {/if}
         {#if groupCounts.length > 0 && techniques}
           <p class="group-counts">
             {t("ui.mergeGroupsChanged", { total: techniques.total, count: techniques.changes.length })}
@@ -651,7 +777,7 @@
         </svg>
         {#if dropped.length > 0}
           <p class="muted small">
-            {droppedBy.map((x) => t("ui.mergeDroppedFrom", { name: name(x.id), count: x.count })).join(" · ")}
+            {droppedBy.map((x) => t("ui.mergeDroppedFrom", { name: placeName(x.id), count: x.count })).join(" · ")}
           </p>
           {#if (result.louder?.length ?? 0) > 0}
             <p class="muted small">{t("ui.mergeLouder", { count: result.louder!.length })}</p>
@@ -666,7 +792,7 @@
                 {/if}
                 <button class="small link" onclick={() => onseek(d.note.start)}>{place(d.note.start)}</button>
                 <span class="dot" style:background={color(d.trackId)}></span>
-                {name(d.trackId)} · {pitchLabel(d.note.pitch)} <span class="muted">v{d.note.vol}{#if loss?.reasons.has(d.note)}{" · "}{t(REASON_LABEL[loss.reasons.get(d.note)!])}{/if}{#if techniques?.tags.has(d.note)}{" · "}{t(tagLabel(techniques.tags.get(d.note)!))}{/if}</span>
+                {placeName(d.trackId)} · {pitchLabel(d.note.pitch)} <span class="muted">v{d.note.vol}{#if loss?.reasons.has(d.note)}{" · "}{t(REASON_LABEL[loss.reasons.get(d.note)!])}{/if}{#if techniques?.tags.has(d.note)}{" · "}{t(tagLabel(techniques.tags.get(d.note)!))}{/if}</span>
               </li>
             {/each}
           </ul>
@@ -685,7 +811,7 @@
                   {/if}
                   <button class="small link" onclick={() => onseek(head.start)}>{place(head.start)}</button>
                   <span class="dot" style:background={color(unit.trackId)}></span>
-                  {name(unit.trackId)} · {pitchLabel(head.pitch)} <span class="muted">v{head.vol} · {t("ui.mergeTrimmedBy", { percent: trimmedPercent(unit) })}{#if techniques?.tags.has(head)}{" · "}{t(tagLabel(techniques.tags.get(head)!))}{/if}</span>
+                  {placeName(unit.trackId)} · {pitchLabel(head.pitch)} <span class="muted">v{head.vol} · {t("ui.mergeTrimmedBy", { percent: trimmedPercent(unit) })}{#if techniques?.tags.has(head)}{" · "}{t(tagLabel(techniques.tags.get(head)!))}{/if}</span>
                 </li>
               {/each}
             </ul>
@@ -710,6 +836,9 @@
       {/if}
     {/if}
   {/if}
+  {#each joins.blocked as b (b.playerId)}
+    <p class="muted small">{t(BLOCK_LABEL[b.reason], { name: scoreName(b.playerId) })}</p>
+  {/each}
 
   <footer>
     {#if !embedded}<button onclick={() => (dialog as HTMLDialogElement).close()}>{t("ui.cancel")}</button>{/if}
@@ -720,6 +849,26 @@
 </svelte:element>
 
 <style>
+  .join {
+    margin: 8px 0;
+    padding: 6px 10px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-inner);
+  }
+  .join p {
+    margin: 4px 0 0;
+  }
+  .steps {
+    margin: 0;
+    padding: 4px 10px 6px 34px;
+  }
+  .steps + .way {
+    border-top: 1px solid var(--line);
+  }
+  .roles tr.score td {
+    text-align: left;
+    background: color-mix(in srgb, var(--line) 35%, transparent);
+  }
   .ways {
     margin: 6px 0;
   }
@@ -737,6 +886,11 @@
     min-height: var(--ctl-h);
     padding: 4px 10px;
   }
+  /* 여러 악보: 계획 이름이 길어 첫 칸을 넓힌다 */
+  .wide .way {
+    grid-template-columns: auto minmax(0, 2.6fr) minmax(0, 1.2fr) minmax(0, 1.1fr);
+    word-break: keep-all;
+  }
   .way + .way {
     border-top: 1px solid var(--line);
   }
@@ -750,7 +904,8 @@
     color: var(--text);
   }
   @media (max-width: 520px) {
-    .way {
+    .way,
+    .wide .way {
       grid-template-columns: auto minmax(0, 1fr);
     }
     .way > :nth-child(n + 3) {

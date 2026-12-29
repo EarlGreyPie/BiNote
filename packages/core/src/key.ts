@@ -22,6 +22,18 @@ export function keyTonic(fifths: number): number {
   return (((clampFifths(fifths) * 7) % 12) + 12) % 12;
 }
 
+/**
+ * 조표를 반음 semitones개만큼 옮긴다. 같은 으뜸음을 적는 방법이 둘이면(올림표 5개 = 내림표 7개) 표가 적은 쪽,
+ * 수가 같으면(올림표 6개 = 내림표 6개) 원래 조표의 방향을 따른다. 옥타브째 옮기면 그대로다
+ */
+export function shiftFifths(fifths: number, semitones: number): number {
+  const from = clampFifths(fifths);
+  if (semitones % 12 === 0) return from;
+  const tonic = (((keyTonic(from) + semitones) % 12) + 12) % 12;
+  const same = KEY_FIFTHS.filter((f) => keyTonic(f) === tonic);
+  return same.reduce((a, b) => (Math.abs(b) < Math.abs(a) || (Math.abs(b) === Math.abs(a) && b < 0 === from < 0) ? b : a));
+}
+
 /** 이 조 음계에 드는 음 번호 % 12 (오름차순) */
 export function keyScale(fifths: number): number[] {
   const tonic = keyTonic(fifths);

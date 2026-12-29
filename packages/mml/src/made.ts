@@ -1,4 +1,4 @@
-import { adoptMade, recordMade, sameNotes, type Command, type MadeInfo, type MadeNotes, type MadeRestore, type Song } from "@mmlce/core";
+import { adoptMade, amendMade, recordMade, sameNotes, type Command, type MadeAmend, type MadeInfo, type MadeNotes, type MadeRestore, type Song } from "@mmlce/core";
 import { setTracksNotes } from "./edit.js";
 
 /**
@@ -51,12 +51,57 @@ export function madeCommand(command: Command, info: MadeInfo, base?: (song: Song
   return self;
 }
 
+/** 한 번에 넣을 단계 하나. info가 없으면 기록을 남기지 않는다. 함수면 앞 단계들이 남긴 기록 id를 받는다 (단계 순서대로, 남기지 않았으면 undefined) */
+export interface MadeStep {
+  readonly command: Command;
+  readonly info?: MadeInfo | ((ids: readonly (string | undefined)[]) => MadeInfo) | undefined;
+}
+
+/**
+ * 만든 기록 여럿을 실행 취소 한 칸으로 (화음으로 시작: 멜로디와 반주). 앞 단계를 넣은 곡에 다음 단계를 넣고, 단계마다 제 기록을 남긴다.
+ * base는 madeCommand와 같다
+ */
+export function madeCommands(label: string, steps: readonly MadeStep[], base?: (song: Song) => Song): Command {
+  const self: Command = {
+    label,
+    apply(song) {
+      let now = base ? base(song) : song;
+      if (base && now === song) return song;
+      const ids: (string | undefined)[] = [];
+      for (const { command, info } of steps) {
+        const next = command.apply(now);
+        const before = new Set((now.made ?? []).map((r) => r.id));
+        const made = info && recordMade(now, next, typeof info === "function" ? info(ids) : info);
+        ids.push(made?.made?.find((r) => !before.has(r.id))?.id);
+        now = made ?? next;
+      }
+      return now;
+    },
+    invert: (before) => ({ label, apply: () => before, invert: () => self }),
+  };
+  return self;
+}
+
 /** 기록 없는 음을 만든 음으로 알아보기 (실행 취소 한 칸). 그사이 음이 바뀌어 붙일 수 없으면 곡 그대로 */
 export function adoptMadeCommand(info: MadeInfo, before: readonly MadeNotes[], after: readonly MadeNotes[], label: string): Command {
   const command: Command = {
     label,
     apply: (song) => adoptMade(song, info, before, after),
     invert: (prev) => ({ label, apply: () => prev, invert: () => command }),
+  };
+  return command;
+}
+
+/** 기록 하나의 음 일부만 바꾼다 (실행 취소 한 칸). from을 세운 뒤 음이 바뀐 곡이면 넣지 않고 곡 그대로 */
+export function amendMadeCommand(from: Song, amend: MadeAmend, label: string): Command {
+  const command: Command = {
+    label,
+    apply(song) {
+      if (!sameNotes(song, from)) return song;
+      const next = amendMade(song, amend);
+      return next ? { ...setTracksNotes(next.changes, undefined, "tail").apply(song), made: next.made } : song;
+    },
+    invert: (before) => ({ label, apply: () => before, invert: () => command }),
   };
   return command;
 }

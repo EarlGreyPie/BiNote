@@ -22,7 +22,8 @@ import { loadStored, parseJson, saveStored } from "./persist";
  * 서식 파일로 내보낸 것도 프로젝트 파일에 template 표시만 단 것이다 (열면 늘 이름 없는 새 곡이 된다)
  */
 
-export type TemplateKind = ProjectTemplateMark["kind"];
+/** 악구(phrase)는 서식이 아니라 악구 보관함의 것이다 (phrases.ts) */
+export type TemplateKind = Exclude<ProjectTemplateMark["kind"], "phrase">;
 
 /** 이 브라우저에 남긴 서식 하나 */
 export interface StoredTemplate {

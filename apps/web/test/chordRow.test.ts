@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rat, type AccompChord, type NamedChord } from "@mmlce/core";
-import { chordLabels, chordRowSparse, chordSpotAt, fitChordRow, pickStaffChords, type ChordLabel } from "../src/lib/chordRow";
+import { chordLabels, chordRowSparse, chordSpotAt, drawChordRow, fitChordRow, pickStaffChords, type ChordLabel } from "../src/lib/chordRow";
 import { chordRowSize, inChordRow, type RollView } from "../src/lib/roll";
 import { STAFF_CHORD_ROW, staffGeom } from "../src/lib/staffLayout";
 
@@ -107,5 +107,40 @@ describe("줄 자리", () => {
     const rows = [{ clef: "treble" as const, voices: [] }];
     expect(staffGeom(rows, false, true).height - staffGeom(rows).height).toBe(STAFF_CHORD_ROW);
     expect(staffGeom(rows, false, true).staveY[0]! - staffGeom(rows).staveY[0]!).toBe(STAFF_CHORD_ROW);
+  });
+});
+
+describe("그리기", () => {
+  /** 그린 것과 폭을 잰 횟수를 적는 캔버스 */
+  function paper() {
+    const drawn: unknown[] = [];
+    let measured = 0;
+    const g = {
+      save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+      fillStyle: "", font: "", globalAlpha: 1,
+      measureText: (text: string) => (measured++, { width: width(text) }),
+      fillRect: (...box: number[]) => drawn.push(["rect", ...box]),
+      fillText(text: string, x: number, y: number) { drawn.push([text, x, y, g.globalAlpha]); },
+    };
+    return { g: g as unknown as CanvasRenderingContext2D, drawn, measured: () => measured };
+  }
+  const labels = Array.from({ length: 400 }, (_, i): ChordLabel => ({ ...chordLabels([named(0, 4, [C, G7, Bb][i % 3]!)], ON)[0]!, at: i, end: i + 1, bar: i + 1, weak: i % 5 === 0 }));
+  const PX = 40;
+
+  it.each([true, false])("화면에 걸리는 이름은 모두 그리고, 화면 밖 이름은 폭을 재지 않는다 (가로 %s)", (horizontal) => {
+    const fit = fitChordRow(labels, PX, horizontal ? width : () => 11);
+    const [lo, hi] = [28, 828];
+    for (let scroll = -50; scroll < 400 * PX; scroll += 333.3) {
+      const { g, drawn, measured } = paper();
+      const screenOf = (at: number) => (horizontal ? lo + at * PX - scroll : hi - at * PX + scroll);
+      drawChordRow(g, { fit, horizontal, axis: [lo, hi], at: 10, size: 16, font: 11, screenOf, css: (name) => name });
+      const seen = fit.spots.filter(({ label }) => {
+        const p = screenOf(label.at);
+        return horizontal ? p + width(label.text) >= lo - 4 && p <= hi : p >= lo && p - 11 <= hi;
+      });
+      const names = drawn.filter((d) => (d as unknown[])[0] !== "rect" && (d as unknown[])[0] !== "…").map((d) => (d as unknown[])[0]);
+      expect(names).toEqual(seen.map((s) => s.label.text));
+      expect(measured()).toBeLessThanOrEqual(seen.length + 4);
+    }
   });
 });

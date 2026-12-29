@@ -1,5 +1,5 @@
 import { add, barBounds, cmp, eq, sub, toFloat, type GameProfile, type Note, type Song, type Track } from "@mmlce/core";
-import { fitTrim, type DroppedNote, type MergeWeight, type TrimChange, type TrimDrop, type TrimHeavyBar, type TrimLevel, type TrimLevelResult, type TrimProgress, type TrimResult } from "@mmlce/mml";
+import { fitTrim, type HitLength, type DroppedNote, type MergeWeight, type TrimChange, type TrimDrop, type TrimHeavyBar, type TrimLevel, type TrimLevelResult, type TrimProgress, type TrimResult } from "@mmlce/mml";
 import type { RecordBand } from "./record/bands";
 
 // 워커와 화면 쪽이 같이 쓰는 글자 수 조정하기 계산 (실험실 fitTrim). jobs.ts는 워커를 만들므로 워커가 불러오면 순환이 된다
@@ -12,10 +12,14 @@ export interface TrimRequest {
   /** 지키기를 누른 음 id */
   readonly keep: readonly string[];
   readonly outer: boolean;
+  readonly moreRest?: boolean;
+  /** 타악기 트랙의 음 길이 늘이기와, 빼지 않게 끈 음 묶음 */
+  readonly longer?: HitLength;
+  readonly keepHits?: readonly string[];
 }
 
-export function planTrim({ song, profile, locked, weights, keep, outer }: TrimRequest, onProgress: (progress: TrimProgress) => void): TrimResult {
-  return fitTrim(song, profile, { locked: new Set(locked), weights, keep: new Set(keep), outer }, onProgress);
+export function planTrim({ song, profile, locked, weights, keep, outer, moreRest, longer, keepHits }: TrimRequest, onProgress: (progress: TrimProgress) => void): TrimResult {
+  return fitTrim(song, profile, { locked: new Set(locked), weights, keep: new Set(keep), outer, moreRest, longer, keepHits: new Set(keepHits) }, onProgress);
 }
 
 const sameNote = (a: Note, b: Note) => {
@@ -25,7 +29,7 @@ const sameNote = (a: Note, b: Note) => {
 };
 
 /** 워커를 거치며 새로 만들어진 음과 트랙을, 바뀌지 않은 것은 지금 곡의 객체로 되돌린다 (빠지는 음 찾기와 바뀐 트랙 가리기는 객체로 견준다) */
-export function boundLevel(song: Song, level: TrimLevelResult): TrimLevelResult {
+export function binder(song: Song) {
   const notes = new Map(song.tracks.map((t) => [t.id, new Map(t.notes.map((n) => [n.id, n]))]));
   const unit = <T extends { readonly trackId: string; readonly notes: readonly Note[] }>(u: T): T => ({ ...u, notes: u.notes.map((n) => notes.get(u.trackId)?.get(n.id) ?? n) });
   const track = (t: Track): Track => {
@@ -39,6 +43,11 @@ export function boundLevel(song: Song, level: TrimLevelResult): TrimLevelResult 
     const same = t.mml === was.mml && next.length === was.notes.length && next.every((n, i) => n === was.notes[i]);
     return same ? was : { ...t, notes: next };
   };
+  return { unit, track };
+}
+
+export function boundLevel(song: Song, level: TrimLevelResult): TrimLevelResult {
+  const { unit, track } = binder(song);
   return {
     ...level,
     dropped: level.dropped.map((d) => ({ ...unit(d), ...(d.partner ? { partner: unit(d.partner) } : {}) })),
@@ -54,7 +63,7 @@ export const firstLevel = (levels: readonly TrimLevelResult[]): TrimLevel | unde
 export const dropCount = (level: TrimLevelResult) => level.dropped.filter((d) => d.why !== "join").length;
 export const joinCount = (level: TrimLevelResult) => level.dropped.length - dropCount(level);
 
-export const droppedNotes = (level: TrimLevelResult): DroppedNote[] => level.dropped.flatMap((d) => d.notes.map((note) => ({ trackId: d.trackId, note })));
+export const droppedNotes = (level: Pick<TrimLevelResult, "dropped">): DroppedNote[] => level.dropped.flatMap((d) => d.notes.map((note) => ({ trackId: d.trackId, note })));
 
 /** 빠지는 음 목록의 한 마디 */
 export interface TrimBarGroup {
@@ -98,18 +107,22 @@ export interface TrimMarks {
   readonly bands: readonly RecordBand[];
 }
 
-export function trimMarks(song: Song, level: TrimLevelResult): TrimMarks {
+export function heavyBands(song: Song, list: readonly TrimHeavyBar[]): RecordBand[] {
+  const heavy = new Map<number, number>();
+  for (const h of list) heavy.set(h.bar, (heavy.get(h.bar) ?? 0) + h.lost);
+  return [...heavy].map(([bar, lost]) => {
+    const [from, to] = barBounds(song.timeSig, bar);
+    return { from: toFloat(from), to: toFloat(to), label: `−${lost}`, active: true };
+  });
+}
+
+export function trimMarks(song: Song, level: Pick<TrimLevelResult, "dropped" | "trimmed" | "heavy">): TrimMarks {
   const gone = droppedNotes(level).map((d) => d.note);
   const lengths = level.trimmed.filter((c) => c.end);
-  const heavy = new Map<number, number>();
-  for (const h of level.heavy) heavy.set(h.bar, (heavy.get(h.bar) ?? 0) + h.lost);
   return {
     ghosts: [...gone, ...lengths.flatMap(changedTail)],
     dropped: new Set(gone.map((n) => n.id)),
     trimmed: new Set(lengths.map((c) => c.notes[0]!.id)),
-    bands: [...heavy].map(([bar, lost]) => {
-      const [from, to] = barBounds(song.timeSig, bar);
-      return { from: toFloat(from), to: toFloat(to), label: `−${lost}`, active: true };
-    }),
+    bands: heavyBands(song, level.heavy),
   };
 }

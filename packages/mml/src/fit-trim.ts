@@ -29,6 +29,7 @@ import { noteChains } from "./merge.js";
 import { TRACK_WEIGHT, TRIM_COST, type MergeWeight } from "./merge-score.js";
 import { cutUnit, nearLength, noteEnd, unitEnd } from "./note-unit.js";
 import { fitOneBook } from "./one-book.js";
+import { HIT_LENGTHS, hitGroups, hitLoss, longerEnds, type HitGroup, type HitLength } from "./percussion.js";
 import { songForOutput } from "./pitchless.js";
 import { settleMove, type SettleKept } from "./settle.js";
 import { placeTempoByScore } from "./tempo-placement.js";
@@ -45,6 +46,9 @@ import { writtenLength } from "./written-length.js";
  *    글자 수는 앞뒤 세 묶음만 다시 써서 어림하고, 한 차례 할 때마다 트랙 전체를 다시 써서 잰다.
  * 3. 한도에 들어가면 멈추고, 손해가 큰 것부터 되돌려도 한도 안인지 본다.
  * 4. settleMove로 마무리하고 measureTracks로 잰다. 아직 넘으면 2로 돌아간다.
+ *
+ * 타악기(높이가 없는 악기) 트랙은 2의 다듬기를 다 해도 넘칠 때 음 점수 대신 마디 안 자리로 고른다 (percussion.ts):
+ * 같은 자리의 음을 묶어 덜 중요한 자리부터 함께 빼고, 마디 첫 박과 연달아 두 음은 빼지 않는다. double 단계는 다른 타악기와 겹친 음만 뺀다.
  *
  * 세는 단위는 음 묶음(음 하나 또는 &로 이은 음들)이다. 같은 음을 여러 번 이어 적은 것도 한 음으로 센다.
  */
@@ -63,6 +67,8 @@ export const TRIM_TUNING = {
   /** 음 뒤 쉼표를 채울 수 있는 길이 (온음표 단위)와 음 길이에 견준 비율 */
   fillRest: 1 / 16,
   fillShare: 1 / 2,
+  /** 쉼표 더 메우기(moreRest)를 켰을 때 소리가 줄어드는 악기에서 채우는 쉼표 길이. 음 길이와 견주지 않는다 */
+  moreRest: 1 / 8,
   /** 길이를 단순하게 바꿀 때 바뀌어도 되는 비율 */
   lengthShare: 1 / 8,
   /** 같은 음 잇기 손해 = 뒤 음 점수 × joinCost */
@@ -79,12 +85,20 @@ export type TrimTuning = { readonly [K in keyof typeof TRIM_TUNING]: number };
 
 export interface TrimOptions {
   readonly locked?: ReadonlySet<string> | undefined;
+  /** 넘쳐도 그대로 둘 트랙 (악기가 섞인 악보를 악기마다 따로 맞출 때 다른 악기). 맞았는지 볼 때 세지 않는다 */
+  readonly leave?: ReadonlySet<string> | undefined;
   /** 트랙 중요도. guard 트랙은 빼지도 다듬지도 않는다. 없는 트랙은 normal (처음 값은 trimWeights) */
   readonly weights?: Readonly<Record<string, MergeWeight>> | undefined;
   /** 사용자가 지키기를 누른 음 id. 빼지도 이어 붙이지도 않는다 */
   readonly keep?: ReadonlySet<string> | undefined;
   /** 가장 높은 음과 낮은 음도 조금 뺀다 */
   readonly outer?: boolean | undefined;
+  /** 쉼표 더 메우기: 소리가 줄어드는 악기(피아노, 류트 등)는 8분음표까지의 쉼표를 앞 음으로 채운다 */
+  readonly moreRest?: boolean | undefined;
+  /** 넘친 타악기 트랙의 음 길이 늘이기 (없으면 늘이지 않음). 소리가 길게 울린다 */
+  readonly longer?: HitLength | undefined;
+  /** 사용자가 끈 타악기 음 묶음 (TrimHits.key). 빼지 않는다 */
+  readonly keepHits?: ReadonlySet<string> | undefined;
   /** 계산할 단계. 없으면 셋 다 */
   readonly levels?: readonly TrimLevel[] | undefined;
   /** 측정용: 손해 값을 바꿔 본다 */
@@ -99,8 +113,8 @@ export interface TrimUnit {
   readonly notes: readonly Note[];
 }
 
-/** double = 다른 트랙에 같은 음 이름이 있어서, inner = 가운데 음, high·low = 가장 높은 음과 낮은 음 (outer를 켰을 때만), join = 앞의 같은 음에 이어 붙임 */
-export type TrimWhy = "double" | "inner" | "high" | "low" | "join";
+/** double = 다른 트랙에 같은 음 이름이 있어서, inner = 가운데 음, high·low = 가장 높은 음과 낮은 음 (outer를 켰을 때만), join = 앞의 같은 음에 이어 붙임, hit = 타악기의 같은 자리 음 */
+export type TrimWhy = "double" | "inner" | "high" | "low" | "join" | "hit";
 
 export interface TrimDrop extends TrimUnit {
   readonly why: TrimWhy;
@@ -123,6 +137,25 @@ export interface TrimHeavyBar {
   readonly notes: number;
 }
 
+/** 함께 뺀(또는 사용자가 끈) 타악기 음 묶음 */
+export interface TrimHits extends Omit<HitGroup, "hits" | "tier"> {
+  readonly trackId: string;
+  /** 묶음의 음과 그 가운데 뺀 음 */
+  readonly notes: number;
+  readonly dropped: number;
+  /** 줄어든 글자 */
+  readonly saved: number;
+  /** 사용자가 꺼서 빼지 않은 묶음 */
+  readonly kept: boolean;
+}
+
+/** 넘친 타악기 트랙의 음 길이를 늘였을 때 글자 수 (고르기 전에 보여 준다) */
+export interface HitLengthSizes {
+  readonly trackId: string;
+  readonly limit: number;
+  readonly chars: Readonly<Record<HitLength, number>>;
+}
+
 export interface TrimChars {
   readonly trackId: string;
   /** 받은 곡에서 잰 글자 수와 조정한 뒤 글자 수 */
@@ -143,6 +176,8 @@ export interface TrimLevelResult {
   readonly dropped: readonly TrimDrop[];
   readonly trimmed: readonly TrimChange[];
   readonly heavy: readonly TrimHeavyBar[];
+  /** 타악기 음 묶음 (뺀 차례) */
+  readonly hits: readonly TrimHits[];
   readonly chars: readonly TrimChars[];
   /** 한도를 가장 많이 넘는 트랙이 넘는 글자 수 */
   readonly left: number;
@@ -168,6 +203,8 @@ export interface TrimResult {
   readonly levels: readonly TrimLevelResult[];
   /** 안쪽 음까지 빼도 안 들어갈 때, 가장 높은 음과 낮은 음도 조금 빼면 (옵션을 켜기 전에 보여 줄 수) */
   readonly outer?: { readonly fits: boolean; readonly high: number; readonly low: number; readonly left: number };
+  /** 넘친 타악기 트랙 */
+  readonly percussion: readonly HitLengthSizes[];
   /** 고치지 못하는 넘친 트랙 (status가 stuck일 때) */
   readonly stuck: readonly string[];
 }
@@ -206,6 +243,8 @@ interface Unit {
   readonly flat: boolean;
   /** 음을 빼지 않는다: 지키기, 만든 음, 타악기, 곡의 마지막 음 */
   readonly held: boolean;
+  /** 타악기여도 빼지 않는다: 지키기, 만든 음, 곡의 마지막 음 */
+  readonly fixed: boolean;
   /** 볼륨과 길이도 바꾸지 않는다: 만든 음 */
   readonly frozen: boolean;
   /** 받은 곡의 묶음 */
@@ -220,6 +259,8 @@ interface TrackUnits {
   readonly front: boolean;
   readonly sound: string;
   readonly holds: boolean;
+  /** 높이와 상관없는 타악기인지 */
+  readonly drum: boolean;
   /** 다른 트랙 음과 함께 울리는 음으로 셀지 (끈 트랙과 타악기는 세지 않는다) */
   readonly heard: boolean;
   /** 고쳐도 되는 트랙인지 */
@@ -368,10 +409,11 @@ function prepare(original: Song, song: Song, profile: GameProfile, options: Trim
       const track: TrackUnits = {
         track: t,
         units: [],
-        limit: measured.get(t.id)?.limit ?? Infinity,
+        limit: options.leave?.has(t.id) ? Infinity : (measured.get(t.id)?.limit ?? Infinity),
         front: front.has(t.id),
         sound: groups.get(t.id)!,
         holds: holdsTone(profile, inst),
+        drum,
         heard: !t.mute && !drum,
         open: !options.locked?.has(t.id) && weight !== "guard",
         weight: TRACK_WEIGHT[weight],
@@ -385,6 +427,7 @@ function prepare(original: Song, song: Song, profile: GameProfile, options: Trim
         const made = notes.some((n) => n.made !== undefined) || source.notes.some((n) => n.made !== undefined);
         const end = unitEnd(notes);
         const to = toFloat(end);
+        const fixed = made || to >= last || source.notes.some((n) => options.keep?.has(n.id));
         track.units.push({
           id: id++,
           track,
@@ -398,7 +441,8 @@ function prepare(original: Song, song: Song, profile: GameProfile, options: Trim
           place: beatPlace(song.timeSig, head.start),
           bar: barAt(song.timeSig, head.start),
           flat: notes.every((n) => n.pitch === head.pitch),
-          held: made || drum || to >= last || source.notes.some((n) => options.keep?.has(n.id)),
+          held: fixed || drum,
+          fixed,
           frozen: made,
           source,
         });
@@ -433,6 +477,7 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
   const state: State[] = new Array(count);
   for (const t of base.tracks) for (const u of t.units) state[u.id] = { alive: true, vol: u.notes[0]!.vol, end: u.end, to: u.to, full: u.end };
   const of = (u: Unit) => state[u.id]!;
+  const lengthened = (options.longer ?? "none") !== "none";
 
   // ---- 지금 트랙 모양 ----
   const neighbor = (u: Unit, step: 1 | -1): Unit | undefined => {
@@ -624,11 +669,13 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
 
     const nextUnit = neighbor(u, 1);
     const length = toFloat(sub(s.full, u.start));
-    if (nextUnit && T.lengthShare > 0) {
+    // 음 길이 늘이기를 고른 타악기는 고른 길이 그대로 둔다
+    if (nextUnit && T.lengthShare > 0 && !(u.track.drum && lengthened)) {
       const room = nextUnit.start;
       const ends: Rat[] = [];
       const gap = toFloat(sub(room, s.full));
-      if (gap > 0 && gap <= T.fillRest + 1e-9 && gap <= length * T.fillShare + 1e-9) ends.push(room);
+      const more = options.moreRest === true && !u.track.holds && !u.track.drum;
+      if (gap > 0 && (more ? gap <= T.moreRest + 1e-9 : gap <= T.fillRest + 1e-9 && gap <= length * T.fillShare + 1e-9)) ends.push(room);
       const tail = u.notes[u.notes.length - 1]!;
       const near2 = SIMPLE.filter((x) => Math.abs(x.size - length) <= length * T.lengthShare + 1e-9 && Math.abs(x.size - length) > 1e-9);
       for (const x of [...near2.filter((x) => x.size < length).slice(-2), ...near2.filter((x) => x.size > length).slice(0, 2)]) {
@@ -810,13 +857,134 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
         if (after) stale.add(after);
       }
       if (got === 0 && !again) {
-        p.dry = true;
+        if (p.tracks[0]!.drum) strikeOut(p);
+        p.dry = excessOf(p) + p.extra > 0;
         return;
       }
       for (const t of touched) measure(t);
       if (got > 0) showProgress();
     }
   };
+
+  // ---- 타악기: 같은 자리의 음을 함께 빼기 ----
+  interface Hits {
+    readonly track: TrackUnits;
+    readonly group: HitGroup;
+    readonly key: string;
+    readonly kept: boolean;
+    readonly gone: Set<Unit>;
+    saved: number;
+  }
+  const drums = base.tracks.filter((t) => t.drum && !t.track.mute);
+  /** 자리 → 그 자리에서 치는 타악기 음 */
+  const struck = new Map<string, Unit[]>();
+  for (const u of drums.flatMap((t) => t.units)) struck.set(ratKey(u.start), [...(struck.get(ratKey(u.start)) ?? []), u]);
+  const withOther = (u: Unit) => (struck.get(ratKey(u.start)) ?? []).find((x) => x.track !== u.track && of(x).alive);
+  const heads = (t: TrackUnits) => t.units.map((u) => u.notes[0]!);
+  const hitsOf = new Map<TrackUnits, Hits[]>(
+    goals
+      .filter((t) => t.drum)
+      .map((t) => [
+        t,
+        hitGroups(heads(t), base.song.timeSig, (at) => (struck.get(ratKey(at)) ?? []).some((x) => x.track !== t)).map((group) => {
+          const key = `${t.track.id}|${group.key}`;
+          return { track: t, group, key, kept: options.keepHits?.has(key) ?? false, gone: new Set<Unit>(), saved: 0 };
+        }),
+      ]),
+  );
+  /** 뺀 묶음 (뺀 차례) */
+  const struckOut: Hits[] = [];
+  /** 뺄 수 있는 음인지. 연달아 두 음은 빼지 않고, 다른 타악기와 겹쳐서 빼는 음은 그 타악기가 남아 있어야 한다 */
+  const strikable = (h: Hits, u: Unit) => {
+    const { units } = u.track;
+    if (u.fixed || !of(u).alive || [units[u.index - 1], units[u.index + 1]].some((x) => x && !of(x).alive)) return false;
+    return !h.group.doubled || withOther(u) !== undefined;
+  };
+  const strike = (h: Hits, u: Unit) => {
+    setAlive(u, false);
+    of(u).why = "hit";
+    const other = h.group.doubled ? withOther(u) : undefined;
+    if (other) of(u).partner = other;
+    h.gone.add(u);
+  };
+  const putBack = (h: Hits, u: Unit) => {
+    setAlive(u, true);
+    delete of(u).why;
+    delete of(u).partner;
+    h.gone.delete(u);
+  };
+  const strikeOut = (p: Pool): void => {
+    if (level === "sound") return;
+    const open = p.tracks.flatMap((t) => hitsOf.get(t) ?? []).filter((h) => !h.kept && (level === "inner" || h.group.doubled));
+    const loudest = Math.max(1, ...p.tracks.flatMap((t) => heads(t).map((n) => n.vol)));
+    for (const tier of [...new Set(open.map((h) => h.group.tier))].sort((a, b) => a - b)) {
+      // 같은 단계에서는 줄어드는 글자에 견준 손해가 작은 묶음부터
+      const rated = open
+        .filter((h) => h.group.tier === tier)
+        .map((h) => {
+          const was = size.get(h.track)!;
+          const tried = h.group.hits.map((i) => h.track.units[i]!).filter((u) => strikable(h, u) && (strike(h, u), true));
+          const save = was - ((sizeOf(h.track) ?? Infinity) + offset.get(h.track)!);
+          for (const u of tried) putBack(h, u);
+          return { h, rank: save > 0 ? hitLoss(heads(h.track), h.group, loudest) / save : Infinity };
+        })
+        .filter((x) => x.rank < Infinity)
+        .sort((a, b) => a.rank - b.rank);
+      for (const { h } of rated) {
+        const was = size.get(h.track)!;
+        const now: Unit[] = [];
+        for (const i of h.group.hits) {
+          const u = h.track.units[i]!;
+          if (!strikable(h, u)) continue;
+          strike(h, u);
+          now.push(u);
+        }
+        if (now.length === 0) continue;
+        measure(h.track);
+        if (excessOf(p) + p.extra <= 0) {
+          // 한도에 닿았다: 이 묶음에서 앞마디부터 되살릴 수 있는 만큼 되살린다
+          let lo = 0;
+          let hi = now.length - 1;
+          const backTo = (n: number) => {
+            now.forEach((u, i) => {
+              if (i < n && h.gone.has(u)) putBack(h, u);
+              else if (i >= n && !h.gone.has(u)) strike(h, u);
+            });
+            measure(h.track);
+          };
+          while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            backTo(mid);
+            if (excessOf(p) + p.extra <= 0) lo = mid;
+            else hi = mid - 1;
+          }
+          backTo(lo);
+        }
+        h.saved += was - size.get(h.track)!;
+        if (!struckOut.includes(h)) struckOut.push(h);
+        for (const u of h.track.units) dirty.get(h.track)!.add(u);
+        showProgress();
+        if (excessOf(p) + p.extra <= 0) return;
+      }
+    }
+  };
+  /** 넘친 타악기 트랙의 음을 고른 길이까지 늘인다. 줄지 않는 트랙은 그대로 둔다 */
+  if (lengthened) {
+    for (const t of hitsOf.keys()) {
+      const ends = longerEnds(t.units.map((u) => u.notes), options.longer!, profile);
+      const set = (long: boolean) => t.units.forEach((u, i) => {
+        const end = (long && ends[i]) || u.end;
+        [of(u).end, of(u).to] = [end, toFloat(end)];
+      });
+      const was = size.get(t)!;
+      set(true);
+      measure(t);
+      if (size.get(t)! >= was) {
+        set(false);
+        measure(t);
+      }
+    }
+  }
 
   /** 한도 안에서 남는 글자만큼, 손해가 큰 것부터 되돌려 본다 */
   const giveBack = (p: Pool): void => {
@@ -886,7 +1054,7 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
     if (fit) for (const p of pools) giveBack(p);
     const move = fit && goals.some((t) => size.get(t)! > t.limit);
     const trimmed = build(false);
-    const moved = move ? distributeChords(trimmed, profile, { frontOnly: true, ...(options.locked ? { locked: options.locked } : {}) }).song : trimmed;
+    const moved = move ? distributeChords(trimmed, profile, { frontOnly: true, leave: options.leave, ...(options.locked ? { locked: options.locked } : {}) }).song : trimmed;
     const settled = settleMove(base.song, moved, profile, { locked: options.locked, expected: build(true) });
     kept = settled.kept;
     after = new Map([...measureTracks(kept ? moved : settled.song, profile)].map(([k, m]) => [k, m.chars]));
@@ -933,15 +1101,34 @@ function runLevel(base: Base, profile: GameProfile, level: TrimLevel, options: T
     dropped,
     trimmed,
     heavy: [...bars.values()].filter((b) => b.lost > b.notes * T.heavyBar).sort((a, b) => a.bar - b.bar),
+    hits: [...struckOut, ...[...hitsOf.values()].flat().filter((h) => h.kept)].filter((h) => h.kept || h.gone.size > 0).map(({ track, group: { hits, tier: _tier, ...group }, key, kept, gone, saved }) => ({ ...group, key, trackId: track.track.id, notes: hits.length, dropped: gone.size, saved, kept })),
     after,
     left: Math.max(0, ...base.tracks.map((t) => after.get(t.track.id)! - t.limit)),
   };
 }
 
+/** 타악기 트랙의 음 길이를 단계마다 늘여 본 글자 수. 트랙이 넘쳤는지와 상관없이 잰다 */
+export function hitLengthSizes(song: Song, profile: GameProfile, trackId: string): HitLengthSizes {
+  const track = song.tracks.find((t) => t.id === trackId)!;
+  const units = noteChains(sorted(track.notes));
+  const own = new Set([track.playerId]);
+  const sizeOf = (s: Song) => measureTracks(s, profile, own).get(trackId)!;
+  const now = sizeOf(song);
+  const longer = (upTo: HitLength): number => {
+    if (upTo === "none") return now.chars;
+    const ends = longerEnds(units, upTo, profile);
+    if (ends.every((e) => !e)) return now.chars;
+    const { mml: _mml, ...rest } = track;
+    const notes = units.flatMap((u, i) => (ends[i] ? shaped(u, u[0]!.vol, ends[i]) : u));
+    return Math.min(now.chars, sizeOf({ ...song, tracks: song.tracks.map((t) => (t === track ? { ...rest, notes } : t)) }).chars);
+  };
+  return { trackId, limit: now.limit, chars: Object.fromEntries(HIT_LENGTHS.map((x) => [x, longer(x)])) as Record<HitLength, number> };
+}
+
 /** 분산을 해도 넘칠 때, 넘친 글자를 가장 많이 줄인 분산 결과 (줄이지 못하면 받은 곡) */
-function spreadFirst(song: Song, profile: GameProfile, locked: ReadonlySet<string> | undefined): { readonly song: Song; readonly moved: number } {
+function spreadFirst(song: Song, profile: GameProfile, { locked, leave }: TrimOptions): { readonly song: Song; readonly moved: number } {
   const excess = (s: Song) => [...measureTracks(s, profile).values()].reduce((n, m) => n + Math.max(0, m.chars - m.limit), 0);
-  const { song: next, moved } = distributeChords(song, profile, { ...(locked ? { locked } : {}) });
+  const { song: next, moved } = distributeChords(song, profile, { leave, ...(locked ? { locked } : {}) });
   if (moved === 0) return { song, moved: 0 };
   const settled = settleMove(song, next, profile, { locked });
   return !settled.kept && excess(settled.song) < excess(song) ? { song: settled.song, moved } : { song, moved: 0 };
@@ -949,16 +1136,17 @@ function spreadFirst(song: Song, profile: GameProfile, locked: ReadonlySet<strin
 
 export function fitTrim(song: Song, profile: GameProfile, options: TrimOptions = {}, onProgress: (progress: TrimProgress) => void = () => {}): TrimResult {
   const notes = song.tracks.reduce((s, t) => s + noteChains(sorted(t.notes)).length, 0);
-  const none = { spread: 0, notes, made: 0, levels: [], stuck: [] };
-  const over = [...measureTracks(song, profile)].filter(([, m]) => m.chars > m.limit);
+  const none = { spread: 0, notes, made: 0, levels: [], percussion: [], stuck: [] };
+  const over = [...measureTracks(song, profile)].filter(([id, m]) => m.chars > m.limit && !options.leave?.has(id));
   if (over.length === 0) return { ...none, status: "fits" };
-  const one = fitOneBook(song, profile, options.locked);
+  const one = fitOneBook(song, profile, options.locked, options.leave);
   if (one) return { ...none, status: "spread", spread: one.moved };
-  const first = spreadFirst(song, profile, options.locked);
+  const first = spreadFirst(song, profile, options);
   const base = prepare(song, first.song, profile, options);
   const measured = measureTracks(first.song, profile);
   const stuck = base.over.filter((t) => !t.open || !measured.get(t.track.id)!.writable).map((t) => t.track.id);
   if (stuck.length > 0) return { ...none, status: "stuck", stuck };
+  const percussion = base.over.filter((t) => t.drum).map((t) => hitLengthSizes(first.song, profile, t.track.id));
   const made = base.over.reduce((s, t) => s + t.units.filter((u) => u.frozen).length, 0);
   const before = new Map([...measureTracks(song, profile)].map(([id, m]) => [id, m]));
   const memo: NearMemo = new Map();
@@ -968,10 +1156,10 @@ export function fitTrim(song: Song, profile: GameProfile, options: TrimOptions =
     levels.push({ ...result, chars: song.tracks.map((t) => ({ trackId: t.id, before: before.get(t.id)!.chars, after: after.get(t.id)!, limit: before.get(t.id)!.limit })) });
   }
   const deepest = levels.at(-1);
-  if (options.outer || !deepest || deepest.fits || deepest.level !== "inner") return { status: "trim", spread: first.moved, notes, made, levels, stuck: [] };
+  if (options.outer || !deepest || deepest.fits || deepest.level !== "inner") return { status: "trim", spread: first.moved, notes, made, levels, percussion, stuck: [] };
   const tried = runLevel(base, profile, "inner", { ...options, outer: true }, memo, (cut, need) => onProgress({ level: "inner", cut, need, levels: [...levels] }));
   const lost = (why: TrimWhy) => tried.dropped.filter((d) => d.why === why).length;
-  return { status: "trim", spread: first.moved, notes, made, levels, stuck: [], outer: { fits: tried.fits, high: lost("high"), low: lost("low"), left: tried.left } };
+  return { status: "trim", spread: first.moved, notes, made, levels, percussion, stuck: [], outer: { fits: tried.fits, high: lost("high"), low: lost("low"), left: tried.left } };
 }
 
 /** 고른 단계의 결과를 곡에 넣는 명령. 계산은 워커에서 이미 했으므로 그 결과 곡(before를 조정한 after)을 그대로 넣는다. 그사이 곡이 바뀌었으면 넣지 않는다 */

@@ -20,6 +20,8 @@ export interface MenuAction {
   readonly hint?: string | undefined;
   readonly title?: string;
   readonly disabled?: boolean;
+  /** 이름 아래 작은 설명 한 줄 */
+  readonly note?: string;
   /** 켜고 끄는 항목이면 지금 상태 (✓ 표시) */
   readonly checked?: boolean;
   readonly run: () => void;
@@ -202,14 +204,19 @@ export const MENU_SLOTS = [
   "tools.addPack",
   // 실험실
   "lab.pedal",
+  "lab.chordStart",
   "lab.accomp",
+  "lab.reharm",
   "lab.reverb",
   "lab.reverbStamp",
   "lab.videoBars",
   "lab.tempoLength",
   "lab.timeScale",
   "lab.tempoFit",
+  "lab.fitPlan",
   "lab.fitTrim",
+  "lab.instrumentKey",
+  "lab.print",
   "lab.clearPlayed",
   "lab.clearPlayedAll",
   "lab.playedTicks",
@@ -219,6 +226,11 @@ export const MENU_SLOTS = [
   "lab.pasteAt",
   "lab.referenceCut",
   "lab.share",
+  "lab.driveSave",
+  "lab.driveOpen",
+  "lab.driveAuto",
+  "lab.driveSync",
+  "lab.tapEntry",
   "lab.recordAgain",
   "lab.recordPrev",
   "lab.recordNext",
@@ -228,6 +240,10 @@ export const MENU_SLOTS = [
   "lab.loopBars",
   "lab.transcribe",
   "lab.ensemble",
+  "lab.sectionOrder",
+  "lab.similarSpans",
+  "lab.phraseSave",
+  "lab.phraseBank",
   "lab.duoPlay",
   "lab.transcribeLoop",
   "lab.chordRow",
@@ -260,6 +276,7 @@ export type MenuGroupId =
   | "lab.technique"
   | "lab.tempo"
   | "lab.pickFix"
+  | "lab.wholeSong"
   | "lab.recordTakes"
   | "lab.importExport"
   | "lab.game"
@@ -287,6 +304,7 @@ export const GROUP_LABELS = {
   "lab.technique": "ui.menuTechnique",
   "lab.tempo": "ui.menuTempo",
   "lab.pickFix": "ui.menuPickFix",
+  "lab.wholeSong": "ui.menuWholeSong",
   "lab.recordTakes": "ui.menuRecordTakes",
   "lab.importExport": "ui.menuImportExport",
   "lab.game": "ui.menuGame",
@@ -400,15 +418,19 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
   tools: ["tools.midiKeys", "tools.midiRecord", "-", "tools.rollRecord", "-", "tools.loudness", "-", "tools.addPack"],
   // 1.1.0에도 실험실에 남는 기능만 (실측·실기 확인이 남았거나 더 써 볼 것)
   labs: [
-    { group: "lab.technique", items: ["lab.pedal", "-", "lab.accomp", "-", "lab.reverb", "lab.reverbStamp"] },
+    { group: "lab.technique", items: ["lab.pedal", "-", "lab.chordStart", "lab.accomp", "lab.reharm", "-", "lab.reverb", "lab.reverbStamp"] },
     { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength", "lab.timeScale", "lab.tempoFit"] },
-    { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix"] },
+    { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix", "lab.similarSpans", "-", "lab.phraseSave", "lab.phraseBank"] },
+    // 승급하면 곡 메뉴로 옮긴다 (악기와 조 비교는 음정 변환 아래)
+    { group: "lab.wholeSong", items: ["lab.ensemble", "-", "lab.sectionOrder", "lab.instrumentKey", "-", "lab.fitPlan", "lab.fitTrim"] },
     { group: "lab.recordTakes", items: ["lab.loopBars", "-", "lab.recordAgain", "lab.recordPrev", "lab.recordNext", "lab.recordBase", "lab.recordBars", "-", "lab.recordDone"] },
-    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols"] },
+    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols", "-", "lab.driveSave", "lab.driveOpen", "lab.driveAuto", "lab.driveSync"] },
     "-",
-    // 승급하면 곡 메뉴로 옮긴다
-    "lab.ensemble",
-    "lab.fitTrim",
+    // 승급하면 도구 메뉴의 MIDI 건반 녹음 아래로 옮긴다
+    "lab.tapEntry",
+    "-",
+    // 승급하면 파일 메뉴의 다른 형식으로 저장 ▸ 아래로 옮긴다
+    "lab.print",
     "-",
     // 승급하면 보기 → 표시 ▸ 로 옮긴다
     "lab.chordRow",

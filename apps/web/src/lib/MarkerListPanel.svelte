@@ -18,12 +18,14 @@
     onloop: (from: Rat, to: Rat) => void;
     /** 마디 [첫, 끝]으로 구간 복제 창 열기 */
     oncopy: (fromBar: number, toBar: number) => void;
+    /** 구간 순서 바꾸기 창 열기 (실험실을 껐으면 없다) */
+    onorder?: (() => void) | undefined;
     /** 곡 끝 (마지막 마커 구간의 끝) */
     songEnd: Rat;
     onclose: () => void;
   }
 
-  let { song, now, onseek, onloop, oncopy, songEnd, onclose }: Props = $props();
+  let { song, now, onseek, onloop, oncopy, onorder, songEnd, onclose }: Props = $props();
 
   let panel: HTMLDialogElement;
   $effect(() => {
@@ -69,6 +71,7 @@
     <strong>{t("ui.markerList")}</strong>
     <span class="muted small">{t("ui.markerListCount", { n: rows.length })}</span>
     <span class="grow"></span>
+    {#if onorder}<button class="small" title={t("ui.sectionOrderIntro")} onclick={onorder}>{t("ui.sectionOrderButton")}</button>{/if}
     <button class="small" onclick={() => panel.close()} aria-label={t("ui.close")}>✕</button>
   </header>
   <ListPanel ariaLabel={t("ui.markerList")} empty={rows.length === 0} emptyText={t("ui.markerListEmpty")}>

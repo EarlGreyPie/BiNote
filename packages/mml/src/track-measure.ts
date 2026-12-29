@@ -89,6 +89,6 @@ export function measureChanges(song: Song, changes: readonly { readonly trackId:
 }
 
 /** 모든 트랙이 자리 한도 안인지 */
-export function allWithinLimit(song: Song, profile: GameProfile): boolean {
-  return [...measureTracks(song, profile).values()].every((m) => m.chars <= m.limit);
+export function allWithinLimit(song: Song, profile: GameProfile, except?: ReadonlySet<string>): boolean {
+  return [...measureTracks(song, profile)].every(([id, m]) => m.chars <= m.limit || except?.has(id));
 }

@@ -337,14 +337,14 @@ export class MidiRecorder {
     return this.session !== undefined;
   }
 
-  /** 재생이 시작된 뒤 부른다: 예비박을 예약하고 건반을 모으기 시작한다 */
-  begin(song: Song, from: Rat, run: number, metronome: boolean, span?: RecordSpan): void {
+  /** 재생이 시작된 뒤 부른다: 예비박을 예약하고 건반을 모으기 시작한다. metronome이 "count"면 예비박만 울리고 박마다는 울리지 않는다 */
+  begin(song: Song, from: Rat, run: number, metronome: boolean | "count", span?: RecordSpan): void {
     this.end();
     const fromSeconds = positionToSeconds(song.tempo, from);
     this.session = { song, from, run, now: fromSeconds, cut: false, keys: [], held: new Map(), pedal: this.pedalDown, sustained: new Map() };
     this.fromSeconds = fromSeconds;
     this.span = span;
-    if (metronome) this.metronome.begin({ song, from, loop: span?.loop?.end, intro: span?.loop?.intro, countIn: span?.countIn ?? true, beats: true });
+    if (metronome) this.metronome.begin({ song, from, loop: span?.loop?.end, intro: span?.loop?.intro, countIn: span?.countIn ?? true, beats: metronome === true });
     this.setStatus({ from, count: 0, run });
     this.tick();
     this.timer = setInterval(() => this.tick(), TICK_MS);
@@ -375,10 +375,12 @@ export class MidiRecorder {
     this.untilTimer = undefined;
   }
 
-  keyOn(pitch: number, velocity: number): void {
+  /** time: 누른 곡 시각(초)을 따로 알 때 (두드려 넣기가 닿은 시각을 넘긴다). 없으면 지금 들리는 시각 */
+  keyOn(pitch: number, velocity: number, time?: number): void {
     const s = this.session;
-    const at = this.clock.heardSeconds();
-    if (!s || s.cut || at === undefined) return;
+    const heard = this.clock.heardSeconds();
+    if (!s || s.cut || heard === undefined) return;
+    const at = time ?? heard;
     s.now = Math.max(s.now, at);
     this.release(s, pitch, at);
     // 페달로 이어지던 같은 음은 다시 친 자리에서 끝난다
@@ -387,10 +389,10 @@ export class MidiRecorder {
     this.onlive?.();
   }
 
-  keyOff(pitch: number): void {
+  keyOff(pitch: number, time?: number): void {
     const s = this.session;
     if (!s || s.cut) return;
-    const at = this.clock.heardSeconds() ?? s.now;
+    const at = time ?? this.clock.heardSeconds() ?? s.now;
     const held = s.held.get(pitch);
     if (held && s.pedal) {
       // 페달을 밟은 동안 손을 떼면 끝나지 않고 페달에 걸린다
@@ -539,7 +541,7 @@ export class RecordFlow<O, T = string> {
     return this.pending || this.recorder.recording;
   }
 
-  async start(target: T, song: Song, from: Rat, metronome: boolean, span?: RecordSpan): Promise<boolean> {
+  async start(target: T, song: Song, from: Rat, metronome: boolean | "count", span?: RecordSpan): Promise<boolean> {
     this.end();
     const owner = this.host.owner();
     if (owner === undefined) return false;

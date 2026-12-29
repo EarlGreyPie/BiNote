@@ -1,5 +1,4 @@
 import {
-  assignTab,
   barAt,
   changeKeysForMode,
   cmp,
@@ -13,7 +12,6 @@ import {
   planModeChange,
   scaleShare,
   timbreBoundaries,
-  STANDARD_TUNING,
   tonicOfFifths,
   songProfile,
   trackInstrument,
@@ -31,8 +29,7 @@ import {
 } from "@mmlce/core";
 import { notesEnd, scoreEnd } from "@mmlce/mml";
 import { trackSoundingInstrument, trackSoundingRange, type CanonicalOf } from "./instrumentRange";
-import { struckNotes } from "./tabMarks";
-import { scoreTuningOf, tuningStrings } from "./tunings";
+import { tabMissing } from "./tabFit";
 
 /**
  * 조성 변환 창(실험실 keyMode)의 계산. 범위 고르기는 App의 transposeTargets를 그대로 받고,
@@ -257,20 +254,11 @@ export function keyModeWarnings(profile: GameProfile, before: Song, after: Song,
       if (crossesTimbre(profile, instrument, old, n.pitch)) timbre++;
     }
   }
-  let tabMissing = 0;
+  let missing = 0;
   for (const p of before.players) {
-    const tuning = scoreTuningOf(p.tab);
-    if (!tuning) continue;
-    const ids = before.tracks.filter((tr) => tr.playerId === p.id).map((tr) => tr.id);
-    if (!ids.some((id) => touched.has(id))) continue;
-    const tab = { ...STANDARD_TUNING, strings: tuningStrings(tuning), capo: tuning.capo };
-    const missing = (song: Song) => {
-      // 꺼 둔 트랙도 센다 (켜면 그 음도 타브에 나온다)
-      const notes = song.tracks.filter((tr) => ids.includes(tr.id)).flatMap((tr) => struckNotes(tr.notes));
-      return new Set(assignTab(notes, tab).flatMap((e) => e.notes.filter((x) => !x.at).map((x) => x.note.id)));
-    };
-    const was = missing(before);
-    for (const id of missing(after)) if (!was.has(id)) tabMissing++;
+    if (!before.tracks.some((tr) => tr.playerId === p.id && touched.has(tr.id))) continue;
+    const was = tabMissing(before, p);
+    if (was) for (const id of tabMissing(after, p)!) if (!was.has(id)) missing++;
   }
-  return { folded, timbre, timbreKnown, tabMissing };
+  return { folded, timbre, timbreKnown, tabMissing: missing };
 }

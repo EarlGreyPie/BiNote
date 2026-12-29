@@ -1,5 +1,6 @@
 import { parseListenVoice, type ListenVoice, type ListenVoices } from "./listenVoice";
 import { clampListenDb } from "./listenMix";
+import { clampPitch } from "./referencePitch";
 import { defaultLengthLimit, type Extras, type Song } from "@mmlce/core";
 import { isViewMode, type ViewMode } from "./viewRules";
 import type { ProjectEditor, ProjectSnapshot, RecordTakeGroup, ProjectWriteOptions } from "@mmlce/fileio";
@@ -17,6 +18,20 @@ export interface ReferenceFit {
   readonly name: string;
   readonly offsetMs: number;
   readonly volume: number;
+  /** 원곡 음높이 조절 (실험실 keepPitch): 반음과 센트. 0이면 적지 않는다 */
+  readonly semitones?: number;
+  readonly cents?: number;
+}
+
+/** 원곡의 맞춤값만 (프로젝트 저장, 원곡을 빼거나 바꿀 때 남겨 두기). 음높이 조절은 0이 아닐 때만 적는다 */
+export function referenceFitOf(r: ReferenceFit): ReferenceFit {
+  return { name: r.name, offsetMs: r.offsetMs, volume: r.volume, ...pitchFields(r) };
+}
+
+/** 적힌 음높이 조절을 한도 안으로 맞춰 0이 아닌 칸만 */
+export function pitchFields(r: { readonly semitones?: unknown; readonly cents?: unknown }): { readonly semitones?: number; readonly cents?: number } {
+  const p = clampPitch(r.semitones, r.cents);
+  return { ...(p.semitones ? { semitones: p.semitones } : {}), ...(p.cents ? { cents: p.cents } : {}) };
 }
 
 export interface VideoFit {
@@ -192,7 +207,7 @@ export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
   }
   const r = raw.reference;
   if (isObject(r) && typeof r.name === "string" && r.name && finite(r.offsetMs) && finite(r.volume))
-    out.reference = { name: r.name, offsetMs: r.offsetMs, volume: Math.min(1.5, Math.max(0, r.volume)) };
+    out.reference = { name: r.name, offsetMs: r.offsetMs, volume: Math.min(1.5, Math.max(0, r.volume)), ...pitchFields(r) };
   const v = raw.video;
   if (
     isObject(v) &&

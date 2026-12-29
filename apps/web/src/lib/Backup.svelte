@@ -16,6 +16,7 @@
   import BackupOpenDialog from "./BackupOpenDialog.svelte";
   import BackupSaveDialog from "./BackupSaveDialog.svelte";
   import { fileAccept } from "./fileAccept";
+  import type { StoredPhrase } from "./phrases";
   import { t } from "./i18n.svelte";
   import { canOpenFile, pickOpenFile } from "./saveTarget.svelte";
   import { ZipReadError } from "./zipRead";
@@ -34,9 +35,13 @@
     onopen: (file: File) => Promise<"opened" | "cancelled" | { readonly problem: string }>;
     onerror: (message: string) => void;
     onflash: (message: string) => void;
+    /** 백업에 함께 담을 악구 (실험실 phraseBank) */
+    phrases: () => readonly StoredPhrase[];
+    /** 백업의 악구를 보관함에 더하고 결과를 글로 돌려준다. 없으면 더하기를 두지 않는다 */
+    onphrases: ((items: readonly StoredPhrase[]) => string) | undefined;
   }
 
-  let { source, appVersion, onsave, onopen, onerror, onflash }: Props = $props();
+  let { phrases, onphrases, source, appVersion, onsave, onopen, onerror, onflash }: Props = $props();
 
   let input: HTMLInputElement;
   let saving = $state.raw<BackupSource | undefined>(undefined);
@@ -120,7 +125,7 @@
 <input type="file" accept={fileAccept(".zip")} onchange={onInput} hidden bind:this={input} data-backup-input />
 
 {#if saving}
-  <BackupSaveDialog source={saving} {appVersion} {onsave} {onflash} onclose={() => (saving = undefined)} />
+  <BackupSaveDialog source={saving} phrases={phrases()} {appVersion} {onsave} {onflash} onclose={() => (saving = undefined)} />
 {/if}
 {#if listOpen && chosen}
   <BackupOpenDialog
@@ -129,6 +134,7 @@
     works={chosen.works}
     {opened}
     onopen={openSong}
+    {onphrases}
     onclose={() => {
       listOpen = false;
       chosen = undefined;

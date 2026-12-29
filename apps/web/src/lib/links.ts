@@ -68,6 +68,9 @@ export const STABLE_URL = "https://binote.pages.dev";
 /** 베타 페이지 (새 기능을 먼저 시험하는 판). 주소가 달라 곡·사운드팩 저장 공간이 정식 페이지와 따로다 */
 export const BETA_URL = "https://beta.binote.pages.dev";
 
+/** 개인정보처리방침 (public/privacy.html, 다섯 언어가 한 페이지). 앱과 같은 곳에 있어 베타에서는 베타 페이지의 것이 열린다 */
+export const privacyUrl = (locale: Locale): string => `./privacy.html#${locale}`;
+
 /** 베타 페이지 판인지는 appName.ts 한 곳에서 정한다 (-beta.N과 -rc.N). 주소가 아니라 판 번호로 가린다 */
 export { isBetaVersion };
 

@@ -1,12 +1,13 @@
 /**
  * 전체 백업 파일 (.zip) 만들기와 읽기 (1.1.5, 설계_자동버전과_전체백업.md 5장). 화면과 저장소를 모르는 순수 함수다.
  *
- * 곡마다 .mme 하나와 목록 파일(binote-backup.json)을 담는다. 곡은 자동 보존 기록의 글을 그대로 적는다 (다시 읽고 쓰지 않는다).
+ * 곡마다 .mme 하나와 목록 파일(binote-backup.json)을 담는다. 악구 보관함은 고르면 파일 하나로 담는다. 곡은 자동 보존 기록의 글을 그대로 적는다 (다시 읽고 쓰지 않는다).
  * 목록 파일이 없거나 깨져도 곡은 열린다. 파일은 남에게 건넬 수 있으므로 이름·메일·기기 이름·브라우저 정보는 적지 않는다
  */
 import { BACKUP_LIMITS } from "./backupLimits";
 import type { DeviceKind } from "./deviceKind";
 import { safeNamePart, uniqueNames } from "./entryNames";
+import { parsePhrases, phrasesText, readPhrase, type StoredPhrase } from "./phrases";
 import type { WorkRecord } from "./workStore";
 import { listZip, readZipItem, ZipReadError, type ZipItem } from "./zipRead";
 import { makeZip, type ZipEntry } from "./zipStore";
@@ -14,6 +15,11 @@ import { makeZip, type ZipEntry } from "./zipStore";
 const FORMAT = "binote-backup";
 const VERSION = 1;
 export const BACKUP_MANIFEST = "binote-backup.json";
+/**
+ * 악구 보관함 파일. 저장 칸과 같은 모양의 글 하나다. 악구마다 파일로 두지 않는 까닭: 1.1.x의 백업 열기는
+ * 폴더 안의 .mme도 곡으로 세고, 항목이 64개를 넘는 백업(BACKUP_LIMITS)은 아예 열지 못한다
+ */
+export const BACKUP_PHRASES = "악구 보관함/binote-phrases.json";
 
 /** 목록 파일의 곡 한 줄. workId와 savedAt은 두 기기의 같은 작업을 견줄 때 쓴다 */
 interface ManifestSong {
@@ -66,7 +72,7 @@ export interface BackupInfo {
 }
 
 /** 작업 기록들을 적힌 차례(최근 것부터)대로 백업 파일 하나로 묶는다 */
-export async function buildBackup(records: readonly WorkRecord[], info: BackupInfo): Promise<Blob> {
+export async function buildBackup(records: readonly WorkRecord[], info: BackupInfo, phrases: readonly StoredPhrase[] = []): Promise<Blob> {
   const width = Math.max(2, String(records.length).length);
   const files = uniqueNames(records.map((r, i) => `${String(i + 1).padStart(width, "0")} ${songName(r.title, r.fileName, info.untitled)}.mme`));
   const entries: ZipEntry[] = [];
@@ -86,7 +92,8 @@ export async function buildBackup(records: readonly WorkRecord[], info: BackupIn
       bytes: data.length,
     });
   }
-  const manifest = { format: FORMAT, version: VERSION, app: info.app, savedAt: localIso(info.now), device: { kind: info.device }, songs };
+  const manifest = { format: FORMAT, version: VERSION, app: info.app, savedAt: localIso(info.now), device: { kind: info.device }, songs, ...(phrases.length > 0 ? { phrases: { file: BACKUP_PHRASES, count: phrases.length } } : {}) };
+  if (phrases.length > 0) entries.push({ name: BACKUP_PHRASES, data: new TextEncoder().encode(phrasesText({ items: phrases, gone: [] })), deflate: true });
   entries.push({ name: BACKUP_MANIFEST, data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)), deflate: true });
   return makeZip(entries, info.now);
 }
@@ -112,9 +119,11 @@ export interface BackupContent {
   readonly songs: readonly BackupSong[];
   /** 목록에는 있는데 압축 파일에 없는 곡 수 */
   readonly missing: number;
+  /** 악구 보관함의 악구 (읽을 수 있는 것만) */
+  readonly phrases: readonly StoredPhrase[];
 }
 
-/** 바이노트 백업이 아닌 압축 파일 (.mme가 하나도 없다) */
+/** 바이노트 백업이 아닌 압축 파일 (.mme도 악구 보관함도 없다) */
 export class NotBackupError extends Error {
   constructor() {
     super("backup: no songs");
@@ -142,11 +151,22 @@ async function readManifest(blob: Blob, item: ZipItem | undefined): Promise<Json
   }
 }
 
+/** 깨졌거나 없으면 빈 목록 (곡은 그대로 열린다) */
+async function readPhrases(blob: Blob, item: ZipItem | undefined): Promise<readonly StoredPhrase[]> {
+  if (!item) return [];
+  try {
+    return parsePhrases(new TextDecoder().decode(await readZipItem(blob, item, BACKUP_LIMITS.entryBytes))).items.filter((p) => readPhrase(p.project));
+  } catch {
+    return [];
+  }
+}
+
 /** 백업 파일의 목록을 읽는다. 곡은 아직 풀지 않는다. 읽을 수 없으면 ZipReadError나 NotBackupError */
 export async function readBackup(blob: Blob): Promise<BackupContent> {
   const items = (await listZip(blob, BACKUP_LIMITS)).filter((i) => !hidden(i.name));
   const songItems = items.filter((i) => /\.mme$/i.test(i.name));
-  if (songItems.length === 0) throw new NotBackupError();
+  const phrases = await readPhrases(blob, items.find((i) => leaf(i.name) === leaf(BACKUP_PHRASES)));
+  if (songItems.length + phrases.length === 0) throw new NotBackupError();
   const manifest = await readManifest(
     blob,
     items.find((i) => leaf(i.name) === BACKUP_MANIFEST),
@@ -180,7 +200,7 @@ export async function readBackup(blob: Blob): Promise<BackupContent> {
   const rest = [...left].sort((a, b) => (leaf(a.name) < leaf(b.name) ? -1 : 1));
   for (const item of rest) songs.push({ item, name: withoutNumber(leaf(item.name)), openAs: `${withoutNumber(leaf(item.name))}.mme` });
   const kind = isObject(manifest?.device) ? manifest.device.kind : undefined;
-  return { app: text(manifest?.app), device: kind === "pc" || kind === "tablet" || kind === "phone" ? kind : undefined, songs, missing };
+  return { app: text(manifest?.app), device: kind === "pc" || kind === "tablet" || kind === "phone" ? kind : undefined, songs, missing, phrases };
 }
 
 /** 백업에 적은 이름에서 차례 번호와 확장자를 뺀다. 남는 것이 없으면 그대로 */

@@ -65,6 +65,10 @@ describe("곡 스냅샷: 프로젝트 파일 맨 위 snapshots 칸", () => {
     const text = writeProject(base(), { template: { kind: "track", name: "베이스" } });
     expect(readProject(text).template).toEqual({ kind: "track", name: "베이스" });
     expect(readProject(writeProject(base())).template).toBeUndefined();
+    // 악구 보관함의 악구. 따로 쓰는 읽기 꾸러미도 같은 표시를 읽는다
+    const phrase = writeProject(base(), { template: { kind: "phrase", name: "반주" } });
+    expect(readProject(phrase).template).toEqual({ kind: "phrase", name: "반주" });
+    expect(readMme(phrase).template).toEqual({ kind: "phrase", name: "반주" });
   });
 
   it("판끼리 바뀌지 않은 트랙은 한 번만 적고, 바뀐 트랙만 따로 적는다", () => {
