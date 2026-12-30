@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   bpmAt,
   add,
   memoText,
@@ -27,6 +27,7 @@ import {
   type KeyEvent,
   type LengthLimit,
   type Marker,
+  withoutCut,
   type Note,
   type Player,
   type Rat,
@@ -301,10 +302,10 @@ export function setNotes(d: Draft, s: Song, trackId: string, notes: readonly Not
  * & 사슬이 끊겨 새로 소리 나게 된 음은 원래 울리던 볼륨(사슬 첫 음 v)을 적는다 (음 편집의 사슬 규칙과 같다).
  * origin: 새로 만든 조각 id → 원래 음 id
  */
-function keepChainVolumes(before: readonly Note[], after: readonly Note[], origin: ReadonlyMap<string, string>): Note[] {
-  const was = chainVolumes(before);
+function keepChainVolumes(before: readonly Note[], after: readonly Note[], origin: ReadonlyMap<string, string>, joins: boolean): Note[] {
+  const was = chainVolumes(before, joins);
   const heads = new Map<string, number>();
-  for (const chain of tieChains(after)) {
+  for (const chain of tieChains(after, joins)) {
     const head = chain[0]!;
     const v = was.get(origin.get(head.id) ?? head.id);
     if (v !== undefined && v !== head.vol) heads.set(head.id, v);
@@ -342,7 +343,7 @@ function openGap(d: Draft, at: Rat, length: Rat, targets: ReadonlySet<string>): 
     const now = s.tracks.find((t) => t.id === old.id)!;
     // 걸친 음이 없어도 마디 넣기가 & 사슬을 끊었으면 남은 음에 원래 울리던 볼륨을 적는다
     if (straddlers.length === 0) {
-      const kept = keepChainVolumes(old.notes, now.notes, new Map());
+      const kept = keepChainVolumes(old.notes, now.notes, new Map(), songJoins(pristine));
       if (kept.some((n, k) => n !== now.notes[k])) s = setNotes(d, s, old.id, kept);
       continue;
     }
@@ -361,7 +362,7 @@ function openGap(d: Draft, at: Rat, length: Rat, targets: ReadonlySet<string>): 
         { ...orig, id: tail, start: add(at, length), dur: sub(end(orig), at) },
       ];
     });
-    s = setNotes(d, s, old.id, keepChainVolumes(old.notes, notes, origin));
+    s = setNotes(d, s, old.id, keepChainVolumes(old.notes, notes, origin, songJoins(d.song)));
   }
   return { draft: { ...d, song: s }, split };
 }
@@ -405,7 +406,7 @@ function clearSpan(d: Draft, targets: ReadonlySet<string>, at: Rat, clearEnd: Ra
       const nextNow = next && eq(end(n), next.start) ? pieces.get(next)?.[0] : undefined;
       notes.push(nextNow && eq(end(now), nextNow.start) ? now : { ...now, tie: "none" });
     });
-    s = setNotes(d, s, t.id, keepChainVolumes(t.notes, notes, origin));
+    s = setNotes(d, s, t.id, keepChainVolumes(t.notes, notes, origin, songJoins(d.song)));
   }
   return { draft: { ...d, song: s }, removed, cut, split };
 }
@@ -715,7 +716,8 @@ function plan(song: Song, source: Song, o: PasteAtOptions): PasteResult {
       }
       // 트랙 메모는 글 속 주석 하나하나라서 같은 자리·같은 글이 여럿이어도 모두 넣는다 (하나로 줄이면 붙인 글의 주석이 빠진다)
       if (m.trackId === undefined && [...s.markers, ...added].some((x) => eq(x.at, m.at) && x.label === m.label && x.trackId === undefined)) continue;
-      added.push({ ...m, id: markerId() });
+      // 복제된 마커는 나눌 자리 표시를 뗀다 (붙일 때마다 권이 늘지 않게)
+      added.push({ ...withoutCut(m), id: markerId() });
     }
     if (added.length > 0) s = { ...s, markers: [...s.markers, ...added].sort((a, b) => cmp(a.at, b.at)) };
   }

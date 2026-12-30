@@ -1,6 +1,6 @@
-import { add, clampFifths, cmp, madeSymbols, meterGrid, mul, pedalMarks, rat, sub, trackInstrument, trillAccidental, ZERO, type InstrumentRef, type NoteSymbols, type PedalSpan, type Note, type Rat, type Song, type Track } from "@mmlce/core";
-import { soundNotes, type SmfExportOptions } from "./export.js";
-import { GM_DRUM_KEY, gmProgramOf } from "./gm.js";
+import { soundedSong, songProfile, soundingShift, add, clampFifths, cmp, drumSeat, madeSymbols, meterGrid, mul, pedalMarks, rat, sub, trackInstrument, trillAccidental, ZERO, type DrumHead, type DrumSeat, type InstrumentRef, type NoteSymbols, type PedalSpan, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { heardHits, soundNotes, type SmfExportOptions } from "./export.js";
+import { gmDrumKey, gmProgramOf } from "./gm.js";
 import { escapeXml } from "./xml.js";
 
 /**
@@ -26,6 +26,8 @@ export interface MusicXmlExportOptions extends SmfExportOptions {
   readonly software?: string;
   /** 만든 음을 악보 기호로 묶어 적는다 (madeSymbols). 기본은 실제 음 그대로 */
   readonly symbols?: boolean;
+  /** 큰북·심벌즈를 드럼 악보의 자리와 머리로 적는다 (드럼보로 모아 보기). 파트는 합치지 않는다. 기본은 모두 가운데 한 자리 */
+  readonly drumStaff?: boolean;
 }
 
 const STEP_NAMES = ["C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"] as const;
@@ -139,7 +141,8 @@ interface Unit {
   readonly name: string;
   readonly instrument: InstrumentRef;
   readonly canonical: string;
-  readonly drumKey?: number;
+  /** 타악기: 음 → GM 드럼 건반 (gmDrumKey) */
+  readonly drumKey?: (pitch: number) => number;
   readonly program: number;
   /** 트랙마다 소리 나는 음 (같은 높이 & 합침, v0 뺌) */
   readonly voices: readonly Note[][];
@@ -166,15 +169,38 @@ const pitchXml = (pitch: number): string => {
   const alter = STEP_ALTER[pitch % 12]!;
   return `<pitch><step>${STEP_NAMES[pitch % 12]}</step>${alter ? `<alter>${alter}</alter>` : ""}<octave>${Math.floor(pitch / 12) - 1}</octave></pitch>`;
 };
+/**
+ * 타악기 파트가 쓰는 건반마다 score-instrument 하나 (큰북·심벌즈는 하나, PC 드럼은 친 부위마다). 낮은 건반부터.
+ * 기호로 묶은 꾸밈음(graces)도 세야 꾸밈음에만 나오는 건반이 다른 소리로 적히지 않는다. 파트에 음이 없어도 하나는 있어야 한다
+ */
+function drumKeysOf(u: Unit, symbolsOf: ReadonlyMap<string, NoteSymbols>): number[] {
+  const keys = new Set(u.voices.flat().flatMap((n) => [n, ...(symbolsOf.get(n.id)?.graces ?? [])]).map((n) => u.drumKey!(n.pitch)));
+  return keys.size > 0 ? [...keys].sort((a, b) => a - b) : [u.drumKey!(0)];
+}
+
+/** 타악기 음표: 줄은 하나로 두고, 어느 소리인지는 <instrument>가 가리킨다 */
+
 /** 꾸밈음을 본음에 잇는 이음줄 번호 (음 사이 이음줄 1~6과 겹치지 않게) */
 const graceSlur = (voice: number) => (voice % 6) + 7;
 
+const DRUM_HEAD_XML: Readonly<Record<DrumHead, string>> = {
+  normal: "",
+  x: "<notehead>x</notehead>",
+  slash: "<notehead>slashed</notehead>",
+  diamond: "<notehead>diamond</notehead>",
+  ghost: '<notehead parentheses="yes">normal</notehead>',
+};
+/** 높이 없는 타악기 음의 자리 */
+const unpitchedXml = (seat: DrumSeat | undefined) => `<unpitched><display-step>${seat?.step.toUpperCase() ?? "E"}</display-step><display-octave>${seat?.octave ?? 4}</display-octave></unpitched>`;
+const seatStem = (seat: DrumSeat | undefined) => (seat ? `<stem>${seat.voice === 0 ? "up" : "down"}</stem>` : "");
+const seatHead = (seat: DrumSeat | undefined) => (seat ? DRUM_HEAD_XML[seat.head] : "");
+
 /** 꾸밈음 하나 (박을 차지하지 않는 작은 음표). 하나뿐이면 빗금 친 8분음표 */
-function graceNote(pitch: number, index: number, symbols: NoteSymbols, voice: number, drumPart: string | undefined): string {
+function graceNote(pitch: number, index: number, symbols: NoteSymbols, voice: number, drumPart: string | undefined, seat?: DrumSeat): string {
   const count = symbols.graces!.length;
-  const tone = drumPart === undefined ? pitchXml(pitch) : "<unpitched><display-step>E</display-step><display-octave>4</display-octave></unpitched>";
+  const tone = drumPart === undefined ? pitchXml(pitch) : unpitchedXml(seat);
   const slur = symbols.graceTied && index === 0 ? `<notations><slur number="${graceSlur(voice)}" type="start"/></notations>` : "";
-  return `<note><grace${count === 1 ? ' slash="yes"' : ""}/>${tone}${drumPart === undefined ? "" : `<instrument id="${drumPart}-I1"/>`}<voice>${voice + 1}</voice><type>${count === 1 ? "eighth" : count === 2 ? "16th" : "32nd"}</type>${slur}</note>`;
+  return `<note><grace${count === 1 ? ' slash="yes"' : ""}/>${tone}${drumPart === undefined ? "" : `<instrument id="${drumPart}"/>`}<voice>${voice + 1}</voice><type>${count === 1 ? "eighth" : count === 2 ? "16th" : "32nd"}</type>${seatHead(seat)}${slur}</note>`;
 }
 
 /** 본음에 붙는 기호 (붙임줄로 나뉜 음은 첫 조각에. 스타카토 점은 부르는 쪽에서 마지막 조각에). fifths가 없으면 음높이 없는 타악기 */
@@ -196,7 +222,8 @@ function symbolNotations(symbols: NoteSymbols, shape: Shape, pitch: number, fift
 
 export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}): string {
   const folded = options.symbols ? madeSymbols(source) : undefined;
-  const song = folded?.song ?? source;
+  // 소리 나는 대로 내보낸다 (PC: 높이가 다른 음의 &는 새로 치는 음이라 이음줄도 없다)
+  const song = soundedSong(folded?.song ?? source);
   const volumeMax = options.volumeMax ?? 15;
   const velocityOf = (vol: number) => Math.max(1, Math.min(127, Math.round((vol * 127) / volumeMax)));
   const units: Unit[] = song.players.flatMap((player) => {
@@ -211,18 +238,30 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
     const several = byInstrument.size > 1;
     return [...byInstrument.values()].map(({ instrument, tracks }) => {
       const canonical = options.canonicalOf?.(instrument.canonical, instrument.program, instrument.packId) ?? instrument.canonical;
-      const drumKey = GM_DRUM_KEY[canonical];
+      const drumKey = gmDrumKey(canonical, songProfile(song));
       return {
         name: several ? `${player.name} (${canonical})` : player.name,
         instrument,
         canonical,
         ...(drumKey !== undefined ? { drumKey } : {}),
         program: gmProgramOf(canonical),
-        voices: tracks.map((t) => soundNotes(t.notes)),
+        voices: tracks.map((t) => (drumKey ? heardHits(song, canonical, soundNotes(t.notes)) : soundNotes(t.notes))),
         trackIds: tracks.map((t) => t.id),
       };
     });
   });
+
+  // 보이는 음에 붙일 기호. 타악기에서 소리 나지 않는 꾸밈음은 실제 음처럼 적지 않는다
+  const symbolsOf = new Map(folded?.marks);
+  for (const u of units) {
+    if (u.drumKey === undefined) continue;
+    for (const n of u.voices.flat()) {
+      const { graces, ...rest } = symbolsOf.get(n.id) ?? {};
+      if (!graces) continue;
+      const heard = heardHits(song, u.canonical, graces);
+      symbolsOf.set(n.id, heard.length > 0 ? { ...rest, graces: heard } : rest);
+    }
+  }
 
   const tempo = [...song.tempo].sort((a, b) => cmp(a.at, b.at));
   let end: Rat = ZERO;
@@ -331,9 +370,9 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
     }
     w(`    <score-part id="${id}">`);
     w(`      <part-name>${escapeXml(u.name)}</part-name>`);
-    w(`      <score-instrument id="${id}-I1"><instrument-name>${escapeXml(u.canonical)}</instrument-name></score-instrument>`);
-    const program = u.drumKey === undefined ? `<midi-program>${u.program + 1}</midi-program>` : `<midi-unpitched>${u.drumKey + 1}</midi-unpitched>`;
-    w(`      <midi-instrument id="${id}-I1"><midi-channel>${channel}</midi-channel>${program}</midi-instrument>`);
+    const sounds = u.drumKey === undefined ? [`<midi-program>${u.program + 1}</midi-program>`] : drumKeysOf(u, symbolsOf).map((key) => `<midi-unpitched>${key + 1}</midi-unpitched>`);
+    sounds.forEach((_s, i) => w(`      <score-instrument id="${id}-I${i + 1}"><instrument-name>${escapeXml(u.canonical)}</instrument-name></score-instrument>`));
+    sounds.forEach((sound, i) => w(`      <midi-instrument id="${id}-I${i + 1}"><midi-channel>${channel}</midi-channel>${sound}</midi-instrument>`));
     w("    </score-part>");
   });
   w("  </part-list>");
@@ -359,7 +398,11 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
     const all = u.voices.flat();
     const mean = all.length > 0 ? all.reduce((s, n) => s + n.pitch, 0) / all.length : 60;
     const clef = u.drumKey !== undefined ? "<sign>percussion</sign>" : mean < 55 ? "<sign>F</sign><line>4</line>" : "<sign>G</sign><line>2</line>";
+    const drumKeys = u.drumKey ? drumKeysOf(u, symbolsOf) : [];
+    /** 이 음이 쓰는 score-instrument (타악기만) */
+    const drumPartOf = (pitch: number) => (u.drumKey ? `${id}-I${Math.max(0, drumKeys.indexOf(u.drumKey(pitch))) + 1}` : undefined);
     let lastMark: string | undefined;
+    const seatOf = (pitch: number) => (options.drumStaff && u.drumKey !== undefined ? drumSeat(u.canonical, pitch) : undefined);
     measures.forEach((m, mi) => {
       w(`    <measure number="${mi + 1}">`);
       const prev = measures[mi - 1];
@@ -373,6 +416,9 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
         w(`        <key><fifths>${fifths}</fifths></key>`);
         w(`        <time><beats>${m.beats}</beats><beat-type>${m.unit}</beat-type></time>`);
         w(`        <clef>${clef}</clef>`);
+        // PC 악기: 적은 음은 그대로 두고 실제로 나는 옥타브를 이조로 적는다 (바이올린 2)
+        const octaves = u.drumKey ? 0 : soundingShift(songProfile(song), u.canonical) / 12;
+        if (octaves !== 0) w(`        <transpose><chromatic>0</chromatic><octave-change>${octaves}</octave-change></transpose>`);
         w("      </attributes>");
       } else if (timeChanged || keyChanged) {
         const key = keyChanged ? `<key><fifths>${fifths}</fifths></key>` : "";
@@ -423,25 +469,27 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
             }
           }
           const shapes = shapesOf(sub(p.end, p.start));
-          const marked = n ? folded?.marks.get(n.id) : undefined;
+          const marked = n ? symbolsOf.get(n.id) : undefined;
+          const seat = n ? seatOf(n.pitch) : undefined;
           const symbols = p.tieIn ? undefined : marked;
-          for (const [gi, g] of (symbols?.graces ?? []).entries()) w(`      ${graceNote(g.pitch, gi, symbols!, v, u.drumKey !== undefined ? id : undefined)}`);
+          for (const [gi, g] of (symbols?.graces ?? []).entries()) w(`      ${graceNote(g.pitch, gi, symbols!, v, drumPartOf(g.pitch), seatOf(g.pitch))}`);
           shapes.forEach((s, si) => {
             const tieIn = si > 0 || (!!n && p.tieIn);
             const tieOut = si < shapes.length - 1 || (!!n && p.tieOut);
             const parts: string[] = [];
             if (!n) parts.push("<rest/>");
-            else if (u.drumKey !== undefined) parts.push("<unpitched><display-step>E</display-step><display-octave>4</display-octave></unpitched>");
+            else if (u.drumKey !== undefined) parts.push(unpitchedXml(seat));
             else parts.push(pitchXml(n.pitch));
             parts.push(`<duration>${divs(s.dur)}</duration>`);
             if (n && tieIn) parts.push('<tie type="stop"/>');
             if (n && tieOut) parts.push('<tie type="start"/>');
-            if (n && u.drumKey !== undefined) parts.push(`<instrument id="${id}-I1"/>`);
+            if (n && u.drumKey !== undefined) parts.push(`<instrument id="${drumPartOf(n.pitch)}"/>`);
             parts.push(`<voice>${v + 1}</voice>`);
             parts.push(`<type>${s.type}</type>`);
             for (let d = 0; d < s.dots; d++) parts.push("<dot/>");
             if (n && STEP_ALTER[n.pitch % 12] && u.drumKey === undefined) parts.push("<accidental>sharp</accidental>");
             if (s.tuplet) parts.push(`<time-modification><actual-notes>${s.tuplet.actual}</actual-notes><normal-notes>${s.tuplet.normal}</normal-notes></time-modification>`);
+            if (seat) parts.push(seatStem(seat), seatHead(seat));
             if (n) {
               const notations: string[] = [];
               if (tieIn) notations.push('<tied type="stop"/>');

@@ -1,11 +1,13 @@
-import { duoPlays, staffGrandSides, staffKindOf, INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type PitchRange, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
+import { soundedNotes, songJoins, isSilentPitch,
+  joinsPitches, drumPartAt, duoPlays, instrumentInGame, isKit, staffGrandSides, staffKindOf, INSTRUMENTS, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, tempoClock, timbreBoundaries, trackInstrument, volumeForDb, type PitchRange, type GameProfile, type Note, type Rat, type Song, type Track, sub, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { type Diagnostic, type ParseResult } from "./parser.js";
 import { canWriteExactly, mmlPitchRange } from "./printer.js";
 import { scoreTrackIds } from "./tempo-placement.js";
 import { tempoMismatch } from "./tempo-text.js";
 import { widestLimit } from "./track-limits.js";
-import { trackUnwritableSpots, unwritableSpots, type UnwritableSpot } from "./unwritable.js";
+import { planTuplets } from "./tuplet-restore.js";
+import { trackUnwritableSpots, unwritableNotes, unwritableSpots, type UnwritableSpot } from "./unwritable.js";
 
 const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 
@@ -99,6 +101,25 @@ export function foldedNotes(notes: readonly Note[], range: PitchRange): { readon
   return out;
 }
 
+/** 소리가 나지 않는 음이면 가장 가까운 소리 나는 범위. 소리가 나는 음이면 undefined */
+function silentSpan(pitch: number, range: PitchRange): { readonly low: number; readonly high: number } | undefined {
+  const { keys } = range;
+  if (!keys || !isSilentPitch(pitch, range)) return undefined;
+  const heard = (p: number) => p >= keys.low && p <= keys.high && !isSilentPitch(p, range);
+  let near = pitch;
+  for (let d = 1; d < 128; d++) {
+    if (heard(pitch - d) || heard(pitch + d)) {
+      near = heard(pitch - d) ? pitch - d : pitch + d;
+      break;
+    }
+  }
+  let low = near;
+  let high = near;
+  while (heard(low - 1)) low--;
+  while (heard(high + 1)) high++;
+  return { low, high };
+}
+
 /** 쉼표 없이 이어진 두 음이 음색 경계를 사이에 둔 자리. tied면 &로 이은 자리다(곡 검사가 경고하는 자리). 음은 시작 순이어야 한다 */
 export function timbreCrossings(profile: GameProfile, instrument: string, sorted: readonly Note[], tiedOnly = false): { readonly from: Note; readonly to: Note; readonly tied: boolean }[] {
   const out: { from: Note; to: Note; tied: boolean }[] = [];
@@ -135,9 +156,10 @@ interface Chain {
 }
 
 /** 트랙의 붙임 사슬(첫 음부터 &로 이은 음들). 재생과 같이 높이가 bendLimit(profile.tieBendLimit)보다 멀면 새로 친다 */
-function chainsOf(song: Song, track: Track, range: { readonly low: number; readonly high: number }, bendLimit: number): Chain[] {
+function chainsOf(song: Song, track: Track, range: PitchRange, bendLimit: number): Chain[] {
   const out: Chain[] = [];
-  const notes = [...track.notes].sort((a, b) => cmp(a.start, b.start));
+  // 소리가 나지 않는 음(PC)은 잘리거나 묻힐 소리가 없다
+  const notes = soundedNotes(track.notes, songJoins(song)).filter((n) => !isSilentPitch(n.pitch, range)).sort((a, b) => cmp(a.start, b.start));
   const secondsAt = tempoClock(song.tempo);
   const timeOf = (n: Note) => secondsAt(n.start);
   for (let i = 0; i < notes.length; ) {
@@ -265,7 +287,8 @@ export function fastRunMoments(song: Song, profile: GameProfile, options: Pick<V
     tracks.forEach((track, order) => {
       const instrument = instrumentOf(track);
       // 타악기(큰북·심벌즈)는 높이와 상관없이 한 소리라, 빠른 음 6개 뒤 착지도 빠지지 않았다 (실측 2026-10-31, 큰북). 세지 않는다
-      if (INSTRUMENTS.some((i) => i.id === instrument && i.percussion)) return;
+      // PC 드럼은 부위마다 소리가 따로라 구간을 셀 수 없다
+      if (INSTRUMENTS.some((i) => i.id === instrument && (i.percussion || i.kit))) return;
       const range = soundingRangeOf(profile, instrument);
       const bounds = timbreBoundaries(profile, instrument);
       /** 접은 높이가 든 구간 번호 (경계 수로 센다) */
@@ -353,6 +376,23 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
         out.push({ level: "warning", code: "solo-score-own-instrument", trackId: track.id, playerId: player.id });
       } else if (isSoloInstrument(profile, own)) {
         out.push({ level: "warning", code: "solo-instrument-track", trackId: track.id, playerId: player.id });
+      }
+    }
+
+    for (const track of tracks) {
+      const { canonical } = trackInstrument(song, track);
+      // 이 게임에 없는 악기 (PC 곡의 드럼을 모바일 곡으로 바꾼 경우 등). 곡은 그대로 두고 알린다
+      if (!instrumentInGame(profile, canonical)) out.push({ level: "warning", code: "instrument-not-in-game", trackId: track.id, playerId: player.id });
+      else if (isKit(canonical)) {
+        for (const n of track.notes) {
+          if (drumPartAt(n.pitch) === undefined) out.push({ level: "warning", code: "drum-other-pitch", params: { note: noteName(n.pitch) }, trackId: track.id, noteId: n.id });
+        }
+      } else {
+        const range = soundingRangeOf(profile, canonical);
+        for (const n of track.notes) {
+          const span = silentSpan(n.pitch, range);
+          if (span) out.push({ level: "warning", code: "silent-pitch", params: { min: noteName(span.low), max: noteName(span.high) }, trackId: track.id, noteId: n.id });
+        }
       }
     }
 
@@ -448,6 +488,14 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
 
     for (const track of tracks) {
       const notes = [...track.notes].sort((a, b) => cmp(a.start, b.start));
+      // 슬러가 먹지 않는 게임(PC)은 뒤 음을 새로 치므로 음색 경계를 넘는지는 상관없다
+      if (!joinsPitches(profile)) {
+        for (const [i, n] of notes.entries()) {
+          const next = notes[i + 1];
+          if (n.tie === "next" && next && next.pitch !== n.pitch && eq(end(n), next.start)) out.push({ level: "warning", code: "slur-restrike", trackId: track.id, noteId: n.id });
+        }
+        continue;
+      }
       for (const { from, to } of timbreCrossings(profile, instrumentOf(track), notes, true)) {
         out.push({
           level: "warning",
@@ -506,6 +554,8 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
   for (const track of song.tracks) {
     for (const n of unwritableNotes(track, profile.length)) out.push({ level: "warning", code: "length-unwritable", trackId: track.id, noteId: n.id });
   }
+  // 틱으로 내림한 잇단음 길이 (l7 = 54틱 등): 묶음마다 한 줄. 옮기기 창과 메뉴의 잇단음 되살리기가 찾는 묶음과 같다
+  for (const run of planTuplets(song).runs) out.push({ level: "info", code: "tuplet-floored", trackId: run.trackId, noteId: run.noteIds[0]! });
   // 틱 셈 게임(PC)에 넣을 모양으로 옮기면 생기는 문제: 가장 짧은 길이보다 짧은 음·틈, 한 틱에 모여 민 음 (곡은 그대로 두고 알린다)
   out.push(...gameIssues(song, profile.length));
   return out;
@@ -540,14 +590,6 @@ function sameNoteOverlaps(aNotes: readonly Note[], bNotes: readonly Note[]): Not
     }
   }
   return hits;
-}
-
-/** 이 트랙에서 곡의 길이 셈으로 정확히 쓸 수 없는 음 (길이나 앞 쉼표를 쓸 수 없음). 판정은 unwritableSpots 하나다 */
-export function unwritableNotes(track: Track, limit: LengthLimit): Note[] {
-  const spots = trackUnwritableSpots(track.notes, limit);
-  if (spots.length === 0) return [];
-  const at = new Set(spots.map((s) => ratKey(s.kind === "n" ? s.at : add(s.at, s.len))));
-  return [...track.notes].sort((a, b) => cmp(a.start, b.start)).filter((n) => at.has(ratKey(n.start)));
 }
 
 const ratKey = (r: Rat) => `${r.n}/${r.d}`;

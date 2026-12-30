@@ -476,8 +476,9 @@ describe("길이 고르기 목록을 게임 음길이 한도로 거르기", () =
     expect(now).toContain("32.");
     expect(now).toContain("64.");
     expect(now).toEqual(NOTE_LENGTHS.filter((l) => l !== "128"));
-    // 128은 가장 짧은 길이가 l128인 PC 곡에서만
-    expect(lengthsFor(PC_PROFILE.length)).toEqual([...NOTE_LENGTHS]);
+    // PC 곡도 l64.까지로 모바일과 같다. 128은 게임 밖 길이를 허용할 때만
+    expect(lengthsFor(PC_PROFILE.length)).toEqual(now);
+    expect(lengthsFor({ ...MOBILE_PROFILE.length, max: 128 })).toEqual([...NOTE_LENGTHS]);
     const narrow = lengthsFor({ min: 1, max: 32, dots: 0 });
     expect(narrow).not.toContain("64");
     expect(narrow).not.toContain("16.");

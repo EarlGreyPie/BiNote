@@ -115,10 +115,10 @@
     <p class="muted">{t("ui.breathKindHelp")}</p>
   {/if}
   {#if !valueOk}
-    <p class="warn">{t(kind === "fermata" ? "ui.fermataRatioInvalid" : "ui.breathDelayInvalid")}</p>
+    <p class="msg-error">{t(kind === "fermata" ? "ui.fermataRatioInvalid" : "ui.breathDelayInvalid")}</p>
   {:else if view}
     {#if !view.changed}
-      <p class="warn">{t("ui.fermataNothing")}</p>
+      <p class="msg-warn">{t("ui.fermataNothing")}</p>
     {:else}
       <p>{changeList}{#if view.restore !== undefined}, {t("ui.fermataRestore", { bpm: view.restore })}{/if}</p>
       {#if view.restore === undefined}<p class="muted">{t("ui.fermataNoRestore")}</p>{/if}
@@ -128,11 +128,11 @@
           : t("ui.breathAdded", { seconds: seconds(view.added), slice: view.slice ?? "" })}
       </p>
       {#if view.clamped}
-        <p class="warn">{t(kind === "fermata" ? "ui.fermataClamp" : "ui.breathClamp", { min: tempoRange.min })}</p>
+        <p class="msg-warn">{t(kind === "fermata" ? "ui.fermataClamp" : "ui.breathClamp", { min: tempoRange.min })}</p>
       {/if}
       {#if view.others}<p class="muted">{t("ui.fermataOthers")}</p>{/if}
       {#if kind === "breath"}<p class="muted">{t("ui.breathSustain")}</p>{/if}
-      {#if failedText}<p class="warn">{failedText}</p>{/if}
+      {#if failedText}<p class="msg-error">{failedText}</p>{/if}
       {#if view.rows.length > 0}
         <p class="muted">{t("ui.tempoRampChars", { limit })}</p>
         <ul class="rows">
@@ -141,7 +141,7 @@
           {/each}
         </ul>
       {/if}
-      {#if over}<p class="warn">{t("ui.fermataOver")}</p>{/if}
+      {#if over}<p class="msg-warn">{t("ui.fermataOver")}</p>{/if}
     {/if}
   {/if}
   <div class="actions">
@@ -188,7 +188,7 @@
     overflow: auto;
   }
   .warn {
-    color: var(--warn);
+    color: var(--danger);
   }
   .spacer {
     flex: 1;

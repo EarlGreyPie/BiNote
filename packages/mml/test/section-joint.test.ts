@@ -37,6 +37,15 @@ describe("자를 자리 추천", () => {
     for (let k = 0; k < 4; k++) expect(at(right! + k)).toBe(at(left! + k));
     expect(far!.score).toBeGreaterThan(r.asIs.score);
   });
+  it("이어지는 자리가 40마디 앞에 있어도 찾는다", () => {
+    // 1-32 코러스, 33-72 다른 진행의 솔로, 73-76 드럼만, 77마디부터 코러스
+    const solo = Array.from({ length: 40 }, (_, k) => (k % 2 ? "B" : "F"));
+    const r = advise(song([...CHORUS, ...solo, "-", "-", "-", "-", ...CHORUS, ...CHORUS]), 73, 76);
+    const far = best(r, "far");
+    // 솔로를 모두 건너 앞 코러스의 마지막 A와 뒤 코러스의 둘째 A가 만난다 (앞쪽으로 44마디)
+    expect(bars(far)).toEqual([29, 81]);
+    expect(far!.reason.form).toBe(true);
+  });
   it("되풀이되는 진행 가운데를 빼면 가까운 자리에서 이어지는 진행을 찾는다", () => {
     // 네 마디 진행이 되풀이되는데 드럼만 나오는 두 마디 뒤가 진행의 셋째 마디에서 시작한다
     const loop = ["C", "Am", "Dm", "G"];
@@ -81,12 +90,13 @@ describe("자를 자리 추천", () => {
     const named = advise(song(list, { markers: [m("A", 0), m("간주", 8), m("A", 9)] }), 8, 16);
     expect(named.asIs.score).toBeCloseTo(plain.asIs.score + 0.5);
   });
-  it("조각마다 한 마디는 남기고, 한쪽 32마디를 넘지 않는다", () => {
-    const s = song([...CHORUS, ...CHORUS, "-", ...CHORUS, ...CHORUS]);
-    const r = advise(s, 65, 65);
+  it("조각마다 한 마디는 남기고, 한쪽 64마디를 넘지 않는다", () => {
+    const three = [...CHORUS, ...CHORUS, ...CHORUS];
+    const s = song([...three, "-", ...three]);
+    const r = advise(s, 97, 97);
     for (const t of r.tiers) for (const c of t.choices) {
       expect(f(c.left)).toBeGreaterThanOrEqual(32);
-      expect(f(c.right)).toBeLessThanOrEqual(65 + 32);
+      expect(f(c.right)).toBeLessThanOrEqual(97 + 64);
     }
     const small = song(["C", "G", "-", "C", "G"]);
     for (const t of advise(small, 3, 3).tiers) for (const c of t.choices) {

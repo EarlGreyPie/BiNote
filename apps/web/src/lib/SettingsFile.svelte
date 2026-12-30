@@ -201,7 +201,7 @@
       <p class="file">{read.name}</p>
       <p class="muted">{[read.file.app ? `BiNote ${read.file.app}` : "", savedAt, read.file.device ? t(DEVICE[read.file.device]) : ""].filter(Boolean).join(" · ")}</p>
     {/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if error}<p class="msg-error" role="alert">{error}</p>{/if}
     {#if shown.length > 0}
       <fieldset>
         <legend>{t(mode === "export" ? "ui.settingsExportPick" : "ui.settingsImportPick")}</legend>
@@ -263,9 +263,6 @@
   }
   .file {
     font-weight: 600;
-  }
-  .error {
-    color: var(--state-error);
   }
   fieldset {
     display: grid;

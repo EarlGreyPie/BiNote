@@ -414,6 +414,8 @@ class Reader<Tool extends string> {
           ...(memo && e.done === true ? { done: true } : {}),
           // 트랙 메모(주석에서 온 메모)는 범위가 없다
           ...(memo && typeof e.trackId === "string" && e.trackId ? { trackId: e.trackId } : end && cmp(end, at) > 0 ? { end } : {}),
+          // 나눌 자리 표시는 구조 마커에만
+          ...(!memo && e.cut === true ? { cut: true as const } : {}),
           ...withExtras(e, F.marker),
         });
       } else warn(diagnostics, "project-dropped", "markers");

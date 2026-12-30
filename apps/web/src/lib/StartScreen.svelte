@@ -1,6 +1,8 @@
 <script lang="ts">
+  import type { GameProfile } from "@mmlce/core";
   import { onDestroy } from "svelte";
   import type Backup from "./Backup.svelte";
+  import { GAME_KINDS, gameKind, gameName, gameShort, type GameKind } from "./gameLook";
   import { i18n, t } from "./i18n.svelte";
   import RecoverList from "./RecoverList.svelte";
   import { BETA_ISSUE_URL, guideQuickStartUrl, guideUrl } from "./links";
@@ -27,6 +29,9 @@
     scriptorUrl: string;
     /** 베타 판이면 판 번호·build (정식판은 undefined) */
     beta?: { version: string; build: string } | undefined;
+    /** 새로 만들 곡의 게임 (newSongProfile). 없으면(정식판, 실험실 끔) 스위치를 두지 않는다 */
+    game?: GameProfile | undefined;
+    ongame?: ((profileId: string) => void) | undefined;
     onnew: () => void;
     /** 실험실 화음으로 시작: 새 곡과 창을 연다. 없으면(실험실을 껐으면) 칸을 두지 않는다 */
     onchordstart?: (() => void) | undefined;
@@ -42,7 +47,7 @@
     ontutorial?: (() => void) | undefined;
   }
 
-  let { works, elsewhere, backup, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, onnew, onchordstart, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
+  let { works, elsewhere, backup, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, game, ongame, onnew, onchordstart, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
 
   let width = $state(800);
   const layout = $derived(startLayout(width));
@@ -53,6 +58,12 @@
 
   /** 문제 신고 문장을 링크 앞·뒤로 가른다 (언어마다 링크 자리가 다르다) */
   const contact = $derived(t("ui.startBetaContact", { link: "\u0000" }).split("\u0000"));
+
+  /** 게임을 바꾼다. 이미 그 게임이면 그대로 둔다 (마비노기의 노래 파트 제외도 마비노기이므로 눌러도 풀리지 않는다) */
+  function pickGame(kind: GameKind) {
+    if (game && gameKind(game.id) !== kind) ongame?.(kind === "mobile" ? "mobile" : "pc");
+  }
+  const gameHelp = $derived(!game ? "" : gameKind(game.id) === "mobile" ? t("ui.startGameMobile") : t("ui.startGameMabinogi"));
 
   function act(row: StartFormatRow) {
     if (row.action === "paste") onpaste();
@@ -128,6 +139,23 @@
       <p class="lead">{t("ui.startLead")}</p>
     {/if}
   </div>
+
+  {#if game}
+    {@const now = gameKind(game.id)}
+    <div class="game">
+      <div class="game-row">
+        <span class="game-label" id="start-game">{t("ui.startGame")}</span>
+        <span class="seg game-seg" role="group" aria-labelledby="start-game">
+          {#each GAME_KINDS as kind (kind)}
+            <button data-game={kind} class:on={now === kind} aria-pressed={now === kind} aria-label={gameName(kind)} onclick={() => pickGame(kind)}>
+              {#if now === kind}<span class="tick" aria-hidden="true">✓</span>{/if}{layout === "phone" ? gameShort(kind) : gameName(kind)}
+            </button>
+          {/each}
+        </span>
+      </div>
+      <p class="hint" aria-live="polite">{gameHelp}</p>
+    </div>
+  {/if}
 
   <div class="starts" class:four={!!ontutorial !== !!onchordstart} class:five={!!ontutorial && !!onchordstart}>
     <button class="start-btn primary" onclick={onnew} title={t("ui.newSongHelp")} aria-label={t("ui.newSong")} aria-describedby="start-new-sub">
@@ -266,6 +294,44 @@
   }
   .lead.small {
     font-size: var(--size-label);
+  }
+  .game {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    text-align: center;
+    word-break: keep-all;
+  }
+  .game-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2) var(--space-4);
+  }
+  .game-label {
+    font-weight: 600;
+  }
+  /* 선택한 게임은 그 게임의 옅은 배경과 테두리, 체크 표시로 (주 동작 채움은 새 악보 하나) */
+  /* 두 칸이 만나는 세로선을 겹쳐 두고, 선택한 칸을 위로 올려 어느 쪽을 골라도 네 변에 테두리가 둘린다 */
+  .game-seg button + button {
+    margin-left: -1px;
+    border-left: 1px solid var(--line-base);
+  }
+  .game-seg button.on {
+    position: relative;
+    z-index: 1;
+  }
+  .game-seg button.on,
+  .game-seg button.on:hover:not(:disabled) {
+    border-color: var(--game-focus);
+    background: var(--game-soft);
+    color: var(--game-text);
+    font-weight: 600;
+  }
+  .tick {
+    margin-right: var(--space-2);
   }
   .starts {
     display: grid;

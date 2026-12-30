@@ -18,7 +18,7 @@
 //   피아노: Salamander Grand Piano v3 (Alexander Holm, CC BY 3.0). 세기 한 층(v10), 구간마다 한 음(구간 첫 음에 가장 가까운 음),
 //     모노·32 kHz, 프로필 샘플 길이에서 자르고 끝 0.3초를 줄임
 //   포크 기타·류트·만돌린·하프: Martin HD28 (Jeff Learman, Discord SFZ GM Bank, CC0). 구간마다 한 음을 네 악기가 같이 쓴다
-//   나머지(플루트·샬루모·바이올린·하모니카·고양이 하모니카·축음기·오르골·실로폰·큰북·심벌즈): 이 스크립트가 만드는 합성음
+//   나머지(플루트·샬루모·바이올린·하모니카·고양이 하모니카·축음기·오르골·실로폰·큰북·심벌즈, 5판부터 PC 드럼): 이 스크립트가 만드는 합성음
 //   미리 넣은 악기(4판, 대금·거문고): 국립국악원 국악 디지털 음원 단음 (공공누리 제1유형, 출처표시). preadded.json 참고.
 //     게임에 들어오기 전이라 게임 구간을 모르므로 녹음이 있는 음마다 그 음 둘레를 맡긴다(본래 음역 밖은 가장 가까운 샘플을 늘려 씀).
 //     원본은 내려받기 양식을 거쳐야 해서 스크립트가 직접 받지 못한다. sources.json의 manual 항목은 .cache/에 손으로 넣는다
@@ -32,8 +32,8 @@ import { fileURLToPath } from "node:url";
 import { SoundBankLoader } from "spessasynth_core";
 import { G, fc, tc, writeSf2 } from "./sf2.mjs";
 import { writeDls } from "./dls.mjs";
-// 프로필은 TypeScript 원본을 바로 읽는다 (Node 22의 타입 지우기. profile.ts는 다른 파일을 가져오지 않는다)
-import { DEFAULT_PROFILE, decayDbAt, decayZoneAt, foldPitch, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "../../../core/src/profile.ts";
+// 프로필은 TypeScript 원본을 바로 읽는다 (core.mjs)
+import { DEFAULT_PROFILE, DRUM_PARTS, decayDbAt, decayZoneAt, foldPitch, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "./core.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
@@ -42,9 +42,9 @@ const RATE = 32000;
 const RELEASE = 0.12;
 const P = DEFAULT_PROFILE;
 /** 바꾸면 apps/web/src/lib/basicSound.ts의 판 번호도 올린다 */
-const VERSION = 4;
+const VERSION = 5;
 /** 파일에 적는 만든 날짜 (판 번호와 함께 바꾼다) */
-const BUILT = "2026-12-16T00:00:00Z";
+const BUILT = "2026-12-30T00:00:00Z";
 
 const args = process.argv.slice(2);
 const sf2Out = args.includes("--sf2") ? resolve(args[args.indexOf("--sf2") + 1]) : undefined;
@@ -279,6 +279,97 @@ function cymbal() {
   return data;
 }
 
+// ---------- PC 드럼 (5판부터, 합성음) ----------
+
+/** 2차 필터 하나 (RBJ 식). type: "low" | "high" | "band" */
+function biquad(data, type, freq, q = 0.707) {
+  const w = (2 * Math.PI * freq) / RATE;
+  const alpha = Math.sin(w) / (2 * q);
+  const cos = Math.cos(w);
+  const [b0, b1, b2] = type === "low" ? [(1 - cos) / 2, 1 - cos, (1 - cos) / 2] : type === "high" ? [(1 + cos) / 2, -(1 + cos), (1 + cos) / 2] : [alpha, 0, -alpha];
+  const a0 = 1 + alpha;
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  for (let i = 0; i < data.length; i++) {
+    const x = data[i];
+    const y = (b0 * x + b1 * x1 + b2 * x2 + 2 * cos * y1 - (1 - alpha) * y2) / a0;
+    x2 = x1;
+    x1 = x;
+    y2 = y1;
+    y1 = y;
+    data[i] = y;
+  }
+  return data;
+}
+
+/** 북 통: 높이가 from에서 to로 빠르게 내려오는 사인파 */
+function drumBody(length, { from, to, sweep, decay }) {
+  let phase = 0;
+  return Float32Array.from({ length }, (_, i) => {
+    const t = i / RATE;
+    phase += (2 * Math.PI * (to + (from - to) * Math.exp(-t / sweep))) / RATE;
+    return Math.exp(-t / decay) * Math.sin(phase);
+  });
+}
+
+/** 줄어드는 잡음. filters = [종류, Hz, q] 차례로 거른다 */
+function drumNoise(length, seed, decay, filters) {
+  const rnd = noise(seed);
+  const data = Float32Array.from({ length }, () => rnd());
+  for (const [type, freq, q] of filters) biquad(data, type, freq, q);
+  for (let i = 0; i < length; i++) data[i] *= Math.exp(-i / RATE / decay);
+  return data;
+}
+
+/** 쇠 소리: 배수 관계가 아닌 네모파 여섯을 겹쳐 높은 쪽만 남긴다 (하이햇·심벌의 울림) */
+function drumMetal(length, base, decay, high) {
+  const ratios = [1, 1.342, 1.2312, 1.6532, 1.9523, 2.1523];
+  const data = Float32Array.from({ length }, (_, i) => ratios.reduce((s, r) => s + (Math.sin((2 * Math.PI * base * r * i) / RATE) >= 0 ? 1 : -1), 0) / ratios.length);
+  biquad(data, "high", high);
+  for (let i = 0; i < length; i++) data[i] *= Math.exp(-i / RATE / decay);
+  return data;
+}
+
+/**
+ * 부위마다 [길이(초), 샘플 최댓값(dB), 층 [세기, 소리] 만들기]. 층은 먼저 저마다 최댓값 1로 맞춘 뒤 세기를 곱해 더한다.
+ * 게임 소리를 재거나 본뜬 것이 아니라 부위를 알아들을 만큼만 만든 소리다
+ */
+const DRUM_SOUNDS = {
+  bass: [0.6, -1, (n) => [[1, drumBody(n, { from: 150, to: 50, sweep: 0.03, decay: 0.16 })], [0.12, drumNoise(n, 201, 0.004, [["high", 1500]])]]],
+  "low-tom": [0.8, -3, (n) => [[1, drumBody(n, { from: 130, to: 82, sweep: 0.05, decay: 0.22 })], [0.1, drumNoise(n, 202, 0.02, [["band", 900, 0.8]])]]],
+  "middle-tom": [0.7, -3, (n) => [[1, drumBody(n, { from: 190, to: 122, sweep: 0.045, decay: 0.18 })], [0.1, drumNoise(n, 203, 0.02, [["band", 1200, 0.8]])]]],
+  "high-tom": [0.6, -3, (n) => [[1, drumBody(n, { from: 265, to: 172, sweep: 0.04, decay: 0.15 })], [0.1, drumNoise(n, 204, 0.018, [["band", 1600, 0.8]])]]],
+  snare: [0.45, -3, (n) => [[0.55, drumBody(n, { from: 260, to: 185, sweep: 0.015, decay: 0.07 })], [1, drumNoise(n, 205, 0.09, [["high", 1200], ["low", 9000]])]]],
+  "rim-shot": [0.45, -1, (n) => [[0.8, drumBody(n, { from: 420, to: 330, sweep: 0.01, decay: 0.045 })], [0.5, drumBody(n, { from: 1700, to: 1650, sweep: 0.01, decay: 0.012 })], [1, drumNoise(n, 206, 0.08, [["high", 1800]])]]],
+  "side-stick": [0.18, -6, (n) => [[1, drumBody(n, { from: 1750, to: 1650, sweep: 0.005, decay: 0.012 })], [0.5, drumBody(n, { from: 560, to: 520, sweep: 0.005, decay: 0.02 })], [0.4, drumNoise(n, 207, 0.005, [["band", 3000, 1]])]]],
+  ghost: [0.25, -15, (n) => [[0.5, drumBody(n, { from: 230, to: 185, sweep: 0.01, decay: 0.04 })], [1, drumNoise(n, 208, 0.045, [["high", 1500], ["low", 6500]])]]],
+  "open-hat": [0.9, -8, (n) => [[0.6, drumMetal(n, 330, 0.26, 7000)], [1, drumNoise(n, 209, 0.24, [["high", 7000]])]]],
+  "closed-hat": [0.14, -9, (n) => [[0.6, drumMetal(n, 330, 0.028, 7000)], [1, drumNoise(n, 210, 0.025, [["high", 7500]])]]],
+  "foot-hat": [0.16, -13, (n) => [[0.6, drumMetal(n, 300, 0.035, 5000)], [1, drumNoise(n, 211, 0.03, [["high", 4500], ["low", 9500]])]]],
+  crash: [2, -5, (n) => [[0.45, drumMetal(n, 270, 0.5, 4500)], [1, drumNoise(n, 212, 0.5, [["high", 3000]])]]],
+  "crash-choke": [0.3, -5, (n) => [[0.45, drumMetal(n, 270, 0.07, 4500)], [1, drumNoise(n, 212, 0.065, [["high", 3000]])]]],
+  ride: [1.6, -10, (n) => [[1, drumMetal(n, 410, 0.45, 5500)], [0.5, drumBody(n, { from: 3150, to: 3150, sweep: 1, decay: 0.05 })], [0.5, drumNoise(n, 213, 0.35, [["high", 6500]])]]],
+  "ride-cup": [1.2, -8, (n) => [[1, drumBody(n, { from: 830, to: 830, sweep: 1, decay: 0.3 })], [0.7, drumBody(n, { from: 1290, to: 1290, sweep: 1, decay: 0.22 })], [0.5, drumBody(n, { from: 2710, to: 2710, sweep: 1, decay: 0.12 })], [0.35, drumMetal(n, 410, 0.2, 5500)]]],
+};
+
+function drumSound(part) {
+  const [seconds, level, layers] = DRUM_SOUNDS[part];
+  const length = Math.round(seconds * RATE);
+  const data = new Float32Array(length);
+  for (const [amount, layer] of layers(length)) {
+    const k = amount / peakOf([layer]);
+    for (let i = 0; i < length; i++) data[i] += layer[i] * k;
+  }
+  // 첫 0.5 ms를 부드럽게, 끝 30 ms를 0까지
+  const a = Math.round(0.0005 * RATE);
+  for (let i = 0; i < a; i++) data[i] *= i / a;
+  const r = Math.round(0.03 * RATE);
+  for (let i = 0; i < r; i++) data[length - r + i] *= 1 - i / r;
+  return scale(data, dbToGain(level) / peakOf([data]));
+}
+
 // ---------- 악기 표 ----------
 
 const pulse = (w, roll) => (h) => (Math.sin(Math.PI * h * w) / h) / (1 + (h / roll) ** 2);
@@ -306,7 +397,7 @@ const SYNTH = {
   xylophone: { level: -5, sustain: false, partials: [[1, 1], [3.93, 0.3, 0.07], [9.9, 0.1, 0.02]], click: 0.25, seed: 101 },
 };
 
-/** 앱 악기 이름(canonical) → 프리셋 이름·번호. 번호: 공통 표(core/instruments.ts)에 있는 악기는 그 번호, 모바일 전용 악기는 40-43 */
+/** 앱 악기 이름(canonical) → 프리셋 이름·번호. 번호: 공통 표(core/instruments.ts)에 있는 악기는 그 번호, 모바일 전용 악기는 40-43, PC 드럼은 46 (44·45는 대금·거문고) */
 const PRESETS = {
   lute: ["Lute", 0],
   mandolin: ["Mandolin", 2],
@@ -323,6 +414,7 @@ const PRESETS = {
   "bass-drum": ["Bass Drum", 66],
   cymbal: ["Cymbal", 68],
   xylophone: ["Xylophone", 77],
+  drum: ["Drum", 46],
 };
 
 /** 기타 샘플을 같이 쓰는 악기와 그 악기만의 생성기 (엔벨로프·필터) */
@@ -548,6 +640,15 @@ async function main() {
   addInstrument("bass-drum", [{ sample: bass, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], release] }]);
   addInstrument("cymbal", [{ sample: cym, gens: [[G.keyRange, [0, 127]], [G.scaleTuning, 0], release] }]);
 
+  // PC 드럼: 음마다 부위 하나. 표에 없는 음은 게임 소리를 몰라 바로 아래 부위 소리로 둔다 (곡 검사가 알린다). 높이로 소리를 옮기지 않는다
+  addInstrument(
+    "drum",
+    DRUM_PARTS.map(({ pitch, part }, i) => ({
+      sample: addSample(`Drum ${part}`, drumSound(part), pitch),
+      gens: [[G.keyRange, [i === 0 ? 0 : pitch, i + 1 < DRUM_PARTS.length ? DRUM_PARTS[i + 1].pitch - 1 : 127]], [G.scaleTuning, 0], release],
+    })),
+  );
+
   // 미리 넣은 악기 (4판부터): 프로필 밖이라 게임 구간 대신 원본 음마다 영역
   const programOf = new Map(Object.entries(PRESETS).map(([canonical, [, program]]) => [canonical, program]));
   for (const p of preadded) {
@@ -567,7 +668,7 @@ async function main() {
     copyright:
       "BiNote basic sound by EarlGreyPie, CC BY 4.0 (see sounds/LICENSE.txt). Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Guitar: Martin HD28 by Jeff Learman (CC0). Daegeum, Geomungo: National Gugak Center digital sound source (KOGL Type 1). Other sounds: EarlGreyPie (CC BY 4.0).",
     comment:
-      "Not game sounds. One one-shot sample per game sample zone (zones from the BiNote GameProfile), stretched across the zone. Piano: one velocity layer, one note per zone, mono 32 kHz. Daegeum (44) and Geomungo (45) are pre-added before they reach the game: one sample per recorded note, retuned to equal temperament, game zones not matched yet. See licenses/third-party.txt.",
+      "Not game sounds. One one-shot sample per game sample zone (zones from the BiNote GameProfile), stretched across the zone. Piano: one velocity layer, one note per zone, mono 32 kHz. Daegeum (44) and Geomungo (45) are pre-added before they reach the game: one sample per recorded note, retuned to equal temperament, game zones not matched yet. Drum (46) is for Mabinogi PC songs: one synthesized sound per part. See licenses/third-party.txt.",
   };
   const sf2 = writeSf2({ ...meta, samples, instruments, presets });
   // DLS판: 같은 샘플·영역 (필터는 구워 넣음, dls.mjs). 압축하지 않아 sf3보다 크다

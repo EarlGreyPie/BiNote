@@ -62,6 +62,29 @@ for (const view of VIEWS) {
   });
 }
 
+test("옮긴 직후 화면이 다시 그려지기 전에 누른 키도 듣는다", async ({ page }) => {
+  await load(page);
+  await openLab(page);
+  // 다음 화면이 늦게 오는 느린 기기처럼 만든다. 옮긴 막대가 초점을 잃은 채로 있으면 키가 창 밖으로 간다
+  await page.evaluate(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => window.setTimeout(() => raf(f), 400);
+  });
+  const from = (await face(page, "2절").boundingBox())!;
+  const to = (await face(page, "3절").boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width - 10, to.y + 20, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Control+z");
+  await expect(dialog(page).getByRole("button", { name: "실행 취소", exact: true })).toBeDisabled();
+  expect(await names(page)).toEqual(["1절", "2절", "드럼만", "3절"]);
+  await face(page, "3절").click();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect.poll(() => names(page)).toEqual(["1절", "3절", "2절", "드럼만"]);
+});
+
 test("막대를 끌거나 키보드로 옮기고, Ctrl+Z로 되돌린다", async ({ page }) => {
   await load(page);
   await openLab(page);

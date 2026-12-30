@@ -1,4 +1,4 @@
-import { add, cmp, crossesTimbre, foldPitch, INSTRUMENTS, rat, soundingRangeOf, sub, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { isOutOfRange, add, cmp, crossesTimbre, foldPitch, hasFixedPitch, instrumentsOf, isSilentPitch, rat, soundingRangeOf, soundingShift, sub, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { setTracksNotes } from "./edit.js";
 
 /**
@@ -70,17 +70,21 @@ function phrasesOf(notes: readonly Note[], gap: Rat): Note[][] {
 /** 접히는 음이 있는 구간마다 옮기기 방법을 견준다 */
 export function reviewFolds(song: Song, profile: GameProfile, instrumentOf: FoldInstrumentOf, options: FoldReviewOptions = {}): FoldPhrase[] {
   const gap = options.gap ?? rat(1, 8);
-  const sounding = song.tracks.map((track) => {
+  const sounding = song.tracks.filter((track) => !hasFixedPitch(profile, instrumentOf(track) ?? "")).map((track) => {
     const range = soundingRangeOf(profile, instrumentOf(track));
-    return { track, notes: track.notes.map((n) => ({ start: n.start, end: end(n), pitch: foldPitch(n.pitch, range) })) };
+    const octave = soundingShift(profile, instrumentOf(track) ?? "");
+    return { track, notes: track.notes.filter((n) => !isSilentPitch(n.pitch, range)).map((n) => ({ start: n.start, end: end(n), pitch: foldPitch(n.pitch, range) + octave })) };
   });
   const out: FoldPhrase[] = [];
   for (const track of song.tracks) {
     const instrument = instrumentOf(track);
+    // 타악기는 높이가 가락이 아니다: 드럼은 옮기면 다른 부위를 친다
+    if (hasFixedPitch(profile, instrument ?? "")) continue;
     const range = soundingRangeOf(profile, instrument);
+    const octave = soundingShift(profile, instrument ?? "");
     const others = sounding.filter((x) => x.track.id !== track.id).flatMap((x) => x.notes);
     for (const phrase of phrasesOf(track.notes, gap)) {
-      if (!phrase.some((n) => foldPitch(n.pitch, range) !== n.pitch)) continue;
+      if (!phrase.some((n) => isOutOfRange(n.pitch, range))) continue;
       const evaluate = (shift: number): FoldOption => {
         const heard = phrase.map((n) => foldPitch(n.pitch + shift, range));
         let breaks = 0;
@@ -91,7 +95,7 @@ export function reviewFolds(song: Song, profile: GameProfile, instrumentOf: Fold
         let doubled = 0;
         phrase.forEach((n, k) => {
           const e = end(n);
-          if (others.some((o) => o.pitch === heard[k] && cmp(o.start, e) < 0 && cmp(n.start, o.end) < 0)) doubled++;
+          if (!isSilentPitch(n.pitch + shift, range) && others.some((o) => o.pitch === heard[k]! + octave && cmp(o.start, e) < 0 && cmp(n.start, o.end) < 0)) doubled++;
         });
         let timbre = 0;
         for (const n of phrase) {
@@ -99,7 +103,7 @@ export function reviewFolds(song: Song, profile: GameProfile, instrumentOf: Fold
           const next = phrase.find((m) => m !== n && cmp(m.start, end(n)) === 0);
           if (next && next.pitch !== n.pitch && crossesTimbre(profile, instrument, n.pitch + shift, next.pitch + shift)) timbre++;
         }
-        return { shift, folds: phrase.filter((n) => foldPitch(n.pitch + shift, range) !== n.pitch + shift).length, breaks, doubled, timbre };
+        return { shift, folds: phrase.filter((n) => isOutOfRange(n.pitch + shift, range)).length, breaks, doubled, timbre };
       };
       const asIs = evaluate(0);
       // 게임이 받는 옥타브(o0-o8) 안에서만 옮긴다
@@ -133,13 +137,11 @@ export function reviewFolds(song: Song, profile: GameProfile, instrumentOf: Fold
 /** 음을 모두 접지 않고 낼 수 있는 악기들 (실측 음역 기준, 타악기 빼고) */
 export function instrumentsCovering(profile: GameProfile, notes: readonly Note[]): string[] {
   if (notes.length === 0) return [];
-  const low = Math.min(...notes.map((n) => n.pitch));
-  const high = Math.max(...notes.map((n) => n.pitch));
-  return INSTRUMENTS.filter((i) => !i.percussion)
+  return instrumentsOf(profile).filter((i) => !hasFixedPitch(profile, i.id))
     .map((i) => i.id)
     .filter((id) => {
       const r = soundingRangeOf(profile, id);
-      return r.low <= low && high <= r.high;
+      return notes.every((n) => !isOutOfRange(n.pitch, r));
     });
 }
 

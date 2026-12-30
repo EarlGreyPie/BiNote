@@ -5,7 +5,7 @@ import { chordTones, diatonic, pickTones, tensionsOf, type ChordTone, type Tensi
 import { barAt, barBounds, meterAt, meterGrid } from "./meter.js";
 import type { ModeKey } from "./mode.js";
 import type { Note, TimeSigEvent } from "./model.js";
-import type { GameProfile, PitchRange } from "./profile.js";
+import { isPlayablePitch, type GameProfile, type PitchRange } from "./profile.js";
 import { strongMelody } from "./reharm.js";
 import { swingOffset, type SwingRatio } from "./swing.js";
 
@@ -182,7 +182,7 @@ function closedVoicings(notes: readonly number[], range: PitchRange, ceiling: nu
         while (pc(p) !== c) p++;
         pitches.push(p);
       }
-      if (pitches[0]! < range.low || pitches[pitches.length - 1]! > range.high || pitches[pitches.length - 1]! >= ceiling) continue;
+      if (!pitches.every((p) => isPlayablePitch(p, range)) || pitches[pitches.length - 1]! >= ceiling) continue;
       if (pitches[pitches.length - 1]! - pitches[0]! >= 12) continue;
       out.push(pitches);
     }
@@ -210,7 +210,7 @@ function pickVoicing(options: readonly number[][], prev: readonly number[] | und
 function pickBass(root: number, below: number, range: PitchRange, target: number, prev: number | undefined): number | undefined {
   let best: { p: number; cost: number } | undefined;
   for (let p = range.low; p <= range.high && p < below; p++) {
-    if (pc(p) !== pc(root)) continue;
+    if (pc(p) !== pc(root) || !isPlayablePitch(p, range)) continue;
     const cost = Math.abs(p - target) + (prev !== undefined ? 0.5 * Math.abs(p - prev) : 0);
     if (!best || cost < best.cost - 1e-9) best = { p, cost };
   }
@@ -424,7 +424,7 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
   let up = 0;
   if (table) {
     while (CHORD_WINDOW.high + up - range.low < 12 && CHORD_WINDOW.low + up + 12 <= range.high) up += 12;
-    window = { low: Math.max(CHORD_WINDOW.low + up, range.low), high: Math.min(CHORD_WINDOW.high + up, range.high) };
+    window = { ...range, low: Math.max(CHORD_WINDOW.low + up, range.low), high: Math.min(CHORD_WINDOW.high + up, range.high) };
   }
   const center = table ? (count === 2 && row.voices === "fold" ? window.low + 4 : Math.floor((window.low + window.high) / 2)) : mid - 12;
 
@@ -600,7 +600,7 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
       const seventh = pcOf("seventh");
       const floor = BASS_TARGET + up - WALK_BELOW;
       const other = next && nextRoot !== undefined && next.chord.root !== p.chord.root;
-      const approach = other ? [nextRoot + rule.side, nextRoot - rule.side].find((x) => x >= range.low && x < top && x <= range.high) : undefined;
+      const approach = other ? [nextRoot + rule.side, nextRoot - rule.side].find((x) => x < top && isPlayablePitch(x, range)) : undefined;
       let from = at;
       steps.forEach((s, k) => {
         let pitch: number | undefined;
@@ -732,7 +732,7 @@ function nearTone(at: number | undefined, from: number, to: number, root: number
   const leap = (p: number) => Math.abs(p - from) + Math.abs(p - to);
   let best: number | undefined;
   for (let p = Math.min(range.high, root + 12); p >= Math.max(range.low, Math.min(root, floor)); p--) {
-    if (pc(p) !== at || p >= below) continue;
+    if (pc(p) !== at || p >= below || !isPlayablePitch(p, range)) continue;
     if (best === undefined || leap(p) < leap(best)) best = p;
   }
   return best;

@@ -50,6 +50,9 @@ export function withSlot(c: InstrumentCase, slot: InstrumentSlot, canonical: str
 export const slotInstrument = (c: InstrumentCase, slot: InstrumentSlot): string => c.instruments[instrumentKey(slot.playerId, slot.canonical)] ?? slot.canonical;
 export const slotOctave = (c: InstrumentCase, slot: InstrumentSlot): number => c.octaves[slot.key] ?? 0;
 
+/** 부호를 붙인 수 (0은 그대로) */
+export const signedCount = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+
 /** 같은 경우면 같은 글 (센 값을 담아 두는 열쇠) */
 export function caseKey(c: InstrumentCase): string {
   const list = (r: Readonly<Record<string, string | number>>) => Object.entries(r).sort(([a], [b]) => (a < b ? -1 : 1));

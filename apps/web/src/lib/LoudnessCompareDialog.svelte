@@ -269,12 +269,12 @@
         {#if alignment}
           <span class="muted" title={t("ui.loudnessMatchHelp")}>{t("ui.loudnessMatch", { plain: alignment.plainScore.toFixed(2), aligned: alignment.alignedScore.toFixed(2) })}</span>
         {:else if prefs.autoTempo && align}
-          <span class="warn">{t("ui.loudnessAutoFailed")}</span>
+          <span class="msg-error">{t("ui.loudnessAutoFailed")}</span>
         {/if}
       </div>
   {/snippet}
   {#if result.bars.length < 3}
-    <p class="warn">{t("ui.loudnessTooFew")}</p>
+    <p class="msg-warn">{t("ui.loudnessTooFew")}</p>
     <!-- 자동 맞추기 때문에 비교 마디가 모자라졌을 수 있으니 끌 수 있게 남긴다 -->
     {@render autoTempoRow()}
   {:else}
@@ -321,7 +321,7 @@
       {@render autoTempoRow()}
       {#if far}
         <div class="row small">
-          <span class="warn">{t("ui.loudnessFar", { bar: far.from, seconds: far.most.toFixed(2) })}</span>
+          <span class="msg-warn">{t("ui.loudnessFar", { bar: far.from, seconds: far.most.toFixed(2) })}</span>
           {#if onfittempo}<button onclick={() => onfittempo(far.from, far.to)}>{t("ui.tempoFit")}…</button>{/if}
         </div>
       {/if}
@@ -614,8 +614,5 @@
   }
   .small {
     font-size: var(--size-label);
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

@@ -21,6 +21,8 @@ export interface VolumeStepper {
   locked(scope: VolumeStepScope, trackId: string): boolean;
   /** 소리 나는 가장 작은 v. 모든 음이 이보다 작으면(소리 없음) 묶음을 막는다 */
   quietest(): number;
+  /** 높이가 다른 음의 &가 이어지는 게임인지 (joinsPitches). 아니면(PC) 그런 음은 따로 센다 */
+  joins(): boolean;
   step(scope: VolumeStepScope, trackId: string, by: number): VolumeStepOutcome | undefined;
 }
 
@@ -42,14 +44,15 @@ export function planVolumeStep(tracks: readonly Track[], by: number, profile: Pi
 
 type Span = readonly [number, number] | undefined;
 /** 음 목록은 바뀔 때 새로 만들어지므로 목록마다 한 번만 센다 (믹서가 모든 트랙을 함께 보인다) */
-const spans = new WeakMap<readonly Note[], { readonly span: Span }>();
+const spans = [new WeakMap<readonly Note[], { readonly span: Span }>(), new WeakMap<readonly Note[], { readonly span: Span }>()] as const;
 
 /** 트랙들 소리의 v 범위. 음이 없으면 undefined */
-export function tracksVolumeSpan(tracks: readonly Track[]): Span {
+export function tracksVolumeSpan(tracks: readonly Track[], joins: boolean): Span {
   let out: Span;
+  const known = spans[joins ? 0 : 1];
   for (const { notes } of tracks) {
-    let got = spans.get(notes);
-    if (!got) spans.set(notes, (got = { span: volumeSpan(notes) }));
+    let got = known.get(notes);
+    if (!got) known.set(notes, (got = { span: volumeSpan(notes, undefined, joins) }));
     const s = got.span;
     if (s) out = out ? [Math.min(out[0], s[0]), Math.max(out[1], s[1])] : s;
   }

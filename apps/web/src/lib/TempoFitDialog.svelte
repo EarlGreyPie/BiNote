@@ -125,8 +125,8 @@
   <label class="snap"><input type="checkbox" bind:checked={snap} /> {t("ui.tempoFitSnap")}</label>
   {#if snap}<p class="muted small">{t("ui.tempoFitSnapHelp")}</p>{/if}
   <section class="result" aria-live="polite">
-    {#if result?.offset}<p class="warn">{result.offset}</p>{/if}
-    {#if result?.start !== undefined}<p class="warn">{t("ui.tempoFitStart", { gap: tempoGapText(result.start, t) })}</p>{/if}
+    {#if result?.offset}<p class="msg-warn">{result.offset}</p>{/if}
+    {#if result?.start !== undefined}<p class="msg-warn">{t("ui.tempoFitStart", { gap: tempoGapText(result.start, t) })}</p>{/if}
     {#if result?.none}
       <p class="muted">{result.none}</p>
     {:else if result?.view}
@@ -152,8 +152,8 @@
                 <td>{tempoGapText(b.after, t)}</td>
                 <td>
                   {b.changed ? temposText(b.tempos) : t("ui.tempoFitSame")}
-                  {#if b.missed}<span class="mark warn" title={t("ui.tempoFitMissedHelp", { min: tempoRange.min, max: tempoRange.max })}>{t("ui.tempoFitMissed")}</span>{/if}
-                  {#if b.rough}<span class="mark warn" title={t("ui.tempoFitRoughHelp")}>{t("ui.tempoFitRough")}</span>{/if}
+                  {#if b.missed}<span class="mark state-name" title={t("ui.tempoFitMissedHelp", { min: tempoRange.min, max: tempoRange.max })}>{t("ui.tempoFitMissed")}</span>{/if}
+                  {#if b.rough}<span class="mark state-name" title={t("ui.tempoFitRoughHelp")}>{t("ui.tempoFitRough")}</span>{/if}
                   {#if b.lengths}<span class="mark" title={t("ui.tempoFitLengthsHelp")}>{t("ui.tempoFitLengths")}</span>{/if}
                 </td>
               </tr>
@@ -175,7 +175,7 @@
           </ul>
         </details>
       {/if}
-      {#if over}<p class="warn">{t("ui.tempoSnapOver")}</p>{/if}
+      {#if over}<p class="msg-warn">{t("ui.tempoSnapOver")}</p>{/if}
     {:else if target || !looked}
       <p class="muted">{t("ui.timeScaleWorking")}</p>
     {/if}
@@ -272,7 +272,7 @@
     font-size: var(--size-label);
   }
   .warn {
-    color: var(--warn);
+    color: var(--danger);
   }
   .spacer {
     flex: 1;

@@ -15,7 +15,7 @@ export interface TargetRequest {
 }
 
 export function planTargets({ song, profile, group, target, options, locked }: TargetRequest, onProgress: (progress: MergeTargetProgress) => void): MergeTargets {
-  return mergeTargets(song, profile, group, target, options, locked?.length ? new Set(locked) : undefined, onProgress);
+  return mergeTargets(song, profile, group, target, { ...options, deep: true }, locked?.length ? new Set(locked) : undefined, onProgress);
 }
 
 export const wayKey = (way: Pick<MergeTargetWay, "remove">) => way.remove.join();

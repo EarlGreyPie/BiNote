@@ -1,6 +1,7 @@
 import {
   add,
   cmp,
+  isPlayablePitch,
   INSTRUMENTS,
   measureStart,
   meterAt,
@@ -159,7 +160,8 @@ export function tapPitch(song: Song, track: Track, from: Rat, profile: GameProfi
   if (percussionTrack(song, track)) return profile.percussionPitch;
   const range = trackSoundingRange(profile, song, track);
   const c = Math.round((range.low + range.high) / 2 / 12) * 12;
-  return c < range.low ? c + 12 : c > range.high ? c - 12 : c;
+  // 그 도가 소리 나지 않으면(PC 베이스의 o4c) 한 옥타브 아래나 위
+  return [c, c - 12, c + 12].find((p) => isPlayablePitch(p, range)) ?? c;
 }
 
 /** 밀림을 재는 데 필요한 두드림 수 */

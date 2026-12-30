@@ -104,7 +104,7 @@
       <strong class="line">{ensembleLine(summary, words, true)}</strong>
       <button class="small" title={t("ui.ensembleCopyHelp")} onclick={copy}>{t("ui.ensembleCopy")}</button>
     </div>{/if}
-    {#if copied}<p class="note" class:bad={copied.bad} role="status">{copied.text}</p>{/if}
+    {#if copied}<p class="note" class:msg-error={copied.bad} role="status">{copied.text}</p>{/if}
 
     {#each summary.scores as score (score.number)}
       <section aria-label={t("ui.scoreN", { n: score.number })}>
@@ -151,7 +151,7 @@
         <ul class="notices">
           {#each notices as n, i (i)}
             {@const act = noticeButton(n)}
-            <li><span class="text">{noticeText(n)}</span>{#if ontrack}<button class="small" onclick={act.run}>{act.label}</button>{/if}</li>
+            <li><span class="text msg-warn">{noticeText(n)}</span>{#if ontrack}<button class="small" onclick={act.run}>{act.label}</button>{/if}</li>
           {/each}
         </ul>
       </section>
@@ -227,8 +227,7 @@
     font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
-  .over,
-  .bad {
+  .over {
     color: var(--danger);
   }
   .notices li {

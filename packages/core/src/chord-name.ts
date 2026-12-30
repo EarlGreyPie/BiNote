@@ -339,7 +339,7 @@ export function nameChords(notes: readonly Note[], options: { readonly timeSig: 
   return out;
 }
 
-const PERCUSSION: ReadonlySet<string> = new Set(INSTRUMENTS.filter((i) => i.percussion).map((i) => i.id));
+const PERCUSSION: ReadonlySet<string> = new Set(INSTRUMENTS.filter((i) => i.percussion || i.kit).map((i) => i.id));
 
 /** 화음을 읽을 트랙: 지금 소리 나는 트랙(끈 트랙 빼고, 솔로가 있으면 솔로만)에서 타악기를 뺀다 */
 export function chordTracks(song: Pick<Song, "players" | "tracks">): Track[] {

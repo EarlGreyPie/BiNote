@@ -1,6 +1,6 @@
 import { add, cmp, div, mul, rat, sub, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { crossesTimbre, foldPitch, soundingRangeOf, volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
+import { joinsPitches, crossesTimbre, fallsSilent, foldPitch, soundingRangeOf, volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
 import { shortestLength } from "./note-length.js";
 import { isCleanTrack, replaceNotes, trackIndex, type TrackIndex } from "./note-edit.js";
 
@@ -333,7 +333,7 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
     }
     // 모양이 만든 음(아래에서 올라오기·끝에서 처지기의 낮은 음 등)도 본음과 같은 만큼 접혀야 간격이 그대로다
     const mainFold = foldPitch(main.pitch, range) - main.pitch;
-    if (plan.pieces.some((p) => p.pitch < 0 || p.pitch > 127 || foldPitch(p.pitch, range) - p.pitch !== mainFold)) {
+    if (plan.pieces.some((p) => p.pitch < 0 || p.pitch > 127 || foldPitch(p.pitch, range) - p.pitch !== mainFold) || fallsSilent(main.pitch, plan.pieces.map((p) => p.pitch), range)) {
       skipped.range++;
       continue;
     }
@@ -424,7 +424,7 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
         changes.set(main.id, null);
         for (const n of notes) changes.set(n.id, n);
         if (batch) pending.set(tg.trackId, changes);
-        else tracks.set(tg.trackId, replaceNotes(tracks.get(tg.trackId) ?? [], changes, new Set(notes.map((n) => n.id))));
+        else tracks.set(tg.trackId, replaceNotes(tracks.get(tg.trackId) ?? [], changes, new Set(notes.map((n) => n.id)), joinsPitches(profile)));
         touched.add(tg.trackId);
         ids.push(...notes.map((n) => n.id));
         made++;
@@ -440,7 +440,7 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
   for (const { run } of ready) run();
   for (const [trackId, changes] of pending) {
     const placed = [...changes].filter(([, n]) => n !== null).map(([id]) => id);
-    tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(placed)));
+    tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(placed), joinsPitches(profile)));
   }
   const changes = song.tracks.filter((t) => touched.has(t.id)).map((t) => ({ trackId: t.id, notes: tracks.get(t.id)! }));
   return { changes, made, pieces, ids, skipped };

@@ -22,6 +22,18 @@ describe("작업 메모 저장", () => {
     expect(back.markers).toEqual(song.markers);
   });
 
+  it("나눌 자리 표시(cut)를 저장했다 다시 연다. 메모에 붙은 것과 true가 아닌 값은 버리고, 마비꼬 파일에는 이름만 적는다", () => {
+    const song: Song = { ...sample(), markers: [{ id: "m1", at: rat(1), label: "나눌 자리", cut: true }] };
+    const text = writeProject(song);
+    expect(readProject(text).song.markers).toEqual(song.markers);
+    const raw = JSON.parse(text);
+    raw.song.markers[0].cut = "yes";
+    expect(readProject(JSON.stringify(raw)).song.markers[0]!.cut).toBeUndefined();
+    raw.song.markers[0] = { ...raw.song.markers[0], cut: true, kind: "memo" };
+    expect(readProject(JSON.stringify(raw)).song.markers[0]!.cut).toBeUndefined();
+    expect(readMmi(writeMmi(song).text).song.markers).toEqual([{ id: "m1", at: rat(1), label: "나눌 자리" }]);
+  });
+
   it("예전 파일의 마커(kind 없음)는 구조 마커로 읽고, 메모가 아닌 마커의 done·end는 버린다", () => {
     const text = writeProject(sample()).replace('"kind": "memo"', '"kind": "section"');
     const back = readProject(text).song;

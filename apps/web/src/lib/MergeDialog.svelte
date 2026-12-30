@@ -511,7 +511,7 @@
   <p class="muted">{t(joins.groups.length > 0 ? "ui.mergeJoinIntro" : "ui.mergeIntro")}</p>
 
   {#if groups.length + joins.groups.length === 0}
-    <p class="warn">{t(labs.on ? "ui.mergeJoinNoGroups" : "ui.mergeNoGroups")}</p>
+    <p class="msg-warn">{t(labs.on ? "ui.mergeJoinNoGroups" : "ui.mergeNoGroups")}</p>
   {:else}
     {#if groups.length + joins.groups.length > 1 || joinGroup}
       <label class="row">
@@ -567,20 +567,20 @@
               <span class="muted small">{search.total > 0 && search.done === search.total ? t("ui.mergeTargetVerify") : t("ui.mergeTargetProgress", { done: search.done, total: search.total })}</span>
               <button class="small" onclick={stopSearch}>{t("ui.mergeTargetStop")}</button>
             {:else if ended?.kind === "failed"}
-              <span class="warn">{t("ui.mergeTargetFailed")}</span>
+              <span class="msg-error">{t("ui.mergeTargetFailed")}</span>
             {:else if ended?.total === 0 && ended.kind === "all"}
-              <span class="warn">{t("ui.mergeTargetGuarded")}</span>
+              <span class="msg-warn">{t("ui.mergeTargetGuarded")}</span>
             {:else if ended}
               <span class="muted small">{ended.kind === "stopped" ? t("ui.mergeTargetStopped", { done: ended.done, total: ended.total }) : ended.sampled !== undefined ? t("ui.mergeJoinSampled", { total: ended.sampled, count: ended.total }) : t("ui.mergeTargetAll", { total: ended.total })}</span>
             {/if}
           </div>
           {#if ended?.reachable !== undefined}
-            <p class="warn">
+            <p class="msg-warn">
               {join && ended.reachable > joinMax ? t("ui.mergeJoinReach", { level, count: ended.reachable, max: joinMax }) : ended.reachable < ids.length ? t("ui.mergeTargetReach", { count: ended.reachable }) : t("ui.mergeTargetReachNone")}
               {#if level < 3}<button class="small" onclick={() => setLevel(3)}>{t("ui.mergeTargetLevel3")}</button>{/if}
             </p>
           {/if}
-          {#if join && ended && ended.reachable === undefined && ended.total > 0 && shown.length === 0}<p class="warn">{t("ui.mergeJoinNoPlan")}</p>{/if}
+          {#if join && ended && ended.reachable === undefined && ended.total > 0 && shown.length === 0}<p class="msg-warn">{t("ui.mergeJoinNoPlan")}</p>{/if}
           {#if shown.length > 0}
             <div role="radiogroup" aria-label={waysTitle} class="way-list" class:wide={!!join}>
               {#each shown as way (wayKey(way))}
@@ -692,25 +692,25 @@
     </label>{/if}
 
     {#if tooMany > 0}
-      <p class="warn">{t("ui.mergeJoinTooMany", { max: joinMax, count: tooMany })}</p>
+      <p class="msg-warn">{t("ui.mergeJoinTooMany", { max: joinMax, count: tooMany })}</p>
     {:else if !ready}
       {#if target === undefined}<p class="muted">{t("ui.mergePickBoth")}</p>{/if}
     {:else if busy}
       <p class="muted">{t("ui.spreadCounting")}</p>
     {:else if result?.kept === "count"}
       {#each result.stuck as s (s.trackId)}
-        <p class="warn">{t(level === 1 ? "ui.mergeStuck1" : "ui.mergeStuck", { name: placeName(s.trackId), count: s.left })}</p>
+        <p class="msg-warn">{t(level === 1 ? "ui.mergeStuck1" : "ui.mergeStuck", { name: placeName(s.trackId), count: s.left })}</p>
       {/each}
-      <p class="warn">{t("ui.mergeJoinStuck")}</p>
+      <p class="msg-warn">{t("ui.mergeJoinStuck")}</p>
     {:else if result?.kept}
-      <p class="warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
+      <p class="msg-warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
     {:else if result}
       {#if level > 1 && accomp.length > 0}<p class="muted">{t("ui.mergeAccomp", { names: accomp.map(name).join(", ") })}</p>{/if}
       {#each result.stuck as s (s.trackId)}
         {#if result.partial.includes(s.trackId)}
           <p>{t("ui.mergePartialLeft", { name: name(s.trackId), moved: movedFrom(s.trackId), count: s.left })}</p>
         {:else}
-          <p class="warn">{t(level === 1 ? "ui.mergeStuck1" : "ui.mergeStuck", { name: name(s.trackId), count: s.left })}</p>
+          <p class="msg-warn">{t(level === 1 ? "ui.mergeStuck1" : "ui.mergeStuck", { name: name(s.trackId), count: s.left })}</p>
         {/if}
       {/each}
       {#if (techniques?.blocking ?? 0) > 0}<p class="muted">{t("ui.mergeExtendedBlock", { count: techniques!.blocking })}</p>{/if}
@@ -719,7 +719,7 @@
           {#if result.emptied.length > 0}{t("ui.mergeSummary", { moved: result.moved, removed: result.emptied.length })}{/if}
           {#if joinScores}<strong>{t("ui.mergeJoinSummary", { from: joinScores.length })}</strong>{/if}
           {#if dropped.length > 0}
-            <strong class="warn">{t("ui.mergeDropped", { count: dropped.length })}</strong>
+            <strong class="msg-warn">{t("ui.mergeDropped", { count: dropped.length })}</strong>
             {#if loss}<span class="muted">{t("ui.mergeLoss", { top: loss.top, bottom: loss.bottom, names: loss.names })}</span>{/if}
           {:else if trimmed.length === 0 && groupCounts.length === 0}
             <span class="muted">{t("ui.mergeNoDrop")}</span>
@@ -739,7 +739,7 @@
             <span class="muted">({groupCounts.map((x) => t(x.label, { count: x.count })).join(" · ")})</span>
           </p>
         {/if}
-        {#if (result.brokenMade ?? 0) > 0}<p class="warn">{t("ui.mergeBrokenMade", { count: result.brokenMade! })}</p>{/if}
+        {#if (result.brokenMade ?? 0) > 0}<p class="msg-warn">{t("ui.mergeBrokenMade", { count: result.brokenMade! })}</p>{/if}
         <SlotSwapNote {profile} swaps={result.swaps} {name} bind:on={slots} />
         {#if canListen}
           <DropListenRow {ear} modes={LISTEN_MODES.map((id) => ({ id, label: LISTEN_LABEL[id] }))} {listening} {silent}>

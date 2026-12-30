@@ -1,4 +1,4 @@
-import { applyVolumes, dbOfVolume, tieChains, volumeForDb, type GameProfile, type Note } from "@mmlce/core";
+import { joinsPitches, applyVolumes, dbOfVolume, tieChains, volumeForDb, type GameProfile, type Note } from "@mmlce/core";
 
 /**
  * 재생 볼륨 (1.1.0-beta.6, 설계_DAW기능_보강.md 9-2·9-3).
@@ -52,7 +52,7 @@ export interface MoveToVResult {
  * 트랙 음의 v를 목표 dB만큼 옮긴다. 소리마다(& 사슬은 첫 음 v) 지금 v의 dB에 목표를 더해 가장 가까운 v로:
  * 음끼리 dB 차이(화음 감쇠 등)를 지킨 채 옮긴다. 무음 v는 그대로 둔다
  */
-export function moveToV(notes: readonly Note[], db: number, profile: Pick<GameProfile, "volume" | "volumeCurve">): MoveToVResult {
+export function moveToV(notes: readonly Note[], db: number, profile: Pick<GameProfile, "volume" | "volumeCurve"> & Partial<Pick<GameProfile, "tieBendLimit">>): MoveToVResult {
   const { min, max } = profile.volume;
   const byHead = new Map<string, number>();
   let count = 0;
@@ -62,7 +62,7 @@ export function moveToV(notes: readonly Note[], db: number, profile: Pick<GamePr
   let heard = 0;
   const topDb = dbOfVolume(profile, max);
   const lowDb = profile.volumeCurve.find((d) => Number.isFinite(d)) ?? -Infinity;
-  for (const chain of tieChains(notes)) {
+  for (const chain of tieChains(notes, joinsPitches(profile))) {
     const head = chain[0]!;
     count++;
     const was = dbOfVolume(profile, head.vol);
@@ -76,5 +76,5 @@ export function moveToV(notes: readonly Note[], db: number, profile: Pick<GamePr
     sum += now - was;
     heard++;
   }
-  return { notes: applyVolumes(notes, byHead), count, changed, clamped, target: db, actual: heard > 0 ? sum / heard : 0 };
+  return { notes: applyVolumes(notes, byHead, joinsPitches(profile)), count, changed, clamped, target: db, actual: heard > 0 ? sum / heard : 0 };
 }

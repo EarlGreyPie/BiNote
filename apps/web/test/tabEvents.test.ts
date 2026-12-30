@@ -309,3 +309,19 @@ describe("타브 변속 줄의 조표 글자", () => {
     expect(tabEventAt(spots, 210, 1)).toMatchObject({ kind: "key", text: "F/d" });
   });
 });
+
+describe("나눌 자리 마커", () => {
+  it("가위 폭만큼 칸이 넓어져 다음 글자를 덮지 않는다", () => {
+    const [cut, next] = layoutTabEvents(
+      [
+        { kind: "marker", at: rat(0), text: "나눌", id: "m1", cut: true },
+        { kind: "marker", at: rat(1, 100), text: "A", id: "m2" },
+      ],
+      xOf,
+      widthOf,
+      15,
+    );
+    expect([cut!.left, cut!.right]).toEqual([3, 3 + 12 + 15]);
+    expect(next!.left).toBe(34);
+  });
+});

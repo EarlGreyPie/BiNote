@@ -2,7 +2,9 @@
   import { PROJECT_EXTENSION } from "@mmlce/fileio";
   import type Backup from "./Backup.svelte";
   import { backupDay, backupLast } from "./backup.svelte";
+  import GameTag from "./GameTag.svelte";
   import { i18n, t } from "./i18n.svelte";
+  import { gameChoiceOn } from "./labs.svelte";
   import { mayClearUnused } from "./storageSpace";
   import { KEEP_WORKS, type WorkSummary } from "./workStore";
 
@@ -38,7 +40,7 @@
       {#each works as w (w.id)}
         <li>
           <div class="info">
-            <strong>{w.title || w.fileName || t("ui.recoverUntitled")}</strong>
+            <span class="name"><strong>{w.title || w.fileName || t("ui.recoverUntitled")}</strong>{#if gameChoiceOn() && w.profileId}<GameTag profileId={w.profileId} />{/if}</span>
             {#if w.title && w.fileName}<span class="muted">{w.fileName}</span>{/if}
             <span class="muted small">{t("ui.recoverMeta", { tracks: w.trackCount, notes: w.noteCount, time: when(w.savedAt) })}</span>
             {#if elsewhere?.has(w.id)}<span class="muted small" title={t("ui.recoverOpenElsewhereHelp")}>{t("ui.recoverOpenElsewhere")}</span>{/if}
@@ -101,6 +103,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* 이름이 길면 이름만 줄고 게임 이름표는 그대로 남는다 */
+  .info .name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .name strong {
+    min-width: 0;
   }
   .backup {
     display: flex;

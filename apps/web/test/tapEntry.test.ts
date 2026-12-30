@@ -1,4 +1,4 @@
-import { add, cmp, emptySong, MOBILE_PROFILE, rat, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, emptySong, instrumentsOf, isPlayablePitch, MOBILE_PROFILE, PC_PROFILE, rat, soundingRangeOf, type Note, type Rat, type Song } from "@mmlce/core";
 import { describe, expect, it } from "vitest";
 import { quantizeTake, type TakeKey } from "../src/lib/midiRecord";
 import { beatsLeft, shapeTaps, tapDrift, TapIntake, tapPitch, tapsFrom, tapStart, touchedAt, type TapShape } from "../src/lib/tapEntry";
@@ -88,6 +88,12 @@ describe("넣을 높이와 안내", () => {
     expect(tapPitch(s, s.tracks[0]!, r(1), profile)).toBe(71);
     const empty = song();
     expect(tapPitch(empty, empty.tracks[0]!, r(0), profile) % 12).toBe(0);
+  });
+  it("PC 악기는 모두 소리 나는 음에서 시작한다 (베이스는 가운데 도인 o4c가 소리 나지 않는다)", () => {
+    for (const { id } of instrumentsOf(PC_PROFILE)) {
+      const empty = song([], {}, id);
+      expect(isPlayablePitch(tapPitch(empty, empty.tracks[0]!, r(0), PC_PROFILE), soundingRangeOf(PC_PROFILE, id)), id).toBe(true);
+    }
   });
   it("모두 한쪽으로 밀렸을 때만 알린다", () => {
     const at = (off: number) => [0, 1, 2, 3, 4].map((k) => ({ on: k / 4 + off / 16 }));

@@ -1,4 +1,4 @@
-import { changeVolumes, cmp, dbOfVolume, tieChains, volumeForDb, type GameProfile, type Note, type Song } from "@mmlce/core";
+import { joinsPitches, changeVolumes, cmp, dbOfVolume, tieChains, volumeForDb, type GameProfile, type Note, type Song } from "@mmlce/core";
 import { SUGGEST_DB, type BarLoudness } from "./loudnessCompare";
 
 /**
@@ -7,7 +7,7 @@ import { SUGGEST_DB, type BarLoudness } from "./loudnessCompare";
  * 일부러 소리를 없앤 음(v0)은 그대로 두고, 내릴 때는 소리 나는 가장 작은 v에서 멈춘다
  */
 
-type Volumes = Pick<GameProfile, "volume" | "volumeCurve">;
+type Volumes = Pick<GameProfile, "volume" | "volumeCurve"> & Partial<Pick<GameProfile, "tieBendLimit">>;
 
 /** all: 차이 나는 모든 칸, big: 제안이 달린 칸만 (SUGGEST_DB 이상) */
 export type VolumeFitScope = "all" | "big";
@@ -45,7 +45,7 @@ export function fitVolumes(tracks: Song["tracks"], cells: readonly BarLoudness[]
     const picked = new Map<number, Set<string>>();
     const indexOf = new Map(track.notes.map((n, i) => [n.id, i]));
     let k = 0;
-    for (const [head] of tieChains(track.notes)) {
+    for (const [head] of tieChains(track.notes, joinsPitches(profile))) {
       while (k < steps.length && cmp(steps[k]!.cell.end, head!.start) <= 0) k++;
       const step = steps[k];
       if (!step || cmp(step.cell.start, head!.start) > 0) continue;

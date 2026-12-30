@@ -143,14 +143,14 @@
   {#if form.strength !== 100}<p class="muted">{t("ui.snapStrengthHelp")}</p>{/if}
   <p class="muted">{t("ui.snapPreview", { moved: plan.moved, ms: plan.maxShiftMs })}</p>
   {#if plan.pushed > 0}<p class="muted">{t("ui.snapPushed", { count: plan.pushed })}</p>{/if}
-  {#if plan.cut + plan.removed + plan.collided > 0}<p class="warn">{t("ui.snapLoss", { cut: plan.cut + plan.collided, removed: plan.removed })}</p>{/if}
-  {#if plan.unwritable}<p class="warn">{t("ui.snapUnwritable")}</p>{/if}
+  {#if plan.cut + plan.removed + plan.collided > 0}<p class="msg-warn">{t("ui.snapLoss", { cut: plan.cut + plan.collided, removed: plan.removed })}</p>{/if}
+  {#if plan.unwritable}<p class="msg-warn">{t("ui.snapUnwritable")}</p>{/if}
   {#if plan.outside}<p class="muted">{t("ui.snapOutside")}</p>{/if}
   {#if restorePlan}
     <section class="restore">
       <p class="muted">{t("ui.snapRestoreHelp")}</p>
       <p class="muted" data-testid="snap-restore-preview">{t("ui.snapPreview", { moved: restorePlan.moved, ms: restorePlan.maxShiftMs })}</p>
-      {#if restorePlan.unwritable}<p class="warn">{t("ui.snapUnwritable")}</p>{/if}
+      {#if restorePlan.unwritable}<p class="msg-warn">{t("ui.snapUnwritable")}</p>{/if}
       {#if restorePlan.outside}<p class="muted">{t("ui.snapOutside")}</p>{/if}
       <button data-testid="snap-restore" disabled={restorePlan.moved === 0 || restorePlan.unwritable} onclick={restore}>{t("ui.snapRestore")}</button>
     </section>

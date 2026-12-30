@@ -22,3 +22,35 @@ export class PreviewVoices {
     return [...this.sent.values()].includes(sent) ? [] : [sent];
   }
 }
+
+/**
+ * 드럼 키트 미리듣기의 늦은 끄기. 키트 소리는 손을 떼도 울리다가 정한 시간 뒤에 꺼진다. 같은 높이를 그 전에 다시 치면
+ * 앞 타격은 그 자리에서 끝나고(재생과 같다) 끄기도 새 타격에서 다시 센다. 앞 끄기를 신스에 예약해 두면 물릴 수 없어 새 타격까지 끊는다
+ */
+export class KitRings {
+  private pending = new Map<number, ReturnType<typeof setTimeout>>();
+
+  /** key를 켜기 전에: 이 높이로 아직 울리던 타격이 있으면 그 끄기를 물리고 true (지금 꺼야 한다) */
+  take(key: number): boolean {
+    const timer = this.pending.get(key);
+    if (timer === undefined) return false;
+    clearTimeout(timer);
+    this.pending.delete(key);
+    return true;
+  }
+
+  /** key를 켠 뒤에: seconds초 뒤에 off를 부른다 */
+  ring(key: number, seconds: number, off: () => void): void {
+    this.take(key);
+    this.pending.set(key, setTimeout(() => {
+      this.pending.delete(key);
+      off();
+    }, seconds * 1000));
+  }
+
+  /** 신스를 새로 만들 때: 남은 끄기를 모두 버린다 */
+  clear(): void {
+    for (const timer of this.pending.values()) clearTimeout(timer);
+    this.pending.clear();
+  }
+}

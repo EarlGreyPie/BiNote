@@ -2,6 +2,7 @@
   import { barBeatAt, songProfile, usesTicks, type Note, type Song, type Track } from "@mmlce/core";
   import type { SongDiagnostic } from "@mmlce/mml";
   import { diag, t } from "./i18n.svelte";
+  import { levelClass } from "./levelClass";
 
   /**
    * 곡 검사 목록 (상태줄의 "검사 N" 패널 안). 같은 경고(같은 트랙·같은 내용)는 한 줄로 묶고,
@@ -20,11 +21,15 @@
     onfastrun?: () => void;
     /** 게임 밖 길이 창 (length-unwritable 줄의 단추) */
     onloose?: () => void;
+    /** 잇단음 되살리기 창을 곡 전체로 연다 (tuplet-floored 줄의 버튼) */
+    ontuplets?: () => void;
+    /** 다른 게임용으로 옮기기 창을 연다 (이 게임에 없는 악기, 소리가 나지 않는 음 줄의 버튼). 없으면 버튼을 두지 않는다 */
+    onmove?: (() => void) | undefined;
     /** 곡 교정 창 열기 (실험실). 주면 목록 맨 아래에 단추 */
     onsongfix?: (() => void) | undefined;
   }
 
-  let { song, diagnostics, ongo, onbreaktimbre, onfoldreview, onfastrun, onloose, onsongfix }: Props = $props();
+  let { song, diagnostics, ongo, onbreaktimbre, onfoldreview, onfastrun, onloose, ontuplets, onmove, onsongfix }: Props = $props();
 
   /** 한 트랙이 아니라 악보(연주자)의 여러 트랙에 걸친 진단: 악보 이름으로 묶어 보인다 (짚는 음은 가장 이른 착지 음) */
   const scoreWide = (d: SongDiagnostic) => d.code === "fast-run-drop";
@@ -76,7 +81,7 @@
     <strong>{t("ui.songChecks")} <span class="muted">{t("ui.checkCount", { count: diagnostics.length })}</span></strong>
     <ul class="notices">
       {#each groups as g (g.key)}
-        <li class={g.level}>
+        <li class="msg-row {levelClass(g.level)}">
           <span class="muted">{g.where}</span>
           {#if pendingHelp(g.code)}<span class="pending" title={pendingHelp(g.code)}>{t("ui.pendingTag")}</span>{/if}
           {g.text}
@@ -95,6 +100,12 @@
           {/if}
           {#if g.code === "length-unwritable" && onloose && !usesTicks(songProfile(song).length)}
             <button class="small" title={t("ui.looseLengthHelp")} onclick={onloose}>{t("ui.looseLength")}…</button>
+          {/if}
+          {#if g.code === "tuplet-floored" && ontuplets}
+            <button class="small" title={t("ui.restoreTupletsHelp")} onclick={ontuplets}>{t("ui.menuRestoreTuplets")}</button>
+          {/if}
+          {#if (g.code === "instrument-not-in-game" || g.code === "silent-pitch") && onmove}
+            <button class="small" title={t("ui.labGameMoveHelp")} onclick={onmove}>{t("ui.gameMove")}…</button>
           {/if}
           {#if g.code === "tie-across-boundary" && onbreaktimbre}
             <button class="small" title={t("ui.breakTimbreTiesHelp")} onclick={onbreaktimbre}>{t("ui.breakTimbreTiesAll", { n: timbreCount })}</button>

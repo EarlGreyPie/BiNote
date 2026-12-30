@@ -41,7 +41,7 @@ export interface TracksPaste {
  * 트랙 id가 달린 복사본을 at에 붙인다 (층마다 제 트랙에). 복사해 온 트랙이 하나라도 없으면 undefined
  * (지운 트랙의 음을 다른 트랙에 몰래 넣지 않는다)
  */
-export function pasteTracks(tracks: readonly TrackNotes[], clip: NoteClip, at: Rat, newId: () => string): TracksPaste | undefined {
+export function pasteTracks(tracks: readonly TrackNotes[], clip: NoteClip, at: Rat, newId: () => string, joins: boolean): TracksPaste | undefined {
   const ids = clip.trackIds;
   const layers = clip.layers ?? [clip.notes];
   if (!ids || ids.length !== layers.length) return undefined;
@@ -57,17 +57,17 @@ export function pasteTracks(tracks: readonly TrackNotes[], clip: NoteClip, at: R
     const loss = placeLoss(track.notes, map);
     for (const [id, d] of loss.cut) cut.set(id, d);
     for (const id of loss.removed) removed.add(id);
-    changes.push({ trackId: track.id, notes: replaceNotes(track.notes, map) });
+    changes.push({ trackId: track.id, notes: replaceNotes(track.notes, map, undefined, joins) });
     for (const n of notes) pasted.add(n.id);
   }
   return { changes, pasted, loss: { cut, removed }, end: add(at, clip.length) };
 }
 
 /** 고른 음을 트랙마다 지운 결과 (고른 음이 없는 트랙은 뺀다). 남은 & 사슬은 removeNotes로 정리한다 (첫 음을 지우면 남은 음 볼륨, 끊긴 &) */
-export function removeFromTracks(tracks: readonly TrackNotes[], ids: ReadonlySet<string>): { trackId: string; notes: Note[] }[] {
+export function removeFromTracks(tracks: readonly TrackNotes[], ids: ReadonlySet<string>, joins: boolean): { trackId: string; notes: Note[] }[] {
   return tracks
     .filter((t) => t.notes.some((n) => ids.has(n.id)))
-    .map((t) => ({ trackId: t.id, notes: removeNotes(t.notes, ids) }));
+    .map((t) => ({ trackId: t.id, notes: removeNotes(t.notes, ids, joins) }));
 }
 
 export interface TracksMove {
@@ -82,7 +82,7 @@ export interface TracksMove {
  * 트랙마다 replaceNotes로 넣으므로 한 트랙 안의 규칙(옮긴 자리에 있던 음은 잘리거나 지워진다, 함께 옮긴 음끼리는 먹지 않는다)은
  * 한 트랙 옮기기와 같다.
  */
-export function moveInTracks(tracks: readonly TrackNotes[], moved: ReadonlyMap<string, Note>): TracksMove {
+export function moveInTracks(tracks: readonly TrackNotes[], moved: ReadonlyMap<string, Note>, joins: boolean): TracksMove {
   const changes: { trackId: string; notes: Note[] }[] = [];
   const cut = new Map<string, Rat>();
   const removed = new Set<string>();
@@ -96,7 +96,7 @@ export function moveInTracks(tracks: readonly TrackNotes[], moved: ReadonlyMap<s
     const loss = placeLoss(t.notes, map);
     for (const [id, d] of loss.cut) cut.set(id, d);
     for (const id of loss.removed) removed.add(id);
-    changes.push({ trackId: t.id, notes: replaceNotes(t.notes, map) });
+    changes.push({ trackId: t.id, notes: replaceNotes(t.notes, map, undefined, joins) });
   }
   return { changes, loss: { cut, removed } };
 }

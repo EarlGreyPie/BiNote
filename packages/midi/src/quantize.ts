@@ -1,4 +1,5 @@
 import { bpmAt, add, cmp, rat, sub, toFloat, type Rat, type TempoEvent } from "@mmlce/core";
+import type { DrumStroke } from "./gm.js";
 import type { RawGrace, RawNote, RawTech } from "./analyze.js";
 
 /** 격자에 맞춘 음. 세기는 아직 MIDI 값 */
@@ -20,6 +21,8 @@ export interface GridNote {
   /** 이음줄로 이어질 다음 음의 시작, 앞에 붙은 꾸밈음 (MusicXML. RawNote와 같다). 곡을 다 만든 뒤 scoreMarks.ts가 쓴다 */
   readonly slurTo?: Rat;
   readonly grace?: RawGrace;
+  /** 드럼을 치는 방법 (RawNote와 같다) */
+  readonly stroke?: DrumStroke;
   /** 기타 프로 주법 (RawNote와 같다). 곡을 다 만든 뒤 gp/gpTechniques.ts가 쓴다 */
   readonly tech?: RawTech;
 }

@@ -18,6 +18,7 @@
     shadowedIn,
     isBrowserKey,
     keyLabel,
+    shownKeys,
     isFixedKey,
     keyName,
     keysOf,
@@ -323,9 +324,9 @@
   <!-- 브라우저 탭에서는 F1을 크롬·엣지 도움말이 먼저 받는다 (공통 UI 규격 2판 덧붙임 7-8, 실기 2026-12-19) -->
   <p class="muted">{t("ui.keymapF1Help")}</p>
   {#if settings.preset === "binote2"}<p class="muted" data-testid="keymap-v2-help">{t("ui.keymapV2Help")}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="msg-error" role="alert">{error}</p>{/if}
   {#each notices as n, i (i)}
-    <p class="notice">
+    <p class="msg-info">
       {n}
       {#if i === 0 && undo}
         <button
@@ -357,12 +358,12 @@
             <th>
               {label(c)}
               {#if clashOf.has(c)}
-                <span class="clash-note">{t("ui.keymapConflictWith", { other: (clashOf.get(c) ?? []).map(label).join(", ") })}</span>
+                <span class="clash-note msg-error">{t("ui.keymapConflictWith", { other: (clashOf.get(c) ?? []).map(label).join(", ") })}</span>
               {/if}
               {#each notes as n (n)}<span class="shadow-note">{n}</span>{/each}
             </th>
             <td>
-              {#each keysIn(bindings, c, g.scope) as k (k)}
+              {#each shownKeys(keysIn(bindings, c, g.scope), mac) as k (k)}
                 <span class="key">
                   <kbd>{keyLabel(k, mac)}</kbd>
                   <button class="x" aria-label={t("ui.remove")} onclick={() => onunbind(c, g.scope, k)}>×</button>
@@ -422,9 +423,6 @@
     align-items: center;
     gap: 6px;
   }
-  .error {
-    color: var(--danger, #c33);
-  }
   table {
     width: 100%;
     border-collapse: collapse;
@@ -463,7 +461,6 @@
   }
   .clash-note {
     display: block;
-    color: var(--danger, #c33);
     font-size: var(--size-label);
     white-space: normal;
   }

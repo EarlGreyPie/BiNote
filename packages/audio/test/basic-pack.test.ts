@@ -1,6 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PROFILE, foldPitch, INSTRUMENTS, isPending, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
+import { DEFAULT_PROFILE, DRUM_PARTS, foldPitch, INSTRUMENTS, isPending, sampleSecondsAt, soundingRangeOf, timbreBoundaries } from "@mmlce/core";
 import { BasicSoundBank } from "spessasynth_core";
 import { loadSoundBank, SoundPackRegistry, type PresetSource } from "../src/index.js";
 
@@ -86,7 +87,7 @@ describe("기본 소리 팩", () => {
     expect(INSTRUMENTS.length).toBeGreaterThanOrEqual(15);
     for (const inst of INSTRUMENTS) expect(r.resolve(inst.id), inst.id).toMatchObject({ packId: "basic", canonical: inst.id });
     // 공통 표에 번호가 있는 악기는 같은 번호로 둔다
-    for (const inst of INSTRUMENTS) if (inst.program !== undefined) expect(r.resolve(inst.id)?.program, inst.id).toBe(inst.program);
+    for (const inst of INSTRUMENTS) if (inst.program !== undefined && !inst.extra) expect(r.resolve(inst.id)?.program, inst.id).toBe(inst.program);
   });
 });
 
@@ -116,10 +117,10 @@ describe("기본 소리 4판: 미리 넣은 악기 (대금·거문고, 게임 �
       const canonical = registry.list[0]!.instruments.find((i) => i.program === p.program)?.canonical;
       expect(canonical !== undefined && known.has(canonical), `${p.program} ${p.name}`).toBe(true);
     }
-    expect(bank.presets).toHaveLength(INSTRUMENTS.length);
+    expect(bank.presets).toHaveLength(INSTRUMENTS.filter((i) => !i.basicAs).length);
   });
 
-  it("미리 넣은 악기는 악기 목록에 새 칸으로 있고 게임 값은 실측 전이다 (들어오면 실측해 게임 구간으로 5판)", () => {
+  it("미리 넣은 악기는 악기 목록에 새 칸으로 있고 게임 값은 실측 전이다 (들어오면 실측해 게임 구간으로 6판)", () => {
     for (const p of PREADDED) {
       expect(INSTRUMENTS.some((i) => i.id === p.id), p.id).toBe(true);
       expect(isPending(DEFAULT_PROFILE, "newInstrumentValues", p.id), p.id).toBe(true);
@@ -202,7 +203,7 @@ describe("기본 소리 2판: 게임처럼 구간마다 샘플 하나", () => {
   it("음이 있는 악기마다 영역 시작이 프로필 음색 경계(음역 안)와 같다. 프로필을 바꾸면 소리 파일을 다시 만들어야 한다", () => {
     const pitched = Object.keys(P.sampleSeconds);
     // 게임에 들어오기 전 새 악기(대금·거문고)는 샘플 길이·구간을 몰라 빠진다 (미리 넣은 악기 시험이 따로 본다)
-    expect(pitched.sort()).toEqual(INSTRUMENTS.filter((i) => !i.percussion && !isPending(P, "newInstrumentValues", i.id)).map((i) => i.id).sort());
+    expect(pitched.sort()).toEqual(INSTRUMENTS.filter((i) => !i.percussion && !i.kit && !i.extra && !isPending(P, "newInstrumentValues", i.id)).map((i) => i.id).sort());
     for (const canonical of pitched) {
       const range = soundingRangeOf(P, canonical);
       const zones = zonesOf(canonical);
@@ -230,6 +231,18 @@ describe("기본 소리 2판: 게임처럼 구간마다 샘플 하나", () => {
         const home = inRange.find((h) => h.keyRange.min <= f && f <= h.keyRange.max)!;
         expect(z.sample, `${canonical} ${n}`).toBe(home.sample);
       }
+    }
+  });
+
+  it("PC 드럼: 표의 음마다 자기 소리 하나, 높이로 소리가 옮겨지지 않는다. 표에 없는 음은 바로 아래 부위", () => {
+    const zones = allZonesOf("drum");
+    expect(zones.map((z) => z.sample.name)).toEqual(DRUM_PARTS.map((x) => `Drum ${x.part}`.slice(0, 20)));
+    for (let n = 0; n <= 127; n++) {
+      const covering = zones.filter((z) => z.keyRange.min <= n && n <= z.keyRange.max);
+      expect(covering, `${n}`).toHaveLength(1);
+      const at = DRUM_PARTS.filter((x) => x.pitch <= n).at(-1) ?? DRUM_PARTS[0]!;
+      expect(covering[0]!.sample.name, `${n}`).toBe(`Drum ${at.part}`.slice(0, 20));
+      expect(covering[0]!.getGenerator(56, 100), `${n}`).toBe(0);
     }
   });
 
@@ -333,5 +346,17 @@ describe("기본 소리 DLS판: sf3와 같은 악기·영역", () => {
     }
     const mandolin = dls.instruments.find((i) => i.name === "Mandolin")!.globalZone;
     expect(Math.abs(mandolin.getGenerator(DECAY_VOL_ENV, 0) - Math.round(1200 * Math.log2(5)))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("기본 소리 만드는 스크립트", () => {
+  it("core 원본을 Node로 바로 읽는다 (profile.ts가 다른 파일을 불러와도)", () => {
+    const dir = new URL("../scripts/basic-sound/", import.meta.url);
+    // 스크립트를 통째로 돌리면 원본 샘플을 내려받으므로, 원본을 읽는 줄만 그대로 돌린다
+    const lines = readFileSync(new URL("build.mjs", dir), "utf8").match(/^import .* from "(?:\.\/core\.mjs|.*core\/src\/.*)";$/gm) ?? [];
+    expect(lines.length).toBeGreaterThan(0);
+    const code = `${lines.join("\n").replace(/from "(.*)"/g, (_, path: string) => `from "${new URL(path, dir).href}"`)}\nconsole.log(DEFAULT_PROFILE.id, DRUM_PARTS.length);`;
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
+    expect(run.stdout.trim(), run.stderr).toBe(`${DEFAULT_PROFILE.id} ${DRUM_PARTS.length}`);
   });
 });

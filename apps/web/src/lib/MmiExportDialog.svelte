@@ -194,12 +194,12 @@
             {#if g.song}<span class="slot">{t("ui.mmiSong")}: {nameOf(g.song)}</span>{/if}
             {#if g.parts.length === 0 && !g.song}<span class="muted">{t("ui.mmiExportEmpty")}</span>{/if}
           </span>
-          {#if mixed(g)}<p class="warn">{t("ui.mmiExportMixed")}</p>{/if}
+          {#if mixed(g)}<p class="msg-warn">{t("ui.mmiExportMixed")}</p>{/if}
         </li>
       {/each}
     </ol>
     <button onclick={addGroup}>{t("ui.mmiExportAdd")}</button>
-    {#if unplaced > 0}<p class="warn">{t("ui.mmiExportUnplaced", { count: unplaced })}</p>{/if}
+    {#if unplaced > 0}<p class="msg-warn">{t("ui.mmiExportUnplaced", { count: unplaced })}</p>{/if}
   {:else}
     <h3>{t("ui.mmiExportPreview", { count: layout.length })}</h3>
     {#if layout.length === 0}
@@ -308,9 +308,8 @@
     padding: 0 4px;
     font-size: var(--size-label);
   }
-  .warn {
+  .msg-warn {
     margin: 2px 0 0;
-    color: var(--warn, #b7791f);
     font-size: var(--size-label);
   }
   .quick {

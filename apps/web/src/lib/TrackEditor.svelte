@@ -5,6 +5,7 @@
   import { diag } from "./i18n.svelte";
   import type { ListenAll } from "./listenAll";
   import MmlEditor from "./MmlEditor.svelte";
+  import StatusIcon from "./StatusIcon.svelte";
   import TrackHead from "./TrackHead.svelte";
 
   /** 편집기 하나: 머리 줄(이름·악기·음 수·글자 수·검사)과 고른 트랙의 MML 글 */
@@ -87,8 +88,8 @@
   {/if}
   {#if shownCheck}
     <!-- 지금 간 검사의 까닭 한 줄. 몇째인지와 함께 (터치에서는 풍선말을 볼 수 없다) -->
-    <p class="check-reason lv-{shownCheck.level}" role="status" title={diag(shownCheck)}>
-      <span class="alert-dot"></span><span class="muted">{checkAt! + 1}/{checkList.length}</span><span class="reason">{diag(shownCheck)}</span>
+    <p class="check-reason" role="status" title={diag(shownCheck)}>
+      <StatusIcon level={shownCheck.level} /><span class="muted">{checkAt! + 1}/{checkList.length}</span><span class="reason">{diag(shownCheck)}</span>
     </p>
   {/if}
   {#key track.id}
@@ -118,49 +119,6 @@
     flex-direction: column;
     flex: 1 1 0;
     min-height: 0;
-  }
-  .editor-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--line);
-    border-left: 4px solid var(--track-color);
-    white-space: nowrap;
-    /* 폰처럼 좁으면 단추가 잘리지 않게 다음 줄로 */
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-  .dot {
-    display: none;
-  }
-  .title {
-    font-weight: 600;
-  }
-  .close {
-    min-height: 0;
-    height: 24px;
-    width: 24px;
-    padding: 0;
-  }
-  .ms {
-    min-width: 28px;
-    min-height: 0;
-    height: 24px;
-    padding: 0;
-    font-size: var(--size-caption);
-    font-weight: 600;
-  }
-  .ms.lit {
-    background: var(--ms-lit-bg);
-    border-color: var(--ms-lit-line);
-    color: var(--ms-lit-text);
-  }
-  .checks {
-    min-height: 0;
-    height: 24px;
-    gap: 5px;
   }
   .check-reason {
     display: flex;

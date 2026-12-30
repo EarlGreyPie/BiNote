@@ -2,6 +2,104 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.9 (2026-12-30)
+
+The ninth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
+
+### Changed shortcuts
+
+- **Ctrl+Shift+S** now runs **Save as** instead of saving as MabiIcco (.mmi). Save as MabiIcco is now **Ctrl+Alt+Shift+S**. This is the same in all three keymaps (BiNote default, MabiIcco compatible, BiNote shortcuts v2).
+- In the MabiIcco compatible keymap, **F3** now goes to the **song start** instead of the next match. To find the next match, press Enter in the find box.
+- To go back to the old key, open the Shortcuts window (Ctrl+/), press **+ key** on the **Save as mmi** row, and press Ctrl+Shift+S. Set F3 the same way on the **Find next** row.
+- Keys you set yourself and keymaps you made earlier do not change.
+
+### New features
+
+- **Switch game (Mabinogi)** is back (Labs → **Game ▸**). Edit and export a song for Mabinogi, the PC online game from 2004, under its rules. Mabinogi Mobile played on a PC is still Mabinogi Mobile. Notes and tempo do not change, so switching back to Mabinogi Mobile gives you the same song as before. It works in the piano roll, tab, and staff.
+  - A score has three tracks (melody, chord 1, chord 2) with limits of 1200, 800, and 500 characters. The shortest length is l64, as in Mabinogi Mobile (dotted l64. included).
+  - Tempo is written where a note or rest starts, not in the middle of a sounding note. You are told when there is no such place.
+  - Mabinogi songs can use the **Drum** instrument. Each of 15 sounds, such as bass drum, snare, hi-hat, and cymbals, has its own note. With Game for new and imported songs set to Mabinogi, drums in imported MIDI and Guitar Pro files are moved to these notes. Transpose and Major/minor change leave drum notes where they are.
+  - Mabinogi songs use that game's instrument list. Added ukulele, whistle, roncadora, tuba, lyre, electric guitar, cello, gayageum, bass guitar, snare drum, five festival instruments, and four tuned instruments. Instruments found only in Mabinogi Mobile are not in the list. Songs that already use them are left as they are, and Song check points them out.
+  - Each Mabinogi instrument has a fixed set of notes with sound. Other notes stay silent, and Song check points them out. For instruments that sound octaves above the written note, such as the violin, imported MIDI notes are written that much lower.
+  - Load the sound files (.dls) of Mabinogi as sound packs and they are matched to the instruments of Mabinogi songs.
+  - Notes of different pitches tied with & (slurs) now play with the second note struck again, and Song check points them out. This follows what a player told us about Mabinogi and has not been checked in the game.
+  - The code you paste into the game leaves out these &. MIDI and MusicXML exports also contain separately struck notes. The screen and saved files keep the & as you wrote it.
+  - Techniques that tie different pitches with &, such as slides and bends, are not made.
+  - An & between notes of the same pitch, and Mabinogi Mobile songs, are unchanged.
+  - Character limits and length counting follow known values and have not been confirmed in game. Instrument ranges and timbre boundaries are read from the game's sound files, and the volume curve is borrowed from Mabinogi Mobile. Please tell us if something sounds different in Mabinogi.
+- Choose the **Game for new songs** on the start screen (Labs). New scores, Start from chords, built-in templates, MML@ paste and imported files all open as songs for that game. **Import as game** in the Labs menu is now **Game for new and imported songs** and is the same setting.
+  - The game of a song appears in the editor and in the recent work list. Press the label in the editor to switch games.
+  - After you switch, things to check appear below the toolbar: instruments missing from the game, notes that make no sound, instruments heard at a different height, tracks over the character limit, and so on. It works the same in the piano roll, tab, and staff.
+  - The accent color turns orange in Mabinogi songs. You can pick a color for each game in Settings → Display.
+- Added **Convert for another game** (Labs → **Game ▸**). Converts a Mabinogi Mobile song for Mabinogi, or the other way round. It works the same in piano roll, tab and staff.
+  - Instruments and octaves are matched so that the pitch and volume heard in the game stay the same. No notes are removed, and note positions and tempo are kept. Notes that cannot be played at the same pitch move to the nearest octave, and their number is shown before you apply.
+  - When converting for Mabinogi, scores with more than three tracks are split into several scores. If an instrument is not in the target game, you must choose another one first.
+  - You can keep the original and make a copy as new work, or change this song. Either way, the song before converting is kept as a named version.
+  - It can also be opened from the notice shown after switching the game, from the game label next to the song title, and from the song check. The result has not been checked in the game.
+- **Restore tuplets** now lets you choose which groups to restore. It also finds lengths rounded down to ticks, such as l7 in Mabinogi code. Groups that would push later notes are left as they are, and you can choose them after seeing how many notes move and by how much. The song check reports these lengths too.
+- Added **book cut markers** (Labs). Turn on **Split score books here** on a marker to always cut there when splitting into score books. It is saved with the song.
+  - Turn it on or off at the edit cursor with Alt+Shift+M or Song → Fit the character limit → **Split score books at cursor**. The tempo, meter and marker window and the marker list have it too. It works the same in the piano roll, tab and staff.
+  - A song that fits in one book is also split at its book cut markers.
+  - Cuts you fix in the Split into score books window are saved with the song as book cut markers. With Labs off they last only while the song is open, as before.
+- **Drum Staff** (Labs → Show ▸, on by default): gathers bass drum and cymbal tracks onto one staff in the staff view, like a drum score. Tracks in different scores are gathered too.
+  - Cymbals are drawn above the staff with × heads, and the bass drum in the bottom space with round heads. Click a note to select the track it belongs to.
+  - In Mabinogi songs, each of the 15 sounds of the **Drum** instrument has its own position and head shape, and the snare drum instrument uses the snare position.
+  - Printed scores and MusicXML export use the same positions and head shapes.
+  - This works in the staff view only. The piano roll, the tab, and the song itself do not change.
+- **Listen with another sound** now offers the **drum kits** and other banks of a soundfont. The piano roll, tab, and staff use the same window. The song and its MML do not change.
+  - Bass drum and cymbal tracks play one sound of the kit. Change it to another, such as a floor tom or a ride, in **Sound from the kit**.
+  - On the Drum of a Mabinogi song, the 15 parts play the same parts of the kit.
+  - WAV export and roll recording use the sounds as you hear them.
+- When drum sounds are skipped while importing a MIDI or Guitar Pro file as a Mabinogi Mobile song, the import window tells you how to hear the full drums (beta versions only).
+- Added **MIDI output** (Labs). Edit while hearing chosen tracks through a connected synthesizer or a virtual instrument (VST) on your PC instead of the app. Choose it under the instrument button → **Listen with another sound** → **External MIDI**. The piano roll, tab, and staff use the same window, and the song and its MML do not change.
+  - Each score gets a channel automatically. You can also choose channels yourself or use one per track, and send a program and bank.
+  - If the external sound is out of step with the app, adjust **Timing** in Labs → **Import & export ▸** → **MIDI output…**.
+  - Virtual instruments on the PC connect through a virtual MIDI port. See **Show how to connect** in the MIDI output window.
+  - WAV files and roll recordings cannot include the external device, so those tracks use the game instruments.
+  - Works in Chrome and Edge on a PC or Android, not on iPad or iPhone.
+  - Saving a project that uses External MIDI in an older version removes that choice.
+- Added shortcuts. They are the same in all three keymaps, and you can change them in the Shortcuts window.
+  - **Ctrl+Shift+C**: open Export MML
+  - **Alt+R**: turn the loop range on or off
+  - **P, E, D, C**: the Draw, Select, Eraser, and Scissors tools in the piano roll. While Re-enter pitches is on, C, D, and E enter note names. They are not used in the tab and staff.
+  - **Ctrl+Alt+F** (⌘⌥F on Mac): find and replace in the MML editor. Ctrl+H still works. On Mac, ⌘H hides the app, so BiNote shows ⌘⌥F.
+- Added commands to the Shortcuts window for the playback metronome and for mute and solo on the current track. They have no default key, so assign the keys you like.
+- In the MML editor, **Ctrl+D** selects the next match of the selected code, one at a time. Edit all of them at once, and undo it in one step.
+
+### Changes and improvements
+
+- Added drums to the free basic sound. If you already have the basic sound, the new file (about 1.8 MB) is downloaded again.
+- Moved **Chord name row** and **Show as Symbols** in the Labs menu into a new submenu, **Show ▸**.
+- **Suggested cuts** in **Rearrange sections** now look farther: up to 64 bars on each side of the join instead of 32. When you take out a long solo or drum passage, a matching place well before it can now be suggested (Labs).
+- **Whole-song plan** now uses the results of **Compare instruments and keys** when you choose an instrument (Labs).
+  - The instrument list shows the number of folded notes and marks **Suggested** instruments. Changing the instrument also moves the notes to the octave with the fewest folded notes.
+  - **Compare instruments and keys…** opens the comparison window from the plan, and **Add to plan** puts the chosen instrument and octave into the plan. The song changes when you apply the plan.
+  - You are told when a change lets a score be merged with another row of the same instrument, and **Calculate merge gain** shows how many notes would be lost.
+  - When a track is over the character limit and moving the key would save more than 3% of the characters, a notice tells you.
+  - Fixed instruments not measured in the game, such as the daegeum and geomungo, being shown as having every note in range.
+- The **By hand** list in **Whole-song plan** now shows the dropped notes for every track count (Labs). Previously only counts already worked out had a number, so the same score could show a different list depending on what you had pressed.
+  - Numbers already worked out and rows set by hand stay when you choose something else or come back from another tab, as long as the song has not been edited.
+  - Merging into one score and reducing each score on its own are easier to tell apart.
+- Merging several scores now looks for the combination that drops fewer notes (Labs). Previously only three representative combinations were compared when there were many. A quick result appears first, the search continues after it, and you can stop it at any time. This applies to **Whole-song plan** and to **Merge plans**.
+- Error, warning, information, and success messages now look the same across the app. The text uses the normal text color, and the icon, light background, and border color show the type.
+  - When there are only warnings, the checks button in the status bar shows a yellow warning icon instead of a yellow background.
+- Adjusted the button color of the green, orange, pink, and teal accents (light theme) and the purple accent (dark theme) so that button text is easier to read. Accent-colored and secondary text in the dark theme is also brighter.
+- Shortcuts written in help text now follow your current keymap. The text changes when you change a key, and commands without a key show none.
+- Command names in the Shortcuts window now match what they do. Paste, split, song start and end, and previous and next bar say **edit cursor** instead of play cursor, and **Play/stop** is now **Play/pause**.
+- The staff help now describes entering and editing notes in the staff.
+- Added missing keys to the shortcut table in chapter 13 of the guidebook.
+
+### Fixes
+
+- Fixed Alt+number not setting the volume right after clicking a tool button or using the grid dropdown. The same goes for Alt+Shift+number and Alt+` (v0).
+- Fixed Alt+Shift+↑ / ↓ duplicating the line of code, and Ctrl+Shift+K deleting it, when the cursor was in the MML editor.
+- Fixed Ctrl+Z and the arrow keys sometimes being ignored when pressed right after moving or taking out a section in **Rearrange sections** (Labs).
+- Fixed songs sometimes missing from **Recent work** when **Automatic Drive sync** was on and you reloaded right after saving an unedited song to Drive or opening one from Drive. The song saved in Drive was not affected (Labs).
+- Fixed wrong sounds that could play when a soundfont with several banks was loaded together with other sound packs.
+- Fixed **Delete bar** also deleting notes from the next bar when a mid-bar meter change had made the bar short. **Replace** recording no longer clears notes in the next bar either.
+- Fixed **Tap tempo**, bar line dragging (**Both sides only**) and **Every bar** pedal release miscounting bar lines in songs with such short bars.
+- Fixed the cymbal's gong sound (`o2d+`) turning into a plain cymbal in Mabinogi songs when **Transpose** or inserting a phrase moved its pitch. **Transpose** and **Fit to key signature** now leave percussion such as bass drum and cymbals where it is in both games.
+
 ## 1.1.5-beta.8 (2026-12-30)
 
 The eighth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
@@ -341,6 +439,14 @@ You can choose the instrument and sound pack in one window, transcribe only the 
 - Share links open in 1.1.5 and later. Earlier versions don't show the song.
 - If you open a project with player names in an earlier version, the names stay in the file but are not shown there.
 - If a project with more than 5 automatic versions is opened in 1.1.0, 1.1.1 or 1.1.2 and you restore a version there, only the latest 5 automatic versions remain.
+
+## 1.1.4 (2026-12-30)
+
+Fixes notes in the next bar being deleted in songs where the meter changes in the middle of a bar.
+
+- Fixed **Delete bar** also deleting notes from the next bar when a mid-bar meter change had made the bar short. **Replace** recording no longer clears notes in the next bar either.
+- Fixed **Tap tempo**, bar line dragging (**Both sides only**) and **Every bar** pedal release miscounting bar lines in songs with such short bars.
+
 ## 1.1.3 (2026-12-25)
 
 Fixes tracks shifting out of place in the code you paste into the game, and corrects the app text and guidebooks in English, Japanese and Chinese (Traditional and Simplified).

@@ -4,6 +4,7 @@ import { meterGrid, pickupOf } from "./meter.js";
 import { DEFAULT_BPM, normalizeTempo } from "./time.js";
 import { INSTRUMENTS } from "./instruments.js";
 import { keyAt } from "./key.js";
+import { drumSeat } from "./drum-staff.js";
 import type { GraceSymbol, NoteSymbols } from "./madeSymbols.js";
 
 /**
@@ -63,6 +64,8 @@ export interface StaffItem {
   readonly tiedIn?: boolean;
   /** 같은 자리·같은 길이로 함께 치는 다른 음 (큰보표에서 트랙을 합친 화음). pitch와 겹치지 않는다 */
   readonly chord?: readonly StaffChordKey[];
+  /** 드럼보로 모아 그린 음의 악기 id. 자리와 머리는 drumSeat(drum, pitch) */
+  readonly drum?: string;
   /** 셈여림 (v를 pp~ff로 어림, 앞과 달라진 곳에만) */
   readonly dynamic?: string;
   /** 박자 밖 음이라 그리기용으로 자리·길이를 맞췄다 */
@@ -98,6 +101,8 @@ export interface StaffChordKey {
   readonly pitch: number;
   readonly noteId: string;
   readonly accidental?: StaffAccidental;
+  /** 드럼보로 모아 그린 음의 악기 id */
+  readonly drum?: string;
 }
 
 /** 임시표: 올림표·내림표·제자리표 */
@@ -652,6 +657,8 @@ export interface StaffTrackOptions {
   readonly dynamics?: boolean;
   /** &로 이은 음 (원래 트랙 기준, staffJoins). 없으면 notes를 한 트랙으로 보고 찾는다 */
   readonly joins?: StaffJoins;
+  /** 음 id → 악기 id (드럼보로 모아 그릴 때, staffDrums) */
+  readonly drums?: ReadonlyMap<string, string>;
 }
 
 export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], volume: { readonly min: number; readonly max: number }, options: StaffTrackOptions = {}): StaffTrack {
@@ -671,6 +678,10 @@ export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], vo
       holdOut: next !== undefined && pitchOf.get(next) === note.pitch,
     };
   });
+  const drumOf = (id: string) => {
+    const drum = options.drums?.get(id);
+    return drum === undefined ? {} : { drum };
+  };
   let k = 0;
   let group = 0;
   const groups = new Map<object, number>();
@@ -714,8 +725,8 @@ export function staffTrack(notes: readonly Note[], bars: readonly StaffBar[], vo
         base: piece.base,
         dots: piece.dots,
         ...(tuplet ? { tuplet } : {}),
-        ...(src ? { pitch: src.note.pitch, noteId: src.note.id } : {}),
-        ...(src && options.chords?.get(src.note.id)?.length ? { chord: options.chords.get(src.note.id)!.map((n) => ({ pitch: n.pitch, noteId: n.id })) } : {}),
+        ...(src ? { pitch: src.note.pitch, noteId: src.note.id, ...drumOf(src.note.id) } : {}),
+        ...(src && options.chords?.get(src.note.id)?.length ? { chord: options.chords.get(src.note.id)!.map((n) => ({ pitch: n.pitch, noteId: n.id, ...drumOf(n.id) })) } : {}),
         attack: !!src && piece.first && !piece.seg.cutStart && !src.joinedIn,
         tie: false,
         approx: !!src && !!piece.seg.moved,
@@ -888,11 +899,11 @@ export function staffKindOf(canonical: string): StaffKind {
 }
 
 /**
- * 오선보 음자리표의 옥타브 표시. mark "8vb" = 적은 음보다 한 옥타브 낮게 소리 난다, "8va" = 한 옥타브 높게.
+ * 오선보 음자리표의 옥타브 표시. mark "8vb" = 적은 음보다 한 옥타브 낮게 소리 난다, "8va" = 한 옥타브 높게, "15ma" = 두 옥타브 높게.
  * shift: 그 표시에 맞춰 적을 때 MML 음에 더할 반음 수. clef: 음역과 상관없이 쓸 음자리표
  */
 export interface StaffOctave {
-  readonly mark?: "8va" | "8vb";
+  readonly mark?: "8va" | "8vb" | "15ma";
   readonly shift: number;
   readonly clef?: "treble";
 }
@@ -902,11 +913,12 @@ const WRITTEN_OCTAVE_UP: ReadonlySet<string> = new Set(["folk-guitar"]);
 
 /**
  * 악기의 음자리표 옥타브 표시. 기타는 한 옥타브 높여 적고 8vb, 게임에서 한 옥타브 높게 소리 나는 악기
- * (soundingOctave = GameProfile.soundingOctave, 실로폰·오르골)는 MML 높이 그대로 적고 8va
+ * (soundingOctave = GameProfile.soundingOctave, 실로폰·오르골)는 MML 높이 그대로 적고 8va, 두 옥타브면 15ma (PC 바이올린)
  */
 export function staffOctaveOf(canonical: string, soundingOctave: Readonly<Record<string, number>>): StaffOctave {
   if (WRITTEN_OCTAVE_UP.has(canonical)) return { mark: "8vb", shift: 12, clef: "treble" };
   if (soundingOctave[canonical] === 1) return { mark: "8va", shift: 0 };
+  if (soundingOctave[canonical] === 2) return { mark: "15ma", shift: 0 };
   return { shift: 0 };
 }
 
@@ -1146,6 +1158,56 @@ export function staffGrand(
     split: "pitch",
     trackSides: { upper: tracks.map((_, i) => i), lower: [] },
   };
+}
+
+/** 드럼보에 모을 트랙 하나 */
+export interface StaffDrumTrack {
+  /** 악기 id (DRUM_STAFF에 있는 것) */
+  readonly instrument: string;
+  readonly notes: readonly Note[];
+}
+
+/**
+ * 드럼보: 여러 타악기 트랙을 한 단의 두 성부로 모은다 (늘 [위, 아래] 둘. 빈 성부는 온쉼표 마디뿐이다). 곡은 바꾸지 않는다.
+ * 같은 때 치는 음은 한 음표로 묶고(앞 트랙이 대표), 울리는 동안 같은 성부의 다음 음이 나오면 거기까지만 그린다 (드럼 악보 관례. 길이가 겹쳐도 친 자리가 하나도 빠지지 않는다).
+ * &로 이어 받은 음은 그 자리에 새로 치는 음이 있으면 그리지 않는다. 그래서 notes는 소리 나는 대로의 음(soundedNotes)이어야 한다
+ */
+export function staffDrums(tracks: readonly StaffDrumTrack[], bars: readonly StaffBar[], volume: { readonly min: number; readonly max: number }): StaffTrack[] {
+  const joins = staffJoins(tracks.map((t) => t.notes));
+  const drums = new Map<string, string>();
+  const noteOf = new Map<string, Note>();
+  const trackOf = new Map<string, number>();
+  tracks.forEach((t, i) =>
+    t.notes.forEach((n) => {
+      drums.set(n.id, t.instrument);
+      noteOf.set(n.id, n);
+      trackOf.set(n.id, i);
+    }),
+  );
+  const struck = (n: Note) => !joins.prev.has(n.id);
+  const voices = [0, 1].map((v) => {
+    // 정렬은 제자리를 지키므로 같은 때의 음은 트랙 순서다
+    const own = tracks.flatMap((t) => t.notes.filter((n) => n.dur.n > 0 && (drumSeat(t.instrument, n.pitch)?.voice ?? 0) === v)).sort((a, b) => cmp(a.start, b.start));
+    const groups: Note[][] = [];
+    for (const n of own) {
+      const last = groups.at(-1);
+      if (last && cmp(last[0]!.start, n.start) === 0) last.push(n);
+      else groups.push([n]);
+    }
+    const chords = new Map<string, Note[]>();
+    const heads = groups.map((g, k) => {
+      const hits = g.some(struck) ? g.filter(struck) : g;
+      // 같은 높이로 이어지는 음이 있으면 그 음이 대표라야 붙임줄이 이어진다
+      const head = hits.find((n) => noteOf.get(joins.next.get(n.id) ?? "")?.pitch === n.pitch) ?? hits[0]!;
+      const rest = hits.filter((n) => n !== head);
+      if (rest.length > 0) chords.set(head.id, rest);
+      const end = hits.reduce((m, n) => max(m, endOf(n)), ZERO);
+      const next = groups[k + 1]?.[0]!.start;
+      return { ...head, dur: sub(next ? min(end, next) : end, head.start) };
+    });
+    return staffTrack(heads, bars, volume, { clef: "percussion", chords, joins, drums, dynamics: false });
+  });
+  return trackDynamics(voices, noteOf, trackOf, volume);
 }
 
 /**

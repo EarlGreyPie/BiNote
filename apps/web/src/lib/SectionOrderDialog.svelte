@@ -1,7 +1,7 @@
 <script lang="ts">
   import { chordName, cmp, songChordNames, toFloat, type NamedChord, type Rat, type Song } from "@mmlce/core";
   import { adviseJoint, jointTable, type JointAdvice, type JointChoice, type OrderJoint } from "@mmlce/mml";
-  import { onDestroy, onMount } from "svelte";
+  import { flushSync, onDestroy, onMount } from "svelte";
   import { i18n, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { orderJob } from "./jobs";
@@ -109,15 +109,18 @@
     order = last;
     settle();
   }
-  /** 없어진 조각이나 이어진 연결 지점은 선택을 푼다. 누른 버튼이 사라졌으면 초점을 창에 둔다 (키보드와 Ctrl+Z가 이어지게) */
+  /**
+   * 없어진 조각이나 이어진 연결 지점은 선택을 푼다. 누른 버튼이 사라졌거나 꺼졌으면 초점을 창에 둔다 (키보드와 Ctrl+Z가 이어지게).
+   * 다음 화면을 기다리지 않고 바로 옮긴다. 기다리는 사이에 누른 키는 창 밖(body)으로 가서 듣지 않는다
+   */
   function settle() {
-    requestAnimationFrame(() => {
-      if (!closed && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
-    });
     splitting = false;
     choice = undefined;
     more = false;
     if (picked && (picked.kind === "item" ? !order.items.some((x) => x.uid === picked!.uid) : !jointItems(order, picked.uid))) picked = undefined;
+    flushSync();
+    const at = document.activeElement;
+    if (!closed && (!dialog.contains(at) || at?.matches(":disabled"))) dialog.focus({ preventScroll: true });
   }
 
   const parts = $derived(sourceParts(order));
@@ -373,7 +376,8 @@
   }
   function focusItem(uid: number) {
     picked = { kind: "item", uid };
-    requestAnimationFrame(() => row?.querySelector<HTMLElement>(`[data-uid="${uid}"] .face`)?.focus());
+    flushSync();
+    row?.querySelector<HTMLElement>(`[data-uid="${uid}"] .face`)?.focus();
   }
   function keydown(e: KeyboardEvent) {
     if (e.isComposing) return;
@@ -458,7 +462,7 @@
         <!-- svelte-ignore a11y_autofocus -->
         <label>{t("ui.sectionOrderPlaces")} <input type="text" autofocus bind:value={splitText} oninput={() => (splitBad = false)} placeholder="84, 84:3" aria-invalid={splitBad} /></label>
         <button type="submit">{t("ui.sectionOrderSplitDo")}</button>
-        {#if splitBad}<span class="warn" role="alert">{t("ui.sectionOrderPlacesBad")}</span>{/if}
+        {#if splitBad}<span class="msg-error" role="alert">{t("ui.sectionOrderPlacesBad")}</span>{/if}
       </form>
     {/if}
   </div>
@@ -542,7 +546,7 @@
           <label>{t("ui.sectionOrderPlaces")} <input type="text" bind:value={placesText} oninput={() => (placesBad = false)} placeholder="43, 84:3, 126" aria-invalid={placesBad} /></label>
           <button type="submit" disabled={placesText.trim() === ""}>{t("ui.sectionOrderSplitDo")}</button>
         </form>
-        {#if placesBad}<p class="warn" role="alert">{t("ui.sectionOrderPlacesBad")}</p>{/if}
+        {#if placesBad}<p class="msg-error" role="alert">{t("ui.sectionOrderPlacesBad")}</p>{/if}
       </div>
     {/if}
 
@@ -645,7 +649,7 @@
           {#if newJoints.length === 0 && joints.length === 0 && order.items.length > 0}<li><span class="dot" aria-hidden="true"></span><span class="muted">{t("ui.sectionOrderNoJoints")}</span></li>{/if}
           {#each notices as text (text)}<li><span class="dot" aria-hidden="true"></span><span>{text}</span></li>{/each}
         </ul>
-        {#if failed}<p class="warn" role="alert">{t("ui.sectionOrderFailed")}</p>{/if}
+        {#if failed}<p class="msg-error" role="alert">{t("ui.sectionOrderFailed")}</p>{/if}
       </section>
       <section aria-labelledby="section-order-length">
         <h3 id="section-order-length">{t("ui.sectionOrderLength")} <span class="muted">{t("ui.sectionOrderLegend")}</span></h3>
@@ -653,7 +657,7 @@
           {#if plan && order.items.length > 0}
             <p role="status"><strong class="time">{clock(plan.seconds.before)} → {clock(plan.seconds.after)}</strong>
               <span class="muted">{t("ui.sectionOrderSums", { barsBefore: num(plan.bars.before), barsAfter: num(plan.bars.after), notesBefore: num(plan.notes.before), notesAfter: num(plan.notes.after) })}</span></p>
-            <p class={over.after > 0 ? "warn" : "good"}><strong>{over.before + over.after === 0 ? t("ui.sectionOrderOverNone") : t("ui.sectionOrderOver", over)}</strong></p>
+            <p class={over.after > 0 ? "msg-warn" : "good"}><strong>{over.before + over.after === 0 ? t("ui.sectionOrderOverNone") : t("ui.sectionOrderOver", over)}</strong></p>
             <ul class="tracks">
               {#each shownTracks as x (x.id)}
                 <li>
@@ -741,6 +745,8 @@
   p,
   ul {
     margin: 0;
+  }
+  ul {
     padding: 0;
   }
   li {
@@ -926,7 +932,7 @@
   }
   .joint.rough,
   .mark.rough {
-    color: var(--warn);
+    color: var(--state-stale);
   }
   .joint:hover {
     background: var(--bg-hover);

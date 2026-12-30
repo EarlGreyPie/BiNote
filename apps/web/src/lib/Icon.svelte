@@ -59,7 +59,12 @@
       '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
     "alert-triangle":
       '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    "circle-alert": '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    "circle-check": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   } as const;
+
+  /** 상태 아이콘 (공통 표준 5.1절): 다른 아이콘보다 굵게 그린다. info는 도움말 버튼에도 쓰므로 쓰는 쪽이 status로 정한다 */
+  const STATUS: readonly string[] = ["alert-triangle", "circle-alert", "circle-check"];
 
   export type IconName = keyof typeof PATHS;
 </script>
@@ -79,9 +84,13 @@
     fill?: boolean;
     /** 화면 배율을 따르지 않는다 (피아노롤·타브처럼 배율 고정 화면 안) */
     fixed?: boolean;
+    /** 상태 아이콘으로 쓴다 */
+    status?: boolean;
   }
 
-  let { name, size = 16, fill = false, fixed = false }: Props = $props();
+  let { name, size = 16, fill = false, fixed = false, status = STATUS.includes(name) }: Props = $props();
+  /** 24칸 그림을 줄여 그리므로, 화면에 보이는 굵기가 크기와 상관없이 1(상태 아이콘 1.5)이 되게 한다 */
+  const stroke = $derived(((status ? 1.5 : 1) * 24) / size);
 </script>
 
 <svg
@@ -93,7 +102,7 @@
   viewBox="0 0 24 24"
   fill={fill ? "currentColor" : "none"}
   stroke="currentColor"
-  stroke-width="1.5"
+  stroke-width={stroke}
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"

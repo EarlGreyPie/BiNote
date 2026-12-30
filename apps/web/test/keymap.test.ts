@@ -5,6 +5,8 @@ import {
   commandFor,
   conflicts,
   DEFAULT_SETTINGS,
+  FIXED_ROWS,
+  keyLabel,
   keyName,
   keysIn,
   keysOf,
@@ -12,6 +14,8 @@ import {
   PRESET_BINDINGS,
   PRESETS,
   resolve,
+  scopedCommand,
+  shownKeys,
   unbind,
   volumeForDigit,
 } from "../src/lib/keymap";
@@ -119,14 +123,14 @@ describe("DAW식 복제·이동·고르기 키", () => {
     }
   });
 
-  it("마디 앞·뒤는 MMLCE 기본 Ctrl+←→, 마비꼬 호환 F4·F6 (F3 다음 찾기·F5 재생과 따로)", () => {
+  it("마디 앞·뒤는 MMLCE 기본 Ctrl+←→, 마비꼬 호환 F4·F6 (F3 곡 처음으로·F5 재생과 따로)", () => {
     const mmlce = PRESET_BINDINGS.mmlce;
     const mabiicco = PRESET_BINDINGS.mabiicco;
     expect(commandFor(mmlce, "Ctrl+Left")).toBe("play.prevBar");
     expect(commandFor(mmlce, "Ctrl+Right")).toBe("play.nextBar");
     expect(commandFor(mabiicco, "F4")).toBe("play.prevBar");
     expect(commandFor(mabiicco, "F6")).toBe("play.nextBar");
-    expect(commandFor(mabiicco, "F3")).toBe("edit.findNext");
+    expect(commandFor(mabiicco, "F3")).toBe("play.toStart");
     expect(commandFor(mabiicco, "F5")).toBe("play.start");
     expect(keyName(press("ArrowLeft", { ctrl: true }))).toBe("Ctrl+Left");
     expect(keyName(press("Home", { shift: true }))).toBe("Shift+Home");
@@ -184,12 +188,13 @@ describe("피아노롤 +/− 길이 키 (MMLCE 기본)", () => {
 });
 
 describe("MML 편집기 찾기·바꾸기 키", () => {
-  it("두 키 설정 모두 Ctrl+F 찾기, Ctrl+H 바꾸기, F3·Shift+F3 다음·앞으로", () => {
+  it("세 키 설정 모두 Ctrl+F 찾기, Ctrl+H·Ctrl+Alt+F 바꾸기, Shift+F3 이전 찾기. F3 다음 찾기는 마비꼬 호환에만 없다", () => {
     for (const preset of PRESETS) {
       const b = PRESET_BINDINGS[preset];
       expect(commandFor(b, "Ctrl+F")).toBe("edit.find");
       expect(commandFor(b, "Ctrl+H")).toBe("edit.replace");
-      expect(commandFor(b, "F3")).toBe("edit.findNext");
+      expect(commandFor(b, "Ctrl+Alt+F")).toBe("edit.replace");
+      expect(commandFor(b, "F3")).toBe(preset === "mabiicco" ? "play.toStart" : "edit.findNext");
       expect(commandFor(b, "Shift+F3")).toBe("edit.findPrev");
       expect(conflicts(b)).toEqual([]);
     }
@@ -213,5 +218,60 @@ describe("길이 맞추기·셋잇단 키 (실험실, beta.7)", () => {
     }
     expect(keyName(press("Backslash", { ctrl: true }))).toBe("Ctrl+\\");
     expect(keyName(press("Slash"))).toBe("/");
+  });
+});
+
+describe("1.1.5-beta.9의 새 키와 바뀐 키", () => {
+  it("세 키 설정 모두 같은 새 키를 쓰고 겹치는 키가 없다", () => {
+    for (const p of PRESETS) {
+      const b = resolve({ preset: p, overrides: {} });
+      expect(commandFor(b, "Ctrl+Shift+S")).toBe("file.saveProjectAs");
+      expect(commandFor(b, "Ctrl+Alt+Shift+S")).toBe("file.saveMmi");
+      expect(commandFor(b, "Ctrl+Shift+C")).toBe("file.exportMml");
+      expect(commandFor(b, "Alt+R")).toBe("play.loopToggle");
+      expect(["P", "E", "D", "C"].map((k) => scopedCommand(b, "roll", k))).toEqual(["tool.pen", "tool.select", "tool.eraser", "tool.split"]);
+      // 도구 키는 피아노롤에서만. 다른 보기와 공통에는 걸리지 않는다
+      for (const k of ["P", "E", "D", "C"]) {
+        expect(commandFor(b, k)).toBeUndefined();
+        expect(scopedCommand(b, "tab", k)).toBeUndefined();
+        expect(scopedCommand(b, "staff", k)).toBeUndefined();
+      }
+      for (const c of ["play.metronome", "track.mute", "track.solo"] as const) expect(keysOf(b, c)).toEqual([]);
+      expect(conflicts(b)).toEqual([]);
+    }
+  });
+
+  it("마비꼬 호환의 F3은 곡 처음으로, 다음 찾기는 키 없이. 이전 찾기와 Home은 그대로", () => {
+    const b = PRESET_BINDINGS.mabiicco;
+    expect(keysOf(b, "play.toStart")).toEqual(["Home", "F3"]);
+    expect(keysOf(b, "edit.findNext")).toEqual([]);
+    expect(keysOf(b, "edit.findPrev")).toEqual(["Shift+F3"]);
+  });
+
+  it("직접 지정한 키가 새 기본 키와 같으면 직접 지정한 명령이 먼저다 (도구 글자 키도)", () => {
+    const b = resolve({ preset: "binote2", overrides: { "track.add": ["Alt+R"], "event.memo": ["P"], "edit.transpose": ["Ctrl+Shift+S"] } });
+    expect(commandFor(b, "Alt+R")).toBe("track.add");
+    expect(keysOf(b, "play.loopToggle")).toEqual([]);
+    expect(commandFor(b, "P")).toBe("event.memo");
+    expect(scopedCommand(b, "roll", "P")).toBeUndefined();
+    expect(scopedCommand(b, "roll", "E")).toBe("tool.select");
+    expect(commandFor(b, "Ctrl+Shift+S")).toBe("edit.transpose");
+    expect(keysOf(b, "file.saveProjectAs")).toEqual([]);
+  });
+
+  it("맥에서는 앱을 숨기는 ⌘H 대신 ⌘⌥F를 보인다", () => {
+    const keys = keysOf(PRESET_BINDINGS.binote2, "edit.replace");
+    expect(shownKeys(keys, true).map((k) => keyLabel(k, true))).toEqual(["⌘⌥F"]);
+    expect(shownKeys(keys, false)[0]).toBe("Ctrl+H");
+    // 다른 키가 없으면 그대로 보인다 (직접 지정한 사람이 볼 수 있게)
+    expect(shownKeys(["Ctrl+H"], true)).toEqual(["Ctrl+H"]);
+  });
+
+  it("한글을 치던 중이어도 도구 글자 키는 물리 키로 읽는다", () => {
+    expect(["KeyP", "KeyE", "KeyD", "KeyC"].map((code, i) => keyName({ ...press(code), key: "ㅔㄷㅇㅊ"[i]! }))).toEqual(["P", "E", "D", "C"]);
+  });
+
+  it("음 넣기의 Shift+A-G(화음 쌓기)도 단축키 창의 고정 줄에 있다", () => {
+    expect(FIXED_ROWS.some((r) => r.scope === "staffIn" && r.keys === "Shift+A-G")).toBe(true);
   });
 });

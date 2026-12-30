@@ -104,7 +104,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--loose);
+    color: var(--state-stale-icon);
     cursor: help;
   }
   /* 손가락으로 누르기 쉽게 눌리는 자리만 넓힌다 */

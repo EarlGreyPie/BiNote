@@ -289,7 +289,7 @@
       {#if sourceChars <= limit}
         <p class="muted small">{t("ui.spreadAutoFits", { limit })}</p>
       {:else if autoNone}
-        <p class="warn small" role="status">{t("ui.spreadAutoNone")}</p>
+        <p class="msg-warn small" role="status">{t("ui.spreadAutoNone")}</p>
       {/if}
       <ul class="spans">
         {#each spans as s (s.id)}
@@ -311,11 +311,11 @@
   {#if busy}
     <p class="muted">{t("ui.spreadCounting")}</p>
   {:else if result?.kept}
-    <p class="warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
+    <p class="msg-warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
   {:else if result && result.moved > 0}
     <p>{t("ui.spreadSummary", { moved: result.moved })}</p>
-    {#if toBack > 0}<p class="warn small" role="status">{t("ui.spreadToBack", { count: toBack, seat: frontSeats(profile) + 1 })}</p>{/if}
-    {#if broken > 0}<p class="warn small" role="status">{t("ui.spreadBrokenMade", { count: broken })}</p>{/if}
+    {#if toBack > 0}<p class="msg-warn small" role="status">{t("ui.spreadToBack", { count: toBack, seat: frontSeats(profile) + 1 })}</p>{/if}
+    {#if broken > 0}<p class="msg-warn small" role="status">{t("ui.spreadBrokenMade", { count: broken })}</p>{/if}
     <SlotSwapNote {profile} swaps={result.swaps} name={(id) => name(id) || id} bind:on={slots} />
     <table>
       <thead>
@@ -333,7 +333,7 @@
     </table>
   {/if}
   {#if !busy && !picking && stillOver > 0 && (!room || blankShort)}
-    <p class="warn">
+    <p class="msg-warn">
       {t("ui.previewStillOver", { count: stillOver, limit: source ? limitFor(source) : widestLimit(profile) })}
       <button class="small" onclick={onsplit}>{t("ui.split")}…</button>
       {#if ontrim}<button class="small" onclick={ontrim}>{t("ui.trimGo")}</button>{/if}
@@ -441,8 +441,7 @@
   th:not(:first-child) {
     text-align: right;
   }
-  .full,
-  .warn {
+  .full {
     color: var(--danger);
   }
   .small {

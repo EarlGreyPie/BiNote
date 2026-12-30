@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { INSTRUMENTS } from "@mmlce/core";
+  import { DRUM_KIT, DRUM_KIT_KEY, DRUM_PARTS, gmDrumKey, type InstrumentInfo } from "@mmlce/core";
+  import { sameVoice } from "@mmlce/audio/browser";
   import { onDestroy, onMount, tick } from "svelte";
   import { BASIC_SOUND_LABEL } from "./basicSound";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { findPresets, moveIndex, type PackState, type PickAnchor } from "./instrumentPick";
   import { instrumentPickPrefs, setInstrumentPickPrefs } from "./instrumentPickPrefs.svelte";
-  import { presetText, type ListenVoiceField } from "./listenVoice";
+  import MidiVoicePanel from "./MidiVoicePanel.svelte";
+  import { bankText, kitKeyText, oneKitKey, presetText, voiceOfPreset, withKitKey, type ListenPreset, type ListenVoiceField, type MidiVoiceField } from "./listenVoice";
 
   /**
    * 악기와 소리 창 (1.1.5-beta.1, 설계_악기와_소리_선택창). 세 영역: 게임 악기, 사운드팩, 다른 소리로 듣기(앱에서만).
@@ -22,11 +24,15 @@
     canonical: string;
     /** 지금 악기의 글. 이름과 다르면(.2·.3 팩 번호, 번호로만 아는 악기) 맨 앞에 칩 하나로 따로 보인다 */
     instrumentLabel: string;
+    /** 이 곡의 게임에 있는 악기 */
+    instruments: readonly InstrumentInfo[];
     /** 이 악기의 게임 값이 실측 전인지 */
     pendingOf: (canonical: string) => boolean;
     pack: PackState;
     /** 트랙에서 열었을 때만 (다른 소리는 트랙마다 고른다) */
     voice?: ListenVoiceField | undefined;
+    /** 외부 MIDI (실험실 midiOut). 악보에서 열어도 있다 (그 악보의 모든 트랙) */
+    midi?: MidiVoiceField | undefined;
     basic: { state: "none" | "getting" | "on" | "off" | "lost" | "failed"; stored: boolean };
     oninstrument: (canonical: string) => void;
     onpack: (pack: string | undefined) => void;
@@ -35,7 +41,7 @@
     onclose: () => void;
   }
 
-  let { anchor, place, color, canonical, instrumentLabel, pendingOf, pack, voice, basic, oninstrument, onpack, onaddpack, ongetbasic, onclose }: Props = $props();
+  let { anchor, place, color, canonical, instrumentLabel, instruments, pendingOf, pack, voice, midi, basic, oninstrument, onpack, onaddpack, ongetbasic, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let width = $state(innerWidth);
@@ -53,10 +59,10 @@
   // svelte-ignore state_referenced_locally
   let packOpen = $state(instrumentPickPrefs.now.packOpen || pack.missing);
   // svelte-ignore state_referenced_locally
-  let voiceOpen = $state(instrumentPickPrefs.now.voiceOpen || !!voice?.value);
+  let voiceOpen = $state(instrumentPickPrefs.now.voiceOpen || !!voice?.value || !!midi?.value);
   /** 시트에서 다른 소리로 듣기를 펼치면 게임 악기는 한 줄로 접는다. 그 줄을 누르면 다시 펼친다 */
   let gameOpen = $state(false);
-  const showVoice = $derived(!!voice && (voice.groups.length > 0 || !!voice.value));
+  const showVoice = $derived(!!midi || (!!voice && (voice.groups.length > 0 || !!voice.value)));
   const gameFolded = $derived(sheet && showVoice && voiceOpen && !gameOpen);
 
   function togglePack() {
@@ -70,7 +76,7 @@
   }
 
   // ───── 게임 악기 ─────
-  const extra = $derived(!INSTRUMENTS.some((i) => i.id === canonical) || instrumentLabel !== instrumentName(canonical));
+  const extra = $derived(!instruments.some((i) => i.id === canonical) || instrumentLabel !== instrumentName(canonical));
 
   // ───── 사운드팩 ─────
   const packName = (label: string) => (label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label);
@@ -91,12 +97,32 @@
   let voicePack = $state(voice?.value?.pack);
   const group = $derived(groups.find((g) => g.pack === voicePack) ?? groups[0]);
   let query = $state("");
-  const presets = $derived(findPresets(group?.presets ?? [], query));
+  /** 타악기 트랙이면 드럼 키트를 위에, 그 밖의 트랙이면 악기 소리를 위에. 키트가 없는 팩은 나누지 않는다 */
+  const sections = $derived.by(() => {
+    const kits = { name: t("ui.pickVoiceKits"), rows: findPresets(group?.kits ?? [], query) };
+    const plain = { name: t("ui.pickVoicePlain"), rows: findPresets(group?.presets ?? [], query) };
+    return (gmDrumKey(canonical, {}) ? [kits, plain] : [plain, kits]).filter((s) => s.rows.length > 0);
+  });
+  const found = $derived(sections.reduce((n, s) => n + s.rows.length, 0));
+  /** 고른 드럼 키트 (팩에 있을 때만) */
+  const kit = $derived.by(() => {
+    const v = voice?.value;
+    if (!v?.kit || voice?.state === "missing") return undefined;
+    return groups.find((g) => g.pack === v.pack)?.kits.find((p) => sameVoice(p, v));
+  });
+  /** 큰북·심벌즈·작은북: 키트에서 낼 소리. 지금 값이 키트에 없어도 목록에 보인다 */
+  const kitKey = $derived(voice?.value && kit ? oneKitKey(canonical, voice.value) : undefined);
+  const kitKeys = $derived(kitKey === undefined ? [] : [...new Set([...(kit?.keys ?? []), kitKey])].sort((a, b) => a - b));
+  const kitKeyLabel = (key: number) => (kit?.keys?.includes(key) ? kitKeyText(key) : `${kitKeyText(key)} (${t("ui.kitNoSound")})`);
+  const midiOn = $derived(!!midi?.value);
+  /** 외부 MIDI를 고르기 전에 쓰던 소리로 되돌리지 않고 게임 악기 소리로 돌아간다 */
+  const leaveMidi = () => midiOn && midi?.onchange(undefined);
   const voiceNow = $derived.by(() => {
+    if (midi?.value) return midi.ready && midi.channel !== undefined ? `${t("ui.midiVoice")} · ${t("ui.midiOutChannelN", { n: midi.channel })}` : `${t("ui.midiVoice")} (${t(midi.unsupported ? "ui.midiVoiceCannot" : midi.ready ? "ui.midiVoiceNoChannel" : "ui.midiOutOffShort")})`;
     const v = voice?.value;
     if (!v) return t("ui.pickVoiceOff");
     const mark = voice.state === "missing" ? ` ${t("ui.trackPackMissing")}` : voice.state === "renamed" ? ` ${t("ui.listenVoiceRenamed")}` : "";
-    return presetText(v.program, v.name) + mark;
+    return (v.kit ? v.name || presetText(v.program, v.name) : presetText(v.program, v.name)) + mark;
   });
   const voiceNotice = $derived.by(() => {
     const v = voice?.value;
@@ -105,7 +131,7 @@
     if (voice.gameLike) return t("ui.listenVoiceGameLikeHelp");
     return voice.state === "renamed" ? t("ui.listenVoiceRenamedHelp", { name: v.name }) : undefined;
   });
-  const isOn = (program: number) => !!voice?.value && voice.value.pack === group?.pack && voice.value.program === program;
+  const isOn = (p: ListenPreset) => !!voice?.value && voice.value.pack === group?.pack && sameVoice(p, voice.value);
 
   // ───── 자리 ─────
   let pos = $state({ left: 0, top: 0 });
@@ -254,10 +280,10 @@
         <!-- svelte-ignore a11y_interactive_supports_focus -->
         <div class="grid" role="toolbar" aria-labelledby="inst-picker-game" style:--cols={columns} onkeydown={(e) => rove(e, columns)}>
           {#if extra}<button type="button" class="chip" aria-pressed="true" title={instrumentLabel}><span class="ellipsis">{instrumentLabel}</span></button>{/if}
-          {#each INSTRUMENTS as inst, i (inst.id)}
+          {#each instruments as inst, i (inst.id)}
             {@const on = !extra && inst.id === canonical}
             <button type="button" class="chip" aria-pressed={on} tabindex={stop(on, i === 0, true)} title={instrumentName(inst.id)} onclick={() => !on && oninstrument(inst.id)}>
-              <span class="ellipsis">{instrumentName(inst.id)}</span>{#if pendingOf(inst.id)}<small class="pending">{t("ui.pickPending")}</small>{/if}
+              <span class="ellipsis">{instrumentName(inst.id)}</span>{#if pendingOf(inst.id)}<small class="pending state-name">{t("ui.pickPending")}</small>{/if}
             </button>
           {/each}
         </div>
@@ -302,40 +328,91 @@
           {/if}
           <button type="button" onclick={onaddpack}>{t("ui.addPack")}…</button>
         </div>
-        {#if pack.choices.length === 0 && basic.state === "failed"}<p class="error" role="alert">{t("ui.basicSoundFailed")}</p>{/if}
+        {#if pack.choices.length === 0 && basic.state === "failed"}<p class="msg-error" role="alert">{t("ui.basicSoundFailed")}</p>{/if}
       </section>
     {/if}
 
-    {#if voice && showVoice}
+    {#if showVoice}
       <section class="fold">
         {@render foldHead(t("ui.listenVoice"), voiceOpen, voiceNow, toggleVoice, t("ui.pickAppOnly"))}
         {#if voiceOpen}
           <div class="voice">
-            <p class="note">{t("ui.listenVoiceHelp")}</p>
-            {#if voiceNotice}<p class="note notice" role="status">{voiceNotice}</p>{/if}
-            {#if groups.length > 1}
+            {#if !midiOn}<p class="note">{t(voice ? "ui.listenVoiceHelp" : "ui.listenVoiceScoreHelp")}</p>{/if}
+            {#if !midiOn && voiceNotice}<p class="note msg-warn" role="status">{voiceNotice}</p>{/if}
+            {#if groups.length > 1 || midi}
               <!-- svelte-ignore a11y_interactive_supports_focus -->
-              <div class="packs" role="toolbar" aria-label={t("ui.trackPack")} onkeydown={(e) => rove(e, 1)}>
+              <div class="packs" role="toolbar" aria-label={midi ? t("ui.listenVoiceKinds") : t("ui.trackPack")} onkeydown={(e) => rove(e, 1)}>
+                {#if midi && groups.length === 0}
+                  <button type="button" class="pack-chip" aria-pressed={!midiOn} tabindex={stop(!midiOn, false, true)} onclick={leaveMidi}>{t("ui.listenVoiceGame")}</button>
+                {/if}
                 {#each groups as g (g.pack)}
-                  <button type="button" class="pack-chip" aria-pressed={g === group} tabindex={stop(g === group, false, true)} title={packName(g.pack)} onclick={() => (voicePack = g.pack)}>{packName(g.pack)}</button>
+                  {@const on = !midiOn && g === group}
+                  <button type="button" class="pack-chip" aria-pressed={on} tabindex={stop(on, false, true)} title={packName(g.pack)} onclick={() => ((voicePack = g.pack), leaveMidi())}>{packName(g.pack)}</button>
                 {/each}
+                {#if midi}
+                  <button type="button" class="pack-chip" class:off={midi.unsupported} aria-pressed={midiOn} aria-disabled={midi.unsupported && !midiOn} tabindex={stop(midiOn, false, true)} title={t(midi.unsupported ? "ui.midiOutUnsupported" : "ui.midiVoiceChipHelp")} onclick={() => !midiOn && !midi.unsupported && midi.onchange({ out: "midi" })}>↗ {t("ui.midiVoice")}</button>
+                {/if}
               </div>
             {/if}
+            {#if midi?.unsupported && !midiOn}<p class="note">{t("ui.midiOutUnsupported")}</p>{/if}
+            {#if midi?.value}<MidiVoicePanel field={midi} value={midi.value} />
+            {:else if voice}
             {#if group}<input type="search" placeholder={t("ui.pickVoiceSearch")} aria-label={t("ui.pickVoiceSearch")} bind:value={query} enterkeyhint="search" autocomplete="off" />{/if}
             <!-- svelte-ignore a11y_interactive_supports_focus -->
             <div class="rows list" role="toolbar" aria-orientation="vertical" aria-label={t("ui.listenVoice")} bind:this={list} onkeydown={(e) => rove(e, 1)}>
               <button type="button" class="row" aria-pressed={!voice.value} tabindex="0" onclick={() => voice.value && voice.onchange(undefined)}>
                 <span class="radio"></span><span class="row-name">{t("ui.listenVoiceGame")}</span>
               </button>
-              {#each presets as p (p.program)}
-                {@const on = isOn(p.program)}
-                <button type="button" class="row" aria-pressed={on} tabindex={on ? 0 : -1} onclick={() => group && voice.onchange({ pack: group.pack, program: p.program, name: p.name })}>
-                  <span class="radio"></span><span class="prog">{String(p.program).padStart(3, "0")}</span><span class="row-name">{p.name}</span>
-                </button>
+              {#each sections as section (section.name)}
+                {#if group && group.kits.length > 0}<p class="list-head">{section.name}</p>{/if}
+                {#each section.rows as p (`${p.program}/${p.bank ?? 0}/${p.lsb ?? 0}`)}
+                  {@const on = isOn(p)}
+                  {@const bank = bankText(p)}
+                  <button
+                    type="button"
+                    class="row"
+                    class:off={p.off}
+                    aria-pressed={on}
+                    aria-disabled={p.off}
+                    tabindex={on ? 0 : -1}
+                    title={p.off ? t("ui.pickVoiceNoSeatHelp") : p.name}
+                    onclick={() => group && !p.off && voice.onchange(voiceOfPreset(group.pack, p, voice.value))}
+                  >
+                    <span class="radio"></span><span class="prog">{String(p.program).padStart(3, "0")}</span><span class="row-name">{p.name}</span>
+                    {#if p.off}<span class="sub">{t("ui.pickVoiceNoSeat")}</span>{:else if bank}<span class="sub">{t("ui.pickVoiceBank", { bank })}</span>{/if}
+                  </button>
+                {/each}
               {/each}
             </div>
             {#if group}
-              <p class="count" role="status">{presets.length === 0 ? t("ui.pickVoiceNone") : t("ui.pickVoiceCount", { count: presets.length })}</p>
+              <p class="count" role="status">{found === 0 ? t("ui.pickVoiceNone") : t("ui.pickVoiceCount", { count: found })}</p>
+            {/if}
+            {#if kit && voice.value}
+              {@const value = voice.value}
+              {#if kitKey !== undefined}
+                <label class="kit-key">
+                  <span>{t("ui.kitKey")}</span>
+                  <select value={String(kitKey)} onchange={(e) => voice.onchange(withKitKey(canonical, value, Number(e.currentTarget.value)))}>
+                    {#each kitKeys as key (key)}<option value={String(key)}>{kitKeyLabel(key)}</option>{/each}
+                  </select>
+                </label>
+                <p class="note">{t("ui.kitKeyHelp", { instrument: instrumentName(canonical) })}</p>
+              {:else if canonical === DRUM_KIT}
+                <div class="kit-parts">
+                  <p class="list-head" id="inst-picker-parts">{t("ui.kitParts", { count: DRUM_PARTS.length })}</p>
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                  <ul aria-labelledby="inst-picker-parts" tabindex="0">
+                    {#each DRUM_PARTS as { part } (part)}
+                      {@const key = DRUM_KIT_KEY[part]}
+                      <li><span>{t(`drum.${part}`)}</span><span class="sub">{kit.keys?.includes(key) ? kitKeyText(key) : t("ui.kitNoSound")}</span></li>
+                    {/each}
+                  </ul>
+                </div>
+                <p class="note">{t("ui.kitPartsHelp")}</p>
+              {:else}
+                <p class="note">{t("ui.kitPitchHelp")}</p>
+              {/if}
+            {/if}
             {/if}
           </div>
         {/if}
@@ -486,7 +563,6 @@
   .pending {
     flex: none;
     font-size: var(--size-caption);
-    color: var(--state-stale);
   }
   .chip[aria-pressed="true"],
   .pack-chip[aria-pressed="true"] {
@@ -612,9 +688,6 @@
     font-size: var(--size-label);
     color: var(--muted);
   }
-  .notice {
-    color: var(--state-stale);
-  }
   .packs {
     display: flex;
     flex-wrap: wrap;
@@ -631,6 +704,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .pack-chip.off {
+    color: var(--muted);
+    border-style: dashed;
   }
   input[type="search"] {
     width: 100%;
@@ -652,6 +729,51 @@
   .list .row {
     min-height: 28px;
   }
+  .list-head {
+    padding: 4px 10px;
+    background: var(--bg-raised);
+    font-size: var(--size-caption);
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .list > .list-head {
+    border-top: 1px solid var(--line-faint);
+    border-bottom: 1px solid var(--line-faint);
+  }
+  .kit-key {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--size-label);
+  }
+  .kit-key span {
+    flex: none;
+  }
+  .kit-key select {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--ctl-h);
+  }
+  .kit-parts {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+  }
+  .kit-parts ul {
+    max-height: 132px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+  }
+  .kit-parts li {
+    display: flex;
+    gap: 8px;
+    padding: 4px 10px;
+    border-top: 1px solid var(--line-faint);
+    font-size: var(--size-label);
+  }
   .prog {
     flex: none;
     color: var(--muted);
@@ -662,9 +784,9 @@
     font-size: var(--size-caption);
     color: var(--muted);
   }
-  .error {
+  .msg-error,
+  .msg-warn {
     margin-top: 6px;
-    color: var(--danger);
     font-size: var(--size-label);
   }
   .sheet header,

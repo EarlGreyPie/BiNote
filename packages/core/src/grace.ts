@@ -1,6 +1,6 @@
 import { add, cmp, mul, rat, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
+import { joinsPitches, fallsSilent, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
 import { shortestLength } from "./note-length.js";
 import { isCleanTrack, replaceNotes, trackIndex, type TrackIndex } from "./note-edit.js";
 
@@ -223,7 +223,7 @@ export function graceMax(song: Song, picked: readonly Note[], options: Pick<Grac
   return each.length === 0 ? undefined : Math.min(...each);
 }
 
-/** 꾸밈음 높이가 MIDI 범위 밖이거나 & 사슬 높이 차가 너무 크면 그 까닭 */
+/** 꾸밈음 높이가 MIDI 범위 밖이거나 이 악기에서 소리 나지 않거나 & 사슬 높이 차가 너무 크면 그 까닭 */
 function pitchTrouble(
   own: TrackIndex,
   trackId: string,
@@ -232,10 +232,10 @@ function pitchTrouble(
   options: Pick<GraceOptions, "tie" | "instrumentOf">,
   profile: GameProfile,
 ): "range" | "bend" | undefined {
-  if (pitches.some((p) => p < 0 || p > 127)) return "range";
+  const range = soundingRangeOf(profile, options.instrumentOf?.(trackId));
+  if (pitches.some((p) => p < 0 || p > 127) || fallsSilent(main.pitch, pitches, range)) return "range";
   if (!options.tie) return undefined;
   // & 사슬: 첫 꾸밈음부터 본음과 본음에 이어진 음까지. 재생처럼 접은 높이로 첫 음과의 차를 잰다
-  const range = soundingRangeOf(profile, options.instrumentOf?.(trackId));
   const chain: number[] = [...pitches, main.pitch];
   const sorted = own.sorted;
   let at = own.indexOf(main.id);
@@ -349,13 +349,13 @@ export function planGrace(song: Song, picked: readonly Note[], options: GraceOpt
         const later = pending.get(trackId) ?? new Map<string, Note>();
         for (const [id, n] of changes) later.set(id, n);
         pending.set(trackId, later);
-      } else tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys())));
+      } else tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys()), joinsPitches(profile)));
       touched.add(trackId);
     }
     ids.push(...graces.map((g) => g.id), main.id, ...(fit.edits ?? []).filter((e) => e.note.id !== main.id && options.timing === "on").map((e) => e.note.id));
     made++;
   }
-  for (const [trackId, changes] of pending) tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys())));
+  for (const [trackId, changes] of pending) tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys()), joinsPitches(profile)));
   const changes = song.tracks.filter((t) => touched.has(t.id)).map((t) => ({ trackId: t.id, notes: tracks.get(t.id)! }));
   // 고르지 않은 화음 음은 같은 화음의 본음 여럿이 함께 늦출 수 있다 (같은 음은 한 번만)
   return { changes, made, ids: [...new Set(ids)], skipped, max, tooMany: false };

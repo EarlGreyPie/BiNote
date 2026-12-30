@@ -1,3 +1,4 @@
+import { CUT_DIM, CUT_LINE, cutIconWidth, drawScissors } from "./bookMarkDraw";
 import type { TechniqueBand } from "./mergeTechnique";
 import { drawRecordBands, type RecordBand } from "./record/bands";
 import type { BookMark } from "./splitView";
@@ -19,6 +20,7 @@ import {
   playedStart,
   cmp,
   crossesTimbre,
+  joinsPitches,
   gridLines,
   inKey,
   soundingRangeOf,
@@ -124,6 +126,8 @@ export interface RollDrawOptions {
   readonly books?: readonly BookMark[] | undefined;
   /** 권 표시 글 ("2권") */
   readonly bookLabel?: ((book: number) => string) | undefined;
+  /** 쓸 수 없는 나눌 자리 마커 id (흐리게) */
+  readonly deadCuts?: ReadonlySet<string> | undefined;
   readonly colors: ReadonlyMap<string, string> | undefined;
   /** 마디 번호 줄 두께 */
   readonly ruler: number;
@@ -208,9 +212,9 @@ function drawBookMarks(g: CanvasRenderingContext2D, v: RollView, books: readonly
     const x = horizontal ? p - tw - 2 : barTop(v) + 2;
     const y = horizontal ? barTop(v) + 1 : p - 16;
     g.globalAlpha = 1;
-    g.fillStyle = b.fixed ? css("--accent") : css("--text");
+    g.fillStyle = b.fixed ? css("--accent-fill") : css("--text");
     g.fillRect(x, y, tw, Math.min(bar - 2, 14));
-    g.fillStyle = css("--bg");
+    g.fillStyle = b.fixed ? css("--on-accent") : css("--bg");
     g.fillText(text, x + 3, y + 11);
   }
   g.restore();
@@ -539,7 +543,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       notes = [...notes.filter((n) => !others.has(n.id)), ...notes.flatMap((n) => others.get(n.id) ?? [])];
     }
     const color = o.colors?.get(track.id) ?? track.color;
-    const vols = chainVolumes(notes);
+    const vols = chainVolumes(notes, joinsPitches(profile));
     // 채움 농도와 테두리 농도를 따로: 다른 트랙도 테두리는 또렷하게 남겨 겹친 음을 셀 수 있게
     const fillAlpha = track.mute ? 0 : isActive ? tone.ownFill : tone.otherFill;
     // 고른 트랙 테두리: 검정 대신 제 색을 바탕 반대쪽으로 섞은 색 (어두운 바탕에서 음이 작아 보이지 않게)
@@ -679,7 +683,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       const a = noteRect(v, toFloat(n.start), toFloat(n.dur), n.pitch);
       const b = noteRect(v, at, toFloat(next.dur), next.pitch);
       const half = Math.min(6, (horizontal ? a.w : a.h) / 2);
-      const warn = instrument !== undefined && n.pitch !== next.pitch && crossesTimbre(profile, instrument, n.pitch, next.pitch);
+      const warn = instrument !== undefined && n.pitch !== next.pitch && joinsPitches(profile) && crossesTimbre(profile, instrument, n.pitch, next.pitch);
       g.strokeStyle = warn ? warnColor : tieColor;
       g.lineWidth = isActive ? 2 : 1;
       g.beginPath();
@@ -824,7 +828,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       const x = r.x + r.w + 1;
       return x >= o.ruler && x < v.width - laneSize && r.y + r.h >= 0 && r.y + r.h - 11 < v.height - v.keyboard;
     };
-    const labels = volumeLabelNotes(notes, labelMode, from, to, labelShown);
+    const labels = volumeLabelNotes(notes, labelMode, from, to, labelShown, joinsPitches(profile));
     g.save();
     g.beginPath();
     if (horizontal) g.rect(v.keyboard, o.ruler, v.width - v.keyboard, v.height - o.ruler - laneSize);
@@ -956,12 +960,13 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       }
       // 바뀌는 자리를 롤 전체에 점선으로 (선을 끄면 라벨 칸 안에만 짧게)
       g.strokeStyle = color;
-      g.lineWidth = dashed ? 2 : 1;
+      g.lineWidth = dashed ? 2 : l.cut ? CUT_LINE : 1;
       // 롤 전체를 가로지르는 선은 옅게 (글자만 또렷이)
       const alpha = g.globalAlpha;
       if (lines) {
-        if (!dashed) g.globalAlpha = alpha * 0.5;
-        g.setLineDash([3, 3]);
+        // 나눌 자리 마커는 굵은 실선 (끄는 중에는 다른 라벨처럼 점선)
+        if (!dashed && !l.cut) g.globalAlpha = alpha * 0.5;
+        if (dashed || !l.cut) g.setLineDash([3, 3]);
       }
       g.beginPath();
       if (horizontal) {
@@ -989,8 +994,9 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       }
       g.fillStyle = color;
       // 기준선: 칸 위에서 글자 크기만큼 (기본 11px 글자·14px 칸에서 11)
-      if (horizontal) g.fillText(l.text, left + 3, top + font);
-      else g.fillText(l.text, left + 1, top + font);
+      const from = left + (horizontal ? 3 : 1);
+      if (l.cut) drawScissors(g, from, top + (row - font) / 2, font, color);
+      g.fillText(l.text, from + (l.cut ? cutIconWidth(font) : 0), top + font);
     };
     // 라벨 글자는 조금 크고 굵게 (작은 글자에 옅은 색이면 안 읽힌다)
     const saved = g.font;
@@ -1002,6 +1008,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       else if (l.implicit) g.globalAlpha = 0.55;
       // 끝낸 작업 메모는 흐리게
       else if (l.memo === "done") g.globalAlpha = 0.4;
+      else if (l.cut && l.id && o.deadCuts?.has(l.id)) g.globalAlpha = CUT_DIM;
       drawLabel(l, timeToScreen(v, toFloat(l.at)), false);
       g.globalAlpha = 1;
     }

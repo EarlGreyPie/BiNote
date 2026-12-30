@@ -1,4 +1,4 @@
-import { withDuoPlay, add, carryPlayed, clampFifths, cmp, type KeyEvent, type Marker, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
+import { songJoins, withDuoPlay, add, carryPlayed, clampFifths, cmp, type KeyEvent, type Marker, cutMarkers, structureMarkers, withoutCut, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
 import { keepTextEnd, restoreSong, setTracksNotes } from "./edit.js";
 import { newTrackColor, paintByScore, paintSixColors, withScoreTone } from "./track-color.js";
 
@@ -578,14 +578,17 @@ export function setPickup(length: PickupLength | undefined, label = "못갖춘�
   });
 }
 
-/** 마커를 넣거나(id 없음) 이름·위치를 고친다. 빈 이름은 무시. 고칠 때 메모 표시(kind·done)는 그대로 둔다 */
-export function setMarker(id: string | undefined, at: Rat, text: string, label = "마커"): Command {
+/**
+ * 마커를 넣거나(id 없음) 이름·위치를 고친다. 빈 이름은 무시. 고칠 때 메모 표시(kind·done)는 그대로 둔다.
+ * cut을 주면 나눌 자리 표시도 함께 켜거나 끄고, 생략하면 있던 표시를 그대로 둔다
+ */
+export function setMarker(id: string | undefined, at: Rat, text: string, label = "마커", cut?: boolean): Command {
   return replaceWith(label, (song) => {
     const name = text.trim();
     if (!name) return song;
     const markers = id && song.markers.some((m) => m.id === id)
-      ? song.markers.map((m) => (m.id === id ? withEnd({ ...m, at, label: name }, m.end) : m))
-      : [...song.markers, { id: nextId("m", song.markers.map((m) => m.id)), at, label: name }];
+      ? song.markers.map((m) => (m.id === id ? withEnd(cut === undefined ? { ...m, at, label: name } : withCut({ ...m, at, label: name }, cut), m.end) : m))
+      : [...song.markers, withCut({ id: nextId("m", song.markers.map((m) => m.id)), at, label: name }, cut === true)];
     return { ...song, markers: [...markers].sort((a, b) => cmp(a.at, b.at)) };
   });
 }
@@ -594,6 +597,52 @@ export function setMarker(id: string | undefined, at: Rat, text: string, label =
 function withEnd(m: Marker, end: Rat | undefined): Marker {
   const { end: _old, ...rest } = m;
   return end && cmp(end, m.at) > 0 ? { ...rest, end } : rest;
+}
+
+/** 나눌 자리 표시를 켜거나 끈다. 작업 메모에는 붙이지 않는다 */
+function withCut(m: Marker, on: boolean): Marker {
+  return on && m.kind !== "memo" ? { ...m, cut: true } : withoutCut(m);
+}
+
+/** at 자리의 구조 마커. id를 주면 그 마커를, 없으면 표시가 있는 마커를 먼저 고른다 */
+function structureAt(song: Song, id: string | undefined, at: Rat): Marker | undefined {
+  const list = structureMarkers(song.markers);
+  const here = list.filter((m) => cmp(m.at, at) === 0);
+  return (id ? list.find((m) => m.id === id) : undefined) ?? here.find((m) => m.cut) ?? here[0];
+}
+
+/**
+ * 나눌 자리 마커를 켜거나 끈다 (악보책을 반드시 이 자리에서 나눔). 켤 때 그 자리에 구조 마커가 있으면 표시만 더하고,
+ * 없으면 names의 첫 이름으로 새 마커를 넣는다. 끌 때 이름이 names 가운데 하나(이름 없이 넣은 마커, 다른 언어로 넣은 것도)면
+ * 마커를 지우고, 사용자가 붙인 이름이면 표시만 뗀다
+ */
+export function setMarkerCut(id: string | undefined, at: Rat, on: boolean, names: readonly string[], label = "나눌 자리 마커"): Command {
+  return replaceWith(label, (song) => {
+    const marker = structureAt(song, id, at);
+    if (!marker) return on ? setMarker(undefined, at, names[0] ?? "", label, true).apply(song) : song;
+    if (!!marker.cut === on) return song;
+    if (!on && names.includes(marker.label)) return removeMarker(marker.id).apply(song);
+    return { ...song, markers: song.markers.map((m) => (m.id === marker.id ? withCut(m, on) : m)) };
+  });
+}
+
+/** 모든 나눌 자리 마커의 표시를 뗀다 (setMarkerCut을 끄는 것과 같게, 실행 취소 한 칸) */
+export function clearMarkerCuts(names: readonly string[], label = "나눌 자리 모두 풀기"): Command {
+  return replaceWith(label, (song) => cutMarkers(song.markers).reduce((s, m) => setMarkerCut(m.id, m.at, false, names).apply(s), song));
+}
+
+/**
+ * from의 나눌 자리 마커를 to로 옮긴다. to에 이미 구조 마커가 있으면 두 마커가 겹치지 않게 그 마커에 표시를 더하고 from의 표시를 뗀다.
+ * from에 나눌 자리 마커가 없으면(자동으로 고른 자리) to에 새로 넣는다
+ */
+export function moveMarkerCut(from: Rat, to: Rat, names: readonly string[], label = "나눌 자리 옮기기"): Command {
+  return replaceWith(label, (song) => {
+    if (cmp(from, to) === 0) return song;
+    const marker = cutMarkers(song.markers).find((m) => cmp(m.at, from) === 0);
+    if (marker && !structureAt(song, undefined, to)) return moveMarker(marker.id, to).apply(song);
+    const added = setMarkerCut(undefined, to, true, names).apply(song);
+    return marker ? setMarkerCut(marker.id, from, false, names).apply(added) : added;
+  });
 }
 
 /** 마커를 옮긴다 (범위 메모는 끝도 같은 만큼 옮겨 길이를 지킨다) */
@@ -624,7 +673,7 @@ export function setMemo(id: string | undefined, input: MemoInput, label = "작�
     if (!text || cmp(input.at, ZERO) < 0) return song;
     const old = id ? song.markers.find((m) => m.id === id) : undefined;
     // 고칠 때는 id와 모르는 칸(extras)을 지키고, 메모 칸(kind·done·end)은 새로 적는다 (끝냄을 끄면 done 칸을 뗀다)
-    const { kind: _k, done: _d, end: _e, ...base } = old ?? { id: nextId("m", song.markers.map((m) => m.id)), at: input.at, label: text };
+    const { kind: _k, done: _d, end: _e, cut: _c, ...base } = old ?? { id: nextId("m", song.markers.map((m) => m.id)), at: input.at, label: text };
     const done = input.done ?? old?.done ?? false;
     const memo = withEnd({ ...base, at: input.at, label: text, kind: "memo", ...(done ? { done: true } : {}) }, input.end);
     if (old && sameMarker(old, memo)) return song;
@@ -644,13 +693,13 @@ export function setMemoDone(id: string, done: boolean, label = "작업 메모 �
 
 /**
  * 구조 마커를 작업 메모로(memo = true), 작업 메모를 구조 마커로(memo = false) 바꾼다.
- * 마커로 되돌리면 끝냄·범위 끝은 뗀다 (구조 마커는 한 자리 이름이다)
+ * 마커로 되돌리면 끝냄·범위 끝은 뗀다 (구조 마커는 한 자리 이름이다). 메모로 바꾸면 나눌 자리 표시를 뗀다
  */
 export function setMarkerMemo(id: string, memo: boolean, label = memo ? "마커를 메모로" : "메모를 마커로"): Command {
   return replaceWith(label, (song) => {
     const marker = song.markers.find((m) => m.id === id);
     if (!marker || (marker.kind === "memo") === memo) return song;
-    const { kind: _k, done: _d, end: _e, ...rest } = marker;
+    const { kind: _k, done: _d, end: _e, cut: _c, ...rest } = marker;
     return { ...song, markers: song.markers.map((m) => (m.id === id ? (memo ? { ...rest, kind: "memo" as const } : rest) : m)) };
   });
 }
@@ -909,7 +958,7 @@ function moveInto(song: Song, sources: readonly { trackId: string; chains: reado
         continue;
       }
       const placed = chain.map((n, i): Note => ({ ...n, id: newId(), ...(i === chain.length - 1 ? { tie: "none" as const } : {}) }));
-      targetNotes = replaceNotes(targetNotes, new Map(placed.map((n) => [n.id, n])));
+      targetNotes = replaceNotes(targetNotes, new Map(placed.map((n) => [n.id, n])), undefined, songJoins(song));
       for (const n of chain) gone.add(n.id);
       moved += chain.length;
     }
@@ -917,7 +966,7 @@ function moveInto(song: Song, sources: readonly { trackId: string; chains: reado
   }
   const tracks = song.tracks.map((t) => {
     const gone = removed.get(t.id);
-    const notes = t.id === targetId ? targetNotes : gone && gone.size > 0 ? removeNotes(t.notes, gone) : undefined;
+    const notes = t.id === targetId ? targetNotes : gone && gone.size > 0 ? removeNotes(t.notes, gone, songJoins(song)) : undefined;
     if (!notes) return t;
     // 음이 바뀐 트랙은 원문 글을 버리고 음에서 다시 쓴다 (setTracksNotes와 같게)
     const { mml: _mml, ...rest } = t;

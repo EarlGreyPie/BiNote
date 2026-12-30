@@ -89,7 +89,7 @@
   <EnsembleCard song={chosen.plan.song} summary={chosen.summary} {profile} rows {listening} {onlisten} />
 
   {#if chosen.added.length > 0 || chosen.duo}
-    {#if chosen.toBack > 0}<p class="warn">{t("ui.bookWaySilent", { first: firstSeat + 1, count: chosen.toBack })}</p>{/if}
+    {#if chosen.toBack > 0}<p class="msg-warn">{t("ui.bookWaySilent", { first: firstSeat + 1, count: chosen.toBack })}</p>{/if}
     <div class="apply">
       <button class="primary" onclick={() => onapply(chosen)}>{t("ui.bookWayApply", { name: nameOf(chosen) })}</button>
       <span class="muted">{t("ui.bookWayApplyHelp")}</span>

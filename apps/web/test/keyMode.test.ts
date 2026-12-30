@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultLengthLimit, History, MOBILE_PROFILE, rat, ZERO, type Note, type Song } from "@mmlce/core";
+import { defaultLengthLimit, History, MOBILE_PROFILE, PC_PROFILE, rat, ZERO, type Note, type Song } from "@mmlce/core";
 import { addPlayer, addTrack, newSong, parseMml, setNotesAndKeys, setPlayerTab, trackSource } from "@mmlce/mml";
 import { keyModeEnd, keyModeSegments, keyModeTargets, keyModeWarnings, planKeyMode, type KeyModeOptions } from "../src/lib/keyMode";
 import { newUnwritableTrack } from "../src/lib/writable";
@@ -145,5 +145,14 @@ describe("조성 변환 명령 (setNotesAndKeys)", () => {
     const segments = keyModeSegments(s, all(s));
     const plan = planKeyMode(s, all(s), segments, toMinor(segments.map((x) => x.guess.tonic)), { bars: [[1, 1]], end: keyModeEnd(s) });
     expect(plan.keys!.find((k) => k.at.n === 2 && k.at.d === 1)).toEqual({ at: rat(2), fifths: 1 });
+  });
+});
+
+describe("PC 드럼", () => {
+  it("조성 변환 대상에서 드럼 트랙을 뺀다", () => {
+    const s = song("l4 o2fa", "l4 o4ce");
+    const drum: Song = { ...s, players: s.players.map((p) => ({ ...p, instrument: { canonical: "drum" } })) };
+    expect(keyModeTargets(PC_PROFILE, s, all(s)).percussion).toBe(0);
+    expect(keyModeTargets(PC_PROFILE, drum, all(drum))).toEqual({ targets: [], percussion: 2 });
   });
 });

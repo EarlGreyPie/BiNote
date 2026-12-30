@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, rat, type GameProfile, type Note, type Player, type Song, type Track } from "@mmlce/core";
-import { ensembleSummary, fitPlan, fitPlanSong, measureTracks, parseTrackText, type FitPlan, type FitPlanOptions } from "../src/index.js";
+import { ensembleSummary, fitPlan, fitPlanSong, fitPlanTable, measureTracks, parseTrackText, type FitPlan, type FitPlanOptions } from "../src/index.js";
 
 const piano = (id: string): Player => ({ id, name: id, instrument: { canonical: "piano" } });
 const flute: Player = { id: "f", name: "플루트", instrument: { canonical: "flute" } };
@@ -82,6 +82,38 @@ describe("곡 전체 계획: 트랙 나누기", () => {
     expect(p.dropped).toBe(0);
     expect(p.tracks).toBeGreaterThan(4);
     expect(heads(p.song)).toEqual(heads(two));
+  });
+
+  it("앞에서 무엇을 세었든 같은 계획이 나온다", () => {
+    const { known } = fitPlanTable(two, MOBILE_PROFILE, { cut: "inner" });
+    for (const target of [8, 6, 4]) expect(plan(two, { target, known }).rows).toEqual(plan(two, { target }).rows);
+    const fixed = { "p1+p2:piano": { tracks: 5, way: "apart" as const } };
+    expect(plan(two, { fixed, known }).rows).toEqual(plan(two, { fixed }).rows);
+  });
+
+  it("직접 고르는 목록은 모든 트랙 수를 세고, 고르면 목록에 적힌 만큼 빠진다", () => {
+    const steps: string[] = [];
+    const table = fitPlanTable(two, MOBILE_PROFILE, { cut: "inner" }, (t) => steps.push(t.rows["p1+p2:piano"]!.map((c) => (c.state === "ok" ? c.dropped : c.state)).join()));
+    const list = table.rows["p1+p2:piano"]!;
+    expect(list.map((c) => `${c.way}:${c.tracks}`)).toEqual([...[6, 5, 4, 3, 2, 1].map((n) => `together:${n}`), ...[8, 7, 6, 5, 4, 3, 2].map((n) => `apart:${n}`)]);
+    expect(list.every((c) => c.state !== "wait")).toBe(true);
+    // 한 번 적은 값은 뒤에 바뀌지 않는다
+    const last = steps.at(-1)!.split(",");
+    for (const s of steps) s.split(",").forEach((x, i) => x !== "wait" && expect(x).toBe(last[i]));
+    for (const c of list) if (c.state === "ok") expect(row(plan(two, { target: 24, fixed: { "p1+p2:piano": { tracks: c.tracks, way: c.way } } }), "p1+p2:piano").after).toMatchObject({ tracks: c.tracks, dropped: c.dropped });
+  });
+
+  it("더 찾은 계획은 빠른 계획보다 음이 더 빠지지 않고, 목록에 적힌 값과 같다", () => {
+    const quick = plan(two, { target: 6 });
+    const table = fitPlanTable(two, MOBILE_PROFILE, { cut: "inner", known: quick.known, deep: true });
+    const deep = plan(two, { target: 6, known: table.known, deep: true });
+    expect(deep.rough).toBe(false);
+    expect(deep.dropped).toBeLessThanOrEqual(quick.dropped);
+    expect(plan(two, { target: 6, deep: true }).rows).toEqual(deep.rows);
+    const list = table.rows["p1+p2:piano"]!;
+    expect(list.some((c) => c.state === "ok" && c.rough)).toBe(false);
+    const after = row(deep, "p1+p2:piano").after;
+    expect(list.some((c) => c.state === "ok" && c.tracks === after.tracks && c.dropped === after.dropped)).toBe(true);
   });
 
   it("센 값을 넘기면 다시 세지 않고 같은 계획이 나온다", () => {

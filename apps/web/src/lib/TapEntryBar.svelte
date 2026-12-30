@@ -69,7 +69,7 @@
   {/if}
   <button class="small more-button" aria-expanded={more} aria-label={t("ui.tapEntryMore")} title={t("ui.tapEntryMore")} onpointerdown={keep} onclick={() => (more = !more)}>…</button>
   {#if trackName}<span class="extra">{t("ui.tapEntryTrack")} <b>{trackName}</b></span>{/if}
-  {#if refusal}<span class="warn">{refusal}</span>{/if}
+  {#if refusal}<span class="msg-error msg-plain">{refusal}</span>{/if}
   {#if pitch !== undefined}
     <span class="pitch extra" title={t("ui.tapEntryPitchHelp")}>
       {t("ui.tapEntryPitch")}
@@ -165,7 +165,6 @@
     text-align: center;
     font-weight: 600;
   }
-  .warn,
   .over {
     color: var(--danger);
   }

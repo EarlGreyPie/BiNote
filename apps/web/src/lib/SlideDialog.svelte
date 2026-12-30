@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cmp, planSlides, toFloat, type GameProfile, type Note, type Rat, type SlidesResult, type Song } from "@mmlce/core";
+  import { cmp, joinsPitches, planSlides, toFloat, type GameProfile, type Note, type Rat, type SlidesResult, type Song } from "@mmlce/core";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
@@ -237,24 +237,24 @@
       {#each preview.zones as zx, i (i)}<line class="zone" x1={zx} x2={zx} y1="0" y2={H} />{/each}
     {/if}
   </svg>
-  {#if result.locked > 0}<p class="warn">{t("ui.slideLocked")}</p>{/if}
+  {#if result.locked > 0}<p class="msg-warn">{t("ui.slideLocked")}</p>{/if}
   <p class="muted">
     {t("ui.slideMade", { n: result.made })}{#if chars}
       · {t("ui.slideChars", { n: chars.delta })}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
-  {#if s.gap + s.same + s.short + s.tied + s.unsplittable > 0}
+  {#if chars?.over}<p class="msg-warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+  {#if s.gap + s.same + s.short + s.tied + s.unsplittable + s.range > 0}
     <p class="muted">
-      {t("ui.slideSkipped", { gap: s.gap, same: s.same, short: s.short, tied: s.tied, unsplittable: s.unsplittable })}
+      {t("ui.slideSkipped", { gap: s.gap, same: s.same, short: s.short, tied: s.tied, unsplittable: s.unsplittable, range: s.range })}
     </p>
   {/if}
-  {#if s.bend > 0}<p class="warn">{t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit })}</p>{/if}
+  {#if s.bend > 0}<p class="msg-warn">{joinsPitches(profile) ? t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit }) : t("ui.slurNotInGame", { n: s.bend })}</p>{/if}
   {#if s.zone > 0}<p class="muted">{t("ui.slideZoneSkipped", { n: s.zone })}</p>{/if}
   {#if result.zoneBreaks > 0}<p class="muted"><span class="zone-key"></span>{t("ui.slideZoneBreaks", { n: result.zoneBreaks })}</p>{/if}
-  {#if result.zoneCrossings > 0}<p class="warn"><span class="zone-key"></span>{t("ui.slideZoneCrossings", { n: result.zoneCrossings })}</p>{/if}
+  {#if result.zoneCrossings > 0}<p class="msg-warn"><span class="zone-key"></span>{t("ui.slideZoneCrossings", { n: result.zoneCrossings })}</p>{/if}
   {#if result.shortened > 0}<p class="muted">{t("ui.slideShortened", { n: result.shortened })}</p>{/if}
   {#if result.skippedSemitones > 0}<p class="muted">{t("ui.slideSkippedSemitones", { n: result.skippedSemitones })}</p>{/if}
-  {#if result.sampleCut > 0}<p class="warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</p>{/if}
+  {#if result.sampleCut > 0}<p class="msg-warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</p>{/if}
   <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
@@ -334,8 +334,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

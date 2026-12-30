@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { duoPlays, barBeatAt, positionToSeconds, structureMarkers, toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { frontSeats, playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
+  import { cmp, duoPlays, barBeatAt, positionToSeconds, structureMarkers, toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
+  import { cutPlaces, frontSeats, playerScores, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
   import BlockedNote from "./BlockedNote.svelte";
   import { t } from "./i18n.svelte";
   import { duoPlayerText } from "./duoPlay";
@@ -37,6 +37,10 @@
     /** 자르는 자리를 고정하거나 풀고 다시 나눈다 */
     onfix?: ((at: Rat, on: boolean) => void) | undefined;
     onunfixall?: (() => void) | undefined;
+    /** 실험실 cutMarker: 고정이 곡의 나눌 자리 마커로 저장된다 (없으면 곡을 여는 동안만 고정) */
+    saved?: boolean;
+    /** saved일 때 자르는 자리를 다른 곳으로 옮긴다 */
+    onmove?: ((from: Rat, to: Rat) => void) | undefined;
     /** 곡 위치로 커서와 피아노롤을 옮긴다 */
     onseek?: ((at: Rat) => void) | undefined;
     /** 게임이 읽는 가장 짧은 음길이 숫자 (GameProfile.length.max) */
@@ -49,7 +53,7 @@
     maxBooks?: number | undefined;
   }
 
-  let { song, result, profile, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, onseek, maxLength, onspot, onfixlengths, maxBooks }: Props = $props();
+  let { song, result, profile, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, saved = false, onmove, onseek, maxLength, onspot, onfixlengths, maxBooks }: Props = $props();
 
   /** 마디·박 자리 글 */
   const place = (at: Rat) => {
@@ -65,6 +69,12 @@
   const xOf = (at: Rat | number) => ((typeof at === "number" ? at : toFloat(at)) / total) * 1000;
   /** 커서 자리가 자를 수 있는 곳인지 (곡 처음·끝이 아닌 곳) */
   const cursorOk = $derived(cursor !== undefined && toFloat(cursor) > 0 && toFloat(cursor) < total);
+  /** 자르는 자리가 있는지: 글자 수가 넘쳤거나, 한 권에 들어가도 나눌 자리 마커가 있다 */
+  const divided = $derived(result.needed || result.forced);
+  const cuts = $derived(cutPlaces(song));
+  const unusable = $derived(cuts.filter((c) => c.trouble));
+  /** 그 자리 나눌 자리 마커의 이름 */
+  const cutNameAt = (at: Rat) => cuts.find((c) => cmp(c.marker.at, at) === 0)?.marker.label;
   let copied = $state("");
 
   function clock(seconds: number): string {
@@ -107,13 +117,13 @@
     <!-- 글자 수 맞추기 창 안에서는 칸 이름이 제목이다 -->
     {#if onclose}<h2>{t("ui.split")}</h2>{/if}
     <span class="muted">
-      {result.needed && result.parts.length === 1 && result.stuck.length > 0 ? t("ui.splitStuckOver") : result.needed ? t("ui.splitCount", { count: result.parts.length }) : spread ? t("ui.splitNotNeededSpread") : t("ui.splitNotNeeded")}
+      {result.needed && result.parts.length === 1 && result.stuck.length > 0 ? t("ui.splitStuckOver") : result.needed ? t("ui.splitCount", { count: result.parts.length }) : result.forced ? t("ui.splitForced", { markers: result.parts.length - 1, count: result.parts.length }) : spread ? t("ui.splitNotNeededSpread") : t("ui.splitNotNeeded")}
     </span>
     <span class="spacer"></span>
     {#if onclose}<button class="small" onclick={onclose}>{t("ui.close")}</button>{/if}
   </header>
-  {#if stuckNames("length")}<p class="warn" role="alert">{t("ui.splitStuckLength", { list: stuckNames("length") })}</p>{/if}
-  {#if stuckNames("other")}<p class="warn" role="alert">{t("ui.splitStuckOther", { list: stuckNames("other") })}</p>{/if}
+  {#if stuckNames("length")}<p class="msg-warn" role="alert">{t("ui.splitStuckLength", { list: stuckNames("length") })}</p>{/if}
+  {#if stuckNames("other")}<p class="msg-warn" role="alert">{t("ui.splitStuckOther", { list: stuckNames("other") })}</p>{/if}
   <div class="modes">
     <label title={t("ui.splitSpreadHint")}>
       <input type="checkbox" checked={spreadOn} onchange={(e) => onspread(e.currentTarget.checked)} />
@@ -124,11 +134,11 @@
       {t("ui.splitThorough")}
     </label>
   </div>
-  {#if maxBooks !== undefined && result.parts.length > maxBooks}<p class="warn">{t("ui.splitOverMax", { max: maxBooks, count: result.parts.length })}</p>{/if}
+  {#if maxBooks !== undefined && result.parts.length > maxBooks}<p class="msg-warn">{t("ui.splitOverMax", { max: maxBooks, count: result.parts.length })}</p>{/if}
   {#if spread}
     <p class="fewer">
       {spread.from === undefined ? t("ui.splitSpreadOne", { moved: spread.moved }) : t("ui.splitSpreadDone", { from: spread.from, to: spread.to, moved: spread.moved })}
-      {#if spread.toBack > 0}<span class="to-back">{t("ui.spreadToBack", { count: spread.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
+      {#if spread.toBack > 0}<span class="to-back msg-warn">{t("ui.spreadToBack", { count: spread.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
       <button class="small" onclick={() => onfewer(spread.fit)}>{t("ui.splitSpreadApply")}</button>
     </p>
   {/if}
@@ -137,12 +147,17 @@
   {:else if fewer}
     <p class="fewer">
       {t("ui.splitFewer", { from: fewer.from, to: fewer.to, moved: fewer.moved })}
-      {#if fewer.toBack > 0}<span class="to-back">{t("ui.spreadToBack", { count: fewer.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
+      {#if fewer.toBack > 0}<span class="to-back msg-warn">{t("ui.spreadToBack", { count: fewer.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
       <button class="small" onclick={() => onfewer(fewer.fit)}>{t("ui.splitFewerApply")}</button>
     </p>
   {/if}
   <p class="muted help">{t("ui.splitHelp")}</p>
-  {#if result.needed}
+  {#if unusable.length > 0}
+    <p class="msg-warn">
+      {t("ui.cutMarkerUnusable", { list: unusable.map(({ marker, trouble }) => t("ui.cutMarkerUnusableItem", { name: marker.label, place: place(marker.at), reason: t(trouble === "front" ? "ui.cutMarkerFront" : "ui.cutMarkerEnd") })).join(", ") })}
+    </p>
+  {/if}
+  {#if divided}
     <!-- 곡 전체 띠: 권마다 칸, 자르는 자리 앞 지연 구간(쉬면 옅게, 소리가 잘리면 경고 색), 고정한 자리는 굵은 선 -->
     <svg class="strip" viewBox="0 0 1000 30" preserveAspectRatio="none" role="img" aria-label={t("ui.splitStrip")}>
       {#each result.parts as part, i (i)}
@@ -157,9 +172,11 @@
         <rect x={xOf(m.at) - 0.5} y="26" width="1" height="4" class="marker" />
       {/each}
     </svg>
+  {/if}
+  {#if divided || saved}
     <div class="row">
       {#if onfix}
-        <button class="small" disabled={!cursorOk} onclick={() => cursor && onfix(cursor, true)} title={t("ui.splitCutHereHint")}>{t("ui.splitCutHere")}</button>
+        <button class="small" disabled={!cursorOk} onclick={() => cursor && onfix(cursor, true)} title={t(saved ? "ui.splitCutHereSavedHint" : "ui.splitCutHereHint")}>{t("ui.splitCutHere")}</button>
       {/if}
       {#if onunfixall && fixed.length > 0}
         <button class="small" onclick={onunfixall}>{t("ui.splitUnfixAll", { count: fixed.length })}</button>
@@ -173,8 +190,8 @@
       <div class="part-head">
         <strong>{t("ui.splitPart", { n: i + 1 })}</strong>
         <span class="muted">{clock(from)} – {clock(to)} · {place(part.start)}</span>
-        {#if part.cut > 0}<span class="warn">{t("ui.splitCut", { count: part.cut })}</span>{/if}
-        {#if part.lossy.length > 0}<span class="warn">{t("ui.splitLossy", { list: part.lossy.map(nameOf).join(", ") })}</span>{/if}
+        {#if part.cut > 0}<span class="state-name">{t("ui.splitCut", { count: part.cut })}</span>{/if}
+        {#if part.lossy.length > 0}<span class="msg-warn">{t("ui.splitLossy", { list: part.lossy.map(nameOf).join(", ") })}</span>{/if}
         {#if part.moved > 0}<span class="muted">{t("ui.outputTempoMoved", { count: part.moved })}</span>{/if}
         {#each scoresOf(part) as score (`${score.playerId}:${score.index}`)}
           {@const id = `score:${i}:${score.playerId}:${score.index}`}
@@ -191,13 +208,13 @@
         <div class="cut-row">
           <span>{t("ui.splitCutAt", { place: place(part.end) })}</span>
           <span class={part.clean ? "muted" : "warn"}>{costText({ clean: part.clean, lost: part.lost, cut: part.cut })}</span>
-          {#if part.fixed}<span class="badge">{t("ui.splitFixed")}</span>{/if}
+          {#if part.fixed}<span class="badge">{t("ui.splitFixed")}</span>{#if cutNameAt(part.end)}<span class="muted">{cutNameAt(part.end)}</span>{/if}{/if}
           {#if onseek}<button class="small link" onclick={() => onseek(part.end)}>{t("ui.outputTempoGo")}</button>{/if}
           {#if onfix}
             {#if part.fixed}
               <button class="small" onclick={() => onfix(part.end, false)}>{t("ui.splitUnfix")}</button>
             {:else}
-              <button class="small" onclick={() => onfix(part.end, true)} title={t("ui.splitFixHint")}>{t("ui.splitFix")}</button>
+              <button class="small" onclick={() => onfix(part.end, true)} title={t(saved ? "ui.splitFixSavedHint" : "ui.splitFixHint")}>{t("ui.splitFix")}</button>
             {/if}
             {#if part.choices.length > 0}
               <select
@@ -206,7 +223,9 @@
                   const k = Number(e.currentTarget.value);
                   const c = part.choices[k];
                   e.currentTarget.value = "";
-                  if (c) onfix(c.at, true);
+                  if (!c) return;
+                  if (saved && onmove) onmove(part.end, c.at);
+                  else onfix(c.at, true);
                 }}
               >
                 <option value="">{t("ui.splitMove")}</option>

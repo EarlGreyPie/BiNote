@@ -1,6 +1,6 @@
 {
  "$comment": "공통 UI 규격의 수치 원본입니다. MOBICAT은 XAML 사전으로, 웹(바이노트, 베이직 스크립터, 공방)은 make-tokens-css.py가 생성한 tokens.css로 사용합니다. 단위는 px이며 WPF에서는 DIP입니다.",
- "version": "0.6.0",
+ "version": "0.8.5",
  "font": {
   "$comment": "title은 워드마크와 브랜드 영역 전용이며 웹에서는 생략할 수 있습니다(본문 글꼴로 표시). mono는 프로그램별로 정합니다. locale은 UI 언어별 본문 글꼴 우선순위입니다. Pretendard에는 중국어판이 없어 한자는 Noto Sans SC(간체), TC(번체)로 표시됩니다. localeAlias는 같은 우선순위를 적용할 언어 코드입니다.",
   "body": "Pretendard GOV",
@@ -208,6 +208,13 @@
    "line": 1,
    "lineHover": 2
   },
+  "icon": {
+   "size": 16,
+   "sizeSmall": 14,
+   "sizeLarge": 20,
+   "gap": 6,
+   "statusStroke": 1.5
+  },
   "focusRing": {
    "width": 2,
    "offset": 2,
@@ -281,10 +288,11 @@
    "lineStrong": "#50535A",
    "lineControlStrong": "#787B80",
    "textPrimary": "#F2F3F5",
-   "textSecondary": "#B3B7BF",
-   "textTertiary": "#969BA5",
+   "textSecondary": "#C1C4CB",
+   "textTertiary": "#9BA0AA",
    "stateLive": "#5FD39A",
    "stateStale": "#E3B55C",
+   "stateStaleIcon": "#E3B55C",
    "stateError": "#F47C83",
    "stateIdle": "#6B7C90",
    "shape": "soft",
@@ -309,6 +317,7 @@
    "textTertiary": "#636771",
    "stateLive": "#13774A",
    "stateStale": "#8A5A00",
+   "stateStaleIcon": "#B27600",
    "stateError": "#C4262F",
    "stateIdle": "#7C8797",
    "shape": "soft",
@@ -329,10 +338,11 @@
    "lineStrong": "#3A4859",
    "lineControlStrong": "#5F6B79",
    "textPrimary": "#F2F6FA",
-   "textSecondary": "#9FAEC0",
-   "textTertiary": "#7A8BA0",
+   "textSecondary": "#AFBCCB",
+   "textTertiary": "#8D9BAD",
    "stateLive": "#5FD39A",
    "stateStale": "#E3B55C",
+   "stateStaleIcon": "#E3B55C",
    "stateError": "#F47C83",
    "stateIdle": "#6B7C90",
    "shape": "round",
@@ -357,6 +367,7 @@
    "textTertiary": "#5F6E83",
    "stateLive": "#13774A",
    "stateStale": "#8A5A00",
+   "stateStaleIcon": "#B27600",
    "stateError": "#C4262F",
    "stateIdle": "#7C8797",
    "shape": "round",
@@ -382,12 +393,13 @@
    "textTertiary": "#5C6168",
    "stateLive": "#126F45",
    "stateStale": "#865700",
+   "stateStaleIcon": "#A87000",
    "stateError": "#BA242D",
    "scrim": "rgba(227,229,233,0.6)"
   }
  },
  "accent": {
-  "$comment": "프로그램마다 기준색을 하나 지정합니다. 주 동작 버튼의 배경(fill)은 기준색 그대로이며, 글자 색(on)은 흰색 글자 대비가 4.5 : 1 이상이면 흰색, 아니면 onDark입니다(make-tokens-css.py의 on_accent). 테마별 기준색과 기준색에서 계산한 값은 accents에 있습니다.",
+  "$comment": "프로그램마다 기준색을 하나 지정합니다. 글자를 올리는 강조색 면의 배경(fill)은 기준색이 글자 대비 기준을 넘으면 기준색과 같고, 넘지 못하면 make-tokens-css.py의 fill_candidates로 정합니다. fill 위의 글자 색(on)은 흰색 글자 대비가 4.5 : 1 이상이면 흰색, 아니면 onDark입니다(make-tokens-css.py의 on_accent). 테마별 기준색과 기준색에서 계산한 값은 accents에 있습니다.",
   "onLight": "#FFFFFF",
   "onDark": "#121212",
   "mobicat": {
@@ -402,25 +414,39 @@
   }
  },
  "accents": {
-  "$comment": "테마별 기준색(base)과 그 위의 글자 색(on), 기준색에서 계산한 세 값입니다. soft는 옅은 강조색 배경, text는 강조색 글자, focus는 포커스 표시와 켜짐 표시의 테두리입니다. 모던 미니멀 기준이며, make-tokens-css.py가 계산식과 일치하는지 검사합니다.",
+  "$comment": "테마별 기준색(base), 글자를 올리는 면의 배경(fill)과 그 위의 글자 색(on), 기준색에서 계산한 세 값입니다. binoteMabinogi는 바이노트의 마비노기용 기준색이고, binote는 마비노기 모바일용입니다. soft는 옅은 강조색 배경, text는 강조색 글자, focus는 포커스 표시와 켜짐 표시의 테두리입니다. 모던 미니멀 기준이며, make-tokens-css.py가 계산식과 일치하는지 검사합니다. rule.darkTextContrast는 fill 위에 onDark 글자를 쓸 때의 최소 대비이고, rule.darkThemeTextContrast는 어두운 테마에서 강조색 글자의 최소 대비입니다. rule.buttonState는 주 동작 버튼과 위험 동작 버튼의 호버와 누름 배경에 섞는 색과 비율이고, darkTheme은 글자가 onDark인지 onLight인지에 따라 나뉩니다(ui-standard.md 4.3절).",
   "rule": {
    "softPercent": {
     "dark": 12,
     "light": 16
    },
    "textContrast": 4.5,
-   "focusContrast": 3
+   "darkTextContrast": 8.6,
+   "darkThemeTextContrast": {
+    "modern-minimal-dark": 6.3,
+    "dark": 7.3
+   },
+   "focusContrast": 3,
+   "buttonState": {
+    "lightTheme": { "hover": ["#000000", 6], "pressed": ["#000000", 12] },
+    "darkTheme": {
+     "onDark": { "hover": ["#FFFFFF", 12], "pressed": ["#000000", 10] },
+     "onLight": { "hover": ["#000000", 8], "pressed": ["#000000", 16] }
+    }
+   }
   },
   "mobicat": {
    "dark": {
     "base": "#EFA39B",
+    "fill": "#EFA39B",
     "on": "#121212",
     "soft": "#3F3739",
-    "text": "#EFA39B",
+    "text": "#F9ACA4",
     "focus": "#EFA39B"
    },
    "light": {
     "base": "#EFA39B",
+    "fill": "#EFA39B",
     "on": "#121212",
     "soft": "#FCF0EF",
     "text": "#8B5F5A",
@@ -428,6 +454,7 @@
    },
    "gray": {
     "base": "#EFA39B",
+    "fill": "#EFA39B",
     "on": "#121212",
     "soft": "#F2E6E7",
     "text": "#7F5652",
@@ -437,13 +464,15 @@
   "binote": {
    "dark": {
     "base": "#7FB4FF",
+    "fill": "#7FB4FF",
     "on": "#121212",
     "soft": "#323945",
-    "text": "#7FB4FF",
+    "text": "#99C3FE",
     "focus": "#7FB4FF"
    },
    "light": {
     "base": "#3B6FD8",
+    "fill": "#3B6FD8",
     "on": "#FFFFFF",
     "soft": "#E0E8F9",
     "text": "#3564C2",
@@ -451,22 +480,51 @@
    },
    "gray": {
     "base": "#3B6FD8",
+    "fill": "#3B6FD8",
     "on": "#FFFFFF",
     "soft": "#D5DEF0",
     "text": "#325DB5",
     "focus": "#3B6FD8"
    }
   },
+  "binoteMabinogi": {
+   "dark": {
+    "base": "#FF9E4A",
+    "fill": "#FF9E4A",
+    "on": "#121212",
+    "soft": "#413630",
+    "text": "#FEAD6D",
+    "focus": "#FF9E4A"
+   },
+   "light": {
+    "base": "#FF9550",
+    "fill": "#FF9550",
+    "on": "#121212",
+    "soft": "#FFEEE3",
+    "text": "#995930",
+    "focus": "#C4733E"
+   },
+   "gray": {
+    "base": "#FF9550",
+    "fill": "#FF9550",
+    "on": "#121212",
+    "soft": "#F4E4DB",
+    "text": "#8C522C",
+    "focus": "#B56A39"
+   }
+  },
   "basicScriptor": {
    "dark": {
     "base": "#5CC8A8",
+    "fill": "#5CC8A8",
     "on": "#121212",
     "soft": "#2D3B3B",
-    "text": "#5CC8A8",
+    "text": "#66D2B1",
     "focus": "#5CC8A8"
    },
    "light": {
     "base": "#147A63",
+    "fill": "#147A63",
     "on": "#FFFFFF",
     "soft": "#D9EAE6",
     "text": "#13755F",
@@ -474,6 +532,7 @@
    },
    "gray": {
     "base": "#147A63",
+    "fill": "#147A63",
     "on": "#FFFFFF",
     "soft": "#CEE0DE",
     "text": "#126E59",
@@ -483,6 +542,20 @@
  },
  "danger": {
   "$comment": "지우기 등 위험 동작에 적용합니다. 확인 대화 상자의 주 동작 버튼에만 dangerFill 배경과 onDanger 글자를 사용하고, 그 밖의 위치에서는 일반 버튼에 stateError 색상의 글자를 사용합니다. 강조색이 붉은 계열이어도 같은 기준을 적용합니다."
+ },
+ "statusBox": {
+  "$comment": "안내, 경고, 오류, 완료 상자의 색상과 수치입니다(ui-standard.md 5.3절). 배경은 bgPanel에 color의 색을 softPercent만큼, 테두리는 linePercent만큼 섞은 색입니다. 안쪽 여백은 테두리 1을 포함합니다.",
+  "linePercent": 40,
+  "radius": 6,
+  "padY": 4,
+  "padX": 8,
+  "gap": 6,
+  "state": {
+   "info": { "color": "textSecondary", "softPercent": 10 },
+   "stale": { "color": "stateStaleIcon", "softPercent": 10 },
+   "error": { "color": "stateError", "softPercent": 16 },
+   "live": { "color": "stateLive", "softPercent": 10 }
+  }
  },
  "editor": {
   "$comment": "편집기형(바이노트)의 편집 영역 색상입니다. 트랙 색상의 순서는 파랑, 주황, 초록, 보라, 노랑, 청록, 분홍, 회색으로 고정합니다(저장된 곡의 색이 순서로 정해집니다). 트랙이 더 많으면 처음부터 반복합니다. 이벤트 색상은 트랙 색상과 색조만 같고 값은 다릅니다. 음역을 벗어난 음, 오선보, 조표에 없는 음의 행 색상은 프로그램별로 정합니다.",

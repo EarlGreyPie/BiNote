@@ -1,4 +1,4 @@
-import { add, cmp, positionToSeconds, rat, sub, toFloat, type Command, type GameProfile, type History, type Note, type PlaceLoss, type Rat, type Song, type Track } from "@mmlce/core";
+import { songJoins, add, cmp, positionToSeconds, rat, sub, toFloat, type Command, type GameProfile, type History, type Note, type PlaceLoss, type Rat, type Song, type Track } from "@mmlce/core";
 import { setTracksNotes, setTracksNotesAddingTracks } from "@mmlce/mml";
 import { t } from "./i18n.svelte";
 import { trackSoundingRange } from "./instrumentRange";
@@ -486,7 +486,7 @@ export class TapEntry {
       return;
     }
     const assign = now.assign();
-    const { changes } = planChanges(assign);
+    const { changes } = planChanges(assign, songJoins(s));
     const added = assign.lanes[0]?.added ?? [];
     let after: Song | undefined = s;
     this.mine = [];
@@ -571,7 +571,7 @@ export class TapEntry {
     if (!s || !r || this.busy || notes.length === 0 || !this.canShift(s, dir)) return;
     const step = rat(1, r.grid);
     const moved = new Map(notes.map((n) => [n.id, { ...n, start: dir > 0 ? add(n.start, step) : sub(n.start, step) }]));
-    const done = moveInTracks(s.tracks, moved);
+    const done = moveInTracks(s.tracks, moved, songJoins(s));
     const command = setTracksNotes(done.changes, t("ui.tapEntryShift"));
     if (!this.host.commit(command)) return;
     this.mine.push(command);

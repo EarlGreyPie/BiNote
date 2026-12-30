@@ -13,6 +13,7 @@
   // svelte-ignore state_referenced_locally
   let value = $state(item.kind === "text" ? item.options.initial : "");
   let problem = $state("");
+  let skip = $state(false);
   /** 이미 답했는지 (단추와 창 닫힘이 겹쳐 두 번 답하지 않게) */
   let done = false;
 
@@ -31,7 +32,8 @@
   }
   function reply(yes: boolean) {
     if (done || item.kind !== "ask") return;
-    const answer = item.answer;
+    const { answer, options } = item;
+    if (yes && skip) options.onskip?.();
     close();
     settle(item);
     answer(yes);
@@ -70,6 +72,7 @@
   <h2 id="ask-title">{item.options.title}</h2>
   {#if item.kind === "ask"}
     {#if item.options.body}<p id="ask-body">{item.options.body}</p>{/if}
+    {#if item.options.onskip}<label class="skip"><input type="checkbox" bind:checked={skip} /><span>{t("ui.askSkip")}</span></label>{/if}
     <footer>
       <button bind:this={other} onclick={() => reply(false)}>{item.options.other ?? t("ui.cancel")}</button>
       <button bind:this={main} class="primary" class:danger={item.options.danger} onclick={() => reply(true)}>{item.options.action}</button>
@@ -89,7 +92,7 @@
           oninput={() => (problem = "")}
         />
       </label>
-      {#if problem}<p id="ask-problem" class="problem" role="alert">{problem}</p>{/if}
+      {#if problem}<p id="ask-problem" class="msg-error" role="alert">{problem}</p>{/if}
       <footer>
         <button type="button" onclick={() => dialog.close()}>{t("ui.cancel")}</button>
         <button class="primary">{item.options.action}</button>
@@ -123,7 +126,12 @@
     font-size: var(--size-label);
     color: var(--text-secondary);
   }
-  input {
+  label.skip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  input:not([type="checkbox"]) {
     width: 100%;
     font-size: var(--size-body);
     color: var(--text-primary);
@@ -131,10 +139,9 @@
   input[aria-invalid="true"] {
     border-color: var(--state-error);
   }
-  .problem {
+  .msg-error {
     margin-top: 4px;
     font-size: var(--size-label);
-    color: var(--state-error);
   }
   footer {
     margin-top: 16px;

@@ -1,7 +1,7 @@
-import { staffSpell, staffTempoRuns, toFloat, keyAlter, trillAccidental, type StaffAccidental, type StaffBar, type StaffClef, type StaffItem, type StaffTempoRun, type StaffTrack } from "@mmlce/core";
+import { drumSeat, drumSeatKey, drumSeatStep, staffSpell, staffTempoRuns, toFloat, keyAlter, trillAccidental, type DrumHead, type DrumSeat, type StaffAccidental, type StaffBar, type StaffClef, type StaffItem, type StaffTempoRun, type StaffTrack } from "@mmlce/core";
 import { strokeFoldArrow } from "./foldView";
 import type { StaffTab, StaffTabItem } from "./staffTab";
-import { TAB_LINE_GAP, LABEL_GAP, LABEL_LINE, STAFF_CHORD_ROW, STAFF_FOLD_DROP, STAFF_FOLD_SIZE, STAFF_TOP, STAVE_LINE0, staffGeom, staffRowLabels, type BarPlace, type StaffGeom, type TimeAnchors } from "./staffLayout";
+import { TAB_LINE_GAP, LABEL_LINE, labelGapOf, STAFF_CHORD_ROW, STAFF_FOLD_DROP, STAFF_FOLD_SIZE, STAFF_TOP, STAVE_LINE0, staffGeom, staffRowLabels, type BarPlace, type StaffGeom, type TimeAnchors } from "./staffLayout";
 import { BAR_NUMBER_FONT, estimateTextWidth, placeTexts, runContinued, TEMPO_FONT, tempoTexts, TEXT_GAP, type StaffTempoMode, type TempoText } from "./staffTempo";
 import { dimColor } from "./staffColor";
 import { CHORD_MORE, pickStaffChords, STAFF_CHORD_GAP, type ChordLabel, type StaffChord } from "./chordRow";
@@ -36,13 +36,15 @@ export interface StaffRow {
   readonly clef: StaffClef;
   /** 성부 (둘이면 첫째는 기둥 위, 둘째는 아래) */
   readonly voices: readonly StaffTrack[];
+  /** 드럼보로 모은 단: 성부는 늘 둘이고(위·아래), 기둥 방향은 성부대로, 자리와 머리는 음마다 악기로 정한다 (drumSeat) */
+  readonly drum?: true;
   /** 큰보표 위 단: 다음 단과 중괄호로 묶는다 */
   readonly braceDown?: boolean;
   /**
    * 음자리표 옥타브 표시. "8vb": 적은 음보다 한 옥타브 낮게 소리 난다 (기타. 음은 한 옥타브 높여 적었다),
-   * "8va": 한 옥타브 높게 소리 난다 (실로폰·오르골. 음은 MML 높이 그대로)
+   * "8va": 한 옥타브 높게 소리 난다 (실로폰·오르골. 음은 MML 높이 그대로), "15ma": 두 옥타브 높게 (PC 바이올린)
    */
-  readonly octave?: "8va" | "8vb";
+  readonly octave?: "8va" | "8vb" | "15ma";
   /** 큰보표: 이 단에 그린 트랙들 (트랙 색을 켜면 맨 앞 칸에 이름을 각자 색으로 적는다. 가온 도로 나눴으면 모두 위 단에) */
   readonly legend?: readonly { readonly trackId: string; readonly name: string; readonly color: string; readonly tag?: string }[];
   /** 이 단의 트랙을 맡은 연주자 이름표 (duoPlay.ts partTags). 단 이름 위에 적는다 */
@@ -138,7 +140,7 @@ function addSymbols(vf: VexFlowModule, note: InstanceType<VexFlowModule["StaveNo
     const bars = Math.min(3, Math.max(1, symbols.graces.length));
     const graces = symbols.graces.map((column) => {
       const g = new GraceNote({
-        keys: clef === "percussion" ? ["b/4"] : column.map((x) => pitchKey(x.pitch, clef, fifths)),
+        keys: clef === "percussion" ? drumKeys(column.map((x) => drumSeat(item.drum, x.pitch))) : column.map((x) => pitchKey(x.pitch, clef, fifths)),
         duration: DURATION[bars === 1 ? 8 : bars === 2 ? 16 : 32]!,
         clef,
         // 하나뿐인 꾸밈음은 빗금 친 8분음표로 (짧은앞꾸밈음)
@@ -192,6 +194,20 @@ function addSymbols(vf: VexFlowModule, note: InstanceType<VexFlowModule["StaveNo
     const flags = item.base >= 8 ? Math.log2(item.base) - 2 : 0;
     note.addModifier(new Tremolo(Math.max(1, symbols.tremolo - flags)).setStyle(style), 0);
   }
+}
+
+/** SMuFL pictChokeCymbal (VexFlow가 이름을 내보내지 않아 글자로 적는다) */
+const CHOKE = "\uE805";
+
+/** 드럼보에서 머리 모양만으로 모자란 표시: 스네어 고스트의 괄호, 열린 하이햇의 ○, 크래시 초크 */
+function addDrumMarks(vf: VexFlowModule, note: InstanceType<VexFlowModule["StaveNote"]>, item: StaffItem, color: string): void {
+  const style = { fillStyle: color, strokeStyle: color };
+  const { Articulation, ModifierPosition, Parenthesis } = vf;
+  drumHeads(item)?.forEach(({ seat }, k) => {
+    if (seat.head === "ghost") for (const side of [ModifierPosition.LEFT, ModifierPosition.RIGHT]) note.addModifier(new Parenthesis(side).setStyle(style), k);
+    // 붙임줄로 이어 받은 조각에는 다시 적지 않는다
+    if (seat.mark && !item.tiedIn) note.addModifier(new Articulation(seat.mark === "open" ? "ah" : CHOKE).setPosition(ModifierPosition.ABOVE).setStyle(style), k);
+  });
 }
 
 /** 누를 자리. 화음은 머리마다 하나씩 (겹치면 가운데가 가장 가까운 것) */
@@ -272,9 +288,34 @@ export function keyName(fifths: number): string {
   return KEY_NAMES[fifths] ?? "C";
 }
 
+/** 드럼보 머리 → VexFlow 머리 종류 (괄호는 따로 붙인다) */
+const DRUM_HEADS: Readonly<Record<DrumHead, string>> = { normal: "", ghost: "", x: "/X", slash: "/SF", diamond: "/H" };
+
+/** 드럼보 자리 → VexFlow 음 이름. 드럼보가 아닌 타악기 단은 가운데 줄 하나 */
+function drumKeys(seats: readonly (DrumSeat | undefined)[]): string[] {
+  const keys = seats.map((s) => (s ? `${s.step}/${s.octave}${DRUM_HEADS[s.head]}` : "b/4"));
+  return [...new Set(keys)];
+}
+
+/** 드럼보 음표의 머리들 (낮은 자리부터). 같은 자리·같은 모양으로 겹친 음은 머리 하나에 모으고 앞 음이 그 머리의 주인이다. 드럼보가 아니면 undefined */
+export function drumHeads(item: StaffItem): { readonly seat: DrumSeat; readonly ids: readonly string[] }[] | undefined {
+  if (item.drum === undefined || item.pitch === undefined || item.noteId === undefined) return undefined;
+  const out = new Map<string, { seat: DrumSeat; ids: string[] }>();
+  for (const n of [{ pitch: item.pitch, noteId: item.noteId, drum: item.drum }, ...(item.chord ?? [])]) {
+    const seat = drumSeat(n.drum, n.pitch);
+    if (!seat) continue;
+    const was = out.get(drumSeatKey(seat));
+    if (was) was.ids.push(n.noteId);
+    else out.set(drumSeatKey(seat), { seat, ids: [n.noteId] });
+  }
+  return [...out.values()].sort((a, b) => drumSeatStep(a.seat) - drumSeatStep(b.seat));
+}
+
 /** 음표 머리들 (낮은 음부터). 화음이면 여러 개, 임시표·음 id는 같은 순서로. 머리 자리는 마디의 조표로 적은 글자 */
 function headsOf(item: StaffItem, clef: StaffClef, voice: number, count: number, fifths: number): { keys: string[]; accidentals: (StaffAccidental | undefined)[]; ids: (string | undefined)[] } {
   if (item.pitch === undefined) return { keys: [restKey(clef, voice, count)], accidentals: [undefined], ids: [undefined] };
+  const drums = drumHeads(item);
+  if (drums) return { keys: drums.map((h) => `${h.seat.step}/${h.seat.octave}${DRUM_HEADS[h.seat.head]}`), accidentals: drums.map(() => undefined), ids: drums.map((h) => h.ids[0]) };
   if (clef === "percussion") return { keys: ["b/4"], accidentals: [undefined], ids: [item.noteId] };
   const heads = [{ pitch: item.pitch, accidental: item.accidental, id: item.noteId }, ...(item.chord ?? []).map((c) => ({ pitch: c.pitch, accidental: c.accidental, id: c.noteId }))].sort((a, b) => a.pitch - b.pitch);
   return { keys: heads.map((h) => pitchKey(h.pitch, clef, fifths)), accidentals: heads.map((h) => h.accidental), ids: heads.map((h) => h.id) };
@@ -333,21 +374,23 @@ function drawSlur(
   ctx.restore();
 }
 
-/** 음표 머리 높이 (headsOf와 같은 차례: 낮은 음부터). 타악기 단은 머리 하나 */
-function headPitches(item: StaffItem, clef: StaffClef): number[] {
+/** 음표 머리마다 견줄 값 (headsOf와 같은 차례: 낮은 음부터). 음 높이, 드럼보는 자리와 모양. 타악기 단은 머리 하나 */
+function headPitches(item: StaffItem, clef: StaffClef): (number | string)[] {
   if (item.pitch === undefined) return [];
+  const drums = drumHeads(item);
+  if (drums) return drums.map((h) => drumSeatKey(h.seat));
   if (clef === "percussion") return [item.pitch];
   return [item.pitch, ...(item.chord ?? []).map((c) => c.pitch)].sort((a, b) => a - b);
 }
 
 /**
  * 붙임줄로 이을 머리 번호 (앞 음표·뒤 음표, 같은 수). 같은 높이 머리끼리만 잇는다.
- * 타악기 단은 머리가 하나씩이라 그대로 잇는다. 같은 높이가 하나도 없으면 undefined (반쪽만 그린다)
+ * 드럼보가 아닌 타악기 단은 머리가 하나씩이라 그대로 잇는다. 같은 높이가 하나도 없으면 undefined (반쪽만 그린다)
  */
 export function tieIndexes(a: StaffItem, b: StaffItem, clef: StaffClef): { first: number[]; last: number[] } | undefined {
   const pa = headPitches(a, clef);
   const pb = headPitches(b, clef);
-  if (clef === "percussion") return pa.length > 0 && pb.length > 0 ? { first: [0], last: [0] } : undefined;
+  if (clef === "percussion" && a.drum === undefined) return pa.length > 0 && pb.length > 0 ? { first: [0], last: [0] } : undefined;
   const first: number[] = [];
   const last: number[] = [];
   pa.forEach((p, k) => {
@@ -579,7 +622,9 @@ export function drawStaff(
       const count = sounding[lane.r]! > 1 ? lane.count : 1;
       // 쉬는 성부는 그리지 않는다. 단 전체가 쉬면 첫 성부만 온쉼표 (다른 성부 음과 겹치지 않게)
       if (items.length === 0 && (v > 0 || sounding[lane.r]! > 0)) return;
-      const stem = count > 1 ? { stemDirection: v === 0 ? 1 : -1 } : { autoStem: true };
+      const drum = rows[lane.r]!.drum === true;
+      // 드럼보는 한쪽 성부만 있어도 기둥 방향이 악기를 알려 주므로 그대로 둔다
+      const stem = count > 1 || drum ? { stemDirection: v === 0 ? 1 : -1 } : { autoStem: true };
       const notes = items.map((item) => {
         const heads = headsOf(item, clef, v, count, bar.fifths);
         const note = new StaveNote({ keys: heads.keys, duration: DURATION[item.base] + (item.rest ? "r" : ""), dots: item.dots, clef: vexClef, ...stem });
@@ -590,7 +635,7 @@ export function drawStaff(
         });
         /** 이 단이 트랙 하나면 그 트랙으로 흐리게 (큰보표는 쉼표가 어느 트랙 것인지 모르므로 그대로) */
         const restInk = (c: string) => (fade && !rows[lane.r]?.legend ? fade(lane.trackId, c) : c);
-        if (item.rest && count > 1 && v > 0) {
+        if (item.rest && count > 1 && v > 0 && !drum) {
           // 둘째 성부 쉼표는 그리지 않고 자리만 차지한다 (피아노 악보 관례)
           inkNote(note, "none");
           note.setStave(stave);
@@ -616,7 +661,8 @@ export function drawStaff(
           inkNote(note, c);
           if (c !== ink.text) bodyColor.set(note, c);
         }
-        if (!item.rest) addSymbols(vf, note, item, clef, bar.fifths, count > 1 ? v === 0 : undefined, bodyColor.get(note) ?? ink.text);
+        if (drum) addDrumMarks(vf, note, item, bodyColor.get(note) ?? ink.text);
+        if (!item.rest) addSymbols(vf, note, item, clef, bar.fifths, count > 1 || drum ? v === 0 : undefined, bodyColor.get(note) ?? ink.text);
         note.setStave(stave);
         drawn[li]!.set(item, note);
         return note;
@@ -667,7 +713,7 @@ export function drawStaff(
       // 성부가 둘이면 묶음 기둥 방향을 성부에 맞춘다
       if (pl.notes.length > 0)
         beams.push(
-          ...Beam.generateBeams(pl.notes, { groups: [beat], ...(pl.count > 1 ? { stemDirection: lane.v === 0 ? 1 : -1 } : {}) }).map((b) => {
+          ...Beam.generateBeams(pl.notes, { groups: [beat], ...(pl.count > 1 || rows[lane.r]!.drum ? { stemDirection: lane.v === 0 ? 1 : -1 } : {}) }).map((b) => {
             // 묶음 줄: 묶인 음이 모두 한 트랙 색이면 그 색
             const c = sameColor(b.getNotes().map((n) => bodyColor.get(n) ?? ink.text)) ?? ink.text;
             return b.setStyle({ fillStyle: c, strokeStyle: c }), b;
@@ -710,7 +756,12 @@ export function drawStaff(
           const x1 = box.getX() + box.getW() + left + 2;
           const track = (id: string) => trackOf?.get(id) ?? lanes[lane]!.trackId;
           // 화음은 머리마다 누를 자리 (그 음의 트랙으로 간다). 머리 높이 둘레 반 칸씩
-          if (item.chord?.length && lanes[lane]!.clef !== "percussion") {
+          const drums = drumHeads(item);
+          if (drums) {
+            // 드럼보: 머리마다. 한 머리에 겹친 음도 모두 누를 자리가 있다 (앞 트랙이 먼저, 선택한 트랙이면 그 음)
+            const ys = note.getYs();
+            drums.forEach((h, k) => h.ids.forEach((id) => hits.push({ x0, x1, headX: nx, y0: ys[k]! - 6, y1: ys[k]! + 6, trackId: track(id), noteId: id })));
+          } else if (item.chord?.length && lanes[lane]!.clef !== "percussion") {
             const ids = headsOf(item, lanes[lane]!.clef, lanes[lane]!.v, lanes[lane]!.count, bar.fifths).ids;
             note.getYs().forEach((y, k) => {
               const id = ids[k];
@@ -1035,7 +1086,11 @@ export function drawGutter(
     if (!row.tabOnly) stave.setBegBarType(BarlineType.SINGLE).setEndBarType(BarlineType.NONE).addClef(row.clef, "default", row.octave);
     // 줄은 옅게, 음자리표는 음표 색으로 (본문 조각과 같은 규칙)
     stave.setStyle({ strokeStyle: ink.line, fillStyle: ink.line });
-    for (const mod of stave.getModifiers(vf.StaveModifierPosition.BEGIN, vf.Clef.CATEGORY)) mod.setStyle({ fillStyle: ink.text, strokeStyle: ink.text });
+    for (const mod of stave.getModifiers(vf.StaveModifierPosition.BEGIN, vf.Clef.CATEGORY)) {
+      mod.setStyle({ fillStyle: ink.text, strokeStyle: ink.text });
+      // VexFlow의 addClef는 8va·8vb만 알아서 15ma 음자리표는 글자를 바꿔 넣는다
+      if (row.octave === "15ma") mod.setText(row.clef === "bass" ? vf.VexFlow.Glyphs.fClef15ma : vf.VexFlow.Glyphs.gClef15ma);
+    }
     if (!row.tabOnly) stave.setContext(ctx).drawWithStyle();
     ctx.save();
     ctx.setFont(font, 11, "bold");
@@ -1056,7 +1111,7 @@ export function drawGutter(
     // 큰보표 아래 단 이름은 중괄호 안쪽(위·아래 단 사이)에 들어가므로 중괄호 오른쪽에 적는다
     const x = rows[r - 1]?.braceDown ? pad + 4 : 4;
     lines.forEach((label, k) => {
-      const y = line0 - LABEL_GAP - (lines.length - 1 - k) * LABEL_LINE;
+      const y = line0 - labelGapOf(row) - (lines.length - 1 - k) * LABEL_LINE;
       // 이름표는 좁은 칸에서 줄지 않게 작은 글자로
       ctx.setFont(font, label.tag ? 8.5 : 11, label.tag ? "normal" : "bold");
       const color = label.trackId === undefined ? ink.muted : trackColor ? trackColor(label.trackId) : row.color;

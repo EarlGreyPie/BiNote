@@ -1,4 +1,4 @@
-import { gridLines, toFloat, volumeBars, type Song } from "@mmlce/core";
+import { songJoins, gridLines, toFloat, volumeBars, type Song } from "@mmlce/core";
 import { laneBox, laneValueToScreen, timeToScreen, visibleTime, type RollView } from "./roll";
 import type { LaneChanges, LaneItem } from "./volumeLaneEdit";
 
@@ -88,7 +88,7 @@ export function drawVolumeLane(g: CanvasRenderingContext2D, c: LaneDrawContext, 
     if (inLane.has(track.id) || track.id === c.activeId || track.mute) continue;
     g.fillStyle = colorOf(track.id);
     g.globalAlpha = 0.5;
-    for (const bar of volumeBars(track.notes)) {
+    for (const bar of volumeBars(track.notes, songJoins(c.song))) {
       const a = toFloat(bar.start);
       const b = toFloat(bar.end);
       if (b < from || a > to) continue;

@@ -1,4 +1,4 @@
-/* ui-tokens.json 0.6.0에서 생성한 파일입니다. 직접 수정하지 말고 원본을 수정한 뒤 make-tokens-css.py를 실행합니다. */
+/* ui-tokens.json 0.8.5에서 생성한 파일입니다. 직접 수정하지 말고 원본을 수정한 뒤 make-tokens-css.py를 실행합니다. */
 :root{
   --font-body:'Pretendard GOV',Pretendard,sans-serif;
   --font-title:var(--font-body); /* 제목 글꼴은 브랜드 영역 전용이며 웹에서는 생략 */
@@ -38,6 +38,11 @@
   --splitter-hit:8px;
   --splitter-line:1px;
   --splitter-line-hover:2px;
+  --icon-size:16px;
+  --icon-size-small:14px;
+  --icon-size-large:20px;
+  --icon-gap:6px;
+  --icon-status-stroke:1.5px;
   --focus-ring-width:2px;
   --focus-ring-offset:2px;
   --disabled-opacity:0.45;
@@ -68,7 +73,7 @@
   --drop-zone-border:1px;
   --drop-zone-padding:24px;
   --drop-zone-hover-accent-percent:18;
-  /* 강조색은 프로그램에서 재정의합니다. 아래는 MOBICAT의 기준색과 계산한 글자 색입니다. --accent-fill은 기준색과 같습니다. */
+  /* 강조색은 프로그램에서 재정의합니다. 아래는 MOBICAT의 기준색과 계산한 글자 색입니다. 글자를 올리는 면의 배경 --accent-fill이 기준색과 다르면 함께 재정의합니다. */
   --accent:#EFA39B;
   --accent-fill:var(--accent);
   --on-accent:#121212;
@@ -198,10 +203,11 @@
   --line-strong:#50535A;
   --line-control-strong:#787B80;
   --text-primary:#F2F3F5;
-  --text-secondary:#B3B7BF;
-  --text-tertiary:#969BA5;
+  --text-secondary:#C1C4CB;
+  --text-tertiary:#9BA0AA;
   --state-live:#5FD39A;
   --state-stale:#E3B55C;
+  --state-stale-icon:#E3B55C;
   --state-error:#F47C83;
   --state-idle:#6B7C90;
   --danger-fill:#D03545;
@@ -244,6 +250,7 @@
   --text-tertiary:#636771;
   --state-live:#13774A;
   --state-stale:#8A5A00;
+  --state-stale-icon:#B27600;
   --state-error:#C4262F;
   --state-idle:#7C8797;
   --danger-fill:#C4262F;
@@ -282,10 +289,11 @@
   --line-strong:#3A4859;
   --line-control-strong:#5F6B79;
   --text-primary:#F2F6FA;
-  --text-secondary:#9FAEC0;
-  --text-tertiary:#7A8BA0;
+  --text-secondary:#AFBCCB;
+  --text-tertiary:#8D9BAD;
   --state-live:#5FD39A;
   --state-stale:#E3B55C;
+  --state-stale-icon:#E3B55C;
   --state-error:#F47C83;
   --state-idle:#6B7C90;
   --danger-fill:#D03545;
@@ -328,6 +336,7 @@
   --text-tertiary:#5F6E83;
   --state-live:#13774A;
   --state-stale:#8A5A00;
+  --state-stale-icon:#B27600;
   --state-error:#C4262F;
   --state-idle:#7C8797;
   --danger-fill:#C4262F;
@@ -368,6 +377,7 @@
   --text-tertiary:#5C6168;
   --state-live:#126F45;
   --state-stale:#865700;
+  --state-stale-icon:#A87000;
   --state-error:#BA242D;
   --scrim:rgba(227,229,233,0.6);
   --track-5:#B98200;
@@ -375,12 +385,24 @@
   --note-dim-stroke:0.85;
 }
 /* 강조색에서 계산한 값. --accent-soft는 --accent를 따라 바뀝니다. 글자와 포커스 색은 MOBICAT 값이므로 프로그램에서 바탕마다 재정의합니다(ui-tokens.json의 accents). */
-:where([data-theme='modern-minimal-dark']){ --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--bg-panel)); --accent-text:#EFA39B; --accent-focus:#EFA39B; }
+:where([data-theme='modern-minimal-dark']){ --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--bg-panel)); --accent-text:#F9ACA4; --accent-focus:#EFA39B; }
 :where([data-theme='modern-minimal-light']){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#8B5F5A; --accent-focus:#B17973; }
-:where([data-theme='dark']){ --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--bg-panel)); --accent-text:#EFA39B; --accent-focus:#EFA39B; }
+:where([data-theme='dark']){ --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--bg-panel)); --accent-text:#F2A69E; --accent-focus:#EFA39B; }
 :where([data-theme='light']){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#8D605B; --accent-focus:#B37A74; }
 :where([data-theme='modern-minimal-light'][data-light-bg='gray']:not([data-surface='read'])){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#7F5652; --accent-focus:#A36F69; }
 :where([data-theme='modern-minimal-light'][data-surface='read']){ --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg-panel)); --accent-text:#865B57; --accent-focus:#AC7570; }
+/* 안내, 경고, 오류, 완료 상자의 배경과 테두리(ui-standard.md 5.3절) */
+:root{ --status-box-radius:6px; --status-box-pad-y:4px; --status-box-pad-x:8px; --status-box-gap:6px; }
+:where([data-theme='modern-minimal-dark'],[data-theme='modern-minimal-light'],[data-theme='dark'],[data-theme='light'],[data-theme='modern-minimal-light'][data-light-bg='gray']:not([data-surface='read']),[data-theme='modern-minimal-light'][data-surface='read']){
+  --state-info-soft:color-mix(in srgb,var(--text-secondary) 10%,var(--bg-panel));
+  --state-info-line:color-mix(in srgb,var(--text-secondary) 40%,var(--bg-panel));
+  --state-stale-soft:color-mix(in srgb,var(--state-stale-icon) 10%,var(--bg-panel));
+  --state-stale-line:color-mix(in srgb,var(--state-stale-icon) 40%,var(--bg-panel));
+  --state-error-soft:color-mix(in srgb,var(--state-error) 16%,var(--bg-panel));
+  --state-error-line:color-mix(in srgb,var(--state-error) 40%,var(--bg-panel));
+  --state-live-soft:color-mix(in srgb,var(--state-live) 10%,var(--bg-panel));
+  --state-live-line:color-mix(in srgb,var(--state-live) 40%,var(--bg-panel));
+}
 /* 입력란, 체크박스, 드롭다운의 테두리. 기본은 --line-base와 같고, 진하게를 선택하거나 자동(속성 없음)에서 시스템이 높은 대비를 요청하면 --line-control-strong을 사용합니다. */
 :root{ --line-control:var(--line-base); }
 @media (prefers-contrast:more){ :root:not([data-control-line='base']){ --line-control:var(--line-control-strong); } }
@@ -389,8 +411,8 @@
 @media (prefers-reduced-motion:reduce){ :root{ --motion-fast:.01ms; --motion-base:.01ms; --motion-slow:.01ms; } }
 /* 고대비(Windows 대비 테마)에서는 시스템 색을 사용합니다. */
 @media (forced-colors:active){ :root{
-  --bg-canvas:Canvas!important; --bg-sidebar:Canvas!important; --bg-panel:Canvas!important; --bg-raised:Canvas!important; --bg-hover:Canvas!important; --bg-active:Canvas!important; --accent-soft:Canvas!important;
-  --line-faint:CanvasText!important; --line-base:CanvasText!important; --line-strong:CanvasText!important; --text-primary:CanvasText!important; --text-secondary:CanvasText!important; --text-tertiary:CanvasText!important; --state-live:CanvasText!important; --state-stale:CanvasText!important; --state-error:CanvasText!important; --state-idle:CanvasText!important;
+  --bg-canvas:Canvas!important; --bg-sidebar:Canvas!important; --bg-panel:Canvas!important; --bg-raised:Canvas!important; --bg-hover:Canvas!important; --bg-active:Canvas!important; --accent-soft:Canvas!important; --state-info-soft:Canvas!important; --state-stale-soft:Canvas!important; --state-error-soft:Canvas!important; --state-live-soft:Canvas!important;
+  --line-faint:CanvasText!important; --line-base:CanvasText!important; --line-strong:CanvasText!important; --text-primary:CanvasText!important; --text-secondary:CanvasText!important; --text-tertiary:CanvasText!important; --state-live:CanvasText!important; --state-stale:CanvasText!important; --state-stale-icon:CanvasText!important; --state-error:CanvasText!important; --state-idle:CanvasText!important; --state-info-line:CanvasText!important; --state-stale-line:CanvasText!important; --state-error-line:CanvasText!important; --state-live-line:CanvasText!important;
   --line-control:ButtonText!important;
   --accent:Highlight!important; --accent-fill:Highlight!important; --accent-focus:Highlight!important; --danger-fill:Highlight!important;
   --on-accent:HighlightText!important; --on-danger:HighlightText!important;

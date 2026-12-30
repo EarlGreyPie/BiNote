@@ -62,14 +62,14 @@ describe("점 붙이기·떼기", () => {
   it("타브 커서 음: 점을 붙였다가 다시 누르면 뗀다. 다음 음과 겹치면 아무 트랙도 바꾸지 않는다", () => {
     const a: Note = { id: "a", start: rat(0), dur: len(4), pitch: 60, vol: 8, tie: "none" };
     const b: Note = { id: "b", start: rat(1, 2), dur: len(4), pitch: 62, vol: 8, tie: "none" };
-    const dotted = scalePicked([{ id: "t", notes: [a, b] }], new Set(["a"]), dotFactor([a.dur], P)!, true)!;
+    const dotted = scalePicked([{ id: "t", notes: [a, b] }], new Set(["a"]), dotFactor([a.dur], P)!, true, true)!;
     const a2 = dotted[0]!.notes.find((n) => n.id === "a")!;
     expect(a2.dur).toEqual(len(4, true));
-    const back = scalePicked([{ id: "t", notes: dotted[0]!.notes }], new Set(["a"]), dotFactor([a2.dur], P)!, true)!;
+    const back = scalePicked([{ id: "t", notes: dotted[0]!.notes }], new Set(["a"]), dotFactor([a2.dur], P)!, true, true)!;
     expect(back[0]!.notes.find((n) => n.id === "a")!.dur).toEqual(len(4));
     // 화음: 한 트랙이라도 겹치면 통째로 그만둔다 (뒤 음은 그대로)
     const x: Note = { ...a, id: "x" };
     const y: Note = { ...b, id: "y", start: rat(5, 16) };
-    expect(scalePicked([{ id: "t", notes: [a, b] }, { id: "u", notes: [x, y] }], new Set(["a", "x"]), dotFactor([a.dur], P)!, true)).toBeUndefined();
+    expect(scalePicked([{ id: "t", notes: [a, b] }, { id: "u", notes: [x, y] }], new Set(["a", "x"]), dotFactor([a.dur], P)!, true, true)).toBeUndefined();
   });
 });

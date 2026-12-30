@@ -76,9 +76,9 @@ test("같은 악기 악보 둘을 병합 계획대로 악보 하나로 줄이고
       await expect(dialog.getByRole("button", { name: /적용$/ })).toBeDisabled();
       await dialog.getByRole("button", { name: "3단계로 찾기" }).click();
     }
-    await expect(dialog.getByText("조합이 462개라 대표 계획 3개만 확인했습니다.")).toBeVisible();
+    await expect(dialog.getByText(/조합 462개 가운데 \d+개를 확인했습니다/)).toBeVisible({ timeout: 90_000 });
     const plans = dialog.getByRole("radiogroup", { name: "병합 계획" });
-    await expect(plans.getByRole("radio")).toHaveCount(3);
+    await expect(plans.getByRole("radio").nth(2)).toBeVisible();
     await expect(plans.getByRole("radio").first()).toBeChecked();
     await expect(plans.getByText("뒤 악보부터")).toBeVisible();
     await plans.getByRole("radio", { name: /피아노 \(2\) 1 · 2 · 3 · 4 · 5 · 6번 비우기/ }).check();
@@ -124,7 +124,7 @@ test("직접 고치면 직접 만든 계획이 되고, 한도보다 많이 남�
   await dialog.getByRole("combobox", { name: "트랙 묶음" }).selectOption({ label: JOIN });
   await dialog.getByText("3단계", { exact: true }).click();
   // 찾기가 끝나 추천 계획이 표에 채워진 다음에 고친다 (그 전에 고치면 처음 역할에서 시작한다)
-  await expect(dialog.getByText("조합이 462개라 대표 계획 3개만 확인했습니다.")).toBeVisible();
+  await expect(dialog.getByText(/조합 462개 가운데 \d+개를 확인했습니다/)).toBeVisible({ timeout: 90_000 });
   await expect(dialog.getByRole("radiogroup", { name: "병합 계획" }).getByRole("radio").first()).toBeChecked();
   const role = (value: string, i: number) => dialog.locator(`table.roles input[value="${value}"]`).nth(i);
   await role("keep", 11).check();

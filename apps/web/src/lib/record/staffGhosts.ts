@@ -1,4 +1,4 @@
-import { add, GRAND_SPLIT, keyAlter, staffOctaveOf, staffSpell, toFloat, trackInstrument, type Song, type StaffBar } from "@mmlce/core";
+import { add, drumSeat, GRAND_SPLIT, keyAlter, staffOctaveOf, staffSpell, toFloat, trackInstrument, type Song, type StaffBar } from "@mmlce/core";
 import type { RecordGhost } from "../recordPlan";
 import type { StaffRow } from "../staffDraw";
 import { barIndexAt, staffHead, type StaffGeom } from "../staffLayout";
@@ -32,10 +32,11 @@ export function staffGhosts(song: Song, rows: readonly StaffRow[], geom: Pick<St
     const track = song.tracks.find((x) => x.id === g.trackId);
     if (!track || from >= end) continue;
     const fifths = bars[barIndexAt(bars, from)]!.fifths;
-    const pitch = g.pitch + staffOctaveOf(trackInstrument(song, track).canonical, soundingOctave).shift;
-    const headAt = (r: number) => staffHead(geom.staveY[r]!, rows[r]!.clef, pitch, fifths);
+    const canonical = trackInstrument(song, track).canonical;
+    const pitch = g.pitch + staffOctaveOf(canonical, soundingOctave).shift;
+    const headAt = (r: number) => staffHead(geom.staveY[r]!, rows[r]!.clef, pitch, fifths, rows[r]!.drum ? drumSeat(canonical, g.pitch) : undefined);
     const upper = rows.findIndex((r, i) => r.braceDown && (has(r, track.id) || has(rows[i + 1], track.id)));
-    let row = rows.findIndex((r) => r.trackId === track.id);
+    let row = rows.findIndex((r) => r.trackId === track.id || (r.drum && has(r, track.id)));
     if (upper >= 0) {
       const byPitch = pitch >= GRAND_SPLIT ? upper : upper + 1;
       row = rows[upper]!.split !== "track" ? byPitch : has(rows[upper], track.id) ? upper : upper + 1;

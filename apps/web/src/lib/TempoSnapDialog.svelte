@@ -134,21 +134,21 @@
   </div>
   {#if kind === "snap"}<p class="muted small">{t("ui.tempoSnapLimits")}</p>{/if}
   {#if far}
-    <p class="warn" role="status">{t("ui.tempoSnapFar", { bar: far.bar, gap: tempoGapText(far.most, t), ms: windowMs })}</p>
-    {#if far.offset}<p class="warn">{far.offset}</p>{:else if onfit}<div class="spots"><button class="small" onclick={onfit}>{t("ui.tempoFit")}…</button></div>{/if}
+    <p class="msg-warn" role="status">{t("ui.tempoSnapFar", { bar: far.bar, gap: tempoGapText(far.most, t), ms: windowMs })}</p>
+    {#if far.offset}<p class="msg-warn">{far.offset}</p>{:else if onfit}<div class="spots"><button class="small" onclick={onfit}>{t("ui.tempoFit")}…</button></div>{/if}
   {/if}
   {#if result}
     {#if result.found}
       <p>{t("ui.tempoSnapFound", { found: result.found.found, total: result.found.total, ms: result.found.ms })}</p>
     {/if}
     {#if result.none}
-      <p class="warn">{result.none}</p>
+      <p class="msg-warn">{result.none}</p>
     {:else}
       <p>
         {t("ui.tempoSnapCount", { before: result.tempos.before, after: result.tempos.after })} · {t("ui.tempoSnapShift", { ms: result.maxMs })}
       </p>
       {#if result.outOfRange && result.outOfRange.length > 0}
-        <p class="warn">{t("ui.tempoSnapOutOfRange", { n: result.outOfRange.length, min: tempoRange.min, max: tempoRange.max })}</p>
+        <p class="msg-warn">{t("ui.tempoSnapOutOfRange", { n: result.outOfRange.length, min: tempoRange.min, max: tempoRange.max })}</p>
         <div class="spots">
           {#each result.outOfRange as o (o.at)}
             <button class="small" onclick={() => onjump(o.at)}>{o.label}</button>
@@ -174,7 +174,7 @@
           {/each}
         </ul>
       {/if}
-      {#if over}<p class="warn">{t("ui.tempoSnapOver")}</p>{/if}
+      {#if over}<p class="msg-warn">{t("ui.tempoSnapOver")}</p>{/if}
     {/if}
   {/if}
   {#if canFold && fold}
@@ -215,7 +215,7 @@
     flex-wrap: wrap;
   }
   .warn {
-    color: var(--warn, #c48a00);
+    color: var(--danger);
   }
   .spots {
     display: flex;

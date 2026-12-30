@@ -65,7 +65,8 @@ export class BookWaysView {
   /** 지금 곡을 나눈 뒤에 부른다. 나누는 자리가 있고 트랙을 더할 악보가 있을 때만 찾는다 */
   async start({ song, profile, plan, thorough, locked, fixed }: WaysInput): Promise<void> {
     this.stop();
-    if (plan.result.parts.length < 2) return;
+    // 나눌 자리 마커 때문에만 나눈 곡은 사람을 더해도 권이 줄지 않는다
+    if (!plan.result.needed || plan.result.parts.length < 2) return;
     const now = bookWay(song, plan, profile);
     // 첫 연주자가 덜 맡게 정했으면 붙여넣는 장과 어긋나므로 나눠 연주는 두지 않는다
     const duo = this.firstSeat === undefined || this.firstSeat >= (songProfile(song).ensembleSeats?.firstMax ?? 0);

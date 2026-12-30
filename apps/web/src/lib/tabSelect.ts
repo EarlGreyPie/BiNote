@@ -48,7 +48,7 @@ export function playableOn(tuning: TabTuning, string: number, pitch: number): bo
  * 고른 음마다 change를 적용한다 (null이면 지운다). 높이가 바뀌어 적어 둔 줄(tabString)에서 칠 수 없게 되면
  * 줄을 지워 타브가 다시 고르게 한다 (지판 밖이면 칠 수 없는 음으로 남는다. 음을 지우지 않는다)
  */
-export function editPicked(tracks: readonly TabTrack[], ids: ReadonlySet<string>, change: (n: Note) => Note | null, tuning?: TabTuning): TrackChanges {
+export function editPicked(tracks: readonly TabTrack[], ids: ReadonlySet<string>, change: (n: Note) => Note | null, tuning: TabTuning | undefined, joins: boolean): TrackChanges {
   const out: TrackChanges = [];
   for (const t of tracks) {
     const changes = new Map<string, Note | null>();
@@ -61,7 +61,7 @@ export function editPicked(tracks: readonly TabTrack[], ids: ReadonlySet<string>
       }
       if (next !== n) changes.set(n.id, next);
     }
-    if (changes.size > 0) out.push({ trackId: t.id, notes: replaceNotes(t.notes, changes) });
+    if (changes.size > 0) out.push({ trackId: t.id, notes: replaceNotes(t.notes, changes, undefined, joins) });
   }
   return out;
 }
@@ -71,7 +71,7 @@ export function editPicked(tracks: readonly TabTrack[], ids: ReadonlySet<string>
  * 화음의 리듬이 어긋나지 않는다. 어느 트랙이든 자리가 없으면 아무것도 바꾸지 않는다(undefined).
  * exact면 다음 음 앞에서 잘려야 하는 음이 있어도 바꾸지 않는다 (점 붙이기)
  */
-export function scalePicked(tracks: readonly TabTrack[], ids: ReadonlySet<string>, factor: Rat, exact = false): TrackChanges | undefined {
+export function scalePicked(tracks: readonly TabTrack[], ids: ReadonlySet<string>, factor: Rat, exact: boolean | undefined, joins: boolean): TrackChanges | undefined {
   const picked = tracks.map((t) => ({ t, notes: t.notes.filter((n) => ids.has(n.id)) })).filter((x) => x.notes.length > 0);
   if (picked.length === 0) return undefined;
   const origin = picked.flatMap((x) => x.notes).reduce((m, n) => (cmp(n.start, m) < 0 ? n.start : m), picked[0]!.notes[0]!.start);
@@ -82,7 +82,7 @@ export function scalePicked(tracks: readonly TabTrack[], ids: ReadonlySet<string
       // 이 트랙은 바뀌는 것이 없을 수도 있다 (모두 자리가 없어 그대로). 다른 트랙만 바뀌면 리듬이 어긋나므로 통째로 그만둔다
       return undefined;
     }
-    out.push({ trackId: t.id, notes: replaceNotes(t.notes, new Map(scaled.map((n) => [n.id, n]))) });
+    out.push({ trackId: t.id, notes: replaceNotes(t.notes, new Map(scaled.map((n) => [n.id, n])), undefined, joins) });
   }
   return out;
 }
@@ -142,7 +142,8 @@ export function placeLayers(
   tracks: readonly TabTrack[],
   layers: readonly (readonly Note[])[],
   room: number,
-  locked?: ReadonlySet<string>,
+  locked: ReadonlySet<string> | undefined,
+  joins: boolean,
 ): ({ changes: TrackChanges; added: Note[][] } & LayerPlacing) | undefined {
   const current = new Map(tracks.map((t) => [t.id, [...t.notes]]));
   const touched = new Set<string>();
@@ -170,7 +171,7 @@ export function placeLayers(
     .filter((t) => touched.has(t.id))
     .map((t) => {
       const fresh = current.get(t.id)!.filter((n) => !t.notes.includes(n));
-      return { trackId: t.id, notes: replaceNotes(t.notes, new Map(fresh.map((n) => [n.id, n]))) };
+      return { trackId: t.id, notes: replaceNotes(t.notes, new Map(fresh.map((n) => [n.id, n])), undefined, joins) };
     });
   return { changes, added: added.map((notes) => [...notes].sort((a, b) => cmp(a.start, b.start))), moved, avoidedLocked };
 }

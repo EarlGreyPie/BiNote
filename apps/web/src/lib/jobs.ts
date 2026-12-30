@@ -1,12 +1,12 @@
 import { countRows, type CountedRow, type CountRequest } from "./instrumentKeyJob";
 import { computeSoundMap, type MapChunk, type MapRequest } from "./soundMap";
 import type { GameProfile, Song } from "@mmlce/core";
-import type { BookPlan, BookProgress, BookWay, BookWaysProgress, FewerBooks, FitPlan, FitPlanProgress, MergeTargetProgress, MergeTargets, TrimProgress, TrimResult } from "@mmlce/mml";
+import type { BookPlan, BookProgress, BookWay, BookWaysProgress, FewerBooks, FitPlan, FitPlanProgress, FitPlanTable, MergeTargetProgress, MergeTargets, SlotAdvice, TrimProgress, TrimResult } from "@mmlce/mml";
 import { planWays, type WaysRequest } from "./bookWaysPlan";
 import { workOrder, type OrderReply, type OrderRequest } from "./sectionOrder";
 import { workSpans, type SpansReply, type SpansRequest } from "./similarSpans";
 import { planTrim, type TrimRequest } from "./trimPlan";
-import { planFit, type FitPlanRequest } from "./fitPlanJob";
+import { adviseFit, planFit, planTable, type FitAdviceRequest, type FitPlanRequest } from "./fitPlanJob";
 import { planTargets, type TargetRequest } from "./mergeTargetPlan";
 import { planMergeResult, type MergeResultReply, type MergeResultRequest } from "./mergeResultPlan";
 import { fewerOf, planSplit, type BooksRequest, type SplitRequest } from "./splitPlan";
@@ -63,6 +63,16 @@ export function spansJob(makeWorker = workerMaker(() => new Worker(new URL("./si
 /** 곡 전체 트랙 수와 글자 수를 한 번에 맞추는 계획 (Web Worker, 실험실 fitPlan) */
 export function fitPlanJob(makeWorker = workerMaker(() => new Worker(new URL("./fitPlan.worker.ts", import.meta.url), { type: "module" }))) {
   return new WorkerJob<FitPlanRequest, FitPlan, FitPlanProgress>(makeWorker, planFit, { name: "fitPlan", log: errorLog });
+}
+
+/** 곡 전체 계획의 악기 목록에 적을 접히는 음과 추천 (Web Worker). 된 악보를 진행률로 받는다 */
+export function fitAdviceJob(makeWorker = workerMaker(() => new Worker(new URL("./fitAdvice.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<FitAdviceRequest, true, SlotAdvice>(makeWorker, adviseFit, { name: "fitAdvice", log: errorLog });
+}
+
+/** 곡 전체 계획의 직접 고르는 목록을 뒤에서 모두 센다 (Web Worker) */
+export function fitPlanTableJob(makeWorker = workerMaker(() => new Worker(new URL("./fitPlanTable.worker.ts", import.meta.url), { type: "module" }))) {
+  return new WorkerJob<FitPlanRequest, FitPlanTable, FitPlanTable>(makeWorker, planTable, { name: "fitPlanTable", log: errorLog });
 }
 
 export interface WavRequest {

@@ -1,4 +1,4 @@
-import { add, chainVolumes, cmp, eq, measureStart, meterMap, songProfile, sub, ZERO, type Note, type Rat, type Song } from "@mmlce/core";
+import { songJoins, add, chainVolumes, cmp, eq, measureStart, meterMap, songProfile, sub, ZERO, type Note, type Rat, type Song } from "@mmlce/core";
 import { findSimilarSpans, measureTracks, planCopyToSpans, SIMILAR_SPANS, songSections, spanDiff, spanPlaceProblem, type SpanCopyPlan, type SpanDiff, type SpanSource } from "@mmlce/mml";
 
 /**
@@ -137,8 +137,8 @@ export function marksAfter(before: Song, after: Song, source: SpanSource, row: P
   for (const id of source.trackIds) {
     const was = before.tracks.find((t) => t.id === id)?.notes ?? [];
     const now = after.tracks.find((t) => t.id === id)?.notes ?? [];
-    const wasVol = chainVolumes(was);
-    const nowVol = chainVolumes(now);
+    const wasVol = chainVolumes(was, songJoins(before));
+    const nowVol = chainVolumes(now, songJoins(after));
     const old = new Map(was.map((n) => [key(n), n]));
     for (const n of now) {
       const o = old.get(key(n));

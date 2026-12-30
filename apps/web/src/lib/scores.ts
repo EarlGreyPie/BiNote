@@ -1,4 +1,4 @@
-import { add, chainVolumes, cmp, type Note, type Rat, type Song } from "@mmlce/core";
+import { songJoins, add, chainVolumes, cmp, type Note, type Rat, type Song } from "@mmlce/core";
 import { SCORE_TONES, toneSlot } from "@mmlce/mml";
 
 /** 사슬 볼륨은 core 한곳에서 계산한다 (울림·재생·표시가 같은 판정) */
@@ -252,7 +252,7 @@ export function keepShownColors(song: Song, groups: readonly ScoreGroup[]): Song
 export { hexColor } from "@mmlce/fileio";
 
 /** 음 목록마다 한 번만 셈한 소리 나는 음 (재생 중에는 화면을 그릴 때마다 묻는다). 음 목록은 고치면 새 배열이 된다 */
-const soundingCache = new WeakMap<readonly Note[], readonly SoundingNote[]>();
+const soundingCache = [new WeakMap<readonly Note[], readonly SoundingNote[]>(), new WeakMap<readonly Note[], readonly SoundingNote[]>()] as const;
 
 interface SoundingNote {
   readonly start: Rat;
@@ -263,15 +263,16 @@ interface SoundingNote {
  * 소리 나는 음 [시작, 끝]. 재생처럼 &로 바로 이어 붙인 음은 첫 음의 볼륨으로 이어 가므로,
  * 사슬 첫 음이 v0이면 사슬 전체가 무음이고 뒤 조각의 v0은 소리를 끊지 않는다
  */
-function soundingNotes(notes: readonly Note[]): readonly SoundingNote[] {
-  const hit = soundingCache.get(notes);
+function soundingNotes(notes: readonly Note[], joins: boolean): readonly SoundingNote[] {
+  const cache = soundingCache[joins ? 0 : 1];
+  const hit = cache.get(notes);
   if (hit) return hit;
-  const vols = chainVolumes(notes);
+  const vols = chainVolumes(notes, joins);
   const out = [...notes]
     .sort((a, b) => cmp(a.start, b.start))
     .filter((n) => (vols.get(n.id) ?? 0) > 0)
     .map((n) => ({ start: n.start, end: add(n.start, n.dur) }));
-  soundingCache.set(notes, out);
+  cache.set(notes, out);
   return out;
 }
 
@@ -285,7 +286,7 @@ function audible(song: Song): Song["tracks"] {
 export function soundingAt(song: Song, time: number): number {
   let count = 0;
   for (const t of audible(song)) {
-    for (const n of soundingNotes(t.notes)) {
+    for (const n of soundingNotes(t.notes, songJoins(song))) {
       // 시작은 그대로 나눠 비교하고, 끝은 분수로 더해 1/3+2/3 같은 경계가 소수 오차로 겹치지 않게 한다
       const end = n.end;
       if (n.start.n <= time * n.start.d && time * end.d < end.n) count++;
@@ -298,7 +299,7 @@ export function soundingAt(song: Song, time: number): number {
 export function peakPolyphony(song: Song): { count: number; at: number } {
   const edges: [Rat, number][] = [];
   for (const t of audible(song)) {
-    for (const n of soundingNotes(t.notes)) edges.push([n.start, 1], [n.end, -1]);
+    for (const n of soundingNotes(t.notes, songJoins(song))) edges.push([n.start, 1], [n.end, -1]);
   }
   // 같은 시점이면 끝나는 음을 먼저 뺀다 (시점은 분수로 정확히 비교)
   edges.sort((a, b) => cmp(a[0], b[0]) || a[1] - b[1]);

@@ -108,11 +108,20 @@ export function toGpScore(alphaTab: AlphaTab, score: model.Score, format: string
   const S = m.SlideOutType;
   const SLIDE_OUT = new Map<model.SlideOutType, NonNullable<GpNote["slideOut"]>>([[S.Shift, "next"], [S.Legato, "next"], [S.OutUp, "up"], [S.OutDown, "down"], [S.PickSlideUp, "pick"], [S.PickSlideDown, "pick"]]);
 
+  const CHOKES = new Set([29, 94, 95, 96, 97, 98]);
+
   const durationOf = (b: model.Beat): GpDuration => ({
     type: b.duration,
     dots: b.dots,
     ...(b.hasTuplet ? { tuplet: { actual: b.tupletNumerator, normal: b.tupletDenominator } } : {}),
   });
+
+  /** 드럼: 기타 프로 소리 번호로만 나뉘는 치는 방법 (91 림숏, 94-98 라이드·스플래시·차이나·크래시 초크, 29 라이드 2 초크) */
+  function strokeOf(n: model.Note, drum: boolean): Pick<GpNote, "stroke"> {
+    const id = drum ? n.getPercussionArticulation()?.id : undefined;
+    if (id === undefined) return {};
+    return id === 91 ? { stroke: "rim-shot" } : CHOKES.has(id) ? { stroke: "choke" } : {};
+  }
 
   function noteOf(n: model.Note, beat: model.Beat, strings: number): GpNote {
     const drum = n.isPercussion;
@@ -125,6 +134,7 @@ export function toGpScore(alphaTab: AlphaTab, score: model.Score, format: string
       // alphaTab의 1번 줄은 가장 낮은 줄이다
       ...(stringed ? { string: strings - n.string + 1, fret: n.fret } : {}),
       pitch: n.realValueWithoutHarmonic,
+      ...strokeOf(n, drum),
       ...(n.isTieDestination ? { tie: true } : {}),
       ...(n.isDead || beat.deadSlapped ? { dead: true } : {}),
       ...(n.isLetRing || beat.isLetRing ? { letRing: true } : {}),

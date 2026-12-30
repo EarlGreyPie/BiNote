@@ -1,3 +1,4 @@
+import { cutIconWidth } from "./bookMarkDraw";
 import { cmp, DEFAULT_BPM, memoText, keyShort, shownMeters, defaultLengthLimit, isGameLength, mul, normalizeTempo, rat, toFloat, type LengthLimit, type Marker, type Rat, type TempoEvent } from "@mmlce/core";
 import { fitText, layoutMemoRow, memoFlag, textCells, TRACK_DOT, type MemoSpot } from "./memoRow";
 
@@ -637,7 +638,7 @@ export function isResizeGrab(n: { start: Rat; dur: Rat }, time: number, pxPerWho
  * 새로 넣는 음 길이. "grid"면 격자 한 칸(지금까지의 동작), 아니면 MML 길이 표기(l4·l8. 의 숫자 부분).
  * 3·6·12·24·48은 셋잇단(2분·4분·8분·16분·32분 셋잇단). 사람이 고르기 좋은 목록이고, 게임이 받는지는 lengthsFor로 거른다
  * (점은 가장 짧은 길이에도 붙는다: 32. = 3/64, 64. = 3/128. 48.은 32와 같은 길이라 따로 두지 않는다).
- * 128은 가장 짧은 길이가 l128인 게임(PC)에서만 남는다 (128.은 3/256이라 격자에 맞지 않아 두지 않는다)
+ * 128은 게임 밖 길이를 허용할 때만 남는다 (128.은 3/256이라 격자에 맞지 않아 두지 않는다)
  */
 export const NOTE_LENGTHS = ["grid", "1", "2", "2.", "4", "4.", "8", "8.", "16", "16.", "32", "32.", "64", "64.", "128", "3", "6", "12", "24", "48"] as const;
 /** 목록 길이 + 사용자가 정한 잇단음 길이 ("20" = 4분 5잇단, "20." = 점4분 5잇단, tuplet.ts) */
@@ -696,6 +697,8 @@ export interface EventLabel {
   readonly implicit?: boolean;
   /** 작업 메모 라벨 (마커 칸에 다른 색·쪽지 표시로 그린다). done = 끝낸 메모 (흐리게) */
   readonly memo?: "open" | "done";
+  /** 나눌 자리 마커 (이름 앞에 가위, 자리에 굵은 선) */
+  readonly cut?: true;
   /** 범위 메모의 끝 (곡 위치) */
   readonly end?: Rat;
   readonly x: number;
@@ -790,7 +793,7 @@ export function eventLabels(
   events: {
     readonly tempo: readonly { at: Rat; bpm: number }[];
     readonly timeSig: readonly { at: Rat; beats: number; unit: number; pickup?: boolean }[];
-    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat; trackId?: string }[];
+    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat; trackId?: string; cut?: true }[];
     readonly keys?: readonly { at: Rat; fifths: number }[] | undefined;
   },
 ): EventLabel[] {
@@ -798,10 +801,10 @@ export function eventLabels(
   const size = eventRowSize(v);
   const char = (eventFontSize(v) * 6) / 11;
   const width = (text: string) => Math.max(20, Math.round(text.length * char + 6));
-  const place = (kind: EventKind, at: Rat, text: string, id?: string, implicit?: boolean, memo?: Pick<EventLabel, "memo" | "end">): EventLabel => {
+  const place = (kind: EventKind, at: Rat, text: string, id?: string, implicit?: boolean, memo?: Pick<EventLabel, "memo" | "end" | "cut">): EventLabel => {
     const p = timeToScreen(v, toFloat(at));
     const row = kind === "tempo" ? 0 : 1;
-    const w = width(text);
+    const w = width(text) + (memo?.cut ? cutIconWidth(eventFontSize(v)) : 0);
     const extra = { ...(id ? { id } : {}), ...(implicit ? { implicit } : {}), ...memo };
     return v.orientation === "horizontal"
       ? { kind, at, text, x: p, y: barBottom(v) + row * size, w, h: size, ...extra }
@@ -815,7 +818,7 @@ export function eventLabels(
     ...events.markers.filter((e) => !(e.kind === "memo" && memoRowSize(v) > 0)).map((e) =>
       e.kind === "memo"
         ? place("marker", e.at, memoLabelText(memoText(e), !!e.done), e.id, false, { memo: e.done ? "done" : "open", ...(e.end ? { end: e.end } : {}) })
-        : place("marker", e.at, e.label, e.id),
+        : place("marker", e.at, e.label, e.id, false, e.cut ? { cut: true } : undefined),
     ),
     ...(events.keys ?? []).map((e) => place("key", e.at, keyShort(e.fifths))),
   ];

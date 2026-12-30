@@ -19,7 +19,7 @@ export interface PickedEdit {
  * 고른 음마다 change를 적용한다. change가 null을 돌려주면 그 음을 지운다.
  * 바뀐 음이 하나도 없으면 "same", 고른 음이 없으면 undefined
  */
-export function editPickedNotes(trackNotes: readonly Note[], picked: readonly Note[], change: (n: Note) => Note | null): PickedEdit | "same" | undefined {
+export function editPickedNotes(trackNotes: readonly Note[], picked: readonly Note[], change: (n: Note) => Note | null, joins: boolean): PickedEdit | "same" | undefined {
   if (picked.length === 0) return undefined;
   const changes = new Map<string, Note | null>();
   for (const n of picked) {
@@ -28,7 +28,7 @@ export function editPickedNotes(trackNotes: readonly Note[], picked: readonly No
   }
   if (changes.size === 0) return "same";
   const removed = [...changes].filter(([, n]) => n === null).map(([id]) => id);
-  return { notes: replaceNotes(trackNotes, changes), loss: placeLoss(trackNotes, changes), removed };
+  return { notes: replaceNotes(trackNotes, changes, undefined, joins), loss: placeLoss(trackNotes, changes), removed };
 }
 
 /**
@@ -67,12 +67,12 @@ export function keepsRhythm(before: readonly Note[], after: readonly Note[]): bo
  * 고른 음 길이 ×factor (첫 음 시작 기준으로 리듬 모양을 지킨다, scaleNotesIn). 고르지 않은 음은 지우거나 줄이지 않는다.
  * 늘릴 자리가 없거나 바뀌는 것이 없으면 undefined. exact면 다음 음 앞에서 잘리는 음이 있을 때 바꾸지 않는다 (점 붙이기)
  */
-export function scalePickedNotes(trackNotes: readonly Note[], picked: readonly Note[], factor: Rat, exact = false): PickedEdit | undefined {
+export function scalePickedNotes(trackNotes: readonly Note[], picked: readonly Note[], factor: Rat, exact: boolean | undefined, joins: boolean): PickedEdit | undefined {
   if (picked.length === 0) return undefined;
   const scaled = scaleNotesIn(trackNotes, picked, factor, undefined, exact);
   if (!scaled) return undefined;
   const byId = new Map(scaled.map((n) => [n.id, n]));
-  const done = editPickedNotes(trackNotes, picked, (n) => byId.get(n.id) ?? n);
+  const done = editPickedNotes(trackNotes, picked, (n) => byId.get(n.id) ?? n, joins);
   return done === "same" ? undefined : done;
 }
 
@@ -84,18 +84,18 @@ export function gluePickedNotes(trackNotes: readonly Note[], picked: ReadonlySet
 }
 
 /** 트랙에서 at 자리에 걸린 음(시작·끝 제외)을 자른다. 자를 음이 없으면 undefined. head·tail = 자른 두 조각 */
-export function splitTrackAt(trackNotes: readonly Note[], at: Rat, newId: string): { notes: Note[]; head: Note; tail: Note } | undefined {
+export function splitTrackAt(trackNotes: readonly Note[], at: Rat, newId: string, joins: boolean): { notes: Note[]; head: Note; tail: Note } | undefined {
   const target = trackNotes.find((n) => cmp(n.start, at) < 0 && cmp(at, add(n.start, n.dur)) < 0);
   if (!target) return undefined;
-  const done = splitNote(trackNotes, target.id, at, newId);
+  const done = splitNote(trackNotes, target.id, at, newId, joins);
   return done ? { notes: done[0], head: done[1], tail: done[2] } : undefined;
 }
 
 /** 복사한 음 묶음(한 트랙)을 from 자리에 새 id로 놓는다. 놓은 음, 트랙의 새 음 목록, 잘리거나 지워지는 음, 놓은 끝 자리 */
-export function placeClipNotes(trackNotes: readonly Note[], clip: NoteClip, from: Rat, newId: () => string): { notes: Note[]; pasted: Note[]; loss: PlaceLoss; end: Rat } {
+export function placeClipNotes(trackNotes: readonly Note[], clip: NoteClip, from: Rat, newId: () => string, joins: boolean): { notes: Note[]; pasted: Note[]; loss: PlaceLoss; end: Rat } {
   const pasted = pasteClip(clip, from, newId);
   const changes = new Map(pasted.map((n) => [n.id, n]));
-  return { notes: replaceNotes(trackNotes, changes), pasted, loss: placeLoss(trackNotes, changes), end: add(from, clip.length) };
+  return { notes: replaceNotes(trackNotes, changes, undefined, joins), pasted, loss: placeLoss(trackNotes, changes), end: add(from, clip.length) };
 }
 
 /** 잘리거나 지워질 음 가운데 오선보에 그리지 않은 음 수 (오선보 알림에 "보이지 않는 음 N개 포함"을 붙인다) */

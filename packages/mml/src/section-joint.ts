@@ -32,8 +32,8 @@ import { edgeAt, songEndLine, sourceBars } from "./section-order.js";
 
 /** 점수 표 */
 export const JOINT_SCORE = {
-  /** 한쪽에서 찾는 마디 수 (재즈 한 코러스) */
-  reach: 32,
+  /** 한쪽에서 찾는 마디 수 (32마디 코러스 두 번). 솔로 코러스 하나를 건너 그 앞 코러스의 끝까지 닿는다 */
+  reach: 64,
   /** 앞뒤로 견주는 마디 수 */
   compare: 4,
   /** 화음을 읽지 못한 마디(드럼만 나오는 마디 등)는 이만큼까지 건너뛰고 견준다. 건너뛴 뒤 같은 마디는 skipped배로 센다 */

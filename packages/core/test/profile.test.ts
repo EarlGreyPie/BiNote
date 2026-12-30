@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PROFILE, songProfile, widestOctave, widestVolume, widestVolumeStepMax, chainFadeEnd, chainSampleEnd, decayDbAt, heldMeanDb, foldPitch, getProfile, INSTRUMENTS, instrumentByName, isPending, LAB_STEP_MAX, maxChordsOf, MOBILE_PROFILE, pendingIn, pendingItem, sampleSecondsAt, soundingRangeOf, TRILL_VOLUME_DEPTH_LIMIT, volumeStepMax, type GameProfile } from "../src/index.js";
+import { DEFAULT_PROFILE, songProfile, widestOctave, widestVolume, widestVolumeStepMax, chainFadeEnd, chainSampleEnd, decayDbAt, heldMeanDb, foldPitch, getProfile, instrumentByName, instrumentsOf, isPending, LAB_STEP_MAX, maxChordsOf, MOBILE_PROFILE, PC_PROFILE, pendingIn, pendingItem, sampleSecondsAt, soundingRangeOf, TRILL_VOLUME_DEPTH_LIMIT, volumeStepMax, type GameProfile } from "../src/index.js";
 
 describe("MOBILE_PROFILE", () => {
   it("확인된 인게임 한도", () => {
@@ -157,12 +157,17 @@ describe("실측 전 항목 (pending)", () => {
     for (const id of pendingItem(MOBILE_PROFILE, "sampleDecay")!.instruments!) expect(MOBILE_PROFILE.sampleDecay[id]).toBeUndefined();
     for (const id of Object.keys(MOBILE_PROFILE.sampleDecay)) expect(isPending(MOBILE_PROFILE, "sampleDecay", id)).toBe(false);
     // 새 악기를 더하면 감쇠를 재서 넣거나 실측 전으로 적어야 한다 (둘 다 없으면 검사기가 아는 것으로 읽는다)
-    for (const { id } of INSTRUMENTS) expect(MOBILE_PROFILE.sampleDecay[id] !== undefined || isPending(MOBILE_PROFILE, "sampleDecay", id), id).toBe(true);
+    for (const { id } of instrumentsOf(MOBILE_PROFILE)) expect(MOBILE_PROFILE.sampleDecay[id] !== undefined || isPending(MOBILE_PROFILE, "sampleDecay", id), id).toBe(true);
   });
 
   it("악기 번호가 실측 전인 악기는 악기 목록에도 번호가 없다", () => {
-    const unknown = INSTRUMENTS.filter((i) => i.program === undefined).map((i) => i.id);
-    expect([...pendingItem(MOBILE_PROFILE, "mobileInstrumentPrograms")!.instruments!].sort()).toEqual([...unknown].sort());
+    for (const profile of [MOBILE_PROFILE]) {
+      const unknown = instrumentsOf(profile).filter((i) => i.program === undefined).map((i) => i.id);
+      expect([...pendingItem(profile, "mobileInstrumentPrograms")!.instruments!].sort(), profile.id).toEqual([...unknown].sort());
+    }
+    // PC 악기는 모두 게임 음원 파일의 번호가 있다
+    expect(instrumentsOf(PC_PROFILE).every((i) => i.program !== undefined && i.pcName !== undefined)).toBe(true);
+    expect(isPending(PC_PROFILE, "mobileInstrumentPrograms", "piano")).toBe(false);
   });
 });
 

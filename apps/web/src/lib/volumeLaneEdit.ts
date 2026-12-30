@@ -36,9 +36,9 @@ export type LaneChanges = ReadonlyMap<string, ReadonlyMap<string, number>>;
  * 레인에 그릴 막대들. tracks[0]이 고른 트랙. 고른 음이 있으면 고른 트랙은 그 음이 든 사슬만,
  * 다른 트랙은 고른 음 구간에 걸친 사슬만 바꾼다
  */
-export function laneItems(tracks: readonly LaneTrack[], selected: ReadonlySet<string>): LaneItem[] {
+export function laneItems(tracks: readonly LaneTrack[], selected: ReadonlySet<string>, joins: boolean): LaneItem[] {
   const multi = tracks.length > 1;
-  const ranks = multi ? voiceRanks(tracks) : undefined;
+  const ranks = multi ? voiceRanks(tracks, joins) : undefined;
   const active = tracks[0];
   const chosen = active ? active.notes.filter((n) => selected.has(n.id)) : [];
   let from: Rat | undefined;
@@ -50,7 +50,7 @@ export function laneItems(tracks: readonly LaneTrack[], selected: ReadonlySet<st
   }
   const out: LaneItem[] = [];
   tracks.forEach((track, i) => {
-    for (const bar of volumeBars(track.notes)) {
+    for (const bar of volumeBars(track.notes, joins)) {
       let editable = !track.locked;
       if (editable && chosen.length > 0) {
         editable = i === 0 ? bar.ids.some((id) => selected.has(id)) : !!from && !!to && cmp(bar.start, to) < 0 && cmp(bar.end, from) > 0;

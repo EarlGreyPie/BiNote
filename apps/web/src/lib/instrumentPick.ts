@@ -1,5 +1,5 @@
 import { programForPack, type SoundPackInfo, type SoundPackRegistry } from "@mmlce/audio/browser";
-import type { InstrumentRef } from "@mmlce/core";
+import type { InstrumentInfo, InstrumentRef } from "@mmlce/core";
 import { getContext, setContext } from "svelte";
 import { presetText, type ListenVoice, type ListenVoiceField } from "./listenVoice";
 import { parseJson } from "./persist";
@@ -26,6 +26,8 @@ export interface InstrumentText {
 export interface InstrumentPick {
   textOf(target: InstrumentTarget): InstrumentText;
   canonicalOf(target: InstrumentTarget): string;
+  /** 이 곡의 게임에 있는 악기 */
+  instruments(): readonly InstrumentInfo[];
   choose(target: InstrumentTarget, canonical: string): void;
   open(target: InstrumentTarget, anchor?: PickAnchor): void;
 }

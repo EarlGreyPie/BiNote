@@ -58,7 +58,7 @@
     onfocusin={() => (focus = true)}
     onfocusout={() => (focus = false)}
   >
-    <span role="status">{now.text}</span>
+    <span class="msg-done msg-plain" role="status">{now.text}</span>
     <button onclick={() => press(now)}>{now.action}</button>
   </div>
 {/if}

@@ -1,3 +1,4 @@
+import { songJoins } from "./profile.js";
 import { add, cmp, mul, rat, sub, toFloat, type Rat } from "./rat.js";
 import type { Note, NoteLab, Song } from "./model.js";
 import type { GameProfile } from "./profile.js";
@@ -156,7 +157,7 @@ export function planGate(song: Song, picked: readonly Note[], options: GateOptio
         return;
       }
       const stop = add(from, best);
-      const vol = options.ghostSteps !== undefined ? clampVol(ghostReference(sorted, first, targetIds) - Math.max(1, options.ghostSteps)) : undefined;
+      const vol = options.ghostSteps !== undefined ? clampVol(ghostReference(sorted, first, targetIds, songJoins(song)) - Math.max(1, options.ghostSteps)) : undefined;
       for (let i = first; i <= last; i++) {
         const n = sorted[i]!;
         let out: Note | null = n;

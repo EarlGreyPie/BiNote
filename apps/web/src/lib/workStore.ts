@@ -23,6 +23,13 @@ export interface WorkSummary {
   readonly title: string;
   readonly trackCount: number;
   readonly noteCount: number;
+  /** 곡의 게임. 저장하는 값이 아니라 목록을 만들 때 프로젝트 글에서 읽는다 (예전 기록도 읽힌다) */
+  readonly profileId?: string | undefined;
+}
+
+/** 프로젝트 글에 적힌 곡의 게임. 글 전체를 풀지 않고 곡 머리의 첫 값만 찾는다 */
+export function projectGame(project: string): string | undefined {
+  return /"profileId"\s*:\s*"([^"\\]+)"/.exec(project)?.[1];
 }
 
 export interface WorkRecord extends WorkSummary {
@@ -133,7 +140,7 @@ export async function listWorks(): Promise<WorkSummary[]> {
     const all = (await run<WorkRecord[]>("readonly", (s) => s.getAll() as IDBRequest<WorkRecord[]>)) ?? [];
     return all
       .sort((a, b) => b.savedAt - a.savedAt)
-      .map(({ id, savedAt, fileName, title, trackCount, noteCount }) => ({ id, savedAt, fileName, title, trackCount, noteCount }));
+      .map(({ id, savedAt, fileName, title, trackCount, noteCount, project }) => ({ id, savedAt, fileName, title, trackCount, noteCount, profileId: projectGame(project) }));
   } catch {
     return [];
   }

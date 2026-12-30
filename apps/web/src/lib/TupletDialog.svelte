@@ -56,7 +56,7 @@
   {#if fits}
     <p>{t("ui.tupletResult", { n })}</p>
   {:else}
-    <p class="error" role="alert">{t("ui.tupletTooShort", { n, min: limit.min, max: limit.max })}</p>
+    <p class="msg-error" role="alert">{t("ui.tupletTooShort", { n, min: limit.min, max: limit.max })}</p>
   {/if}
   {#if !fits || gridFits}
     <label class="row">
@@ -84,8 +84,5 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .error {
-    color: var(--danger);
   }
 </style>

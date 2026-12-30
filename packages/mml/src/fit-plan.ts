@@ -10,7 +10,7 @@ import { joinedScores, mergeJoinGroups, type JoinBlock } from "./join-groups.js"
 import type { TechniqueChange } from "./merge-groups.js";
 import { noteChains } from "./merge.js";
 import type { TrimmedUnit } from "./merge-score.js";
-import { mergeTargets, targetMerge, targetWeights, type MergeTargetOptions } from "./merge-target.js";
+import { mergeTargets, targetMerge, targetWeights, type MergeTargetCount, type MergeTargetOptions, type MergeTargetTried } from "./merge-target.js";
 import { mergeTracksResult, type MergeLevel } from "./merge-tracks.js";
 import { unitEnd } from "./note-unit.js";
 import { fitOneBook } from "./one-book.js";
@@ -69,6 +69,8 @@ export interface FitPlanOptions {
   readonly keepHits?: ReadonlySet<string> | undefined;
   /** 같은 곡과 잠금으로 앞에서 센 값 */
   readonly known?: FitPlanKnown | undefined;
+  /** 여러 악보를 모을 때 대표 조합만 센 값에서 이어 더 나은 조합을 찾는다. 오래 걸리므로 빠른 계획을 보여 준 뒤에 쓴다 */
+  readonly deep?: boolean | undefined;
 }
 
 /** 묶음을 k트랙으로 줄인 값. null이면 그만큼 줄일 수 없다 */
@@ -76,6 +78,10 @@ export interface FitPlanCount {
   readonly remove: readonly string[];
   readonly dropped: number;
   readonly trimmed: number;
+  /** 대표 조합만 세어, 더 찾으면 나아질 수 있다 */
+  readonly rough?: boolean;
+  /** 더 찾다 멈췄을 때 그때까지 센 조합 (다시 찾을 때 또 세지 않는다) */
+  readonly tried?: Readonly<Record<string, MergeTargetCount>>;
 }
 export type FitPlanKnown = Readonly<Record<string, FitPlanCount | null>>;
 
@@ -98,6 +104,8 @@ export interface FitPlanOption {
   readonly split?: readonly number[];
   readonly dropped: number;
   readonly trimmed: number;
+  /** 대표 조합만 세어, 더 찾으면 나아질 수 있다 */
+  readonly rough?: boolean;
 }
 
 export type FitPlanBlock =
@@ -124,7 +132,6 @@ export interface FitPlanRow {
     readonly toBack: number;
   };
   readonly steps: readonly FitPlanStep[];
-  readonly options: readonly FitPlanOption[];
   /** 직접 정할 수 있는 가장 적은 트랙 수(악보마다 따로)와, 하나로 모을 때 가장 많은 트랙 수 */
   readonly range: { readonly least: number; readonly together?: number };
   /** 고른 방법 */
@@ -187,6 +194,17 @@ export interface FitPlan {
   readonly changes: readonly TrimChange[];
   readonly heavy: readonly TrimHeavyBar[];
   readonly merges: readonly FitPlanMerge[];
+  /** 대표 조합만 센 값으로 골라, 더 찾으면(deep) 음이 덜 빠질 수 있다 */
+  readonly rough: boolean;
+  readonly known: FitPlanKnown;
+}
+
+/** 직접 고르는 목록의 한 줄. wait = 아직 세지 않음, no = 그만큼 줄일 수 없음 */
+export type FitPlanChoice = { readonly tracks: number; readonly way?: FitPlanWay } & ({ readonly state: "wait" | "no" } | ({ readonly state: "ok" } & Omit<FitPlanOption, "tracks" | "way">));
+
+/** 묶음마다 고를 수 있는 모든 트랙 수 (묶음 이름 → 목록) */
+export interface FitPlanTable {
+  readonly rows: Readonly<Record<string, readonly FitPlanChoice[]>>;
   readonly known: FitPlanKnown;
 }
 
@@ -286,13 +304,15 @@ function rowsOf(song: Song, profile: GameProfile, locked: ReadonlySet<string>): 
 /** 묶음마다 줄인 값을 필요할 때 세고 기억한다 */
 class Counts {
   readonly known: Record<string, FitPlanCount | null>;
+  /** 이번 계산에서 찾아본 것. 앞에서 센 값(known)은 시간을 아끼는 데만 쓰고, 고르는 데는 이번에 찾아본 것만 쓴다. 그래야 눌러 본 순서와 상관없이 같은 계획이 나온다 */
+  private readonly seen = new Set<string>();
   /** 여러 악보를 모을 때는 빈 트랙도 악보 한도에 들므로 빼고 센다 */
   private readonly bare = new Map<string, Song>();
 
   constructor(
     private readonly song: Song,
     private readonly profile: GameProfile,
-    private readonly options: FitPlanOptions,
+    private readonly options: Pick<FitPlanOptions, "cut" | "locked" | "known" | "deep">,
     private readonly alive: () => void,
   ) {
     this.known = { ...options.known };
@@ -322,20 +342,34 @@ class Counts {
     return `${this.level()}${join ? "j" : ""}|${ids.join()}|${size}`;
   }
 
-  /** 센 값만 본다. 세지 않았으면 undefined */
+  /** 이번에 찾아본 값만 본다. 찾아보지 않았으면 undefined */
   peek(ids: readonly string[], size: number, join?: JoinedScores): FitPlanCount | null | undefined {
     if (size === ids.length && !join) return { remove: [], dropped: 0, trimmed: 0 };
-    return this.known[this.keyOf(ids, size, join)];
+    const key = this.keyOf(ids, size, join);
+    return this.seen.has(key) ? this.known[key] : undefined;
+  }
+
+  /** 이번에 찾아본 값 가운데 더 찾아볼 것이 있는지 */
+  rough(): boolean {
+    return [...this.seen].some((key) => this.known[key]?.rough);
   }
 
   get(ids: readonly string[], size: number, join?: JoinedScores): FitPlanCount | null {
-    const hit = this.peek(ids, size, join);
-    if (hit !== undefined) return hit;
-    if (size < 1 || size > ids.length) return null;
-    const found = mergeTargets(this.songFor(join), this.profile, ids, size, this.mergeOptions(ids, join), this.options.locked, this.alive);
+    if ((size === ids.length && !join) || size < 1 || size > ids.length) return this.peek(ids, size, join) ?? null;
+    const key = this.keyOf(ids, size, join);
+    this.seen.add(key);
+    const hit = this.known[key];
+    const { deep } = this.options;
+    if (hit !== undefined && !(deep && hit?.rough)) return hit;
+    const tried: MergeTargetTried = new Map(Object.entries(hit?.tried ?? {}));
+    const alive = () => {
+      if (hit) this.known[key] = { ...hit, tried: Object.fromEntries(tried) };
+      this.alive();
+    };
+    const found = mergeTargets(this.songFor(join), this.profile, ids, size, { ...this.mergeOptions(ids, join), deep }, this.options.locked, alive, tried);
     const way = found.ways.find((w) => w.checked && !w.kept && w.emptied === w.remove.length && w.remove.length === ids.length - size);
-    const value = way ? { remove: way.remove, dropped: way.dropped, trimmed: way.trimmed } : null;
-    this.known[this.keyOf(ids, size, join)] = value;
+    const value = way ? { remove: way.remove, dropped: way.dropped, trimmed: way.trimmed, ...(found.sampled !== undefined && !found.deep ? { rough: true } : {}) } : null;
+    this.known[key] = value;
     // 더 적은 트랙으로도 줄일 수 없다는 것까지 알았으면 함께 적는다
     if (!value && found.reachable !== undefined) for (let k = size; k < found.reachable; k++) this.known[this.keyOf(ids, k, join)] ??= null;
     this.alive();
@@ -365,7 +399,7 @@ function choicesOf(row: Row, counts: Counts, profile: GameProfile, solo: boolean
   const ids = row.parts.flatMap((p) => p.ids);
   for (let k = Math.min(ids.length, joinLimit(row, profile)); k >= 1; k--) {
     const count = counts.peek(ids, k, row.join);
-    if (count) out.push({ tracks: k, way: "together", dropped: count.dropped, trimmed: count.trimmed });
+    if (count) out.push({ tracks: k, way: "together", dropped: count.dropped, trimmed: count.trimmed, ...(count.rough ? { rough: true } : {}) });
   }
   return out;
 }
@@ -373,6 +407,57 @@ function choicesOf(row: Row, counts: Counts, profile: GameProfile, solo: boolean
 /** 악보마다 따로 줄일 때 남는 가장 적은 트랙 수 */
 const leastOf = (row: Row) => sum(row.parts.map((p) => p.rest + Math.min(1, p.ids.length)));
 const joinLimit = (row: Row, profile: GameProfile) => maxChordsOf(profile, row.instrument);
+
+/** 악보마다 따로 줄여 모두 aim트랙이 되는 나눔에 드는 값을 [트랙들, 남길 수]로 */
+function sharesFor(row: Row, aim: number): { readonly ids: readonly string[]; readonly size: number }[] {
+  const most = sum(row.parts.map((p) => p.rest + p.ids.length));
+  const least = leastOf(row);
+  return row.parts.flatMap((p) => {
+    const min = Math.min(1, p.ids.length);
+    const from = Math.max(min, aim - p.rest - (most - p.rest - p.ids.length));
+    const to = Math.min(p.ids.length, aim - p.rest - (least - p.rest - min));
+    return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => ({ ids: p.ids, size: to - i }));
+  });
+}
+
+/** 한 묶음에서 고를 수 있는 모든 트랙 수. 그 수가 되는 나눔을 다 세어 본 것에만 값을 적는다 (일부만 센 값은 뒤에 더 작아질 수 있다) */
+function tableOf(row: Row, counts: Counts, profile: GameProfile): FitPlanChoice[] {
+  const found = choicesOf(row, counts, profile, false);
+  const line = (tracks: number, done: boolean, way?: FitPlanWay): FitPlanChoice => {
+    const at = { tracks, ...(way ? { way } : {}) };
+    if (!done) return { ...at, state: "wait" };
+    const c = found.find((x) => x.tracks === tracks && x.way === way);
+    return c ? { ...at, state: "ok", dropped: c.dropped, trimmed: c.trimmed, ...(c.split ? { split: c.split } : {}), ...(c.rough ? { rough: true } : {}) } : { ...at, state: "no" };
+  };
+  const down = (most: number, least: number) => Array.from({ length: Math.max(0, most - least + 1) }, (_, i) => most - i);
+  const ids = row.parts.flatMap((p) => p.ids);
+  return [
+    ...(row.join ? down(Math.min(row.now, joinLimit(row, profile)), 1).map((k) => line(k, counts.peek(ids, k, row.join) !== undefined, "together")) : []),
+    ...down(row.now, leastOf(row)).map((n) => line(n, sharesFor(row, n).every((s) => counts.peek(s.ids, s.size) !== undefined), row.join ? "apart" : undefined)),
+  ];
+}
+
+/** 직접 고르는 목록을 모두 센다. deep이면 대표 조합만 센 값에서 이어 더 찾는다. 덜 줄이는 것부터 세고, 하나 셀 때마다 그때까지의 목록을 알린다 */
+export function fitPlanTable(song: Song, profile: GameProfile, options: Pick<FitPlanOptions, "cut" | "locked" | "known" | "deep">, onProgress: (table: FitPlanTable) => void = () => {}): FitPlanTable {
+  const rows = rowsOf(song, profile, options.locked ?? new Set());
+  let table: FitPlanTable | undefined;
+  const counts = new Counts(song, profile, options, () => table && onProgress(table));
+  const update = () => (table = { rows: Object.fromEntries(rows.map((r) => [r.key, tableOf(r, counts, profile)])), known: { ...counts.known } });
+  update();
+  const jobs = rows.flatMap((row) => {
+    const ids = row.parts.flatMap((p) => p.ids);
+    const most = row.join ? Math.min(ids.length, joinLimit(row, profile)) : 0;
+    return [
+      ...Array.from({ length: most }, (_, i) => ({ ids, size: most - i, join: row.join, step: i })),
+      ...row.parts.flatMap((p) => Array.from({ length: Math.max(0, p.ids.length - 1) }, (_, i) => ({ ids: p.ids, size: p.ids.length - 1 - i, join: undefined, step: i }))),
+    ];
+  });
+  for (const j of jobs.sort((a, b) => a.step - b.step)) {
+    counts.get(j.ids, j.size, j.join);
+    onProgress(update());
+  }
+  return update();
+}
 
 /** 한 트랙씩 더 줄이며 센다. together면 여러 악보 묶음을 함께 병합하는 쪽으로 줄인다. 쓸 만한 답(best)보다 더 잃게 되면 멈춘다 */
 function explore(rows: readonly Row[], target: number, together: boolean, counts: Counts, profile: GameProfile, best: () => number, report: (left: number) => void): void {
@@ -578,7 +663,7 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
   const tell = () => onProgress({ stage, fraction, known: { ...counts.known } });
   tell();
 
-  const failed = (problem: FitPlanProblem): FitPlan => ({ problem, rows: [], song, changed: false, before: { tracks: now, people }, tracks: now, people, books: 1, dropped: 0, trimmed: 0, drops: [], changes: [], heavy: [], merges: [], known: counts.known });
+  const failed = (problem: FitPlanProblem): FitPlan => ({ problem, rows: [], song, changed: false, before: { tracks: now, people }, tracks: now, people, books: 1, dropped: 0, trimmed: 0, drops: [], changes: [], heavy: [], merges: [], rough: false, known: counts.known });
   const alone = profile.ensembleSeats?.firstMax ?? 0;
   const solo = target <= alone;
   if (solo && new Set(rows.map((r) => r.instrument)).size > 1) return failed({ kind: "solo", instruments: new Set(rows.map((r) => r.instrument)).size });
@@ -607,7 +692,10 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
     else if (fix.tracks !== undefined || fix.way !== undefined) {
       const aim = fix.tracks ?? Math.min(row.now, joinLimit(row, profile));
       if (row.join && fix.way !== "apart" && aim <= joinLimit(row, profile)) counts.get(row.parts.flatMap((p) => p.ids), aim, row.join);
-      if (fix.way !== "together") explore([row], aim, false, counts, profile, never, tell);
+      // 그 트랙 수가 되는 나눔을 모두 세어, 목록에 적힌 것과 같은 답을 쓴다
+      if (fix.way !== "together") {
+        for (const s of sharesFor(row, aim)) counts.get(s.ids, s.size);
+      }
       const fits = choicesOf(row, counts, profile, false).filter((c) => c.tracks === aim && (!fix.way || !row.join || c.way === fix.way));
       if (fits.length > 0) settled.set(row, [allocate([fits], aim).picked[0]!]);
       else missed.add(row);
@@ -759,7 +847,6 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
       before: { tracks: row.now, longest: longest(was, row.trackIds), over: row.trackIds.some((id) => was.get(id)!.chars > was.get(id)!.limit) },
       after: { tracks: left.length, longest: longest(after, left.map((t) => t.id)), ...lost[i]!, toBack: sum(players.map((id) => backMoves(only(merged, id), only(next, id), profile))) },
       steps: steps[i]!,
-      options: choicesOf(row, counts, profile, solo).map(({ sizes: _sizes, ...o }) => o).sort((a, b) => b.tracks - a.tracks || a.dropped - b.dropped),
       range: { least: leastOf(row), ...(row.join ? { together: Math.min(row.now, joinLimit(row, profile)) } : {}) },
       ...(choice.way ? { way: choice.way } : {}),
       byHand: isFixed(row) && fixOf(row).tracks !== undefined,
@@ -790,6 +877,7 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
     changes: changes.filter((c) => !droppedIds.has(c.notes[0]!)),
     heavy: heavyBars(song, drops),
     merges,
+    rough: counts.rough(),
     known: counts.known,
   };
 }

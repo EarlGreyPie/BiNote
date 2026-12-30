@@ -5,7 +5,7 @@ import { LOCALES, rawMessage, type MessageKey } from "@mmlce/i18n";
 import { back, check, corePart, currentStep, goTo, brokenNeed, moreParts, next, progressKey, startPart, stepNumber, topicStatus, visibleSteps } from "../src/lib/guide/engine";
 import { GUIDE_ACTIONS } from "../src/lib/guide/actions";
 import { BASICS_TOPICS, EXAMPLE_TOPICS, GUIDE_TOPICS as FEATURE_TOPICS, guideTopic } from "../src/lib/guide/topics/index";
-import { keyParams, placeholdersIn } from "../src/lib/guide/keys";
+import { KEY_ALIASES, keyParams, placeholdersIn } from "../src/lib/guide/keys";
 import { COMMANDS, PRESET_BINDINGS } from "../src/lib/keymap";
 import { EXAMPLES } from "../src/lib/examples";
 import { guideTargets } from "../src/lib/guide/find";
@@ -480,7 +480,8 @@ describe("주제 목록", () => {
   });
 
   it("걸음 글의 키 자리표는 모두 실제 명령 (다섯 언어 같은 자리표)", () => {
-    const ids = new Set(COMMANDS.map((c) => c.replace(/\./g, "_")));
+    // 명령 하나로 적을 수 없는 자리표({stop_any})는 KEY_ALIASES에 있어야 한다
+    const ids = new Set([...COMMANDS.map((c) => c.replace(/\./g, "_")), ...Object.keys(KEY_ALIASES)]);
     for (const k of keys) {
       const ko = placeholdersIn(rawMessage("ko", k)!).filter((n) => n.includes("_"));
       for (const n of ko) expect(ids.has(n), `${k} {${n}}`).toBe(true);

@@ -72,8 +72,8 @@
   </table>
   <p class="foot">
     {#if result && result.placed.size > 0}<span class="muted">{t("ui.gpTechniqueRecords")}</span>{/if}
-    {#if result && result.zoneCrossings > 0}<span class="warn">{t("ui.gpZoneCrossings", { count: result.zoneCrossings })}</span>{/if}
-    {#if result && result.sampleCut > 0}<span class="warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</span>{/if}
+    {#if result && result.zoneCrossings > 0}<span class="msg-warn">{t("ui.gpZoneCrossings", { count: result.zoneCrossings })}</span>{/if}
+    {#if result && result.sampleCut > 0}<span class="msg-warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</span>{/if}
     {#if left.total > 0}
       <label data-testid="gp-left"><input type="checkbox" bind:checked={memos} data-testid="gp-memos" /> {t("ui.gpMemos", { count: left.total })}</label>
     {/if}
@@ -109,8 +109,5 @@
     align-items: center;
     gap: 4px 14px;
     margin: 6px 0 0;
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

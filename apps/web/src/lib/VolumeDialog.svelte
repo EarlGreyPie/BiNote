@@ -147,7 +147,7 @@
       {/if}
     </div>
     {#if barMode === "typed" && barText.trim() !== "" && !typedBars}
-      <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+      <p class="msg-error">{t("ui.volumeBarsInvalid")}</p>
     {:else if barMode === "cell"}
       <p class="muted small">{t("ui.volumeCellHelp")}</p>
     {:else if barMode !== "all"}
@@ -257,10 +257,10 @@
     <p class="muted">{t("ui.volumeSpan", { before: span(result.before), after: span(result.after) })}</p>
   {/if}
   {#if result.clamped > 0}
-    <p class="warn">{t("ui.volumeClamped", { count: result.clamped, min, max })}</p>
+    <p class="msg-warn">{t("ui.volumeClamped", { count: result.clamped, min, max })}</p>
   {/if}
   {#if result.limited > 0}
-    <p class="warn">{t("ui.volumeHeldLimited", { count: result.limited })}</p>
+    <p class="msg-warn">{t("ui.volumeHeldLimited", { count: result.limited })}</p>
   {/if}
   {#if result.viaTie > 0}
     <p class="muted small">{t("ui.volumeTiedOnly", { count: result.viaTie })}</p>
@@ -304,6 +304,9 @@
   }
   .warn {
     color: var(--danger);
+  }
+  .msg-error,
+  .msg-warn {
     margin: 4px 0;
   }
   .badge {

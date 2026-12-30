@@ -32,7 +32,7 @@
   import { LANE_MAX, LANE_MIN, saveVolumeLane, volumeLane, type LaneState } from "./volumeLane.svelte";
   import PenProbe from "./PenProbe.svelte";
   import { penMode, setPenFingers } from "./penMode.svelte";
-  import { LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
+  import { gameChoiceOn, LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
 
   import type Backup from "./Backup.svelte";
   import { backupDay, backupLast } from "./backup.svelte";
@@ -51,7 +51,8 @@
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
-  import { ACCENTS, CONTROL_LINES, DENSITIES, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type ControlLine, type DensityPref, type EditorFont, type LightBackground, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
+  import { ACCENTS, CONTROL_LINES, DENSITIES, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, MABINOGI_ACCENTS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type ControlLine, type DensityPref, type EditorFont, type LightBackground, type MabinogiAccentId, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
+  import { gameName } from "./gameLook";
 
   /**
    * 설정 창: 사운드팩 · 재생 · 화면 · 입력 · 화음 · 저장 · 실험실 · 언어 · 단축키. 맨 아래에 판 정보.
@@ -229,6 +230,23 @@
       : t(s === "packs" ? "ui.settingsPacks" : s === "playback" ? "ui.settingsPlayback" : s === "display" ? "ui.settingsDisplay" : s === "input" ? "ui.settingsInput" : s === "chords" ? "ui.settingsChords" : s === "save" ? "ui.settingsSave" : s === "labs" ? "ui.settingsLabs" : "ui.settingsKeys");
 </script>
 
+{#snippet swatches<T extends MabinogiAccentId>(choices: readonly { readonly id: T; readonly light: string; readonly dark: string }[], now: string, choose: (id: T) => void)}
+  <span class="swatches">
+    {#each choices as a (a.id)}
+      <button
+        class="swatch"
+        class:on={now === a.id}
+        style:--sw-light={a.light}
+        style:--sw-dark={a.dark}
+        title={t(`ui.accent.${a.id}`)}
+        aria-label={t(`ui.accent.${a.id}`)}
+        aria-pressed={now === a.id}
+        onclick={() => choose(a.id)}
+      ></button>
+    {/each}
+  </span>
+{/snippet}
+
 <dialog bind:this={dialog} {onclose}>
   <div class="head">
     <h2>{t("ui.settings")}</h2>
@@ -273,7 +291,7 @@
             <a href="./sounds/binote-basic.sf3" download>{t("ui.basicSoundSf3")}</a> ·
             <a href="./sounds/LICENSE.txt" target="_blank" rel="noopener">CC BY 4.0</a>
           </p>
-          {#if basic.state === "failed"}<p class="error help">{t("ui.basicSoundFailed")}</p>{/if}
+          {#if basic.state === "failed"}<p class="msg-error help">{t("ui.basicSoundFailed")}</p>{/if}
         </div>
         <button class="primary" onclick={onaddpack}>{t("ui.addPack")}…</button>
         <p class="muted help">{t("ui.packOrderHelp")}</p>
@@ -382,22 +400,15 @@
               {#each LIGHT_BACKGROUNDS as bg (bg)}<option value={bg}>{t(`ui.lightBg.${bg}`)}</option>{/each}
             </select>
           </SettingRow>
-          <SettingRow label={t("ui.accent")}>
-            <span class="swatches">
-              {#each ACCENTS as a (a.id)}
-                <button
-                  class="swatch"
-                  class:on={appearance.accent === a.id}
-                  style:--sw-light={a.light}
-                  style:--sw-dark={a.dark}
-                  title={t(`ui.accent.${a.id}`)}
-                  aria-label={t(`ui.accent.${a.id}`)}
-                  aria-pressed={appearance.accent === a.id}
-                  onclick={() => onappearance({ ...appearance, accent: a.id })}
-                ></button>
-              {/each}
-            </span>
+          <!-- 게임을 고를 수 있으면 게임마다 한 줄 (강조색을 게임마다 따로 기억한다) -->
+          <SettingRow label={gameChoiceOn() ? t("ui.accentOf", { game: gameName("mobile") }) : t("ui.accent")}>
+            {@render swatches(ACCENTS, appearance.accent, (accent) => onappearance({ ...appearance, accent }))}
           </SettingRow>
+          {#if gameChoiceOn()}
+            <SettingRow label={t("ui.accentOf", { game: gameName("mabinogi") })}>
+              {@render swatches(MABINOGI_ACCENTS, appearance.accentMabinogi, (accentMabinogi) => onappearance({ ...appearance, accentMabinogi }))}
+            </SettingRow>
+          {/if}
           <SettingRow label={t("ui.controlLine")} for="set-controlline" help={t("ui.controlLineHelp")}>
             <select id="set-controlline" value={appearance.controlLine} onchange={(e) => onappearance({ ...appearance, controlLine: e.currentTarget.value as ControlLine })}>
               {#each CONTROL_LINES as line (line)}<option value={line}>{t(`ui.controlLine.${line}`)}</option>{/each}

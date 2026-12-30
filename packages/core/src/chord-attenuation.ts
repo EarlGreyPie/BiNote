@@ -1,3 +1,4 @@
+import { joinsPitches } from "./profile.js";
 import type { Note, TrackRole } from "./model.js";
 import { applyVolumes, tieChains } from "./note-edit.js";
 import type { GameProfile } from "./profile.js";
@@ -128,14 +129,15 @@ export function attenuateChordVolumes(
   tracks: readonly AttenuationTrack[],
   picked: ReadonlyMap<string, ReadonlySet<string> | undefined>,
   options: AttenuationOptions,
-  profile: Pick<GameProfile, "volume" | "volumeCurve" | "chordAttenuation">,
+  profile: Pick<GameProfile, "volume" | "volumeCurve" | "chordAttenuation"> & Partial<Pick<GameProfile, "tieBendLimit">>,
 ): AttenuationResult {
   const { min, max } = profile.volume;
+  const joins = joinsPitches(profile);
   const sounds: Sound[] = [];
   for (const track of tracks) {
     const wanted = picked.has(track.id);
     const ids = picked.get(track.id);
-    for (const chain of tieChains(track.notes)) {
+    for (const chain of tieChains(track.notes, joins)) {
       const head = chain[0]!;
       const last = chain[chain.length - 1]!;
       const isPicked = wanted && (!ids || chain.some((n) => ids.has(n.id)));
@@ -227,7 +229,7 @@ export function attenuateChordVolumes(
     const byHead = new Map<string, number>();
     for (const [s, v] of newVol) if (s.trackId === track.id && v !== s.head.vol) byHead.set(s.head.id, v);
     if (byHead.size === 0) continue;
-    out.set(track.id, applyVolumes(track.notes, byHead));
+    out.set(track.id, applyVolumes(track.notes, byHead, joins));
   }
   return { tracks: out, count, changed, bySize, fromOverlap, floored, viaTie, before, after };
 }

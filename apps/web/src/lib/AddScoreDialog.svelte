@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { INSTRUMENTS } from "@mmlce/core";
+  import type { InstrumentInfo } from "@mmlce/core";
   import { instrumentName, t } from "./i18n.svelte";
 
   /** 악보 더하기: 악기를 고르면 그 악기 연주자와 빈 트랙 하나가 생긴다 */
   interface Props {
     initial: string;
+    /** 이 곡의 게임에 있는 악기 */
+    instruments: readonly InstrumentInfo[];
     onadd: (canonical: string) => void;
     onclose: () => void;
   }
 
-  let { initial, onadd, onclose }: Props = $props();
+  let { initial, instruments, onadd, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -30,7 +32,7 @@
   <label>
     {t("ui.newScore")}
     <select bind:value={instrument}>
-      {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+      {#each instruments as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
     </select>
   </label>
   <div class="actions">

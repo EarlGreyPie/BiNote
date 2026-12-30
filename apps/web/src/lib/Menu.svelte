@@ -29,11 +29,13 @@
     tops?: readonly { label: string; items: readonly MenuItem[]; extra?: Snippet | undefined; guide?: string }[];
     /** 판 맨 아래에 붙이는 내용 (재생 선택 판의 템포 표시·전체 음량 등) */
     extra?: Snippet | undefined;
+    /** 글자 옆에 펼침 화살표를 둔다 (메뉴처럼 보이지 않는 자리) */
+    caret?: boolean;
     /** 짚어 주기 이름표 (메뉴 단추) */
     guide?: string;
   }
 
-  let { label = "", icon, title, align = "left", items, tops, extra, guide }: Props = $props();
+  let { label = "", icon, title, align = "left", items, tops, extra, caret = false, guide }: Props = $props();
   /** 접힌 위 메뉴에서 연 맨 위 메뉴 (tops 안 자리) */
   let topIndex = $state<number | undefined>(undefined);
   /** 지금 판에 보이는 항목 (접힌 위 메뉴면 고른 맨 위 메뉴의 항목) */
@@ -318,7 +320,7 @@
     onclick={toggle}
     onkeydown={onbuttonkeydown}
   >
-    {#if icon}<Icon name={icon} />{/if}{label}
+    {#if icon}<Icon name={icon} />{/if}{label}{#if caret}<Icon name="chevron-down" size={12} />{/if}
   </button>
   {#if open}
     <div

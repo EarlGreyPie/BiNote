@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { INSTRUMENTS } from "@mmlce/core";
   import { tick } from "svelte";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
@@ -25,6 +24,7 @@
   let { target, label, title, look, own = false, disabled = false }: Props = $props();
 
   const pick = useInstrumentPick();
+  const instruments = $derived(pick.instruments());
   const text = $derived(pick.textOf(target));
   const canonical = $derived(pick.canonicalOf(target));
   const full = $derived(text.tail ? `${text.name} · ${text.tail}` : text.name);
@@ -32,7 +32,7 @@
   /** 목록 방식: 지금 글이 악기 이름만이 아니면(팩 번호, 고른 팩, 다른 소리) 맨 위 항목으로 따로 보인다 */
   const CURRENT = "@current";
   const MORE = "@more";
-  const special = $derived(full !== instrumentName(canonical) || !INSTRUMENTS.some((i) => i.id === canonical));
+  const special = $derived(full !== instrumentName(canonical) || !instruments.some((i) => i.id === canonical));
   const value = $derived(special ? CURRENT : canonical);
 
   let el = $state<HTMLElement | undefined>(undefined);
@@ -65,7 +65,7 @@
     {onchange}
   >
     {#if special}<option value={CURRENT}>{full}</option>{/if}
-    {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+    {#each instruments as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
     <hr />
     <option value={MORE}>{target.kind === "track" ? t("ui.pickSoundMore") : t("ui.pickSoundMoreScore")}</option>
   </select>

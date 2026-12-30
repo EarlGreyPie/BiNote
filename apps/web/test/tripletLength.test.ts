@@ -14,9 +14,9 @@ describe("셋잇단으로·풀기", () => {
     expect(toggleTriplet(rat(1, 48), P)).toEqual(rat(1, 32));
   });
 
-  it("모바일에서 l64는 l96이 될 수 없어 거절, PC(l128까지)는 된다", () => {
+  it("l64는 l96이 될 수 없어 모바일과 PC 모두 거절한다", () => {
     expect(toggleTriplet(rat(1, 64), P)).toBeUndefined();
-    expect(toggleTriplet(rat(1, 64), PC_PROFILE)).toEqual(rat(1, 96));
+    expect(toggleTriplet(rat(1, 64), PC_PROFILE)).toBeUndefined();
   });
 
   it("점음표·이어 붙인 길이·온음표는 바꾸지 않는다", () => {

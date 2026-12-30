@@ -1039,7 +1039,7 @@
       </section>
     {/if}
 
-    {#each notes as n, k (k)}<p class="note">{n}</p>{/each}
+    {#each notes as n, k (k)}<p class="msg-warn">{n}</p>{/each}
 
     <footer class="actions">
       <span class:over={total > limits.resultSeconds}>{t("ui.cutResult", { length: clock(total), limit: clock(limits.resultSeconds) })}</span>
@@ -1206,8 +1206,7 @@
   .over {
     color: var(--danger);
   }
-  .note {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
   .why,

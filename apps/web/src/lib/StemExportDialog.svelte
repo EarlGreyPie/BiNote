@@ -126,11 +126,11 @@
   {:else}
     <p class="summary">{t("ui.stemSummary", { count: units.length, length: length(seconds), size: mb(stemFileBytes(seconds) * units.length) })}</p>
     {#if tooBig === "bytes"}
-      <p class="warn" role="alert">{t("ui.stemTooBig", { limit: mb(limits.sourceBytes) })}</p>
+      <p class="msg-error" role="alert">{t("ui.stemTooBig", { limit: mb(limits.sourceBytes) })}</p>
     {:else if tooBig === "seconds"}
-      <p class="warn" role="alert">{t("ui.stemTooLong", { minutes: Math.floor(limits.resultSeconds / 60) })}</p>
+      <p class="msg-error" role="alert">{t("ui.stemTooLong", { minutes: Math.floor(limits.resultSeconds / 60) })}</p>
     {:else if folderFailed && !zipFits}
-      <p class="warn" role="alert">{t("ui.stemWriteFailed")} {t("ui.stemTooBig", { limit: mb(limits.sourceBytes) })}</p>
+      <p class="msg-error" role="alert">{t("ui.stemWriteFailed")} {t("ui.stemTooBig", { limit: mb(limits.sourceBytes) })}</p>
     {:else if units.length > 1}
       <p class="muted">{t(!folder ? "ui.stemWhereZip" : saveTarget.mode === "folder" && saveTarget.folder ? "ui.stemWhereFolder" : "ui.stemWherePick")}</p>
     {/if}
@@ -214,8 +214,5 @@
   }
   .summary {
     font-variant-numeric: tabular-nums;
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

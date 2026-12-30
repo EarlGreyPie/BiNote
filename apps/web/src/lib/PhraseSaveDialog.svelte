@@ -77,7 +77,7 @@
     {:else if !made.ok}
       <p>{t(PROBLEM[made.problem], { max: LIMIT[made.problem].toLocaleString() })}</p>
     {/if}
-    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    {#if problem}<p class="msg-error" role="alert">{problem}</p>{/if}
     <footer>
       {#if made.ok && shape}
         <button type="button" onclick={() => (listening ? onstop() : onlisten(made.song, shape.first, shape.end))}>{listening ? `■ ${t("ui.stop")}` : `▶ ${t("ui.spansListen")}`}</button>
@@ -116,9 +116,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .problem {
-    color: var(--danger);
   }
   .grow {
     flex: 1;

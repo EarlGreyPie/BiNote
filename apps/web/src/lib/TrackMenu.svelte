@@ -321,8 +321,8 @@
     padding: 0 10px;
   }
   .rename-buttons .primary {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
     color: var(--on-accent);
   }
   button {

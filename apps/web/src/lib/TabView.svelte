@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { drawTabBooks } from "./bookMarkDraw";
+  import { CUT_DIM, CUT_LINE, cutIconWidth, drawScissors, drawTabBooks } from "./bookMarkDraw";
   import type { BookMark } from "./splitView";
   import { drawRecordBands, type RecordBand } from "./record/bands";
   import { scopeCommandOf } from "./activeKeys.svelte";
-  import { withMembers, add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, songProfile, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
+  import { songJoins, withMembers, add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, songProfile, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
   import { foldedNotes, strokeFoldArrow } from "./foldView";
   import type { CanonicalOf } from "./instrumentRange";
   import { t } from "./i18n.svelte";
@@ -92,6 +92,8 @@
     bands?: readonly RecordBand[] | undefined;
     /** 악보책 예상 분할 위치 (보기 메뉴, 피아노롤과 같은 표시) */
     books?: readonly BookMark[] | undefined;
+    /** 쓸 수 없는 나눌 자리 마커 id (흐리게 그린다) */
+    deadCuts?: ReadonlySet<string> | undefined;
     /** 이 키가 앱의 옥타브 올리기·내리기 명령인지 (키 설정을 따른다). 고른 음이 있으면 타브가 먹지 않고 앱에 넘긴다 */
     octaveKey?: (e: KeyboardEvent) => boolean;
     /** 원곡 파형 띠 (피아노롤과 같은 값). offset = 원곡 어긋남(초, 원곡이 늦으면 양수). cuts = 구운 원곡의 조각 목록 (실험실 원곡 다듬기) */
@@ -210,7 +212,7 @@
     padChord?: boolean;
   }
 
-  let { song, canonicalOf, mergeMarks, spans, ghost = [], unfilled, repitchTarget, onrepitchaim, onrepitch, bands, books, themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, chords, memoRow = false, oneventmove, onmemoadd, place, oncursor, onlayers, onpastenotice, onpastefull, onnotice, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false, selecting = $bindable(false), padChord = $bindable(false) }: Props = $props();
+  let { song, canonicalOf, mergeMarks, spans, ghost = [], unfilled, repitchTarget, onrepitchaim, onrepitch, bands, books, deadCuts, themeKey = "", octaveKey, wave, onwaveoffset, oncutpiece, activeTrackId, tuning, playhead, onunplayable, division, noteDur, noteLength, noteLengths = NOTE_LENGTHS, tupletLength, ontuplet, lengthLimit, onnotelength, onedit, onnewtrack, onfull, maxTracks = Infinity, onpreview, volume = $bindable(), volumeRange, colors, locked, laneTrackIds, onlanetoggle, onclearlane, melodyIds, padByMouse = false, onevent, chords, memoRow = false, oneventmove, onmemoadd, place, oncursor, onlayers, onpastenotice, onpastefull, onnotice, ondot, onalign, memory, onmemory, work, followCursor = true, playCursor, loop, loopDraw = false, onseek, onplaycursor, onloop, loudnessGuide, recording = false, selecting = $bindable(false), padChord = $bindable(false) }: Props = $props();
 
   // 위쪽에 마디 번호 줄과 변속 줄 두 칸(위 칸 템포, 아래 칸 박자·마커), 원곡이 있으면 그 아래 파형 띠를 두고 그 아래에 첫 줄
   // 숫자판을 띄운 동안은 지판 자리를 위해 띠를 숨긴다 (도구 띠를 숨기는 것과 같은 규칙)
@@ -580,7 +582,7 @@
       const ids = new Set(group);
       if (group.some((id) => (realNote(id)?.pitch ?? 0) + by > 127 || (realNote(id)?.pitch ?? 0) + by < 0)) return undefined;
       const string = cursor.string;
-      const changes = editPicked(tracks, ids, (n) => ({ ...n, pitch: n.pitch + by, tabString: string }), tuning);
+      const changes = editPicked(tracks, ids, (n) => ({ ...n, pitch: n.pitch + by, tabString: string }), tuning, songJoins(song));
       lastFretNote = { id: replace.id, at: cursor.at, string };
       apply({ changes, noteId: replace.id }, "타브 입력", undefined, byId ? "join" : "first");
       onpreview?.(pitch);
@@ -1158,7 +1160,7 @@
     const note = noteAtCursor();
     if (!note) return;
     const ids = grouped([note.id]);
-    if (ids.size > 1) apply({ changes: editPicked(tracks, ids, () => null, tuning), noteId: undefined }, "타브 지우기");
+    if (ids.size > 1) apply({ changes: editPicked(tracks, ids, () => null, tuning, songJoins(song)), noteId: undefined }, "타브 지우기");
     else apply(removeTabNote(song, note), "타브 지우기");
   }
 
@@ -1217,7 +1219,7 @@
   /** 고른 음 모두 바꾸기. change가 null이면 지운다. 높이가 바뀌어 적어 둔 줄에서 못 치면 줄을 다시 고른다. 고른 음이 없으면 false */
   export function editSelected(change: (n: Note) => Note | null, label: string): boolean {
     if (selected.size === 0) return false;
-    commit(editPicked(tracks, selected, change, tuning), label);
+    commit(editPicked(tracks, selected, change, tuning, songJoins(song)), label);
     return true;
   }
 
@@ -1279,7 +1281,7 @@
     const layers = (clip.layers ?? [clip.notes]).map((l) => pasteClip({ ...clip, notes: l }, from, newId));
     // 트랙 수 한도는 음소거한 트랙도 센다 (타브에는 안 보여도 악보 자리는 차지한다)
     const scoreTracks = song.tracks.filter((t) => t.playerId === player).length;
-    const placed = placeLayers(tracks, layers, Math.max(0, maxTracks - scoreTracks), locked);
+    const placed = placeLayers(tracks, layers, Math.max(0, maxTracks - scoreTracks), locked, songJoins(song));
     if (!placed) {
       onpastefull?.(maxTracks);
       return undefined;
@@ -1323,7 +1325,7 @@
     for (const t of tracks) {
       let notes: Note[] = [...t.notes];
       for (const n of targets.filter((x) => t.notes.includes(x))) {
-        const done = splitNote(notes, n.id, c.at, `${n.id}.s${Date.now().toString(36)}`);
+        const done = splitNote(notes, n.id, c.at, `${n.id}.s${Date.now().toString(36)}`, songJoins(song));
         if (!done) continue;
         notes = done[0];
         pieces.add(done[1].id).add(done[2].id);
@@ -1346,7 +1348,7 @@
 
   /** 고른 음(ids를 주면 그 음) 길이 ×factor (트랙마다, 같은 기준). 늘릴 자리가 없으면(exact면 정확히 못 늘리면) 바꾸지 않고 false */
   export function scaleSelected(factor: Rat, label: string, ids?: readonly string[], exact = false): boolean {
-    const changes = scalePicked(tracks, ids ? new Set(ids) : selected, factor, exact);
+    const changes = scalePicked(tracks, ids ? new Set(ids) : selected, factor, exact, songJoins(song));
     return !!changes && commit(changes, label);
   }
 
@@ -1648,7 +1650,7 @@
     const extra = (laneTrackIds ?? []).filter((id) => id !== active.id).map((id) => song.tracks.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t);
     return [active, ...extra].map((t) => ({ id: t.id, notes: t.notes, melody: !!melodyIds?.has(t.id), locked: !!locked?.has(t.id) }));
   });
-  const laneList = $derived(laneItems(laneTracks, new Set()));
+  const laneList = $derived(laneItems(laneTracks, new Set(), songJoins(song)));
 
   function laneXY(e: PointerEvent): [number, number, number] {
     const rect = laneCanvas!.getBoundingClientRect();
@@ -1713,7 +1715,7 @@
       fingerPan = undefined;
       return;
     }
-    const edits = lane.finish(song.tracks);
+    const edits = lane.finish(song.tracks, songJoins(song));
     if (edits.length > 0) onedit?.(edits, "볼륨 레인");
   }
 
@@ -1924,12 +1926,12 @@
       ...song.markers
         // 메모 줄이 있으면 작업 메모는 메모 줄에만 (두 번 보이지 않게)
         .filter((e) => visible(e.at) && !(memoRow && e.kind === "memo"))
-        .map((e) => ({ kind: "marker" as const, at: e.at, text: e.kind === "memo" ? memoLabelText(tabMarkerText(memoText(e)), !!e.done) : tabMarkerText(e.label), id: e.id, ...(e.kind === "memo" ? { memo: e.done ? ("done" as const) : ("open" as const) } : {}) })),
+        .map((e) => ({ kind: "marker" as const, at: e.at, text: e.kind === "memo" ? memoLabelText(tabMarkerText(memoText(e)), !!e.done) : tabMarkerText(e.label), id: e.id, ...(e.kind === "memo" ? { memo: e.done ? ("done" as const) : ("open" as const) } : e.cut ? { cut: true as const } : {}) })),
       // 조표: 피아노롤 이벤트 줄과 같은 짧은 글자 (G장조 / e단조 → "G/e")
       ...(song.keys ?? []).filter((e) => visible(e.at)).map((e) => ({ kind: "key" as const, at: e.at, text: keyShort(e.fifths) })),
     ];
     g.font = `${eventFont}px "D2Coding", ui-monospace, Consolas, monospace`;
-    eventSpots = layoutTabEvents(changes, (at) => x(toFloat(at)), (text) => g.measureText(text).width);
+    eventSpots = layoutTabEvents(changes, (at) => x(toFloat(at)), (text) => g.measureText(text).width, cutIconWidth(eventFont));
     const eventColor = { tempo: css("--ev-tempo"), meter: css("--ev-meter"), marker: css("--ev-marker"), key: css("--ev-key") };
     const memoColor = css("--ev-memo");
     // 두 칸 경계 (피아노롤 이벤트 줄처럼). 타브 줄과 헷갈리지 않게 점선으로
@@ -1945,9 +1947,11 @@
       const box = tabEventText(e.row, eventFont, RULER);
       const px = x(toFloat(e.at));
       const color = e.memo ? memoColor : eventColor[e.kind];
+      const dim = e.cut && e.id !== undefined && deadCuts?.has(e.id);
+      if (dim) g.globalAlpha = CUT_DIM;
       g.strokeStyle = color;
-      g.lineWidth = 1;
-      g.setLineDash([3, 3]);
+      g.lineWidth = e.cut ? CUT_LINE : 1;
+      if (!e.cut) g.setLineDash([3, 3]);
       g.beginPath();
       g.moveTo(px + 0.5, box.top);
       g.lineTo(px + 0.5, y(tuning.strings.length));
@@ -1957,7 +1961,8 @@
       // 적지 않은 곡 처음 기본 템포는 옅게 (피아노롤과 같다)
       if (e.implicit) g.globalAlpha = 0.55;
       else if (e.memo === "done") g.globalAlpha = 0.4;
-      g.fillText(e.text, e.left, box.baseline);
+      if (e.cut) drawScissors(g, e.left, box.top + 1, eventFont, color);
+      g.fillText(e.text, e.left + (e.cut ? cutIconWidth(eventFont) : 0), box.baseline);
       g.globalAlpha = 1;
     }
 
@@ -2267,7 +2272,7 @@
     if (volumeRow > 0 && own) {
       g.textAlign = "left";
       g.font = '11px "D2Coding", ui-monospace, Consolas, monospace';
-      const labels = volumeLabelNotes(own.notes, volumeLabels.mode, start - 0.01, end);
+      const labels = volumeLabelNotes(own.notes, volumeLabels.mode, start - 0.01, end, undefined, songJoins(song));
       let prevEnd: number | undefined;
       for (const n of [...own.notes].filter((m) => labels.has(m.id)).sort((a, b) => cmp(a.start, b.start))) {
         const text = `v${labels.get(n.id)}`;

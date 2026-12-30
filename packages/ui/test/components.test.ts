@@ -48,6 +48,8 @@ describe("컨트롤 모양 (controls.css)", () => {
       if (sel === ":root") continue;
       // 가상 요소(::backdrop)는 :where() 안에서 걸리지 않아 그대로 적는다. 세기 0,0,2라 부품의 클래스 규칙이 이긴다
       if (sel === "dialog::backdrop") continue;
+      // 상태를 알리는 글(msg-*)과 상태 이름은 아이콘 자리와 글자색을 지켜야 하므로 클래스 세기 그대로 둔다
+      if (/\.(?:msg-|state-name)/.test(sel)) continue;
       for (const part of sel.split(",")) expect(part.trim(), sel).toMatch(/^:where\(/);
     }
   });

@@ -10,6 +10,8 @@
     readonly invalid: boolean;
     /** 악기 소리 범위 밖으로 나가 게임에서 옥타브째 접혀 날 음 수 */
     readonly folded: number;
+    /** 범위 안에 있지만 옮기지 않는 드럼 음 수 (음마다 부위가 다르다) */
+    readonly drums: number;
   }
 </script>
 
@@ -84,7 +86,7 @@
       {/if}
     </div>
     {#if barMode === "typed" && barText.trim() !== "" && !typedBars}
-      <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+      <p class="msg-error">{t("ui.volumeBarsInvalid")}</p>
     {:else if barMode !== "all"}
       <p class="muted">{t("ui.transposeBarsHelp")}</p>
     {/if}
@@ -112,10 +114,11 @@
     <div class="row"><label><input type="checkbox" bind:checked={withKeys} /> {t("ui.transposeKeys")}</label></div>
   {/if}
   <p class="muted">{t("ui.transposeCount", { count: result.count })}</p>
+  {#if result.drums > 0}<p class="muted">{t("ui.drumNotesKept", { count: result.drums })}</p>{/if}
   {#if result.invalid}
-    <p class="warn">{t("ui.transposeInvalid")}</p>
+    <p class="msg-error">{t("ui.transposeInvalid")}</p>
   {:else if result.folded > 0}
-    <p class="warn">{t("ui.transposeFolded", { count: result.folded })}</p>
+    <p class="msg-warn">{t("ui.transposeFolded", { count: result.folded })}</p>
   {/if}
   <footer class="actions">
     <span class="spacer"></span>
@@ -151,8 +154,8 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-error,
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

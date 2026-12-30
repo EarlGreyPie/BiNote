@@ -1,6 +1,6 @@
 <script lang="ts">
   import { duoPlayBlock, duoPlays, isSoloInstrument, type GameProfile, type Rat, type Song, type TempoEvent } from "@mmlce/core";
-  import { gamePaste, pasteTempoChoices, slotLimitsDiffer, widestLimit, type UnwritableSpot } from "@mmlce/mml";
+  import { cutPlaces, gamePaste, pasteTempoChoices, slotLimitsDiffer, widestLimit, type UnwritableSpot } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
   import { instrumentName, t } from "./i18n.svelte";
   import BlockedNote from "./BlockedNote.svelte";
@@ -137,7 +137,7 @@
   const scoreRoom = (row: OutputRow) => chosen.length + trackIdsOf(row).filter((id) => !chosen.includes(id)).length <= pickLimit;
 
   /** 둘이 나눠 연주 칸을 두는 줄: 그 악보의 첫 줄. 악보를 나눠 맡지 않는 게임(PC)에는 두지 않는다 */
-  const duoShown = (row: OutputRow) => row.index === 0 && profile.ensembleSeats !== undefined && (duoLab || song.players.find((p) => p.id === row.playerId)?.duoPlay === true);
+  const duoShown = (row: OutputRow) => row.index === 0 && profile.ensembleSeats !== null && (duoLab || song.players.find((p) => p.id === row.playerId)?.duoPlay === true);
   async function toggleDuo(row: OutputRow, on: boolean) {
     justCopied = 0;
     onduo(row.playerId, on);
@@ -389,6 +389,8 @@
   const cannot = (r: OutputRow) => r.over || r.errors > 0 || r.blocked.length > 0;
   /** 악보 수 (둘이 나눠 연주하는 악보의 두 장은 하나로 센다) */
   const scoreCount = $derived(new Set(rows.map((r) => r.number)).size);
+  /** 쓸 수 있는 나눌 자리 마커 수 (파트마다 이어 읽는 악보집은 마커로 나누지 않는다) */
+  const cutCount = $derived(profile.scoreBook.perPart ? 0 : cutPlaces(song).filter((c) => !c.trouble).length);
   const overCount = $derived(rows.filter((r) => r.over).length);
   const fixCount = $derived(rows.filter(cannot).length);
   const allCopied = $derived(rows.length > 0 && rows.every((r) => trackIdsOf(r).every(done)));
@@ -402,7 +404,7 @@
       <div class="order-head">
         <span class="muted" title={t("ui.exportOrderHelp")}>{t("ui.exportOrder")}</span>
         {#if reordered}
-          <span class="badge warn">{t("ui.exportOrderCustom")}</span>
+          <span class="badge state-name">{t("ui.exportOrderCustom")}</span>
           <button class="small" onclick={() => (picked = { ids: chosen, custom: false })}>{t("ui.exportOrderReset")}</button>
         {/if}
       </div>
@@ -486,14 +488,21 @@
   </header>
   <p class="muted help">{t("ui.outputHelp", { max: pickLimit })}</p>
   {@render ensemble?.(closeThen)}
-  {#if profile.exportNotice}<p class="note warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
+  {#if profile.exportNotice}<p class="note msg-warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
+
+  {#if cutCount > 0}
+    <p class="note">
+      {t("ui.outputCutMarkers", { count: cutCount })}
+      <button class="small" onclick={() => closeThen(onsplit)}>{t("ui.split")}…</button>
+    </p>
+  {/if}
 
   {#if tempo.length > 0 || overCount > 0 || (shownNote && !shownNote.key)}
     <ul class="advice">
-      {#if shownNote && !shownNote.key}<li class="ok" role="status">{shownNote.text}</li>{/if}
+      {#if shownNote && !shownNote.key}<li class="msg-done" role="status">{shownNote.text}</li>{/if}
       {#each tempo as a (adviceKey(a))}
         {@const plan = tempoConvertPlan(song, a, tempoRange)}
-        <li class="warn">
+        <li class="msg-warn">
           {a.high
             ? t("ui.outputTempoHigh", { bpm: a.bpm, bar: a.bar, beat: a.beat, min: tempoRange.min, max: tempoRange.max, factor: a.factor, to: a.to, quarter: 4 * a.factor })
             : t("ui.outputTempoLow", { bpm: a.bpm, bar: a.bar, beat: a.beat, min: tempoRange.min, max: tempoRange.max, factor: a.factor, to: a.to })}
@@ -503,11 +512,11 @@
             {/if}
             <button class="small" onclick={() => closeThen(() => onseek(a.at))}>{t("ui.outputTempoGo")}</button>
           </span>
-          {#if shownNote?.key === adviceKey(a)}<p class="note" class:bad={shownNote.bad} role="status">{shownNote.text}</p>{/if}
+          {#if shownNote?.key === adviceKey(a)}<p class="note" class:msg-error={shownNote.bad} role="status">{shownNote.text}</p>{/if}
         </li>
       {/each}
       {#if overCount > 0}
-        <li class="bad">
+        <li class="msg-warn">
           {t("ui.outputOver", { limit, count: overCount })}
           <span class="acts">
             <button class="small" title={t("ui.distributeHelp")} onclick={() => ondistribute(rows.flatMap((r) => r.tracks).find((tr) => tr.over)?.trackId)}>{t("ui.distribute")}…</button>
@@ -537,9 +546,9 @@
           <span>{instrumentName(row.instrument)}</span>
           <span class="muted">{t("ui.outputTracks", { count: row.tracks.length, max: row.maxChords })}</span>
           {#if ids.every(done)}<span class="badge ok">{t("ui.exportCopiedMark")}</span>{/if}
-          {#if row.fold > 0}<button class="badge warn link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputFold", { count: row.fold })}</button>{/if}
+          {#if row.fold > 0}<button class="badge state-name link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputFold", { count: row.fold })}</button>{/if}
           {#if row.errors > 0}<button class="badge bad link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputErrors", { count: row.errors })}</button>{/if}
-          {#if row.warnings > 0}<button class="badge warn link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputWarnings", { count: row.warnings })}</button>{/if}
+          {#if row.warnings > 0}<button class="badge state-name link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputWarnings", { count: row.warnings })}</button>{/if}
         </div>
         {#if duoShown(row)}
           {@const block = duoPlayBlock(song, row.playerId, profile)}
@@ -569,7 +578,7 @@
                 {/if}
                 <span class="bar"><span style:width="{Math.min(100, (count / cap) * 100)}%"></span></span>
                 <span class="count">{count}/{cap}</span>
-                {#if done(tr.trackId)}<span class="badge ok">{t("ui.exportCopiedMark")}</span>{:else if was}<span class="badge warn">{t("ui.exportChangedMark")}</span>{/if}
+                {#if done(tr.trackId)}<span class="badge ok">{t("ui.exportCopiedMark")}</span>{:else if was}<span class="badge state-name">{t("ui.exportChangedMark")}</span>{/if}
               </div>
             {/each}
           </div>
@@ -591,7 +600,7 @@
       <p class="muted note">{t("ui.exportTempoOff")}</p>
     {:else if choices.length > 0}
       <div class="tempo-pick">
-        <p class="note warn">{t("ui.exportTempoMixed")}</p>
+        <p class="note msg-warn">{t("ui.exportTempoMixed")}</p>
         {#each choices as c (c.key)}
           <label class="pick">
             <input type="radio" name="export-tempo" checked={c === tempoPick} onchange={() => (tempoKey = c.key)} />
@@ -606,13 +615,14 @@
     {#if silent.length > 0 && !slotsLab}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
     {#if duoSheet && silent.length > 0}<p class="muted note">{t("ui.pasteSilent", { count: silent.length })} · {silentHint}</p>{/if}
     {#if paste?.tempoTrack !== undefined}<p class="muted note tempo-track">{t("ui.tempoTrackAdded", { limit })}</p>{/if}
-    {#if silentOver.length > 0}<p class="note bad">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
-    {#if soloMuted.length > 0}<p class="note warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
+    {#if silentOver.length > 0}<p class="note msg-warn">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
+    {#if soloMuted.length > 0}<p class="note msg-warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
     {#if paste}<BlockedNote {song} blocked={paste.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
     {#if paste && paste.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
     {#if paste && paste.moved.length > 0}<p class="muted note">{t("ui.outputTempoMoved", { count: paste.moved.length })}</p>{/if}
+    {#if paste && paste.inNote.length > 0}<p class="note msg-warn">{t("ui.outputTempoInNote", { count: paste.inNote.length })}</p>{/if}
     {#if leftOut.length > 0}
-      <p class="note warn left-out" role="status">
+      <p class="note msg-warn left-out" role="status">
         {t("ui.exportLeftOut", { names: leftOut.map((id) => (scoreCount > 1 ? `${t("ui.scoreN", { n: scoreNumberOf(id) ?? 1 })} ${nameOf(id)}` : nameOf(id))).join(", ") })}
       </p>
     {/if}
@@ -664,22 +674,17 @@
     margin: 0;
     padding: 0;
   }
-  .advice li {
-    padding: 3px 0;
+  .advice {
+    margin-bottom: var(--space-4);
+  }
+  .advice li + li {
+    margin-top: var(--space-2);
   }
   .acts {
     display: inline-flex;
     gap: 6px;
     margin-left: 6px;
   }
-  .advice .ok {
-    color: var(--accent-text);
-  }
-  .advice .warn,
-  .badge.warn {
-    color: var(--ev-marker);
-  }
-  .advice .bad,
   .badge.bad {
     color: var(--danger);
   }
@@ -733,7 +738,7 @@
     margin: 4px 0 2px;
     padding-top: 2px;
     font-size: var(--size-label);
-    color: var(--ev-marker);
+    color: var(--text-secondary);
   }
   .tag {
     font-size: var(--size-caption);
@@ -760,8 +765,8 @@
     border-left-color: var(--accent-focus);
   }
   .slot.moved {
-    background: var(--accent);
-    color: var(--panel);
+    background: var(--accent-fill);
+    color: var(--on-accent);
   }
   .paste-order li.dragging {
     background: color-mix(in srgb, var(--accent) 26%, transparent);
@@ -888,12 +893,6 @@
   }
   .badge.ok {
     color: var(--accent-text);
-  }
-  .note.warn {
-    color: var(--ev-marker);
-  }
-  .note.bad {
-    color: var(--danger);
   }
   footer {
     position: sticky;

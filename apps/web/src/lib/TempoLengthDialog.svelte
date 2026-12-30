@@ -133,7 +133,7 @@
   <h2>{t("ui.tempoLength")}</h2>
   <p class="muted">{t("ui.tempoLengthHelp")}</p>
   <BarTargetRow name="tempo-length-bars" {loopBars} {loopRange} bind:mode={barMode} bind:text={barText} onpick={() => ((jumped = false), (error = ""))} />
-  {#if barMode === "all"}<p class="warn small">{t("ui.tempoLengthWholeSong")}</p>{/if}
+  {#if barMode === "all"}<p class="msg-warn small">{t("ui.tempoLengthWholeSong")}</p>{/if}
   <div class="row">
     <span class="name">{t("ui.tempoLengthUnit")}</span>
     <div class="seg">
@@ -181,7 +181,7 @@
       <p>{t("ui.tempoLengthFound", { found: result.found.found, total: result.found.total })}</p>
     {/if}
     {#if result.none}
-      <p class="warn">{result.none}</p>
+      <p class="msg-warn">{result.none}</p>
     {:else}
       <p>
         {t("ui.tempoSnapCount", { before: result.tempos.before, after: result.tempos.after })} · {t("ui.tempoLengthError", { ms: result.errorMs })} ·
@@ -189,8 +189,8 @@
       </p>
       {#if result.spans.length > 0}<p class="muted small">{result.spans.join(" · ")}</p>{/if}
       {#if result.meters.length > 0}<p>{t("ui.tempoLengthMeters", { list: result.meters.join(", ") })}</p>{/if}
-      {#if result.collapsed > 0}<p class="warn">{t("ui.tempoLengthCollapsed", { n: result.collapsed })}</p>{/if}
-      {#if result.merged > 0}<p class:warn={result.mergedMade > 0}>{t(result.mergedMade > 0 ? "ui.tempoLengthMergedMade" : "ui.tempoLengthMerged", { n: result.merged, made: result.mergedMade })}</p>{/if}
+      {#if result.collapsed > 0}<p class="msg-warn">{t("ui.tempoLengthCollapsed", { n: result.collapsed })}</p>{/if}
+      {#if result.merged > 0}<p class:msg-warn={result.mergedMade > 0}>{t(result.mergedMade > 0 ? "ui.tempoLengthMergedMade" : "ui.tempoLengthMerged", { n: result.merged, made: result.mergedMade })}</p>{/if}
       {#if result.rows.length > 0}
         <p class="muted">{t("ui.tempoRampChars", { limit })}</p>
         <ul class="rows">
@@ -199,10 +199,10 @@
           {/each}
         </ul>
       {/if}
-      {#if over}<p class="warn">{t("ui.tempoLengthOver")}</p>{/if}
+      {#if over}<p class="msg-warn">{t("ui.tempoLengthOver")}</p>{/if}
     {/if}
   {/if}
-  {#if error}<p class="warn">{error}</p>{/if}
+  {#if error}<p class="msg-error">{error}</p>{/if}
   <details bind:open={showJumps}>
     <summary>{t("ui.tempoLengthJumps", { n: jumps.length })}</summary>
     {#if jumps.length === 0}
@@ -253,7 +253,7 @@
     flex-wrap: wrap;
   }
   .warn {
-    color: var(--warn, #c48a00);
+    color: var(--danger);
   }
   .rows,
   .jumps {

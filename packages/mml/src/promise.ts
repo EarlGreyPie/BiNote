@@ -189,12 +189,15 @@ function endBreak(before: Song, ref: Song, after: Song, p: EditPromise): Promise
       }
     }
     want.set(old.id, e);
-    if (cmp(trackEnd(now, is), e) < 0) return "track-end";
+    // 게임이 바뀐 곡은 양쪽을 두 게임의 셈으로 옮겨 견준다 (정확한 분수 끝과 그 끝의 틱 자리는 같은 끝이다)
+    if (cmp(gameAt(trackEnd(now, is), lengths), gameAt(e, is)) < 0) return "track-end";
   }
   for (const player of ref.players) {
     let wantEnd: Rat = ZERO;
-    for (const t of ref.tracks) if (t.playerId === player.id && cmp(want.get(t.id)!, wantEnd) > 0) wantEnd = want.get(t.id)!;
-    if (cmp(scoreEnd(after.tracks.filter((t) => t.playerId === player.id), undefined, is), wantEnd) < 0) return "score-end";
+    // 다른 악보로 옮겨 간 트랙은 새 악보에서 끝을 지킨다 (위에서 트랙마다 보았다)
+    const stays = (id: string) => after.tracks.find((t) => t.id === id)!.playerId === player.id;
+    for (const t of ref.tracks) if (t.playerId === player.id && stays(t.id) && cmp(want.get(t.id)!, wantEnd) > 0) wantEnd = want.get(t.id)!;
+    if (cmp(gameAt(scoreEnd(after.tracks.filter((t) => t.playerId === player.id), undefined, is), lengths), gameAt(wantEnd, is)) < 0) return "score-end";
   }
   return undefined;
 }

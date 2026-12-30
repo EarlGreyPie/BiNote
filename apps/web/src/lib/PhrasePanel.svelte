@@ -116,7 +116,7 @@
     return undefined;
   });
   const fixed = $derived(!!phrase && fixedPitch(phrase.song, songProfile(song)));
-  const range = $derived<readonly [number, number]>(phrase ? shiftRange(phrase.song) : [0, 0]);
+  const range = $derived<readonly [number, number]>(phrase ? shiftRange(phrase.song, songProfile(song)) : [0, 0]);
   const clamp = (n: number) => Math.min(range[1], Math.max(range[0], n));
   const fit = $derived(phrase && !fixed ? keyShift(phrase.song, song, cursor) : undefined);
   const semitones = $derived(fixed ? 0 : clamp(moved ?? fit?.semitones ?? 0));
@@ -240,7 +240,7 @@
       input.value = "";
       if (files.length > 0) onfiles(files);
     }} />
-    {#if broken > 0}<p class="problem">{t("ui.phraseBroken", { count: broken })}</p>{/if}
+    {#if broken > 0}<p class="msg-error">{t("ui.phraseBroken", { count: broken })}</p>{/if}
     {#if rows.length === 0}
       <p class="empty">{t("ui.phraseEmpty")}</p>
     {:else if shown.length === 0}
@@ -300,7 +300,7 @@
                 <label class="check"><input type="radio" name="{uid}-new" checked={!addTracks} onchange={() => (addTracks = false)} /> {t("ui.phraseOnlyHere")}</label>
               </span>
             {/if}
-            {#if targets.short > targets.room}<span class="notice">{t("ui.phraseNoRoom")}</span>{/if}
+            {#if targets.short > targets.room}<span class="msg-warn">{t("ui.phraseNoRoom")}</span>{/if}
           </span>
         </div>
         <div class="line" role="radiogroup" aria-label={t("ui.phraseMode")}>
@@ -335,7 +335,7 @@
         </div>
 
         <div class="result" aria-live="polite">
-          {#if lockedNames}<p class="problem">{t("ui.phraseLocked", { names: lockedNames })}</p>{/if}
+          {#if lockedNames}<p class="msg-warn">{t("ui.phraseLocked", { names: lockedNames })}</p>{/if}
           {#if good}
             <p>{t("ui.phraseIncoming", { count: good.stats.incoming })} · {t("ui.phraseRemovedNotes", { count: good.stats.removed })} · <span title={t("ui.phraseFoldedHelp")}>{t("ui.phraseFolded", { count: folded })}</span></p>
             {#if mode === "overwrite" && good.stats.cut > 0}<p>{t("ui.phraseCut", { count: good.stats.cut })}</p>{/if}
@@ -343,15 +343,15 @@
               {#each chars as c (c.id)}
                 <p class:problem={c.after > c.limit}>{t("ui.spansChars", { track: c.fresh ? t("ui.phraseNewTrack") : trackName(c.id), before: c.before.toLocaleString(), after: c.after.toLocaleString(), limit: c.limit.toLocaleString() })}</p>
               {/each}
-              {#if over > 0}<p class="problem">{t("ui.spansOver", { count: over })}</p>{/if}
+              {#if over > 0}<p class="msg-warn">{t("ui.spansOver", { count: over })}</p>{/if}
             {:else}<p class="muted">{t("ui.spansCounting")}</p>{/if}
-            {#if good.stats.meterDiffers}<p class="notice">{t("ui.phraseMeter", { from: meterText(meterAt(phrase.song.timeSig, ZERO)), to: meterText(meterAt(song.timeSig, good.from)) })}</p>{/if}
-            {#if pushed > 0}<p class="notice">{t("ui.phrasePushed", { count: pushed })}{#if hasReference}{" "}{t("ui.phrasePushedReference")}{/if}</p>{/if}
+            {#if good.stats.meterDiffers}<p class="msg-warn">{t("ui.phraseMeter", { from: meterText(meterAt(phrase.song.timeSig, ZERO)), to: meterText(meterAt(song.timeSig, good.from)) })}</p>{/if}
+            {#if pushed > 0}<p class="msg-warn">{t("ui.phrasePushed", { count: pushed })}{#if hasReference}{" "}{t("ui.phrasePushedReference")}{/if}</p>{/if}
             {#if good.clamped > 0}<p>{t("ui.phraseClamped", { count: good.clamped })}</p>{/if}
             {#if good.stats.made > 0}<p>{t("ui.spansMade", { count: good.stats.made })}</p>{/if}
             {#if lead && trackInstrument(song, lead).canonical !== phrase.item.info.instrument}<p class="muted">{t("ui.phraseOrigin", { name: instrumentName(phrase.item.info.instrument) })}</p>{/if}
           {:else if plan && !plan.ok}
-            <p class="problem">{plan.problem === "no-notes" ? t("ui.phrasePickTrack") : plan.problem === "no-place" ? t("ui.phraseNoPlace") : `${t("ui.phraseRefused")} ${problemText(plan.problem)}`}</p>
+            <p class="msg-warn">{plan.problem === "no-notes" ? t("ui.phrasePickTrack") : plan.problem === "no-place" ? t("ui.phraseNoPlace") : `${t("ui.phraseRefused")} ${problemText(plan.problem)}`}</p>
           {/if}
         </div>
       </section>
@@ -450,9 +450,6 @@
   }
   .problem {
     color: var(--danger);
-  }
-  .notice {
-    color: var(--state-stale);
   }
   .empty {
     padding: 14px 4px;

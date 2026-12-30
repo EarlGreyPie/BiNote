@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
-  import { cmp, graceMax, planGrace, toFloat, type GameProfile, type GraceResult, type Note, type Rat, type Song } from "@mmlce/core";
+  import { cmp, graceMax, joinsPitches, planGrace, toFloat, type GameProfile, type GraceResult, type Note, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf } from "./roll";
@@ -195,18 +195,18 @@
     {/if}
   </svg>
   {#if !offsets}
-    <p class="warn">{tabRef ? t("ui.graceBadFrets", { max: tabRef.maxFret }) : t("ui.graceBadSemitones")}</p>
+    <p class="msg-error">{tabRef ? t("ui.graceBadFrets", { max: tabRef.maxFret }) : t("ui.graceBadSemitones")}</p>
   {:else if result.tooMany}
-    <p class="warn">{result.max === 0 ? (choice.timing === "on" ? t("ui.graceNoRoomOn") : t("ui.graceNoRoomBefore")) : t("ui.graceTooMany", { n: count, max: result.max })}</p>
+    <p class="msg-error">{result.max === 0 ? (choice.timing === "on" ? t("ui.graceNoRoomOn") : t("ui.graceNoRoomBefore")) : t("ui.graceTooMany", { n: count, max: result.max })}</p>
   {:else}
     <p class="muted">
       {t("ui.graceMade", { n: result.made, count })}{#if chars}{` · ${t("ui.slideChars", { n: chars.delta })}`}{/if}
     </p>
-    {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+    {#if chars?.over}<p class="msg-warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
     {#if s.tied + s.short + s.unwritable + s.locked + s.range > 0}
       <p class="muted">{t("ui.graceSkipped", { tied: s.tied, short: s.short + s.unwritable, locked: s.locked, range: s.range })}</p>
     {/if}
-    {#if s.bend > 0}<p class="warn">{t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit })}</p>{/if}
+    {#if s.bend > 0}<p class="msg-warn">{joinsPitches(profile) ? t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit }) : t("ui.slurNotInGame", { n: s.bend })}</p>{/if}
   {/if}
   <footer class="actions">
     <span class="spacer"></span>
@@ -274,8 +274,8 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-error,
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

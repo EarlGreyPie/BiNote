@@ -81,6 +81,8 @@
     onselectedvolume: (vol: number) => void;
     /** 고른 음을 음마다 ±by (−/+ 단추, 차이를 지킨다) */
     onselectedvolumestep: (by: number) => void;
+    /** 피아노롤 도구 단축키 (단추 풀이와 이름표에 붙인다). 키가 없으면 undefined */
+    toolKeys?: { readonly pen: string | undefined; readonly select: string | undefined; readonly eraser: string | undefined; readonly split: string | undefined };
     /** 마디 넣기·빼기 단축키 (메뉴 옆에 보이고 단추 풀이에 붙인다). 키가 없으면 undefined */
     barKeys: { readonly insert: string | undefined; readonly delete: string | undefined };
     /** 마디 넣기·빼기. 커서가 없으면 앱이 곡 처음에서 한다 (곡이 열려 있으면 늘 켜져 있다) */
@@ -178,6 +180,7 @@
     selectedVolume,
     onselectedvolume,
     onselectedvolumestep,
+    toolKeys,
     barKeys,
     onbar,
     onfit,
@@ -644,10 +647,10 @@
 
   <!-- ① 도구 (보기마다 내용만 다르다) -->
   {#if viewMode === "roll"}
-    <button class="icon" class:on={tool === "pen"} title={names ? undefined : t("ui.toolPenHelp")} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") }} aria-pressed={tool === "pen"} onclick={() => ontool("pen")}>
+    <button class="icon" class:on={tool === "pen"} title={names ? undefined : t("ui.toolPenHelp") + keyNote(toolKeys?.pen)} aria-label={t("ui.toolPen")} use:buttonName={{ on: names, name: t("ui.toolPen") + keyNote(toolKeys?.pen) }} aria-pressed={tool === "pen"} onclick={() => ontool("pen")}>
       <Icon name="pencil" />
     </button>
-    <button class="icon" data-guide="toolbar.select" class:on={tool === "select"} title={names ? undefined : t("ui.toolSelectHelp")} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") }} aria-pressed={tool === "select"} onclick={() => ontool("select")}>
+    <button class="icon" data-guide="toolbar.select" class:on={tool === "select"} title={names ? undefined : t("ui.toolSelectHelp") + keyNote(toolKeys?.select)} aria-label={t("ui.toolSelect")} use:buttonName={{ on: names, name: t("ui.toolSelect") + keyNote(toolKeys?.select) }} aria-pressed={tool === "select"} onclick={() => ontool("select")}>
       <Icon name="pointer" />
     </button>
     {#if tool === "select"}
@@ -662,10 +665,10 @@
         <Icon name={selectMove ? "lock-open" : "lock"} />
       </button>
     {/if}
-    <button class="icon" class:on={tool === "eraser"} title={names ? undefined : t("ui.eraserHelp")} aria-label={t("ui.eraser")} use:buttonName={{ on: names, name: t("ui.eraser") }} aria-pressed={tool === "eraser"} onclick={() => ontool("eraser")}>
+    <button class="icon" class:on={tool === "eraser"} title={names ? undefined : t("ui.eraserHelp") + keyNote(toolKeys?.eraser)} aria-label={t("ui.eraser")} use:buttonName={{ on: names, name: t("ui.eraser") + keyNote(toolKeys?.eraser) }} aria-pressed={tool === "eraser"} onclick={() => ontool("eraser")}>
       <Icon name="eraser" />
     </button>
-    <button class="icon" class:on={tool === "split"} title={names ? undefined : t("ui.toolSplitHelp")} aria-label={t("ui.toolSplit")} use:buttonName={{ on: names, name: t("ui.toolSplit") }} aria-pressed={tool === "split"} onclick={() => ontool("split")}>
+    <button class="icon" class:on={tool === "split"} title={names ? undefined : t("ui.toolSplitHelp") + keyNote(toolKeys?.split)} aria-label={t("ui.toolSplit")} use:buttonName={{ on: names, name: t("ui.toolSplit") + keyNote(toolKeys?.split) }} aria-pressed={tool === "split"} onclick={() => ontool("split")}>
       <Icon name="scissors" />
     </button>
     {#if labs.on}

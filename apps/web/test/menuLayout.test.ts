@@ -37,7 +37,7 @@ const BEFORE_BETA5: Record<string, readonly MenuSlot[]> = {
     "song.info", "song.transpose", "song.volume", "song.keyFit", "song.chordAtt", "song.voice", "song.meter", "song.insertBar", "song.deleteBar", "song.deleteBars",
     "song.tapTempo", "song.tempoClear", "song.tempoChange", "song.tempoRamp", "view.tempoList", "song.fermata", "song.tempoSnap", "song.tempoTidy", "lab.tempoLength", "song.tempoFillScores",
     "song.offgrid", "song.restoreTuplets", "song.foldReview", "song.checks", "song.fastRun", "song.addTrack", "song.addScore",
-    "song.distribute", "song.merge", "song.split", "song.compact",
+    "song.distribute", "song.merge", "song.split", "song.cutHere", "song.compact",
   ],
   // 보기 메뉴의 "단축키"는 도움말 메뉴에만 남겼다 (같은 창, 같은 단축키)
   보기: [
@@ -108,6 +108,7 @@ describe("메뉴 자리표", () => {
   it("실험실 안 묶음은 정식 메뉴 묶음과 같은 이름을 쓴다 (승급할 때 옮길 곳)", () => {
     expect(GROUP_LABELS["lab.technique"]).toBe(GROUP_LABELS["edit.technique"]);
     expect(GROUP_LABELS["lab.tempo"]).toBe(GROUP_LABELS["song.tempo"]);
+    expect(GROUP_LABELS["lab.show"]).toBe(GROUP_LABELS["view.show"]);
   });
 
   it("묶음 이름 문구가 5개 언어에 모두 있다", () => {

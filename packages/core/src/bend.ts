@@ -1,6 +1,6 @@
 import { add, cmp, div, mul, rat, sub, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { crossesTimbre, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
+import { joinsPitches, crossesTimbre, fallsSilent, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
 import { gameLengths, shortestLength, type LengthLimit } from "./note-length.js";
 import { replaceNotes, tieChains } from "./note-edit.js";
 import { positionToSeconds } from "./time.js";
@@ -240,7 +240,7 @@ function planTrack(
       out.skipped.tied++;
       continue;
     }
-    if (P < 0 || P + k > 127) {
+    if (P < 0 || P + k > 127 || fallsSilent(n.pitch, Array.from({ length: k + 1 }, (_, i) => P + i), range)) {
       out.skipped.range++;
       continue;
     }
@@ -318,7 +318,7 @@ function planTrack(
     made++;
   }
   if (made === 0) return none;
-  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()));
+  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()), joinsPitches(profile));
   return { notes, made, sampleCut: sampleCutChains(song, notes, touched, profile, options.instrument), zoneCrossings, atFloor, slow, ms };
 }
 

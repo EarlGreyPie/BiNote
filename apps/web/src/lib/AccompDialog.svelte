@@ -9,7 +9,7 @@
     chordRoman,
     cmp,
     flatKey,
-    INSTRUMENTS,
+    instrumentsOf,
     isPending,
     maxChordsOf,
     meterAt,
@@ -307,7 +307,7 @@
 
   <h3 title={t("ui.accompChordsHelp")}>{t("ui.accompChords")}</h3>
   {#if suggestion.length === 0}
-    <p class="warn">{t("ui.accompNoRange")}</p>
+    <p class="msg-warn">{t("ui.accompNoRange")}</p>
   {:else}
     {#if fromSong}
       <p class="muted fine" data-accomp-found>
@@ -376,7 +376,7 @@
           <label><input type="radio" name="accomp-place" checked={place === "new"} onchange={() => set({ place: "new", count: undefined })} /> {t("ui.accompPlayNew")} <span class="muted fine">{t("ui.accompPlayNewNote")}</span></label>
           {#if place === "new"}
             <select value={newInstrument} aria-label={t("ui.accompInstrument")} onchange={(e) => set({ instrument: e.currentTarget.value })}>
-              {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
+              {#each instrumentsOf(profile).filter((i) => i.id === newInstrument || !i.kit) as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
             </select>
           {/if}
         </span>
@@ -412,14 +412,14 @@
       </div>
 
       {#if plan && !plan.ok}
-        <p class="warn">
+        <p class="msg-warn">
           {#if plan.reason === "tracks"}{t("ui.accompTracksShort", { have: maxTracks, need: plan.need })}
           {:else if plan.reason === "meter"}{t("ui.accompMeterOff", { now: plan.meter ? meterText(plan.meter) : "" })}
           {:else}{t("ui.accompEmpty")}{/if}
         </p>
       {:else if plan?.ok}
         <div class="sum" data-accomp-sum>
-          <strong class="people" class:more={people > 1}>
+          <strong class="people" class:msg-warn={people > 1}>
             {#if place === "same"}{t(people > 1 ? "ui.accompSumSameMore" : "ui.accompSumSame", { n: usedTracks + specs.length, people })}
             {:else}{t(people > 1 ? "ui.accompSumNewMore" : "ui.accompSumNew", { n: specs.length, people })}{/if}
           </strong>
@@ -437,7 +437,7 @@
               <span class="chars" class:warn={c.over}>{t("ui.accompChars", { n: c.n.toLocaleString(), limit: c.limit.toLocaleString() })}</span>
             {/each}
           </div>
-          {#if anyOver}<p class="warn fine">{t("ui.accompCharsOver")}</p>{:else if bassFull}<p class="muted fine">{t("ui.accompBassFull")}</p>{/if}
+          {#if anyOver}<p class="msg-warn fine">{t("ui.accompCharsOver")}</p>{:else if bassFull}<p class="muted fine">{t("ui.accompBassFull")}</p>{/if}
           {#if plan.adjusted.thinned + plan.adjusted.together > 0}<p class="muted fine">{t("ui.accompAdjusted", { thinned: plan.adjusted.thinned, together: plan.adjusted.together })}</p>{/if}
           {#if plan.skipped.low + plan.skipped.unison + plan.skipped.unwritable > 0}
             <p class="muted fine">{t("ui.accompSkipped", { low: plan.skipped.low, unison: plan.skipped.unison, unwritable: plan.skipped.unwritable })}</p>
@@ -520,7 +520,7 @@
     right: 3px;
     font-size: var(--size-caption);
     line-height: 1.2;
-    color: var(--warn);
+    color: var(--state-stale);
   }
   .two {
     display: grid;
@@ -554,9 +554,6 @@
   }
   .sum p {
     margin: 4px 0 0;
-  }
-  .people.more {
-    color: var(--warn);
   }
   .bars {
     display: grid;
@@ -616,6 +613,8 @@
   }
   .warn {
     color: var(--danger);
+  }
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

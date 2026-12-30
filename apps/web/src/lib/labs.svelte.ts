@@ -1,3 +1,4 @@
+import { DEFAULT_PROFILE, songProfile, type GameProfile } from "@mmlce/core";
 import { BASIC_SCRIPTOR_ON } from "./basicScriptor";
 import { currentIsBeta, labsStart } from "./labsStart";
 import { loadStored, saveStored } from "./persist";
@@ -17,11 +18,11 @@ const IMPORT_GAME_KEY = "mmlce.labs.importGame";
 export { FADE_DB } from "@mmlce/core";
 
 /**
- * PC 마비노기 게임 바꾸기를 보일지 (실험실 안에서만). 1.1.0-beta.3에서 다시 설계해 실험실에 켰다가, PC 쪽 재측정이 남아
- * 1.1.0에서는 실험실에서도 숨기고 1.2로 미룬다 (EarlGreyPie 2026-12-22). 끄면 실험실 목록·게임 ▸·불러올 때 게임 ▸ 이 숨고,
- * 글은 늘 기본 게임으로 읽는다 (importGameId). 이미 PC 게임으로 저장된 곡은 그 게임 그대로 열린다
+ * PC 마비노기 게임 바꾸기를 보일지 (실험실 안에서만). 베타 판(-beta.N, -rc.N)에서만 켜고 정식판에서는 숨긴다 (EarlGreyPie 2026-12-30):
+ * 값이 대부분 PC에서 잰 것이 아니라(GameProfile.pending) 베타에서 PC 연주자가 써 보고 확인한다. 끄면 실험실 목록·게임 ▸·새 곡과 불러올 때 게임 ▸·시작 화면 게임 스위치·편집 화면 게임 표시가 숨고,
+ * 새 곡과 글은 늘 기본 게임이다 (newSongProfile). 이미 PC 게임으로 저장된 곡은 그 게임 그대로 열린다
  */
-export const PC_GAME_ON = false;
+export const PC_GAME_ON: boolean = currentIsBeta();
 
 /**
  * 다른 곡 이어 붙이기를 보일지 (실험실 안에서만). 1.1.0-beta.2에서는 숨겼다가(Codex 점검 지적이 이어짐) beta.3에서
@@ -44,16 +45,16 @@ export const DRIVE_AUTO_ON = true;
 /**
  * 1.1.0에서도 실험실에 남는 기능 (EarlGreyPie 2026-12-22 확정, 설계 "1.1.0 실험실 정식 승급 목록").
  * 나머지 39개(고스트 노트·오선보·명령 찾기·곡 버전 …)는 1.1.0에 정식이 되어 이 목록과 labs.on 막음에서 빠졌다.
- * 실측값·실기 확인이 남았거나 더 써 봐야 하는 것만 여기 남긴다. gameProfile은 1.2로 미뤄 1.1.0에서는 실험실에서도 숨긴다 (PC_GAME_ON)
+ * 실측값·실기 확인이 남았거나 더 써 봐야 하는 것만 여기 남긴다. gameProfile은 1.1.5-beta.9부터 베타 판에서만 보인다 (PC_GAME_ON)
  * 1.1.5에는 전체 백업, 설정 내보내기·가져오기, 트랙별 WAV로 저장, 곡 전체 미니맵이 정식이 되었다 (EarlGreyPie 2026-12-26)
  */
-export type LabFeatureId = "pedal" | "chordStart" | "accomp" | "reharm" | "midiBudget" | "mergeScore" | "mergeTarget" | "mergeJoin" | "bookPeople" | "fitTrim" | "fitPlan" | "instrumentKey" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "scorePrint" | "tempoFit" | "tempoFold" | "volumeFit" | "loudnessGuide" | "gameProfile" | "pasteAt" | "syncTap" | "referenceCut" | "sectionOrder" | "similarSpans" | "phraseBank" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "ensembleCard" | "duoPlay" | "recordTakes" | "tapEntry" | "shareLink" | "keepPitch" | "soundMap" | "drive" | "driveAuto" | "gpImport";
+export type LabFeatureId = "midiOut" | "pedal" | "chordStart" | "accomp" | "reharm" | "midiBudget" | "mergeScore" | "mergeTarget" | "mergeJoin" | "bookPeople" | "fitTrim" | "fitPlan" | "instrumentKey" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "scorePrint" | "tempoFit" | "tempoFold" | "volumeFit" | "loudnessGuide" | "gameProfile" | "gameMove" | "pasteAt" | "syncTap" | "referenceCut" | "sectionOrder" | "similarSpans" | "phraseBank" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "drumStaff" | "ensembleCard" | "duoPlay" | "recordTakes" | "tapEntry" | "shareLink" | "keepPitch" | "soundMap" | "drive" | "driveAuto" | "gpImport" | "cutMarker";
 
 export interface LabFeature {
   readonly id: LabFeatureId;
   /** 메뉴·설정에 쓰는 이름과 설명 문구 키 */
-  readonly label: "ui.labPedal" | "ui.labChordStart" | "ui.labAccomp" | "ui.labReharm" | "ui.labMidiBudget" | "ui.labMergeScore" | "ui.labMergeTarget" | "ui.labMergeJoin" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labFitPlan" | "ui.instrumentKey" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.print" | "ui.tempoFit" | "ui.volumeFit" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labSectionOrder" | "ui.labSimilarSpans" | "ui.labPhraseBank" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.tapEntry" | "ui.labShare" | "ui.keepPitch" | "ui.soundMap" | "ui.labDrive" | "ui.labDriveAuto" | "ui.labGpImport";
-  readonly help: "ui.labPedalHelp" | "ui.labChordStartHelp" | "ui.labAccompHelp" | "ui.labReharmHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeScoreHelp" | "ui.labMergeTargetHelp" | "ui.labMergeJoinHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labFitPlanHelp" | "ui.labInstrumentKeyHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labPrintHelp" | "ui.labTempoFitHelp" | "ui.labVolumeFitHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labSectionOrderHelp" | "ui.labSimilarSpansHelp" | "ui.labPhraseBankHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.tapEntryHelp" | "ui.shareHelp" | "ui.labKeepPitchHelp" | "ui.labSoundMapHelp" | "ui.labDriveHelp" | "ui.labDriveAutoHelp" | "ui.labGpImportHelp";
+  readonly label: "ui.midiOut" | "ui.labPedal" | "ui.labChordStart" | "ui.labAccomp" | "ui.labReharm" | "ui.labMidiBudget" | "ui.labMergeScore" | "ui.labMergeTarget" | "ui.labMergeJoin" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labFitPlan" | "ui.instrumentKey" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.print" | "ui.tempoFit" | "ui.volumeFit" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.gameMove" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labSectionOrder" | "ui.labSimilarSpans" | "ui.labPhraseBank" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labDrumStaff" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.tapEntry" | "ui.labShare" | "ui.keepPitch" | "ui.soundMap" | "ui.labDrive" | "ui.labDriveAuto" | "ui.labGpImport" | "ui.labCutMarker";
+  readonly help: "ui.labMidiOutHelp" | "ui.labPedalHelp" | "ui.labChordStartHelp" | "ui.labAccompHelp" | "ui.labReharmHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeScoreHelp" | "ui.labMergeTargetHelp" | "ui.labMergeJoinHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labFitPlanHelp" | "ui.labInstrumentKeyHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labPrintHelp" | "ui.labTempoFitHelp" | "ui.labVolumeFitHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labGameMoveHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labSectionOrderHelp" | "ui.labSimilarSpansHelp" | "ui.labPhraseBankHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labDrumStaffHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.tapEntryHelp" | "ui.shareHelp" | "ui.labKeepPitchHelp" | "ui.labSoundMapHelp" | "ui.labDriveHelp" | "ui.labDriveAutoHelp" | "ui.labGpImportHelp" | "ui.labCutMarkerHelp";
 }
 
 /** 실험실 기능 목록 (메뉴와 설정 설명이 이 순서를 따른다) */
@@ -107,6 +108,9 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "loudnessGuide", label: "ui.labLoudnessGuide", help: "ui.labLoudnessGuideHelp" },
   // 실험실 메뉴의 게임 하위 메뉴: 곡의 게임 이름표를 바꾼다 (음은 움직이지 않고 글만 그 게임 모양으로 쓴다, 실행 취소 한 칸)
   { id: "gameProfile", label: "ui.labGameProfile", help: "ui.labGameProfileHelp" },
+  // 실험실 → 게임 ▸ "다른 게임용으로 옮기기…", 제목 옆 게임 표시, 게임을 바꾼 뒤 안내 줄, 곡 검사 줄, 명령 찾기. 세 보기에서 같은 창이다
+  // (1.1.5, 설계_다른게임용으로_옮기기.md)
+  { id: "gameMove", label: "ui.gameMove", help: "ui.labGameMoveHelp" },
   // 실험실 → 가져오기·내보내기 ▸ "다른 곡 이어 붙이기…"로 연다 (다른 곡의 마디 구간을 이 곡의 고른 마디부터 모든 트랙째 붙이기)
   { id: "pasteAt", label: "ui.labPasteAt", help: "ui.labPasteAtHelp" },
   // 설정 → 재생 → 화면 싱크 보정 옆 단추. 딸깍에 맞춰 눌러 보정 숫자를 채운다 (곡은 바꾸지 않는다, 숫자 칸은 실험실을 꺼도 그대로)
@@ -128,6 +132,8 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "chordRow", label: "ui.labChordRow", help: "ui.labChordRowHelp" },
   // 보기만: 실험실 메뉴와 오선보 머리줄에서 켜고 끈다. 만든 기록(짧게 끊기·꾸밈음·트릴·아르페지오)을 오선보와 타브에서 악보 기호로 그린다. 피아노롤은 실제 음 그대로 (1.1.5, 설계_악상기호_MusicXML_MIDI.md 7.2)
   { id: "noteSymbols", label: "ui.labNoteSymbols", help: "ui.labNoteSymbolsHelp" },
+  // 보기만: 실험실 메뉴에서 켜고 끈다. 오선보(와 인쇄, MusicXML)에서 큰북·심벌즈 트랙을 한 단에 모아 드럼 악보 자리와 머리로 그린다. 악보 표기라 피아노롤과 타브는 그대로다 (설계_오선보_드럼보_보기.md)
+  { id: "drumStaff", label: "ui.labDrumStaff", help: "ui.labDrumStaffHelp" },
   // 실험실 → 합주 안내…, 살펴보기 칸의 곡 묶음, 명령 찾기, MML로 내보내기 창 위의 접는 띠. 세 보기에서 같은 창이다 (1.1.5, 설계_합주안내_카드와_공유링크.md)
   // 붙여넣은 직후와 공유받은 곡을 연 직후의 요약 알림도 이 기능에 든다 (1.1.5)
   { id: "ensembleCard", label: "ui.labEnsemble", help: "ui.labEnsembleHelp" },
@@ -157,10 +163,16 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   // 메뉴 항목 없이 재생 버튼 옆 메뉴에 "원곡 음높이 지키기"가, 원곡 줄에 음높이(반음·센트)가 생긴다. 듣기만 바뀌고 곡은 그대로다. 탭 템포 줄이 열려 있으면 쉰다
   // (1.1.5, 설계_느린재생_소리지도.md 4장)
   { id: "keepPitch", label: "ui.keepPitch", help: "ui.labKeepPitchHelp" },
+  // 실험실 → 가져오기·내보내기 ▸ MIDI 출력…, 명령 찾기, 상태줄, 악기와 소리 창의 다른 소리로 듣기 → 외부 MIDI. 고른 트랙의 연주를 신디사이저나 PC의 가상 악기로 보낸다.
+  // 듣기만 바뀌고 곡은 그대로다. 트랙에 거는 설정이라 세 보기에서 같다 (승급하면 도구 메뉴의 MIDI 키보드 연결 옆으로, 1.1.5, 설계_MIDI출력과_드럼키트_듣기.md 4장)
+  { id: "midiOut", label: "ui.midiOut", help: "ui.labMidiOutHelp" },
   // 메뉴 항목 없이 원곡 줄에 "소리 지도" 버튼이 생긴다. 피아노롤 음 뒤에만 그리고, 타브·오선보는 피아노롤을 나란히 여는 안내를 보인다. 켤 때만 계산하고 곡은 그대로다
   // (1.1.5, 설계_느린재생_소리지도.md 5장)
   { id: "soundMap", label: "ui.soundMap", help: "ui.labSoundMapHelp" },
-] satisfies LabFeature[]).filter((f) => (PC_GAME_ON || f.id !== "gameProfile") && (PASTE_AT_ON || f.id !== "pasteAt") && (DRIVE_ON || f.id !== "drive") && ((DRIVE_ON && DRIVE_AUTO_ON) || f.id !== "driveAuto"));
+  // 템포·박자·마커 창의 "여기서 악보책 나누기", 곡 → 글자 수 맞추기 ▸ 커서 자리에서 악보책 나누기(Alt+Shift+M), 마커 목록의 가위 버튼, 악보책 나누기 창의 고정.
+  // 세 보기에서 같고 곡에 저장된다. 실험실을 꺼도 곡에 있는 나눌 자리 마커는 지킨다 (1.1.5, 설계_악보책_나눌자리_마커.md)
+  { id: "cutMarker", label: "ui.labCutMarker", help: "ui.labCutMarkerHelp" },
+] satisfies LabFeature[]).filter((f) => (PC_GAME_ON || (f.id !== "gameProfile" && f.id !== "gameMove")) && (PASTE_AT_ON || f.id !== "pasteAt") && (DRIVE_ON || f.id !== "drive") && ((DRIVE_ON && DRIVE_AUTO_ON) || f.id !== "driveAuto"));
 
 export const labs = $state({
   on: loadStored(LABS_KEY, (raw) => labsStart(raw, currentIsBeta())),
@@ -211,9 +223,18 @@ export function setLiveEdit(on: boolean): void {
   saveStored(LIVE_EDIT_KEY, on ? "1" : "0");
 }
 
-/** 파일·MML@ 글을 읽을 게임 (실험실을 껐으면 기본 게임, undefined) */
-export function importGameId(): string | undefined {
-  return labs.on && PC_GAME_ON ? labs.importGame : undefined;
+/** 게임을 고르는 화면(시작 화면 스위치, 편집 화면 게임 표시, 목록의 이름표, 게임마다 강조색)을 보일지 */
+export function gameChoiceOn(): boolean {
+  return labs.on && PC_GAME_ON;
+}
+
+/**
+ * 새로 생기는 곡의 게임. 새 악보, 화음으로 시작, 서식, 3MLE·마비꼬·MML@ 글, MIDI·MusicXML·기타 프로 가져오기가 모두 이 값 하나로 정한다.
+ * 시작 화면의 스위치와 실험실 메뉴가 바꾸는 저장 값이며, 열려 있던 곡의 게임은 따르지 않는다. 보이지 않을 때(gameChoiceOn)와 모르는 값이면 기본 게임.
+ * 저장된 곡(.mme, 지난 작업, 공유 링크, 예제)은 자기 게임 그대로 열리므로 이 값을 보지 않는다
+ */
+export function newSongProfile(): GameProfile {
+  return songProfile({ meta: { profileId: (gameChoiceOn() ? labs.importGame : undefined) ?? DEFAULT_PROFILE.id } });
 }
 
 export function setImportGame(profileId: string): void {

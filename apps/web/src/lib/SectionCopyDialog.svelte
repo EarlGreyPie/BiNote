@@ -85,9 +85,9 @@
   </div>
   <div class="preview" role="status">
     {#if !bars}
-      <p class="warn small">{t("ui.sectionCopyBadBars")}</p>
+      <p class="msg-error small">{t("ui.sectionCopyBadBars")}</p>
     {:else if plan && !plan.ok}
-      <p class="warn small">{plan.problem}</p>
+      <p class="msg-error small">{plan.problem}</p>
     {:else if plan}
       <p class="small">{t("ui.sectionCopyStats", { notes: plan.incoming ?? 0, pushed: plan.pushed ?? 0 })}</p>
       {#if (plan.split ?? 0) > 0 || (plan.made ?? 0) > 0}
@@ -103,7 +103,7 @@
             {/each}
           </tbody>
         </table>
-        {#if over.length > 0}<p class="warn small">{t("ui.sectionCopyOver", { n: over.length })}</p>{/if}
+        {#if over.length > 0}<p class="msg-warn small">{t("ui.sectionCopyOver", { n: over.length })}</p>{/if}
       {/if}
     {/if}
   </div>
@@ -160,8 +160,7 @@
     padding: 2px 6px;
     border-bottom: 1px solid var(--line);
   }
-  tr.over td,
-  .warn {
+  tr.over td {
     color: var(--danger);
   }
   .actions {

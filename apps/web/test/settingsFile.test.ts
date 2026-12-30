@@ -1,6 +1,6 @@
 import { newSong } from "@mmlce/mml";
 import { describe, expect, it } from "vitest";
-import { USER_KEYMAP_LIMIT, type KeymapStore, type UserKeymap } from "../src/lib/keymapStore";
+import { KEYMAP_REV, USER_KEYMAP_LIMIT, type KeymapStore, type UserKeymap } from "../src/lib/keymapStore";
 import { deviceKind } from "../src/lib/deviceKind";
 import { BACKUP_KEY, exportSettings, groupsIn, initialGroups, planImport, planReset, planRestore, readSettings, settingsFileName, SETTINGS_FILE_MAX, writePlan, type SettingsFile, type SettingsStorage } from "../src/lib/settingsFile";
 import { SETTING_GROUPS, SETTINGS, type SettingGroup } from "../src/lib/settingsRegistry";
@@ -28,7 +28,7 @@ class Store implements SettingsStorage {
   }
 }
 
-const keymap = (id: string, name: string, key = "F9"): UserKeymap => ({ id, name, base: "mmlce", overrides: { "edit.undo": [key] } });
+const keymap = (id: string, name: string, key = "F9"): UserKeymap => ({ id, name, base: "mmlce", overrides: { "edit.undo": [key] }, rev: KEYMAP_REV });
 const keymaps = (user: UserKeymap[], active: KeymapStore["active"] = { kind: "builtin", id: "mmlce" }) => JSON.stringify({ v: 1, active, user } satisfies KeymapStore);
 const song = newSong({ playerName: "p", trackName: "t", profileId: "mobile" });
 const template = (id: string, name: string): StoredTemplate => ({ id, kind: "song", name, createdAt: 1, project: templateText("song", name, song) });

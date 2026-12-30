@@ -22,6 +22,7 @@ import {
   type Rat,
   type Song,
   type Track,
+  soundedSong,
 } from "@mmlce/core";
 import {
   appendSong,
@@ -207,7 +208,7 @@ describe("가장자리 경우 (설계 문서 28가지 가운데 코드로 보는
     if (r.frozen === 0) expect(r.notes.filter((n) => ["a", "b", "c"].includes(n.id)).length).toBeGreaterThan(0);
   });
 
-  it("15 가장 짧은 길이(l128, 3틱)보다 짧은 음은 곡에 그대로, 게임 모양 문제로 적힌다", () => {
+  it("15 가장 짧은 길이(l64, 6틱)보다 짧은 음은 곡에 그대로, 게임 모양 문제로 적힌다", () => {
     const s = song([track("a", [note("a", rat(0), rat(1, 192)), note("b", rat(1, 192), rat(1, 4))])]);
     const g = toGame(s);
     expect(s.tracks[0]!.notes[0]!.dur).toEqual(rat(1, 192));
@@ -429,7 +430,8 @@ describe("무작위 묶음", { timeout: 60_000 }, () => {
   it("마. 출력 일치: 게임 글·클립보드·글자 수 줄인 글을 다시 읽으면 게임 모양 곡(toGame)과 같은 음이다 (300)", () => {
     for (let seed = 1; seed <= 300; seed++) {
       const s = randomSong(seed, "pc");
-      const g = toGame(s).song;
+      // 게임 글은 높이가 다른 음의 &를 적지 않는다
+      const g = soundedSong(toGame(s).song);
       if (s.tracks.some((t) => (toGame(s).issues.get(t.id) ?? []).length > 0)) continue;
       const scores = gameScores(s, 6);
       for (const score of scores) {

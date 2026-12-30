@@ -2,6 +2,7 @@
   import { rangeFill } from "@mmlce/ui/rangeFill";
   import type { Song, Track } from "@mmlce/core";
   import { t } from "./i18n.svelte";
+  import { commandHint } from "./activeKeys.svelte";
   import TrackVolumeStep from "./TrackVolumeStep.svelte";
   import type { VolumeStepper } from "./trackVolumeStep";
   import { LISTEN_DB_MAX, LISTEN_DB_MIN, LISTEN_DB_STEP, listenDbText } from "./listenMix";
@@ -61,8 +62,8 @@
         <button class="name" title={name} aria-current={tr.id === activeTrackId ? "true" : undefined} onclick={() => onpick(tr.id)}>
           <span class="dot" style:--track-color={trackColor(tr)}></span><span class="label">{name}</span>
         </button>
-        <button class="ms" class:lit={tr.mute} title={t("ui.mute")} aria-label={`${name} ${t("ui.mute")}`} aria-pressed={tr.mute} onclick={() => onlisten(tr.id, { mute: !tr.mute })}>{t("ui.muteShort")}</button>
-        <button class="ms" class:lit={tr.solo} title={t("ui.solo")} aria-label={`${name} ${t("ui.solo")}`} aria-pressed={tr.solo} onclick={() => onlisten(tr.id, { solo: !tr.solo })}>{t("ui.soloShort")}</button>
+        <button class="ms" class:lit={tr.mute} title={t("ui.mute") + (tr.id === activeTrackId ? commandHint("track.mute") : "")} aria-label={`${name} ${t("ui.mute")}`} aria-pressed={tr.mute} onclick={() => onlisten(tr.id, { mute: !tr.mute })}>{t("ui.muteShort")}</button>
+        <button class="ms" class:lit={tr.solo} title={t("ui.solo") + (tr.id === activeTrackId ? commandHint("track.solo") : "")} aria-label={`${name} ${t("ui.solo")}`} aria-pressed={tr.solo} onclick={() => onlisten(tr.id, { solo: !tr.solo })}>{t("ui.soloShort")}</button>
         <TrackVolumeStep stepper={volumeStep} trackId={tr.id} name={`${name} ${t("ui.inspectorVolume")}`} />
         <input
           type="range" use:rangeFill

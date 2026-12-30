@@ -45,17 +45,17 @@ function volumeBefore(notes: readonly Note[], at: Rat): number {
 }
 
 /** at 자리에 dur 길이 음을 덮어써 넣은 결과. 잘리거나 지워진 음(loss)도 함께 */
-export function inputNote(notes: readonly Note[], at: Rat, dur: Rat, pitch: number, id: string): { notes: Note[]; note: Note; loss: PlaceLoss } {
+export function inputNote(notes: readonly Note[], at: Rat, dur: Rat, pitch: number, id: string, joins: boolean): { notes: Note[]; note: Note; loss: PlaceLoss } {
   const note: Note = { id, start: at, dur, pitch, vol: volumeBefore(notes, at), tie: "none" };
-  return { notes: placeNote(notes, note), note, loss: placeLoss(notes, new Map([[id, note]])) };
+  return { notes: placeNote(notes, note, undefined, joins), note, loss: placeLoss(notes, new Map([[id, note]])) };
 }
 
 /** 방금 넣은 음을 dur만큼 늘린 결과 (+ 글쇠). 그 음이 없으면 undefined. 늘어난 끝이 뒤 음을 덮으면 loss로 알린다 */
-export function extendNote(notes: readonly Note[], id: string, dur: Rat): { notes: Note[]; note: Note; loss: PlaceLoss } | undefined {
+export function extendNote(notes: readonly Note[], id: string, dur: Rat, joins: boolean): { notes: Note[]; note: Note; loss: PlaceLoss } | undefined {
   const was = notes.find((n) => n.id === id);
   if (!was) return undefined;
   const note: Note = { ...was, dur: add(was.dur, dur) };
-  return { notes: placeNote(notes, note), note, loss: placeLoss(notes, new Map([[id, note]])) };
+  return { notes: placeNote(notes, note, undefined, joins), note, loss: placeLoss(notes, new Map([[id, note]])) };
 }
 
 /**

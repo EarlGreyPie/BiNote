@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chordName, moveHarmony, rat, reharmCandidates, startsIn, type AccompChord, type ModeKey, type Note, type ReharmInput, type TimeSigEvent } from "../src/index.js";
+import { chordName, isSilentPitch, moveHarmony, PC_PROFILE, rat, reharmCandidates, soundingRangeOf, startsIn, type AccompChord, type ModeKey, type Note, type ReharmInput, type TimeSigEvent } from "../src/index.js";
 
 // 화음 바꾸기의 후보와 음 옮기기 (실험실 reharm, 설계_화음_바꾸기.md 5절, 6.2절)
 
@@ -156,5 +156,15 @@ describe("이미 있는 반주의 음 옮기기", () => {
     expect(startsIn([{ notes: [note(0, 8, 48)] }], rat(1, 2), rat(1))).toBe(false);
     expect(startsIn([{ notes: [note(0, 4, 48, { tie: "next" }), note(4, 4, 48)] }], rat(1, 2), rat(1))).toBe(false);
     expect(startsIn([{ notes: [note(0, 4, 48), note(4, 4, 48)] }], rat(1, 2), rat(1))).toBe(true);
+  });
+
+  it("소리가 나지 않는 높이로는 옮기지 않는다 (PC 베이스)", () => {
+    const gaps = soundingRangeOf(PC_PROFILE, "bass-guitar");
+    const notes = [note(0, 8, 43), note(0, 8, 55), note(0, 8, 62)];
+    const to: AccompChord = { root: 5, kind: "major" };
+    const silent = (r: { readonly low: number; readonly high: number }) =>
+      moveHarmony({ tracks: [{ id: "a", notes, range: r }], parts: whole(to), from: G7, melody: [] }).changes.flatMap((c) => c.notes).filter((n) => isSilentPitch(n.pitch, gaps));
+    expect(silent({ low: gaps.low, high: gaps.high }).length).toBeGreaterThan(0);
+    expect(silent(gaps)).toEqual([]);
   });
 });

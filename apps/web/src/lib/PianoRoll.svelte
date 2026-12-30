@@ -11,7 +11,7 @@
   import ChordRowHint from "./ChordRowHint.svelte";
   import { scopeIds, type ScopeLevel } from "./selectScope";
   import { scalePicked } from "./tabSelect";
-  import {
+  import { songJoins,
   bpmAt,
     add,
     keyAt as keyFifthsAt,
@@ -151,6 +151,8 @@
     loop?: readonly [number, number] | undefined;
     /** 악보책 예상 분할 위치 (보기 → 악보책 나눌 자리 보기) */
     books?: readonly BookMark[] | undefined;
+    /** 쓸 수 없는 나눌 자리 마커 id (흐리게 그린다) */
+    deadCuts?: ReadonlySet<string> | undefined;
     oncursor?: (time: number | undefined) => void;
     onloop?: (range: readonly [number, number] | undefined) => void;
     /** 반복 구간 긋기 단추를 켰는지: 켜면 마디 번호 줄을 끌어 반복 구간을 정한다 (펜·손가락은 Shift가 없다) */
@@ -315,7 +317,7 @@
     noLane?: boolean;
   }
 
-  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], unfilled, repitchTarget, onrepitchaim, onkey, spans, bands, techniqueBands, activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, chords, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, soundMap, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false, noLane = false }: Props =
+  let { cursor, loop, loopDraw = false, books, deadCuts, oncursor, onloop, song: fullSong, ghost = [], unfilled, repitchTarget, onrepitchaim, onkey, spans, bands, techniqueBands, activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, chords, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, soundMap, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false, noLane = false }: Props =
     $props();
 
   /** 레이어: 고른 트랙이 든 보기만 그리고 다루는 곡 (나머지 트랙은 롤에서 보이지도 눌리지도 않는다) */
@@ -882,7 +884,7 @@
     const tracks = [active, ...extra.map((id) => song.tracks.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)];
     return tracks.map((t) => ({ id: t.id, notes: t.notes, melody: !!melodyIds?.has(t.id), locked: !!locked?.has(t.id) }));
   });
-  const laneList = $derived(laneItems(laneTracks, selected));
+  const laneList = $derived(laneItems(laneTracks, selected, songJoins(song)));
   const lane = new LaneGesture();
   /** 펼친 레인 높이 끌기 */
   let laneResize: { id: number; x0: number; y0: number; size: number } | undefined;
@@ -905,7 +907,7 @@
   }
 
   function laneUp() {
-    const edits = lane.finish(song.tracks);
+    const edits = lane.finish(song.tracks, songJoins(song));
     if (edits.length === 0) return;
     if (edits.length === 1 && !onvolumes) onnotes(edits[0]!.trackId, edits[0]!.notes, "볼륨 레인");
     else onvolumes?.(edits, "볼륨 레인");
@@ -1068,7 +1070,7 @@
   /** 여러 트랙 끌기: 지금 놓으면 다른 트랙에서 잘리거나 지워질 음 */
   const dragLossOthers = $derived.by((): PlaceLoss | undefined => {
     if (!dragOthers || !active) return undefined;
-    const loss = moveInTracks(song.tracks.filter((t) => t.id !== active.id), dragOthers).loss;
+    const loss = moveInTracks(song.tracks.filter((t) => t.id !== active.id), dragOthers, songJoins(song)).loss;
     return loss.cut.size + loss.removed.size > 0 ? loss : undefined;
   });
 
@@ -1118,6 +1120,7 @@
       bands,
       techniqueBands,
       books,
+      deadCuts,
       bookLabel: (n: number) => t("ui.splitPart", { n }),
       colors,
       ruler: rulerSize(),
@@ -1764,7 +1767,7 @@
     if (!active || activeLocked || at.time === undefined) return;
     const own = hitNear(active.notes, at.time, at.pitch, e);
     if (!own) return;
-    onnotes(active.id, removeNotes(active.notes, new Set([own.id])), "음 지우기");
+    onnotes(active.id, removeNotes(active.notes, new Set([own.id]), songJoins(song)), "음 지우기");
     if (selected.has(own.id)) selected = new Set([...selected].filter((id) => id !== own.id));
   }
 
@@ -1854,7 +1857,7 @@
       const at = pointer(e);
       const own = active && !activeLocked && at.time !== undefined ? hitNear(active.notes, at.time, at.pitch, e) : undefined;
       if (active && own) {
-        onnotes(active.id, removeNotes(active.notes, new Set([own.id])), "음 지우기");
+        onnotes(active.id, removeNotes(active.notes, new Set([own.id]), songJoins(song)), "음 지우기");
         if (selected.has(own.id)) selected = new Set([...selected].filter((id) => id !== own.id));
       }
       return;
@@ -2389,7 +2392,7 @@
         if (d.anchorOther !== undefined && !d.live) pickOtherAt(d.t0, d.p0);
         return;
       }
-      const done = moveInTracks(song.tracks, new Map([d.note, ...d.moved, ...d.movedOthers].map((n) => [n.id, n])));
+      const done = moveInTracks(song.tracks, new Map([d.note, ...d.moved, ...d.movedOthers].map((n) => [n.id, n])), songJoins(song));
       if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
       return;
     }
@@ -2407,7 +2410,7 @@
       if (cmp(d.original.start, d.note.start) === 0 && d.original.pitch === d.note.pitch) return;
       const changes = new Map<string, Note | null>([d.note, ...d.moved].map((n) => [n.id, n]));
       const loss = placeLoss(active.notes, changes);
-      noteTrim(onnotes(active.id, replaceNotes(active.notes, changes), "음 옮기기"), loss);
+      noteTrim(onnotes(active.id, replaceNotes(active.notes, changes, undefined, songJoins(song)), "음 옮기기"), loss);
       return;
     }
     if (d.mode !== "create") {
@@ -2416,7 +2419,7 @@
     }
     const label = d.mode === "create" ? "음 넣기" : d.mode === "move" ? "음 옮기기" : "음 길이";
     const loss = placeLoss(active.notes, new Map([[d.note.id, d.note]]));
-    noteTrim(onnotes(active.id, placeNote(active.notes, d.note), label), loss);
+    noteTrim(onnotes(active.id, placeNote(active.notes, d.note, undefined, songJoins(song)), label), loss);
   }
 
   /**
@@ -2442,9 +2445,9 @@
   export function editSelected(change: (n: Note) => Note | null, label: string): boolean {
     if (!active || (selectedNotes.length === 0 && !wideOn)) return false;
     // 여러 트랙을 함께 골랐으면 함께 고른 모든 트랙 음에 (옥타브·볼륨·이조·지우기가 화면에 고른 음 그대로. 실행 취소 한 칸)
-    if (wideOn && onnotesmany) return editWide((notes, picked) => editPickedNotes(notes, picked, change), label);
+    if (wideOn && onnotesmany) return editWide((notes, picked) => editPickedNotes(notes, picked, change, songJoins(song)), label);
     // 셈은 오선보와 같은 함수 (selectionEdit.ts)
-    const done = editPickedNotes(active.notes, selectedNotes, change);
+    const done = editPickedNotes(active.notes, selectedNotes, change, songJoins(song));
     if (done === undefined) return false;
     if (done === "same") return true;
     // 정보 칸에서 길이를 늘리는 것처럼 고르지 않은 뒤 음을 먹을 수 있으므로 알린다
@@ -2543,7 +2546,7 @@
   /** 함께 고른 여러 트랙의 음을 모두 지운다 (실행 취소 한 칸). 여러 트랙 고르기가 아니면 false */
   export function deleteTracks(label: string): boolean {
     if (!wideOn || !onnotesmany) return false;
-    const changes = removeFromTracks(song.tracks, wideIds());
+    const changes = removeFromTracks(song.tracks, wideIds(), songJoins(song));
     if (changes.length > 0 && onnotesmany(changes, label)) {
       wide = new Set();
       selected = new Set();
@@ -2591,7 +2594,7 @@
    */
   function placeTracks(clip: NoteClip, from: Rat, label: string): Rat | undefined {
     if (!onnotesmany) return undefined;
-    const done = pasteTracks(song.tracks, clip, from, freshIds("p"));
+    const done = pasteTracks(song.tracks, clip, from, freshIds("p"), songJoins(song));
     if (!done) {
       onmissingtracks?.();
       return undefined;
@@ -2611,7 +2614,7 @@
   function placeClip(clip: NoteClip, from: Rat, kind: string, label: string): Rat | undefined {
     if (!active) return undefined;
     // 셈은 오선보와 같은 함수 (selectionEdit.ts)
-    const done = placeClipNotes(active.notes, clip, from, freshIds(kind));
+    const done = placeClipNotes(active.notes, clip, from, freshIds(kind), songJoins(song));
     // 거절되면(잠근 트랙 등) 곡이 그대로이므로 고른 음도 그대로 둔다
     if (onnotes(active.id, done.notes, label) === false) return undefined;
     noteTrim(true, done.loss);
@@ -2697,7 +2700,7 @@
   /** 음 하나를 at에서 자르고 두 조각을 고른다. 못 자르면 false */
   function splitNoteAt(id: string, at: Rat): boolean {
     if (!active) return false;
-    const done = splitNote(active.notes, id, at, freshIds("s")());
+    const done = splitNote(active.notes, id, at, freshIds("s")(), songJoins(song));
     if (!done) return false;
     const [notes, head, tail] = done;
     onnotes(active.id, notes, "음 자르기");
@@ -2719,7 +2722,7 @@
       for (const t of song.tracks) {
         const target = t.notes.find((n) => ids.has(n.id) && cmp(n.start, at) < 0 && cmp(at, add(n.start, n.dur)) < 0);
         if (!target) continue;
-        const done = splitNote(t.notes, target.id, at, fresh());
+        const done = splitNote(t.notes, target.id, at, fresh(), songJoins(song));
         if (!done) continue;
         changes.push({ trackId: t.id, notes: done[0] });
         pieces.add(done[1].id).add(done[2].id);
@@ -2728,7 +2731,7 @@
       selectIdsAcross([...pieces]);
       return true;
     }
-    const done = splitTrackAt(active.notes, at, freshIds("s")());
+    const done = splitTrackAt(active.notes, at, freshIds("s")(), songJoins(song));
     if (!done) return false;
     onnotes(active.id, done.notes, "음 자르기");
     selected = new Set([done.head.id, done.tail.id]);
@@ -2744,11 +2747,11 @@
     // 여러 트랙을 함께 골랐으면 모든 트랙이 같은 기준(가장 앞 음)으로, 하나라도 못 하면 전부 그대로 (타브와 같은 셈, 실행 취소 한 칸)
     if (wideOn && onnotesmany) {
       if (activeLocked) return false;
-      const changes = scalePicked(song.tracks, wideIds(), factor, exact);
+      const changes = scalePicked(song.tracks, wideIds(), factor, exact, songJoins(song));
       return !!changes && onnotesmany(changes, label);
     }
     // 셈은 오선보와 같은 함수 (selectionEdit.ts)
-    const done = scalePickedNotes(active.notes, selectedNotes, factor, exact);
+    const done = scalePickedNotes(active.notes, selectedNotes, factor, exact, songJoins(song));
     if (!done) return false;
     noteTrim(onnotes(active.id, done.notes, label), done.loss);
     if (done.removed.length > 0) selected = new Set([...selected].filter((id) => !done.removed.includes(id)));
@@ -2863,13 +2866,13 @@
     if (!shift) return false;
     if (wideOn) {
       // 여러 트랙: 트랙마다 제 트랙에서 옮긴다 (실행 취소 한 칸). 잠근 트랙이 끼면 통째로 하지 않는다
-      const done = moveInTracks(song.tracks, new Map(notes.map((n) => [n.id, shift(n)])));
+      const done = moveInTracks(song.tracks, new Map(notes.map((n) => [n.id, shift(n)])), songJoins(song));
       if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
       return true;
     }
     const changes = new Map(notes.map((n) => [n.id, shift(n)]));
     const loss = placeLoss(active.notes, changes);
-    noteTrim(onnotes(active.id, replaceNotes(active.notes, changes), "음 옮기기"), loss);
+    noteTrim(onnotes(active.id, replaceNotes(active.notes, changes, undefined, songJoins(song)), "음 옮기기"), loss);
     return true;
   }
 

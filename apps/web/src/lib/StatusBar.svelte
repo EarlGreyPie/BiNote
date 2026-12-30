@@ -7,6 +7,7 @@
   import { flushSync, untrack, type Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import { levelIcon } from "./levelClass";
   import LooseMark from "./LooseMark.svelte";
   import { looseView } from "./looseView.svelte";
   import { offPenMode, penInputOn, penMode } from "./penMode.svelte";
@@ -39,6 +40,9 @@
     onlisten?: (() => void) | undefined;
     /** 듣기 소리를 쓰는 트랙이 있으면 그 배지 글 (게임 소리와 다름). 누르면 onlisten과 같은 곳 (게임처럼 듣기 단추가 있는 곳) */
     voice?: string | undefined;
+    /** 외부 MIDI로 보내는 트랙이 있으면 그 표시 (실험실 midiOut). alert: 장치가 연결되지 않아 게임 악기 소리로 들린다 */
+    midi?: { readonly text: string; readonly alert: boolean } | undefined;
+    onmidi?: (() => void) | undefined;
     instrumentCount: number;
     /** 잠깐 보여 주는 한 줄 (글자 수 줄이기 결과 등) */
     flash: string;
@@ -66,7 +70,7 @@
     drivePanel?: Snippet | undefined;
   }
 
-  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help, drive, drivePanel }: Props = $props();
+  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, midi, onmidi, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help, drive, drivePanel }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
 
@@ -128,7 +132,7 @@
   {#if flash && !flashLifted}<span class="item muted" bind:this={flashEl}>{flash}</span>{/if}
   {#if unsaved}
     <span class="item unsaved" role="alert">
-      <span class="pill" title={unsaved}><Icon name="alert-triangle" size={14} />{t("ui.autosaveFailed")}</span>
+      <span class="pill" title={unsaved}><Icon name="circle-alert" size={14} />{t("ui.autosaveFailed")}</span>
       {#if onretrysave}<button class="status-btn" title={unsaved} onclick={onretrysave}>{t("ui.autosaveRetry")}</button>{/if}
       {#if onsaveproject}<button class="status-btn" onclick={onsaveproject}>{t("ui.autosaveSaveProject")}</button>{/if}
     </span>
@@ -145,16 +149,20 @@
   {/if}
   {#if checkCount > 0}
     <button class="status-btn checks {checkLevel ?? 'info'}" data-guide="status.checks" class:on={panel === "checks"} title={t("ui.statusChecksHelp")} onclick={() => toggle("checks")}>
-      <Icon name="alert-triangle" size={14} />{t("ui.statusChecks", { count: checkCount })}
+      <Icon name={levelIcon(checkLevel ?? "info")} size={14} />{t("ui.statusChecks", { count: checkCount })}
     </button>
   {/if}
   {#if drive}
     <button class="status-btn drive" class:alert={drive.alert} class:on={panel === "drive"} aria-haspopup="true" aria-expanded={panel === "drive"} aria-label={drive.text} title={t("ui.driveStateHelp")} onclick={() => toggle("drive")}>
-      <Icon name={drive.alert ? "alert-triangle" : "cloud"} size={14} /><span>{drive.text}</span>
+      <Icon name={drive.alert ? "circle-alert" : "cloud"} size={14} /><span>{drive.text}</span>
     </button>
   {/if}
   {#if listen}
     <button class="status-btn" title={t("ui.listenMixBadgeHelp")} onclick={() => onlisten?.()}>{listen}</button>
+  {/if}
+  {#if midi}
+    <!-- 외부로 보내는 트랙이 있을 때 (실험실 midiOut). 누르면 MIDI 출력 창 -->
+    <button class="status-btn midi" class:alert={midi.alert} title={t("ui.midiOutBadgeHelp")} onclick={() => onmidi?.()}>{#if midi.alert}<Icon name="alert-triangle" size={14} />{/if}<span>{midi.text}</span></button>
   {/if}
   {#if voice}
     <button class="status-btn" title={t("ui.listenVoiceBadgeHelp")} onclick={() => onlisten?.()}>{voice}</button>

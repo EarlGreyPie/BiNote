@@ -23,7 +23,10 @@ export function foldedNotes(profile: GameProfile, song: Pick<Song, "players">, t
   for (const track of tracks) {
     const range = trackFoldRange(profile, song, track, canonicalOf);
     if (!range) continue;
-    for (const n of track.notes) if (n.pitch < range.low || n.pitch > range.high) out.set(n.id, foldShift(n.pitch, range));
+    for (const n of track.notes) {
+      const shift = foldShift(n.pitch, range);
+      if (shift !== 0) out.set(n.id, shift);
+    }
   }
   return out;
 }

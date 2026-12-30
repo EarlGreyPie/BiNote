@@ -1,6 +1,6 @@
 import { add, cmp, div, mul, rat, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { chainSampleEnd, crossesTimbre, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
+import { joinsPitches, chainSampleEnd, crossesTimbre, fallsSilent, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
 import { roomBefore } from "./grace.js";
 import { gameLengths, shortestLength, type LengthLimit } from "./note-length.js";
 import { replaceNotes, tieChains } from "./note-edit.js";
@@ -89,6 +89,8 @@ export interface SlideSkipped {
   readonly short: number;
   readonly tied: number;
   readonly unsplittable: number;
+  /** 사이 음이나 도착 음이 이 악기에서 소리 나지 않음 */
+  readonly range: number;
   readonly zone: number;
 }
 
@@ -147,7 +149,7 @@ function splitRun(L: Rat, most: number, least: number, limit: LengthLimit, step:
 }
 
 export function planSlide(song: Song, trackId: string, picked: readonly Note[], options: SlideOptions, profile: GameProfile, newId: () => string): SlideResult {
-  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0 };
+  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0, range: 0 };
   const empty = { made: 0, chain: [], skipped, shortened: 0, skippedSemitones: 0, sampleCut: 0, zoneBreaks: 0, zoneCrossings: 0, zoneAt: [], locked: false };
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track || picked.length === 0) return empty;
@@ -271,6 +273,10 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
       }
       const k = run.durs.length;
       const pitches = run.durs.map((_, j) => pitchAt(a.pitch, d, sign, j + 1, k + 1));
+      if (fallsSilent(a.pitch, pitches, range)) {
+        skipped.range++;
+        continue;
+      }
       if (!withinBend(head.pitch, [...pitches, ...after.map((x) => x.pitch)])) {
         skipped.bend++;
         continue;
@@ -350,6 +356,10 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
       const outPitches = runOut.durs.map((_, j) => pitchAt(n.pitch, sOut, signOut, j + 1, runOut.durs.length));
       const head = wantIn ? far : chainOf.get(n.id)![0]!.pitch;
       const rest = wantIn && !wantOut ? (chainOf.get(n.id) ?? [n]) : [];
+      if (fallsSilent(n.pitch, [...inPitches, ...outPitches], range)) {
+        skipped.range++;
+        continue;
+      }
       if (!withinBend(head, [...inPitches, n.pitch, ...outPitches, ...rest.map((x) => x.pitch)])) {
         skipped.bend++;
         continue;
@@ -361,7 +371,7 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
       let edit: Note | undefined;
       if (wantIn && !cutIn) {
         // 박 앞: 꾸밈음과 같은 자리 계산으로 앞 음 꼬리(또는 쉼표)에서 가져온다
-        const own = replaceNotes(track.notes, changes, new Set(changes.keys())).sort((a, b) => cmp(a.start, b.start));
+        const own = replaceNotes(track.notes, changes, new Set(changes.keys()), joinsPitches(profile)).sort((a, b) => cmp(a.start, b.start));
         const fit = roomBefore(own, n, Rin, canWrite, shortest);
         if (!fit.ok) {
           if (fit.why === "short") skipped.short++;
@@ -397,7 +407,7 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
   }
 
   if (made === 0) return { ...empty, skipped, shortened, skippedSemitones };
-  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()));
+  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()), joinsPitches(profile));
   const sampleCut = sampleCutChains(song, notes, touched, profile, options.instrument);
   return { notes, made, chain: chainIds, skipped, shortened, skippedSemitones, sampleCut, zoneBreaks, zoneCrossings, zoneAt, locked: false };
 }
@@ -450,7 +460,7 @@ export function planSlides(
   newId: (trackId: string) => string,
 ): SlidesResult {
   const ids = new Set(picked.map((n) => n.id));
-  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0 };
+  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0, range: 0 };
   const changes: { trackId: string; notes: readonly Note[] }[] = [];
   const chain: string[] = [];
   const zoneAt: string[] = [];

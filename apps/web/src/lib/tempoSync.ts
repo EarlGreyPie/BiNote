@@ -1,4 +1,4 @@
-import { bpmBefore, bpmAt, add, cmp, mul, rat, DEFAULT_BPM, firstBarNumber, measureStart, meterAt, meterGrid, normalizeTempo, positionToSeconds, sub, toFloat, ZERO, type Note, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { bpmBefore, bpmAt, add, cmp, mul, rat, DEFAULT_BPM, firstBarNumber, measureStart, meterGrid, meterMap, normalizeTempo, positionToSeconds, sub, toFloat, ZERO, type Note, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import type { Peaks } from "./waveform";
 
 /**
@@ -54,8 +54,7 @@ export function alignBarTempo(tempo: readonly TempoEvent[], bar: Rat, targetSeco
 
 /** 위치에서 가장 가까운 마디 시작 */
 export function nearestBar(timeSig: readonly TimeSigEvent[], at: Rat): Rat {
-  const start = measureStart(timeSig, at);
-  const next = add(start, meterGrid(meterAt(timeSig, start)).measure);
+  const { start, end: next } = meterMap(timeSig).barAt(at);
   return toFloat(sub(at, start)) <= toFloat(sub(next, at)) ? start : next;
 }
 
@@ -73,20 +72,18 @@ export type TapUnit = "bar" | "beat";
 
 /** 위치에서 가장 가까운 박 (마디 시작부터 박 길이로 센다) */
 export function nearestBeat(timeSig: readonly TimeSigEvent[], at: Rat): Rat {
-  const start = measureStart(timeSig, at);
-  const grid = meterGrid(meterAt(timeSig, start));
+  const { start, end, sig } = meterMap(timeSig).barAt(at);
+  const grid = meterGrid(sig);
   const k = Math.round(toFloat(sub(at, start)) / toFloat(grid.beat));
   const beat = add(start, rat(grid.beat.n * k, grid.beat.d));
-  return cmp(beat, add(start, grid.measure)) > 0 ? add(start, grid.measure) : beat;
+  return cmp(beat, end) > 0 ? end : beat;
 }
 
 /** 다음 탭 자리: 다음 마디, 또는 다음 박 (마디 끝을 넘지 않는다) */
 function nextStep(timeSig: readonly TimeSigEvent[], at: Rat, unit: TapUnit): Rat {
-  const start = measureStart(timeSig, at);
-  const grid = meterGrid(meterAt(timeSig, start));
-  const end = add(start, grid.measure);
+  const { end, sig } = meterMap(timeSig).barAt(at);
   if (unit === "bar") return end;
-  const next = add(at, grid.beat);
+  const next = add(at, meterGrid(sig).beat);
   return cmp(next, end) > 0 ? end : next;
 }
 
@@ -310,8 +307,9 @@ export function pairBarTempo(
   if (cmp(bar, ZERO) <= 0) return undefined;
   const events = normalizeTempo(tempo);
   const left = previousBar(timeSig, bar);
-  const right = add(bar, meterGrid(meterAt(timeSig, bar)).measure);
-  const carry = add(right, meterGrid(meterAt(timeSig, right)).measure);
+  const map = meterMap(timeSig);
+  const right = map.barAt(bar).end;
+  const carry = map.barAt(right).end;
   const tLeft = positionToSeconds(events, left);
   const tRight = positionToSeconds(events, right);
   if (!(targetSeconds - tLeft > 0.05) || !(tRight - targetSeconds > 0.05)) return undefined;

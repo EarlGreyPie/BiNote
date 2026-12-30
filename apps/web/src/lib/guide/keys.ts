@@ -56,7 +56,7 @@ export function viewKey(
 }
 
 /** "Shift+←" + "Shift+→" → "Shift+←/→" (앞이 같을 때만 합친다) */
-function pair(
+export function pair(
   a: string | undefined,
   b: string | undefined,
 ): string | undefined {
@@ -122,6 +122,12 @@ export function guideKeys(
  * 지금 키 설정과 보고 있는 보기에서 그 명령의 첫 키를 넣는다 (메뉴 힌트의 keyOf와 같은 길: 보기 키 먼저, 그다음 공통).
  * 오선보는 음 넣기 범위(staffIn) 키도 본다. 키가 없는 명령은 fallback(명령 이름 등)을 넣는다
  */
+/**
+ * 명령 하나로 적을 수 없는 자리표: 정지는 바이노트 단축키 v2에서 "정지"(play.stop) 대신 "Esc 한 겹씩"(edit.escape)이 받는다.
+ * 앞에서부터 키가 있는 명령을 쓴다
+ */
+export const KEY_ALIASES: Readonly<Record<string, readonly CommandId[]>> = { stop_any: ["play.stop", "edit.escape"] };
+
 export const placeholderOf = (command: CommandId): string => command.replace(/\./g, "_");
 
 /** 그 보기에서 명령의 첫 키 (오선보는 음 넣기 범위도) */
@@ -141,6 +147,10 @@ export function keyParams(
   for (const c of commands) {
     const k = guideKeyOf(bindings, c, view);
     out[placeholderOf(c)] = k === undefined ? fallback(c) : showKey(k, mac);
+  }
+  for (const [name, list] of Object.entries(KEY_ALIASES)) {
+    const k = list.map((c) => guideKeyOf(bindings, c, view)).find((x) => x !== undefined);
+    out[name] = k === undefined ? fallback(list[0]!) : showKey(k, mac);
   }
   return out;
 }

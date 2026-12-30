@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { contrast, deriveAccent } from "@mmlce/ui/onAccent";
+import { accentFill, contrast, deriveAccent, onAccent } from "@mmlce/ui/onAccent";
 import { describe, expect, it } from "vitest";
-import { ACCENT_SURFACES, accentOnGray, ACCENTS, applyAppearance, DEFAULT_APPEARANCE, densityOf, LIGHT_BACKGROUNDS, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
+import { ACCENT_SURFACES, accentOnGray, ACCENTS, applyAppearance, CLASSIC_DARK_TEXT_CONTRAST, DEFAULT_APPEARANCE, densityOf, LIGHT_BACKGROUNDS, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
 
 /** 공통 UI 규격 2판 1걸음 (설계_UI표준_바이노트_맞추기.md A1·A2·지킴이) */
 const src = new URL("../src/", import.meta.url);
@@ -223,8 +223,11 @@ describe("컨트롤 통일 (2걸음)", () => {
     expect(body).not.toContain("--accent");
   });
 
-  it("아이콘 선 굵기는 1.5", () => {
-    expect(readFileSync(new URL("lib/Icon.svelte", src), "utf8")).toContain('stroke-width="1.5"');
+  it("아이콘 선은 화면에 보이는 굵기로 1, 상태 아이콘은 1.5 (공통 표준 5.1절)", () => {
+    const icon = readFileSync(new URL("lib/Icon.svelte", src), "utf8");
+    expect(icon).toContain("((status ? 1.5 : 1) * 24) / size");
+    expect(icon).toContain("stroke-width={stroke}");
+    expect(tokensCss).toContain("--icon-status-stroke:1.5");
   });
 
   it("본문 글자는 밀도를 따른다 (마우스 13, 손가락 14)", () => {
@@ -460,6 +463,94 @@ describe("공통 표준 0.6.0 (1.1.5-beta.1)", () => {
     const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => /\.(ts|svelte)$/.test(f));
     expect(files.length).toBeGreaterThan(100);
     const bad = files.filter((f) => /(?<![\w.$])(?:window\.|globalThis\.)?(?:confirm|prompt|alert)\(/.test(readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8")));
+    expect(bad).toEqual([]);
+  });
+});
+
+/** 공통 표준 0.8: 강조색 면과 글자, 상태를 알리는 글 */
+describe("강조색 면과 상태 표시 (공통 표준 4.3절, 5.1절, 5.3절)", () => {
+  const CLASSIC_LIGHT = ':root:not([data-theme^="modern-minimal"])';
+  const DARKS = [":root:not([data-theme])", ':root[data-theme="dark"]', ':root[data-theme="modern-minimal-dark"]'];
+  const gray = (bg: string) => `:root[data-theme="modern-minimal-light"][data-light-bg="${bg}"]`;
+  const value = (body: string, name: string) => new RegExp(`${name}: ([^;]+);`).exec(body)?.[1] ?? "";
+  const setBy = (change: object) => {
+    const vars: Record<string, string> = {};
+    const root = { dataset: {}, style: { setProperty: (k: string, v: string) => (vars[k] = v) } };
+    applyAppearance({ ...DEFAULT_APPEARANCE, ...change }, root as unknown as HTMLElement, { systemDark: false });
+    return vars;
+  };
+
+  it("글자를 올리는 면은 다섯 색만 기준색과 다르고, 어느 바탕에서나 글자가 읽힌다", () => {
+    const different = ACCENTS.flatMap((a) => (["light", "dark"] as const).filter((m) => accentFill(a[m]) !== a[m].toUpperCase()).map((m) => `${a.id} ${m} ${accentFill(a[m])}`));
+    expect(different.sort()).toEqual(["green light #1A855B", "orange light #B95D10", "pink light #C74580", "purple dark #BAA2FF", "teal light #0E828C"]);
+    for (const { id } of ACCENTS)
+      for (const lightBackground of LIGHT_BACKGROUNDS) {
+        const vars = setBy({ accent: id, lightBackground });
+        for (const m of ["light", "dark"]) {
+          const [fill, on] = [vars[`--accent-fill-${m}`]!, vars[`--on-accent-${m}`]!];
+          expect(on, id).toBe(onAccent(fill));
+          expect(contrast(on, fill), `${id} ${lightBackground} ${m}`).toBeGreaterThanOrEqual(on === "#FFFFFF" ? 4.5 : 8.6);
+        }
+      }
+    expect(block(":root")).toContain("--accent-fill: var(--accent-fill-light, ");
+    for (const sel of DARKS) expect(block(sel)).toContain("--accent-fill: var(--accent-fill-dark, ");
+  });
+
+  it("어두운 테마의 강조색 글자: 모던 미니멀 6.3 : 1, 바이노트 색 6.5 : 1, CSS의 처음 값은 파랑의 계산값", () => {
+    for (const a of ACCENTS)
+      for (const [palette, surface, least] of [["modern", ACCENT_SURFACES.modernDark, 6.3], ["classic", ACCENT_SURFACES.classicDark, CLASSIC_DARK_TEXT_CONTRAST]] as const) {
+        const text = setBy({ accent: a.id, palette })["--accent-text-dark"]!;
+        for (const behind of [...Object.values(surface), deriveAccent(a.dark, surface).soft]) expect(contrast(text, behind), `${a.id} ${palette}`).toBeGreaterThanOrEqual(least);
+      }
+    const blue = (palette: string) => `--accent-text: var(--accent-text-dark, ${setBy({ accent: "blue", palette })["--accent-text-dark"]!.toLowerCase()});`;
+    expect(blue("modern")).toContain("#99c3fe");
+    expect(blue("classic")).toContain("#93bfff");
+    for (const sel of DARKS) expect(block(sel)).toContain(blue(sel.includes("modern") ? "modern" : "classic"));
+  });
+
+  it("상태 상자: 어느 바탕에서나 글자 4.5 : 1, 아이콘 3 : 1을 넘고, 회색과 짙은 회색은 규격 값을 쓴다", () => {
+    const root = [...appCss.matchAll(/^:root \{([^}]*)\}/gm)].map((m) => m[1]!).join("\n");
+    const mix = (fg: string, bg: string, percent: number) =>
+      `#${[1, 3, 5].map((i) => Math.round((parseInt(fg.slice(i, i + 2), 16) * percent + parseInt(bg.slice(i, i + 2), 16) * (100 - percent)) / 100).toString(16).padStart(2, "0")).join("")}`;
+    const boxes = [["info", "text-secondary"], ["stale", "state-stale-icon"], ["error", "state-error"], ["live", "state-live"]] as const;
+    const percent = (name: string) => (name === "error" ? 16 : 10);
+    for (const [name, icon] of boxes) {
+      expect(value(root, `--state-${name}-soft`)).toBe(`color-mix(in srgb, var(--${icon}) ${percent(name)}%, var(--bg-panel))`);
+      expect(value(root, `--state-${name}-line`)).toBe(`color-mix(in srgb, var(--${icon}) 40%, var(--bg-panel))`);
+    }
+    const want: Record<string, readonly string[]> = {
+      [gray("midgray")]: ["#dedfe2", "#e6e2da", "#e7d0d3", "#d9e3e1"],
+      [gray("darkgray")]: ["#d4d6d9", "#dbd8d2", "#dcc7cb", "#d0dad8"],
+    };
+    for (const sel of [CLASSIC_LIGHT, DARKS[0]!, DARKS[1]!, gray("midgray"), gray("darkgray")]) {
+      const body = block(sel);
+      boxes.forEach(([name, icon], i) => {
+        const color = value(body, `--${icon}`);
+        const set = value(body, `--state-${name}-soft`);
+        expect(set, `${sel} ${name}`).toBe(want[sel]?.[i] ?? "");
+        const soft = set || mix(color, value(body, "--bg-panel"), percent(name));
+        expect(contrast(value(body, "--text-primary"), soft), `${sel} ${name}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(color, soft), `${sel} ${name}`).toBeGreaterThanOrEqual(3);
+      });
+      for (const n of ["--bg-canvas", "--bg-panel", "--bg-raised"]) expect(contrast(value(body, "--state-stale-icon"), value(body, n)), `${sel} ${n}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("위험 동작 버튼: 어두운 테마의 호버는 검은색 8%, 누름은 16%", () => {
+    for (const sel of DARKS) {
+      expect(block(sel)).toContain("--danger-hover-amount: 8%;");
+      expect(block(sel)).toContain("--danger-press-amount: 16%;");
+    }
+  });
+
+  it("문장에는 상태 색 글자를 쓰지 않는다: 예전 이름(--warn, .error)과 노란 글자 문단이 다시 생기지 않는다", () => {
+    const dir = new URL("../src/", import.meta.url);
+    const bad: string[] = [];
+    for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((x) => /\.(svelte|css)$/.test(x))) {
+      const text = readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8");
+      if (/var\(--warn\b/.test(text)) bad.push(`${f}: --warn`);
+      for (const m of text.matchAll(/<p[^>]*class="[^"]*(?<![\w-])(?:warn|error|bad)(?![\w-])[^"]*"/g)) bad.push(`${f}: ${m[0]}`);
+    }
     expect(bad).toEqual([]);
   });
 });

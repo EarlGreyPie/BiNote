@@ -1,4 +1,4 @@
-import { add, cmp, measureStart, meterAt, meterGrid, rat, sub, tieChains, toFloat, type Command, type EditPromise, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
+import { songJoins, add, cmp, measureStart, meterMap, rat, sub, tieChains, toFloat, type Command, type EditPromise, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
 import type { RecordTake, RecordTakeGroup, TakePick } from "@mmlce/fileio";
 import { addTrackWithNotes, removeTrack, restoreSong, setTracksNotes } from "@mmlce/mml";
 import { quantizeTake, withoutPedal, type TakeKey, type TakeNote } from "../midiRecord";
@@ -32,10 +32,7 @@ const maxRat = (a: Rat, b: Rat) => (cmp(a, b) >= 0 ? a : b);
 
 /** at이 든 마디의 다음 마디 줄 */
 function nextBar(timeSig: readonly TimeSigEvent[], at: Rat): Rat {
-  const start = measureStart(timeSig, at);
-  const full = add(start, meterGrid(meterAt(timeSig, start)).measure);
-  // 마디 중간에서 박자가 바뀌면 거기서 마디가 끝난다 (못갖춘마디 포함)
-  return timeSig.reduce((m, s) => (cmp(s.at, start) > 0 && cmp(s.at, m) < 0 ? s.at : m), full);
+  return meterMap(timeSig).barAt(at).end;
 }
 
 /** 구간을 바깥 마디 줄까지 넓힌다 */
@@ -248,7 +245,7 @@ export function planPick(song: Song, group: RecordTakeGroup, pick: TakePick, dep
   };
   const live = liveTarget(reset, deps.scores(reset), target, new Set(), limit);
   const assign = assignTake(reset, live, notes, rat(1, options.grid), options.mode, (track, at, strength) => deps.volumeOf(track, at, strength, options.velocity), options.pedal, clear);
-  const { changes, newTracks } = planChanges(assign);
+  const { changes, newTracks } = planChanges(assign, songJoins(song));
   const planned = new Map(changes.map((c) => [c.trackId, c.notes as readonly Note[]]));
   // 되돌린 음 위에 넣은 결과 전체로, 지금 곡과 다른 트랙만 바꾼다 (같은 트랙의 원문은 건드리지 않는다)
   const out: { trackId: string; notes: readonly Note[] }[] = [];

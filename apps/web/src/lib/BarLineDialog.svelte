@@ -87,7 +87,7 @@
     <label><input type="radio" name="bar-lines-kind" value="merge" bind:group={kind} data-testid="bar-lines-merge" /> {t("ui.barLinesMerge")}</label>
     <span class="muted">{t("ui.barLinesMergeHelp")}</span>
   </div>
-  {#if preview?.refused}<p class="warn">{preview.refused}</p>{:else if preview?.text}<p class="muted" data-testid="bar-lines-preview">{preview.text}</p>{/if}
+  {#if preview?.refused}<p class="msg-error">{preview.refused}</p>{:else if preview?.text}<p class="muted" data-testid="bar-lines-preview">{preview.text}</p>{/if}
   <footer>
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
@@ -108,8 +108,5 @@
     flex-wrap: wrap;
     gap: 0.6rem;
     align-items: center;
-  }
-  .warn {
-    color: var(--warn, #c48a00);
   }
 </style>

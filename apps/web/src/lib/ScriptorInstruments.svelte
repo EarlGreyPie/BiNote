@@ -32,7 +32,7 @@
   {#if catalog === undefined}
     <p class="muted">{t("ui.scriptorInstrumentsLoading")}</p>
   {:else if catalog === null}
-    <p class="warn">{t("ui.scriptorInstrumentsFailed")} <button class="small" {disabled} onclick={onretry}>{t("ui.scriptorRetry")}</button></p>
+    <p class="msg-error">{t("ui.scriptorInstrumentsFailed")} <button class="small" {disabled} onclick={onretry}>{t("ui.scriptorRetry")}</button></p>
   {:else}
     {#if catalog.presets.length > 0}
       <div class="line">
@@ -94,8 +94,5 @@
   p {
     margin: 6px 0 0;
     font-size: var(--size-label);
-  }
-  .warn {
-    color: var(--warn);
   }
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cmp, INSTRUMENTS, shortestLength, type GameProfile, type LossItem, type Marker, type Song } from "@mmlce/core";
+  import { cmp, DRUM_KIT, instrumentsOf, shortestLength, type GameProfile, type LossItem, type Marker, type Song } from "@mmlce/core";
   import {
     allocateByLoss,
     allocateChords,
@@ -12,6 +12,7 @@
     readMusicXml,
     shortGaps,
     suggestDrops,
+    suggestionIn,
     suggestPlan,
     type CompressPreset,
     GP_CONVERTS,
@@ -29,7 +30,8 @@
   import type { MessageKey } from "@mmlce/i18n";
   import { measureTracks, widestLimit } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
-  import { labs } from "./labs.svelte";
+  import { gameChoiceOn, labs } from "./labs.svelte";
+  import GameTag from "./GameTag.svelte";
   import { chordPrefs, setMidiMerge } from "./chordPrefs.svelte";
   import LossList from "./LossList.svelte";
   import { clipOffsetMs, clipSeconds } from "./bsClipFit";
@@ -91,7 +93,8 @@
     drum: boolean;
   }
 
-  const DRUMS = new Set(["bass-drum", "cymbal"]);
+  /** 드럼 파트를 치는 악기. 드럼은 드럼이 있는 게임(PC) 곡에서만 고를 수 있다 */
+  const DRUMS = new Set(["bass-drum", "cymbal", "snare-drum", DRUM_KIT]);
   const BUDGETS = [3, 6, 12, 18, 24];
   const PRESETS: CompressPreset[] = ["outer", "top", "bottom", "strong", "long"];
   /** 새 방식(실험실 midiBudget)에서만 고르는 빼는 순서 */
@@ -107,6 +110,8 @@
   type Way = "fresh" | "classic";
   // 창을 연 뒤에는 실험실 스위치를 따라 바꾸지 않는다 (창이 떠 있는 동안 설정을 열 수 없다)
   const lab = labs.on;
+  /** 모바일 게임에 없는 스네어·하이햇도 PC 곡이면 드럼으로 들어간다 (PC 게임을 고를 수 있을 때만 알린다) */
+  const pcDrumHint = $derived(!insert && gameChoiceOn() && !instrumentsOf(profile).some((i) => i.id === DRUM_KIT));
   let way = $state<Way>(lab ? "fresh" : "classic");
   /** 같은 악기로 가는 여러 파트에 겹친 같은 음은 하나만 (새 방식). Basic Scriptor가 스템마다 받아 적은 파일만 처음부터 켠다: 보통 MIDI에서는 일부러 겹친 음일 수 있다 */
   // svelte-ignore state_referenced_locally
@@ -410,6 +415,7 @@
 <dialog bind:this={dialog} {onclose}>
   <header>
     <h2>{t(gp ? "ui.gpImport" : musicXml ? "ui.musicXmlImport" : "ui.midiImport")}</h2>
+    {#if gameChoiceOn()}<GameTag profileId={profile.id} />{/if}
     <span class="muted">{name}{gp ? ` · ${gp.format}` : ""}</span>
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
@@ -526,7 +532,7 @@
       {#if preview?.result.tempoFit}
         {@const fit = preview.result.tempoFit}
         <span class="muted" data-testid="midi-tempo-result">{t("ui.midiTempoResult", { before: fit.before, after: fit.after, ms: Math.round(fit.maxErrorMs) })}</span>
-        {#if fit.over.count > 0}<span class="warn">{t("ui.midiTempoOver", { count: fit.over.count })}</span>{/if}
+        {#if fit.over.count > 0}<span class="msg-warn">{t("ui.midiTempoOver", { count: fit.over.count })}</span>{/if}
       {/if}
     </section>
   {/if}
@@ -553,7 +559,7 @@
           {#if gp}<td><input type="checkbox" aria-label={t("ui.gpTakeTrack", { name: part.name })} checked={assign[part.id] !== ""} onchange={(e) => setTake(part, e.currentTarget.checked)} /></td>{/if}
           <td class="part">
             {part.name} <span class="muted">{exact ? "" : `ch${part.channel + 1} `}{part.drum ? t("ui.midiDrum") : `#${part.program}`}</span>
-            {#if !part.drum && !part.suggestion.matched}<span class="warn" title={t("ui.midiNoMatchHelp")}>{t("ui.midiNoMatch")}</span>{/if}
+            {#if !part.drum && !suggestionIn(profile, part).matched}<span class="warn" title={t("ui.midiNoMatchHelp")}>{t("ui.midiNoMatch")}</span>{/if}
           </td>
           {#if gp}<td class="tuning">{part.tab ? tuningText(part.tab, t) : "—"}</td>{/if}
           <td class="second" data-label={t("ui.midiNotes")}>{part.notes.length}</td>
@@ -593,7 +599,7 @@
           <td><input class="name" bind:value={p.name} /></td>
           <td>
             <select bind:value={p.canonical}>
-              {#each INSTRUMENTS as info (info.id)}<option value={info.id}>{instrumentName(info.id)}</option>{/each}
+              {#each instrumentsOf(profile) as info (info.id)}<option value={info.id}>{instrumentName(info.id)}</option>{/each}
             </select>
           </td>
           <td>
@@ -666,7 +672,7 @@
   {#if gp && gpAll.total > 0}<GpTechniques counts={gpAll} left={gpLeft} result={preview?.result.techniques} bind:off={techniquesOff} bind:memos />{/if}
 
   <footer class="actions">
-    {#if previewFailed}<span class="warn">{t("ui.midiBuildFailed")}</span>{/if}
+    {#if previewFailed}<span class="msg-error">{t("ui.midiBuildFailed")}</span>{/if}
     {#if preview}
       <span class="muted">
         {#if exact}
@@ -689,10 +695,10 @@
           {t("ui.midiMaxChars", { count: preview.maxChars, limit: widestLimit(profile) })}
         </span>
       {/if}
-      {#if nothing}<span class="warn">{t("ui.transcribeEmptyRange")}</span>{/if}
-      {#if preview.result.unmappedDrums > 0}<span class="warn">{t("ui.midiUnmappedDrums", { count: preview.result.unmappedDrums })}</span>{/if}
+      {#if nothing}<span class="msg-warn">{t("ui.transcribeEmptyRange")}</span>{/if}
+      {#if preview.result.unmappedDrums > 0}<span class="msg-warn">{t("ui.midiUnmappedDrums", { count: preview.result.unmappedDrums })}{#if pcDrumHint}{" "}{t("ui.midiUnmappedDrumsPc")}{/if}</span>{/if}
       {#if preview.result.doubled}<span class="muted" data-testid="midi-doubled">{t("ui.midiDoubled", { count: preview.result.doubled })}</span>{/if}
-      {#if preview.result.merged > 0}<span class="warn">{t("ui.midiCollapsed", { count: preview.result.merged })}</span>{/if}
+      {#if preview.result.merged > 0}<span class="msg-warn">{t("ui.midiCollapsed", { count: preview.result.merged })}</span>{/if}
     {/if}
     {#if musicXml}
       {#if musicXml.pedalNotes > 0}<span class="muted">{t("ui.musicXmlPedal", { count: musicXml.pedalNotes })}</span>{/if}
@@ -701,20 +707,20 @@
       {#if preview?.result.slurs}
         {@const s = preview.result.slurs}
         <span class="muted" data-testid="xml-slur-result">{t(slurs === "join" ? "ui.musicXmlSlursJoined" : "ui.musicXmlSlursTied", { count: s.made })}</span>
-        {#if s.fading > 0}<span class="warn">{t("ui.musicXmlSlursFading", { count: s.fading })}</span>{/if}
+        {#if s.fading > 0}<span class="msg-warn">{t("ui.musicXmlSlursFading", { count: s.fading })}</span>{/if}
         {#if s.skipped > 0}<span class="muted">{t("ui.musicXmlSlursSkipped", { count: s.skipped })}</span>{/if}
       {/if}
       {#if preview?.result.graces}<span class="muted" data-testid="xml-grace-result">{t("ui.musicXmlGraced", { count: (musicXml?.marks ?? []).filter((m) => m.kind === "xml-grace").length - leftMarks.filter((m) => m.kind === "xml-grace").length })}</span>{/if}
       {#if musicXml.cue > 0}<span class="muted">{t("ui.musicXmlCue", { count: musicXml.cue })}</span>{/if}
-      {#if musicXml.repeats > 0}<span class="warn">{t("ui.musicXmlRepeats", { count: musicXml.repeats })}</span>{/if}
+      {#if musicXml.repeats > 0}<span class="msg-warn">{t("ui.musicXmlRepeats", { count: musicXml.repeats })}</span>{/if}
       {#if musicXml.silent > 0}<span class="muted">{t("ui.musicXmlSilent", { count: musicXml.silent })}</span>{/if}
-      {#if musicXml.microtones > 0}<span class="warn">{t("ui.musicXmlMicrotones", { count: musicXml.microtones })}</span>{/if}
+      {#if musicXml.microtones > 0}<span class="msg-warn">{t("ui.musicXmlMicrotones", { count: musicXml.microtones })}</span>{/if}
       {#if musicXml.tabStrings > 0}<span class="muted">{t("ui.musicXmlTabs", { count: musicXml.tabStrings })}</span>{/if}
     {/if}
     {#if exact}
-      {#if preview?.result.folded}<span class="warn">{t("ui.musicXmlFolded", { count: preview.result.folded })}</span>{/if}
-      {#if preview?.result.fitted}<span class="warn">{t("ui.musicXmlFitted", { count: preview.result.fitted })}</span>{/if}
-      {#if preview?.result.tempoFixed?.clamped}<span class="warn">{t("ui.musicXmlTempoClamped", { count: preview.result.tempoFixed.clamped, min: profile.tempo.min, max: profile.tempo.max })}</span>{/if}
+      {#if preview?.result.folded}<span class="msg-warn">{t("ui.musicXmlFolded", { count: preview.result.folded })}</span>{/if}
+      {#if preview?.result.fitted}<span class="msg-warn">{t("ui.musicXmlFitted", { count: preview.result.fitted })}</span>{/if}
+      {#if preview?.result.tempoFixed?.clamped}<span class="msg-warn">{t("ui.musicXmlTempoClamped", { count: preview.result.tempoFixed.clamped, min: profile.tempo.min, max: profile.tempo.max })}</span>{/if}
       {#if preview?.result.tempoFixed?.rounded}<span class="muted">{t("ui.musicXmlTempoRounded", { count: preview.result.tempoFixed.rounded })}</span>{/if}
     {/if}
     {#if gpFrets > 0}<span class="muted" data-testid="gp-frets">{t("ui.gpFrets", { count: gpFrets })}</span>{/if}

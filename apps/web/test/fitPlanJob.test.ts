@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MOBILE_PROFILE } from "@mmlce/core";
 import { ensembleSong } from "../e2e/fitPlanSong";
-import { boundPlan, FIT_PLAN_TARGET, fitInstruments, fitTargets, foldedCount, instrumentKey, otherTargets, parseFitTarget, planDropped, planFit, planMarks, widerCuts, withInstruments, type FitPlanRequest } from "../src/lib/fitPlanJob";
+import { bestOctave, caseSong, instrumentKey, instrumentSlots, keySaving, soundStats, withInstruments, type SlotAdvice } from "@mmlce/mml";
+import { adviseFit, boundPlan, FIT_PLAN_TARGET, fitInstruments, fitTargets, joinsWith, otherTargets, parseFitTarget, planDropped, planFit, planMarks, widerCuts, type FitPlanRequest } from "../src/lib/fitPlanJob";
 
 const song = ensembleSong(16);
 const request = (extra: Partial<FitPlanRequest> = {}): FitPlanRequest => ({ song, profile: MOBILE_PROFILE, target: 12, cut: "inner", locked: [], keepHits: [], ...extra });
@@ -68,12 +69,62 @@ describe("곡 전체 계획: 악기 직접 바꾸기", () => {
   });
 
   it("새 악기의 음역을 벗어나는 음을 센다. 높이가 없는 타악기는 세지 않는다", () => {
-    const low = ["p15"];
     const bass = song.tracks.find((t) => t.id === "p15")!;
-    expect(foldedCount(song, low, MOBILE_PROFILE)).toBe(0);
-    const flute = withInstruments(song, { [instrumentKey("p1", "piano")]: "flute" }, name);
-    expect(foldedCount(flute, low, MOBILE_PROFILE)).toBe(bass.notes.filter((n) => n.pitch < 41).length);
-    expect(foldedCount(withInstruments(song, { [instrumentKey("p1", "piano")]: "bass-drum" }, name), low, MOBILE_PROFILE)).toBe(0);
+    const folded = (s: typeof song) => soundStats(s, MOBILE_PROFILE, s.tracks.filter((t) => t.id === "p15")).folded;
+    expect(folded(song)).toBe(0);
+    expect(folded(withInstruments(song, { [instrumentKey("p1", "piano")]: "flute" }, name))).toBe(bass.notes.filter((n) => n.pitch < 41).length);
+    // 셀 것이 없거나 재지 않은 악기는 0이 아니라 모르는 값이다
+    expect(folded(withInstruments(song, { [instrumentKey("p1", "piano")]: "bass-drum" }, name))).toBeUndefined();
+    expect(folded(withInstruments(song, { [instrumentKey("p1", "piano")]: "daegeum" }, name))).toBeUndefined();
+  });
+
+  it("악보마다 악기의 옥타브와 접히는 음과 추천을 세고, 높이가 없는 타악기는 세지 않는다", () => {
+    const got: SlotAdvice[] = [];
+    adviseFit({ song, profile: MOBILE_PROFILE, sounding: {} }, (a) => got.push(a));
+    expect(got.map((a) => a.key)).toEqual(["p1", "p2", "l", "v"].map((id) => instrumentKey(id, { p1: "piano", p2: "piano", l: "lute", v: "violin" }[id]!)));
+    const slots = new Map(instrumentSlots(song, MOBILE_PROFILE).map((s) => [s.key, s]));
+    for (const a of got) {
+      const slot = slots.get(a.key)!;
+      expect(a.rows.map((r) => r.canonical)).not.toContain("bass-drum");
+      expect(a.rows.find((r) => r.canonical === slot.canonical)!.octave).toBe(0);
+      expect(a.rows.find((r) => r.canonical === "daegeum")!.folded).toBeUndefined();
+      expect(a.advice.length).toBeLessThanOrEqual(3);
+      const now = a.rows.find((r) => r.canonical === slot.canonical)!.folded!;
+      for (const id of a.advice) expect(a.rows.find((r) => r.canonical === id)!.folded!).toBeLessThanOrEqual(now);
+      for (const r of a.rows) expect(r.octave).toBe(bestOctave(song, MOBILE_PROFILE, slot, r.canonical, 0));
+    }
+    expect(got.some((a) => a.advice.length > 0)).toBe(true);
+  });
+
+  it("옥타브까지 옮긴 곡으로 계획해도 빠지는 음은 지금 곡의 음이고, 결과에는 옮긴 높이가 들어간다", () => {
+    const key = instrumentKey("p2", "piano");
+    const base = caseSong(song, MOBILE_PROFILE, { semitones: 0, instruments: { [key]: "flute" }, octaves: { [key]: 1 } }, { nameOf: name })!;
+    const plan = boundPlan(song, structuredClone(planFit(request({ song: base }), () => {})), base);
+    const own = new Set(song.tracks.flatMap((t) => t.notes));
+    const drops = planDropped(plan);
+    expect(drops.some((d) => d.trackId.startsWith("p2"))).toBe(true);
+    for (const d of drops) expect(own.has(d.note)).toBe(true);
+    // 줄인 트랙은 음 id를 새로 받으므로 자리와 높이로 견준다
+    const at = (n: { start: { n: number; d: number }; pitch: number }, by = 0) => `${n.start.n}/${n.start.d} ${n.pitch + by}`;
+    const moved = new Set(song.tracks.filter((t) => t.playerId === "p2").flatMap((t) => t.notes.map((n) => at(n, 12))));
+    const left = plan.song.tracks.filter((t) => t.playerId === "p2").flatMap((t) => t.notes);
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.filter((n) => !moved.has(at(n)))).toEqual([]);
+    // 바뀌는 것이 없는 계획은 악기와 옥타브만 바꾼 곡을 그대로 돌려준다
+    expect(boundPlan(song, { ...plan, changed: false }, base).song).toBe(base);
+  });
+
+  it("같은 악기가 되어 함께 병합할 수 있는 악보를 찾는다. 잠근 트랙이 있으면 아니다", () => {
+    const next = withInstruments(song, { [instrumentKey("l", "lute")]: "piano" }, name);
+    expect(joinsWith(next, MOBILE_PROFILE, new Set(), "l", ["p1", "p2"])).toBe(true);
+    expect(joinsWith(song, MOBILE_PROFILE, new Set(), "l", ["p1", "p2"])).toBe(false);
+    expect(joinsWith(next, MOBILE_PROFILE, new Set(["l0"]), "l", ["p1", "p2"])).toBe(false);
+  });
+
+  it("조를 옮겨 글자 수가 3% 넘게 줄 때만, 가장 많이 주는 조를 알린다", () => {
+    expect(keySaving([{ semitones: 0, chars: 1000 }, { semitones: -4, chars: 940 }, { semitones: 3, chars: 940 }, { semitones: 1, chars: 990 }])).toEqual({ semitones: 3, saved: 60 });
+    expect(keySaving([{ semitones: 0, chars: 1000 }, { semitones: 2, chars: 970 }])).toBeUndefined();
+    expect(keySaving([{ semitones: 2, chars: 500 }])).toBeUndefined();
   });
 
   it("오르골과 축음기는 고를 수 없다", () => {

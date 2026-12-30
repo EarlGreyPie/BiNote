@@ -241,7 +241,7 @@
       <textarea rows="3" bind:value={text} placeholder="MML@...;" aria-label={t("ui.pasteAtText")}></textarea>
       <div class="row"><button disabled={!text.trim()} onclick={takeText}>{t("ui.pasteAtReadText")}</button></div>
     </details>
-    {#if readError}<p class="warn">{readError}</p>{/if}
+    {#if readError}<p class="msg-error">{readError}</p>{/if}
     {#if sameFile}<p class="muted small">{t("ui.pasteAtSameFile")}</p>{/if}
   {/if}
 
@@ -280,7 +280,7 @@
               >
                 {#each choices(tr) as c (c.key)}<option value={c.key} disabled={c.disabled}>{c.label}</option>{/each}
               </select>
-              {#if target.kind === "skip" && info.count > 0}<div class="warn small">{t("ui.pasteAtRowSkip", { count: info.count })}</div>{/if}
+              {#if target.kind === "skip" && info.count > 0}<div class="msg-warn small">{t("ui.pasteAtRowSkip", { count: info.count })}</div>{/if}
               {#if gap}<div class="muted small">{t("ui.pasteAtRowInstrument", gap)}</div>{/if}
               {#if here && avgVol(here) !== undefined}<div class="muted small">{t("ui.pasteAtRowHereVol", { vol: avgVol(here)! })}</div>{/if}
             </td>
@@ -310,32 +310,32 @@
     {/if}
 
     {#if result && !result.ok}
-      <p class="warn">{t(PROBLEM[result.problem])}</p>
+      <p class="msg-warn">{t(PROBLEM[result.problem])}</p>
     {:else if result?.ok}
       {@const s = result.stats}
       <p>{t("ui.pasteAtIncoming", { count: s.incoming })}</p>
-      {#if s.removed > 0}<p class="warn">{t("ui.pasteAtRemoved", { count: s.removed })}</p>{/if}
-      {#if s.cut > 0}<p class="warn">{t("ui.pasteAtCut", { count: s.cut })}</p>{/if}
+      {#if s.removed > 0}<p class="msg-warn">{t("ui.pasteAtRemoved", { count: s.removed })}</p>{/if}
+      {#if s.cut > 0}<p class="msg-warn">{t("ui.pasteAtCut", { count: s.cut })}</p>{/if}
       {#if s.pushed > 0}<p class="muted">{t("ui.pasteAtPushed", { count: s.pushed })}</p>{/if}
       {#if s.split > 0}<p class="muted">{t("ui.pasteAtSplit", { count: s.split })}</p>{/if}
-      {#if s.made > 0}<p class="warn">{t("ui.pasteAtMade", { count: s.made })}</p>{/if}
+      {#if s.made > 0}<p class="msg-warn">{t("ui.pasteAtMade", { count: s.made })}</p>{/if}
       {#if s.newTracks > 0}<p class="muted">{t("ui.pasteAtNew", { tracks: s.newTracks, scores: s.newScores })}</p>{/if}
       {#if s.straddle > 0 && !preset}<p class="muted">{t("ui.pasteAtStraddle", { count: s.straddle })}</p>{/if}
-      {#if s.skipped > 0}<p class="warn">{t("ui.pasteAtSkipped", { count: s.skipped })}</p>{/if}
+      {#if s.skipped > 0}<p class="msg-warn">{t("ui.pasteAtSkipped", { count: s.skipped })}</p>{/if}
       {#if s.clamped > 0}<p class="muted">{t("ui.pasteAtClamped", { count: s.clamped })}</p>{/if}
-      {#if !tempo && s.bpm.source !== undefined && s.bpm.source !== s.bpm.here}<p class="warn">{t("ui.pasteAtTempoOff", { source: s.bpm.source, here: s.bpm.here })}</p>{/if}
-      {#if s.offBar && !preset}<p class="warn">{t("ui.pasteAtOffBar")}</p>{/if}
-      {#if s.tempoOutside > 0}<p class="warn">{t("ui.pasteAtTempoRange", { count: s.tempoOutside, min: songProfile(song).tempo.min, max: songProfile(song).tempo.max })}</p>{/if}
+      {#if !tempo && s.bpm.source !== undefined && s.bpm.source !== s.bpm.here}<p class="msg-warn">{t("ui.pasteAtTempoOff", { source: s.bpm.source, here: s.bpm.here })}</p>{/if}
+      {#if s.offBar && !preset}<p class="msg-warn">{t("ui.pasteAtOffBar")}</p>{/if}
+      {#if s.tempoOutside > 0}<p class="msg-warn">{t("ui.pasteAtTempoRange", { count: s.tempoOutside, min: songProfile(song).tempo.min, max: songProfile(song).tempo.max })}</p>{/if}
       {#if s.profileDiffers && !preset}<p class="muted">{t("ui.pasteAtProfile")}</p>{/if}
-      {#each trackLimits as x (x.score)}<p class="warn">{t("ui.pasteAtTrackLimit", x)}</p>{/each}
+      {#each trackLimits as x (x.score)}<p class="msg-warn">{t("ui.pasteAtTrackLimit", x)}</p>{/each}
       {#if chars === undefined}
         <p class="muted small">{t("ui.pasteAtCounting")}</p>
       {:else}
-        {#each chars as x (x.track)}<p class="warn">{t("ui.pasteAtCharLimit", { track: x.track, count: x.count, max: x.max })}</p>{/each}
+        {#each chars as x (x.track)}<p class="msg-warn">{t("ui.pasteAtCharLimit", { track: x.track, count: x.count, max: x.max })}</p>{/each}
       {/if}
     {/if}
   {/if}
-  {#if applyError}<p class="warn">{applyError}</p>{/if}
+  {#if applyError}<p class="msg-error">{applyError}</p>{/if}
   <footer class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
@@ -403,8 +403,5 @@
   }
   .small {
     font-size: var(--size-label);
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

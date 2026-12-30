@@ -1,4 +1,4 @@
-import { parseListenVoice, type ListenVoice, type ListenVoices } from "./listenVoice";
+import { parseListenVoice, type ListenVoices, type TrackVoice } from "./listenVoice";
 import { clampListenDb } from "./listenMix";
 import { clampPitch } from "./referencePitch";
 import { defaultLengthLimit, type Extras, type Song } from "@mmlce/core";
@@ -257,7 +257,7 @@ export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
   if (raw.listenGame === true) out.listenGame = true;
   if (isObject(raw.listenVoice)) {
     // 팩이 이 기기에 없어도 값은 지우지 않는다 (게임 악기 소리로 들리고, 팩을 다시 올리면 돌아온다)
-    const map: Record<string, ListenVoice> = {};
+    const map: Record<string, TrackVoice> = {};
     for (const tr of song.tracks) {
       const v = parseListenVoice(raw.listenVoice[tr.id]);
       if (v) map[tr.id] = v;

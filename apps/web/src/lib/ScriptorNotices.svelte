@@ -15,7 +15,7 @@
   <strong>{t("ui.scriptorNotices")}</strong>
   {#if shown.length > 0}
     <ul>
-      {#each shown as n (n)}<li class:degraded={n.level === "degraded"}>{pickText(i18n.locale, n.text)}</li>{/each}
+      {#each shown as n (n)}<li class="msg-warn msg-row" class:degraded={n.level === "degraded"}>{pickText(i18n.locale, n.text)}</li>{/each}
     </ul>
   {/if}
   {#if rest.length > 0}
@@ -40,7 +40,6 @@
     padding-left: 1.2em;
   }
   .degraded {
-    color: var(--danger);
     font-weight: 600;
   }
   details {

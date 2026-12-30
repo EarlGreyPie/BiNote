@@ -1,4 +1,4 @@
-import type { ListenVoiceRef, Unresolved } from "@mmlce/audio/browser";
+import type { ListenVoiceRef, MidiRoute, Unresolved } from "@mmlce/audio/browser";
 import { positionToSeconds, rat, secondsToWhole, ZERO, type Rat, type Song, type TempoEvent } from "@mmlce/core";
 import type { Engine } from "./engine";
 import { countIn, Metronome } from "./midiRecord";
@@ -34,6 +34,8 @@ export interface PlayOptions {
   readonly noReference?: boolean;
   /** 듣기 소리를 쓰지 않고 늘 게임 악기 소리로 (곡 검사·고치기 창의 짧게 듣기) */
   readonly gameSound?: boolean;
+  /** 외부 MIDI로 보내지 않고 그 트랙은 게임 악기 소리로 (롤 녹화) */
+  readonly noMidi?: boolean;
   /** 딸깍 없이 이만큼(초) 비우고 시작한다 (롤 녹화의 "앞에 1초 여유"). 예비박이 있으면 쓰지 않는다 */
   readonly silentLead?: number;
 }
@@ -145,7 +147,7 @@ export class Playback {
       : options.silentLead && options.silentLead > 0 && offset === 0
         ? { leadIn: options.silentLead / rate }
         : undefined;
-    const result = await this.engine.play(song, from, loopSeconds && loopSeconds > 0 ? loopSeconds : undefined, rate, offset, lead, !!options.noReference, !!options.gameSound);
+    const result = await this.engine.play(song, from, loopSeconds && loopSeconds > 0 ? loopSeconds : undefined, rate, offset, lead, !!options.noReference, !!options.gameSound, !!options.noMidi);
     if (generation !== this.generation) return false;
     this.pending = undefined;
     this.heard = options.record || options.noClicks ? undefined : song;
@@ -204,11 +206,7 @@ export class Playback {
         this.heard = song;
         this.unresolved = done.unresolved;
       } else if (done.result === "restart") {
-        const seconds = this.now();
-        if (seconds === undefined) return;
-        // 박자 자리를 지켜 바뀐 템포로 다시 잰다
-        const whole = asRat(secondsToWhole(this.tempo, seconds));
-        void this.play(song, toWhole(whole), loop, this.rate, positionToSeconds(song.tempo, whole), {});
+        this.restartHere(song, loop);
         return;
       }
     } finally {
@@ -217,6 +215,28 @@ export class Playback {
     if (generation === this.generation && this.follow.song !== this.heard && this.follow.timer === undefined) {
       this.follow.timer = setTimeout(() => void this.applyFollow(), FOLLOW_MS);
     }
+  }
+
+  /** 지금 들리는 자리부터 다시 재생한다. 박자 자리를 지켜 바뀐 템포로 다시 잰다 */
+  private restartHere(song: Song, loop: readonly [number, number] | undefined): void {
+    const seconds = this.now();
+    if (seconds === undefined) return;
+    const whole = asRat(secondsToWhole(this.tempo, seconds));
+    void this.play(song, toWhole(whole), loop, this.rate, positionToSeconds(song.tempo, whole), {});
+  }
+
+  /**
+   * 외부 MIDI로 보내는 트랙이나 채널·음색이 바뀌었다 (기기가 빠진 것 포함). 재생 중이면 지금 자리부터 다시 재생한다.
+   * 이어 붙이지 않는 까닭: 음색은 다음 음부터 바뀌어야 하고, 빠진 기기에 보낸 음은 앱 소리로 다시 나야 한다
+   */
+  setMidiRoutes(routes: ReadonlyMap<string, MidiRoute>, loop: readonly [number, number] | undefined): void {
+    this.engine.setMidiRoutes(routes);
+    this.midiSettingsChanged(loop);
+  }
+
+  /** 외부 MIDI의 벤드 범위처럼 재생을 시작할 때 보내는 값이 바뀌었다 */
+  midiSettingsChanged(loop: readonly [number, number] | undefined): void {
+    if (this.playing && this.heard && !this.pending) this.restartHere(this.heard, loop);
   }
 
   /**

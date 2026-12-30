@@ -29,7 +29,7 @@ function place(s: Song, take: readonly TakeNote[], o: { pedal?: RecordPedal; spi
   const limit = o.limit ?? 3;
   const target = recordTarget(s, scoreGroups(s, limit), "t0", undefined, new Set(), limit, o.addTracks ?? true, o.spill ?? false)!;
   const assign = assignTake(s, target, take, G, o.mode ?? "overdub", vol, o.pedal ?? "trim");
-  return { assign, ...planChanges(assign), target };
+  return { assign, ...planChanges(assign, true), target };
 }
 /** 트랙(바꾼 트랙, 그다음 새 트랙)마다 [높이, 시작, 길이] */
 function lanesOf(out: ReturnType<typeof place>): [number, string, string][][] {

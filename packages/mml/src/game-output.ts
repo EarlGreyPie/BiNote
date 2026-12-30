@@ -5,7 +5,7 @@ import { ownText, trackSource } from "./edit.js";
 import { optimizeMml } from "./optimizer.js";
 import { parseMml } from "./parser.js";
 import { type PrintableNote } from "./printer.js";
-import { placeTempo, placeTempoByScore, tempoSeats, tempoTrackKey, worthScattering, type TempoMove } from "./tempo-placement.js";
+import { placeTempo, placeTempoByScore, tempoInNotes, tempoSeats, tempoTrackKey, worthScattering, type TempoMove } from "./tempo-placement.js";
 import { canAddTempoTrack, tempoTrackHelps, tempoTrackText } from "./tempo-track.js";
 import { padScore, scoreEnd, tempoBefore } from "./score-end.js";
 import { blockedTracks, lengthsInRange, type BlockedTrack } from "./unwritable.js";
@@ -59,7 +59,7 @@ function unrewritten(song: Song, track: Track, screen: TrackText, tempo: readonl
 function withAssignedTempo(song: Song, track: Track, text: string, candidates: readonly (string | undefined)[], tempo: readonly TempoEvent[], profile: GameProfile): string | undefined {
   const lengths = profile.length;
   const range = soundingRangeOf(profile, trackInstrument(song, track).canonical);
-  const heard = (parsed: readonly PrintableNote[]) => mergeTies(parsed).map((n) => ({ ...n, pitch: foldPitch(n.pitch, range) }));
+  const heard = (parsed: readonly PrintableNote[]) => mergeTies(parsed, lengths).map((n) => ({ ...n, pitch: foldPitch(n.pitch, range) }));
   const screen = heard(parseMml(text, { lengths }).notes);
   const expected = audibleTempo(gameTempo(tempo, lengths));
   return candidates.find((candidate) => {
@@ -94,6 +94,8 @@ export interface GameScore extends ScoreChunk {
   readonly blocked: readonly BlockedTrack[];
   /** 음을 쪼갤 수 없어 뒤쪽 음 경계로 옮겨 쓴 템포 */
   readonly moved: readonly TempoMove[];
+  /** 피할 자리가 없어 음 가운데에 적은 템포 (그런 템포를 피하는 게임만, tempoInNotes) */
+  readonly inNote: readonly TempoEvent[];
 }
 
 /**
@@ -174,7 +176,7 @@ export function gameScores(
     chunk.trackIds.forEach((id, k) => {
       const x = out[k]!;
       if (!lengthsInRange(x.text, lengths)) outside.add(id);
-      written.set(id, { text: x.text, asIs: x.asIs || (usesTicks(lengths) && outside.has(id)) });
+      written.set(id, { text: x.text, asIs: x.asIs });
     });
   }
   return chunks.map((chunk) => {
@@ -184,7 +186,7 @@ export function gameScores(
     const pasted = pastedOf.get(chunk)!;
     const tempoTrack = tempoTracks.get(chunk.trackIds[0]!);
     const text = mmlAt([...pasted.map((id) => (id === null ? "" : written.get(id)!.text)), ...(tempoTrack === undefined ? [] : [tempoTrack])], profile);
-    return { ...chunk, texts, text, ...(tempoTrack === undefined ? {} : { tempoTrack }), pasted, asIs, blocked: blockedTracks(song, pasted.filter((id): id is string => id !== null && outside.has(id)), lengths), moved: moved.get(chunk.trackIds[0]!) ?? [] };
+    return { ...chunk, texts, text, ...(tempoTrack === undefined ? {} : { tempoTrack }), pasted, asIs, blocked: blockedTracks(song, pasted.filter((id): id is string => id !== null && outside.has(id)), lengths), moved: moved.get(chunk.trackIds[0]!) ?? [], inNote: pasted.flatMap((id) => (id === null ? [] : tempoInNotes(written.get(id)!.text, lengths))) };
   });
 }
 
@@ -257,6 +259,8 @@ export interface GamePaste {
   /** GameScore.blocked와 같다 (소리 없는 트랙 포함). 비어 있지 않으면 내보내지 않는다 */
   readonly blocked: readonly BlockedTrack[];
   readonly moved: readonly TempoMove[];
+  /** 피할 자리가 없어 음 가운데에 적은 템포 (그런 템포를 피하는 게임만, tempoInNotes) */
+  readonly inNote: readonly TempoEvent[];
 }
 
 export interface GamePasteOptions {
@@ -347,7 +351,7 @@ export function gamePaste(
   const moved = out.moves;
   const written = new Map(ids.map((id, k) => [id, out.texts[k]!]));
   const outside = new Set(ids.filter((id) => !lengthsInRange(written.get(id)!, lengths)));
-  const asIs = ids.filter((id, k) => out.asIs[k] || (usesTicks(lengths) && outside.has(id)));
+  const asIs = ids.filter((id, k) => out.asIs[k]);
   return {
     trackIds,
     texts: trackIds.map((trackId) => ({ trackId, text: written.get(trackId)! })),
@@ -359,6 +363,7 @@ export function gamePaste(
     asIs: trackIds.filter((id) => asIs.includes(id)),
     blocked: blockedTracks(song, ids.filter((id) => outside.has(id)), lengths),
     moved,
+    inNote: [...written.values()].flatMap((text) => tempoInNotes(text, lengths)),
   };
 }
 

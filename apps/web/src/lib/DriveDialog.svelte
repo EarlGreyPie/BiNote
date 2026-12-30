@@ -171,28 +171,28 @@
   {#if shown.at === "busy"}
     <p role="status">{shown.text}</p>
   {:else if shown.at === "login"}
-    {#if shown.problem}<p class="bad" role="alert">{shown.problem}</p>{/if}
+    {#if shown.problem}<p class="msg-error" role="alert">{shown.problem}</p>{/if}
     <p>{t("ui.driveLoginHelp")}</p>
     <div class="ways"><button class="primary" onclick={() => void login()}>{t("ui.driveLogin")}</button></div>
     <p class="muted"><a href={privacyUrl(i18n.locale)} target="_blank" rel="noopener">{t("ui.privacy")}</a></p>
   {:else if shown.at === "note"}
     <p role="status">{shown.text}</p>
   {:else if shown.at === "problem"}
-    <p class="bad" role="alert">{shown.text}</p>
+    <p class="msg-error" role="alert">{shown.text}</p>
     {#if shown.retry}<div class="ways"><button class="primary" onclick={() => void (mode === "save" ? save() : list())}>{t("ui.autosaveRetry")}</button></div>{/if}
   {:else if shown.at === "changed"}
     {@const head = shown.head}
-    <p role="alert">{t("ui.driveChanged", { when: when(head.modifiedTime) })}</p>
+    <p class="msg-warn" role="alert">{t("ui.driveChanged", { when: when(head.modifiedTime) })}</p>
     <p class="muted">{t("ui.driveChangedHelp")}</p>
     <div class="ways">
       <button class="primary" onclick={() => void save(true)}>{t("ui.driveKeepBoth")}</button>
       <button onclick={() => void open(head.id, head.name)}>{t("ui.driveOpenTheirs")}</button>
     </div>
   {:else if shown.at === "gone"}
-    <p role="alert">{t("ui.driveGone")}</p>
+    <p class="msg-warn" role="alert">{t("ui.driveGone")}</p>
     <div class="ways"><button class="primary" onclick={() => void save(true)}>{t("ui.driveSaveNew")}</button></div>
   {:else}
-    {#if shown.problem}<p class="bad" role="alert">{shown.problem}</p>{/if}
+    {#if shown.problem}<p class="msg-error" role="alert">{shown.problem}</p>{/if}
     {#if shown.files.length === 0}
       <p>{t("ui.driveEmpty")}</p>
     {:else}
@@ -230,9 +230,6 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     margin: var(--space-3) 0;
-  }
-  .bad {
-    color: var(--danger);
   }
   ul {
     list-style: none;

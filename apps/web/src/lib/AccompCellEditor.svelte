@@ -114,7 +114,7 @@
 
 <div class="picker">
   {#if now?.clash}
-    <p class="why">
+    <p class="why msg-warn">
       <span aria-hidden="true">{now.clash.fix === "none" ? "◇" : "◆"}</span>
       <span>{accompClashText(now, timeSig, flat, cellFlat)}</span>
       {#if now.clash.fix !== "none" && cell.choice}
@@ -162,7 +162,7 @@
       >
     {/each}
   </div>
-  {#if blockHint}<p class="hint fine" aria-live="polite">{blockHint}</p>{/if}
+  {#if blockHint}<p class="hint msg-warn fine" aria-live="polite">{blockHint}</p>{/if}
   {#if shownTensions.length > 0 && result?.chord && !result.chord.tensions && !result.clash}<p class="muted fine">{t("ui.accompTensionSilent")}</p>{/if}
   <span class="row now">
     {#if result?.chord}
@@ -186,9 +186,6 @@
     flex-wrap: wrap;
     gap: 4px 8px;
     margin: 0;
-    padding: 4px 8px;
-    border-radius: var(--radius-inner);
-    background: color-mix(in srgb, var(--warn) 12%, transparent);
   }
   .tension.on {
     border-color: var(--accent-focus);
@@ -200,7 +197,6 @@
   }
   .hint {
     margin: 0;
-    color: var(--warn);
   }
   .now {
     align-self: stretch;

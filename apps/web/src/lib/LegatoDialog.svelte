@@ -88,7 +88,7 @@
   </div>
   <p class="muted">{t(legatoAcross(scope) ? "ui.legatoAcrossHelp" : "ui.legatoEachHelp")}</p>
   {#if result && s}
-    <p class:warn={!ok} data-legato-result>{ok ? t("ui.legatoMade", { n: result.made }) : t("ui.legatoNone")} · {t("ui.legatoLeft", { n: s.gap })}</p>
+    <p class:msg-warn={!ok} data-legato-result>{ok ? t("ui.legatoMade", { n: result.made }) : t("ui.legatoNone")} · {t("ui.legatoLeft", { n: s.gap })}</p>
     {#if s.last + s.touching + s.unwritable + s.locked > 0}
       <p class="muted">{t("ui.legatoSkipped", { last: s.last, touching: s.touching, unwritable: s.unwritable, locked: s.locked })}</p>
     {/if}
@@ -159,8 +159,5 @@
   }
   .muted {
     color: var(--muted);
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

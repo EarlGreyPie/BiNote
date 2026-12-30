@@ -82,8 +82,8 @@
     </div>
     {#if shelved}<p role="status">{shelved}</p>{/if}
   {/if}
-  {#if content.missing > 0}<p class="warn">{t("ui.backupMissing", { count: content.missing })}</p>{/if}
-  {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
+  {#if content.missing > 0}<p class="msg-warn">{t("ui.backupMissing", { count: content.missing })}</p>{/if}
+  {#if problem}<p class="msg-error" role="alert">{problem}</p>{/if}
   <p class="muted">{t("ui.backupOpenHelp")}</p>
   <div class="actions">
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
@@ -148,8 +148,5 @@
     align-items: center;
     gap: 8px;
     padding: 0 12px;
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

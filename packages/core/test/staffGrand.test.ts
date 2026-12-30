@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOBILE_PROFILE, rat, staffBars, staffGrand, staffKindOf, staffLedgerLines, staffOctaveOf, staffTrack, staffVoices, type Note, type Rat } from "../src/index.js";
+import { instrumentsOf, MOBILE_PROFILE, PC_PROFILE, rat, staffBars, staffGrand, staffKindOf, staffLedgerLines, staffOctaveOf, staffTrack, staffVoices, type Note, type Rat } from "../src/index.js";
 
 const VOL = { min: 0, max: 15 };
 let id = 0;
@@ -23,6 +23,10 @@ describe("음자리표 옥타브 표시", () => {
     expect(staffOctaveOf("xylophone", up)).toEqual({ mark: "8va", shift: 0 });
     expect(staffOctaveOf("music-box", up)).toEqual({ mark: "8va", shift: 0 });
     for (const id of ["piano", "lute", "mandolin", "flute", "violin", "harp", "gramophone"]) expect(staffOctaveOf(id, up)).toEqual({ shift: 0 });
+    // PC: 악기마다 높아지는 옥타브를 빠짐없이 표시한다 (바이올린은 두 옥타브)
+    const pc = PC_PROFILE.soundingOctave;
+    expect(staffOctaveOf("violin", pc)).toEqual({ mark: "15ma", shift: 0 });
+    for (const { id } of instrumentsOf(PC_PROFILE)) expect(staffOctaveOf(id, pc).mark, id).toBe([undefined, "8va", "15ma"][pc[id] ?? 0]);
     // 프로필에 적히지 않은 게임이면 표시하지 않는다
     expect(staffOctaveOf("xylophone", {})).toEqual({ shift: 0 });
   });

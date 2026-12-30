@@ -233,7 +233,7 @@
     help={t("ui.songFixTracksHelp")}
     onchange={(next) => (excluded = next)}
   />
-  {#if spans === null}<p class="warn">{t("ui.songFixBadBars")}</p>{/if}
+  {#if spans === null}<p class="msg-error">{t("ui.songFixBadBars")}</p>{/if}
 
   {#each groups as g (g.title)}
     <h3>{t(g.title)}</h3>
@@ -311,7 +311,7 @@
       · {t("ui.songFixLongest", { before: fmt(summary.longest.before), after: fmt(summary.longest.after), limit: fmt(summary.longest.limit) })}
       · {t("ui.songFixTotal", { before: fmt(summary.total.before), after: fmt(summary.total.after) })}
     </p>
-    {#if summary.over.length > 0}<p class="warn fine">{t("ui.songFixOver", { names: summary.over.join(", ") })}</p>{/if}
+    {#if summary.over.length > 0}<p class="msg-warn fine">{t("ui.songFixOver", { names: summary.over.join(", ") })}</p>{/if}
   {/if}
   <div class="actions">
     <span class="spacer"></span>

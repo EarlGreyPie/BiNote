@@ -210,6 +210,38 @@ test("고치자마자 다른 곡을 열어도 앞 곡의 마지막 편집까지 
   await close();
 });
 
+test("드라이브와 같다고 보이기 전에 지난 작업에 적는다: 저장한 곡과 드라이브에서 연 곡", async ({ browser }) => {
+  const fake = new FakeDrive();
+  const devices = await Promise.all([device(browser, fake, { login: true }, AUTO("내 PC")), device(browser, fake, { login: true }, AUTO("내 패드"))]);
+  // 지난 작업에 다 적힌 때와 "같음"이 처음 보인 때를 적는다
+  for (const page of devices)
+    await page.evaluate(() => {
+      const seen: { kept?: number; same?: number } = {};
+      (window as unknown as { seen: typeof seen }).seen = seen;
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...a) {
+        if (this.transaction.db.name === "mmlce-work") this.transaction.addEventListener("complete", () => (seen.kept ??= performance.now()));
+        return put.apply(this, a);
+      };
+      new MutationObserver(() => {
+        if (document.querySelector(".status-btn.drive")?.textContent?.includes("드라이브와 같음")) seen.same ??= performance.now();
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+  const [pc, pad] = devices as [Page, Page];
+  await pasteAsNewSong(pc, SAMPLE_MML);
+  await saveToDrive(pc);
+  await synced(pc);
+  await openFromDrive(pad);
+  await open(pad);
+  await synced(pad);
+  for (const page of devices) {
+    const { kept, same } = await page.evaluate(() => (window as unknown as { seen: { kept?: number; same?: number } }).seen);
+    expect(kept).toBeDefined();
+    expect(kept!).toBeLessThan(same!);
+    await page.context().close();
+  }
+});
+
 test("로그인이 풀리면 멈추고, 로그인하면 이어서 올린다", async ({ browser }) => {
   const fake = new FakeDrive();
   const net = { login: true };

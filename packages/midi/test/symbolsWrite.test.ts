@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cmp, emptySong, MOBILE_PROFILE, planArpeggio, planGate, planGrace, planTrill, rat, recordMade, type Note, type Rat, type Song } from "@mmlce/core";
+import { cmp, DRUM_PARTS, emptySong, isSilentPitch, MOBILE_PROFILE, planArpeggio, planGate, planGrace, PC_PROFILE, planTrill, rat, recordMade, soundingRangeOf, type Note, type Rat, type Song } from "@mmlce/core";
 import { readMusicXml, songToMusicXml } from "../src/index.js";
 
 // 만든 음을 기호로 묶어 적기 (1.1.5, songToMusicXml의 symbols)
@@ -88,5 +88,32 @@ describe("만든 음을 기호로 묶어 MusicXML로 적기", () => {
     const read = readMusicXml(write(trill(songOf([n("a", 0, 2, 62), n("b", 2, 2, 64)]), "trill")), { shortest: rat(1, 64) });
     const notes = read.analysis.parts.flatMap((p) => p.notes);
     expect(notes.length).toBe(2);
+  });
+
+  // PC 드럼: 본음은 스네어 하나, 꾸밈음은 다른 부위
+  const kit = (pitch: number, offset: number): Song => {
+    const base = songOf([n("a", 0, 2, pitch)]);
+    const s: Song = { ...base, meta: { ...base.meta, profileId: PC_PROFILE.id }, players: [{ ...base.players[0]!, instrument: { canonical: "drum" } }] };
+    const r = planGrace(s, all(s), { offsets: [offset], length: rat(1, 64), timing: "on", tie: false, canWrite }, MOBILE_PROFILE, newId);
+    return recordMade(s, put(s, r.changes), { tool: "grace", options: { choice: { offsets: [offset], length: "64", timing: "on", tie: false } }, picked: picked(s) });
+  };
+  const sounds = (xml: string) => [...xml.matchAll(/<midi-unpitched>(\d+)</g)].map((m) => Number(m[1]) - 1);
+  const refs = (xml: string) => [...xml.matchAll(/<instrument id="([^"]+)"/g)].map((m) => m[1]);
+  const [low, high] = [DRUM_PARTS[0]!, DRUM_PARTS[1]!];
+
+  it("드럼 꾸밈음에만 나오는 부위도 악기 목록에 적고 그 소리를 가리킨다", () => {
+    const xml = write(kit(low.pitch, high.pitch - low.pitch));
+    expect(count(xml, "<grace")).toBe(1);
+    expect(sounds(xml)).toHaveLength(2);
+    const [graceRef, mainRef] = refs(xml);
+    expect(graceRef).not.toBe(mainRef);
+  });
+
+  it("드럼에서 소리 나지 않는 꾸밈음은 적지 않는다", () => {
+    const range = soundingRangeOf(PC_PROFILE, "drum");
+    const silent = Array.from({ length: 128 }, (_, p) => p).find((p) => p > low.pitch && isSilentPitch(p, range))!;
+    const xml = write(kit(low.pitch, silent - low.pitch));
+    expect(count(xml, "<grace")).toBe(0);
+    expect(sounds(xml)).toHaveLength(1);
   });
 });

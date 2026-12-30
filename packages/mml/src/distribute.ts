@@ -77,7 +77,7 @@ export function movedToBack(before: Song, after: Song, profile: GameProfile): nu
     const out = new Map<string, number>();
     for (const t of song.tracks) {
       if (!front.has(t.id)) continue;
-      for (const n of mergeTies(t.notes)) {
+      for (const n of mergeTies(t.notes, profile.length)) {
         const key = `${t.playerId}|${n.start.n}/${n.start.d}|${n.dur.n}/${n.dur.d}|${n.pitch}|${n.vol}`;
         out.set(key, (out.get(key) ?? 0) + 1);
       }

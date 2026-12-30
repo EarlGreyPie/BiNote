@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { LOCALES, translate, type MessageKey } from "@mmlce/i18n";
+import { LOCALES, messageKeys, translate, type MessageKey } from "@mmlce/i18n";
 import { searchCommands } from "@mmlce/ui/commandSearch";
 import { describe, expect, it } from "vitest";
 import { menuCommands, otherNames } from "../src/lib/commandFind";
@@ -34,6 +34,13 @@ describe("명령 찾기 목록 (실험실 commandFind)", () => {
     expect(otherNames("선택한 트랙 강조", "ko")).toContain("다른 트랙 진하기");
     expect(otherNames("選択中のトラックの強調", "ja")).toContain("他のトラックの濃さ");
     expect(otherNames("Selected track emphasis (all views)", "en")).toContain("Other tracks");
+  });
+
+  it("게임은 정식 이름으로만 부르고, 옛 이름(PC 마비노기)으로도 찾힌다", () => {
+    expect(otherNames("마비노기 (실험)", "ko")).toEqual(expect.arrayContaining(["PC 마비노기", "마비노기 PC"]));
+    expect(otherNames("Mabinogi, no vocal part (experimental)", "en")).toContain("Mabinogi PC");
+    for (const l of LOCALES)
+      for (const key of messageKeys()) expect(translate(l, key), `${l} ${key}`).not.toMatch(/PC 마비노기|마비노기 PC|PC 게임|Mabinogi PC|PC (Mabinogi|game)|PC版マビノギ|PC ?ゲーム|PC 版?[瑪玛]奇|洛奇/);
   });
 
   it("표준 용어로 바꾼 이름은 옛 낱말(고르기·고른·음량)로도 찾힌다", () => {

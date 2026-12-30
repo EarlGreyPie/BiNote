@@ -176,8 +176,8 @@
             <span class="chg">{changeText(r)}</span>
             <span class="time">{clock(r.seconds)}</span>
             <span class="marks">
-              {#if r.outOfRange}<span class="mark warn" title={t("ui.tempoListOutHelp", { min: tempoRange.min, max: tempoRange.max })}>{t("ui.tempoListOut")}</span>{/if}
-              {#if r.jump}<span class="mark warn" title={t("ui.tempoListJumpHelp")}>{t("ui.tempoListJump")}</span>{/if}
+              {#if r.outOfRange}<span class="mark state-name" title={t("ui.tempoListOutHelp", { min: tempoRange.min, max: tempoRange.max })}>{t("ui.tempoListOut")}</span>{/if}
+              {#if r.jump}<span class="mark state-name" title={t("ui.tempoListJumpHelp")}>{t("ui.tempoListJump")}</span>{/if}
               {#if r.same}<span class="mark" title={t("ui.tempoListSameMarkHelp")}>{t("ui.tempoListSameMark")}</span>{/if}
               {#if r.midNote}<span class="mark" title={t("ui.tempoListMidHelp")}>{t("ui.tempoListMid")}</span>{/if}
             </span>
@@ -287,7 +287,7 @@
     padding: 1px 4px;
   }
   input.bpm.out {
-    color: var(--warn);
+    color: var(--danger);
   }
   .chg {
     width: 4em;
@@ -315,8 +315,7 @@
     border-radius: var(--radius-check);
     white-space: nowrap;
   }
-  .mark.warn {
-    color: var(--warn);
+  .mark.state-name {
     border-color: currentColor;
   }
   .del {

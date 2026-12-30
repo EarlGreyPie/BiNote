@@ -113,7 +113,7 @@
       {/if}
     </div>
     {#if barMode === "typed" && barText.trim() !== "" && !typedBars}
-      <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+      <p class="msg-error">{t("ui.volumeBarsInvalid")}</p>
     {/if}
   {/if}
 
@@ -204,7 +204,7 @@
     <p class="muted small">{t("ui.chordAttFromOverlap", { count: result.fromOverlap })}</p>
   {/if}
   {#if result.floored > 0}
-    <p class="warn">{t("ui.chordAttFloored", { count: result.floored, floor: p.floor })}</p>
+    <p class="msg-warn">{t("ui.chordAttFloored", { count: result.floored, floor: p.floor })}</p>
   {/if}
   {#if result.viaTie > 0}
     <p class="muted small">{t("ui.volumeTiedOnly", { count: result.viaTie })}</p>
@@ -260,8 +260,8 @@
   .small {
     font-size: var(--size-label);
   }
-  .warn {
-    color: var(--danger);
+  .msg-error,
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

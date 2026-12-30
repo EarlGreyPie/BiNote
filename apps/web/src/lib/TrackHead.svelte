@@ -3,6 +3,7 @@
   import type { Diagnostic } from "@mmlce/mml";
   import { checksInOrder, heaviestLevel } from "./analysis";
   import { t } from "./i18n.svelte";
+  import { commandHint } from "./activeKeys.svelte";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
   import type { ListenAll } from "./listenAll";
@@ -26,6 +27,8 @@
     showListen: boolean;
     onlisten: (change: { mute?: boolean; solo?: boolean }) => void;
     /** M을 Shift+클릭하면 모든 트랙을 함께 끄거나 켠다 (없으면 이 트랙만) */
+    /** 지금 트랙의 머리인지 (음소거·솔로 툴팁에 지금 트랙 단축키를 붙인다) */
+    current?: boolean;
     onlistenall?: ((how: ListenAll) => void) | undefined;
     /** 검사 자리로 */
     ongodiag: (from: number, to: number) => void;
@@ -44,7 +47,7 @@
     guide?: boolean;
   }
 
-  let { track, index, text, diagnostics, color, charLimit, exportCount, showListen, onlisten, onlistenall, ongodiag, onrename, onclose, locked = false, onlock, checkAt = $bindable(), inline = false, guide = false }: Props = $props();
+  let { track, index, text, diagnostics, color, charLimit, exportCount, showListen, onlisten, current = false, onlistenall, ongodiag, onrename, onclose, locked = false, onlock, checkAt = $bindable(), inline = false, guide = false }: Props = $props();
 
   const count = $derived(exportCount ?? text.length);
   const over = $derived(count > charLimit);
@@ -73,10 +76,10 @@
     <button
       class="ms"
       class:lit={track.mute}
-      title={onlistenall ? t("ui.muteAllHelp") : t("ui.mute")}
+      title={(onlistenall ? t("ui.muteAllHelp") : t("ui.mute")) + (current ? commandHint("track.mute") : "")}
       onclick={(e) => (e.shiftKey && onlistenall ? onlistenall({ kind: track.mute ? "unmute" : "mute" }) : onlisten({ mute: !track.mute }))}>{t("ui.muteShort")}</button
     >
-    <button class="ms" class:lit={track.solo} title={t("ui.solo")} onclick={() => onlisten({ solo: !track.solo })}>{t("ui.soloShort")}</button>
+    <button class="ms" class:lit={track.solo} title={t("ui.solo") + (current ? commandHint("track.solo") : "")} onclick={() => onlisten({ solo: !track.solo })}>{t("ui.soloShort")}</button>
   {/if}
   {#if onlock}
     <button

@@ -125,7 +125,7 @@
       {/if}
     </div>
     {#if barMode === "typed" && barText.trim() !== "" && !typedBars}
-      <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+      <p class="msg-error">{t("ui.volumeBarsInvalid")}</p>
     {:else if barMode !== "all"}
       <p class="muted small">{t("ui.keyModeBarsHelp")}</p>
     {/if}
@@ -148,7 +148,7 @@
       <span>→ {keyName(tonics[i] ?? 0, target)}</span>
     </div>
     {#if (result.shares[i] ?? 1) < LOW_SHARE}
-      <p class="warn small">{t("ui.keyModeShareLow", { percent: percent(result.shares[i]) })}</p>
+      <p class="msg-warn small">{t("ui.keyModeShareLow", { percent: percent(result.shares[i]) })}</p>
     {/if}
     {#if s.alt && picked[segKey(s)] === undefined && chosenMode === undefined}
       <p class="muted small">{t("ui.keyModeAlt", { key: keyName(s.alt.tonic, s.alt.mode) })}</p>
@@ -185,11 +185,11 @@
     {#if result.percussion > 0}<li>{t("ui.keyModePercussion", { count: result.percussion })}</li>{/if}
     {#if result.outOfScale > 0}<li>{t("ui.keyModeOutOfScale", { count: result.outOfScale })}</li>{/if}
     {#if result.unisons > 0}<li>{t("ui.keyModeUnison", { count: result.unisons })}</li>{/if}
-    {#if result.folded > 0}<li class="warn">{t("ui.keyModeFolded", { count: result.folded })}</li>{/if}
-    {#if result.timbreKnown && result.timbre > 0}<li class="warn">{t("ui.keyModeTimbre", { count: result.timbre })}</li>{/if}
-    {#if result.overLimit.length > 0}<li class="warn">{t("ui.keyModeOverLimit", { names: result.overLimit.join(", ") })}</li>{/if}
-    {#if result.tabMissing > 0}<li class="warn">{t("ui.keyModeTabMissing", { count: result.tabMissing })}</li>{/if}
-    {#if result.invalid > 0}<li class="warn">{t("ui.keyModeInvalid", { count: result.invalid })}</li>{/if}
+    {#if result.folded > 0}<li class="msg-warn msg-row">{t("ui.keyModeFolded", { count: result.folded })}</li>{/if}
+    {#if result.timbreKnown && result.timbre > 0}<li class="msg-warn msg-row">{t("ui.keyModeTimbre", { count: result.timbre })}</li>{/if}
+    {#if result.overLimit.length > 0}<li class="msg-warn msg-row">{t("ui.keyModeOverLimit", { names: result.overLimit.join(", ") })}</li>{/if}
+    {#if result.tabMissing > 0}<li class="msg-warn msg-row">{t("ui.keyModeTabMissing", { count: result.tabMissing })}</li>{/if}
+    {#if result.invalid > 0}<li class="msg-warn msg-row">{t("ui.keyModeInvalid", { count: result.invalid })}</li>{/if}
   </ul>
   <div class="actions">
     <span class="spacer"></span>
@@ -227,10 +227,8 @@
   .muted {
     color: var(--muted, inherit);
   }
-  .warn {
-    color: var(--warn, #c48a00);
-  }
-  p.warn {
+  .msg-error,
+  .msg-warn {
     margin: 6px 0 0;
   }
   ul {

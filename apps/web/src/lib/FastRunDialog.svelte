@@ -112,7 +112,7 @@
           <span class="notes">{row.notes.join(" · ")}</span>
           <span class="muted fine">{row.delays.join(" · ")}</span>
           {#if skippedCount(row.one) > 0}<span class="muted fine">{skippedText(row.one)}</span>{/if}
-          {#if overLimit.has(row.key)}<span class="warn fine">{t("ui.fastRunRowOverLimit")}</span>{/if}
+          {#if overLimit.has(row.key)}<span class="state-name fine">{t("ui.fastRunRowOverLimit")}</span>{/if}
           <span class="buttons">
             <button class="small" onclick={() => ongo(row.moment)}>{t("ui.offgridGo")}</button>
             <button class="small primary" disabled={row.one.changes.length === 0} title={t("ui.fastRunNotes", { n: row.one.delays.length })} onclick={() => apply(plan(row.ids))}
@@ -132,14 +132,14 @@
       </p>
       {#if current.moved > 0}<p class="muted">{t("ui.fastRunMoved", { n: current.moved })}</p>{/if}
       {#if limitOn && current.overLimit.length > 0}
-        <p class="warn">{t("ui.fastRunOverLimit", { n: current.overLimit.length })}</p>
+        <p class="msg-warn">{t("ui.fastRunOverLimit", { n: current.overLimit.length })}</p>
         {#if current.distributeKept}<p class="muted">{t("ui.fastRunNoDistribute")}</p>{/if}
         {#if current.fullOver > 0}<p class="muted">{t("ui.fastRunFullOver", { n: current.fullOver, limit: widestLimit(profile) })}</p>{/if}
       {/if}
-      {#if !limitOn && !current.books && (current.plan.chars?.over ?? current.chars.longest > widestLimit(profile))}<p class="warn">{t("ui.slideCharsOver", { limit: widestLimit(profile) })}</p>{/if}
+      {#if !limitOn && !current.books && (current.plan.chars?.over ?? current.chars.longest > widestLimit(profile))}<p class="msg-warn">{t("ui.slideCharsOver", { limit: widestLimit(profile) })}</p>{/if}
     {/if}
     {#if skippedCount(all) > 0}<p class="muted">{skippedText(all)}</p>{/if}
-    {#if all.changes.length > 0 && all.left}<p class="warn">{t("ui.fastRunLeft", { n: all.left })}</p>{/if}
+    {#if all.changes.length > 0 && all.left}<p class="msg-warn">{t("ui.fastRunLeft", { n: all.left })}</p>{/if}
     {#if rule}<p class="muted fine">{t("ui.fastRunOther", { notes: rule.maxStarts })}</p>{/if}
   {/if}
   <div class="actions">
@@ -182,9 +182,6 @@
     font-weight: normal;
     color: var(--muted);
     cursor: help;
-  }
-  .warn {
-    color: var(--danger);
   }
   ul {
     list-style: none;

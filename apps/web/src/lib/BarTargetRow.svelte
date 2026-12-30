@@ -111,7 +111,7 @@
   {/if}
 </div>
 {#if invalid}
-  <p class="warn">{t(ramp ? "ui.tempoRampBarsInvalid" : "ui.volumeBarsInvalid")}</p>
+  <p class="msg-error">{t(ramp ? "ui.tempoRampBarsInvalid" : "ui.volumeBarsInvalid")}</p>
 {/if}
 
 <style>
@@ -125,8 +125,7 @@
   .bars-row .bars {
     width: 9em;
   }
-  .warn {
-    color: var(--warn, #c48a00);
+  .msg-error {
     margin: 6px 0 0;
   }
 </style>

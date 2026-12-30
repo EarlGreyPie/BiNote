@@ -7,7 +7,7 @@ Each chord voice is its own track. You can listen with several soundpacks, and o
 
 **Open the app: [binote.pages.dev](https://binote.pages.dev)**
 
-Scores for **Mabinogi** (the PC game) may have some **compatibility problems**. See "Compatibility" below.
+Scores for **Mabinogi** (the PC online game from 2004) may have some **compatibility problems**. See "Compatibility" below.
 
 - Form: TypeScript web app + PWA (Windows, iPad, Android)
 - Input: piano roll, tab, staff
@@ -18,7 +18,7 @@ Scores for **Mabinogi** (the PC game) may have some **compatibility problems**. 
 
 ## Before you start
 
-- **Soundpack**: You can edit scores without a soundpack. To hear sound right away, get the free basic sound **BINOTE BASIC** in the app (it is not the game's sound). To hear the game's sound, get a Mabinogi soundpack (.dls) yourself and load it in the app. Mabinogi soundpacks are Nexon assets, so BiNote does not include them and this repository does not distribute them.
+- **Soundpack**: You can edit scores without a soundpack. To hear sound right away, get the free basic sound **BINOTE BASIC** in the app (it is not the game's sound). To hear the game's sound, get a game soundpack (.dls) yourself and load it in the app. Game soundpacks are Nexon assets, so BiNote does not include them and this repository does not distribute them.
 - **Storage**: Songs and soundpack files are not uploaded to a BiNote server. They are stored in the browser on your device. A song is also saved to your Google Drive only when you press **Save to Drive** (1.1.5, Labs) or turn on automatic Drive sync (1.1.5, Labs) ([privacy policy](https://binote.pages.dev/privacy#en)). The app has no ad scripts. The pages use cookie-free visit statistics (Cloudflare Web Analytics). Browser cleanup can delete them, so save songs you want to keep as a project (.mme) file.
 - **Languages**: 한국어, English, 日本語, 繁體中文, 简体中文.
 - **Translation**: Translations other than Korean are not fully reviewed by people. Some names, such as instruments whose official names we could not find on the Japan and Taiwan servers, are temporary. Please report wrong or awkward text with "Translation report" in the [issues](../../issues/new/choose). Official in-game names are a great help.
@@ -50,7 +50,7 @@ New features are tested on the beta page for a while before they reach the main 
 
 ## Compatibility
 
-Some scores (tuplets) may not carry over correctly to Mabinogi (PC). We do not recommend BiNote for complex scores made for Mabinogi (PC).
+Some scores (tuplets) may not carry over correctly to Mabinogi. We do not recommend BiNote for complex scores made for Mabinogi.
 
 > Mabinogi uses whole-number ticks. Mabinogi Mobile also accepts fractional lengths, and BiNote is designed around fractions. Because of this, some MML may give errors in tools or games that use whole-number ticks.
 

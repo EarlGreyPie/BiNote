@@ -153,7 +153,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
       ...(raw.props.get("visible")?.trim().toLowerCase() === "false" ? { visible: false } : {}),
     };
 
-    const player: Player = { id: `p${players.length + 1}`, name: baseName, instrument: instrumentFromProgram(program) };
+    const player: Player = { id: `p${players.length + 1}`, name: baseName, instrument: instrumentFromProgram(program, game) };
     players.push(player);
     let songPlayer: Player | undefined;
 
@@ -166,7 +166,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
         songPlayer ??= {
           id: `p${players.length + 1}`,
           name: names.songPlayer(baseName),
-          instrument: instrumentFromProgram(songProgram >= 0 ? songProgram : program),
+          instrument: instrumentFromProgram(songProgram >= 0 ? songProgram : program, game),
         };
         if (!players.includes(songPlayer)) players.push(songPlayer);
         owner = songPlayer;

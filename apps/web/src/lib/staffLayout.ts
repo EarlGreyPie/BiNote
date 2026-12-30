@@ -1,4 +1,4 @@
-import { staffSpell, toFloat, type StaffBar, type StaffClef, type StaffItem, type StaffSymbols, type StaffTrack } from "@mmlce/core";
+import { drumSeat, drumSeatStep, staffSpell, toFloat, type DrumSeat, type StaffBar, type StaffClef, type StaffItem, type StaffOctave, type StaffSymbols, type StaffTrack } from "@mmlce/core";
 
 /**
  * 오선보 보기 자리 잡기 (그리기 전 계산, VexFlow 없이). 마디 폭은 음표 수·모양으로 어림해 미리 정해 두고,
@@ -17,8 +17,15 @@ export const STAFF_ZOOM = { min: 0.6, max: 2.5, step: 1.2 } as const;
 /** VexFlow 단(Stave) y에서 첫 줄(맨 위 줄)까지 (기본 여백 4칸 × 10px) */
 export const STAVE_LINE0 = 40;
 /** 맨 앞 칸 이름: 맨 위 줄에서 가장 아래 이름 바닥선까지, 이름 한 줄 높이 (글자 11px. 한글은 글자 높이가 11px 가까이라 줄 사이를 4px 넘게 띄워야 겹치지 않는다) */
-export const LABEL_GAP = 14;
+const LABEL_GAP = 14;
+/** 높은음자리표 위에 8·15가 붙으면 이름을 그 위로 올린다 */
+const CLEF_MARK_ROOM = 12;
 export const LABEL_LINE = 16;
+
+/** 맨 위 줄에서 가장 아래 이름 바닥선까지 */
+export function labelGapOf(row: { readonly clef: StaffClef; readonly octave?: StaffOctave["mark"] }): number {
+  return LABEL_GAP + (row.clef === "treble" && (row.octave === "8va" || row.octave === "15ma") ? CLEF_MARK_ROOM : 0);
+}
 
 /** 맨 앞 칸에 이름을 적는 단 (StaffRow의 이름 부분) */
 export interface StaffLabelRow {
@@ -97,7 +104,7 @@ export interface StaffGeom {
  * 템포 줄은 맨 위 단 위 STAFF_TOP 안에 있고, 맨 위 단의 높은 음은 그 아래 여백 안에 든다
  */
 export function staffGeom(
-  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[]; readonly tab?: { readonly lines: number }; readonly tabOnly?: boolean } & Partial<StaffLabelRow>)[],
+  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[]; readonly tab?: { readonly lines: number }; readonly tabOnly?: boolean; readonly octave?: StaffOctave["mark"] } & Partial<StaffLabelRow>)[],
   /** 트랙 색을 켰나 (켜면 큰보표 단 위에 트랙 이름을 쌓으므로 그만큼 비운다) */
   trackColors = false,
   /** 화음 이름 줄을 두나 */
@@ -113,7 +120,7 @@ export function staffGeom(
   /** 맨 앞 칸 이름이 위 단에 겹치지 않게 비울 높이: 이름 줄 수만큼 */
   const labelRoomOf = (row: (typeof rows)[number]) => {
     const labels = row.trackId === undefined ? 0 : staffRowLabels({ trackId: row.trackId, name: row.name ?? "", ...(row.legend ? { legend: row.legend } : {}), ...(row.tags ? { tags: row.tags } : {}) }, trackColors).length;
-    return labels === 0 ? 0 : LABEL_GAP + (labels - 1) * LABEL_LINE + 12;
+    return labels === 0 ? 0 : labelGapOf(row) + (labels - 1) * LABEL_LINE + 12;
   };
   for (const row of rows) {
     if (row.tabOnly && row.tab) {
@@ -135,8 +142,9 @@ export function staffGeom(
       for (const m of view.measures) {
         for (const it of m.items) {
           if (it.dynamic) dynamics = true;
-          if (it.pitch === undefined || row.clef === "percussion") continue;
-          const steps = [it.pitch, ...(it.chord ?? []).map((c) => c.pitch)].map((p) => {
+          if (it.pitch === undefined || (row.clef === "percussion" && it.drum === undefined)) continue;
+          const seats = it.drum === undefined ? undefined : [drumSeat(it.drum, it.pitch)!, ...(it.chord ?? []).map((c) => drumSeat(c.drum, c.pitch)!)];
+          const steps = seats?.map(drumSeatStep) ?? [it.pitch, ...(it.chord ?? []).map((c) => c.pitch)].map((p) => {
             const sp = staffSpell(p, 0);
             return sp.octave * 7 + LETTER_STEP[sp.letter]!;
           });
@@ -147,6 +155,8 @@ export function staffGeom(
           const down = count > 1 ? v > 0 : !up;
           above = Math.max(above, (hi - top) * STEP + (up ? STEM : STEP * 2));
           below = Math.max(below, (bottom - lo) * STEP + (down ? STEM : STEP * 2));
+          // 열린 하이햇 ○, 초크 표시는 기둥 위에
+          if (seats?.some((s) => s.mark)) above = Math.max(above, (hi - top) * STEP + STEM + 14);
           if (folds && folds.size > 0) {
             for (const id of [it.noteId, ...(it.chord ?? []).map((c) => c.noteId)]) {
               const shift = id === undefined ? 0 : (folds.get(id) ?? 0);
@@ -155,7 +165,7 @@ export function staffGeom(
             }
           }
           if (it.symbols) {
-            const room = symbolRoom(it.symbols, (hi - top) * STEP + (up ? STEM : STEP * 2), (bottom - lo) * STEP + (down ? STEM : STEP * 2), top, bottom);
+            const room = symbolRoom(it.drum === undefined ? it.symbols : { ...it.symbols, graces: [] }, (hi - top) * STEP + (up ? STEM : STEP * 2), (bottom - lo) * STEP + (down ? STEM : STEP * 2), top, bottom);
             above = Math.max(above, room.above);
             below = Math.max(below, room.below);
           }
@@ -189,14 +199,14 @@ export function staffGeom(
 
 /**
  * 단 위 음 하나의 머리 자리 (줄 안 y)와 덧줄 y들. pitch는 적는 높이(옥타브 표시를 더한 것), fifths는 그 마디의 조표.
- * 타악기 단은 가운데 줄
+ * 타악기 단은 가운데 줄, 드럼보로 모은 단은 seat 자리
  */
-export function staffHead(staveY: number, clef: StaffClef, pitch: number, fifths: number): { readonly y: number; readonly ledgers: readonly number[] } {
+export function staffHead(staveY: number, clef: StaffClef, pitch: number, fifths: number, seat?: DrumSeat): { readonly y: number; readonly ledgers: readonly number[] } {
   const line0 = staveY + STAVE_LINE0;
-  if (clef === "percussion") return { y: line0 + STAFF_LINES / 2, ledgers: [] };
+  if (clef === "percussion" && !seat) return { y: line0 + STAFF_LINES / 2, ledgers: [] };
   const { top, bottom } = LINES[clef];
   const sp = staffSpell(pitch, fifths);
-  const step = sp.octave * 7 + LETTER_STEP[sp.letter]!;
+  const step = seat ? drumSeatStep(seat) : sp.octave * 7 + LETTER_STEP[sp.letter]!;
   const yOf = (s: number) => line0 + (top - s) * STEP;
   const ledgers: number[] = [];
   for (let s = top + 2; s <= step; s += 2) ledgers.push(yOf(s));

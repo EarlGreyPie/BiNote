@@ -1,6 +1,6 @@
 import { add, clampFifths, cmp, mul, rat, sub, tempoClock, toFloat, ZERO, type KeyEvent, type PlayerTab, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import { polyphony, type MidiAnalysis, type MidiMarker, type MidiPart, type RawNote, type RawTech } from "../analyze.js";
-import { suggestInstrument, suggestInstrumentByName } from "../gm.js";
+import { suggestInstrument, suggestInstrumentByName, type DrumStroke } from "../gm.js";
 import type { GpBar, GpBeat, GpBeatEffect, GpDuration, GpDynamic, GpNote, GpScore, GpTrack } from "./gpScore.js";
 import { GP_BAR_LIMIT, unrollGp } from "./gpUnroll.js";
 
@@ -119,6 +119,7 @@ interface Draft {
   readonly voice: string;
   readonly string?: number;
   readonly fret?: number;
+  readonly stroke?: DrumStroke;
   letRing: boolean;
   /** 렛 링이 걸렸을 때 울릴 수 있는 끝 (한 마디) */
   ringLimit: Rat;
@@ -199,6 +200,7 @@ function trackNotes(track: GpTrack, part: string, played: readonly Played[], mar
         voice,
         ...(n.fret !== undefined ? { fret: n.fret } : {}),
         ...(n.string !== undefined ? { string: n.string } : {}),
+        ...(track.drum && (n.stroke || n.ghost) ? { stroke: n.stroke ?? "ghost" } : {}),
         letRing: false,
         ringLimit: end,
         tech: {},
@@ -304,6 +306,7 @@ function trackNotes(track: GpTrack, part: string, played: readonly Played[], mar
       velocity: d.velocity,
       voice: d.voice,
       ...(d.string !== undefined ? { string: d.string } : {}),
+      ...(d.stroke !== undefined ? { stroke: d.stroke } : {}),
       ...(cmp(end, d.end) > 0 ? { hand: sub(d.end, d.start) } : {}),
       ...(d.graces.length > 0 ? { grace: { id: `${d.id}:grace`, notes: d.graces } } : {}),
       ...(hasTech ? { tech: { id: d.id, ...d.tech, ...(d.fret !== undefined ? { fret: d.fret } : {}), ...(next ? { nextAt: next } : {}) } } : {}),
@@ -419,7 +422,7 @@ export function analyzeGp(score: GpScore, options: GpAnalyzeOptions = {}): { ana
       polyphony: polyphony(notes),
       suggestion: track.drum ? { canonical: "bass-drum", matched: true, alternatives: ["cymbal"] } : (suggestInstrumentByName(track.name) ?? suggestInstrument(track.program)),
       group: track.group,
-      ...(tab ? { tab } : {}),
+      ...(tab ? { tab, tabStrings: [...track.strings] } : {}),
     });
   });
 

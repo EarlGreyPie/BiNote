@@ -62,7 +62,7 @@ function expectSame(s: Song, profile: GameProfile, note: string) {
   }
 }
 
-/** 무작위 곡: 트랙 4~6개, 긴 쉼표와 긴 음, 이은 음, 적을 수 없는 높이. 모두 16분 자리라 템포도 정확히 쓸 수 있다 */
+/** 무작위 곡: 트랙 4~6개, 긴 쉼표와 긴 음, 이은 음, 적을 수 없는 높이(PC는 옮겨 쓰면 나지 않던 음이 소리 날 수 있어 빼고, 소리 나지 않는 음을 넣는다). 모두 16분 자리라 템포도 정확히 쓸 수 있다 */
 function randomSong(seed: number, profileId = "mobile", most = 24): Song {
   const r = rng(seed);
   const tracks = Array.from({ length: int(r, 4, 6) }, (_, k) => {
@@ -74,7 +74,7 @@ function randomSong(seed: number, profileId = "mobile", most = 24): Song {
       const len = r() < 0.12 ? int(r, 32, 130) : pick(r, [1, 2, 2, 3, 4, 6, 8]);
       const prev = notes[notes.length - 1];
       const tied = prev !== undefined && r() < 0.15 && eq(add(prev.start, prev.dur), rat(at, 16));
-      const pitch = tied ? prev.pitch : r() < 0.08 ? pick(r, [3, 8, 10, 122, 126]) : int(r, 36, 90);
+      const pitch = tied ? prev.pitch : r() < 0.08 ? pick(r, profileId === "pc" ? [12, 20, 98, 110] : [3, 8, 10, 122, 126]) : int(r, 36, 90);
       if (tied) notes[notes.length - 1] = { ...prev, tie: "next" };
       notes.push({ id: `n${k}_${i}`, start: rat(at, 16), dur: rat(len, 16), pitch, vol: tied ? prev.vol : pick(r, [8, 8, 8, 11, 15]), tie: "none" });
       at += len;

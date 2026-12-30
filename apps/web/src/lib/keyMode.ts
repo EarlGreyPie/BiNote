@@ -4,7 +4,8 @@ import {
   cmp,
   crossesTimbre,
   fifthsOf,
-  foldPitch,
+  isOutOfRange,
+  hasFixedPitch,
   guessKeys,
   keyAt,
   newUnisons,
@@ -72,14 +73,14 @@ const CLOSE_SCORE = 0.05;
 /** 음계 안 음 비율이 이보다 낮으면 "조가 맞는지 확인해 주세요" (화면 상수) */
 export const LOW_SHARE = 0.75;
 
-/** 높이가 없는 악기(GameProfile.pitchlessInstruments: 큰북·심벌즈) 트랙인지 */
-export function isPitchlessTrack(profile: GameProfile, song: Song, track: Track): boolean {
-  return profile.pitchlessInstruments.includes(trackInstrument(song, track).canonical);
+/** 조를 바꾸지 않는 악기(큰북·심벌즈, 음마다 부위가 다른 PC 드럼) 트랙인지 */
+export function isFixedTrack(profile: GameProfile, song: Song, track: Track): boolean {
+  return hasFixedPitch(profile, trackInstrument(song, track).canonical);
 }
 
 /** 타악기 트랙을 뺀 대상과 뺀 트랙 수 */
 export function keyModeTargets(profile: GameProfile, song: Song, targets: readonly KeyModeTarget[]): { targets: KeyModeTarget[]; percussion: number } {
-  const kept = targets.filter((x) => !isPitchlessTrack(profile, song, x.track));
+  const kept = targets.filter((x) => !isFixedTrack(profile, song, x.track));
   return { targets: kept, percussion: targets.length - kept.length };
 }
 
@@ -250,7 +251,7 @@ export function keyModeWarnings(profile: GameProfile, before: Song, after: Song,
     for (const n of now.notes) {
       if (!changed.has(n.id)) continue;
       const old = was.get(n.id)!;
-      if (foldPitch(n.pitch, range) !== n.pitch && foldPitch(old, range) === old) folded++;
+      if (isOutOfRange(n.pitch, range) && !isOutOfRange(old, range)) folded++;
       if (crossesTimbre(profile, instrument, old, n.pitch)) timbre++;
     }
   }

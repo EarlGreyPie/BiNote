@@ -52,7 +52,7 @@
   const pitches = $derived(pitchSpan(song.tracks));
   const markers = $derived.by(() => {
     const list = structureMarkers(song.markers)
-      .map((m) => ({ id: m.id, label: m.label, x: at(toFloat(m.at)) }))
+      .map((m) => ({ id: m.id, label: m.label, cut: m.cut === true, x: at(toFloat(m.at)) }))
       .sort((a, b) => a.x - b.x);
     return list.map((m, i) => ({ ...m, room: Math.max(0, (list[i + 1]?.x ?? width) - m.x) }));
   });
@@ -181,7 +181,7 @@
 >
   <canvas bind:this={canvas}></canvas>
   {#each markers as m (m.id)}
-    <span class="mark" style:left="{m.x}px" style:max-width="{m.room}px">{thin ? "" : m.label}</span>
+    <span class="mark" class:cut={m.cut} style:left="{m.x}px" style:max-width="{m.room}px">{thin ? "" : m.label}</span>
   {/each}
   {#if loop}<span class="loop" style:left="{at(loop[0])}px" style:width="{at(loop[1]) - at(loop[0])}px"></span>{/if}
   {#if frame}<span class="frame" style:transform="translateX({frame.x}px)" style:width="{frame.width}px"></span>{/if}
@@ -231,6 +231,9 @@
     line-height: 0.8125rem;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .mark.cut {
+    border-left: 3px solid var(--ev-marker);
   }
   .loop {
     bottom: auto;

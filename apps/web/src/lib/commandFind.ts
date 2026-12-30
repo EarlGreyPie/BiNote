@@ -46,6 +46,7 @@ function keysFor(locale: Locale, label: string): readonly MessageKey[] {
  */
 const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.mmlPad": ["MML 키판", "키판"],
+  "ui.menuImportGame": ["불러올 때 게임", "새로 만들 곡의 게임", "Import as game", "読み込むゲーム", "匯入時的遊戲", "导入时的游戏"],
   "ui.tabPad": ["타브 숫자판", "프렛 숫자판", "숫자판"],
   "ui.fretPad": ["프렛 숫자판", "숫자판"],
   "ui.fretPadOpen": ["숫자판"],
@@ -53,6 +54,7 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.menuWindows": ["창·판"],
   "ui.menuInputs": ["창·판"],
   "ui.timeScale": ["더블 타임", "하프 타임", "두배", "절반", "음 길이", "템포 두 배", "표기", "double time", "half time", "note values", "倍テンポ", "ハーフタイム", "音の長さ", "兩倍", "一半", "音長", "两倍", "音长"],
+  "ui.gameMove": ["게임 변환", "PC 변환", "마비노기로 옮기기", "모바일로 옮기기", "convert game", "ゲーム変換", "轉換遊戲", "转换游戏"],
   "ui.instrumentKey": ["조옮김", "악기 추천", "조 바꾸기", "악기 바꾸기", "이조", "음역", "transpose", "change key", "suggest instrument", "instrument range", "移調", "楽器のおすすめ", "キー変更", "音域", "移调", "推荐乐器", "推薦樂器"],
   "ui.print": ["인쇄", "PDF", "출력", "프린트", "프린터", "종이", "악보 뽑기", "print", "printer", "paper", "印刷", "プリント", "列印", "打印"],
   "ui.tempoFit": ["템포 자동 교정", "원곡 싱크", "어긋남", "템포 맞추기", "박자 맞추기", "tempo match", "sync to original", "drift", "原曲に合わせる", "ずれ", "對齊原曲", "对齐原曲"],
@@ -72,6 +74,9 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.otherTracks": ["다른 트랙 진하기", "Other tracks", "他のトラックの濃さ", "其他音轨浓淡", "其他音軌濃淡"],
   "ui.otherTracksAllViewsCmd": ["다른 트랙 진하기", "Other tracks", "他のトラックの濃さ", "其他音轨浓淡", "其他音軌濃淡"],
   "ui.otherTracks.strong": ["진하게", "Strong", "濃く", "浓", "濃"],
+  // 1.1.5-beta.9에서 게임을 정식 이름으로만 부르게 바꿨다 (PC는 기기에만 쓴다)
+  "ui.profileName.pc": ["PC 마비노기", "마비노기 PC", "Mabinogi PC", "PC版マビノギ", "PC 版瑪奇", "PC 版玛奇"],
+  "ui.profileName.pc-nosong": ["PC 마비노기", "마비노기 PC", "Mabinogi PC", "PC版マビノギ", "PC 版瑪奇", "PC 版玛奇"],
   "ui.otherTracks.outline": ["윤곽만", "Outline", "輪郭のみ", "仅轮廓", "僅輪廓"],
 };
 const OLD_BY_TEXT: readonly (readonly [RegExp, readonly string[]])[] = [
@@ -91,6 +96,8 @@ const OLD_WORDS: readonly (readonly [RegExp, string])[] = [
   [/볼륨/g, "음량"],
   [/버전/g, "판"],
   [/버튼/g, "단추"],
+  // 1.1.5: "재생 커서"를 실제 동작대로 "편집 커서"로
+  [/편집 커서/g, "재생 커서"],
   [/MML(@?) 코드/g, "MML$1 글"],
 ];
 const oldWording = (name: string) => OLD_WORDS.reduce((s, [now, old]) => s.replace(now, old), name);
@@ -116,6 +123,7 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.keepPitch": ["느린 재생", "느리게 듣기", "음정 유지", "테이프", "피치", "slow playback", "preserve pitch", "tape", "スロー再生", "ピッチ維持", "テープ", "慢速播放", "变速不变调", "變速不變調"],
   "ui.addTrackMenu": ["트랙 추가", "new track"],
   "ui.addScoreMenu": ["악보 추가", "new score"],
+  "ui.cutMarkerHere": ["나눌 자리 마커", "악보책 자르기", "여기서 자르기", "book cut marker", "cut marker", "分割位置マーカー", "分割位置標記", "拆分位置标记"],
   "ui.compact": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
   "ui.menuFitChars": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
   "ui.snapNotes": ["퀀타이즈", "quantize", "クオンタイズ", "量化"],
@@ -123,6 +131,7 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.fitPlan": ["한 번에 맞추기", "트랙 수 맞추기", "합주 트랙 수", "12트랙", "fit in one go", "track count", "一度に合わせる", "トラック数", "一次調整", "音軌數", "一次调整", "音轨数"],
   "ui.fitTrim": ["음 빼기", "음 줄이기", "한 권으로", "악보책 한 권", "글자 수 초과", "drop notes", "one book", "over the limit", "音を減らす", "1冊", "減少音符", "一本", "减少音符"],
   "ui.labTranscribe": ["채보"],
+  "ui.labDrumStaff": ["드럼 악보", "드럼 보기", "큰북", "심벌즈", "타악기", "drum notation", "drum score", "percussion", "cymbal", "bass drum", "ドラム", "打楽器", "バスドラム", "シンバル", "鼓譜", "打擊樂", "大鼓", "鼓谱", "打击乐"],
   "ui.labEnsemble": ["역할표", "인원", "연주자", "맡을 사람", "role list", "players", "担当表", "人数", "演奏者", "分工表", "人數"],
   "ui.transcribeLoop": ["채보", "구간 채보", "구간 받아 적기", "transcribe section", "区間採譜", "區段採譜", "区段扒谱"],
   "ui.share": ["공유 링크", "링크", "보내기", "주소", "share link", "send", "url", "リンク", "送る", "链接", "連結", "发送", "傳送"],
@@ -137,6 +146,7 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.labLegato": ["레가토", "잇기", "이어 붙이기", "legato", "join notes", "レガート", "音をつなぐ", "圓滑奏", "圆滑奏", ...CHOPPY, ...STACCATO],
   "ui.labGate": STACCATO,
   "ui.recordTakesAgain": [...TAKES, "펀치 인", "punch in", "retake", "パンチイン", "插入录音", "插入錄音"],
+  "ui.midiOut": ["신디사이저", "신디", "외부 음원", "가상 악기", "VST", "외부 MIDI", "synth", "midi out", "virtual instrument", "シンセ", "外部音源", "ソフト音源", "合成器", "虛擬樂器", "虚拟乐器"],
   "ui.tapEntry": ["청음", "받아 적기", "리듬 넣기", "리듬 입력", "탭 입력", "두드리기", "tap", "rhythm entry", "ear training", "transcribe", "タップ", "耳コピ", "リズム入力", "聽寫", "聽音", "節奏輸入", "听写", "扒谱", "节奏输入"],
   "ui.recordTakesPrev": TAKES,
   "ui.recordTakesNext": TAKES,

@@ -6,6 +6,7 @@
   import type { PartTag } from "./duoPlay";
   import { fonts } from "./fonts.svelte";
   import { i18n, instrumentName, t } from "./i18n.svelte";
+  import { drumRow } from "./drumStaff.svelte";
   import { noteSymbolsOn, symbolsOf } from "./noteSymbols.svelte";
   import { loadPrintPrefs, NOTE_SIZES, PRINT_KINDS, savePrintPrefs, type NoteSize, type PrintKind } from "./printLayout";
   import { clearPrint, installPaper, planPrint, printAll, printFont, printPage, type PrintScore } from "./printPages";
@@ -113,6 +114,7 @@
       pedals: pedalMarks(song),
       symbols,
       parts,
+      drums: drumRow(),
     }),
   );
   const summary = $derived(t("ui.printSummary", { pages: plan.pageCount, bars: plan.bars.length, lines: plan.perPage }));
@@ -273,16 +275,16 @@
       </section>
       <section class="summary" aria-live="polite">
         {#if plan.empty}
-          <p class="warn">{t("ui.printEmpty")}</p>
+          <p class="msg-warn">{t("ui.printEmpty")}</p>
         {:else if plan.tooTall}
-          <p class="warn">{t("ui.printTooTall")}</p>
+          <p class="msg-warn">{t("ui.printTooTall")}</p>
         {:else}
           <p><b>{summary}</b></p>
           <p class="muted">{t("ui.printPdfHelp")}</p>
-          {#if plan.approx > 0}<p class="warn">{t("ui.printApprox", { n: plan.approx })}</p>{/if}
-          {#if plan.hidden > 0}<p class="warn">{t("ui.printHidden", { n: plan.hidden })}</p>{/if}
-          {#if plan.missing > 0}<p class="warn">{t("ui.printMissing", { n: plan.missing })}</p>{/if}
-          {#if plan.pageCount > MANY_PAGES}<p class="warn">{t("ui.printMany")}</p>{/if}
+          {#if plan.approx > 0}<p class="msg-warn">{t("ui.printApprox", { n: plan.approx })}</p>{/if}
+          {#if plan.hidden > 0}<p class="msg-warn">{t("ui.printHidden", { n: plan.hidden })}</p>{/if}
+          {#if plan.missing > 0}<p class="msg-warn">{t("ui.printMissing", { n: plan.missing })}</p>{/if}
+          {#if plan.pageCount > MANY_PAGES}<p class="msg-warn">{t("ui.printMany")}</p>{/if}
         {/if}
       </section>
     </div>
@@ -435,9 +437,6 @@
     padding: 10px 12px;
     border-radius: var(--radius-card);
     background: var(--bg-raised);
-  }
-  .warn {
-    color: var(--warn);
   }
   .preview {
     flex: 1;

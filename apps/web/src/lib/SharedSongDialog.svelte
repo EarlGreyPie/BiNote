@@ -38,9 +38,9 @@
 <dialog class="shared-dialog" bind:this={dialog} {onclose}>
   <h2>{t(link.kind === "test" ? "ui.shareTest" : "ui.sharedTitle")}</h2>
   {#if link.kind === "test"}
-    <p class:bad={!link.whole} role="status">{t(link.whole ? "ui.sharedTestWhole" : "ui.sharedTestCut", { got: link.got, full: link.full })}</p>
+    <p class:msg-error={!link.whole} role="status">{t(link.whole ? "ui.sharedTestWhole" : "ui.sharedTestCut", { got: link.got, full: link.full })}</p>
   {:else if link.kind === "problem"}
-    <p class="bad" role="status">{t(link.problem === "newer" ? "ui.sharedNewer" : link.problem === "unsupported" ? "ui.shareUnsupported" : "ui.sharedBroken", { ext: PROJECT_EXTENSION })}</p>
+    <p class="msg-error" role="status">{t(link.problem === "newer" ? "ui.sharedNewer" : link.problem === "unsupported" ? "ui.shareUnsupported" : "ui.sharedBroken", { ext: PROJECT_EXTENSION })}</p>
   {:else if summary}
     {@const song = link.song}
     <p class="name">
@@ -52,7 +52,7 @@
       <p class="muted">
         {t("ui.sharedNoSound")}
         <button class="small" disabled={sound.busy} onclick={sound.get}>{sound.label}</button>
-        {#if sound.failed}<span class="bad">{t("ui.basicSoundFailed")}</span>{/if}
+        {#if sound.failed}<span class="msg-error">{t("ui.basicSoundFailed")}</span>{/if}
       </p>
     {/if}
     <p class="muted">{t("ui.sharedHelp")}{#if apart}&nbsp;{t("ui.sharedApart", { ext: PROJECT_EXTENSION })}{/if}</p>
@@ -77,9 +77,6 @@
   }
   .name {
     overflow-wrap: anywhere;
-  }
-  .bad {
-    color: var(--danger);
   }
   /* 폰: 화면 아래에서 올라온다 */
   @media (max-width: 599px) {

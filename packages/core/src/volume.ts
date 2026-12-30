@@ -1,3 +1,4 @@
+import { joinsPitches } from "./profile.js";
 import type { Note, TimeSigEvent } from "./model.js";
 import { barAt, inBars, type BarRange } from "./meter.js";
 import type { GameProfile } from "./profile.js";
@@ -111,7 +112,7 @@ export interface VolumeResult {
 export function changeVolumes(
   notes: readonly Note[],
   change: VolumeChange,
-  profile: Pick<GameProfile, "volume" | "volumeCurve">,
+  profile: Pick<GameProfile, "volume" | "volumeCurve"> & Partial<Pick<GameProfile, "tieBendLimit">>,
   picked?: ReadonlySet<string>,
 ): VolumeResult {
   const { min, max } = profile.volume;
@@ -121,7 +122,8 @@ export function changeVolumes(
   let clamped = 0;
   let limited = 0;
   let viaTie = 0;
-  for (const chain of tieChains(notes)) {
+  const joins = joinsPitches(profile);
+  for (const chain of tieChains(notes, joins)) {
     const head = chain[0]!;
     if (picked && !picked.has(head.id)) {
       if (!chain.some((n) => picked.has(n.id))) continue;
@@ -155,14 +157,14 @@ export function changeVolumes(
     if (vol !== head.vol) changed++;
     byHead.set(head.id, vol);
   }
-  return { notes: applyVolumes(notes, byHead), changed, count, clamped, limited, viaTie };
+  return { notes: applyVolumes(notes, byHead, joins), changed, count, clamped, limited, viaTie };
 }
 
 /** 소리마다(& 사슬은 첫 음) v의 [가장 작은 값, 가장 큰 값]. 사슬의 어느 음을 골라도 그 사슬을 센다. 고른 소리가 없으면 undefined */
-export function volumeSpan(notes: readonly Note[], picked?: ReadonlySet<string>): readonly [number, number] | undefined {
+export function volumeSpan(notes: readonly Note[], picked: ReadonlySet<string> | undefined, joins: boolean): readonly [number, number] | undefined {
   let lo = Infinity;
   let hi = -Infinity;
-  for (const chain of tieChains(notes)) {
+  for (const chain of tieChains(notes, joins)) {
     const head = chain[0]!;
     if (picked && !chain.some((n) => picked.has(n.id))) continue;
     lo = Math.min(lo, head.vol);
@@ -176,9 +178,9 @@ export function volumeSpan(notes: readonly Note[], picked?: ReadonlySet<string>)
  * 게임은 사슬 첫 음 v만 읽으므로, 범위 앞에서 시작해 범위로 이어지는 사슬은 넣지 않고
  * 범위 안에서 시작해 밖으로 이어지는 사슬은 넣는다
  */
-export function headsInBars(notes: readonly Note[], timeSig: readonly TimeSigEvent[], ranges: readonly BarRange[]): Set<string> {
+export function headsInBars(notes: readonly Note[], timeSig: readonly TimeSigEvent[], ranges: readonly BarRange[], joins: boolean): Set<string> {
   const out = new Set<string>();
-  for (const chain of tieChains(notes)) {
+  for (const chain of tieChains(notes, joins)) {
     const head = chain[0]!;
     if (inBars(ranges, barAt(timeSig, head.start))) out.add(head.id);
   }
@@ -189,9 +191,9 @@ export function headsInBars(notes: readonly Note[], timeSig: readonly TimeSigEve
  * [start, end) 자리(온음표 단위) 안에서 시작하는 소리(& 사슬은 첫 음)의 id. headsInBars와 같은 규칙을 마디 대신 자리로 쓴다.
  * 원곡 대조 셈여림의 반 마디 칸처럼 마디 경계가 아닌 범위를 고칠 때 쓴다
  */
-export function headsInSpan(notes: readonly Note[], start: Rat, end: Rat): Set<string> {
+export function headsInSpan(notes: readonly Note[], start: Rat, end: Rat, joins: boolean): Set<string> {
   const out = new Set<string>();
-  for (const chain of tieChains(notes)) {
+  for (const chain of tieChains(notes, joins)) {
     const head = chain[0]!;
     if (cmp(head.start, start) >= 0 && cmp(head.start, end) < 0) out.add(head.id);
   }

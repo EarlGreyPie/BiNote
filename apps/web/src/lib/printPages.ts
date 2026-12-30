@@ -1,4 +1,4 @@
-import { STANDARD_TUNING, staffBars, staffTempoRuns, toFloat, type GameProfile, type MadeSymbols, type PedalMark, type Song, type StaffBar, type StaffTempoRun, type TabTuning } from "@mmlce/core";
+import { onDrumStaff, STANDARD_TUNING, staffBars, staffTempoRuns, toFloat, trackInstrument, type GameProfile, type MadeSymbols, type PedalMark, type Song, type StaffBar, type StaffTempoRun, type TabTuning } from "@mmlce/core";
 import type { ChordLabel, StaffChord } from "./chordRow";
 import type { PartTag } from "./duoPlay";
 import { contentHeight, contentWidth, headHeight, MM, NOTE_SCALE, packSystems, PRINT_BAR_ZOOM, SYSTEM_GAP_MM, type NoteSize, type PrintKind } from "./printLayout";
@@ -41,6 +41,8 @@ export interface PrintInput {
   readonly pedals?: readonly PedalMark[];
   readonly symbols?: Pick<MadeSymbols, "song" | "marks"> | undefined;
   readonly parts?: ReadonlyMap<string, PartTag> | undefined;
+  /** 드럼보로 모아 보기 (화면 설정을 따른다) */
+  readonly drums?: { readonly name: string } | undefined;
 }
 
 interface PrintPart {
@@ -95,7 +97,7 @@ export function planPrint(input: PrintInput): PrintPlan {
   const missing = new Set<string>();
   let hidden = 0;
 
-  const rowsOf = (ids: readonly string[], symbols: PrintInput["symbols"]) => staffRows(symbols?.song ?? song, ids, bars, colors, profile.volume, profile.soundingOctave, input.pedals, symbols, input.parts);
+  const rowsOf = (ids: readonly string[], symbols: PrintInput["symbols"]) => staffRows(symbols?.song ?? song, ids, bars, colors, profile.volume, profile.soundingOctave, input.pedals, symbols, input.parts, input.drums);
   /** 악보 하나의 줄 배정. 손 자리는 타브 보기처럼 그 악보의 켜진 트랙을 모두 보고 정한다 */
   const placesOf = (playerId: string, ids: ReadonlySet<string>): { places: TabPlaces; lines: number } => {
     const tuning = input.tuningOf(playerId);
@@ -109,10 +111,19 @@ export function planPrint(input: PrintInput): PrintPlan {
     if (kind === "staff") return rowsOf(ids, input.symbols);
     const out: StaffRow[] = [];
     // 타브는 그 악보의 오선 바로 아래에 와야 하므로 악보마다 만든다
+    // 드럼보로 모으면 타악기는 악보별로 나누지 않고 맨 앞 타악기 트랙 자리에 한 단으로, 타브 없이 놓는다
+    const drums = new Set(kind === "both" && input.drums ? ids.filter((id) => song.tracks.some((t) => t.id === id && onDrumStaff(trackInstrument(song, t).canonical))) : []);
+    let drumsDone = false;
     const players = [...new Set(ids.map((id) => song.tracks.find((t) => t.id === id)?.playerId))].filter((p): p is string => p !== undefined);
     for (const playerId of players) {
       const tracks = song.tracks.filter((t) => t.playerId === playerId && ids.includes(t.id));
-      const own = ids.filter((id) => tracks.some((t) => t.id === id));
+      const all = ids.filter((id) => tracks.some((t) => t.id === id));
+      const own = all.filter((id) => !drums.has(id));
+      if (!drumsDone && own.length < all.length) {
+        drumsDone = true;
+        out.push(...rowsOf([...drums], input.symbols));
+      }
+      if (own.length === 0) continue;
       const { places, lines } = placesOf(playerId, new Set(own));
       const staff = rowsOf(own, kind === "both" ? input.symbols : undefined);
       const voices = staff.flatMap((r) => r.voices);

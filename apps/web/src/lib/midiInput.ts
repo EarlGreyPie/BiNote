@@ -1,5 +1,5 @@
 import { PRESET_BINDINGS, scopedCommand, STEP_LENGTHS, type Bindings, type CommandId, type StepLength } from "./keymap";
-import { add, cmp, noteBefore, placeNote, rat, type Note, type Rat, type Song } from "@mmlce/core";
+import { songJoins, add, cmp, noteBefore, placeNote, rat, type Note, type Rat, type Song } from "@mmlce/core";
 import type { ScoreGroup } from "./scores";
 
 /**
@@ -63,7 +63,7 @@ export function placeChord(
       vol: volumeOf(base.notes, at, chord.velocity),
       tie: "none",
     };
-    if (track) changes.push({ trackId: track.id, notes: placeNote(track.notes, note) });
+    if (track) changes.push({ trackId: track.id, notes: placeNote(track.notes, note, undefined, songJoins(song)) });
     else if (k >= order.length && newTracks.length < room) newTracks.push([note]);
     else dropped++;
   });
@@ -101,7 +101,7 @@ export function stackNote(
     const busy = track.notes.some((n) => cmp(n.start, end) < 0 && cmp(base.start, add(n.start, n.dur)) < 0);
     if (busy) continue;
     const note: Note = { id: `${id}.h${stamp}`, start: base.start, dur: base.dur, pitch, vol: volumeOf(track.notes, base.start), tie: "none" };
-    return { kind: "track", trackId: id, notes: placeNote(track.notes, note), note };
+    return { kind: "track", trackId: id, notes: placeNote(track.notes, note, undefined, songJoins(song)), note };
   }
   const lastOfPlayer = !group || groups.filter((g) => g.playerId === group.playerId).at(-1) === group;
   const room = lastOfPlayer ? maxTracks - (group?.trackIds.length ?? 1) : 0;
@@ -205,7 +205,7 @@ type MidiNavigator = Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess>
  * MIDI 접근을 얻고, 접근과 놓는 함수를 돌려준다. Chrome·Edge는 접근을 얻으면 모든 건반을 열어 두고, 포트를 닫아도(close) 놓지 않으며,
  * 접근을 얻은 문서가 사라져야 놓는다. 그래서 윈도우에서는 숨은 iframe에서 접근을 얻고, 끊을 때 iframe을 지운다
  */
-async function requestAccess(): Promise<{ access: MIDIAccess; release: () => void }> {
+async function requestAccess(): Promise<{ access: MIDIAccess; release: () => void; shiftMs: number }> {
   const nav = navigator as MidiNavigator;
   if (!nav.requestMIDIAccess) throw new Error("no-web-midi");
   if (holdsMidiPorts(nav.platform, nav.userAgent)) {
@@ -214,7 +214,12 @@ async function requestAccess(): Promise<{ access: MIDIAccess; release: () => voi
     document.body.append(frame);
     try {
       const inner = frame.contentWindow?.navigator as MidiNavigator | undefined;
-      if (inner?.requestMIDIAccess) return { access: await inner.requestMIDIAccess(), release: () => frame.remove() };
+      if (inner?.requestMIDIAccess) {
+        const access = await inner.requestMIDIAccess();
+        // 보낼 때 적는 시각은 접근을 얻은 문서의 performance.now()라, 이 화면의 시각을 그 문서의 시각으로 옮길 값을 함께 준다
+        const origin = frame.contentWindow?.performance?.timeOrigin;
+        return { access, release: () => frame.remove(), shiftMs: origin === undefined ? 0 : performance.timeOrigin - origin };
+      }
     } catch (e) {
       // 사용자가 허용하지 않았으면 다시 묻지 않는다. 다른 까닭이면 아래에서 보통 방법으로 얻는다
       if ((e as { name?: string } | undefined)?.name === "NotAllowedError") {
@@ -224,7 +229,72 @@ async function requestAccess(): Promise<{ access: MIDIAccess; release: () => voi
     }
     frame.remove();
   }
-  return { access: await nav.requestMIDIAccess(), release: () => {} };
+  return { access: await nav.requestMIDIAccess(), release: () => {}, shiftMs: 0 };
+}
+
+/** 이 기기의 브라우저가 Web MIDI를 지원하는지 (아이패드·아이폰과 맥 사파리는 없다) */
+export const hasWebMidi = (): boolean => typeof navigator !== "undefined" && !!(navigator as MidiNavigator).requestMIDIAccess;
+
+let shared: { ready: ReturnType<typeof requestAccess>; users: Set<() => void> } | undefined;
+/**
+ * MIDI 접근 하나를 건반 입력과 MIDI 출력이 함께 쓴다. 허용을 한 번만 묻고, 윈도우에서는 둘 다 끊어야 장치를 놓는다.
+ * onchange는 장치가 꽂히거나 빠질 때마다 부른다
+ */
+export async function shareMidi(onchange: () => void): Promise<{ access: MIDIAccess; shiftMs: number; release: () => void }> {
+  const mine = (shared ??= { ready: requestAccess(), users: new Set() });
+  mine.users.add(onchange);
+  let got: Awaited<typeof mine.ready>;
+  try {
+    got = await mine.ready;
+  } catch (e) {
+    if (shared === mine) shared = undefined;
+    throw e;
+  }
+  got.access.onstatechange = () => {
+    for (const fn of [...mine.users]) fn();
+  };
+  return {
+    access: got.access,
+    shiftMs: got.shiftMs,
+    release: () => {
+      if (!mine.users.delete(onchange) || mine.users.size > 0) return;
+      if (shared === mine) shared = undefined;
+      got.access.onstatechange = null;
+      got.release();
+    },
+  };
+}
+
+/**
+ * 되돌아오는 포트 알아보기. 가상 포트는 출력과 입력에 같은 이름으로 나타나고, 보낸 것이 그대로 입력으로 돌아온다. 그대로 두면 재생한 음이
+ * 건반 입력으로 찍힌다. 이름만 보고 막으면 디지털 피아노처럼 치기도 하고 소리도 내는 악기를 건반으로 쓸 수 없으므로,
+ * 출력을 연결할 때 뜻이 없는 신호(정해지지 않은 컨트롤러) 하나를 보내고, 같은 이름의 입력에서 그것이 돌아오면 그때부터 그 입력을 무시한다
+ */
+export const LOOP_PROBE: readonly number[] = [0xbf, 119, 77];
+const loops = { port: undefined as string | undefined, found: false, probe: undefined as (() => void) | undefined };
+/**
+ * 출력으로 쓰는 장치가 바뀌었다 (안 쓰면 undefined). probe는 그 장치에 LOOP_PROBE를 보내는 함수로, 지금 한 번 부르고
+ * 그 뒤에 건반 입력이 연결될 때마다 다시 부른다 (출력을 먼저 연결했으면 처음 보낸 신호를 들은 입력이 없다)
+ */
+export function watchLoop(port: string | undefined, probe?: () => void): void {
+  loops.port = port;
+  loops.found = false;
+  loops.probe = probe;
+  probe?.();
+}
+/** 듣기 시작한 입력이 출력과 같은 이름이면 신호를 다시 보낸다. 입력이 다 열린 뒤에 보내야 돌아온 것을 놓치지 않는다 */
+function probeInput(input: MIDIInput): void {
+  if (loops.port === undefined || loops.found || input.name !== loops.port || input.state === "disconnected") return;
+  const port = loops.port;
+  Promise.resolve(input.open?.())
+    .then(() => loops.port === port && !loops.found && loops.probe?.())
+    .catch(() => {}); // 열지 못한 입력에서는 돌아올 것도 없다
+}
+/** 이 입력에서 온 것을 버릴지 */
+function looped(name: string | null | undefined, data: Uint8Array): boolean {
+  if (loops.port === undefined || name !== loops.port) return false;
+  if (data[0] === LOOP_PROBE[0] && data[1] === LOOP_PROBE[1] && data[2] === LOOP_PROBE[2]) loops.found = true;
+  return loops.found;
 }
 
 /** Web MIDI 연결. 건반 이벤트를 넘기고, 끊을 함수를 돌려준다 */
@@ -235,28 +305,28 @@ export async function connectMidi(handlers: {
   onPedal?: (value: number) => void;
   onDevices: (names: string[]) => void;
 }): Promise<() => void> {
-  const { access, release } = await requestAccess();
-  const listen = (e: MIDIMessageEvent) => {
+  let attach = () => {};
+  const { access, release } = await shareMidi(() => attach());
+  const listen = (name: string | null) => (e: MIDIMessageEvent) => {
     const data = e.data;
-    if (!data || data.length < 3) return;
+    if (!data || data.length < 3 || looped(name, data)) return;
     const kind = data[0]! & 0xf0;
     if (kind === 0x90 && data[2]! > 0) handlers.onNoteOn(data[1]!, data[2]!);
     else if (kind === 0x80 || (kind === 0x90 && data[2] === 0)) handlers.onNoteOff(data[1]!);
     else if (kind === 0xb0 && data[1] === 64) handlers.onPedal?.(data[2]!);
   };
-  const attach = () => {
+  attach = () => {
     const names: string[] = [];
     access.inputs.forEach((input) => {
-      input.onmidimessage = listen;
+      input.onmidimessage = listen(input.name);
+      probeInput(input);
       names.push(input.name ?? "MIDI");
     });
     handlers.onDevices(names);
   };
   attach();
-  access.onstatechange = attach;
   return () => {
     access.inputs.forEach((input) => (input.onmidimessage = null));
-    access.onstatechange = null;
     release();
   };
 }

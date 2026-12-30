@@ -62,18 +62,18 @@ describe("마디만 볼륨 바꾸기", () => {
 
   it("범위 안에서 시작하는 소리만. 앞에서 &로 들어온 사슬은 그대로, 밖으로 이어 나가는 사슬은 함께", () => {
     // d&e는 1마디에서 시작하므로 2마디만 고르면 빠진다. g&h는 2마디에서 시작해 3마디로 이어진다
-    const picked = headsInBars(notes, [], [[2, 2]]);
+    const picked = headsInBars(notes, [], [[2, 2]], true);
     expect([...picked].sort()).toEqual(["f", "g"]);
     const r = changeVolumes(notes, { kind: "set", vol: 13 }, MOBILE_PROFILE, picked);
     expect(vols(r.notes)).toBe("a9 b9 c9 d9 e9 f13 g13 h13 i9");
     expect([r.count, r.changed, r.viaTie]).toEqual([2, 2, 0]);
-    expect(volumeSpan(r.notes, picked)).toEqual([13, 13]);
+    expect(volumeSpan(r.notes, picked, true)).toEqual([13, 13]);
     // 음 자리·길이는 그대로 (끝 길이가 바뀌지 않는다)
     expect(r.notes.map((x) => [x.start, x.dur])).toEqual(notes.map((x) => [x.start, x.dur]));
   });
 
   it("범위에 소리가 없으면 아무것도 바뀌지 않는다", () => {
-    const picked = headsInBars(notes, [], [[9, 12]]);
+    const picked = headsInBars(notes, [], [[9, 12]], true);
     expect(picked.size).toBe(0);
     const r = changeVolumes(notes, { kind: "shift", by: 2 }, MOBILE_PROFILE, picked);
     expect([r.count, r.changed]).toEqual([0, 0]);
@@ -81,7 +81,7 @@ describe("마디만 볼륨 바꾸기", () => {
   });
 
   it("여러 범위와 끝까지", () => {
-    const picked = headsInBars(notes, [], parseBarList("1, 3-")!);
+    const picked = headsInBars(notes, [], parseBarList("1, 3-")!, true);
     expect([...picked].sort()).toEqual(["a", "b", "c", "d", "i"]);
   });
 });

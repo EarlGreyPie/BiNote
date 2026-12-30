@@ -279,16 +279,16 @@
   </svg>
   <p class="muted">{t("ui.arpSummary", { notes: result.notes, tracks: result.newTracks.length, dropped: result.outOfRange })}</p>
   {#if result.single > 0}<p class="muted">{t("ui.arpSingle", { n: result.single })}</p>{/if}
-  {#if result.lockedSkipped > 0}<p class="warn">{t("ui.arpLocked", { n: result.lockedSkipped })}</p>{/if}
-  {#if result.trackLimit !== undefined}<p class="warn">{t("ui.arpTrackLimit", { n: result.trackLimit })}</p>{/if}
+  {#if result.lockedSkipped > 0}<p class="msg-warn">{t("ui.arpLocked", { n: result.lockedSkipped })}</p>{/if}
+  {#if result.trackLimit !== undefined}<p class="msg-warn">{t("ui.arpTrackLimit", { n: result.trackLimit })}</p>{/if}
   {#if result.folded}<p class="muted">{t("ui.arpFolded", { n: result.folded })}</p>{/if}
-  {#if result.foldSkipped}<p class="warn">{t("ui.arpFoldSkipped", { n: result.foldSkipped })}</p>{/if}
+  {#if result.foldSkipped}<p class="msg-warn">{t("ui.arpFoldSkipped", { n: result.foldSkipped })}</p>{/if}
   {#if result.emptied}<p class="muted">{t("ui.arpFoldEmptied", { names: result.emptied.map((id) => song.tracks.find((tr) => tr.id === id)?.name ?? id).join(", ") })}</p>{/if}
-  {#if result.tooShort}<p class="warn">{t("ui.arpTooShort", { n: result.tooShort })}</p>{/if}
-  {#if result.sequential}<p class="warn">{t("ui.arpSequential", { n: result.sequential })}</p>{/if}
-  {#if result.cutCells && choice.style === "spread"}<p class="warn">{t("ui.arpSpreadBlocked", { n: result.cutCells })}</p>
-  {:else if result.cutCells && result.cutCells > (result.sequential ?? 0)}<p class="warn">{t("ui.arpCutCells", { n: result.cutCells - (result.sequential ?? 0) })}</p>{/if}
-  {#if !ok && !result.cutCells}<p class="warn">{t("ui.arpNothing")}</p><p class="hint">{t("ui.arpNothingAdopt")}</p>{/if}
+  {#if result.tooShort}<p class="msg-warn">{t("ui.arpTooShort", { n: result.tooShort })}</p>{/if}
+  {#if result.sequential}<p class="msg-warn">{t("ui.arpSequential", { n: result.sequential })}</p>{/if}
+  {#if result.cutCells && choice.style === "spread"}<p class="msg-warn">{t("ui.arpSpreadBlocked", { n: result.cutCells })}</p>
+  {:else if result.cutCells && result.cutCells > (result.sequential ?? 0)}<p class="msg-warn">{t("ui.arpCutCells", { n: result.cutCells - (result.sequential ?? 0) })}</p>{/if}
+  {#if !ok && !result.cutCells}<p class="msg-warn">{t("ui.arpNothing")}</p><p class="hint">{t("ui.arpNothingAdopt")}</p>{/if}
   <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
@@ -357,8 +357,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

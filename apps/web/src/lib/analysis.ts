@@ -101,7 +101,7 @@ function channel(song: Song, track: Track, profile: GameProfile, limit: number):
  * 음을 짚어도 편집기 밑줄로 옮기지 않고 곡 검사 목록에 남기는 진단. 여러 트랙에 걸친 순간이라 한 트랙 글에 묶기 어렵고,
  * 목록에서 그 자리로 가고 고치기 창을 연다
  */
-const SONG_LIST_CODES: ReadonlySet<string> = new Set(["fast-run-drop"]);
+const SONG_LIST_CODES: ReadonlySet<string> = new Set(["fast-run-drop", "tuplet-floored"]);
 
 /**
  * 곡 전체를 검사한다. 음을 짚는 곡 검사(음색 경계 & 등)는 그 음이 원문에서 차지한

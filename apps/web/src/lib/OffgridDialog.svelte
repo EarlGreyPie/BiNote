@@ -115,7 +115,7 @@
               aria-label={t("ui.offgridCustomHelp")}
               oninput={(e) => (custom = { ...custom, [row.key]: e.currentTarget.value })}
             />{/if}
-            {#if customNote(row)}{@const note = customNote(row)!}<span class:bad={note.bad} class="custom">{note.text}</span>{/if}
+            {#if customNote(row)}{@const note = customNote(row)!}<span class:msg-error={note.bad} class="custom">{note.text}</span>{/if}
           </span>
           {#if row.fix.kind === "tuplet" && !row.mixed}<span class="muted">{t("ui.offgridTuplet")}</span>{/if}
           {#if !audible(song, row.fix.trackId)}<span class="silent">{t("ui.offgridSilent")}</span>{/if}
@@ -188,9 +188,6 @@
   .custom {
     font-size: var(--size-label);
     color: var(--muted);
-  }
-  .custom.bad {
-    color: var(--danger);
   }
   .buttons {
     display: flex;

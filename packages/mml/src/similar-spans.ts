@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   add,
   barBeatStart,
   barBounds,
@@ -156,7 +156,7 @@ const marksOf = (n: Note) => `${n.tabString ?? ""}|${n.lab ? JSON.stringify(n.la
  * - 원본 끝을 넘어 울리는 음은 다음 음 앞까지 울린다
  * - 범위 처음·끝의 &는 원본과 받는 곳이 같은 모양으로 이어져 있을 때만 남긴다
  */
-function copyNotes(origin: readonly Note[], now: readonly Note[], source: SpanSource, at: Rat, volumes: boolean, freshId: () => string): Copied {
+function copyNotes(origin: readonly Note[], now: readonly Note[], source: SpanSource, at: Rat, volumes: boolean, freshId: () => string, joins: boolean): Copied {
   const length = sub(source.to, source.from);
   const stop = add(at, length);
   const shift = (r: Rat) => add(sub(r, source.from), at);
@@ -202,13 +202,13 @@ function copyNotes(origin: readonly Note[], now: readonly Note[], source: SpanSo
   });
 
   // 볼륨: &로 이은 음은 첫 음의 볼륨으로 울린다
-  const wasHere = chainVolumes(here);
-  const wasSource = chainVolumes(src);
+  const wasHere = chainVolumes(here, joins);
+  const wasSource = chainVolumes(src, joins);
   const startsHere = new Map(here.map((n) => [`${n.start.n}/${n.start.d}`, n]));
   const sourceOf = new Map(incoming.map((n, k) => [n.id, picked[k]!]));
-  const tieFirst = kept?.tie === "next" && incoming[0] && eq(endOf(kept), incoming[0].start);
+  const tieFirst = kept?.tie === "next" && incoming[0] && eq(endOf(kept), incoming[0].start) && (joins || kept.pitch === incoming[0].pitch);
   const volumeOf = new Map<string, number>();
-  for (const [k, chain] of tieChains(incoming).entries()) {
+  for (const [k, chain] of tieChains(incoming, joins).entries()) {
     const n = chain[0]!;
     let vol = wasSource.get(sourceOf.get(n.id)!.id)!;
     if (k === 0 && tieFirst) vol = wasHere.get(kept!.id)!;
@@ -232,14 +232,14 @@ function copyNotes(origin: readonly Note[], now: readonly Note[], source: SpanSo
   let notes: Note[] = [...head.slice(0, -1), ...(kept ? [kept] : []), ...incoming, ...tail];
   const incomingIds = new Set(incoming.map((n) => n.id));
   const heads = new Map<string, number>();
-  for (const chain of tieChains(notes)) {
+  for (const chain of tieChains(notes, joins)) {
     const n = chain[0]!;
     const vol = incomingIds.has(n.id) ? undefined : wasHere.get(n.id);
     if (vol !== undefined && vol !== n.vol) heads.set(n.id, vol);
   }
   if (heads.size > 0) notes = notes.map((n) => (heads.has(n.id) ? { ...n, vol: heads.get(n.id)! } : n));
 
-  const willSound = chainVolumes(notes);
+  const willSound = chainVolumes(notes, joins);
   const same =
     kept === prev &&
     old.length === incoming.length &&
@@ -330,7 +330,7 @@ export function spanDiff(song: Song, source: SpanSource, at: Rat, volumes: boole
   for (const id of source.trackIds) {
     const t = song.tracks.find((x) => x.id === id);
     if (!t) continue;
-    const c = copyNotes(t.notes, t.notes, source, at, volumes, () => `similar-${++k}`);
+    const c = copyNotes(t.notes, t.notes, source, at, volumes, () => `similar-${++k}`, songJoins(song));
     if (!c.same) unchanged = false;
     if (c.ringMissing) ringMissing++;
     if (c.blocked) blocked++;
@@ -339,10 +339,10 @@ export function spanDiff(song: Song, source: SpanSource, at: Rat, volumes: boole
     const startOf = (n: Note) => `${n.start.n}/${n.start.d}`;
     const coming = new Map(c.incoming.map((n) => [keyOf(n), n]));
     const oldKeys = new Set(c.old.map(keyOf));
-    const hereSound = chainVolumes(t.notes);
+    const hereSound = chainVolumes(t.notes, songJoins(song));
     // 원본에서 울리는 볼륨은 볼륨을 옮기지 않을 때도 원본에서 읽는다
     const sourceSound = new Map<string, number>();
-    const sounding = chainVolumes(t.notes);
+    const sounding = chainVolumes(t.notes, songJoins(song));
     for (const n of t.notes) if (within(n.start, source.from, source.to)) sourceSound.set(keyOf({ ...n, start: add(sub(n.start, source.from), at) }), sounding.get(n.id)!);
     const after = sortNotes(c.notes);
     const before = sortNotes(t.notes);
@@ -455,7 +455,7 @@ function copyAll(song: Song, source: SpanSource, places: readonly Rat[], volumes
     // 원본은 늘 옮기기 전 곡에서 읽는다 (앞 곳에 옮긴 것이 원본에 섞이지 않게)
     let notes: readonly Note[] = track.notes;
     for (const at of places) {
-      const c = copyNotes(track.notes, notes, source, at, volumes, draft.noteId);
+      const c = copyNotes(track.notes, notes, source, at, volumes, draft.noteId, songJoins(song));
       if (c.same) continue;
       for (const m of brokenMade(c)) draft.broken.add(m);
       notes = c.notes;

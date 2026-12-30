@@ -250,6 +250,31 @@ describe("mergeTargets (여러 악보)", () => {
     expect(merged.song.players).toHaveLength(1);
   });
 
+  it("더 찾으면 대표 조합보다 음이 덜 빠지는 조합이 나오고, 도중에 멈췄다 이어도 같다", () => {
+    // 트랙마다 다른 자리에 드문드문 음이 있어, 어느 트랙을 비우는지에 따라 빠지는 음이 다르다
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % 9973 % n;
+    const texts = Array.from({ length: 12 }, (_, i) => `o${2 + (i % 6)}` + Array.from({ length: 24 }, () => ("cdefgabr"[next(8)] ?? "r") + [2, 4, 8, 8, 16][next(5)]).join("") + "c4");
+    const mixed = song([piano("p1"), piano("p2")], texts.map((x, i) => track(group[i]!, i < 6 ? "p1" : "p2", x)));
+    const quick = mergeTargets(mixed, MOBILE_PROFILE, group, 6, options);
+    const tried = new Map();
+    const deep = mergeTargets(mixed, MOBILE_PROFILE, group, 6, { ...options, deep: true }, undefined, undefined, tried);
+    expect(deep).toMatchObject({ sampled: 462, deep: true, total: tried.size });
+    expect(deep.ways[0]!.dropped).toBeLessThan(quick.ways[0]!.dropped);
+    expect(deep.ways.every((w) => w.checked && !w.remove.includes("p1t1"))).toBe(true);
+    const best = mergeTracksResult(mixed, MOBILE_PROFILE, targetMerge(group, deep.ways[0]!.remove, options));
+    expect([best.kept, best.dropped.length]).toEqual([undefined, deep.ways[0]!.dropped]);
+    // 바꿔 볼 것을 다 본 뒤라 어느 한 트랙을 바꿔도 더 나아지지 않는다. 이미 센 조합을 받아도 결과는 같다
+    const half = new Map([...tried].slice(0, tried.size >> 1));
+    expect(mergeTargets(mixed, MOBILE_PROFILE, group, 6, { ...options, deep: true }, undefined, undefined, half)).toEqual(deep);
+  }, 30_000);
+
+  it("더 찾아도 글자 수 한도를 넘는 조합은 한도 안에 드는 조합 앞에 오지 않는다", () => {
+    const r = mergeTargets(s, { ...MOBILE_PROFILE, charLimitPerScore: 16 }, group, 6, { ...options, deep: true });
+    const over = r.ways.map((w) => w.over?.length ?? 0);
+    expect(over).toEqual([...over].sort((a, b) => a - b));
+  });
+
   it("지킬 트랙과 제외한 트랙은 비우지 않는다", () => {
     const r = mergeTargets(s, MOBILE_PROFILE, group, 6, { ...options, weights: { p2t6: "guard" }, skip: ["p2t5"] });
     expect(r.ways.length).toBeGreaterThan(0);

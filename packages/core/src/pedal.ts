@@ -1,6 +1,6 @@
 import { add, cmp, div, rat, sub, type Rat } from "./rat.js";
 import { trackInstrument, type Note, type Song } from "./model.js";
-import { measureStart, meterAt, meterGrid, pickupOf } from "./meter.js";
+import { measureStart, meterAt, meterGrid, meterMap, pickupOf } from "./meter.js";
 import { tieChains } from "./note-edit.js";
 import { chordTracks, songChordNames, type NamedChord } from "./chord-name.js";
 
@@ -105,18 +105,12 @@ export function pedalSpansOf(song: Pick<Song, "timeSig">, range: readonly [Rat, 
   if (cmp(to, from) <= 0) return [];
   const cuts: Rat[] = [];
   if (release === "bar" || release === "half") {
-    let bar = measureStart(song.timeSig, from);
-    while (cmp(bar, to) < 0) {
-      const { measure } = meterGrid(meterAt(song.timeSig, bar));
-      // 박자가 마디 중간에 바뀌어도 다음 마디 시작을 넘지 않게
-      const next = measureStart(song.timeSig, add(bar, measure));
-      const nextBar = cmp(next, bar) > 0 ? next : add(bar, measure);
+    for (const { start: bar, end: nextBar } of meterMap(song.timeSig).bars(from, to)) {
       if (cmp(bar, from) > 0) cuts.push(bar);
       if (release === "half") {
         const mid = add(bar, div(sub(nextBar, bar), rat(2)));
         if (cmp(mid, from) > 0 && cmp(mid, to) < 0) cuts.push(mid);
       }
-      bar = nextBar;
     }
   }
   const points = [from, ...cuts, to];
@@ -137,11 +131,8 @@ export function pedalChordSpans(song: Pick<Song, "timeSig" | "players" | "tracks
   const onsets = chordTracks(song).flatMap((t) => t.notes.map((n) => n.start));
   const struck = (a: Rat, b: Rat) => onsets.some((o) => cmp(o, a) >= 0 && cmp(o, b) < 0);
   /** a가 든 마디의 다음 마디선 */
-  const nextBar = (a: Rat) => {
-    const bar = measureStart(song.timeSig, a);
-    const next = measureStart(song.timeSig, add(bar, meterGrid(meterAt(song.timeSig, bar)).measure));
-    return cmp(next, a) > 0 ? next : add(bar, meterGrid(meterAt(song.timeSig, bar)).measure);
-  };
+  const map = meterMap(song.timeSig);
+  const nextBar = (a: Rat) => map.barAt(a).end;
   const matched = (a: Rat, b: Rat) => {
     let down = a;
     for (let bar = nextBar(a); cmp(bar, b) < 0; bar = nextBar(bar)) {

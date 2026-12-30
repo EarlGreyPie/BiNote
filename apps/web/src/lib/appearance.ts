@@ -1,5 +1,6 @@
 /** 화면 모양 설정: 테마(밝게·어둡게·시스템), 차분하게 보기, 다른 트랙 진하기, 강조색, 피아노롤 음 모양, MML 편집기 글자, 화면 배율 */
-import { contrast, deriveAccent, onAccent, type AccentSurface } from "@mmlce/ui/onAccent";
+import { accentFill, contrast, deriveAccent, onAccent, type AccentSurface } from "@mmlce/ui/onAccent";
+import type { GameKind } from "./gameLook";
 import type { GrayBackground, PaletteTheme } from "./scores";
 import { DEFAULT_UI_SCALE, REM_BASE, UI_SCALES } from "./uiScale";
 
@@ -28,7 +29,11 @@ export const DENSITIES: readonly DensityPref[] = ["auto", "compact", "roomy"];
 export type ControlLine = "auto" | "base" | "strong";
 export const CONTROL_LINES: readonly ControlLine[] = ["auto", "base", "strong"];
 
-/** 강조색. 밝은 테마와 어두운 테마에서 읽기 좋게 두 가지 색을 짝으로 둔다 */
+/**
+ * 강조색. 밝은 테마와 어두운 테마에서 읽기 좋게 두 가지 색을 짝으로 둔다.
+ * 글자를 올리는 면(--accent-fill)은 accentFill이 계산한다. 기준색과 다른 것은 초록 밝게 #1A855B, 주황 밝게 #B95D10, 분홍 밝게 #C74580,
+ * 청록 밝게 #0E828C, 보라 어둡게 #BAA2FF 다섯이다 (공통 표준 4.3절, uiStandard.test.ts가 값을 지킨다)
+ */
 export const ACCENTS = [
   { id: "blue", light: "#3b6fd8", dark: "#7fb4ff" },
   { id: "purple", light: "#7c4ddb", dark: "#b69bff" },
@@ -38,6 +43,19 @@ export const ACCENTS = [
   { id: "teal", light: "#0f8f9a", dark: "#5ad3dc" },
 ] as const;
 export type AccentId = (typeof ACCENTS)[number]["id"];
+
+/**
+ * 마비노기 곡의 처음 강조색. 게임마다 기준색을 하나씩 둔다 (공통 표준 4.3절, ui-tokens.json accents.binoteMabinogi. uiStandard.test.ts가 같은 값인지 본다).
+ * 이 색은 마비노기 줄에서만 고를 수 있어, 두 게임이 같은 주황이 되지 않는다. 그 밖의 색은 두 게임에서 모두 고를 수 있다
+ */
+export const MABINOGI_ACCENT = { id: "mabinogi", light: "#ff9550", dark: "#ff9e4a" } as const;
+export const MABINOGI_ACCENTS = [MABINOGI_ACCENT, ...ACCENTS] as const;
+export type MabinogiAccentId = (typeof MABINOGI_ACCENTS)[number]["id"];
+
+/** 이 게임에서 쓸 강조색. 게임마다 따로 고르고 저장한다 */
+export function accentFor(a: Pick<Appearance, "accent" | "accentMabinogi">, game: GameKind): (typeof MABINOGI_ACCENTS)[number] {
+  return game === "mabinogi" ? (MABINOGI_ACCENTS.find((x) => x.id === a.accentMabinogi) ?? MABINOGI_ACCENT) : (ACCENTS.find((x) => x.id === a.accent) ?? ACCENTS[0]);
+}
 
 /**
  * 강조색 글자와 포커스 색을 계산할 바탕의 표면 색. 모던 미니멀은 tokens.css, 바이노트 색은 app.css와 같은 값이다
@@ -52,6 +70,9 @@ export const ACCENT_SURFACES = {
   classicLight: { bgCanvas: "#F6F7F9", bgSidebar: "#EEF0F3", bgPanel: "#FFFFFF", bgRaised: "#F6F7F9", bgHover: "#ECEEF2" },
   classicDark: { bgCanvas: "#171A21", bgSidebar: "#1B1F28", bgPanel: "#1F2430", bgRaised: "#262C3A", bgHover: "#2A3140" },
 } as const satisfies Record<string, AccentSurface>;
+
+/** 바이노트 색 어둡게에서 강조색 글자의 최소 대비 (모던 미니멀 어둡게는 규격 값 6.3) */
+export const CLASSIC_DARK_TEXT_CONTRAST = 6.5;
 
 /** 피아노롤 음 모양 */
 export interface NoteLook {
@@ -113,7 +134,10 @@ export interface Appearance {
   readonly calm: boolean;
   /** 다른 트랙 진하기 (보기마다 따로 고를 수 있다) */
   readonly otherTracks: OtherTracks;
+  /** 강조색 (마비노기 모바일 곡, 그리고 게임을 고르지 않는 화면) */
   readonly accent: AccentId;
+  /** 마비노기 곡의 강조색 */
+  readonly accentMabinogi: MabinogiAccentId;
   readonly note: NoteLook;
   readonly editorFont: EditorFont;
   readonly editorFontSize: number;
@@ -133,6 +157,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   calm: false,
   otherTracks: DEFAULT_OTHER_TRACKS,
   accent: "blue",
+  accentMabinogi: "mabinogi",
   // 기본 음 모양 (EarlGreyPie 선택 B): 둥근 모서리 + 테두리 + 확대 시 음 이름. v 진하기는 설정에서 켠다
   note: { round: true, border: true, shade: false, names: true },
   editorFont: "d2coding",
@@ -163,6 +188,7 @@ export function parseAppearance(raw: string | null): Appearance {
     calm: o.calm === true,
     otherTracks: parseOtherTracks(o.otherTracks),
     accent: ACCENTS.some((a) => a.id === o.accent) ? (o.accent as AccentId) : DEFAULT_APPEARANCE.accent,
+    accentMabinogi: MABINOGI_ACCENTS.some((a) => a.id === o.accentMabinogi) ? (o.accentMabinogi as MabinogiAccentId) : DEFAULT_APPEARANCE.accentMabinogi,
     note: { round: flag("round"), border: flag("border"), shade: flag("shade"), names: flag("names") },
     editorFont: typeof o.editorFont === "string" && Object.hasOwn(EDITOR_FONTS, o.editorFont) ? (o.editorFont as EditorFont) : DEFAULT_APPEARANCE.editorFont,
     editorFontSize: (EDITOR_FONT_SIZES as readonly unknown[]).includes(o.editorFontSize) ? (o.editorFontSize as number) : DEFAULT_APPEARANCE.editorFontSize,
@@ -250,6 +276,8 @@ export interface AppearanceContext {
   readonly systemDark: boolean;
   /** 주 입력이 터치인지 (화면 간격 "자동"이 본다) */
   readonly coarse?: boolean;
+  /** 화면의 게임 (열린 곡, 없으면 새로 만들 곡). 강조색이 따른다 */
+  readonly game?: GameKind;
 }
 
 /** 문서에 테마와 강조색을 건다 (CSS가 data-theme와 --accent-light·--accent-dark를 읽는다) */
@@ -270,18 +298,32 @@ export function applyAppearance(a: Appearance, root: HTMLElement, ctx: Appearanc
   root.dataset.otherRoll = a.otherTracks.roll;
   root.dataset.otherTab = a.otherTracks.tab;
   root.dataset.otherStaff = a.otherTracks.staff;
-  const accent = ACCENTS.find((x) => x.id === a.accent) ?? ACCENTS[0];
+  const accent = accentFor(a, ctx.game ?? "mobile");
   const accentLight = accentOnGray(accent.light, gray);
   root.style.setProperty("--accent-light", accentLight);
   root.style.setProperty("--accent-dark", accent.dark);
-  // 주 동작 단추 글 색 (공통 UI 규격 2판): 채움은 강조색 그대로, 글은 흰 글 대비 4.5 : 1 이상이면 흰 글 아니면 짙은 글.
-  // 밝은·어두운 테마의 강조색이 달라 따로 고른다 (다음 단추 통일 때 읽는다)
-  root.style.setProperty("--on-accent-light", onAccent(accentLight));
-  root.style.setProperty("--on-accent-dark", onAccent(accent.dark));
+  // 글자를 올리는 강조색 면(주 동작 버튼)과 그 위의 글자 색 (공통 UI 표준 4.3절). 밝은·어두운 테마의 강조색이 달라 따로 정한다
+  const fillLight = accentFill(accentLight);
+  const fillDark = accentFill(accent.dark);
+  root.style.setProperty("--accent-fill-light", fillLight);
+  root.style.setProperty("--accent-fill-dark", fillDark);
+  root.style.setProperty("--on-accent-light", onAccent(fillLight));
+  root.style.setProperty("--on-accent-dark", onAccent(fillDark));
   // 강조색 글자와 포커스 색 (공통 UI 표준 4.3절): 고른 강조색을 지금 바탕에서 읽히게 다듬은 값
   const classic = a.palette === "classic";
-  const onLight = deriveAccent(accentLight, classic ? ACCENT_SURFACES.classicLight : gray ? GRAY_SURFACES[gray] : ACCENT_SURFACES.modernLight);
-  const onDark = deriveAccent(accent.dark, classic ? ACCENT_SURFACES.classicDark : ACCENT_SURFACES.modernDark);
+  const deriveLight = (color: string) => deriveAccent(color, classic ? ACCENT_SURFACES.classicLight : gray ? GRAY_SURFACES[gray] : ACCENT_SURFACES.modernLight);
+  const deriveDark = (color: string) => deriveAccent(color, classic ? ACCENT_SURFACES.classicDark : ACCENT_SURFACES.modernDark, classic ? CLASSIC_DARK_TEXT_CONTRAST : undefined);
+  const onLight = deriveLight(accentLight);
+  const onDark = deriveDark(accent.dark);
+  // 게임 이름표 (app.css [data-game]): 두 게임의 색이 한 화면에 나오므로 화면의 강조색과 따로, 지금 밝기에 맞는 값 하나씩 단다
+  const dark = a.theme === "dark" || (a.theme === "system" && ctx.systemDark);
+  for (const game of ["mobile", "mabinogi"] as const) {
+    const own = accentFor(a, game);
+    const tag = dark ? deriveDark(own.dark) : deriveLight(accentOnGray(own.light, gray));
+    root.style.setProperty(`--game-${game}-soft`, tag.soft);
+    root.style.setProperty(`--game-${game}-text`, tag.text);
+    root.style.setProperty(`--game-${game}-focus`, tag.focus);
+  }
   root.style.setProperty("--accent-text-light", onLight.text);
   root.style.setProperty("--accent-text-dark", onDark.text);
   root.style.setProperty("--accent-focus-light", onLight.focus);
@@ -297,9 +339,9 @@ export function applyAppearance(a: Appearance, root: HTMLElement, ctx: Appearanc
  * 캔버스(피아노롤·타브·볼륨 레인·원곡 파형 띠)를 다시 그릴 열쇠. 캔버스는 그릴 때만 CSS 색을 읽으니,
  * 테마·강조색·차분하게 보기가 바뀌거나 "시스템" 테마에서 기기 밝기 모드가 바뀌면 이 값이 달라져 다시 그리게 한다
  */
-export function themeKeyOf(a: Pick<Appearance, "theme" | "accent" | "calm" | "palette" | "lightBackground"> & { readonly otherTracks?: OtherTracks }, systemDark: boolean): string {
+export function themeKeyOf(a: Pick<Appearance, "theme" | "accent" | "accentMabinogi" | "calm" | "palette" | "lightBackground"> & { readonly otherTracks?: OtherTracks }, systemDark: boolean, game: GameKind = "mobile"): string {
   const other = a.otherTracks ? TONE_VIEWS.map((v) => a.otherTracks![v]).join(",") : "";
-  return `${a.theme}:${a.palette}:${a.lightBackground}:${a.accent}:${systemDark}:${a.calm ? "calm" : ""}:${other}`;
+  return `${a.theme}:${a.palette}:${a.lightBackground}:${accentFor(a, game).id}:${systemDark}:${a.calm ? "calm" : ""}:${other}`;
 }
 
 /** 화면 간격(data-density). 자동은 주 입력이 터치면 넓게, 마우스면 좁게. 직접 고르면 그 값 */

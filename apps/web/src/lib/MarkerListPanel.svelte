@@ -3,6 +3,7 @@
   import ListRow from "@mmlce/ui/ListRow.svelte";
   import { barBeatAt, barsOfRange, cmp, positionToSeconds, structureMarkers, toFloat, type Marker, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
+  import Icon from "./Icon.svelte";
 
   /**
    * 마커 목록 창 (실험실 → 고르기·고치기 ▸, beta.6). 템포 목록처럼 띄운 채로 곡을 보며 쓴다 (오른쪽 아래, 모달 아님).
@@ -20,12 +21,14 @@
     oncopy: (fromBar: number, toBar: number) => void;
     /** 구간 순서 바꾸기 창 열기 (실험실을 껐으면 없다) */
     onorder?: (() => void) | undefined;
+    /** 실험실 cutMarker: 이 마커에서 악보책 나누기를 켜고 끈다 (없으면 버튼도 없다) */
+    oncut?: ((marker: Marker, on: boolean) => void) | undefined;
     /** 곡 끝 (마지막 마커 구간의 끝) */
     songEnd: Rat;
     onclose: () => void;
   }
 
-  let { song, now, onseek, onloop, oncopy, onorder, songEnd, onclose }: Props = $props();
+  let { song, now, onseek, onloop, oncopy, onorder, oncut, songEnd, onclose }: Props = $props();
 
   let panel: HTMLDialogElement;
   $effect(() => {
@@ -82,6 +85,7 @@
         {m.label || "-"}
         {#snippet trail()}
           <span class="time">{clock(m.at)}</span>
+          {#if oncut}<button class="small cut" class:on={m.cut} aria-pressed={m.cut === true} aria-label={t("ui.cutMarkerCheck")} title={t("ui.cutMarkerCheck")} onclick={(e) => (e.stopPropagation(), oncut(m, !m.cut))}><Icon name="scissors" size={14} /></button>{/if}
           <button class="small" disabled={!span} title={t("ui.markerListLoopHelp")} onclick={(e) => (e.stopPropagation(), onloop(m.at, spanEnd(k)))}>{t("ui.markerListLoop")}</button>
           <button class="small" disabled={!span} title={t("ui.markerListCopyHelp")} onclick={(e) => (e.stopPropagation(), span && oncopy(span[0], span[1]))}>{t("ui.markerListCopy")}</button>
         {/snippet}

@@ -2,6 +2,7 @@
   import { compareToModel, staffBars, sub, toFloat, type ModelCompare, type ModelNoteState, type Note, type Rat, type Song, STANDARD_TUNING, type TabTuning, songProfile } from "@mmlce/core";
   import { printMml } from "@mmlce/mml";
   import { untrack } from "svelte";
+  import { drumRow } from "./drumStaff.svelte";
   import { t } from "./i18n.svelte";
   import { drawGutter, drawStaff, loadVexFlow, type StaffDrawn, type VexFlowModule } from "./staffDraw";
   import { barIndexAt, barWidths, linePlace, STAFF_GUTTER, staffGeom, timeToX } from "./staffLayout";
@@ -118,7 +119,7 @@
   });
   const trackIds = $derived(model.tracks.map((tr) => tr.id));
   const S = BAND_STAFF_SCALE;
-  const allRows = $derived(staffRows(model, trackIds, bars, colors, volume, soundingOctave));
+  const allRows = $derived(staffRows(model, trackIds, bars, colors, volume, soundingOctave, [], undefined, undefined, drumRow()));
   /** 보이는 마디에 음이 있는 단만 (빈 단 숨기기) */
   const rows = $derived(bandRows(allRows, win[0], win[1]));
   /** 단 높이는 보이는 마디의 음역으로만 센다 (곡 전체의 가장 높은·낮은 음 때문에 띠가 높아지지 않게) */
@@ -285,7 +286,7 @@
       {/each}
     </span>
     {#if whole && wholeOk}
-      <span class="note ok">{t("band.allOk")}</span>
+      <span class="note msg-done msg-plain">{t("band.allOk")}</span>
     {:else if stepDone}
       <span class="note">{t("band.notWrong")}</span>
     {/if}

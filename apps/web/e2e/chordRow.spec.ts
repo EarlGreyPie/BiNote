@@ -43,7 +43,7 @@ for (const view of VIEWS) {
     await page.getByRole("menuitem", { name: "화음 이름 줄 숨기기" }).click();
     if (view === "오선보") await expect(surface(page, view)).toHaveCount(0);
     else expect(await firstSpot(page, view)).toBeUndefined();
-    await menu(page, "실험실", "화음 이름 줄");
+    await menu(page, "실험실", /^표시/, "화음 이름 줄");
     await expect.poll(async () => (await readNames(page, view))[0], { timeout: 30_000 }).toBe("C");
     await expect(page.getByRole("button", { name: /실행 취소/ }).first()).toBeDisabled();
   });

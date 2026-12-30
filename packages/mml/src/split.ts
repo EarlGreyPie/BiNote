@@ -1,4 +1,4 @@
-import { bpmBefore, add, cmp, DEFAULT_BPM, structureMarkers, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, DEFAULT_PROFILE, gameTempo } from "@mmlce/core";
+import { bpmBefore, add, cmp, DEFAULT_BPM, cutMarkers, structureMarkers, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type LengthLimit, type Marker, type Rat, type Song, type TempoEvent, DEFAULT_PROFILE, gameTempo } from "@mmlce/core";
 import { blockedTracks, type BlockedTrack } from "./unwritable.js";
 import { scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
@@ -62,6 +62,7 @@ export interface SplitOptions {
   readonly onProgress?: (fraction: number) => void;
   /**
    * 사용자가 고정한 자르는 자리 (나누기 창에서 고른 자리). 이 자리에서는 꼭 자르고, 그 사이를 따로 나눈다.
+   * 곡의 나눌 자리 마커(Marker.cut)는 여기 적지 않아도 늘 함께 지킨다 (파트마다 이어 읽는 악보집이 아닐 때).
    * 첫 음 앞이나 마지막 음 끝 뒤 자리는 쓰지 않고 SplitResult.ignored로 돌려준다. 고정 자리가 있으면 꼼꼼히 나누기는 하지 않는다
    */
   readonly fixed?: readonly Rat[];
@@ -111,7 +112,9 @@ export interface SplitResult {
   readonly parts: SplitPart[];
   /** 내보내기 글자 수가 한도를 넘는 채널이 있어 나눌 필요가 있었는지. 그대로 넣을 수 없는 트랙(stuck)만 넘으면 나눠도 한 권일 수 있다 */
   readonly needed: boolean;
-  /** 쓰지 못한 고정 자리 (첫 음 앞, 마지막 음 끝 뒤, 나눌 필요가 없는 곡) */
+  /** 한 권에 들어가지만(needed가 false) 나눌 자리 마커에 맞춰 나눴는지 */
+  readonly forced: boolean;
+  /** 쓰지 못한 고정 자리와 나눌 자리 마커 (첫 음 앞, 마지막 음 끝과 그 뒤). 마커가 없고 나눌 필요가 없는 곡은 고정 자리 모두 */
   readonly ignored: readonly Rat[];
   /**
    * 게임에 그대로 넣을 수 없는 트랙 (곡 순서): length = 게임이 못 읽는 길이가 있음, other = 한 트랙 안에서 음이 겹치는 등 다시 쓸 수 없어 화면의 글을 그대로 씀.
@@ -123,6 +126,32 @@ export interface SplitResult {
 export interface StuckTrack {
   readonly trackId: string;
   readonly why: "length" | "other";
+}
+
+/** 같은 자리를 하나로, 위치 순 */
+function distinct(list: readonly Rat[]): Rat[] {
+  return [...list].sort(cmp).filter((r, k, all) => k === 0 || !eq(r, all[k - 1]!));
+}
+
+/** 나눌 자리 마커를 쓸 수 없는 까닭: front = 첫 음 앞(첫 음 자리도), end = 마지막 음 끝과 그 뒤. 그 자리에서 자르면 빈 권이 된다 */
+export type CutTrouble = "front" | "end";
+
+/** 나눌 자리 마커들과, 쓸 수 없는 마커는 그 까닭 (자리순). splitSong이 지키는 자리와 같은 규칙이다 */
+export function cutPlaces(song: Song): { readonly marker: Marker; readonly trouble?: CutTrouble }[] {
+  const marked = cutMarkers(song.markers);
+  if (marked.length === 0) return [];
+  let first: Rat | undefined;
+  let last: Rat = ZERO;
+  for (const t of song.tracks) {
+    for (const n of t.notes) {
+      if (!first || cmp(n.start, first) < 0) first = n.start;
+      last = max(last, add(n.start, n.dur));
+    }
+  }
+  return marked.map((marker) => {
+    if (cmp(marker.at, ZERO) <= 0 || cmp(marker.at, first ?? ZERO) <= 0) return { marker, trouble: "front" as const };
+    return cmp(marker.at, last) >= 0 ? { marker, trouble: "end" as const } : { marker };
+  });
 }
 
 export function splitSong(song: Song, profile: GameProfile, options: SplitOptions = {}): SplitResult {
@@ -156,8 +185,14 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
     if (t.text.length <= limit) return !m || m.writable || m.chars <= limit ? t : undefined;
     return m && m.chars <= limit ? { trackId: t.trackId, text: m.text } : undefined;
   });
-  if (fitting.every((t) => t !== undefined)) {
-    return { parts: [{ start: ZERO, end: songEnd, texts: fitting, tempoTracks: whole.tempoTracks, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, blocked: blockedIn(ZERO, songEnd), ...LAST }], needed: false, ignored: [...(options.fixed ?? [])], stuck };
+  // 고정 자리와 나눌 자리 마커: 첫 음 앞과 마지막 음 끝부터는 자를 수 없다 (빈 권이 된다). 음 가운데 자리도 받는다 (걸친 음은 다음 권에서 다시 친다)
+  const firstNote = tracks.flatMap((notes) => notes.slice(0, 1)).reduce<Rat | undefined>((least, n) => (least && cmp(least, n.start) <= 0 ? least : n.start), undefined) ?? ZERO;
+  const usable = (r: Rat) => cmp(r, ZERO) > 0 && cmp(r, firstNote) > 0 && cmp(r, lastNote) < 0;
+  const marked = profile.scoreBook.perPart ? [] : cutMarkers(song.markers).map((m) => m.at);
+  const oneBook = fitting.every((t) => t !== undefined);
+  // 한 권에 들어가는 곡은 쓸 수 있는 나눌 자리 마커가 있을 때만 나눈다
+  if (oneBook && !marked.some(usable)) {
+    return { parts: [{ start: ZERO, end: songEnd, texts: fitting.flatMap((t) => (t ? [t] : [])), tempoTracks: whole.tempoTracks, cut: 0, trim: ZERO, moved: whole.moved, lossy: whole.lossy, blocked: blockedIn(ZERO, songEnd), ...LAST }], needed: false, forced: false, ignored: distinct([...(options.fixed ?? []), ...marked]), stuck };
   }
 
   // 자를 수 있는 자리: 음의 시작·끝
@@ -169,13 +204,11 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
       keys.set(`${end.n}/${end.d}`, end);
     }
   }
-  // 고정 자리: 첫 음 앞(0)과 마지막 음 끝부터는 자를 수 없다 (빈 권이 된다). 음 가운데 자리도 받는다 (걸친 음은 다음 권에서 다시 친다)
-  const usable = (r: Rat) => cmp(r, ZERO) > 0 && cmp(r, lastNote) < 0;
   const fixedCuts: Rat[] = [];
   const ignored: Rat[] = [];
-  for (const r of [...(options.fixed ?? [])].sort(cmp)) {
+  for (const r of distinct([...(options.fixed ?? []), ...marked])) {
     if (!usable(r)) ignored.push(r);
-    else if (!fixedCuts.some((f) => eq(f, r))) {
+    else {
       fixedCuts.push(r);
       keys.set(`${r.n}/${r.d}`, r);
     }
@@ -494,7 +527,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
       start = end;
     });
     step(1);
-    return { parts, needed: true, ignored, stuck };
+    return { parts, needed: !oneBook, forced: oneBook, ignored, stuck };
   }
 
   /**
@@ -570,7 +603,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
     return finalPart(from, end, choicesOf(from, end, ranked.filter((c) => cmp(c, from) > 0), (c) => fits(from, c) && ok(c)));
   });
   report(songEnd);
-  return { parts, needed: true, ignored, stuck };
+  return { parts, needed: !oneBook, forced: oneBook, ignored, stuck };
 }
 
 /**

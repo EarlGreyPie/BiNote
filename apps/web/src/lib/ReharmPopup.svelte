@@ -337,7 +337,7 @@
       <span class="head">
         <strong>{r.name}</strong>
         <span class="muted way">{t(`ui.reharmWay.${r.way}`)}</span>
-        {#if r.c}<span class="fit {r.c.fit}">{t(`ui.reharmFit.${r.c.fit}`)}</span>{/if}
+        {#if r.c}<span class="fit {r.c.fit}" class:state-name={r.c.fit === "strong" || r.c.fit === "clash"}>{t(`ui.reharmFit.${r.c.fit}`)}</span>{/if}
       </span>
       <span class="why">{r.c && unit && work ? reasonText(r.c, { from: work.from, prev, next, flat }) : t("ui.reharmWhyBack")}</span>
     </span>
@@ -451,14 +451,14 @@
       {/if}
       {#if picked}
         <div class="sum" data-reharm-sum>
-          {#each clashes as text (text)}<p class="warn"><span aria-hidden="true">◇</span> {text}</p>{/each}
+          {#each clashes as text (text)}<p class="msg-warn">{text}</p>{/each}
           {#if work?.route === "move" && picked.way !== "original"}
             <p>{t("ui.reharmMoved", { n: picked.outcome.total, m: picked.outcome.moved })}</p>
             {#if picked.outcome.carried > 0}<p>{t("ui.reharmCarried", { n: picked.outcome.carried })}</p>{/if}
-            {#if picked.outcome.stuck > 0}<p class="warn">{t("ui.reharmStuck", { n: picked.outcome.stuck })}</p>{/if}
+            {#if picked.outcome.stuck > 0}<p class="msg-warn">{t("ui.reharmStuck", { n: picked.outcome.stuck })}</p>{/if}
           {/if}
           {#if picked.outcome.edited > 0}<p>{t("ui.reharmEdited", { n: picked.outcome.edited })}</p>{/if}
-          {#if blocked}<p class="warn">{t("ui.trackLockedFlash")}</p>{/if}
+          {#if blocked}<p class="msg-warn">{t("ui.trackLockedFlash")}</p>{/if}
           {#if nothing}<p>{t(picked.outcome.bass ? "ui.reharmSameWhy" : "ui.reharmSameBass", { chord: picked.name, now: work ? chordName(work.from.chord, work.from.flat) : "" })}</p>{/if}
           <p>
             <span class="muted">{t("ui.reharmChars")}:</span>
@@ -625,7 +625,7 @@
   .picked .play,
   .play.on {
     border-color: transparent;
-    background: var(--accent);
+    background: var(--accent-fill);
     color: var(--on-accent);
   }
   .text {
@@ -660,10 +660,6 @@
   }
   .fit.good {
     color: var(--state-live);
-  }
-  .fit.strong,
-  .fit.clash {
-    color: var(--warn);
   }
   .rule {
     display: flex;
@@ -735,9 +731,6 @@
   .fine {
     margin: 0;
     font-size: var(--size-label);
-  }
-  .warn {
-    color: var(--warn);
   }
   .over {
     color: var(--danger);

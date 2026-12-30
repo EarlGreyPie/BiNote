@@ -63,7 +63,7 @@ export class LaneGesture {
   }
 
   /** 떼기: 실제로 바뀐 트랙만 새 음으로 돌려준다 */
-  finish(tracks: readonly { readonly id: string; readonly notes: readonly Note[] }[]): { trackId: string; notes: Note[] }[] {
+  finish(tracks: readonly { readonly id: string; readonly notes: readonly Note[] }[], joins: boolean): { trackId: string; notes: Note[] }[] {
     const d = this.drag;
     this.drag = undefined;
     if (!d) return [];
@@ -71,7 +71,7 @@ export class LaneGesture {
     for (const [trackId, byHead] of d.changes) {
       const track = tracks.find((t) => t.id === trackId);
       if (!track) continue;
-      const next = applyVolumes(track.notes, byHead);
+      const next = applyVolumes(track.notes, byHead, joins);
       if (next.some((n, i) => n !== track.notes[i])) edits.push({ trackId, notes: next });
     }
     return edits;

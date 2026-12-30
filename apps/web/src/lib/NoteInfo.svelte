@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cmp, eq, foldPitch, type Note, type PitchRange, type Rat, type TimeSigEvent } from "@mmlce/core";
+  import { isSilentPitch, cmp, eq, foldPitch, type Note, type PitchRange, type Rat, type TimeSigEvent } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { common, lengthText, parseLength, pitchText, positionText, ratText } from "./noteInfo";
 
@@ -33,6 +33,7 @@
   const high = $derived(Math.max(...notes.map((n) => n.pitch)));
 
   function pitchLabel(p: number): string {
+    if (isSilentPitch(p, range)) return t("ui.noteSilent", { note: pitchText(p) });
     const sounds = foldPitch(p, range);
     return sounds === p ? pitchText(p) : `${pitchText(p)}→${pitchText(sounds)}`;
   }

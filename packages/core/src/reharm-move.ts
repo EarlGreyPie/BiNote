@@ -2,7 +2,7 @@ import type { AccompChord } from "./chord-suggest.js";
 import { chordTones, type Tension } from "./chord-tones.js";
 import type { MadeNotes } from "./made.js";
 import type { Note } from "./model.js";
-import type { PitchRange } from "./profile.js";
+import { isPlayablePitch, type PitchRange } from "./profile.js";
 import type { ReharmPart } from "./reharm.js";
 import { repitchGroups } from "./repitch.js";
 import { add, cmp, sub, ZERO, type Rat } from "./rat.js";
@@ -95,8 +95,7 @@ export function moveHarmony(input: MoveInput): MoveResult {
       mine
         .filter((g) => g.pitch === pitch)
         .every((g) => {
-          const { low, high } = g.track.range;
-          if ((p < low || p > high) && pitch >= low && pitch <= high) return false;
+          if (!isPlayablePitch(p, g.track.range) && isPlayablePitch(pitch, g.track.range)) return false;
           return g.notes.every((n) => {
             // 원래 멜로디와 같은 높이로 치던 음은 그대로 두어도 된다
             const above = p === pitch ? [] : melody.filter((m) => overlaps(m, n)).map((m) => m.pitch);

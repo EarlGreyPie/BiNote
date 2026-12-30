@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cmp, planBends, toFloat, type BendResult, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+  import { cmp, joinsPitches, planBends, toFloat, type BendResult, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
@@ -203,21 +203,22 @@
       {#each preview.zones as zx, i (i)}<line class="zone" x1={zx} x2={zx} y1="0" y2={H} />{/each}
     {/if}
   </svg>
-  {#if result.locked > 0}<p class="warn">{t("ui.slideLocked")}</p>{/if}
+  {#if result.locked > 0}<p class="msg-warn">{t("ui.slideLocked")}</p>{/if}
   <p class="muted">
     {t("ui.bendMade", { n: result.made })}{#if chars}
       · {t("ui.slideChars", { n: chars.delta })}{/if}{#if result.stepMs}
       · {t("ui.bendStepMs", { ms: Math.round(result.stepMs.min) === Math.round(result.stepMs.max) ? String(Math.round(result.stepMs.min)) : `${Math.round(result.stepMs.min)}-${Math.round(result.stepMs.max)}` })}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+  {#if chars?.over}<p class="msg-warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+  {#if s.range > 0 && !joinsPitches(profile)}<p class="msg-warn">{t("ui.slurNotInGame", { n: s.range })}</p>{/if}
   {#if s.tied + s.short + s.unsplittable + s.range > 0}
     <p class="muted">{t("ui.bendSkipped", { tied: s.tied, short: s.short, unsplittable: s.unsplittable, range: s.range })}</p>
   {/if}
   {#if s.zone > 0}<p class="muted">{t("ui.bendZoneSkipped", { n: s.zone })}</p>{/if}
-  {#if result.zoneCrossings > 0}<p class="warn"><span class="zone-key"></span>{t("ui.slideZoneCrossings", { n: result.zoneCrossings })}</p>{/if}
+  {#if result.zoneCrossings > 0}<p class="msg-warn"><span class="zone-key"></span>{t("ui.slideZoneCrossings", { n: result.zoneCrossings })}</p>{/if}
   {#if result.atFloor > 0}<p class="muted">{t("ui.bendAtFloor", { n: result.atFloor })}</p>{/if}
   {#if result.slow > 0}<p class="muted">{t("ui.bendSlow", { n: result.slow })}</p>{/if}
-  {#if result.sampleCut > 0}<p class="warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</p>{/if}
+  {#if result.sampleCut > 0}<p class="msg-warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</p>{/if}
   <footer class="actions">
     <span class="spacer"></span>
     {#if onrestore}
@@ -288,8 +289,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

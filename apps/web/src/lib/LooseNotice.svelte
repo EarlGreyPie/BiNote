@@ -28,7 +28,7 @@
   let { place, ongo, onfix, onmute }: Props = $props();
 </script>
 
-<div class={onfix ? "edit-accepted" : "error edit-refusal"} role={onfix ? "status" : undefined}>
+<div class={onfix ? "edit-accepted msg-warn" : "edit-refusal msg-error"} role={onfix ? "status" : undefined}>
   <p class="refusal-head">{place.head}</p>
   <p class="refusal-where">
     <button class="small" title={t(onfix ? "ui.looseGoHelp" : "ui.unwritableGoHelp")} onclick={ongo}>{t("ui.unwritableGo")}</button>

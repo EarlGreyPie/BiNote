@@ -1,4 +1,4 @@
-import { cmp, dbOfVolume, positionToSeconds, tieChains, toFloat, volumeForDb, type GameProfile, type Rat, type Song } from "@mmlce/core";
+import { songJoins, cmp, dbOfVolume, positionToSeconds, tieChains, toFloat, volumeForDb, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import { correlation, MIN_SPREAD_DB, type ReferencePower } from "./loudnessCompare";
 import { onsetNear } from "./tempoSync";
 import type { Peaks } from "./waveform";
@@ -57,7 +57,7 @@ export function guideOnsets(
   // 곡 위치가 같은 사슬 첫 음끼리 모은다 (분수로 견준다)
   const groups: { start: Rat; heads: { trackId: string; id: string; vol: number }[] }[] = [];
   for (const track of song.tracks) {
-    for (const chain of tieChains(track.notes)) {
+    for (const chain of tieChains(track.notes, songJoins(song))) {
       const head = chain[0]!;
       groups.push({ start: head.start, heads: [{ trackId: track.id, id: head.id, vol: head.vol }] });
     }

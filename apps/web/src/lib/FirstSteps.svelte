@@ -270,8 +270,8 @@
     height: 1.6em;
     line-height: 1;
     border-radius: 50%;
-    background: var(--accent);
-    color: var(--on-accent, #fff);
+    background: var(--accent-fill);
+    color: var(--on-accent);
     font-size: var(--size-caption);
   }
   .sub {

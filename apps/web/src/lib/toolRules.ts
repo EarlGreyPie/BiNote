@@ -139,6 +139,7 @@ export const NOT_PICKED_SLOTS: ReadonlySet<MenuSlot> = new Set<MenuSlot>([
   "song.distribute",
   "song.merge",
   "song.split",
+  "song.cutHere",
   "song.compact",
   "lab.reverbStamp",
   "lab.videoBars",
@@ -161,6 +162,7 @@ export const NOT_PICKED_SLOTS: ReadonlySet<MenuSlot> = new Set<MenuSlot>([
   "lab.driveOpen",
   "lab.driveAuto",
   "lab.driveSync",
+  "lab.midiOut",
   // 두드려 넣기는 편집 커서의 마디부터 새 음을 넣는다
   "lab.tapEntry",
   "lab.recordAgain",
@@ -181,7 +183,9 @@ export const NOT_PICKED_SLOTS: ReadonlySet<MenuSlot> = new Set<MenuSlot>([
   "lab.reharm",
   "lab.chordRow",
   "lab.noteSymbols",
+  "lab.drumStaff",
   "lab.musicXmlSymbols",
   "lab.game",
+  "lab.gameMove",
   "lab.importGame",
 ]);

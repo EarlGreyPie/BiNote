@@ -20,7 +20,7 @@
   let { stepper, scope = "track", trackId, name, menuitem = false }: Props = $props();
 
   const tracks = $derived(stepper.tracks(scope, trackId));
-  const span = $derived(tracksVolumeSpan(tracks));
+  const span = $derived(tracksVolumeSpan(tracks, stepper.joins()));
   const locked = $derived(stepper.locked(scope, trackId));
   // 음이 없거나 모두 v0이면 바꿀 것이 없다
   const disabled = $derived(locked || !span || span[1] < stepper.quietest());

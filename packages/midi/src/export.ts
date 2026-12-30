@@ -1,5 +1,5 @@
-import { add, cmp, LossCollector, pickupOf, splitPackProgram, structureMarkers, toFloat, trackInstrument, type InstrumentRef, type LossItem, type Note, type Song, type Track } from "@mmlce/core";
-import { GM_DRUM_KEY, gmProgramOf } from "./gm.js";
+import { soundedSong, isSilentPitch, songProfile, soundingRangeOf, soundingShift, add, cmp, LossCollector, pickupOf, splitPackProgram, structureMarkers, toFloat, trackInstrument, type InstrumentRef, type LossItem, type Note, type Song, type Track } from "@mmlce/core";
+import { gmDrumKey, gmProgramOf } from "./gm.js";
 import { PICKUP_MARKER } from "./analyze.js";
 import type { Smf, SmfEvent } from "./smf.js";
 
@@ -59,6 +59,8 @@ export function songToSmfReport(
   programs: "gm" | "mabinogi" = "gm",
   options: SmfExportOptions = {},
 ): { smf: Smf; notices: SmfExportNotice[]; losses: LossItem[] } {
+  // 소리 나는 대로 내보낸다 (PC: 높이가 다른 음의 &는 새로 치는 음)
+  song = soundedSong(song);
   if (!Number.isInteger(ppq) || ppq < 1 || ppq > 0x7fff) throw new RangeError(`MIDI 박 단위(PPQ)는 1-32767이어야 합니다: ${ppq}`);
   const notices: SmfExportNotice[] = [];
   // 공통 손실 목록(자리 포함). 화면은 이것을 보이고, notices는 트랙 이름별 개수로 함께 남긴다
@@ -93,18 +95,20 @@ export function songToSmfReport(
   const plans = units.flatMap(({ player, instrument, tracks: own }, _i, all) => {
     // GM 번호·드럼 여부·이름은 실제로 울리는 악기로 정한다. 마비노기 번호는 원래 번호 그대로
     const canonical = options.canonicalOf?.(instrument.canonical, instrument.program, instrument.packId) ?? instrument.canonical;
-    const drumKey = programs === "gm" ? GM_DRUM_KEY[canonical] : undefined;
+    const drumKey = programs === "gm" ? gmDrumKey(canonical, songProfile(song)) : undefined;
     // 마비노기 번호는 마비꼬 추가 팩 번호(팩 × 512 + 번호)면 팩 안 번호만 쓴다. MIDI 악기 번호는 0~127
     const program = programs === "gm" ? gmProgramOf(canonical) : splitPackProgram(instrument.program ?? 0).number & 0x7f;
     const several = all.filter((u) => u.player === player).length > 1;
     const name = several ? `${player.name} (${canonical})` : player.name;
+    // PC 악기는 게임에서 나는 높이로 (바이올린은 두 옥타브 위). 다시 가져오면 그만큼 내려 적는다
+    const shift = programs === "gm" ? soundingShift(songProfile(song), canonical) : 0;
     let folded = 0;
     let short = 0;
     const notes = own
-      .flatMap((t) => soundNotes(t.notes))
+      .flatMap((t) => (drumKey ? heardHits(song, canonical, soundNotes(t.notes)) : soundNotes(t.notes)))
       .map((n) => {
-        const pitch = drumKey ?? foldPitch(n.pitch);
-        if (pitch !== n.pitch && drumKey === undefined) {
+        const pitch = drumKey ? drumKey(n.pitch) : foldPitch(n.pitch + shift);
+        if (pitch !== n.pitch + shift && drumKey === undefined) {
           folded++;
           losses.add("midi-pitch-folded", n.start);
         }
@@ -172,6 +176,15 @@ export function songToSmfReport(
     tracks.push({ events });
   }
   return { smf: { format: 1, ppq, tracks }, notices, losses: losses.items() };
+}
+
+/**
+ * 타악기 트랙에서 게임에서 소리 나는 음만 (v0 음처럼 무음은 뺀다). 타악기는 높이를 GM 건반으로 바꾸므로 PC에서 소리 없는 음을 남기면 없던 소리가 난다.
+ * 높이가 있는 악기의 소리 없는 음은 악보의 높이를 지키려고 그대로 내보낸다
+ */
+export function heardHits<T extends { readonly pitch: number }>(song: Song, canonical: string, notes: readonly T[]): T[] {
+  const range = soundingRangeOf(songProfile(song), canonical);
+  return notes.filter((n) => !isSilentPitch(n.pitch, range));
 }
 
 /** MIDI 음 번호(0-127) 밖이면 옥타브 단위로 접어 넣는다 (게임도 음역 밖 음을 옥타브로 접는다). 7비트로 잘려 다른 음이 되지 않게 */

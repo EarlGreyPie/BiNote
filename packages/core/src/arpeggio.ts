@@ -1,6 +1,7 @@
+import { songJoins } from "./profile.js";
 import { add, cmp, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import type { PitchRange } from "./profile.js";
+import { isPlayablePitch, type PitchRange } from "./profile.js";
 import { replaceNotes } from "./note-edit.js";
 
 /**
@@ -253,7 +254,7 @@ export function arpSequence(
   const up = Array.from({ length: octaves }, (_, k) => base.map((p) => p + 12 * k)).flat();
   const down = Array.from({ length: octaves }, (_, k) => [...base].reverse().map((p) => p - 12 * k)).flat();
   const raw = options.order === "down" ? down : up;
-  const inRange = raw.filter((p) => p >= options.range.low && p <= options.range.high);
+  const inRange = raw.filter((p) => isPlayablePitch(p, options.range));
   const outOfRange = raw.length - inRange.length;
   let pitches: number[];
   if (options.order === "updown") pitches = inRange.length > 2 ? [...inRange, ...inRange.slice(1, -1).reverse()] : inRange;
@@ -331,13 +332,13 @@ function layoutLane(added: readonly Note[], others: readonly Note[]): Note[] {
  * 지울 음과 넣을 음으로 트랙 음을 바꾼다. 지운 음 바로 앞에서 &로 이어지던 음은 풀어, 결과와 미끄러짐을 새로 만들지 않는다.
  * fit: 넣을 음을 남는 음 사이에 놓는 규칙 (펼치기는 fitAround, 깔기는 layoutLane)
  */
-function rewrite(notes: readonly Note[], removed: ReadonlySet<string>, added: readonly Note[], fit: (added: readonly Note[], others: readonly Note[]) => Note[] = fitAround): Note[] {
+function rewrite(notes: readonly Note[], removed: ReadonlySet<string>, added: readonly Note[], fit: (added: readonly Note[], others: readonly Note[]) => Note[] = fitAround, joins = true): Note[] {
   const removedNotes = notes.filter((n) => removed.has(n.id));
   const kept = notes.filter((n) => !removed.has(n.id));
   const others = kept.map((n) => (n.tie === "next" && removedNotes.some((r) => cmp(end(n), r.start) === 0) ? { ...n, tie: "none" as const } : n));
   const fitted = fit(added, others);
   const changes = new Map<string, Note | null>([...removedNotes.map((n): [string, null] => [n.id, null]), ...fitted.map((n): [string, Note] => [n.id, n])]);
-  return replaceNotes([...others, ...removedNotes], changes);
+  return replaceNotes([...others, ...removedNotes], changes, undefined, joins);
 }
 
 /**
@@ -380,7 +381,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
     let survived = new Set<string>();
     for (;;) {
       const removedNow = new Set(accepted.flatMap((p) => p.cell.picked));
-      finalNotes = rewrite(track.notes, removedNow, accepted.flatMap((p) => p.made));
+      finalNotes = rewrite(track.notes, removedNow, accepted.flatMap((p) => p.made), undefined, songJoins(song));
       survived = new Set(finalNotes.filter((n) => cmp(n.dur, ZERO) > 0).map((n) => n.id));
       const failed = accepted.find((p) => {
         const kept = p.made.filter((n) => survived.has(n.id));
@@ -405,7 +406,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
           continue;
         }
         const other = song.tracks.find((t) => t.id === id)!;
-        changes.push({ trackId: id, notes: rewrite(other.notes, ids, []) });
+        changes.push({ trackId: id, notes: rewrite(other.notes, ids, [], undefined, songJoins(song)) });
       }
     }
     return { changes, newTracks: [], notes: placedCount, single, outOfRange, lockedSkipped: lockedTracks.size, ...(cutCells > 0 ? { cutCells } : {}) };
@@ -517,7 +518,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
     const lane = usable.findIndex((x) => x.id === id);
     const added = lane >= 0 && lane < lanes ? final.lanesOut[lane]! : [];
     // 이미 최종 배치로 놓은 음이라 그대로 넣는다
-    changes.push({ trackId: id, notes: rewrite(t.notes, final.removed.get(id) ?? new Set(), added, (a) => [...a]) });
+    changes.push({ trackId: id, notes: rewrite(t.notes, final.removed.get(id) ?? new Set(), added, (a) => [...a], songJoins(song)) });
   }
   // 새 트랙도 같은 규칙으로 놓은 음. 취소된 칸만 쓰던 새 트랙은 더하지 않는다 (빈 트랙이 생기지 않게)
   const newTracks = final.lanesOut.slice(usable.length);
@@ -592,7 +593,7 @@ function rollChord(song: Song, trackId: string, cells: readonly ArpCell[], singl
       count++;
     }
   }
-  const changes = [...moved].map(([id, byId]) => ({ trackId: id, notes: replaceNotes(song.tracks.find((t) => t.id === id)!.notes, byId) }));
+  const changes = [...moved].map(([id, byId]) => ({ trackId: id, notes: replaceNotes(song.tracks.find((t) => t.id === id)!.notes, byId, undefined, songJoins(song)) }));
   const emptied = score.filter((t) => !kept.has(t.id) && t.notes.length > 0 && changes.some((c) => c.trackId === t.id && c.notes.length === 0)).map((t) => t.id);
   const outOfRange = 0;
   return {

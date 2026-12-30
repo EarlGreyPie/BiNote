@@ -10,6 +10,8 @@ export interface LiveSink {
   setPatch(channel: number, bank: number, program: number, time: number): void;
   /** 채널 음량 배율 (악기별 음량). 시각 없이 바로 바뀐다 */
   setGain?(channel: number, gain: number): void;
+  /** 채널의 음을 옮길 반음 수 (SlotPatch.shift) */
+  setShift?(channel: number, semitones: number): void;
   noteOn(channel: number, note: number, velocity: number, time: number): void;
   noteOff(channel: number, note: number, time: number): void;
   /** 채널 높이를 반음 단위로 옮긴다 (다른 음 붙임). 범위는 BEND_RANGE */
@@ -169,6 +171,7 @@ export class LivePlayer {
     for (const p of patches) {
       this.sink.setPatch(p.channel, p.bank, p.program, patchAt);
       this.sink.setGain?.(p.channel, p.gain ?? 1);
+      this.sink.setShift?.(p.channel, p.shift ?? 0);
       this.sink.setBendRange(p.channel, BEND_RANGE, patchAt);
       this.sink.pitchBend(p.channel, 0, patchAt);
       // 앞 재생이 바꿔 타기 가운데 멈췄으면 소리를 줄여 둔 채로 남아 있을 수 있다
@@ -294,6 +297,7 @@ export class LivePlayer {
         queued = true;
       }
       this.sink.setGain?.(p.channel, p.gain ?? 1);
+      this.sink.setShift?.(p.channel, p.shift ?? 0);
     }
     const key = (e: PlaybackEvent) => `${e.slot}:${e.note}`;
 

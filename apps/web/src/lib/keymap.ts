@@ -8,7 +8,7 @@
 /**
  * 격자(편집 칸). 게임 음길이 한도(GameProfile.length)와 같을 필요는 없다: 격자가 게임 최단 길이보다 잘게 찍힌 음은
  * 출력할 때 검사(unrepresentable-length)가 알린다.
- * 1/96·1/128은 가장 짧은 길이가 l128인 게임(PC 마비노기)에서만 고를 수 있다. 목록은 곡 프로필의 길이 한도로 거른다(gridDivisions)
+ * 1/96·1/128은 게임 밖 길이를 허용할 때만 고를 수 있다. 목록은 길이 한도(editLimit)로 거른다(gridDivisions)
  */
 export const GRID_DIVISIONS = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128] as const;
 export type GridDivision = (typeof GRID_DIVISIONS)[number];
@@ -23,6 +23,8 @@ export const COMMANDS = [
   "file.saveMmi",
   "file.saveProject",
   "file.saveProjectAs",
+  // MML로 내보내기 창 열기 (1.1.5)
+  "file.exportMml",
   // 트랙별 WAV로 저장 (실험실). 기본 키 없이 명령만 둔다
   "file.saveStems",
   "edit.undo",
@@ -65,6 +67,8 @@ export const COMMANDS = [
   "staff.input",
   "event.tempo",
   "event.marker",
+  // 나눌 자리 마커(실험실 cutMarker): 편집 커서 자리에서 켜고 끈다
+  "event.cutMarker",
   "event.memo",
   "bar.insert",
   "bar.delete",
@@ -91,6 +95,10 @@ export const COMMANDS = [
   "play.picked",
   // 선택한 음(없으면 편집 커서)이 든 마디를 반복 구간으로. 기본 키 없이 명령만 둔다
   "play.loopBars",
+  // 반복 구간 켜기·끄기: 재생 줄의 반복 버튼과 같은 동작
+  "play.loopToggle",
+  // 재생 메트로놈 켜기·끄기. 기본 키 없이 명령만 둔다
+  "play.metronome",
   "track.prev",
   "track.next",
   "track.moveUp",
@@ -106,6 +114,9 @@ export const COMMANDS = [
   "score.add",
   // 지금 트랙 이름 바꾸기 (공통 UI 규격 "꼭 지키는 키" F2)
   "track.rename",
+  // 지금 트랙 음소거·솔로. 기본 키 없이 명령만 둔다
+  "track.mute",
+  "track.solo",
   "view.tab",
   "view.orientation",
   "view.keymap",
@@ -125,6 +136,8 @@ export const COMMANDS = [
   "file.print",
   // 기호로 묶어 보기 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
   "view.noteSymbols",
+  // 드럼보로 모아 보기 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
+  "view.drumStaff",
   "help.guide",
   "grid.double",
   "grid.half",
@@ -148,6 +161,11 @@ export const COMMANDS = [
   "edit.extendRight",
   // Esc 한 겹씩: 입력 방식 끄기 → 재생 멈춤 → 고르기 풀기 → 타브 숫자판 닫기
   "edit.escape",
+  // 도구 바꾸기 (피아노롤 범위에서만. 타브와 오선보는 도구 구성이 달라 쓰지 않는다)
+  "tool.pen",
+  "tool.select",
+  "tool.eraser",
+  "tool.split",
   // 타브 커서
   "tab.cursorLeft",
   "tab.cursorRight",
@@ -214,7 +232,7 @@ const isMarker = (k: string) => k.endsWith(":") && splitKey(k).key === "";
  * 공통 명령도 보기 범위에 키를 걸 수 있다: 타브의 + - L Delete는 공통 명령(길이 ×2·½, 잇기, 지우기)에 타브 범위로 건 키다
  */
 export const SCOPE_COMMANDS: Readonly<Record<Exclude<KeyScope, "common">, readonly CommandId[]>> = {
-  roll: ["note.pitchUp", "note.pitchDown", "note.nudgeLeft", "note.nudgeRight"],
+  roll: ["note.pitchUp", "note.pitchDown", "note.nudgeLeft", "note.nudgeRight", "tool.pen", "tool.select", "tool.eraser", "tool.split"],
   tab: ["tab.cursorLeft", "tab.cursorRight", "tab.cursorUp", "tab.cursorDown", "tab.extendLeft", "tab.extendRight", "edit.lengthDouble", "edit.lengthHalf", "note.tie", "note.delete", "tab.escape"],
   staff: ["note.selectPrev", "note.selectNext", "note.pitchUp", "note.pitchDown"],
   staffRe: ["staffRe.prev", "staffRe.next", "staffRe.sharpen", "staffRe.flatten", "staffRe.exit"],
@@ -225,7 +243,7 @@ export const SCOPE_COMMANDS: Readonly<Record<Exclude<KeyScope, "common">, readon
 };
 
 /** 공통 범위에 키를 걸 수 없는 명령 (보기 안에서만 뜻이 있는 것) */
-const COMMON_EXCLUDE = /^(tab|staffRe|staffIn|step)\.|^note\.(pitchUp|pitchDown)$/;
+const COMMON_EXCLUDE = /^(tab|staffRe|staffIn|step|tool)\.|^note\.(pitchUp|pitchDown)$/;
 
 /** 그 범위에서 키를 걸 수 있는 명령 */
 export function scopeCommands(scope: KeyScope): readonly CommandId[] {
@@ -255,12 +273,15 @@ function grid(keys: Partial<Record<GridDivision, readonly string[]>>): Bindings 
 
 const COMMON: Bindings = {
   "file.open": ["Ctrl+O"],
-  // Ctrl+S는 BiNote 자기 형식(.mme). 3MLE·마비꼬는 내보내기라 Alt·Shift를 붙인다
+  // Ctrl+S는 BiNote 자기 형식(.mme), Ctrl+Shift+S는 다른 이름으로 저장. 3MLE·마비꼬는 내보내기라 Ctrl+Alt에 붙인다.
+  // 1.1.5-beta.9까지 Ctrl+Shift+S는 마비꼬 저장이었다 (EarlGreyPie 확정). 그때 만든 내 키 설정은 옛 키로 둔다 (keymapStore.ts)
   "file.save3mle": ["Ctrl+Alt+S"],
-  "file.saveMmi": ["Ctrl+Shift+S"],
+  "file.saveMmi": ["Ctrl+Alt+Shift+S"],
   "file.saveProject": ["Ctrl+S"],
+  "file.saveProjectAs": ["Ctrl+Shift+S"],
+  // MML로 내보내기 창: 마비꼬와 같은 키
+  "file.exportMml": ["Ctrl+Shift+C"],
   "file.print": ["Ctrl+P"],
-  // 다른 이름으로 저장은 기본 키를 비워 둔다 (Ctrl+Shift+S는 마비꼬 저장). 키 설정에서 정할 수 있다
   "edit.undo": ["Ctrl+Z"],
   "edit.redo": ["Ctrl+Y", "Ctrl+Shift+Z"],
   "edit.selectAll": ["Ctrl+A"],
@@ -285,7 +306,8 @@ const COMMON: Bindings = {
   "edit.lengthSet": ["Ctrl+\\"],
   // MML 편집기 찾기·바꾸기 (편집기 밖에서 눌러도 고른 트랙 편집기로 간다)
   "edit.find": ["Ctrl+F"],
-  "edit.replace": ["Ctrl+H"],
+  // 맥은 Cmd+H가 앱 숨기기라 Cmd+Option+F로 (맥 표기는 shownKeys가 이것만 보인다)
+  "edit.replace": ["Ctrl+H", "Ctrl+Alt+F"],
   "edit.findNext": ["F3"],
   "edit.findPrev": ["Shift+F3"],
   "edit.transpose": ["Alt+P"],
@@ -304,6 +326,7 @@ const COMMON: Bindings = {
   "staff.input": ["Alt+W"],
   "event.tempo": ["Alt+B"],
   "event.marker": ["Alt+M"],
+  "event.cutMarker": ["Alt+Shift+M"],
   // 작업 메모 넣기: 반복 구간이 있으면 그 범위, 없으면 편집 커서 자리
   "event.memo": ["Alt+N"],
   // 커서 자리(없으면 곡 처음)에 한 마디 넣기·빼기. 좁은 화면에서 도구줄 단추가 숨어도 쓸 수 있게
@@ -328,7 +351,8 @@ const COMMON: Bindings = {
   "track.rename": ["F2"],
   "play.start": ["F5"],
   "play.stop": ["Escape"],
-  // 재생 커서를 곡 처음·끝으로 (재생 중이면 거기서 이어 재생)
+  "play.loopToggle": ["Alt+R"],
+  // 편집 커서를 곡 처음·끝으로 (재생 중이면 거기서 이어 재생)
   "play.toStart": ["Home"],
   "play.toEnd": ["End"],
   // 격자 칸 ×2(성기게)·½(촘촘히). 길이 ×2·½(Ctrl+] / Ctrl+[)과 같은 [ ] 자리에 Shift.
@@ -357,7 +381,7 @@ const MMLCE: Bindings = {
   "view.tab": ["Alt+T"],
   "view.orientation": ["Alt+O"],
   "view.keymap": ["Ctrl+/"],
-  // 재생 커서를 앞·뒤 마디 첫머리로 (글 칸에서는 낱말 건너뛰기로 둔다)
+  // 편집 커서를 앞·뒤 마디 첫머리로 (글 칸에서는 낱말 건너뛰기로 둔다)
   "play.prevBar": ["Ctrl+Left"],
   "play.nextBar": ["Ctrl+Right"],
   // 앞·뒤 구조 마커로. 마디 앞·뒤에 Shift
@@ -377,9 +401,12 @@ const MMLCE: Bindings = {
 const MABIICCO: Bindings = {
   ...COMMON,
   "note.delete": ["Delete"],
-  // 마디 앞·뒤로는 재생(F5) 양옆의 F4·F6 (F3은 다음 찾기). F 키가 없는 키보드(아이패드·작은 맥)를 위해 Ctrl+←→ 도
+  // 마디 앞·뒤로는 재생(F5) 양옆의 F4·F6 (F3은 마비꼬처럼 곡 처음으로). F 키가 없는 키보드(아이패드·작은 맥)를 위해 Ctrl+←→ 도
   "play.prevBar": ["F4", "Ctrl+Left"],
   "play.nextBar": ["F6", "Ctrl+Right"],
+  // 마비꼬의 F3은 곡 처음으로다 (1.1.5, EarlGreyPie 확정). 다음 찾기는 찾기 칸에서 Enter로 하고 기본 키를 비운다. 이전 찾기 Shift+F3은 그대로
+  "play.toStart": ["Home", "F3"],
+  "edit.findNext": [],
   "play.toggle": ["Space"],
   "track.prev": ["PageUp"],
   "track.next": ["PageDown"],
@@ -411,6 +438,11 @@ const VIEW_KEYS: Bindings = {
   "note.pitchDown": ["roll:Down", "staff:Down"],
   "note.nudgeLeft": ["roll:Left"],
   "note.nudgeRight": ["roll:Right"],
+  // 피아노롤 도구. 초점이 롤 밖(도구 버튼 등)이어도 앱이 받아 넘긴다 (App.svelte onKeydown)
+  "tool.pen": ["roll:P"],
+  "tool.select": ["roll:E"],
+  "tool.eraser": ["roll:D"],
+  "tool.split": ["roll:C"],
   // 오선보: 같은 트랙의 앞·뒤 음 고르기
   "note.selectPrev": ["staff:Left"],
   "note.selectNext": ["staff:Right"],
@@ -514,7 +546,9 @@ export function resolve(settings: KeymapSettings): Bindings {
     const override = settings.overrides[c];
     const mine = override ? applyOverride(keys, override) : [];
     // 내 덮어쓰기에서 온 키는 그대로, 키 설정에서 온 키는 다른 명령이 가져갔으면 뺀다
-    const next = override ? mine.filter((k) => override.includes(k) || !taken.has(k)) : keys.filter((k) => !taken.has(k));
+    // 도구 키(롤 범위의 P·E·D·C)는 그 글자를 공통 키로 직접 걸어 둔 것에도 양보한다: 새로 생긴 키가 사용자가 정한 키를 롤에서 가리지 않게
+    const gone = (k: string) => taken.has(k) || (c.startsWith("tool.") && taken.has(splitKey(k).key));
+    const next = override ? mine.filter((k) => override.includes(k) || !gone(k)) : keys.filter((k) => !gone(k));
     if (next.length > 0 || override || c in base) out[c] = next;
   }
   return out;
@@ -618,6 +652,7 @@ export const FIXED_ROWS: readonly { scope: KeyScope; keys: string; what: string 
   { scope: "staffRe", keys: "A-G", what: "ui.keymapFixedRepitch" },
   { scope: "staffRe", keys: "0-9", what: "ui.keymapFixedRepitchFret" },
   { scope: "staffIn", keys: "A-G", what: "ui.keymapFixedInput" },
+  { scope: "staffIn", keys: "Shift+A-G", what: "ui.keymapFixedStack" },
   { scope: "tapIn", keys: "F, J", what: "ui.keymapFixedTap" },
 ];
 
@@ -649,6 +684,16 @@ export function isLeakKey(key: string, inText: boolean, mac = false): boolean {
   if (/^Ctrl\+[[\]]$/.test(key) || (!mac && /^Alt\+(Left|Right)$/.test(key))) return true;
   if (inText) return false;
   return /^Ctrl\+(Shift\+)?(Left|Right|[[\]])$/.test(key) || /^Alt\+(Shift\+)?(Home|[A-Z])$/.test(key);
+}
+
+/**
+ * 화면에 보일 키: 맥에서는 앱에 오지 않는 Cmd+H(앱 숨기기)를 다른 키가 있을 때 빼고 보인다.
+ * 그래서 찾아 바꾸기가 맥에서는 ⌘⌥F로, 그 밖에서는 Ctrl+H로 먼저 보인다
+ */
+export function shownKeys(keys: readonly string[], mac: boolean): readonly string[] {
+  if (!mac) return keys;
+  const rest = keys.filter((k) => k !== "Ctrl+H");
+  return rest.length > 0 ? rest : keys;
 }
 
 /** 맥·아이패드 표기: Ctrl → ⌘, Alt → ⌥ (키 글은 그대로 "Ctrl+"로 저장한다). 범위 키 글은 범위를 뗀 키만 */

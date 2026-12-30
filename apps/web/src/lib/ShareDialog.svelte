@@ -84,11 +84,11 @@
   {#if empty}
     <p class="muted">{t("ui.ensembleEmpty")}</p>
   {:else if blocked}
-    <p class="bad">{t("ui.shareBlocked", { count: blocked.length })} <button class="small" onclick={() => closeThen(() => onfix(blocked))}>{t("ui.looseFix")}</button></p>
+    <p class="msg-warn">{t("ui.shareBlocked", { count: blocked.length })} <button class="small" onclick={() => closeThen(() => onfix(blocked))}>{t("ui.looseFix")}</button></p>
   {:else if !canShareLink() || link === ""}
-    <p class="bad">{t("ui.shareUnsupported", { ext: PROJECT_EXTENSION })}</p>
+    <p class="msg-warn">{t("ui.shareUnsupported", { ext: PROJECT_EXTENSION })}</p>
   {:else if long}
-    <p class="bad">{t("ui.shareTooLong", { count: link!.length, limit: SHARE_LINK_LIMIT, ext: PROJECT_EXTENSION })}</p>
+    <p class="msg-warn">{t("ui.shareTooLong", { count: link!.length, limit: SHARE_LINK_LIMIT, ext: PROJECT_EXTENSION })}</p>
   {/if}
 
   <div class="ways">
@@ -97,7 +97,7 @@
     <button class:primary={long || !!blocked || link === ""} disabled={empty} onclick={() => closeThen(onfile)}>{t(sendsFile ? "ui.shareFileSend" : "ui.shareFileSave", { ext: PROJECT_EXTENSION })}</button>
     {#if usable}<span class="muted size">{t("ui.shareLinkSize", { count: link!.length })}</span>{/if}
   </div>
-  {#if note}<p class:bad={note.bad} role="status">{note.text}</p>{/if}
+  {#if note}<p class:msg-error={note.bad} role="status">{note.text}</p>{/if}
 
   <p class="muted">{t("ui.shareWhat", { ext: PROJECT_EXTENSION })}</p>
 
@@ -144,9 +144,6 @@
   }
   .size {
     font-variant-numeric: tabular-nums;
-  }
-  .bad {
-    color: var(--danger);
   }
   /* 폰: 화면 아래에서 올라온다 */
   @media (max-width: 599px) {

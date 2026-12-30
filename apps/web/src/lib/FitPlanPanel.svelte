@@ -1,14 +1,16 @@
 <script lang="ts">
   import { barAt, barBeatAt, isPending, isSoloInstrument, toFloat, trackInstrument, type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { fitPlanSong, trackLimits, limitOf, widestLimit, type FitPlan, type FitPlanCut, type FitPlanDrop, type FitPlanFix, type FitPlanKnown, type FitPlanOption, type FitPlanProgress, type FitPlanRow, type FitPlanStep, type FitPlanWay, type ProgramForPack } from "@mmlce/mml";
+  import { fitPlanSong, trackLimits, limitOf, widestLimit, type FitPlan, type FitPlanChoice, type FitPlanCut, type FitPlanDrop, type FitPlanFix, type FitPlanKnown, type FitPlanOption, type FitPlanProgress, type FitPlanRow, type FitPlanStep, type FitPlanWay, instrumentKey, instrumentSlots, keySaving, KEY_SHIFTS, soundStats, bestOctave, type InstrumentCase, type SlotAdvice } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { barViewNotes, listenBarOf, MERGE_LEVEL_KEY, mergeListenSong, parseMergeLevel, pitchLabel, type MergeListenMode } from "./chordTools";
   import { DropListen } from "./dropListen.svelte";
   import DropListenRow from "./DropListenRow.svelte";
-  import { boundPlan, FIT_PLAN_MOST, FIT_PLAN_TARGET_KEY, fitInstruments, fitTargets, foldedCount, instrumentKey, otherTargets, parseFitTarget, planDropped, planMarks, planTouched, widerCuts, withInstruments, type FitInstruments, type FitPlanMarks } from "./fitPlanJob";
+  import { boundPlan, FIT_PLAN_MOST, FIT_PLAN_TARGET_KEY, fitInstruments, fitTargets, joinsWith, otherTargets, parseFitTarget, planDropped, planMarks, planTouched, richer, roughCount, triedCount, widerCuts, type FitPlanCompare, type FitPlanMarks } from "./fitPlanJob";
+  import { fitPlanSession, planKey, type FitPlanTotal } from "./fitPlanSession";
   import HitFit from "./HitFit.svelte";
   import { instrumentName, t } from "./i18n.svelte";
-  import { fitPlanJob } from "./jobs";
+  import { caseKey, signedCount, slotInstrument, slotOctave, withSlot } from "./instrumentKeyJob";
+  import { fitAdviceJob, fitPlanJob, fitPlanTableJob, instrumentKeyJob } from "./jobs";
   import MergeBarView from "./MergeBarView.svelte";
   import { BLOCK_LABEL } from "./mergeJoin";
   import { loadStored, saveStored } from "./persist";
@@ -26,8 +28,8 @@
     locked: ReadonlySet<string>;
     activeTrackId?: string | undefined;
     where: (trackId: string) => string;
-    /** 악기를 바꿀 때 사운드팩에 맞는 번호 (트랙 패널의 악기 바꾸기와 같게) */
-    programFor?: ProgramForPack | undefined;
+    /** 악기를 바꾼 곡 만들기와 악기와 조 비교 창 */
+    compare: FitPlanCompare;
     cursor?: Rat | undefined;
     listening: boolean;
     listenAt?: number | undefined;
@@ -39,7 +41,7 @@
     ontab: (tab: FitTab, target?: number) => void;
     onapply: (command: Command, into?: string) => void;
   }
-  let { song, profile, colors, locked, activeTrackId, where, programFor, cursor, listening, listenAt, onlisten, onstoplisten, onmarks, ontrack, onseek, ontab, onapply }: Props = $props();
+  let { song, profile, colors, locked, activeTrackId, where, compare, cursor, listening, listenAt, onlisten, onstoplisten, onmarks, ontrack, onseek, ontab, onapply }: Props = $props();
 
   const CUTS = [
     { id: "none", label: "ui.fitPlanCutNone" },
@@ -53,90 +55,226 @@
   const targets = $derived(fitTargets(profile));
   let target = $state(loadStored(FIT_PLAN_TARGET_KEY, parseFitTarget));
   // 음 빼기 처음 값은 화음 병합 칸에서 기억한 단계. 여기서 바꿔도 그 칸의 기억은 바꾸지 않는다
-  let cut = $state<FitPlanCut>(loadStored(MERGE_LEVEL_KEY, (raw) => CUTS[parseMergeLevel(raw) - 1]!.id));
-  let books = $state(false);
-  let moreRest = $state(false);
-  let fixed = $state.raw<Readonly<Record<string, FitPlanFix>>>({});
-  let keepHits = $state.raw<ReadonlySet<string>>(new Set());
+  const session = fitPlanSession;
+  const was = untrack(() => session.resume(song));
+  let cut = $state<FitPlanCut>(was?.cut ?? loadStored(MERGE_LEVEL_KEY, (raw) => CUTS[parseMergeLevel(raw) - 1]!.id));
+  let books = $state(was?.books ?? false);
+  let moreRest = $state(was?.moreRest ?? false);
+  let fixed = $state.raw<Readonly<Record<string, FitPlanFix>>>(was?.fixed ?? {});
+  let keepHits = $state.raw<ReadonlySet<string>>(was?.keepHits ?? new Set());
 
-  /** 직접 바꾼 악기. 계획은 악기를 바꾼 곡(base)으로 계산한다. 음은 같은 객체라 듣기와 표시는 지금 곡과 견준다 */
-  let instruments = $state.raw<FitInstruments>({});
-  const base = $derived(Object.keys(instruments).length > 0 ? withInstruments(song, instruments, instrumentName, programFor) : song);
+  const SAME: InstrumentCase = { semitones: 0, instruments: {}, octaves: {} };
+  /** 바꾼 악기와 옥타브. 계획은 이것을 적용한 곡(base)으로 계산하고, 듣기와 표시는 지금 곡과 견준다 */
+  let choice = $state.raw<InstrumentCase>(was?.choice ?? SAME);
+  const songOf = (c: InstrumentCase): Song => (caseKey(c) === caseKey(SAME) ? song : untrack(() => compare.songFor(c)) ?? song);
+  const base = $derived(songOf(choice));
 
   // ── 계산 ──
   const job = fitPlanJob();
   const otherJob = fitPlanJob();
-  /** 센 값. 목표나 고정을 바꿔도 다시 쓴다. 악기를 바꾸면 그 악기 조합의 값을 따로 둔다 */
-  const store = new Map<string, FitPlanKnown>();
+  const tableJob = fitPlanTableJob();
   let progress = $state.raw<FitPlanProgress | undefined>(undefined);
   let busy = $state(false);
   let ended = $state<"stopped" | "failed" | undefined>(undefined);
   let again = $state(0);
   let plan = $state.raw<FitPlan | undefined>(undefined);
-  let others = $state.raw<readonly { readonly target: number; readonly dropped: number }[]>([]);
+  const good = $derived(plan && !plan.problem ? plan : undefined);
+  let others = $state.raw<readonly { readonly target: number; readonly dropped?: number }[]>([]);
   /** 목표에 못 닿았을 때, 음을 더 빼면 몇 트랙까지 되고 얼마나 빠지는지. 단계는 사용자가 골라야 바뀐다 */
   let wider = $state.raw<readonly { readonly cut: FitPlanCut; readonly tracks?: number; readonly dropped?: number }[]>([]);
+  /** 직접 고르는 목록 (묶음 이름 → 트랙 수마다 빠지는 음). 누르지 않아도 뒤에서 모두 센다 */
+  let table = $state.raw<Readonly<Record<string, readonly FitPlanChoice[]>>>({});
+  let tabling = $state(false);
+  /** 빠른 계획을 보여 준 뒤 음이 덜 빠지는 조합을 더 찾는 일: 지금 계획(센 조합 수), 직접 고르는 목록(남은 트랙 수) */
+  let digging = $state.raw<{ readonly kind: "plan" | "table"; readonly count: number } | undefined>(undefined);
+  let paused = $state(session.paused);
+  /** 더 찾기 전에 빠지던 음 수. 더 찾은 결과를 보여 줄 때만 있다 */
+  let dugFrom = $state<number | undefined>(undefined);
+  /** 듣는 동안 찾은 더 나은 계획. 듣던 것이 바뀌지 않게 멈춘 뒤에 바꾼다 */
+  let better = $state.raw<{ readonly plan: FitPlan; readonly from: number } | undefined>(undefined);
+  $effect(() => {
+    if (!better || listening) return;
+    plan = better.plan;
+    dugFrom = better.from;
+    better = undefined;
+  });
+  /** 악기와 옥타브를 바꾼 곡마다 센 값을 읽고 더한다 */
+  function knownOf(c: InstrumentCase) {
+    const kind = caseKey(c);
+    return { get: () => session.known.get(kind) ?? {}, learn: (more: FitPlanKnown) => void session.known.set(kind, { ...session.known.get(kind), ...more }) };
+  }
+  const requestFor = (start: Song) => ({ song: start, profile, target, cut, books, moreRest, fixed, locked: [...locked], keepHits: [...keepHits] });
+  $effect(() => {
+    session.picks = { cut, books, moreRest, fixed, keepHits, choice };
+  });
   $effect(() => {
     void again;
     const start = base;
-    const kind = JSON.stringify(Object.entries(instruments).sort());
-    let known = store.get(kind) ?? {};
-    const learn = (more: FitPlanKnown) => store.set(kind, (known = { ...known, ...more }));
-    const request = { song: start, profile, target, cut, books, moreRest, fixed, locked: [...locked], keepHits: [...keepHits] };
+    session.use(song, locked);
+    const counted = knownOf(choice);
+    const { learn } = counted;
+    const kind = caseKey(choice);
+    const tableKey = `${cut}|${kind}`;
+    const request = requestFor(start);
+    const key = planKey(request, kind);
+    const deepKey = planKey(request, kind, true);
+    const ready = session.plan(deepKey) ?? session.plan(key);
     const goals = targets;
     let live = true;
+    /** 다른 단계나 목표의 합계. 앞에서 계산한 것은 다시 쓴다 */
+    const totalOf = async (change: { readonly cut?: FitPlanCut; readonly target?: number }, deep = false): Promise<FitPlanTotal | undefined> => {
+      const other = { ...request, ...change, deep };
+      const name = planKey(other, kind, deep);
+      const hit = session.totals.get(name);
+      if (hit) return hit;
+      const found = await otherJob.run({ ...other, known: counted.get() }, (p) => live && learn(p.known));
+      if (!live || !found) return undefined;
+      learn(found.known);
+      return session.count(name, found);
+    };
     untrack(() => {
       progress = undefined;
       ended = undefined;
       others = [];
       wider = [];
-      busy = true;
+      table = session.tables.get(tableKey) ?? {};
+      tabling = false;
+      digging = undefined;
+      dugFrom = undefined;
+      better = undefined;
+      busy = !ready;
+      if (ready) plan = ready;
     });
-    void (async () => {
-      const found = await job.run({ ...request, known }, (p) => {
-        learn(p.known);
-        if (live) progress = p;
-      });
-      if (!live || !busy) return;
-      busy = false;
-      if (!found) return void (ended = "failed");
-      learn(found.known);
-      plan = boundPlan(start, found);
+    // 앞에서 만든 계획이 있으면 기다림 없이 이어지므로, 여기서 읽는 것이 다시 계산을 부르지 않게 한다
+    const work = async () => {
+      let found = ready;
+      if (!found) {
+        const made = await job.run({ ...request, known: counted.get() }, (p) => {
+          if (!live) return;
+          learn(p.known);
+          progress = p;
+        });
+        if (!live || !busy) return;
+        busy = false;
+        if (!made) return void (ended = "failed");
+        learn(made.known);
+        plan = found = boundPlan(song, made, start);
+        session.keep(key, found);
+      }
       if (found.problem) return;
-      if (found.tracks > request.target) {
-        wider = widerCuts(request.cut).map((id) => ({ cut: id }));
-        for (const { cut: id } of wider) {
-          const more = await otherJob.run({ ...request, cut: id, known }, (p) => learn(p.known));
-          if (!live || !more) return;
-          learn(more.known);
-          // 더 빼도 트랙이 줄지 않는 단계는 권하지 않는다
-          wider = more.problem || more.tracks >= found.tracks ? wider.filter((w) => w.cut !== id) : wider.map((w) => (w.cut === id ? { cut: id, tracks: more.tracks, dropped: more.dropped } : w));
+      const { tracks, before } = found;
+      const seen = (change: { readonly cut?: FitPlanCut; readonly target?: number }) => session.totals.get(planKey({ ...request, ...change }, kind, true)) ?? session.totals.get(planKey({ ...request, ...change }, kind));
+      // 더 빼도 트랙이 줄지 않는 단계는 권하지 않는다
+      const showWider = () => {
+        wider = tracks <= request.target ? [] : widerCuts(request.cut).flatMap((id) => {
+          const sum = seen({ cut: id });
+          return !sum ? [{ cut: id }] : sum.problem || sum.tracks >= tracks ? [] : [{ cut: id, tracks: sum.tracks, dropped: sum.dropped }];
+        });
+      };
+      const rest = otherTargets(goals, request.target, before.tracks);
+      // 그 목표에도 못 닿으면 "그 트랙 수면 음이 이만큼 빠진다"고 말할 수 없다
+      const showOthers = () => {
+        others = rest.flatMap((goal) => {
+          const sum = seen({ target: goal });
+          return !sum ? [{ target: goal }] : sum.problem || sum.tracks > goal ? [] : [{ target: goal, dropped: sum.dropped }];
+        });
+      };
+      showWider();
+      showOthers();
+      tabling = true;
+      for (const { cut: id } of wider) {
+        await totalOf({ cut: id });
+        if (!live) return;
+        showWider();
+      }
+      const fill = async (deep: boolean) => {
+        const counts = await tableJob.run({ ...request, known: counted.get(), deep }, (p) => {
+          if (!live) return;
+          learn(p.known);
+          table = richer(table, p.rows);
+          session.tables.set(tableKey, table);
+          if (deep) digging = { kind: "table", count: roughCount(table) };
+        });
+        if (!live || !counts) return;
+        learn(counts.known);
+        table = counts.rows;
+        session.tables.set(tableKey, table);
+      };
+      await fill(false);
+      if (!live) return;
+      tabling = false;
+      // 견줄 수 있게 다른 목표의 합계도 이어서 계산한다
+      for (const goal of rest) {
+        await totalOf({ target: goal });
+        if (!live) return;
+        showOthers();
+      }
+      // 여기까지는 조합이 많으면 대표만 세었다. 이어서 음이 덜 빠지는 조합을 찾는다: 지금 계획부터, 다음에 직접 고르는 목록
+      const digs = () => live && !untrack(() => paused);
+      if (found.rough && digs()) {
+        digging = { kind: "plan", count: 0 };
+        const made = await otherJob.run({ ...request, known: counted.get(), deep: true }, (p) => {
+          if (!digs()) return;
+          learn(p.known);
+          digging = { kind: "plan", count: triedCount(p.known) };
+        });
+        if (!live) return;
+        if (made) {
+          learn(made.known);
+          const from = found.dropped;
+          found = boundPlan(song, made, start);
+          session.keep(deepKey, found);
+          better = { plan: found, from };
         }
       }
-      // 견줄 수 있게 다른 목표의 합계도 이어서 계산한다
-      for (const goal of otherTargets(goals, request.target, found.before.tracks)) {
-        const more = await otherJob.run({ ...request, target: goal, known }, (p) => learn(p.known));
-        if (!live || !more) return;
-        learn(more.known);
-        // 그 목표에도 못 닿으면 "그 트랙 수면 음이 이만큼 빠진다"고 말할 수 없다
-        if (!more.problem && more.tracks <= goal) others = [...others, { target: goal, dropped: more.dropped }];
+      if (roughCount(table) > 0 && digs()) {
+        digging = { kind: "table", count: roughCount(table) };
+        await fill(true);
+        for (const goal of rest) {
+          if (!digs()) break;
+          await totalOf({ target: goal }, true);
+          if (live) showOthers();
+        }
       }
-    })();
+      if (!live) return;
+      digging = undefined;
+      // 계산하지 못한 것은 계산하는 중으로 남기지 않는다
+      others = others.filter((o) => o.dropped !== undefined);
+      wider = wider.filter((w) => w.tracks !== undefined);
+    };
+    untrack(() => void work());
     return () => {
       live = false;
       job.cancel();
       otherJob.cancel();
+      tableJob.cancel();
     };
   });
   $effect(() => () => {
     job.dispose();
     otherJob.dispose();
+    tableJob.dispose();
+    gainJob.dispose();
+    adviceJob.dispose();
+    keyJob.dispose();
   });
   function stop() {
     busy = false;
     ended = "stopped";
     job.cancel();
   }
+  /** 더 찾기를 멈춘다. 지금까지 찾은 것은 둔다 */
+  function pauseDig() {
+    session.paused = paused = true;
+    otherJob.cancel();
+    tableJob.cancel();
+  }
+  function resumeDig() {
+    session.paused = paused = false;
+    again++;
+  }
+  /** 더 찾아볼 것이 남았는지 */
+  const undug = $derived(!!good && (good.rough || roughCount(table) > 0));
   const percent = $derived(Math.min(99, Math.floor((progress?.fraction ?? 0) * 100)));
 
   // ── 정하기 ──
@@ -158,32 +296,134 @@
     const [way, tracks] = value.split(":");
     setFix(row.key, { tracks: Number(tracks), way: way ? (way as FitPlanWay) : undefined });
   }
-  /** 직접 고를 수 있는 트랙 수. 세어 본 것에는 빠지는 음을 함께 적는다 */
-  function choices(row: FitPlanRow, way?: FitPlanWay): { readonly tracks: number; readonly found: FitPlanOption | undefined }[] {
+  /** 직접 고를 수 있는 트랙 수와 빠지는 음. 목록을 다 세기 전에는 트랙 수만 있다 */
+  function choices(row: FitPlanRow, way?: FitPlanWay): readonly FitPlanChoice[] {
+    const listed = table[row.key]?.filter((c) => c.way === way);
+    if (listed) return listed;
     const [most, least] = way === "together" ? [row.range.together!, 1] : [row.before.tracks, row.range.least];
-    return Array.from({ length: Math.max(0, most - least + 1) }, (_, i) => most - i).map((tracks) => ({ tracks, found: row.options.find((o) => o.tracks === tracks && o.way === way) }));
+    return Array.from({ length: Math.max(0, most - least + 1) }, (_, i) => ({ tracks: most - i, state: "wait" }));
+  }
+  function choiceText(c: FitPlanChoice): string {
+    const tracks = `${t("ui.fitPlanTracks", { count: c.tracks })}${c.state === "ok" && c.split ? ` · ${t("ui.fitPlanSplit", { split: c.split.join(" + ") })}` : ""}`;
+    return `${tracks} · ${c.state === "ok" ? lossText(c) : t(c.state === "no" ? "ui.fitPlanChoiceNo" : tabling || busy ? "ui.trimWaiting" : "ui.fitPlanChoiceWait")}`;
   }
   const lossText = (o: Pick<FitPlanOption, "dropped">) => (o.dropped > 0 ? t("ui.mergeTargetDrop", { count: o.dropped }) : t("ui.mergeTargetNoDrop"));
 
   /** 줄에 든 악보마다 바꿀 수 있는 악기 (지금 곡의 악기로 묶는다) */
-  function scoresOf(row: FitPlanRow): { readonly key: string; readonly playerId: string; readonly from: string; readonly to: string; readonly can: boolean }[] {
+  function scoresOf(row: FitPlanRow): { readonly key: string; readonly playerId: string; readonly from: string; readonly to: string; readonly octave: number; readonly can: boolean }[] {
     return row.players.flatMap((playerId) => {
       const own = song.tracks.filter((tr) => tr.playerId === playerId && row.trackIds.includes(tr.id));
       return [...new Set(own.map((tr) => trackInstrument(song, tr).canonical))].map((from) => {
         const key = instrumentKey(playerId, from);
         // 잠근 트랙과 장식품 악기(오르골, 축음기)는 여기서 바꾸지 않는다
         const can = !isSoloInstrument(profile, from) && !own.some((tr) => locked.has(tr.id));
-        return { key, playerId, from, to: instruments[key] ?? from, can };
+        return { key, playerId, from, to: choice.instruments[key] ?? from, octave: choice.octaves[key] ?? 0, can };
       });
     });
   }
-  function setInstrument(key: string, from: string, to: string) {
-    const { [key]: _old, ...rest } = instruments;
-    instruments = to === from ? rest : { ...rest, [key]: to };
+  type Score = ReturnType<typeof scoresOf>[number];
+  const slots = $derived(new Map(instrumentSlots(song, profile).map((s) => [s.key, s])));
+  /** 이 악보만 악기를 바꾼 경우. 옥타브는 접히는 음이 가장 적은 값으로 정한다 (아직 세지 않았으면 여기서 정한다) */
+  function swapCase(key: string, to: string): InstrumentCase {
+    const slot = slots.get(key)!;
+    return withSlot(choice, slot, to, advised.get(key)?.rows.find((r) => r.canonical === to)?.octave ?? bestOctave(song, profile, slot, to, 0));
   }
+
+  // ── 악기 목록의 접히는 음과 추천 ──
+  const adviceJob = fitAdviceJob();
+  let advised = $state.raw<ReadonlyMap<string, SlotAdvice>>(new Map());
+  $effect(() => {
+    const request = { song, profile, sounding: compare.sounding };
+    untrack(() => (advised = new Map()));
+    void adviceJob.run(request, (a) => (advised = new Map(advised).set(a.key, a)));
+    return () => adviceJob.cancel();
+  });
+  /** 악보마다, 다른 줄과 같은 악기로 바꾸면 그 줄과 함께 병합할 수 있는 악기 */
+  const joinable = $derived.by(() => {
+    const out = new Map<string, ReadonlySet<string>>();
+    for (const row of good?.rows ?? []) {
+      if (row.percussion) continue;
+      for (const x of scoresOf(row)) {
+        if (!x.can) continue;
+        const others = good!.rows.filter((r) => r !== row && !r.percussion && r.instrument !== x.to);
+        const joins = [...new Set(others.map((r) => r.instrument))].filter((to) =>
+          joinsWith(songOf(swapCase(x.key, to)), profile, locked, x.playerId, others.filter((r) => r.instrument === to).flatMap((r) => r.players)),
+        );
+        if (joins.length > 0) out.set(x.key, new Set(joins));
+      }
+    }
+    return out;
+  });
+  function instrumentText(x: Score, id: string): string {
+    const a = advised.get(x.key);
+    const found = a?.rows.find((r) => r.canonical === id);
+    const tags = [a?.advice.includes(id) ? t("ui.instrumentKeyAdvice") : "", isPending(profile, "newInstrumentValues", id) ? t("ui.pickPending") : ""].filter(Boolean);
+    const octave = id === x.to ? x.octave : (found?.octave ?? 0);
+    return [
+      `${instrumentName(id)}${tags.length > 0 ? ` (${tags.join(", ")})` : ""}`,
+      octave !== 0 ? t("ui.instrumentKeyOctaveN", { n: signedCount(octave) }) : "",
+      found?.folded !== undefined && found.octave === octave ? t("ui.fitPlanFolded", { count: found.folded }) : "",
+      joinable.get(x.key)?.has(id) ? t("ui.fitPlanJoinable", { name: instrumentName(id) }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  const openCompare = (key: string) => compare.open({ case: choice, slotKey: key, put: (c) => (choice = c) });
+
+  // ── 병합 이득: 추천된 악기 가운데 다른 줄과 함께 병합할 수 있는 것만, 버튼을 눌렀을 때 계산한다 ──
+  const gainJob = fitPlanJob();
+  interface Gain {
+    readonly id: string;
+    /** 계산하는 중이면 undefined, 계획을 만들 수 없으면 none */
+    readonly result?: { readonly tracks: number; readonly dropped: number } | "none";
+  }
+  let gains = $state.raw<{ readonly key: string; readonly list: readonly Gain[] } | undefined>(undefined);
+  const gainful = (x: Score) => (advised.get(x.key)?.advice ?? []).filter((id) => joinable.get(x.key)?.has(id));
+  async function countGains(x: Score) {
+    const token = (gains = { key: x.key, list: gainful(x).map((id): Gain => ({ id })) });
+    let mine: typeof gains = token;
+    for (const { id } of token.list) {
+      const c = swapCase(x.key, id);
+      const counted = knownOf(c);
+      const found = await gainJob.run({ ...requestFor(songOf(c)), known: counted.get() }, (p) => counted.learn(p.known));
+      if (gains !== mine) return;
+      if (found) counted.learn(found.known);
+      const result = !found || found.problem ? ("none" as const) : { tracks: found.tracks, dropped: found.dropped };
+      gains = mine = { key: x.key, list: mine.list.map((g) => (g.id === id ? { id, result } : g)) };
+    }
+  }
+  // 계획의 조건이 바뀌면 센 이득은 맞지 않는다
+  $effect(() => {
+    void [requestFor(base), again];
+    untrack(() => {
+      gains = undefined;
+      gainJob.cancel();
+    });
+  });
+
+  // ── 조 알림: 넘친 트랙이 있고 조를 옮기면 글자 수가 눈에 띄게 줄 때만. 옮기는 것은 비교 창에서 사용자가 한다 ──
+  const keyJob = instrumentKeyJob();
+  let saving = $state.raw<ReturnType<typeof keySaving>>(undefined);
+  const anyOver = $derived(good?.rows.some((r) => r.before.over) ?? false);
+  $effect(() => {
+    const c = choice;
+    const { sounding, tuning } = compare;
+    untrack(() => (saving = undefined));
+    if (!anyOver) return;
+    const found: { semitones: number; chars: number }[] = [];
+    void keyJob
+      .run({ song, profile, sounding, tuning, items: KEY_SHIFTS.map((semitones) => ({ id: String(semitones), case: { ...c, semitones } })) }, (row) => {
+        if (row.stats) found.push({ semitones: row.case.semitones, chars: row.stats.chars });
+      })
+      .then((done) => {
+        if (done) saving = keySaving(found);
+      });
+    return () => keyJob.cancel();
+  });
+
   const swapped = (row: FitPlanRow) => scoresOf(row).filter((x) => x.to !== x.from);
-  /** 악기를 바꾼 줄에서, 새 악기의 음역을 벗어나 옥타브가 바뀌어 나는 음 */
-  const folded = (row: FitPlanRow) => (good && swapped(row).length > 0 ? foldedCount(good.song, good.song.tracks.filter((tr) => row.trackIds.includes(tr.id)).map((tr) => tr.id), profile) : 0);
+  /** 악기를 바꾼 줄에서, 새 악기의 음역을 벗어나 옥타브가 바뀌어 나는 음. 재지 않은 악기면 undefined */
+  const folded = (row: FitPlanRow) => (good && swapped(row).length > 0 ? soundStats(good.song, profile, good.song.tracks.filter((tr) => row.trackIds.includes(tr.id))).folded : 0);
 
   // ── 이름 ──
   const color = (id: string) => colors?.get(id) ?? song.tracks.find((tr) => tr.id === id)?.color ?? "var(--muted)";
@@ -236,7 +476,6 @@
   }
 
   // ── 들어 보기 ──
-  const good = $derived(plan && !plan.problem ? plan : undefined);
   const gone = $derived(good ? planDropped(good) : []);
   const touched = $derived(good ? planTouched(good) : []);
   const heard = $derived({ song: good?.song ?? song, dropped: gone, trimmed: good?.merges.flatMap((m) => m.trimmed) ?? [], reshaped: good?.merges.flatMap((m) => m.reshaped) ?? [], moves: [] });
@@ -260,7 +499,7 @@
   $effect(() => () => untrack(() => onstoplisten?.()));
   // 세 보기에 빠지는 음, 끝이 바뀌는 음, 많이 빠지는 마디를 표시하게 알린다
   $effect(() => {
-    const marks = good ? planMarks(base, good) : undefined;
+    const marks = good ? planMarks(song, good) : undefined;
     untrack(() => onmarks?.(marks));
   });
   $effect(() => () => untrack(() => onmarks?.(undefined)));
@@ -308,13 +547,13 @@
     </div>
   {:else if ended}
     <div class="row" role="status">
-      <span class:warn={ended === "failed"}>{t(ended === "failed" ? "ui.fitPlanFailed" : "ui.fitPlanStopped")}</span>
+      <span class:msg-error={ended === "failed"}>{t(ended === "failed" ? "ui.fitPlanFailed" : "ui.fitPlanStopped")}</span>
       <button class="small" onclick={() => again++}>{t("ui.fitPlanAgain")}</button>
     </div>
   {/if}
 
   {#if plan?.problem}
-    <p class="warn" role="status">
+    <p class="msg-warn" role="status">
       {plan.problem.kind === "solo" ? t("ui.fitPlanSolo", { count: plan.problem.instruments, target }) : t("ui.fitPlanTooFew", { count: plan.problem.least, target })}
       {#if Object.keys(fixed).length > 0}<button class="small" onclick={() => (fixed = {})}>{t("ui.fitPlanAllAuto")}</button>{/if}
     </p>
@@ -322,7 +561,7 @@
 
   {#if good && good.tracks > target}
     <div class="short" class:old={busy} role="status" aria-label={t("ui.fitPlanShort")}>
-      <span class="warn">{t(SHORT_LABEL[cut], { tracks: good.tracks, target })}{#if good.rows.some((r) => fixOf(r.key).keep || byHand(r))}{" "}{t("ui.fitPlanShortFixed")}{/if}</span>
+      <span class="msg-warn">{t(SHORT_LABEL[cut], { tracks: good.tracks, target })}{#if good.rows.some((r) => fixOf(r.key).keep || byHand(r))}{" "}{t("ui.fitPlanShortFixed")}{/if}</span>
       {#each wider as w (w.cut)}
         <span class="row">
           <button class="small" disabled={busy} onclick={() => (cut = w.cut)}>{t("ui.fitPlanShortUse", { level: t(CUTS.find((c) => c.id === w.cut)!.label) })}</button>
@@ -330,6 +569,13 @@
         </span>
       {/each}
     </div>
+  {/if}
+
+  {#if saving}
+    <p class="row small" role="status" aria-label={t("ui.fitPlanKeyNote")}>
+      {t("ui.fitPlanKeySaving", { n: signedCount(saving.semitones), count: saving.saved.toLocaleString() })}
+      <button class="small" onclick={() => compare.open({ case: { ...choice, semitones: saving!.semitones } })}>{t("ui.instrumentKey")}…</button>
+    </p>
   {/if}
 
   {#if good}
@@ -351,17 +597,18 @@
             {#each scores as x (x.key)}
               <label class="small">
                 {scores.length > 1 ? scoreName(x.playerId) : t("ui.instrument")}
-                <select value={x.to} disabled={!x.can} title={x.can ? undefined : t("ui.fitPlanSwapNo")} aria-label={`${scoreName(x.playerId)} ${t("ui.instrument")}`} onchange={(e) => setInstrument(x.key, x.from, e.currentTarget.value)}>
-                  {#each x.can ? fitInstruments(profile) : [x.from] as id (id)}<option value={id}>{instrumentName(id)}{isPending(profile, "newInstrumentValues", id) ? ` (${t("ui.pickPending")})` : ""}</option>{/each}
+                <select value={x.to} disabled={!x.can} title={x.can ? undefined : t("ui.fitPlanSwapNo")} aria-label={`${scoreName(x.playerId)} ${t("ui.instrument")}`} onchange={(e) => (choice = swapCase(x.key, e.currentTarget.value))}>
+                  {#each x.can ? fitInstruments(profile) : [x.from] as id (id)}<option value={id}>{instrumentText(x, id)}</option>{/each}
                 </select>
               </label>
+              {#if x.can && !slots.get(x.key)?.pitchless}<button class="small" aria-label={`${scoreName(x.playerId)} ${t("ui.instrumentKey")}`} onclick={() => openCompare(x.key)}>{t("ui.instrumentKey")}…</button>{/if}
             {/each}
           </div>
           <div class="cell what">
-            {#each swaps as x (x.key)}<span>{row.players.length > 1 ? `${scoreName(x.playerId)}: ` : ""}{t("ui.fitPlanSwap", { from: instrumentName(x.from), to: instrumentName(x.to) })}</span>{/each}
+            {#each swaps as x (x.key)}<span>{row.players.length > 1 ? `${scoreName(x.playerId)}: ` : ""}{t("ui.fitPlanSwap", { from: instrumentName(x.from), to: instrumentName(x.to) })}{x.octave !== 0 ? ` (${t("ui.instrumentKeyOctaveN", { n: signedCount(x.octave) })})` : ""}</span>{/each}
             {#if row.steps.length === 0 && swaps.length === 0}<span class="muted">{t("ui.fitPlanNone")}</span>{/if}
             {#each row.steps as step, i (i)}<span>{DIGITS[i]} {stepText(step, row)}</span>{/each}
-            {#if row.missed}<span class="warn small">{t("ui.fitPlanMissed")}</span>{/if}
+            {#if row.missed}<span class="msg-warn small">{t("ui.fitPlanMissed")}</span>{/if}
           </div>
           <div class="cell">
             <span><span class="muted small">{t("ui.fitPlanResult")}</span> {t("ui.fitPlanTracks", { count: row.after.tracks })}{#if row.tempoTrack}{" "}{t("ui.fitPlanTempoTrack")}{/if} · {chars(row.after.longest)}</span>
@@ -377,16 +624,17 @@
             {#if hand && !fix.keep}
               <select aria-label={`${name} ${t("ui.fitPlanCount")}`} value={choiceKey(fix.tracks!, fix.way)} onchange={(e) => pickChoice(row, e.currentTarget.value)}>
                 {#if row.range.together !== undefined}
-                  <optgroup label={t("ui.fitPlanTogether")}>
-                    {#each choices(row, "together") as c (c.tracks)}<option value={choiceKey(c.tracks, "together")}>{t("ui.fitPlanTracks", { count: c.tracks })}{c.found ? ` · ${lossText(c.found)}` : ""}</option>{/each}
+                  <optgroup label={t("ui.fitPlanTogetherGroup")}>
+                    {#each choices(row, "together") as c (c.tracks)}<option value={choiceKey(c.tracks, "together")} disabled={c.state === "no"}>{choiceText(c)}</option>{/each}
                   </optgroup>
-                  <optgroup label={t("ui.fitPlanApart")}>
-                    {#each choices(row, "apart") as c (c.tracks)}<option value={choiceKey(c.tracks, "apart")}>{t("ui.fitPlanTracks", { count: c.tracks })}{c.found?.split ? ` (${c.found.split.join(" + ")})` : ""}{c.found ? ` · ${lossText(c.found)}` : ""}</option>{/each}
+                  <optgroup label={t("ui.fitPlanApartGroup", { count: row.players.length })}>
+                    {#each choices(row, "apart") as c (c.tracks)}<option value={choiceKey(c.tracks, "apart")} disabled={c.state === "no"}>{choiceText(c)}</option>{/each}
                   </optgroup>
                 {:else}
-                  {#each choices(row) as c (c.tracks)}<option value={choiceKey(c.tracks)}>{t("ui.fitPlanTracks", { count: c.tracks })}{c.found ? ` · ${lossText(c.found)}` : ""}</option>{/each}
+                  {#each choices(row) as c (c.tracks)}<option value={choiceKey(c.tracks)} disabled={c.state === "no"}>{choiceText(c)}</option>{/each}
                 {/if}
               </select>
+              {#if row.range.together !== undefined}<span class="muted small">{t("ui.fitPlanTogetherHelp")}</span>{/if}
             {/if}
             <label class="small" title={t("ui.fitPlanKeepHelp")}><input type="checkbox" checked={fix.keep ?? false} onchange={(e) => setFix(row.key, { keep: e.currentTarget.checked })} /> {t("ui.fitPlanKeep")}</label>
             {#if row.duo.can || row.duo.on}
@@ -395,11 +643,25 @@
           </div>
           {#if swaps.length > 0}
             <div class="wide small" role="status">
-              {#if row.percussion}{t("ui.fitPlanSwapPitchless", { name: instrumentName(row.instrument) })}{:else if out > 0}<span class="warn">{t("ui.fitPlanSwapFolded", { name: instrumentName(row.instrument), count: out })}</span>{:else}<span class="muted">{t("ui.fitPlanSwapInRange", { name: instrumentName(row.instrument) })}</span>{/if}
+              {#if row.percussion}{t("ui.fitPlanSwapPitchless", { name: instrumentName(row.instrument) })}{:else if out === undefined}<span class="muted">{t("ui.instrumentKeyUnknown", { name: instrumentName(row.instrument) })}</span>{:else if out > 0}<span class="warn">{t("ui.fitPlanSwapFolded", { name: instrumentName(row.instrument), count: out })}</span>{:else}<span class="muted">{t("ui.fitPlanSwapInRange", { name: instrumentName(row.instrument) })}</span>{/if}
             </div>
           {/if}
+          {#each scores.filter((x) => gainful(x).length > 0) as x (x.key)}
+            <div class="wide row small" role="group" aria-label={`${scoreName(x.playerId)} ${t("ui.fitPlanGain")}`}>
+              {#if scores.length > 1}<span>{scoreName(x.playerId)}</span>{/if}
+              {#if gains?.key === x.key}
+                {#each gains.list as g (g.id)}
+                  <span role="status">{instrumentName(g.id)}: {#if g.result === undefined}<span class="muted">{t("ui.trimWaiting")}</span>{:else if g.result === "none"}{t("ui.fitPlanGainNone")}{:else}{t("ui.fitPlanTracks", { count: g.result.tracks })} · {lossText(g.result)}{/if}</span>
+                {/each}
+                <span class="muted">{t("ui.fitPlanGainNow", { tracks: good.tracks, loss: lossText(good) })}</span>
+              {:else}
+                <button class="small" disabled={busy} onclick={() => void countGains(x)}>{t("ui.fitPlanGain")}</button>
+                <span class="muted">{t("ui.fitPlanGainHelp", { names: gainful(x).map(instrumentName).join(", ") })}</span>
+              {/if}
+            </div>
+          {/each}
           {#if row.blocked}
-            <div class="wide warn" role="status">
+            <div class="wide msg-warn" role="status">
               {row.blocked.kind === "over" ? t(cut === "none" || fix.keep ? "ui.fitPlanNoFit" : "ui.fitPlanNoFitAll", { left: row.blocked.left }) : t("ui.trimStuckText", { list: row.blocked.trackIds.map(trackName).join(", ") })}
               {#if row.blocked.kind === "over"}
                 {#if cut !== "inner" && !fix.keep}<button class="small" onclick={() => (cut = "inner")}>{t("ui.fitPlanAllowTrim")}</button>{/if}
@@ -433,15 +695,17 @@
               />
             </div>
           {/if}
-          {#if row.options.length > 1}
+          {#if row.before.tracks > 1}
+            {@const known = (table[row.key] ?? []).filter((c) => c.state === "ok")}
             <details class="wide small">
               <summary>{t("ui.fitPlanOptions")}</summary>
               <ul class="options">
-                {#each row.options as o (choiceKey(o.tracks, o.way))}
+                {#each known as c (choiceKey(c.tracks, c.way))}
                   <li>
-                    {t("ui.fitPlanTracks", { count: o.tracks })}{#if o.way}{" "}({o.way === "together" ? t("ui.fitPlanTogether") : (o.split?.join(" + ") ?? t("ui.fitPlanApart"))}){/if} · {lossText(o)}{#if o.trimmed > 0}{" · "}{t("ui.fitPlanShorter", { count: o.trimmed })}{/if}
+                    {t("ui.fitPlanTracks", { count: c.tracks })}{#if c.way}{" "}({c.way === "together" ? t("ui.fitPlanTogether") : t("ui.fitPlanSplit", { split: c.split?.join(" + ") ?? "" })}){/if} · {lossText(c)}{#if c.trimmed > 0}{" · "}{t("ui.fitPlanShorter", { count: c.trimmed })}{/if}
                   </li>
                 {/each}
+                {#if (tabling || busy) && known.length < (table[row.key]?.length ?? 1)}<li class="muted">{t("ui.trimWaiting")}</li>{/if}
               </ul>
               <button class="small" onclick={() => detail(row)}>{t("ui.fitPlanDetail")}</button>
             </details>
@@ -460,9 +724,21 @@
       </div>
       {#if good.tracks < target}<span class="muted small">{t("ui.fitPlanSpare", { count: target - good.tracks })}</span>{/if}
       {#each others as o (o.target)}
-        <span class="muted small">{o.dropped > 0 ? t("ui.fitPlanOther", { target: o.target, dropped: o.dropped }) : t("ui.fitPlanOtherNone", { target: o.target })}</span>
+        <span class="muted small">{o.dropped === undefined ? `${t("ui.fitPlanTracks", { count: o.target })} · ${t("ui.trimWaiting")}` : o.dropped > 0 ? t("ui.fitPlanOther", { target: o.target, dropped: o.dropped }) : t("ui.fitPlanOtherNone", { target: o.target })}</span>
       {/each}
-      {#if blockedRows.length > 0}<span class="warn small">{t("ui.fitPlanLeft", { list: blockedRows.map(rowName).join(", ") })}</span>{/if}
+      {#if digging}
+        <span class="row small">
+          <span class="muted">{digging.kind === "plan" ? t("ui.fitPlanDig", { count: digging.count }) : t("ui.fitPlanDigList", { count: digging.count })}</span>
+          <button class="small" onclick={pauseDig}>{t("ui.fitPlanDigStop")}</button>
+        </span>
+      {:else if paused && undug && !busy && !tabling}
+        <span class="row small">
+          <span class="muted">{t("ui.fitPlanDigPaused")}</span>
+          <button class="small" onclick={resumeDig}>{t("ui.fitPlanDigMore")}</button>
+        </span>
+      {/if}
+      {#if dugFrom !== undefined && !busy}<span class="small">{good.dropped < dugFrom ? t("ui.fitPlanDug", { from: dugFrom, to: good.dropped }) : t("ui.fitPlanDugNone")}</span>{/if}
+      {#if blockedRows.length > 0}<span class="msg-warn small">{t("ui.fitPlanLeft", { list: blockedRows.map(rowName).join(", ") })}</span>{/if}
     </div>
 
     {#if canListen}
@@ -481,7 +757,7 @@
         {/if}
       </DropListenRow>
     {/if}
-    {#if good.heavy.length > 0}<p class="small warn">{t("ui.fitPlanHeavy", { list: [...new Set(good.heavy.map((h) => h.bar))].slice(0, 12).join(", "), count: new Set(good.heavy.map((h) => h.bar)).size })}</p>{/if}
+    {#if good.heavy.length > 0}<p class="small msg-warn">{t("ui.fitPlanHeavy", { list: [...new Set(good.heavy.map((h) => h.bar))].slice(0, 12).join(", "), count: new Set(good.heavy.map((h) => h.bar)).size })}</p>{/if}
     {#each lists as { row, drops } (row.key)}
       {@const shown = more[row.key] ?? PAGE}
       <details>
@@ -516,9 +792,9 @@
   p,
   ul {
     margin: 0;
-    padding: 0;
   }
   ul {
+    padding: 0;
     list-style: none;
   }
   .row {
@@ -573,7 +849,11 @@
     align-content: flex-start;
     gap: 4px 10px;
   }
-  .choose select {
+  .choose select,
+  .who select {
+    max-width: 100%;
+  }
+  .who label {
     max-width: 100%;
   }
   .wide {

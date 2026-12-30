@@ -120,11 +120,11 @@
       <small class="muted">{t("ui.labReverbFillMax")}</small>
     </span>
   </div>
-  {#if tooShort}<p class="warn">{t("ui.labReverbTooShort")}</p>{/if}
+  {#if tooShort}<p class="msg-warn">{t("ui.labReverbTooShort")}</p>{/if}
   <p class="muted">
     {t("ui.labReverbMade", { tails: result.tails, fills: result.fills, added: result.added })}{#if chars}{` · ${t("ui.slideChars", { n: chars.delta })}`}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+  {#if chars?.over}<p class="msg-warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
   {#if s.tied + s.locked + s.unwritable + s.silent > 0}
     <p class="muted">{t("ui.labReverbSkipped", { tied: s.tied, locked: s.locked, unwritable: s.unwritable, silent: s.silent })}</p>
   {/if}
@@ -187,8 +187,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
   .help {

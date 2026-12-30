@@ -64,6 +64,7 @@ When opening with **Paste MML@**, use the full game format, such as `MML@t120o4l
 | Cut the character count | Song → Fit the character limit ▸ | [Chapter 9](#9-export-mml) |
 | Import MIDI | File → Open score (.mid) | [Chapter 10](#10-importing-midi) |
 | Import a Guitar Pro file (1.1.5, Labs) | File → Open score (.gp3, .gp4, .gp5, .gpx, .gp) | [Labs](#original-import--export) |
+| Listen through a synthesizer or virtual instrument (1.1.5, Labs) | Instrument button → Listen with another sound → External MIDI, or Labs → Import & export ▸ → MIDI output… | [Labs](#recording-video--listening) |
 | Open or save 3MLE / MabiIcco files | File → Open score, File → Save in another format ▸ | [Chapter 11](#11-saving-and-file-formats) |
 | Change shortcuts | ? → Shortcuts (Ctrl+/) | [Chapter 13](#13-shortcuts) |
 | Use on iPad or phone | | [Chapter 14](#14-using-an-ipad-or-phone) |
@@ -177,7 +178,7 @@ Paste in-game `MML@…;` text to open it. At the bottom of the window, **Open as
 
 ### Sound packs
 
-You can edit without a sound pack. To hear sound, add a sound pack (.dls, .sf2, .sf3). Mabinogi sound packs are Nexon assets and are not included in BiNote, so you need to get one separately.
+You can edit without a sound pack. To hear sound, add a sound pack (.dls, .sf2, .sf3). Game sound packs are Nexon assets and are not included in BiNote, so you need to get one separately.
 
 - To add one: Settings (⚙) → Sound packs → Add sound pack, or click the "No sound pack" pill in the status bar and choose **Add sound pack…** (the same place also offers **Get basic sound**)
 - If you add several, packs higher in the list are used first. The pack you add first goes on top. Use the ▲▼ buttons next to a pack to change the order; the order is kept the next time you open the app.
@@ -198,14 +199,14 @@ From 1.1.5, one window lets you choose the instrument, the sound pack and the so
 
 - Game instrument: the instrument played in the game. Daegeum and Geomungo are marked **not measured**.
 - Sound packs: the pack you hear that instrument with in the app. The folded row shows the pack you hear now; unfold it to choose another. Packs without the instrument are marked **No such instrument**. With no sound at all, **Get basic sound** and **Add sound pack…** appear. If the pack you chose is gone, **Switch to Auto** clears that choice.
-- Listen with another sound: keeps the game instrument and changes only what you hear in the app (see chapter 12). It isn't shown for the score instrument.
+- Listen with another sound: keeps the game instrument and changes only what you hear in the app (see chapter 12). It isn't shown for the score instrument (with Labs on, only **External MIDI** is).
 - A choice applies right away and the window stays open. Close it with Esc or by clicking outside. Move with the arrow keys and choose with Enter or Space. Editing shortcuts don't work while the window is open.
 - Whether the sound pack and other-sound areas are folded is remembered on this device.
 - To choose from a list as before, set Settings → Display → **Instrument picker** to **List**. An instrument button then opens the list of game instruments right away, and **Sound pack and other sounds…** at the bottom opens the window.
 
 #### Basic sound
 
-When you have no soundpack, you can use the free **basic sound** (about 1.7 MB). It is not the game's sound. The piano (Salamander Grand Piano) and guitar (Martin HD28) are free public samples; the other instruments are tones BiNote synthesizes to sound roughly alike.
+When you have no soundpack, you can use the free **basic sound** (about 1.8 MB). It is not the game's sound. The piano (Salamander Grand Piano) and guitar (Martin HD28) are free public samples; the other instruments are tones BiNote synthesizes to sound roughly alike.
 
 - To get it: press **Get basic sound** in the notice that appears when you press Play without a soundpack, on the start screen, or at the bottom of Settings (⚙) → Sound packs. It isn't downloaded when you install the app, only once when you press the button.
 - The basic sound is saved in this browser, so after that it works offline. In Settings you can turn off **Use basic sound** or Delete the saved copy.
@@ -216,7 +217,7 @@ When you have no soundpack, you can use the free **basic sound** (about 1.7 MB).
 - The basic sound works only in BiNote. Other programs such as 3MLE and MabiIcco are not supported, and its instruments may not appear there even if you register the file.
 - Sound files and license (1.1.0): the basic sound is released separately from the program under CC BY 4.0.
   - With credit, you may modify or redistribute the files.
-  - A DLS version of the same sound (`binote-basic.dls`, about 20 MB) is at https://binote.pages.dev/sounds/binote-basic.dls.
+  - A DLS version of the same sound (`binote-basic.dls`, about 21 MB) is at https://binote.pages.dev/sounds/binote-basic.dls.
   - In both files, notes outside an instrument's range fold by octaves into the range, as in the game.
   - It is not the game's sound, and it is a different file from DLS packs made from the game's sounds.
 - Pre-added daegeum and geomungo (1.1.0): the basic sound already has the daegeum and geomungo, which are expected to be added to the game, made from National Gugak Center recordings (KOGL Type 1) (program 44 Daegeum, 45 Geomungo). Pick **Daegeum** or **Geomungo** in the track instrument list to hear them. If your soundpack has a daegeum or geomungo, that one comes first. Game values such as range and sample zones are measured after the instruments arrive in the game; until then they are treated as unmeasured.
@@ -267,7 +268,7 @@ These limits are BiNote's current check values, measured on the Korean server (a
 | Song | Song info, Add track, Add score…, **Change all at once ▸** (Transpose, Fit to key signature, Major/minor change, Adjust volume, Chord attenuation), **Bars & time signature ▸** (Change time signature, Insert bar, Delete bar, Delete bars, Duplicate section, Go to bar, Add note), **Tempo ▸** (Tap tempo, Clear tempos, Change all tempos, Gradual tempo, Copy tempo to every score, Fermata and breath mark, Match note starts to the reference, Tidy tempos), **Tracks & scores ▸** (Split / merge tracks, Color by score, Recolor with 6 colors), **Checks ▸** (Song checks, Fix missing notes, Find off-beat lengths, Fold review, Restore tuplets), **Fit the character limit ▸** (Distribute chords, Merge chords and Split into score books open that tab of the Fit the character limit window; Tidy MML text) |
 | View | Piano roll/Tab/Staff, **Layout ▸** (New layout, Previous layout, Track list pane, Inspector pane, Fold bottom pane, Mixer, Panel below/beside, Side by side, Vertical roll, 1–4 editors), **Show ▸** (Song minimap, Staff view, Events, Note row, Show score book cuts, Mark stop position in MML, Follow cursor, Model score band), **Panels ▸** (Note list, Tempo list, Marker list, Work notes, Playback volume), **Input pads ▸** (MML keypad, Tab fret pad), **Language ▸** |
 | Tools | Connect MIDI keyboard, MIDI keyboard recording, Record roll, Dynamics vs. original, Add sound pack |
-| Labs | Only while Labs is on (chapter 12). **Techniques & ornaments ▸** (pedal, start from chords, chord accompaniment, reharmonize, reverb), **Tempo ▸** (tempo from score video, tempo patches into note lengths, double or halve the notation, match tempo to the reference), **Select & fix ▸** (Clear / Show played timing, Fix bar lines, Lengths outside the game, Song fix-up, Find similar passages, Phrase shelf), **Whole song ▸** (Ensemble guide, Rearrange sections, Compare instruments and keys, Whole-song plan, Adjust to the limit), **Recorded takes ▸** (Loop these bars, Record again, Previous / Next take, Choose by bar), **Import & export ▸** (Join another song, Trim original, Transcribe from audio, Transcribe loop range only, Split between two players, Share), Tap in rhythm, Print |
+| Labs | Only while Labs is on (chapter 12). **Techniques & ornaments ▸** (pedal, start from chords, chord accompaniment, reharmonize, reverb), **Tempo ▸** (tempo from score video, tempo patches into note lengths, double or halve the notation, match tempo to the reference), **Select & fix ▸** (Clear / Show played timing, Fix bar lines, Lengths outside the game, Song fix-up, Find similar passages, Phrase shelf), **Whole song ▸** (Ensemble guide, Rearrange sections, Compare instruments and keys, Whole-song plan, Adjust to the limit), **Recorded takes ▸** (Loop these bars, Record again, Previous / Next take, Choose by bar), **Import & export ▸** (Join another song, Trim original, Transcribe from audio, Transcribe loop range only, Split between two players, Share, MIDI output), Tap in rhythm, Print |
 
 A row with ▸ is a submenu. Press it to open it.
 
@@ -288,7 +289,7 @@ The gauge button next to the playback buttons in the top bar (Back to start, Pla
 - Playback speed (100 · 90 · 75 · 60 · 50%): the original, the MML and the background video slow down together. The original drops in pitch like tape (75% ≈ 5 semitones, 50% = one octave). The song's tempo does not change. While the tap tempo bar is open, that bar's speed is used.
 - Keep original pitch (1.1.5, Labs): with Labs on, it appears under **Playback speed**. While it is on (the default), the original does not drop in pitch at slower speeds, and the label next to the button reads "75% · pitch kept". The attack of plucked sounds can become slightly softer. With it off, or while the tap tempo bar is open, the original plays like tape as before.
 
-You can also move the play cursor with the keyboard.
+You can also move the edit cursor with the keyboard.
 
 - Home goes to the start of the song, End to the end (the end of the note that ends last), and Ctrl+←/→ to the start of the previous / next bar (F4/F6 in the MabiIcco compatible key set).
 - Bars are counted following time signature changes.
@@ -332,7 +333,7 @@ You can also move the play cursor with the keyboard.
 - Selected track, characters / limit
 - MML cursor 3:2: bar:beat where the MML editor's text cursor is (when the editor has a cursor).
 - Not autosaved: appears only when autosave is not working. You can press [Try again] or [Save as .mme] (see Autosave in chapter 11).
-- Checks N: check results for the whole song. Click to expand, then use "Go there" to jump to a problem. It has a red background if there are errors, a yellow background if there are only warnings, and just an outline if there are only notes.
+- Checks N: check results for the whole song. Click to expand, then use "Go there" to jump to a problem. It has a red background if there are errors, a yellow warning icon if there are only warnings, and just an outline if there are only notes.
 - Number of sound packs and instruments
 - Help: a summary of piano roll and tab controls
 - When a one-line notice does not fit in the status bar (on phones, for example), it shows on its own line above the bar for 5 seconds (1.1.5).
@@ -380,10 +381,10 @@ Changes made in the piano roll, the MML editor, the tab and the staff all apply 
 - The grid list also gets the cell of your tuplet and a cell that fits the new note length.
   - With 5 in a dotted quarter (l20.), 1/40 appears.
   - Grids whose cell is shorter than the game's shortest length are not offered, because a note or rest of that length cannot be written for the game.
-  - Mobile songs go down to 1/64; PC Mabinogi songs, whose shortest length is l128, also offer 1/96 and 1/128, and 128 appears as a new note length (PC game songs only).
-  - Lengths outside the game (1.1.0, Labs): with Labs on, mobile songs also get the 1/96 and 1/128 grids and the new note length 128, listed under "outside the game". Edits that make a length the game does not take go in, and BiNote only tells you. In the piano roll, tab and staff views alike, such notes and gaps get hatching and a triangle, and the status bar shows an **Outside the game N** button. Labs → Select & fix ▸ → **Lengths outside the game…** also gathers those places and fixes them to game lengths without dropping notes (Ctrl+Z to undo).
+  - The list goes down to 1/64. Mabinogi songs are the same as Mabinogi Mobile songs, because their shortest length is also l64 (and l64. with a dot).
+  - Lengths outside the game (1.1.0, Labs): with Labs on, Mabinogi Mobile songs also get the 1/96 and 1/128 grids and the new note length 128, listed under "outside the game". Edits that make a length the game does not take go in, and BiNote only tells you. In the piano roll, tab and staff views alike, such notes and gaps get hatching and a triangle, and the status bar shows an **Outside the game N** button. Labs → Select & fix ▸ → **Lengths outside the game…** also gathers those places and fixes them to game lengths without dropping notes (Ctrl+Z to undo).
   - When you copy text for the game or split into score books and such lengths remain, open the window with Fix and export… (this works with Labs off too). **Fit all ends** keeps every note start and moves only note ends, by less than 1/64. Where a start has to move, you choose which note. Notes are never removed or merged. When saving 3MLE (.mml) or MabiIcco (.mmi) files you can also choose **Save as written**.
-  - When you switch a PC song to mobile, 1/128 goes back to 1/64 and 1/96 to 1/48.
+  - When you turn off lengths outside the game in Labs, 1/128 goes back to 1/64 and 1/96 to 1/48.
   - The Snap selected notes to grid window works the same way.
   - To continue right after a 64., use the tab fret pad or MML text.
 - An edit that would leave a note or rest whose length cannot be written exactly for the game (for example cutting a 5-in-a-quarter note on the 1/28 grid, which leaves a 1/70 piece) is not made, and the reason is shown.
@@ -427,7 +428,7 @@ Write MML directly. Your edits show up in the piano roll and in playback. If the
 - When the same pitch is tied with `&`, the game ignores any v after the &.
 - When different pitches are tied with `&`, the note is not struck again; only the pitch changes at the join (it is not a gliding sound). BiNote calls this a slide. Removing the `&` makes them separate notes and changes how it plays.
 - On iPad, turn on **MML keypad** (View → Input pads ▸) to type with an MML keypad instead of the on-screen keyboard.
-- Find and replace: Ctrl+F finds, Ctrl+H replaces, and F3 / Shift+F3 go to the next / previous match. You can also search with match case, regexp or by word. Each editor holds one track, so the search stays inside the selected track's text. Pressing these outside the editor also goes to the selected track's editor. Replace all is undone with a single undo. A locked track can only be searched.
+- Find and replace: Ctrl+F finds, Ctrl+H (⌘⌥F on Mac) replaces, and F3 / Shift+F3 go to the next / previous match. You can also search with match case, regexp or by word. Each editor holds one track, so the search stays inside the selected track's text. Pressing these outside the editor also goes to the selected track's editor. Replace all is undone with a single undo. A locked track can only be searched.
 - Following the text cursor: when you move the text cursor in the editor (click, arrow keys, find), the play cursor goes to that spot, and if it is on a note, that note is selected and scrolled into view in the piano roll. During playback the playing position is not changed. The status bar shows the bar:beat of the text cursor, like "MML cursor 3:2".
 
 ### Tab (guitar tablature)
@@ -555,9 +556,9 @@ Turn on Tools → **Connect MIDI keyboard** and connect a MIDI keyboard to use s
 | Add/remove dot | `.` (numpad `.` too). Adds or removes a dot on the selected notes (quarter ↔ dotted quarter); with nothing selected, on the new-note length. Lengths that cannot be one token, such as triplets or tied lengths, are left as they are. If the dotted note would overlap the next note, nothing changes and a message says so (no partial lengthening; the next note is never moved or removed) |
 | Exact length | Type an MML length (8, 8., 16..) or a fraction into the selected-note box in the status bar and press Enter. Fractions are in whole notes, so `1/7` is one seventh of a whole note. Only lengths that can be written exactly for the game as lengths 1–64 (up to one dot) joined with & are accepted; others (such as `1/100`) are not applied, and the reason is shown |
 | Tie / untie | Alt+L |
-| Split | Scissors tool, or Alt+S at the play cursor |
+| Split | Scissors tool, or Alt+S at the edit cursor |
 | Glue | Alt+G (makes touching notes of the same pitch one note for editing; different from tying with &) |
-| Copy / cut / paste | Ctrl+C / Ctrl+X / Ctrl+V (pastes at the play cursor) |
+| Copy / cut / paste | Ctrl+C / Ctrl+X / Ctrl+V (pastes at the edit cursor) |
 | Paste in place | Ctrl+Shift+V (pastes at the bar and beat it was copied from; for moving a part to another track) |
 | Select several tracks (piano roll) | Set a loop range with Shift+drag, then Alt+A (Edit → Select ▸ → Select all tracks in range), or Alt+drag with the select tool (Ctrl+Alt+drag with other tools). Selects the notes starting in that time on every track; copy, cut, delete and paste keep each part on its own track. Drag any one of the selected notes (on any track) or press the arrow keys to move the selected notes on all tracks together (one undo step; nothing moves if a locked track is included) |
 | Duplicate | Ctrl+D. Places one more copy of the selected notes right after them (shifted by the span from the first start to the last end) and selects the new notes. Press again to add another copy after that. Notes you copied earlier stay on the clipboard. In tab, chords are duplicated with their track split |
@@ -797,6 +798,12 @@ Two rows above the roll show tempo, meter and markers. They are on from the star
 - Double-click an empty spot (long-press on touch) or right-click a label to add or edit.
 - Drag a label to move it. Over a tempo label, the wheel changes it by ±1 (Shift ±10), and Del deletes it.
 - Keyboard: Alt+B adds a tempo at the cursor, Alt+M a marker
+- Book cut markers (1.1.5, Labs): mark where the song must be split into score books. The split always cuts there, and it is saved with the song. It works the same in the piano roll, tab and staff.
+  - Place the edit cursor and press Alt+Shift+M; press it again to turn it off. In the menu it is Song → Fit the character limit ▸ → **Split score books at cursor**.
+  - For an existing marker, turn on **Split score books here** in the tempo, meter and marker window, or use the scissors button in the marker list. Without a name it is called "Book cut".
+  - The piano roll and tab show scissors before the name in the event row; the staff shows scissors and the name above the staff. A thick line marks the spot. In the staff, double-click the name (long-press on touch or pen) to open the window.
+  - A marker at or before the first note, or at or after the end of the last note, can't be used and is dimmed.
+  - Copies made by duplicating a section or joining another song have it turned off. It isn't available under Mabinogi rules, where books are split by character count only.
 - Key signature: turn on the **Key** box in the window and pick a key; it applies from here to the next key signature (key change mid-song). Key labels (e.g. `G/e`) appear on the lower row; drag them to move or press Del to delete. Inserting or deleting bars moves them along like tempo and meter.
 
 ### Time signature
@@ -985,7 +992,7 @@ Like the structure list, each score row has its track rows under it, and every t
 - If Distribute chords adds a track while the window is open, the new track of a selected score is selected too. A track you unticked yourself stays off. If you select only some tracks of a score and notes would be left out, the names of those tracks appear above the copy button.
 - The output MML is rewritten to use fewer characters. For each track, though, if the source text (with only the tempos fixed and comments and spaces removed) is shorter and has the same sound and tempo, the source is used, so the output is never longer than the source. The text in the editor is not changed. The trailing rest is kept to match the longest selected track.
 - Bass drum and cymbal sound the same in game at any pitch, so in the output MML every bass drum and cymbal note is written at the single pitch o4c, with no octave commands or sharps and flats (Send to game, Export MML, score books). The notes in the editor and saved files stay as they are.
-- In the code for the mobile game, tempo goes on track 4 and later of a score first. When you play alone on a 3-chord instrument, you can't hear the notes on those tracks, but the tempo written there still applies to the whole score. Tempo also goes on tracks 1 to 3 when there is no track 4 or later, when those tracks can't hold it at the exact spot, or when they would go over the character limit.
+- In the code for Mabinogi Mobile, tempo goes on track 4 and later of a score first. When you play alone on a 3-chord instrument, you can't hear the notes on those tracks, but the tempo written there still applies to the whole score. Tempo also goes on tracks 1 to 3 when there is no track 4 or later, when those tracks can't hold it at the exact spot, or when they would go over the character limit.
 - When a score with up to 3 tracks goes over the character limit, a track with only rests and tempo is added at the end of the code for the game. This takes the tempo out of tracks 1 to 3, so more songs fit the limit without moving notes or splitting into score books. No track is added to your song, and **Export MML** and **Split into score books** show when one is added to the code. Music box and gramophone scores don't get one.
 - Notes at a pitch MML can't write (below o0c- or above o9b+) are written in the output MML at an octave that sounds the same in game. The notes in the editor and saved files stay as they are.
 - Tracks go into the MML@ slots in song order (score by score, then track by track), whatever order you tick them in.
@@ -1027,7 +1034,7 @@ Picking Distribute chords, Merge chords or Split into score books under Song men
    - To add a receiving track yourself, **Add empty track** adds one to the same score.
    - If the score's tracks are already full, adding a track creates one more score for the same instrument (one more person plays in game), so use Split into score books to play it alone.
 2. Split into score books: cuts all tracks at the same point into several books.
-   - Choose how to play (1.1.5, Labs): when a song splits into two or more books, compare the number of players and books, such as 1 player, 2 book(s) and **2 players, 1 book(s)**. It appears only with the mobile rules, and the piano roll, tab and staff share the same window.
+   - Choose how to play (1.1.5, Labs): when a song splits into two or more books, compare the number of players and books, such as 1 player, 2 book(s) and **2 players, 1 book(s)**. It appears only with the Mabinogi Mobile rules, and the piano roll, tab and staff share the same window.
      - Cards are listed from the fewest players and show players, score books, notes cut and changes to the song. The current song is marked **Current song**. Ways where extra tracks reduce neither the books nor the sound that is cut are not shown.
      - The first player takes tracks 1 to 3, and from track 4 on each track needs one more player. If your instrument plays fewer notes at once, set **First player's tracks** to 2 or 1. It goes back to 3 when you close the window.
      - A score with notes on 5 or 6 tracks also gets a **2 players, N book(s)** card marked **Split**. The cut points and the number of books are the same, and only the number of players drops. Changing the song with this card turns on **Split between two players** (chapter 12) for that score.
@@ -1050,10 +1057,11 @@ Picking Distribute chords, Merge chords or Split into score books under Song men
      - **Fix this cut** fixes the current spot, and **Cut at cursor** fixes the cursor position.
      - Fixed cuts get a thick line and a "Fixed" tag and stay put when splitting again.
      - The parts between fixed cuts are each split into as few books as possible, so fixing can add books.
-     - **Unfix** and **Unfix all** undo it. Fixed cuts last only while the song is open (to keep one, put a marker there: marker spots are picked first).
+     - **Unfix** and **Unfix all** undo it. With Labs on, fixed cuts are saved with the song as book cut markers (chapter 6); with Labs off they last only while the song is open.
+     - With book cut markers, even a song that fits in one book is split at them. The window lists markers that can't be used, with the place and reason. Markers already in the song are followed even with Labs off.
      - With fixed cuts, Thorough split is not used.
    - Show score book cuts (View → Show ▸, or the checkbox next to the tabs): draws each cut line with a "Book 2" label in the piano roll, tab and staff, plus the delay span before it (gray when resting, red when sound is cut). After you pause editing it splits again in the background (without Thorough split) and keeps showing the previous result meanwhile. If the window already split the song, that result is shown.
-3. Adjust to the limit (1.1.5, Labs): for songs still over the character limit after distributing chords, it trims or drops the notes that matter least so the song fits one score book. It is the last tab of the Fit the character limit window; you can also open it from **Labs → Whole song → Adjust to the limit** or the command finder. The piano roll, tab and staff views share the same window, and it appears only with the mobile rules.
+3. Adjust to the limit (1.1.5, Labs): for songs still over the character limit after distributing chords, it trims or drops the notes that matter least so the song fits one score book. It is the last tab of the Fit the character limit window; you can also open it from **Labs → Whole song → Adjust to the limit** or the command finder. The piano roll, tab and staff views share the same window, and it appears only with the Mabinogi Mobile rules.
    - Press **Find notes to trim** to start. A long song takes about 20 seconds; **Stop** keeps the levels that are finished. It never runs by itself from Export MML, Split into score books or Tidy MML text.
    - It tries distributing chords first. If that is enough, no notes are dropped and it points you to the Distribute chords tab.
    - All three levels are calculated, with the number of notes dropped and characters left over, and the lowest level that fits is selected.
@@ -1067,18 +1075,24 @@ Picking Distribute chords, Merge chords or Split into score books under Song men
    - Dropped notes appear in the piano roll, tab and staff with the same red marks as Merge chords. Notes whose length changes and bars that lose many notes are marked too. Notes that only change volume appear only in the window's list.
    - Applying distributes chords and adjusts notes in one step. One undo brings it back, and the song before the change stays in the version list.
    - If the song can't fit one book with the protected notes kept, you can't apply. Use Split into score books instead.
-4. Whole-song plan (1.1.5, Labs): set the total number of tracks for the song, and merging, distributing, and dropping notes are worked out per instrument and applied together. It is the first tab of the Fit the character limit window; you can also open it from **Labs → Whole song → Whole-song plan** or the command finder. The piano roll, tab and staff views share the same window, and it appears only with the mobile rules.
+4. Whole-song plan (1.1.5, Labs): set the total number of tracks for the song, and merging, distributing, and dropping notes are worked out per instrument and applied together. It is the first tab of the Fit the character limit window; you can also open it from **Labs → Whole song → Whole-song plan** or the command finder. The piano roll, tab and staff views share the same window, and it appears only with the Mabinogi Mobile rules.
    - Under **Total tracks**, choose 3 (playing alone), 6, 12, 18, or 24, or enter a number. It starts right away and can take tens of seconds on a long song. Tracks without notes are not counted.
    - Under **Dropping notes**, choose how far to go. It starts at the level you last used in Merge chords. With **Split into score books** on (off by default), the whole song is split when it does not fit in one book.
    - Each instrument gets one row with its tracks now, the steps, and the result. Scores for the same instrument share a row, and whichever drops fewer notes is used: merging them into one score or reducing each on its own.
-     - **Suggested** is the track count that drops the fewest notes overall. Press **By hand** and choose a track count to fix that row and work out only the rest. Press **Suggested** to go back.
+     - **Suggested** is the track count that drops the fewest notes overall. Press **By hand** and choose a track count to fix that row and work out only the rest. The list shows how many notes each track count drops; the numbers are worked out after the plan appears, so in a large song they fill in one by one. Press **Suggested** to go back.
+     - When there are many ways to merge several scores, a quick result appears first and BiNote then looks for combinations that drop fewer notes. This takes a few minutes in a large song, and the numbers can go down meanwhile. You can apply without waiting. **Stop looking** pauses it and **Keep looking** continues.
+     - When several scores use the same instrument, the list has two groups. **Merge into one score** reduces all tracks together into a single score. **Each score on its own** keeps the scores and reduces each one: "per score 4 + 3" leaves 4 tracks in one score and 3 in the other.
+     - Numbers already worked out and rows set by hand stay when you choose something else or come back from another tab, as long as the song has not been edited. Instruments you tried go back to the song's own when you close the window.
      - With **Protect** on, that instrument loses no tracks and no notes. Sharing a score between two players is used only when you turn it on.
-     - Choose another instrument under **Instrument** to work the plan out for it. Notes outside its range are not lost but sound in a different octave, and their number is shown under the row. The music box and gramophone cannot be chosen.
+     - Choose another instrument under **Instrument** to work the plan out for it. The list shows the number of folded notes (notes outside the range that sound in a different octave) and marks **Suggested** instruments. The notes also move to the octave with the fewest folded notes, and any that remain are counted under the row. The music box and gramophone cannot be chosen.
+     - **Compare instruments and keys…** opens the comparison window for that score. Choose an instrument and octave and press **Add to plan** to recalculate the plan without changing the song. The key moves the whole song, so here you can only look at its values.
+     - When a suggested instrument matches another row, **Calculate merge gain** appears. Press it to work out the tracks and lost notes when merged with that row.
    - Tracks over the limit are handled in this order: distribute chords, trim text only, add empty tracks (if the target leaves room), drop notes.
    - Bass drum and cymbals stay on one track. **Split to another track** adds an empty track, which counts toward the total.
      - Hits at the same place in each bar, such as halfway through beat 2, are dropped together. The first beat of a bar is never dropped. Turn off any group you want to keep.
      - **Lengthen notes** (off by default) writes notes longer to remove rests. No notes are dropped, but the hits ring longer.
    - If the target can't be met, the lowest possible track count and the reason appear above the table, along with the tracks and dropped notes for each stronger level. The level changes only when you press its button.
+   - When a track is over the limit and moving the key would save more than 3% of the characters, a notice appears above the table. Check it with **Compare instruments and keys…** in the notice; applying it changes the key of the song and works out the plan again.
    - The total shows tracks, dropped notes, books, and players needed, plus how many notes larger targets would drop. Listen, then apply; one undo brings everything back.
 
 For Distribute chords and Merge chords, check the character counts before and after in the window, then apply. Applied changes can be undone with Ctrl+Z. Split into score books does not change the original song; it only makes the output for each book. Use the per-score copy buttons in each book.
@@ -1122,7 +1136,7 @@ Song menu → Fit the character limit → **Merge chords** works on a group of t
 - Merge several scores into one (1.1.5, Labs): reduces the tracks of several scores of the same instrument, such as two piano scores, together into one score. If you merge each score separately, notes are dropped even where only one score plays. Merging them together also uses the rests of the other scores, so fewer notes are dropped. The piano roll, tab and staff views share the same window.
   - It appears at the end of the **Track group** list, for example "Piano (1) + Piano (2) · 2 scores, 12 tracks". With three or more scores, choose which ones to merge under **Scores to merge**.
   - **Target number of tracks** starts at 6, the number of tracks one score holds. If the tracks can't be reduced to 6, you can't apply and the reason is shown.
-  - **Merge plans** lists the plans with the fewest dropped notes first, and the first one is recommended. Plans over the character limit come last. With more than 60 combinations, only representative plans are checked: last score first, tracks with fewest notes first, and first score first. Changing the table yourself makes it **Your own plan**.
+  - **Merge plans** lists the plans with the fewest dropped notes first, and the first one is recommended. Plans over the character limit come last. With more than 60 combinations, representative plans appear first (last score first, tracks with fewest notes first, and first score first), and BiNote then keeps looking for combinations that drop fewer notes. Pressing **Stop** keeps the plans found so far. Changing the table yourself makes it **Your own plan**.
   - The selected plan shows its steps and the characters of each track after merging. Use **Listen** to hear it before applying.
   - When you apply, the tracks gather in the first of the **Scores to merge** and the other scores are removed. The name and tab tuning of the first score are kept. One undo brings everything back.
   - Scores can't be merged together when mute, solo, channel volume, pan or the sound chosen in the sound pack differs, when a track is locked, when tracks of different instruments are mixed, or when the score splits into a score book. The window shows the reason for each score.
@@ -1232,7 +1246,7 @@ Key signature (1.1.0): the key signature in MIDI and MusicXML files is read as t
 |---|---|---|
 | Project .mme | Save project (Ctrl+S) | Recommended for keeping your work and moving it to another device. Keeps fractional positions, track structure and editor state (older .mmlce files also open) |
 | 3MLE .mml | Save as 3MLE (Ctrl+Alt+S) | To open in 3MLE. The default is CP949, and characters it lacks become ?, so save as UTF-8 if needed |
-| MabiIcco .mmi | Save as MabiIcco (Ctrl+Shift+S) | To open in MabiIcco. In the save window you choose the tracks to export and preview how they are packed into MabiIcco tracks (melody, chord 1, chord 2 and song slots): tracks of each score with the same instrument and pan are packed three at a time, in order (Pack automatically). With **Pack by hand** you add and name MabiIcco tracks and choose which one each track goes into and the slot order. Opening an .mmi shows a matching window where you choose the BiNote score for each MabiIcco track (recommended: gather them in order into one score up to 6 chords). In both windows, "Don't ask next time" saves or imports with the recommended settings without the window; undo it in Settings → Save. BiNote tells you about notes that do not fit its grid (96 per quarter note). Opening an .mmi and saving it again keeps the song part, the song instrument, pan and track visibility, and tracks whose source you did not change keep your own notation and start position |
+| MabiIcco .mmi | Save as MabiIcco (Ctrl+Alt+Shift+S) | To open in MabiIcco. In the save window you choose the tracks to export and preview how they are packed into MabiIcco tracks (melody, chord 1, chord 2 and song slots): tracks of each score with the same instrument and pan are packed three at a time, in order (Pack automatically). With **Pack by hand** you add and name MabiIcco tracks and choose which one each track goes into and the slot order. Opening an .mmi shows a matching window where you choose the BiNote score for each MabiIcco track (recommended: gather them in order into one score up to 6 chords). In both windows, "Don't ask next time" saves or imports with the recommended settings without the window; undo it in Settings → Save. BiNote tells you about notes that do not fit its grid (96 per quarter note). Opening an .mmi and saving it again keeps the song part, the song instrument, pan and track visibility, and tracks whose source you did not change keep your own notation and start position |
 | MIDI .mid | Save as MIDI | For DAWs and similar. Instruments become GM programs, and bass drum and cymbal go on the drum channel. Extra soundpack instruments written only as a number (#42.3 etc.) get the GM program of the instrument found in the loaded pack, and pitches stay as written. Notes of different pitches tied with `&` are saved as separate notes in MIDI |
 | WAV | Save as WAV | Renders the whole song with the current sound packs into an audio file (mute and solo as heard). Needs a sound pack. To get one file per track, use **Save tracks as WAV** in the same menu (chapter 12) |
 | MML@ text | Export MML | For pasting into the game |
@@ -1248,7 +1262,7 @@ Set this in Settings → **Saving**.
 - Chrome and Edge on a PC: the default is **Choose folder and name each time**. As when opening a file, a save dialog opens so you pick the folder and file name, and the next save starts in the folder you used last. For a WAV, press the **Save** button that appears once it is rendered.
 - With this setting, once you save a project (.mme) (or open a project with **Open score**), the next save (Ctrl+S) writes straight to the same file without a dialog.
   - For an opened file, the first save asks once for permission to write.
-  - To save to a new file, pick File → **Save as…** (you can give it a shortcut in the key settings).
+  - To save to a new file, pick File → **Save as…** or press Ctrl+Shift+S.
   - If the file was moved or deleted and cannot be written, the save dialog opens again.
   - On iPad and Safari, browser limits mean every save goes through the share sheet or downloads.
 - Chrome and Edge on a PC: pick **Save straight to a set folder** and choose a folder, and every saved file goes there without asking.
@@ -1361,7 +1375,7 @@ The **?** menu next to Settings (⚙) in the top bar has Guide, Shortcuts, What'
 - Lab marks (used for undoing and for the tab display) are saved only in BiNote project files (.mme).
 - They work on the selected notes in the piano roll, and on the selected notes (or the note at the cursor) in the tab.
 
-The remaining sections of chapter 12 cover regular and Labs features together, by kind. In 1.1.0 most of them became regular features and work without turning Labs on. Still in Labs: Add pedal, Start from chords, Add chord accompaniment, Reharmonize, Add reverb, Tempo from score video bar changes, Turn tempo patches into note lengths, Double or halve the notation, Print score, Match tempo to the reference, Match volume to the reference, Resolve out-of-range tempos into note lengths, Song fix-up, Join another song, Trim original, Transcribe from audio, Original level guide, Tap to sync, Pen input, New chord split for MIDI import, Per-bar tempo import and per-beat grid, Keep important notes in Merge chords, Target number of tracks in Merge chords, Merge several scores into one in Merge chords, Choose how to play score books, Lengths outside the game, Chord name row, Ensemble guide, Rearrange sections, Find similar passages, Phrase shelf, Compare instruments and keys, Share, Keep original pitch, Sound map, Show as Symbols, and the switches in Settings → Labs (Show button names, Hear edits during playback, Fade notice).
+The remaining sections of chapter 12 cover regular and Labs features together, by kind. In 1.1.0 most of them became regular features and work without turning Labs on. Still in Labs: Add pedal, Start from chords, Add chord accompaniment, Reharmonize, Add reverb, Tempo from score video bar changes, Turn tempo patches into note lengths, Double or halve the notation, Print score, Match tempo to the reference, Match volume to the reference, Resolve out-of-range tempos into note lengths, Song fix-up, Join another song, Trim original, Transcribe from audio, Original level guide, Tap to sync, Pen input, New chord split for MIDI import, Per-bar tempo import and per-beat grid, Keep important notes in Merge chords, Target number of tracks in Merge chords, Merge several scores into one in Merge chords, Choose how to play score books, Lengths outside the game, Chord name row, Ensemble guide, Rearrange sections, Find similar passages, Phrase shelf, Compare instruments and keys, Share, Keep original pitch, Sound map, Show as Symbols, Drum Staff, MIDI output, and the switches in Settings → Labs (Show button names, Hear edits during playback, Fade notice).
 
 ### Staff in detail
 
@@ -1386,9 +1400,9 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Choose Staff and the whole editing area shows the staff, wrapped into lines that fit the width like printed music and scrolled vertically (each line starts with its clef and name; lines other than the last are stretched toward the full width).
   - Only the lines on screen are drawn, and during playback the view follows the line with the playhead.
   - Click an empty spot to move the cursor to that spot on that line.
-  - Each instrument has its own layout (the staff above the editor uses the same): piano, harp, music box and gramophone combine the tracks of one score that use the same instrument into a grand staff split at middle C (o4c), bass drum and cymbal get an unpitched percussion staff, and other instruments get one staff per track.
+  - Each instrument has its own layout (the staff above the editor uses the same): piano, harp, music box and gramophone combine the tracks of one score that use the same instrument into a grand staff split at middle C (o4c), bass drum and cymbal get an unpitched percussion staff (one staff for the whole song when **Drum Staff** in Labs is on), and other instruments get one staff per track.
   - On a grand staff, notes at the same spot with the same length become one chord, and notes that overlap with different lengths go to a second voice (stems down).
-  - Guitar is written an octave higher than it sounds, as is usual for guitar music, with an 8 under the clef (8vb); xylophone and music box, which sound an octave higher in the game than the written note, are written at their MML pitch with an 8 over the clef (8va).
+  - Guitar is written an octave higher than it sounds, as is usual for guitar music, with an 8 under the clef (8vb); xylophone and music box, which sound an octave higher in the game than the written note, are written at their MML pitch with an 8 over the clef (8va). Instruments that sound two octaves higher, such as the Mabinogi violin and cello, get a 15 (15ma).
   - You can select, enter and edit notes in the Staff tab too (see the staff selection, editing and note input items below). Record a MIDI keyboard in the piano roll or Tab, or with Labs on in the staff too (1.1.5).
   - The song file remembers the Staff tab; versions without it open the song in the piano roll.
 - Staff slurs and track colors (1.1.0, view only): among notes joined with &, the same pitch is still drawn as a tie, and a chain that changes pitch (a slide, such as c&d&e) is drawn as one slur curve from its first note to its last (same-pitch notes inside the chain also get their tie). & is looked up only within the original track, so on the grand staff a note is never joined to another track's note.
@@ -1508,7 +1522,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Fast notes spread over several tracks are not joined with **All tracks**. Select them and apply with **Selected notes**. The window tells you when there are many such places.
   - The window shows how many notes are joined and how many rests are left, and **Listen (original)** and **Listen (joined)** let you compare. If the scope is longer than four bars, you hear four bars from the first changed bar after the cursor.
   - Tied notes count as one sound and their last piece is extended.
-  - The last note of a track, notes already touching the next one, notes whose new length can't be written exactly (game lengths on mobile, tick grid on PC) and notes in locked tracks are skipped and counted.
+  - The last note of a track, notes already touching the next one, notes whose new length can't be written exactly (game lengths in Mabinogi Mobile, tick grid in Mabinogi) and notes in locked tracks are skipped and counted.
   - You can give it a key in Key settings. The key applies to the selected notes at once, using the **Gaps to fill** you last chose in the window, and the status bar shows how many rests are left.
   - Edit → **Restore original** reverts it, and **Edit again** lets you change the gap setting (Edit again from 1.1.5).
 - Add pedal (1.1.0, Labs → Techniques & ornaments ▸ → **Add pedal…**, **Let ring…** in the tab view): adds a sustain pedal to notes you already have.
@@ -1615,7 +1629,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
 - Triplet on/off (1.1.0, Edit → Edit notes ▸, `/`): the partner of the dot key.
   - The selected notes are scaled ×2/3 (to triplets) or ×3/2 (back) from the first note, so starts move too.
   - Three 8th notes become one connected 8th triplet group, leaving an 8th rest of room after it.
-  - Dotted, joined or mixed lengths, results that can't be written as one length (l64 on mobile), and undoing a triplet that would have to stop before the next note are left alone with a notice.
+  - Dotted, joined or mixed lengths, results that can't be written as one length (l64 in Mabinogi Mobile), and undoing a triplet that would have to stop before the next note are left alone with a notice.
   - With nothing selected it switches the new-note length, such as 8 ↔ 12.
   - With several tracks selected in the piano roll, all tracks change from the same reference, like length ×2/½ and the dot key.
 - Drag several note ends together (1.1.0): in the piano roll, with two or more notes selected, grabbing the end of one of them and dragging moves the ends of all selected notes (other tracks' notes too in a multi-track pick) by the same amount.
@@ -1639,7 +1653,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - It uses the same path as the insert mode of Paste another song, so tempo and time signature return to the original at the end of the block, and the reference and background video offsets move by the same rules.
   - With **Also copy structure markers** on, the block's structure markers come along; work memos and made-tool marks such as arpeggio are not duplicated (a made record crossing the insert point is cut).
   - The window previews the notes coming in, the notes pushed back, the notes split in two and, per track, the character count (now → after / limit); tracks over the limit are shown in red but not blocked.
-  - One undo step reverts it. View → Panels ▸ → **Marker list** is a floating panel that lists structure markers by position (bar:beat), name and time; press a row to go there.
+  - One undo step reverts it. View → Panels ▸ → **Marker list** is a floating panel that lists structure markers by position (bar:beat), name and time; press a row to go there. With Labs on, the scissors button in a row sets whether score books are split there (1.1.5).
   - **Loop** at the end of a row sets the loop range from that marker to just before the next one, and **Duplicate…** opens the duplicate window for the same range.
   - **Go to bar** (Ctrl+G) asks for a bar number and goes to its start, and **Previous marker / Next marker** are Ctrl+Shift+←/→ in the BiNote key layout (changeable in Key settings).
 - **Rearrange sections** (1.1.5, only while Labs is on): move, take out or repeat sections to build a new order and open it as a new song. Use it to make a short version without the interlude, or to lift out a drums-only passage and join what is around it. Piano roll, tab and staff open the same window.
@@ -1771,7 +1785,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Baking still decodes one source at a time and adds it to the result, so the limits (length and size) don't change with more lanes.
 - Ensemble guide (1.1.5, Labs): shows the players, instruments, length, tempo and character counts a song needs in the game, and lets you write who plays each part and copy it as a role list.
   - Where: Labs → **Whole song ▸** → **Ensemble guide…**, **Ensemble guide…** in the inspector, or Command search (ensemble guide, role list, players). The same content is at the top of the **Export MML** window. It is the same in the piano roll, tab and staff.
-  - How players are counted: the first player plays tracks 1 to 3 of a score, and each track from track 4 on counts as one more player, because tracks from the 4th on make no sound when one person plays a 3-chord instrument alone. A track among 1 to 3 with its own instrument also counts as one player. Music boxes and gramophones are listed separately, not as people. Tracks without notes are not counted. For Mabinogi PC, one score counts as one player (not measured yet).
+  - How players are counted: the first player plays tracks 1 to 3 of a score, and each track from track 4 on counts as one more player, because tracks from the 4th on make no sound when one person plays a 3-chord instrument alone. A track among 1 to 3 with its own instrument also counts as one player. Music boxes and gramophones are listed separately, not as people. Tracks without notes are not counted. For Mabinogi, one score counts as one player (not measured yet).
   - Length: the length played in the game. The rest at the very end of the song is left out because the game drops it.
   - Player name: names are saved only in the project file (.mme), never in the code you paste into the game or in other file formats. You can undo them.
   - Copy role list: copies the title, players, length, tempo, and the instrument and player of each part as plain text. It stays within 2,000 characters by first leaving out the bar count and track numbers.
@@ -1783,7 +1797,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Copying: **Export MML** shows the score as two lines, **1st player** and **2nd player**. Copy one line at a time, and each player pastes their own. Each sheet also carries the other player's tracks silently. The game uses the longest track of a sheet and the tempo from every track, so this keeps both players at the same length and tempo, even when you play several score books in a row.
   - Display: in the track list, the first track of each part has a **1st player** or **2nd player** tag, with a line between the two parts. The piano roll, tab and staff share this list, and the staff also shows the tag above the staff name. Music box and gramophone scores with 4 or more tracks show Music box 1, Music box 2 and so on.
   - In piano or harp staff notation, the song check tells you when one staff holds tracks of both players. The staves don't change.
-  - It isn't available when 3 or fewer tracks have notes, or when a track has its own instrument. Music box and gramophone scores are already split across several boxes, so there is nothing to turn on. Mabinogi PC doesn't have this item.
+  - It isn't available when 3 or fewer tracks have notes, or when a track has its own instrument. Music box and gramophone scores are already split across several boxes, so there is nothing to turn on. Mabinogi doesn't have this item.
 - Share (1.1.5, Labs): turns a short song into a single link to send in Discord or another chat. The song stays inside the link and is never uploaded.
   - Where: Labs → Import & export ▸ → **Share…**, Command search (share, link), or **Share…** in the Ensemble guide at the top of the **Export MML** window. It is the same in the piano roll, tab and staff.
   - Copy link: copies the link. On phones and iPad, **Send link…** also opens the share sheet.
@@ -1793,6 +1807,35 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - A song with note lengths the game can't use can't become a link. Fix the lengths first.
   - When you get a link: the **Shared song** screen shows the players, instruments, length, tempo and character counts, and lets you listen first. **Open** opens it as a new song; **Close** leaves your current song as it is. This screen opens even when Labs is off.
   - On iPad and iPhone the link opens in the browser, which stores its data separately from the BiNote installed on the Home Screen. To use the song in the installed app, save it as a project file and open that file there.
+- Switch game (Mabinogi, 1.1.5 beta, Labs): edits and exports a song for Mabinogi, the PC online game from 2004, under its rules. Mabinogi Mobile played on a PC is still Mabinogi Mobile. It appears only in beta versions and works the same in the piano roll, tab, and staff.
+  - Where: choose **Mabinogi (experimental)** under Labs → Game ▸. If you turned on the no-vocal-part option in the game's compose window, choose **Mabinogi, no vocal part (experimental)**. Notes and tempo do not change, and one undo reverts the switch.
+  - Rules: a score has three tracks (melody, chord 1, chord 2) with limits of 1200, 800, and 500 characters (1600, 1200, and 900 without the vocal part). The shortest length is l64 (dotted l64. included). Lengths are written in units of 1/384 of a whole note.
+  - Tempo: written where a note or rest starts, not in the middle of a sounding note. If there is no such place, it is written inside the note and you are told.
+  - Slurs: notes of different pitches tied with & play with the second note struck again, and Song check points them out. The code you paste into the game leaves out these &, and MIDI and MusicXML exports contain separately struck notes. The screen and saved files keep the & as you wrote it. Techniques that tie different pitches with &, such as slides and bends, are not made. An & between notes of the same pitch still joins them. This comes from a Mabinogi player and has not been checked in the game.
+  - Drum: available only in Mabinogi songs. Each note is a different sound: `o2f` bass drum, `o2g` low tom, `o2a` snare, `o2b` rim shot, `o3c` side stick, `o3d` ghost snare, `o3e` middle tom, `o3f` high tom, `o3g` open hi-hat, `o3a` closed hi-hat, `o3b` foot hi-hat, `o4c` crash, `o4d` crash choke, `o4e` ride, `o4f` ride cup. Notes not in this list make no sound, and Song check points them out. Transpose and Major/minor change leave drum, bass drum, snare drum and cymbal notes where they are.
+  - Importing drums: with **Game for new and imported songs** set to Mabinogi, drums in MIDI and Guitar Pro files are moved to the notes above. When it is set to Mabinogi Mobile they are moved only to bass drum and cymbals.
+  - Game for new songs: choose it with **Game for new songs** on the start screen or Labs → Game for new and imported songs ▸. Both are the same setting. New scores, Start from chords, built-in templates, MML@ paste, and 3MLE, MabiIcco, MIDI, MusicXML and Guitar Pro files all open as songs for this game. Projects (.mme) and recent work open for the game they were saved with.
+  - Game label: the game of the open song appears above the track list (in the top bar when the track list is collapsed or in the previous layout) as **Mobile** or **Mabinogi**. Press it to switch games. Recent work also shows the game of each song.
+  - Things to check after switching: below the toolbar you see counts of instruments missing from the game, notes that make no sound, instruments heard at a different height, tracks over the character limit, and so on. The counts update as you edit, and the notice disappears when nothing is left.
+  - Accent color: the accent color turns orange while a Mabinogi song is open. You can pick a color for each game in Settings → Display.
+  - Mabinogi songs use that game's instrument list. Added ukulele, whistle, roncadora, tuba, lyre, electric guitar, cello, gayageum, bass guitar, snare drum, five festival instruments, and four tuned instruments. Instruments found only in Mabinogi Mobile are not in the list. Songs that already use them are left as they are, and Song check points them out.
+  - Each Mabinogi instrument has a fixed set of notes with sound. Other notes stay silent, and Song check points them out. For instruments that sound octaves above the written note, such as the violin, imported MIDI notes are written that much lower.
+  - Load the sound files (.dls) of Mabinogi as sound packs and they are matched to the instruments of Mabinogi songs.
+  - Character limits and length counting follow known values and have not been confirmed in game. Instrument ranges and timbre boundaries are read from the game's sound files, and the volume curve is borrowed from Mabinogi Mobile.
+- Convert for another game (1.1.5 beta, Labs): converts a Mabinogi Mobile song for Mabinogi, or the other way round. Switch game only changes the game and leaves the notes, while converting matches instruments and octaves so that the pitch and volume heard in the game stay the same. It appears only in beta versions and works the same in piano roll, tab and staff.
+  - Where: Labs → Game ▸ → **Convert for another game…**, or Command search. If you switched the game first, open it from the notice shown after switching or from the game label next to the song title. The song check also has a button on the lines about instruments that are not in this game and notes that make no sound.
+  - **Original game** is the game the notes were written for. If you only switched the game of this song, choose the game it had before.
+  - Instruments: if an instrument with the same name exists, it is used. If another instrument plays more notes at the same pitch, a button shows it with the number of notes. Timbre is not compared, so check it with **Listen**. For an instrument that is not in the target game, choose another one or **Leave as is**.
+  - Written octave: the default keeps the pitch you hear. If many notes change octave, you can move the whole score by one or two octaves.
+  - Splitting scores: a Mabinogi score has three tracks. Scores with more tracks are split into several scores, and a track with its own instrument becomes its own score. In scores over the character limit, longer tracks move to the slots with a larger limit. Both can be turned off. Whether the order of tracks changes the sound has not been checked in the game.
+  - Lengths: shown only when converting for Mabinogi Mobile. It uses the same calculation as Restore tuplets below.
+  - Original song: with **Make a copy as new work**, this song stays in recent work and a copy with the game name in its title opens. With **Change this song**, one undo reverts it. Either way, the song before converting is kept in the version list.
+  - Things to check afterwards, such as tracks over the character limit or different pitches tied with &, are only counted, not changed. The result has not been checked in the game.
+- Restore tuplets (Song → Checks ▸): songs from Mabinogi or MabiIcco have tuplets rounded down to whole ticks. This finds such lengths in a Mabinogi Mobile song and turns them back into tuplets. It can also be opened after switching the game and from the song check, and the result is the same from every place.
+  - Range: selected notes, this track, or the whole song. Locked tracks are not changed.
+  - Groups that add up (19·19·20·19·19 ticks) and groups that fit into the rest after them are chosen from the start, because the next note keeps its place. Groups are left unchosen if restoring them would stop notes from starting together with other tracks.
+  - Groups that push later notes are shown unchosen. If restored, later notes start slightly later until the next rest, so check how many notes move and by how much before choosing. Open **Choose each group** to choose them one by one.
+  - If the original code is still there, its length numbers are read. If not, groups are found from runs of equal lengths. A single note is left unchanged because it cannot be told apart from an ordinary length. In MabiIcco files (.mmi) the length numbers stand for ticks, so groups are found only from runs of equal lengths.
 - Google Drive (1.1.5, Labs): saves a song to your Google Drive so you can continue on another device, such as an iPad or a PC. It needs a Google account and an internet connection.
   - Where: Labs → Import & export ▸ → **Save to Drive**, **Open from Drive…**, or Command search (drive, google). It is the same in the piano roll, tab and staff.
   - Sign in: you sign in to Google once on each device. When you come back, the song you were editing opens again. Reopen any original audio or video you had loaded. Sign out in the **Open from Drive…** window.
@@ -2000,8 +2043,21 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Once the balance sounds right, **Move to v** at the end of a row shifts each sound to the v nearest to its current dB plus the fader, by the game's volume law (the volume curve, v15 = 0 dB), and returns the fader to 0.
   - Differences between notes (such as chord attenuation) are kept, and tied notes move with the first note's v. v has 16 steps, so before moving it shows the target and actual average dB and how many sounds stop at the v limit.
   - One undo step brings the v back, but the fader stays at 0.
-  - Locked tracks are not moved. On the PC game the volume law is not measured yet, so the button says "not measured yet".
-- Listen with another sound (1.1.0; called Listening sound before 1.1.5): press an instrument button and unfold **Listen with another sound** in the **Instrument and sound** window (chapter 1; the same window in the piano roll, tab and staff views and on phones). With several sound packs, choose the pack first; you can search by sound name or number. Choose **Hear the game instrument** to turn it off. Pick one to hear that track with it in the app. Use it to load a general soundfont (.sf2, .sf3, .dls) with instruments the game doesn't have (sax, bass, synth and so on) and compare with the original or try an arrangement with other timbres; in the game the chosen game instrument still plays. It belongs to the listening layer, so it never touches the song, MML, character count, song check or MabiIcco, 3MLE and MIDI export, and it is not part of undo; it is kept with the project file (.mme) and autosave, follows a duplicated track and is cleaned up for deleted tracks when saving. Note lengths and the cut at the sample end still follow the game instrument and only the timbre changes, so even a long sustaining preset stops at the game instrument's sample length; re-voicing across timbre boundaries is not done on these tracks. How loud v feels differs from the game, so opening Adjust volume, Dynamics vs. original or Move to v with such a track shows a notice once. Pressing notes on the keyboard, roll, tab or staff also uses the chosen sound, while the short listens in the song check, fix windows and Fit the character limit always use the game instrument. Tracks using it show the sound name on the instrument button, like Piano · ♪ Alto Sax (only ♪ on narrow rows), and the status bar shows **Another sound on**; **Game-like listening** turns these sounds off together with playback volume (the choices stay). WAV export and roll recording are made as you hear them, with a notice that they differ from the game (turn on Game-like listening to make them with the game sound); "Bake current song" in Trim original always uses the game sound. If the chosen pack isn't on this device, the game instrument plays and the box shows "(missing)"; load the pack again to get it back. If a file with the same name has a different preset name, it shows "(name differs)". Only bank 0 presets can be picked (no drum kits), and the basic sound's presets are listed too. Big soundfonts are loaded into memory whole, so loading a pack larger than the recommended size for the device (512 MB on PC, 128 MB elsewhere, not measured yet) shows a notice.
+  - Locked tracks are not moved. In Mabinogi the volume law is not measured yet, so the button says "not measured yet".
+- Listen with another sound (1.1.0; called Listening sound before 1.1.5): press an instrument button and unfold **Listen with another sound** in the **Instrument and sound** window (chapter 1; the same window in the piano roll, tab and staff views and on phones). With several sound packs, choose the pack first; you can search by sound name or number. Choose **Hear the game instrument** to turn it off. Pick one to hear that track with it in the app. Use it to load a general soundfont (.sf2, .sf3, .dls) with instruments the game doesn't have (sax, bass, synth and so on) and compare with the original or try an arrangement with other timbres; in the game the chosen game instrument still plays. It belongs to the listening layer, so it never touches the song, MML, character count, song check or MabiIcco, 3MLE and MIDI export, and it is not part of undo; it is kept with the project file (.mme) and autosave, follows a duplicated track and is cleaned up for deleted tracks when saving. Note lengths and the cut at the sample end still follow the game instrument and only the timbre changes, so even a long sustaining preset stops at the game instrument's sample length; re-voicing across timbre boundaries is not done on these tracks. How loud v feels differs from the game, so opening Adjust volume, Dynamics vs. original or Move to v with such a track shows a notice once. Pressing notes on the keyboard, roll, tab or staff also uses the chosen sound, while the short listens in the song check, fix windows and Fit the character limit always use the game instrument. Tracks using it show the sound name on the instrument button, like Piano · ♪ Alto Sax (only ♪ on narrow rows), and the status bar shows **Another sound on**; **Game-like listening** turns these sounds off together with playback volume (the choices stay). WAV export and roll recording are made as you hear them, with a notice that they differ from the game (turn on Game-like listening to make them with the game sound); "Bake current song" in Trim original always uses the game sound. If the chosen pack isn't on this device, the game instrument plays and the box shows "(missing)"; load the pack again to get it back. If a file with the same name has a different preset name, it shows "(name differs)". Every sound in a soundfont can be picked, including other banks and drum kits (from 1.1.5). The list is split into **Drum kits** and **Instrument sounds**, and sounds outside bank 0 show **Bank 8** and so on at the end of the row; the basic sound's presets are listed too. Drum kit sounds ring to their end instead of stopping with the note (up to 4 seconds). On bass drum, cymbal and snare drum tracks every note plays one sound of the kit (36, 49 and 38 by default), which you can change in **Sound from the kit**. On the Drum of a Mabinogi song the 15 parts play the same parts of the kit, listed below the sounds; parts the kit doesn't have show **no sound**. On other instruments the pitch is used as the kit number (`o4c` = 60). Mabinogi Mobile songs lose the snare and hi-hat when a MIDI or Guitar Pro file is imported, so a drum kit can't play them; to edit while hearing the full drums, set Labs → Game for new and imported songs to Mabinogi and import the file again (beta versions only). If many sound packs use up the banks, some sounds are grayed out and can't be chosen; remove packs you don't use, then add that pack again. Big soundfonts are loaded into memory whole, so loading a pack larger than the recommended size for the device (512 MB on PC, 128 MB elsewhere, not measured yet) shows a notice.
+- MIDI output (1.1.5, Labs): hear chosen tracks through a connected synthesizer or a virtual instrument (VST) on your PC instead of the app. The piano roll, tab, and staff use the same window. The song, its MML, and Song check do not change. It works in Chrome and Edge on a PC or Android, not on iPad or iPhone.
+  - Turning it on: choose the instrument button → **Listen with another sound** → **External MIDI** and the **MIDI output** window opens. Turn on **Use MIDI output**, allow it if the browser asks, and choose the **Output device**. Labs → Import & export ▸ → **MIDI output…** opens the same window. Choosing it from a score's instrument button applies it to every track of that score.
+  - Synthesizer or sound module: connect it by USB and it appears in the output device list.
+  - Virtual instrument or DAW on the PC: create a virtual MIDI port, choose that port as the MIDI input in the program that opens the virtual instrument, then choose the same port as the output device in BiNote. On a Mac, turn on the IAC Driver in Audio MIDI Setup → MIDI Studio to get a port. Some versions of Windows can create one in Windows MIDI Settings. BiNote does not open virtual instruments itself.
+  - Channels: with **Automatic**, each score uses one channel and percussion uses channel 10. Set **Channels** in the MIDI output window to **Per track** to give each track its own. When channels run out, the remaining scores play with the game instruments.
+  - A **Program** and **Bank** are sent when playback starts. Leave them empty and nothing is sent, so you hear the sound selected on the instrument. **Test sound** sends one note.
+  - Slides: bent when the note is the only one sounding on its channel, struck again inside a chord. If the pitch sounds wrong, match **Bend range** to your instrument or turn on **Strike slides again** under **Details**.
+  - Timing: if the external sound is out of step with the app, press **Try it** and adjust until the app's click and the external note sound together. The value is remembered on this device for each output device.
+  - If notes keep ringing, press **Stop all notes**.
+  - WAV files and roll recordings do not include the external device. You are told before saving, and those tracks are saved with the game instruments.
+  - If the device is disconnected, you are told and playback goes on with the game instruments. Reconnect it and output continues. In Chrome and Edge on Windows, turn MIDI output off before unplugging the device. Unplugging while it is on can freeze the browser.
+  - If notes sent to a virtual port come back through the MIDI keyboard connection, that input is ignored automatically.
+  - The External MIDI choice, channel, and program are kept in the project file (.mme). The device and timing stay on this device. Saving the file in a version before 1.1.5-beta.9 removes the External MIDI choice.
 - Mixer tab (1.1.0, new layout): the **Mixer** tab next to MML · List in the bottom pane shows one row per track with mute, solo, volume v −/+, the playback volume fader, reset to 0 and Move to v. The fader shares the Playback volume panel's values, so it never reaches the song, MML, song check or WAV; volume v −/+ changes the song (chapter 7, Track volume v). In the new layout the Playback volume menu item and the **Playback volume on** badge open this tab.
 - Record roll: Tools → **Record roll…** plays the piano roll (or tab) area you are viewing and records just that area to a video file.
   - No menus, cursor or selection marks, at a fixed size (1280x720, 1920x1080, or portrait 720x1280, 1080x1920).
@@ -2141,7 +2197,7 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Turn the wheel over the strip to move the view back and forth. Hover with the mouse to see the bar number.
   - The strip is thinner on phones and short screens. It hides when the view is too short (a phone held sideways, for example) or while the model score of an example song is shown.
   - Set a key for **Show or hide the song minimap** in the Shortcuts window. It has no key at first.
-- Chord name row (1.1.5, Labs → **Chord name row**): shows the names of the chords sounding at each point (C, Am, G7) in one row in the piano roll, tab and staff. It is on from the start when Labs is on. It is display only, so the song and the undo list do not change.
+- Chord name row (1.1.5, Labs → Show ▸ **Chord name row**): shows the names of the chords sounding at each point (C, Am, G7) in one row in the piano roll, tab and staff. It is on from the start when Labs is on. It is display only, so the song and the undo list do not change.
   - The row is at the bottom of the ruler in the piano roll and tab, and above the top staff of each line in the staff. In the vertical piano roll it is at the note side of the ruler.
   - Only tracks you can hear are read. The names change when you mute or solo a track. Percussion is left out.
   - Where Add chord accompaniment made the notes, the row shows the chord that was chosen instead of guessing from the sounding notes. A Dm9 without its root no longer appears as FM7. If you edit the made notes in a cell, that cell is read from the sounding notes again.
@@ -2153,13 +2209,22 @@ The remaining sections of chapter 12 cover regular and Labs features together, b
   - Right-click the row to hide it. You can turn off **Show seventh chords** and **Show uncertain chords** in Settings → Display → **Chord name row**.
   - The row is recorded in roll videos only when you select **Include the chord name row** in the recording window.
   - Set a key for **Show or hide the chord name row** in the Shortcuts window. It has no key at first.
-- Show as Symbols (1.1.5, Labs → **Show as Symbols**): shows short notes made with BiNote's tools as notation symbols in the staff and tab. It is on from the start when Labs is on. It is display only, so the song and the MML for the game do not change.
+- Show as Symbols (1.1.5, Labs → Show ▸ **Show as Symbols**): shows short notes made with BiNote's tools as notation symbols in the staff and tab. It is on from the start when Labs is on. It is display only, so the song and the MML for the game do not change.
   - These are shown as symbols: Cut short (staccato dots, or wedges at 1/3 of the original length or less), Add grace notes (small notes), trill (tr) and tremolo (slashes), and the roll style of Arpeggio (a wavy line).
   - In the tab, grace notes are small fret numbers, and a trill shows the other fret, as in `tr(5)`.
   - The piano roll always shows the real notes. The staff also shows them while you are entering notes or re-entering only pitches.
   - Selecting a symbol selects all the notes in it. In the tab, changing the fret number of a trill or of a note with grace notes moves all its notes, and deleting it deletes them all. Turn this off to change lengths and ties.
   - These stay as real notes: places where you edited only some of the notes afterwards, trills with a note other than 1 or 2 semitones above, short notes you entered yourself, and staccato and pedal imported from files.
   - Turn it on or off with the **Symbols** button above the staff or in the Labs menu. Set a key for **Toggle Show as Symbols** in the Shortcuts window. It has no key at first.
+- Drum Staff (1.1.5, Labs → Show ▸ **Drum Staff**): gathers bass drum and cymbal tracks onto one staff in the staff view, like a drum score. Tracks in different scores are gathered too. It is on from the start when Labs is on. It is display only, so the song and the MML for the game do not change.
+  - Cymbals are drawn above the staff with × heads and stems up. The bass drum is drawn in the bottom space with round heads and stems down.
+  - In Mabinogi songs, each of the 15 sounds of the **Drum** instrument has its own position and head shape, and the snare drum instrument uses the snare position.
+  - Click a note to select the track it belongs to. When several tracks hit the same instrument at the same time, one head is drawn.
+  - The gathered staff is placed where the first percussion track is.
+  - Even when Layer is **Score**, selecting a bass drum or cymbal score also shows the percussion of the other scores. With **Selected track**, only that track is shown. Tracks you have hidden are not gathered.
+  - Printed scores look the same. When you print **Staff and tab**, the gathered staff has no tab. MusicXML export keeps the tracks separate and writes only the note positions and head shapes the same way.
+  - This works in the staff view only. The piano roll and tab still show each track.
+  - Set a key for **Toggle Drum Staff** in the Shortcuts window. It has no key at first.
 - Command search (1.1.0): open it with Ctrl+K (Cmd+K on Mac), the magnifier button on the top bar, or ? → **Command search…**.
   - Find any command in the menus (File, Edit, Song, View, Tools, Labs, play options, ?, Settings) by name and run it with Enter or a tap.
   - Each row shows its menu place (for example Song › Tempo) and shortcut, and on/off items get a ✓.
@@ -2184,33 +2249,42 @@ My keymaps (1.1.0): the built-in keymaps (BiNote default, MabiIcco compatible, B
 |---|---|---|
 | File | Ctrl+O | Open file |
 | | Ctrl+S | Save project |
-| | Ctrl+Shift+S | Save as MabiIcco |
+| | Ctrl+Shift+S | Save as (downloads a new file in browsers that cannot ask where to save) |
+| | Ctrl+Alt+Shift+S | Save as MabiIcco |
 | | Ctrl+Alt+S | Save as 3MLE |
+| | Ctrl+Shift+C | Open Export MML |
 | | Ctrl+P | Open Print score (with Labs on; otherwise the browser's own print) |
 | Playback | Space | Play / pause |
 | | F5 | Play |
 | | Esc | Stop |
-| | Home / End | Move the play cursor to the start / end of the song |
-| | Ctrl+← / Ctrl+→ | Move the play cursor to the start of the previous / next bar (F4 / F6 in MabiIcco compatible) |
-| Edit | Ctrl+Z / Ctrl+Y | Undo / Redo |
+| | Home / End | Move the edit cursor to the start / end of the song (Home and F3 in MabiIcco compatible) |
+| | Ctrl+← / Ctrl+→ | Move the edit cursor to the start of the previous / next bar (F4 / F6 in MabiIcco compatible) |
+| | Ctrl+G | Go to bar |
+| | Alt+R | Turn the loop range on or off (same as the loop button in the playback bar) |
+| Edit | Ctrl+Z / Ctrl+Y, Ctrl+Shift+Z | Undo / Redo |
 | | Ctrl+A | Select all notes in the current track. Press again for this score, and again for all shown tracks (the tab starts at this score; the staff widens too from 1.1.0) |
 | | Shift+Home / Shift+End | Select all notes before / at and after the edit cursor (in the tab: every track of this score) |
+| | Alt+A | Select notes on all tracks in the loop range |
 | | Ctrl+C / X / V | Copy / cut / paste |
+| | Ctrl+Shift+V | Paste in place (where the notes were copied from) |
 | | Ctrl+D | Duplicate the selected notes right after themselves |
 | | Delete, Backspace | Delete selected notes |
 | | Ctrl+] / Ctrl+[, + / - | Length ×2 / ½ (new-note length when nothing is selected) |
 | | . | Add / remove dot (new-note length when nothing is selected) |
+| | / | Triplet on / off |
+| | Ctrl+\ | Open Set selected note length |
 | | Alt+P | Transpose |
 | | Alt+K | Toggle piano roll key lock |
-| | Ctrl+F / Ctrl+H | Find / find and replace in the MML editor |
-| | F3 / Shift+F3 | Find next / previous |
+| | Ctrl+F / Ctrl+H, Ctrl+Alt+F | Find / find and replace in the MML editor (⌘F / ⌘⌥F on Mac; macOS uses ⌘H to hide the app) |
+| | F3 / Shift+F3 | Find next / previous (in MabiIcco compatible, F3 goes to the song start, so press Enter in the find box to find the next match) |
 | Note | Shift+↑ / ↓ | Octave up / down |
 | | Alt+↑ / ↓ | Volume up / down |
 | | Alt+L | Tie or untie to the next note with & |
-| | Alt+S | Split at the play cursor (in the tab, at the tab cursor) |
+| | Alt+S | Split at the edit cursor (in the tab, at the tab cursor) |
 | | Alt+G | Glue touching notes of the same pitch |
 | Events | Alt+B | Add or edit a tempo |
 | | Alt+M | Add a marker |
+| | Alt+Shift+M | Split score books at cursor on or off (Labs) |
 | | Alt+N | Add a work note |
 | | T | Tap tempo (while the tap tempo bar is open) |
 | | R | Start recording / stop and insert (while the MIDI keyboard recording bar is open) |
@@ -2231,6 +2305,10 @@ My keymaps (1.1.0): the built-in keymaps (BiNote default, MabiIcco compatible, B
 | | 0 | Rest (moves the cursor by the new note length) |
 | View | Alt+T | Piano roll / tab |
 | | Alt+O | Horizontal / vertical roll |
+| | Alt+E | Re-enter pitches in the staff on or off |
+| | Alt+W | Note entry in the staff on or off |
+| | Alt+[ / Alt+] | Show or hide the track list / the inspector |
+| | Alt+\ | Fold or unfold the bottom pane |
 | | Ctrl+/ | Shortcut settings |
 | | Ctrl+/ (in the MML box) | Wrap or unwrap the selected text in a comment |
 | | Ctrl+K | Command search |
@@ -2243,6 +2321,7 @@ View keys (1.1.0): keys that only work inside a view are now listed in the short
 |---|---|---|
 | Piano roll | ↑ / ↓ | Selected notes a semitone (a scale step with key lock). Vertical roll: → / ← |
 | | ← / → | Selected notes one grid step earlier / later. Vertical roll: ↓ / ↑ |
+| | P / E / D / C | Draw / Select / Eraser / Scissors tool (also right after clicking a tool button; not used in the tab and staff) |
 | Tab | ← → ↑ ↓ (Shift+↑ ↓) | Cursor one cell / one string |
 | | Shift+← / → | Extend or shrink the selection from the cursor |
 | | + = - (keypad + -) | Length ×2 / ½ |
@@ -2257,6 +2336,7 @@ View keys (1.1.0): keys that only work inside a view are now listed in the short
 | | ↑ / ↓ | Last note a semitone (ignores key lock: for accidentals) |
 | | Esc | Turn off |
 | Note input | A-G (fixed) | Enter a note of that pitch |
+| | Shift+A-G (fixed) | Stack a chord note on the note just entered |
 | | ← / → | Cursor to the previous / next boundary |
 | | ↑ / ↓, Shift+↑ / ↓ | Note just entered a semitone, an octave |
 | | + = | Lengthen the note just entered |
@@ -2277,6 +2357,8 @@ BiNote shortcuts v2 (1.1.0): a third built-in keymap with keys aligned across th
 With notes selected, plain ←→ still differ per view (piano roll moves notes, staff selects the neighbour, tab moves the cursor). These commands are also in BiNote default and MabiIcco compatible without keys, so you can assign just the ones you want.
 
 All three keymaps (1.1.0): F2 renames the current track. Alt+digit (v of selected notes) works in the piano roll, tab and staff. MabiIcco compatible also has Space (play/pause), PageUp/PageDown (previous/next track), Alt+T, Alt+O, Ctrl+/, Ctrl+Shift+←→ (previous/next marker) and Ctrl+←→ (previous/next bar, alongside F4/F6). In the tab view Esc stops playback while playing. Bound keys never fall through to the browser's back navigation or menu, even when there is nothing to do. On Mac and iPad the windows and menus show ⌘ instead of Ctrl and ⌥ instead of Alt. On Korean keyboards the right Alt key is the Korean/English key, so press Alt combinations with the left Alt.
+
+Keys changed in 1.1.5: Ctrl+Shift+S now runs **Save as** instead of Save as MabiIcco, which moved to Ctrl+Alt+Shift+S. In MabiIcco compatible, F3 now goes to the **song start** instead of the next match. To go back, open the Shortcuts window, press **+ key** on the **Save as mmi** row and press Ctrl+Shift+S, and do the same with F3 on the **Find next** row. Keys you set yourself and keymaps you made earlier do not change. Commands without a key (playback metronome, mute and solo for the current track, and so on) get a key the same way.
 
 ---
 

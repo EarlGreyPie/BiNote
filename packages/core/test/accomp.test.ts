@@ -10,7 +10,11 @@ import {
   cmp,
   defaultAccompVolume,
   emptySong,
+  isSilentPitch,
+  PC_PROFILE,
   planAccomp,
+  ACCOMP_PATTERNS,
+  soundingRangeOf,
   rat,
   recordMade,
   restoreMade,
@@ -303,5 +307,17 @@ describe("화음 종류마다 음이 들어가는지", () => {
         expect(new Set(chord.map((p) => (p - root) % 12))).toEqual(new Set([0, 2, 4]));
         expect(chord[2]! - chord[0]!).toBeLessThan(12);
       }
+  });
+
+  it("악기에서 소리가 나지 않는 음은 고르지 않는다 (PC 베이스)", () => {
+    const gaps = soundingRangeOf(PC_PROFILE, "bass-guitar");
+    const s = suggestChords(ODE, { timeSig: FOUR, range: [rat(0), rat(8)], span: "bar", width: "easy" });
+    const silent = (range: { readonly low: number; readonly high: number }) =>
+      ACCOMP_PATTERNS.flatMap((pattern) => {
+        const plan = planAccomp(optionsFor(ODE, FOUR, s, { pattern, range }), newId);
+        return plan.ok ? plan.tracks.flatMap((t) => t.map((n) => n.pitch)) : [];
+      }).filter((p) => isSilentPitch(p, gaps));
+    expect(silent({ low: gaps.low, high: gaps.high }).length).toBeGreaterThan(0);
+    expect(silent(gaps)).toEqual([]);
   });
 });

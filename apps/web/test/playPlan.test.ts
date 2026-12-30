@@ -25,7 +25,7 @@ function fakeEngine() {
       },
       packVersion: () => state.version,
       cancelled: () => state.request !== state.current,
-      gainOf: (packId, program) => registry.gainOf(packId, program, state.gains),
+      gainOf: (patch) => registry.gainOf(patch, state.gains),
     });
   };
   return { registry, state, run };

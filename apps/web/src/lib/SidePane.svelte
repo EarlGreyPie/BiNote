@@ -19,13 +19,15 @@
     onresize: (width: number) => void;
     /** 손잡이를 두 번 누르면 처음 폭 */
     onreset: () => void;
+    /** 제목 바로 뒤 (게임 표시) */
+    titleEnd?: Snippet | undefined;
     actions?: Snippet | undefined;
     /** 접기 단추 설명 (단축키 붙임) */
     closeTitle?: string | undefined;
     children: Snippet;
   }
 
-  let { side, title, mode, width, onclose, onresize, onreset, actions, closeTitle, children }: Props = $props();
+  let { side, title, mode, width, onclose, onresize, onreset, titleEnd, actions, closeTitle, children }: Props = $props();
 
   let from: { x: number; width: number; scale: number } | undefined;
   /** 화면 배율: 칸 폭은 rem으로 그리므로 끈 거리(px)를 배율로 나눠 배율 1 기준 px로 센다 */
@@ -55,6 +57,7 @@
 <aside class="side-pane {side}" class:drawer={mode === "drawer"} style:--side-w="{width / 16}rem" aria-label={title}>
   <div class="side-pane-head">
     <span class="side-title">{title}</span>
+    {@render titleEnd?.()}
     <span class="spacer"></span>
     {@render actions?.()}
     <!-- 접기: 화살표는 칸이 들어가는 쪽. 다시 펴기는 위 띠 양 끝의 화살표 단추 -->

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { eq, emptySong, History, rat, toFloat, type Note, type Rat, type Song, type Track } from "@mmlce/core";
-import { fixedPitch, keyShift, notesInRange, parseTrackText, phraseOf, phraseShape, phraseTargets, planPhrase, scoreEnd, shiftRange, type PhraseOptions, type PhrasePlan } from "../src/index.js";
+import { eq, emptySong, History, MOBILE_PROFILE, PC_PROFILE, rat, toFloat, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { fixedPitch, keyShift, notesInRange, parseTrackText, phraseOf, phraseShape, phraseTargets, planPhrase, scoreEnd, shiftedPhrase, shiftRange, type PhraseOptions, type PhrasePlan } from "../src/index.js";
 
 // 악구 보관함 (실험실 phraseBank): 담기와 넣기 계산. 가락은 시험용으로 새로 지었다
 
@@ -176,9 +176,9 @@ describe("높이와 볼륨", () => {
     expect(keyShift(phrase(keyed(1)), make(["l1c"]), rat(0))).toBeUndefined();
   });
   it("옮길 수 있는 범위는 MIDI 0-127 안이고, 타악기 악구는 옮기지 않는다", () => {
-    expect(shiftRange(phrase(make(["o4c"])))).toEqual([-24, 24]);
+    expect(shiftRange(phrase(make(["o4c"])), MOBILE_PROFILE)).toEqual([-24, 24]);
     const high = make(["o4c"]);
-    expect(shiftRange({ ...high, tracks: high.tracks.map((t) => ({ ...t, notes: t.notes.map((n) => ({ ...n, pitch: 120 })) })) })).toEqual([-24, 7]);
+    expect(shiftRange({ ...high, tracks: high.tracks.map((t) => ({ ...t, notes: t.notes.map((n) => ({ ...n, pitch: 120 })) })) }, MOBILE_PROFILE)).toEqual([-24, 7]);
     const drum = phrase(make(["l4o4cccc"], {}, "bass-drum"));
     const home = make(["l1r"], {}, "bass-drum");
     expect(fixedPitch(drum, { pitchlessInstruments: ["bass-drum"] } as never)).toBe(true);
@@ -195,5 +195,23 @@ describe("높이와 볼륨", () => {
     expect(vols(rat(0), "l1rv5c")).toEqual([[1, 5, 3], 0]);
     expect(vols(rat(1), "l1v2cv5c")).toEqual([[0, 2, 0], 1]);
     expect(into(plan(make(["l1v2c"]), p)).map((n) => n.vol)).toEqual([6, 10, 8]);
+  });
+});
+
+describe("PC 드럼과 악구", () => {
+  it("드럼뿐인 악구는 높이를 옮기지 않고, 가락과 함께 담은 악구는 가락만 옮긴다", () => {
+    const base = { ...make(["l4 o2fa", "l4 o4ce"]), meta: { title: "", author: "", profileId: "pc" } } as Song;
+    const drumOnly: Song = { ...base, tracks: base.tracks.slice(0, 1), players: [{ id: "p1", name: "드럼", instrument: { canonical: "drum" } }] };
+    expect(fixedPitch(phrase(drumOnly), PC_PROFILE)).toBe(true);
+    const mixed: Song = { ...base, players: [{ id: "p1", name: "드럼", instrument: { canonical: "drum" } }, { id: "p2", name: "류트", instrument: { canonical: "lute" } }], tracks: [base.tracks[0]!, { ...base.tracks[1]!, playerId: "p2" }] };
+    expect(fixedPitch(mixed, PC_PROFILE)).toBe(false);
+    const { song } = shiftedPhrase(mixed, { semitones: 2, volume: 0, keepStrings: false, profile: PC_PROFILE });
+    expect(song.tracks.map((t) => t.notes.map((n) => n.pitch))).toEqual([[41, 45], [62, 66]]);
+  });
+  it("가락과 함께 담은 심벌즈의 징(o2d+)도 옮기지 않는다", () => {
+    const base = { ...make(["l4 o2d+o4c", "l4 o4ce"]), meta: { title: "", author: "", profileId: "pc" } } as Song;
+    const mixed: Song = { ...base, players: [{ id: "p1", name: "심벌즈", instrument: { canonical: "cymbal" } }, { id: "p2", name: "류트", instrument: { canonical: "lute" } }], tracks: [base.tracks[0]!, { ...base.tracks[1]!, playerId: "p2" }] };
+    const { song } = shiftedPhrase(mixed, { semitones: 12, volume: 0, keepStrings: false, profile: PC_PROFILE });
+    expect(song.tracks.map((t) => t.notes.map((n) => n.pitch))).toEqual([[39, 60], [72, 76]]);
   });
 });

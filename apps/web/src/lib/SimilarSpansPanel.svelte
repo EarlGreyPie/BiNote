@@ -241,7 +241,7 @@
       {/if}
       <button class="small" onclick={takePicked}>{t("ui.spansRetake")}</button>
     </div>
-    {#if textBad}<p class="problem" role="alert">{t("ui.spansSourceBad")}</p>{/if}
+    {#if textBad}<p class="msg-error" role="alert">{t("ui.spansSourceBad")}</p>{/if}
 
     {#if list.problem}
       <p class="empty">{t(list.problem === "few-notes" ? "ui.spansFewNotes" : "ui.spansSourceBad")}</p>
@@ -264,7 +264,7 @@
             <button class="look" aria-pressed={r.key === focus} onclick={() => look(r)}>
               <span class="where"><b>{t("ui.spansBars", { bars })}</b>{#if r.section}<span class="muted">{r.section}</span>{/if}<span class="kind {r.kind}">{t(KIND[r.kind])}</span></span>
               <span class="diff">{diffText(r)}</span>
-              {#if refused.has(r.key)}<span class="problem">{t("ui.spansRefused", { bars })}</span>{/if}
+              {#if refused.has(r.key)}<span class="msg-warn">{t("ui.spansRefused", { bars })}</span>{/if}
               {#if (!sheet || r.key === focus) && live}<SpanMini {song} source={live} row={r} />{/if}
             </button>
             <button class="small listen" aria-label={t("ui.spansListenAt", { bars })} onclick={() => listen(r)}>{listening === r.key ? `■ ${t("ui.stop")}` : `▶ ${t("ui.spansListen")}`}</button>
@@ -280,7 +280,7 @@
           <label>{t("ui.spansAddBar")} <input class="range" type="text" autocomplete="off" bind:value={addText} placeholder="101" title={t("ui.spansAddHelp")} /></label>
           <button class="small" disabled={!addText.trim()}>{t("ui.spansAddDo")}</button>
         </form>
-        {#if addProblem}<p class="problem" role="alert">{addProblem}</p>{/if}
+        {#if addProblem}<p class="msg-error" role="alert">{addProblem}</p>{/if}
       {/if}
 
       <fieldset>
@@ -296,7 +296,7 @@
             {#each fresh.chars as c (c.id)}
               <p class:over={c.after > c.limit}>{t("ui.spansChars", { track: trackName(c.id), before: c.before.toLocaleString(), after: c.after.toLocaleString(), limit: c.limit.toLocaleString() })}</p>
             {/each}
-            {#if over > 0}<p class="problem">{t("ui.spansOver", { count: over })}</p>{/if}
+            {#if over > 0}<p class="msg-warn">{t("ui.spansOver", { count: over })}</p>{/if}
           {:else}
             <p class="muted">{t(failed ? "ui.spansFailed" : "ui.spansCounting")}</p>
           {/if}
@@ -403,7 +403,6 @@
   .bad {
     border-color: var(--danger);
   }
-  .problem,
   .over {
     color: var(--danger);
   }

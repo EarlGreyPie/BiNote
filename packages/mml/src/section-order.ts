@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   add,
   barAt,
   barBounds,
@@ -23,6 +23,7 @@ import {
   ZERO,
   type KeyEvent,
   type Marker,
+  withoutCut,
   type Note,
   type Rat,
   type Song,
@@ -355,7 +356,7 @@ function plan(source: Song, given: readonly OrderPiece[]): SectionOrderResult {
   const madeIds = new Set<string>();
   const placedEnds = new Map<string, { end: Rat; own: boolean; tails: Rat[] }>();
   const tracks = source.tracks.map((t): Track => {
-    const was = chainVolumes(t.notes);
+    const was = chainVolumes(t.notes, songJoins(source));
     const original = new Map(t.notes.map((n) => [n.id, n]));
     const written = t.mml ? textTempo(t.id, t.mml, lengths).map((e) => gameAt(e.at, lengths)) : [];
     const own = trackEnd(t, lengths);
@@ -371,7 +372,7 @@ function plan(source: Song, given: readonly OrderPiece[]): SectionOrderResult {
         return { ...rest, dur: sub(block.take, n.start), tie: "none" as const };
       });
       // &가 풀려 새로 소리 나는 음은 원래 울리던 볼륨을 적는다
-      const heads = new Map(tieChains(cut).map((chain) => [chain[0]!.id, was.get(chain[0]!.id)]));
+      const heads = new Map(tieChains(cut, songJoins(source)).map((chain) => [chain[0]!.id, was.get(chain[0]!.id)]));
       for (const n of cut) {
         const vol = heads.get(n.id) ?? n.vol;
         const mark = original.get(n.id)?.made;
@@ -407,7 +408,8 @@ function plan(source: Song, given: readonly OrderPiece[]): SectionOrderResult {
         if (memos.has(m.id)) continue;
         memos.add(m.id);
       }
-      const { end: stopAt, ...rest } = m;
+      // 두 번째부터 나오는 구간의 마커는 복제된 것이라 나눌 자리 표시를 뗀다
+      const { end: stopAt, ...rest } = (p.copy ?? 1) > 1 ? withoutCut(m) : m;
       const cut = stopAt ? minRat(stopAt, run.to) : undefined;
       markers.push({ ...rest, id: `m${++markerId}`, at: add(m.at, by), ...(isMemo(m) ? {} : { label: numbered(m.label, p.copy) }), ...(cut && cmp(cut, m.at) > 0 ? { end: add(cut, by) } : {}) });
     }

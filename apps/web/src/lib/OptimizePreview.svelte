@@ -61,7 +61,7 @@
       {/if}
     </table>
   {/if}
-  {#if stillOver > 0}<p class="warn">{t("ui.previewStillOver", { count: stillOver, limit })}</p>{/if}
+  {#if stillOver > 0}<p class="msg-warn">{t("ui.previewStillOver", { count: stillOver, limit })}</p>{/if}
   <div class="actions">
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={blocked} onclick={apply}>{t("ui.apply")}</button>
@@ -98,8 +98,7 @@
     font-weight: 600;
     border-bottom: none;
   }
-  .full,
-  .warn {
+  .full {
     color: var(--danger);
   }
 </style>

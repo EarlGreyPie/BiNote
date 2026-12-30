@@ -73,7 +73,7 @@
     {/if}
   </div>
   {#if barMode === "typed" && barText.trim() !== "" && !typedBars}
-    <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+    <p class="msg-error">{t("ui.volumeBarsInvalid")}</p>
   {/if}
   <p class="muted small">{t("ui.deleteBarsHelp")}</p>
   {#if result.bars > 0}
@@ -82,22 +82,22 @@
       <p class="muted">{t("ui.deleteBarsCut", { count: result.cut })}</p>
     {/if}
     {#if result.made > 0}
-      <p class="warn">{t("ui.deleteBarsMade", { count: result.made })}</p>
+      <p class="msg-warn">{t("ui.deleteBarsMade", { count: result.made })}</p>
     {/if}
     {#if result.memos > 0}
-      <p class="warn">{t("ui.deleteBarsMemos", { count: result.memos })}</p>
+      <p class="msg-warn">{t("ui.deleteBarsMemos", { count: result.memos })}</p>
     {/if}
     {#if shiftMs > 0}
       <p class="muted">{t("ui.deleteBarsReferenceShift", { seconds: shiftMs / 1000, ms: shiftMs })}</p>
     {/if}
     {#if reference?.brokenBar !== undefined}
-      <p class="warn">{t("ui.deleteBarsReferenceOff", { bar: reference.brokenBar })}</p>
+      <p class="msg-warn">{t("ui.deleteBarsReferenceOff", { bar: reference.brokenBar })}</p>
     {/if}
     {#if videoShiftMs > 0}
       <p class="muted">{t("ui.deleteBarsVideoShift", { seconds: videoShiftMs / 1000 })}</p>
     {/if}
     {#if video?.brokenBar !== undefined}
-      <p class="warn">{t("ui.deleteBarsVideoOff", { bar: video.brokenBar })}</p>
+      <p class="msg-warn">{t("ui.deleteBarsVideoOff", { bar: video.brokenBar })}</p>
     {/if}
   {:else if bars.length > 0}
     <p class="muted">{t("ui.deleteBarsNone")}</p>
@@ -137,8 +137,5 @@
   }
   .small {
     font-size: var(--size-label);
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

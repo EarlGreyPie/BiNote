@@ -1,4 +1,4 @@
-import { planLegato, rat, trackInstrument, type GameProfile, type Song } from "@mmlce/core";
+import { hasFixedPitch, planLegato, rat, trackInstrument, type GameProfile, type Song } from "@mmlce/core";
 import { canWriteExactly } from "@mmlce/mml";
 
 /** 이어 붙일 짧은 틈: 16분음표까지 */
@@ -18,11 +18,10 @@ export interface ShortGaps {
 
 /**
  * 가져온 곡에서 같은 트랙의 다음 음까지 16분음표 이하로 빈 곳 (1.1.5-beta.1). 받아 적은 MIDI는 빠른 음이 조금씩 짧게 끊겨 있다.
- * 편집 도구 "다음 음까지 늘이기"와 같은 계산을 트랙마다 따로 한다. 높이 없는 타악기는 길이가 들리지 않아 뺀다. 곡은 바꾸지 않는다
+ * 편집 도구 "다음 음까지 늘이기"와 같은 계산을 트랙마다 따로 한다. 타악기와 드럼은 길이가 들리지 않아 뺀다. 곡은 바꾸지 않는다
  */
 export function shortGaps(song: Song, profile: GameProfile): ShortGaps {
-  const pitchless = new Set<string>(profile.pitchlessInstruments);
-  const notes = song.tracks.filter((tr) => !pitchless.has(trackInstrument(song, tr).canonical)).flatMap((tr) => tr.notes);
+  const notes = song.tracks.filter((tr) => !hasFixedPitch(profile, trackInstrument(song, tr).canonical)).flatMap((tr) => tr.notes);
   const plan = planLegato(song, notes, { canWrite: (d) => canWriteExactly(d, profile.length), maxGap: SHORT_GAP });
   const changed = new Map(plan.changes.map((c) => [c.trackId, c.notes]));
   return {

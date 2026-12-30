@@ -27,6 +27,8 @@ export interface GpNote {
   readonly fret?: number;
   /** 누른 자리의 높이 (개방현 + 카포 + 프렛, 하모닉스를 치지 않았을 때). 드럼은 MIDI 드럼 번호 */
   readonly pitch: number;
+  /** 드럼: MIDI 번호로는 나뉘지 않는 치는 방법 (고스트는 ghost) */
+  readonly stroke?: "rim-shot" | "choke";
   /** 앞 음에 붙임줄로 이어진 음 */
   readonly tie?: boolean;
   /** 뮤트 음 (x): 높이가 없다 */

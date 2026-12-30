@@ -15,6 +15,8 @@ export interface AskOptions {
   readonly other?: string | undefined;
   /** 되돌릴 수 없는 일: 주 동작을 위험 단추로 보이고 처음 포커스를 다른 쪽 단추에 둔다 */
   readonly danger?: boolean | undefined;
+  /** "다시 표시하지 않음" 체크칸을 둔다. 체크하고 주 동작을 누르면 부른다 */
+  readonly onskip?: (() => void) | undefined;
 }
 
 export interface AskTextOptions {

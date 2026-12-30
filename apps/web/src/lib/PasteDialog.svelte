@@ -1,15 +1,20 @@
 <script lang="ts">
-  import type { Song } from "@mmlce/core";
+  import type { InstrumentInfo, Song } from "@mmlce/core";
   import { readMmlAt } from "@mmlce/fileio";
   import { diag, instrumentName, t } from "./i18n.svelte";
-  import { importGameId } from "./labs.svelte";
-  import { PASTE_CHOICES as CHOICES, pasteInstrumentNames, pasteInstrumentRef as refOf, replaceSources } from "./pasteOptions";
+  import GameTag from "./GameTag.svelte";
+  import { gameChoiceOn } from "./labs.svelte";
+  import { pasteInstrumentNames, pasteInstrumentRef as refOf, replaceSources } from "./pasteOptions";
 
   interface Props {
     /** 처음 채워 둘 글 (붙여넣기로 열었을 때) */
     initial?: string;
+    /** 고를 수 있는 악기 (pasteChoices) */
+    choices: readonly InstrumentInfo[];
     /** 지금 열린 곡이 있으면 "지금 곡에 더하기"를 보인다 */
     canAppend: boolean;
+    /** 코드를 읽을 게임 (newSongProfile). 새 곡으로 열면 이 게임의 곡이 되고, 아래 한도도 이 게임의 값이다 */
+    profileId: string;
     /** 붙여넣는 자리(채널 차례)마다 글자 수 한도 */
     limit: (slot: number) => number;
     maxChords: number;
@@ -28,7 +33,7 @@
     onclose: () => void;
   }
 
-  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, mayopen, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
+  let { initial = "", choices, canAppend, profileId, limit, maxChords, gapMs, replaceTarget, mayopen, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -40,7 +45,7 @@
   let picked = $state<Record<string, string>>({});
   /** 덮어쓸 때 쓸 글 (replaceSources 차례) */
   let source = $state(0);
-  const NAMES = pasteInstrumentNames(CHOICES);
+  const names = $derived(pasteInstrumentNames(choices));
 
   $effect(() => {
     dialog.showModal();
@@ -54,11 +59,11 @@
   });
 
   const read = $derived(
-    readMmlAt(text, { instrument: refOf(instrumentId), playerName: t("ui.pastePlayer"), mode, gapMs, instrumentNames: NAMES, profileId: importGameId() }),
+    readMmlAt(text, { instrument: refOf(instrumentId, choices), playerName: t("ui.pastePlayer"), mode, gapMs, instrumentNames: names, profileId }),
   );
   const result = $derived({
     ...read,
-    song: { ...read.song, players: read.song.players.map((p) => (picked[p.id] ? { ...p, instrument: refOf(picked[p.id]!) } : p)) },
+    song: { ...read.song, players: read.song.players.map((p) => (picked[p.id] ? { ...p, instrument: refOf(picked[p.id]!, choices) } : p)) },
   });
   const ok = $derived(result.song.tracks.length > 0);
   const errors = $derived(result.diagnostics.filter((d) => d.level === "error" && d.code !== "mmlat-not-found"));
@@ -84,6 +89,7 @@
 <dialog bind:this={dialog} {onclose}>
   <header>
     <h2>{t("ui.paste")}</h2>
+    {#if gameChoiceOn()}<GameTag {profileId} />{/if}
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
@@ -94,7 +100,7 @@
     <label>
       {t("ui.pasteInstrument")}
       <select bind:value={instrumentId}>
-        {#each CHOICES as info (info.id)}
+        {#each choices as info (info.id)}
           <option value={info.id}>{instrumentName(info.id)}</option>
         {/each}
       </select>
@@ -110,7 +116,7 @@
     <p class="muted">{t("ui.pasteModeHint")}</p>
   {/if}
   {#if text.trim() !== "" && !ok}
-    <p class="warn">{diag({ code: "mmlat-not-found" })}</p>
+    <p class="msg-error">{diag({ code: "mmlat-not-found" })}</p>
   {/if}
   {#if ok}
     <ul>
@@ -124,7 +130,7 @@
             value={player.instrument.canonical}
             onchange={(e) => (picked = { ...picked, [player.id]: e.currentTarget.value })}
           >
-            {#each CHOICES as info (info.id)}
+            {#each choices as info (info.id)}
               <option value={info.id}>{instrumentName(info.id)}</option>
             {/each}
           </select>
@@ -145,7 +151,7 @@
     {#if errors.length > 0}
       <ul>
         {#each errors as d, i (i)}
-          <li class="warn"><span class="muted">{d.where}</span> {diag(d)}</li>
+          <li class="msg-error msg-row"><span class="muted">{d.where}</span> {diag(d)}</li>
         {/each}
       </ul>
     {/if}

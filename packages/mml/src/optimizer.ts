@@ -1,5 +1,5 @@
 import { add, cmp, gameLengths, lengthLimitKey, sub, usesTicks, ZERO, type LengthLimit, type Rat } from "@mmlce/core";
-import { continues, mergeTies, textMatches } from "./compare.js";
+import { sustains, mergeTies, textMatches } from "./compare.js";
 import { parseMml } from "./parser.js";
 import { fullPieces, gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, tailStops, tempoSegments, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
 
@@ -21,12 +21,12 @@ export function optimizeMml(input: readonly PrintableNote[], given: OptimizeOpti
   const plain = printMml(notes, options);
   // 이어 적은 조각 하나하나는 못 쓰는 길이여도 합치면 쓸 수 있을 때가 있다 (c4&c128). 그때는 합친 음으로 쓴 글과 견준다:
   // 한도 밖 숫자를 적거나 조각을 버린 글이 더 짧다고 고르지 않게
-  const fallback = plain.diagnostics.some((d) => d.code === "unrepresentable-length") ? printMml(mergeTies(notes), options) : plain;
   const lengths = printLengths(options);
+  const fallback = plain.diagnostics.some((d) => d.code === "unrepresentable-length") ? printMml(mergeTies(notes, lengths), options) : plain;
   const optimized = optimizeText(notes, options, lengths);
   if (optimized === undefined || optimized.length >= fallback.text.length) return fallback;
   const check = parseMml(optimized, { octave: options.octave ?? 4, volume: options.volume ?? 8, lengths });
-  if (!textMatches(check.notes, mergeTies(notes), lengths)) return fallback;
+  if (!textMatches(check.notes, mergeTies(notes, lengths), lengths)) return fallback;
   return { text: optimized, diagnostics: fallback.diagnostics };
 }
 
@@ -70,7 +70,7 @@ function optimizeText(
   lengths: LengthLimit,
 ): string | undefined {
   const maxDots = lengths.dots;
-  const notes = mergeTies(input);
+  const notes = mergeTies(input, lengths);
   // 쓸 수 없는 높이가 있으면 단순 출력기가 옥타브를 옮겨 쓰고 알린다
   const writable = mmlPitchRange(printOctaves(options));
   if (notes.some((n) => n.pitch < writable.low || n.pitch > writable.high)) return undefined;
@@ -113,7 +113,7 @@ function optimizeText(
     if (cmp(note.start, pos) > 0 && !rest(note.start)) return undefined;
     flushTempo(pos);
     // & 뒤의 v는 게임이 무시하므로 쓰지 않고, 마지막으로 쓴 v도 그대로 둔다
-    const continued = prev !== undefined && continues(prev, note);
+    const continued = prev !== undefined && sustains(prev, note, lengths);
     prev = note;
     const vol = !continued && note.vol !== volume ? `v${note.vol}` : "";
     if (!continued) volume = note.vol;

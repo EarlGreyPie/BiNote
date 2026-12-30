@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   add,
   cmp,
   div,
@@ -72,10 +72,10 @@ function keepPlayed(before: Note, after: Note): Note {
   return keepPlayedOf(before, after);
 }
 
-/** 1/128·1/96은 가장 짧은 길이가 l128인 게임(PC)에서만 보인다 (창이 곡 프로필로 거른다) */
+/** 1/128·1/96은 게임 밖 길이를 허용할 때만 보인다 (창이 길이 한도로 거른다) */
 export const SNAP_GRIDS: readonly Rat[] = [rat(1, 4), rat(1, 8), rat(1, 16), rat(1, 32), rat(1, 64), rat(1, 128), rat(1, 12), rat(1, 24), rat(1, 48), rat(1, 96)];
 
-/** 세기가 100이 아닐 때 다시 반올림할 가장 촘촘한 격자: 셋잇단 계열 48분, 5잇단 스윙 40분, 그 밖 64분 (고른 격자가 더 촘촘하면(PC 1/96·1/128) 그 격자) */
+/** 세기가 100이 아닐 때 다시 반올림할 가장 촘촘한 격자: 셋잇단 계열 48분, 5잇단 스윙 40분, 그 밖 64분 (고른 격자가 더 촘촘하면(1/96·1/128) 그 격자) */
 export function fineGrid(options: Pick<SnapOptions, "grid" | "swing">): Rat {
   if (options.swing) {
     const [a, b] = swingParts(options.swing.ratio);
@@ -161,7 +161,7 @@ const endOf = (n: Note) => add(n.start, n.dur);
  * 고른 음(ids)을 격자에 맞춘 결과. 곡은 바꾸지 않는다. 붙임줄 사슬은 한 덩어리로 다룬다: 사슬에 고른 음이 하나라도 있으면
  * start는 첫 음 시작만, end는 끝 음 끝만, move는 사슬 전체를 첫 음이 옮긴 만큼 옮긴다 (사슬 안 이음매는 그대로)
  */
-export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo">, ids: ReadonlySet<string>, options: SnapOptions): SnapPlan {
+export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Partial<Pick<Song, "meta">>, ids: ReadonlySet<string>, options: SnapOptions): SnapPlan {
   const restore = options.restore;
   const what: SnapWhat = restore ? "both" : options.what;
   const fromPlayed = !!restore || options.basis === "played";
@@ -278,7 +278,7 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo">, ids: 
     const loss = placeLoss(track.notes, plan);
     cut += loss.cut.size;
     removed += loss.removed.size;
-    const notes = replaceNotes(track.notes, plan);
+    const notes = replaceNotes(track.notes, plan, undefined, song.meta === undefined || songJoins({ meta: song.meta }));
     // 옮긴 음끼리 겹쳐 계획과 다르게 들어간 음 (잘리거나 지워짐)
     const placed = new Map(notes.map((n) => [n.id, n]));
     for (const [id, n] of plan) {

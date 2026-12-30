@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { expect, exportMml, openApp, pasteAsNewSong, test } from "./fixtures";
+import { expect, exportMml, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 악기와 소리 창 (1.1.5-beta.1, 설계_악기와_소리_선택창): 악기 버튼 하나로 게임 악기, 사운드팩, 다른 소리로 듣기를 고른다.
 // 다른 소리로 듣기는 곡·MML을 바꾸지 않고 상태줄에 보이며 게임처럼 듣기로 끈다
@@ -12,7 +12,7 @@ async function spessa(): Promise<typeof import("../../../packages/audio/node_mod
 }
 
 /** 합성한 작은 사운드폰트: Piano(0)와 게임에 없는 Alto Sax(65). 넥슨 자산이 아니고 시험 때 만들어 저장소에 두지 않는다 */
-async function tinyBank(): Promise<Buffer> {
+async function tinyBank(kits = false): Promise<Buffer> {
   const { BasicInstrument, BasicPreset, BasicSoundBank, EmptySample, Generator, GeneratorTypes } = await spessa();
   const bank = new BasicSoundBank();
   const rate = 8000;
@@ -36,6 +36,23 @@ async function tinyBank(): Promise<Buffer> {
     preset.program = program;
     preset.createZone(inst);
     bank.addPresets(preset);
+  }
+  // 드럼 키트 둘(35부터 57까지, 36번만)과 뱅크 8의 소리
+  if (kits) {
+    for (const [name, program, msb, keys] of [["Standard Kit", 0, 0, [35, 57]], ["Small Kit", 8, 0, [36, 36]], ["Piano Wide", 0, 8, undefined]] as const) {
+      const preset = new BasicPreset(bank);
+      preset.name = name;
+      preset.program = program;
+      preset.bankMSB = msb;
+      preset.isGMGSDrum = keys !== undefined;
+      const own = new BasicInstrument();
+      own.name = name;
+      const zone = own.createZone(sample);
+      if (keys) zone.keyRange = { min: keys[0], max: keys[1] };
+      bank.addInstruments(own);
+      preset.createZone(own);
+      bank.addPresets(preset);
+    }
   }
   bank.flush();
   return Buffer.from(bank.writeSF2());
@@ -278,4 +295,81 @@ test("낮은 화면(844x390): 접힌 채로는 스크롤 없이 한 화면에 �
   await expect(picker(page).getByRole("button", { name: /^다른 소리로 듣기/ })).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-낮은화면.png` });
   expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+// 드럼 키트와 다른 뱅크 (1.1.5-beta.9, 설계_MIDI출력과_드럼키트_듣기 5장)
+async function addKitPack(page: Page) {
+  await page.locator('input[type="file"][multiple]').last().setInputFiles([{ name: "gm-kit.sf2", mimeType: "application/octet-stream", buffer: await tinyBank(true) }]);
+  await expect(page.locator(".statusbar")).toContainText("사운드팩 1개");
+}
+
+for (const [label, viewport] of [["PC", PC], ["폰", PHONE]] as const) {
+  test.describe(`드럼 키트 ${label}`, () => {
+    test.use(label === "폰" ? { viewport, isMobile: true, hasTouch: true } : { viewport });
+    test("세 보기에서 큰북 트랙을 드럼 키트로 듣고, 키트에서 낼 소리와 다른 뱅크를 고른다", async ({ page }) => {
+      await start(page);
+      await addKitPack(page);
+      const rows = picker(page).locator(".list .row-name");
+      // 피아노 트랙은 악기 소리가 위. 키트를 고르면 음높이가 키트의 번호가 된다고 알린다
+      await page.getByRole("button", { name: "피아노롤", exact: true }).first().click();
+      await trackButton(page).click();
+      await picker(page).getByRole("button", { name: /^다른 소리로 듣기/ }).click();
+      await expect(rows).toHaveText(["게임 악기 소리로 듣기", "Piano", "Piano Wide", "Alto Sax", "Standard Kit", "Small Kit"]);
+      await picker(page).getByRole("button", { name: "008 Small Kit" }).click();
+      await expect(picker(page).getByText("음높이가 그대로 키트의 번호가 됩니다", { exact: false })).toBeVisible();
+      await expect(picker(page).getByLabel("키트에서 낼 소리")).toHaveCount(0);
+      await picker(page).getByRole("button", { name: "000 Piano Wide 뱅크 8" }).click();
+      await expect(pressed(page, "000 Piano Wide 뱅크 8")).toBeVisible();
+      await expect(pressed(page, /^000 Piano$/)).toHaveCount(0);
+      // 큰북으로 바꾸면 드럼 키트가 위
+      const game = picker(page).getByRole("button", { name: /^게임 악기 피아노/ });
+      if (label === "폰") await game.click();
+      await picker(page).getByRole("button", { name: "큰북" }).click();
+      await expect(rows).toHaveText(["게임 악기 소리로 듣기", "Standard Kit", "Small Kit", "Piano", "Piano Wide", "Alto Sax"]);
+      await picker(page).getByRole("button", { name: "000 Standard Kit" }).click();
+      const key = picker(page).getByLabel("키트에서 낼 소리");
+      await expect(key).toHaveValue("36");
+      await expect(key.locator("option")).toHaveCount(23);
+      await key.selectOption({ label: "41 Low Floor Tom" });
+      await key.scrollIntoViewIfNeeded();
+      if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${label}-키트.png` });
+      // 작은 키트에는 41번이 없다: 값은 그대로 두고 소리가 없다고 알린다
+      await picker(page).getByRole("button", { name: "008 Small Kit" }).click();
+      await expect(key.locator("option:checked")).toHaveText("41 Low Floor Tom (소리 없음)");
+      await picker(page).getByRole("button", { name: "000 Standard Kit" }).click();
+      await picker(page).getByRole("button", { name: "닫기" }).click();
+      for (const view of ["타브", "오선보", "피아노롤"]) {
+        await page.getByRole("button", { name: view, exact: true }).first().click();
+        await expect(trackButton(page)).toHaveAccessibleName("트랙 악기: 큰북 · ♪ Standard Kit");
+        await trackButton(page).click();
+        await expect(pressed(page, "000 Standard Kit")).toBeVisible();
+        await expect(picker(page).getByLabel("키트에서 낼 소리")).toHaveValue("41");
+        await picker(page).getByRole("button", { name: "닫기" }).click();
+      }
+      // 재생해도 문제가 없다
+      await page.getByRole("button", { name: /^재생/ }).first().click();
+      await expect(page.locator(".msg-error")).toHaveCount(0);
+      // 게임에 넣을 MML은 큰북 그대로다 (폰에는 파일 메뉴 줄이 없어 PC에서만 본다)
+      if (label === "PC") expect(await exportMml(page)).toBe("MML@v12cccc;");
+    });
+  });
+}
+
+test("PC 곡의 드럼: 부위마다 나는 소리를 보이고, 키트에 없는 부위는 소리 없음", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await start(page);
+  await addKitPack(page);
+  await menu(page, "실험실", /^게임/, "마비노기 (실험)");
+  await trackButton(page).click();
+  await picker(page).getByRole("button", { name: "드럼", exact: true }).click();
+  await picker(page).getByRole("button", { name: /^다른 소리로 듣기/ }).click();
+  await picker(page).getByRole("button", { name: "000 Standard Kit" }).click();
+  const parts = picker(page).getByRole("list", { name: "부위마다 나는 소리 (15개)" }).getByRole("listitem");
+  await expect(parts).toHaveCount(15);
+  await expect(parts.nth(2)).toHaveText("스네어38 Acoustic Snare");
+  await parts.first().scrollIntoViewIfNeeded();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-PC드럼.png` });
+  await picker(page).getByRole("button", { name: "008 Small Kit" }).click();
+  await expect(parts.first()).toHaveText("베이스 드럼36 Bass Drum 1");
+  await expect(parts.nth(2)).toHaveText("스네어소리 없음");
 });

@@ -131,7 +131,7 @@
       {:else if picked.size === 0 && built.phrases === 0}{t("ui.backupPick")}
       {:else}{t("ui.backupSummary", { count: built.songs, size: formatBytes(built.file.size) })}{#if built.phrases > 0}{" · "}{t("ui.backupPhrasesIn", { count: built.phrases })}{/if}{/if}
     </p>
-    {#if built.kind === "ready" && built.unread > 0}<p class="warn" role="alert">{t("ui.backupUnread", { count: built.unread })}</p>{/if}
+    {#if built.kind === "ready" && built.unread > 0}<p class="msg-warn" role="alert">{t("ui.backupUnread", { count: built.unread })}</p>{/if}
   {/if}
   <p class="muted">{t("ui.backupLeftOut")}</p>
   <div class="actions">
@@ -187,8 +187,5 @@
   }
   .summary {
     font-variant-numeric: tabular-nums;
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

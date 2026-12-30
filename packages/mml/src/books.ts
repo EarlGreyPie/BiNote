@@ -115,12 +115,21 @@ export function planBooks(song: Song, profile: GameProfile, options: PlanOptions
     report("spread")(0);
     const one = fitOneBook(song, profile, locked);
     const result = one && splitSong(one.song, profile, base);
-    if (one && result && !result.needed) return { song: one.song, result, spread: { to: 1, moved: one.moved, toBack: movedToBack(song, one.song, profile) } };
+    if (one && result && !result.needed) {
+      const spread = { moved: one.moved, toBack: movedToBack(song, one.song, profile) };
+      if (!result.forced) return { song: one.song, result, spread: { to: 1, ...spread } };
+      // 나눌 자리 마커가 있으면 한 권에 들어가도 마커대로 나눈다. 옮기지 않아도 권 수가 같으면 음을 옮길 까닭이 없다
+      const plain = splitSong(song, profile, { ...base, choices, onProgress: report("split") });
+      if (plain.parts.length <= result.parts.length) return { song, result: plain };
+      return { song: one.song, result: choices ? splitSong(one.song, profile, { ...base, choices }) : result, spread: { from: plain.parts.length, to: result.parts.length, ...spread } };
+    }
   }
 
   // 2) 그대로 나눠 권 수를 센다 (꼼꼼히는 마지막에 고른 곡에만)
   let plan: BookPlan = { song, result: splitSong(song, profile, { ...base, choices, onProgress: report("split") }) };
   const books = plan.result.parts.length;
+  // 한 권에 들어가는 곡을 나눌 자리 마커대로 나눈 것이면 음을 옮겨도 권이 줄지 않는다
+  if (!plan.result.needed) return plan;
 
   // 3) 음을 옮겨 권이 줄면 옮긴 곡을 쓴다. 2권부터 한 권 적게까지 차례로 해 본다 (한 권은 1)에서 해 봤다)
   if (spread && books > 2) {

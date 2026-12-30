@@ -16,7 +16,7 @@
     flex: none;
     padding: 0 6px;
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--danger) 15%, transparent);
+    border: 1px solid currentColor;
     color: var(--danger);
     font-size: var(--size-caption);
     white-space: nowrap;

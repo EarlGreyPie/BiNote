@@ -19,9 +19,9 @@ describe("트랙 볼륨 −/+", () => {
   });
 
   it("범위 글: 섞이면 v7-v9, 같으면 v8, 음이 없으면 -", () => {
-    expect(volumeSpanText(tracksVolumeSpan([track("a", [note("1", 0, 7)]), track("b", [note("2", 0, 9)])]))).toBe("v7-v9");
-    expect(volumeSpanText(tracksVolumeSpan([track("a", [note("1", 0, 8)])]))).toBe("v8");
-    expect(volumeSpanText(tracksVolumeSpan([track("a", [])]))).toBe("-");
+    expect(volumeSpanText(tracksVolumeSpan([track("a", [note("1", 0, 7)]), track("b", [note("2", 0, 9)])], true))).toBe("v7-v9");
+    expect(volumeSpanText(tracksVolumeSpan([track("a", [note("1", 0, 8)])], true))).toBe("v8");
+    expect(volumeSpanText(tracksVolumeSpan([track("a", [])], true))).toBe("-");
   });
 
   it("Ctrl+Shift+↑/↓는 모든 기본 키 설정에서 트랙 볼륨이고, 세 보기에서 된다", () => {

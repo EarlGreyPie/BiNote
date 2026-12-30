@@ -23,6 +23,8 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "file.saveMmi",
   "file.saveProject",
   "file.saveProjectAs",
+  // 내보내기 창은 보기와 상관없이 같은 창이다
+  "file.exportMml",
   "file.saveStems",
   // 인쇄는 곡을 바꾸지 않고, 세 보기에서 같은 창이다
   "file.print",
@@ -39,6 +41,8 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "edit.keyLock",
   "event.tempo",
   "event.marker",
+  // 나눌 자리 마커도 마커처럼 곡 위치에 붙는다
+  "event.cutMarker",
   // 작업 메모 넣기는 마커처럼 곡 위치에 쪽지를 붙일 뿐 고른 음을 바꾸지 않는다
   "event.memo",
   // 마디 넣기·빼기는 템포처럼 곡 단위(모든 트랙을 밀고 당김). 오선보에서는 편집 커서, 없으면 곡 처음
@@ -71,6 +75,11 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "score.add",
   // 이름 바꾸기(F2)는 트랙 이름만
   "track.rename",
+  // 음소거·솔로는 듣는 방법, 메트로놈·반복 구간은 재생 방법
+  "track.mute",
+  "track.solo",
+  "play.loopToggle",
+  "play.metronome",
   "view.tab",
   "view.orientation",
   "view.keymap",
@@ -84,6 +93,8 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   // 곡 단위 도구라 세 보기에서 같다
   "song.timeScale",
   "view.noteSymbols",
+  // 오선보에만 보이지만 어느 보기에서나 켜 두면 다음에 오선보를 열 때 적용된다
+  "view.drumStaff",
   "help.guide",
   // 오선보 고르기(1단계)
   "edit.selectAll",
@@ -142,9 +153,9 @@ export const STAFF_BLOCKED: ReadonlySet<string> = new Set();
 
 /**
  * 보기 키 명령 (beta.9 키 층): 그 보기·입력 방식이 스스로 받는 키라, 받는 보기가 할 일을 정한다
- * (오선보 범위 키는 오선보 것이고, 타브·높이만 다시 넣기·음 넣기·스텝 입력 범위 키는 그 자리에서만 쓰인다)
+ * (오선보 범위 키는 오선보 것이고, 타브·높이만 다시 넣기·음 넣기·스텝 입력 범위 키는 그 자리에서만 쓰인다. 도구 키는 피아노롤에서만)
  */
-const VIEW_KEY_COMMAND = /^(tab|staffRe|staffIn|step)\.|^note\.(pitchUp|pitchDown|nudgeLeft|nudgeRight|selectPrev|selectNext)$/;
+const VIEW_KEY_COMMAND = /^(tab|staffRe|staffIn|step|tool)\.|^note\.(pitchUp|pitchDown|nudgeLeft|nudgeRight|selectPrev|selectNext)$/;
 
 /** 이 보기에서 명령을 받는지. 피아노롤·타브는 지금까지처럼 모두 받는다 (각 명령이 알아서 할 일을 정한다) */
 export function viewAllows(view: ViewMode, command: CommandId): boolean {

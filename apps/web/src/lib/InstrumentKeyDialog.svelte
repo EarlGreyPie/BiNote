@@ -16,7 +16,7 @@
   } from "@mmlce/mml";
   import { onDestroy, untrack } from "svelte";
   import { instrumentName, t } from "./i18n.svelte";
-  import { caseKey, slotInstrument, slotOctave, withSlot, type CountedRow, type CountItem } from "./instrumentKeyJob";
+  import { caseKey, signedCount as signed, slotInstrument, slotOctave, withSlot, type CountedRow, type CountItem } from "./instrumentKeyJob";
   import { instrumentKeyJob } from "./jobs";
   import { keyOptionLabel } from "./keyLabel";
   import { scoreTuningOf, type ScoreTuning } from "./tunings";
@@ -33,6 +33,10 @@
     slots: readonly { readonly slot: InstrumentSlot; readonly label: string }[];
     /** 처음 보일 악보 (지금 선택한 트랙의 악보) */
     initialSlot: string | undefined;
+    /** 처음 선택할 경우 (곡 전체 계획에서 열 때 계획에 넣어 둔 악기와 옥타브) */
+    initialCase?: InstrumentCase | undefined;
+    /** 곡 전체 계획에서 열었을 때: 곡에 적용하지 않고 선택한 악기와 옥타브를 계획에 넣는다. 조는 곡 전체의 일이라 선택할 수 없다 */
+    onput?: ((c: InstrumentCase) => void) | undefined;
     /** 번호로만 아는 악기의 실제 악기 (트랙 id → 악기) */
     sounding: Readonly<Record<string, string>>;
     /** 튜닝을 정하지 않은 악보가 쓰는 튜닝 */
@@ -49,15 +53,18 @@
     onclose: () => void;
   }
 
-  let { song, profile, slots, initialSlot, sounding, tuning, locked, trackLabel, hasReference, listening, onlisten, onstoplisten, onapply, onclose }: Props = $props();
+  let { song, profile, slots, initialSlot, initialCase, onput, sounding, tuning, locked, trackLabel, hasReference, listening, onlisten, onstoplisten, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   const SAME: InstrumentCase = { semitones: 0, instruments: {}, octaves: {} };
-  let choice = $state.raw<InstrumentCase>(SAME);
+  // svelte-ignore state_referenced_locally
+  const start = initialCase ?? SAME;
+  let choice = $state.raw<InstrumentCase>(start);
   // svelte-ignore state_referenced_locally
   let slotKey = $state(slots.find((s) => s.slot.key === initialSlot)?.slot.key ?? slots[0]?.slot.key ?? "");
   /** 폰에서 보일 칸 */
-  let pane = $state<"keys" | "instruments">("keys");
+  // svelte-ignore state_referenced_locally
+  let pane = $state<"keys" | "instruments">(onput ? "instruments" : "keys");
   /** 센 줄 (줄 열쇠 → 값) */
   let rows = $state.raw<ReadonlyMap<string, CountedRow>>(new Map());
   let failed = $state(false);
@@ -76,7 +83,7 @@
   const chosen = $derived(slot ? slotInstrument(choice, slot) : "");
   const chosenOctave = $derived(slot ? slotOctave(choice, slot) : 0);
   const slotLocked = $derived(!!slot && song.tracks.some((tr) => tr.playerId === slot.playerId && locked.has(tr.id)));
-  const soloBlocked = $derived(slot ? instruments.filter((id) => !canPlaySlot(song, profile, slot, id)) : []);
+  const soloBlocked = $derived(slot ? instruments.filter((id) => (onput ? isSoloInstrument(profile, id) : !canPlaySlot(song, profile, slot, id))) : []);
 
   const keysId = (c: InstrumentCase) => `k|${caseKey(c)}`;
   /** 악기 목록의 값은 그 악보만 세므로, 다른 악보에서 선택한 것은 열쇠에 넣지 않는다 */
@@ -132,7 +139,7 @@
 
   const now = $derived(rows.get(keysId(SAME)));
   const selected = $derived(rows.get(keysId(choice)));
-  const changed = $derived(keysId(choice) !== keysId(SAME));
+  const changed = $derived(keysId(choice) !== keysId(onput ? start : SAME));
   const keyRows = $derived(KEY_SHIFTS.map((semitones) => ({ semitones, id: keysId({ ...choice, semitones }), row: rows.get(keysId({ ...choice, semitones })) })));
   const instrumentRows = $derived(
     slot
@@ -176,7 +183,6 @@
   const keyBests = $derived(bestsOf(keyRows.map((r) => r.row)));
   const instrumentBests = $derived(bestsOf(instrumentRows.map((r) => r.row)));
 
-  const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
   const num = (n: number) => n.toLocaleString();
   const keyText = (semitones: number) => (semitones === 0 ? t("ui.instrumentKeySameKey") : t("ui.instrumentKeyShift", { n: signed(semitones) }));
   const keyName = (semitones: number) => (song.keys && song.keys.length > 0 ? keyOptionLabel(shiftFifths(keyAt(song.keys, ZERO), semitones)).split(" · ")[0]! : "");
@@ -220,6 +226,10 @@
   async function apply() {
     const stats = selected?.stats;
     if (!ready || !stats) return;
+    if (onput) {
+      onput(choice);
+      return dialog.close();
+    }
     applying = true;
     const done = await onapply(choice, stats);
     applying = false;
@@ -299,10 +309,10 @@
       <div class="now-card">{@render card(t("ui.instrumentKeyNow"), SAME, now, false)}</div>
       {@render card(t("ui.instrumentKeySelected"), choice, selected, true)}
     </div>
-    {#if failed}<p class="warn">{t("ui.instrumentKeyFailed")}</p>{/if}
-    {#if hasReference && choice.semitones !== 0}<p class="warn">{t("ui.instrumentKeyReference")}</p>{/if}
-    {#each unknownChosen as id (id)}<p class="warn">{t("ui.instrumentKeyUnknown", { name: instrumentName(id) })}</p>{/each}
-    {#if selected && !selected.stats}<p class="warn">{t("ui.instrumentKeyRange")}</p>{/if}
+    {#if failed}<p class="msg-error">{t("ui.instrumentKeyFailed")}</p>{/if}
+    {#if hasReference && choice.semitones !== 0}<p class="msg-warn">{t("ui.instrumentKeyReference")}</p>{/if}
+    {#each unknownChosen as id (id)}<p class="msg-warn">{t("ui.instrumentKeyUnknown", { name: instrumentName(id) })}</p>{/each}
+    {#if selected && !selected.stats}<p class="msg-warn">{t("ui.instrumentKeyRange")}</p>{/if}
     <div class="seg panes" role="group" aria-label={t("ui.instrumentKey")}>
       <button class:on={pane === "keys"} aria-pressed={pane === "keys"} onclick={() => (pane = "keys")}>{t("ui.instrumentKeyPaneKeys")}</button>
       <button class:on={pane === "instruments"} aria-pressed={pane === "instruments"} onclick={() => (pane = "instruments")}>{t("ui.instrumentKeyInstrument")}</button>
@@ -310,7 +320,7 @@
     <div class="lists">
       <section class="list" class:off={pane !== "keys"} aria-label={t("ui.instrumentKeyKeys")}>
         <h3>{t("ui.instrumentKeyKeys")}</h3>
-        <p class="muted small">{t("ui.instrumentKeyKeysHelp")}</p>
+        <p class="muted small">{t(onput ? "ui.instrumentKeyKeysPlan" : "ui.instrumentKeyKeysHelp")}</p>
         <table>
           <thead>
             <tr>
@@ -326,10 +336,10 @@
           <tbody>
             {#each keyRows as { semitones, id, row } (semitones)}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-              <tr class:now={semitones === 0} class:sel={semitones === choice.semitones} data-shift={semitones} onclick={() => row && !row.stats || choose({ ...choice, semitones })}>
+              <tr class:now={semitones === 0} class:sel={semitones === choice.semitones} data-shift={semitones} onclick={() => onput || (row && !row.stats) || choose({ ...choice, semitones })}>
                 <td>
                   <label>
-                    <input type="radio" name="instrument-key-shift" checked={semitones === choice.semitones} disabled={!!row && !row.stats} onchange={() => choose({ ...choice, semitones })} />
+                    <input type="radio" name="instrument-key-shift" checked={semitones === choice.semitones} disabled={!!onput || (!!row && !row.stats)} onchange={() => choose({ ...choice, semitones })} />
                     <span class="name">
                       <span>{signed(semitones)}</span>
                       {#if semitones === 0}<span class="tag">{t("ui.instrumentKeyNow")}</span>{/if}
@@ -388,7 +398,7 @@
                         <span>{instrumentName(r.canonical)}</span>
                         {#if r.canonical === slot.canonical}<span class="tag">{t("ui.instrumentKeyNow")}</span>{/if}
                         {#if advice.includes(r.canonical)}<span class="tag good">{t("ui.instrumentKeyAdvice")}</span>{/if}
-                        {#if r.unknown}<span class="tag unknown">{t("ui.pendingTag")}</span>{/if}
+                        {#if r.unknown}<span class="tag state-name">{t("ui.pendingTag")}</span>{/if}
                       </span>
                     </label>
                   </td>
@@ -415,6 +425,7 @@
             </tbody>
           </table>
           {#if slotLocked}<p class="muted small">{t("ui.instrumentKeyLocked")}</p>
+          {:else if soloBlocked.length > 0 && onput}<p class="muted small">{t("ui.instrumentKeySoloPlan", { names: soloBlocked.map(instrumentName).join(", ") })}</p>
           {:else if soloBlocked.length > 0}
             <p class="muted small">
               {t("ui.instrumentKeySolo", { names: soloBlocked.map(instrumentName).join(", "), max: Math.min(...soloBlocked.filter((id) => isSoloInstrument(profile, id)).map((id) => maxChordsOf(profile, id))) })}
@@ -434,7 +445,7 @@
     {/if}
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
-    <button class="primary" disabled={!ready} onclick={apply}>{t("ui.apply")}</button>
+    <button class="primary" disabled={!ready} onclick={apply}>{t(onput ? "ui.instrumentKeyPut" : "ui.apply")}</button>
   </div>
 </dialog>
 
@@ -455,9 +466,9 @@
   p {
     margin: 4px 0 0;
   }
-  p.warn {
+  .msg-error,
+  .msg-warn {
     margin-top: 8px;
-    color: var(--warn);
   }
   .cards {
     display: grid;
@@ -584,9 +595,6 @@
   .tag.good {
     color: var(--state-live);
   }
-  .tag.unknown {
-    color: var(--warn);
-  }
   .name .sub {
     margin: 0;
   }
@@ -607,8 +615,8 @@
     color: var(--state-live);
     font-weight: 600;
   }
-  .bad,
-  .sub.bad {
+  .sub.bad,
+  .bad {
     color: var(--danger);
   }
   .chars {

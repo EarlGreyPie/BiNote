@@ -164,6 +164,7 @@ export const MENU_SLOTS = [
   "song.distribute",
   "song.merge",
   "song.split",
+  "song.cutHere",
   "song.compact",
   // 보기
   "view.roll",
@@ -230,6 +231,7 @@ export const MENU_SLOTS = [
   "lab.driveOpen",
   "lab.driveAuto",
   "lab.driveSync",
+  "lab.midiOut",
   "lab.tapEntry",
   "lab.recordAgain",
   "lab.recordPrev",
@@ -248,8 +250,10 @@ export const MENU_SLOTS = [
   "lab.transcribeLoop",
   "lab.chordRow",
   "lab.noteSymbols",
+  "lab.drumStaff",
   "lab.musicXmlSymbols",
   "lab.game",
+  "lab.gameMove",
   "lab.importGame",
 ] as const;
 export type MenuSlot = (typeof MENU_SLOTS)[number];
@@ -278,6 +282,7 @@ export type MenuGroupId =
   | "lab.pickFix"
   | "lab.wholeSong"
   | "lab.recordTakes"
+  | "lab.show"
   | "lab.importExport"
   | "lab.game"
   | "lab.importGame";
@@ -306,6 +311,7 @@ export const GROUP_LABELS = {
   "lab.pickFix": "ui.menuPickFix",
   "lab.wholeSong": "ui.menuWholeSong",
   "lab.recordTakes": "ui.menuRecordTakes",
+  "lab.show": "ui.menuShow",
   "lab.importExport": "ui.menuImportExport",
   "lab.game": "ui.menuGame",
   "lab.importGame": "ui.menuImportGame",
@@ -394,7 +400,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     { group: "song.tracks", items: ["song.voice", "-", "song.paintScoreColors", "song.paintSixColors"] },
     { group: "song.checks", items: ["song.checks", "song.fastRun", "song.offgrid", "song.foldReview", "song.restoreTuplets"] },
     // MML로 내보내기는 파일 메뉴와 패널 ⋯ 메뉴에 있다
-    { group: "song.fitChars", items: ["song.distribute", "song.merge", "song.split", "-", "song.compact"] },
+    { group: "song.fitChars", items: ["song.distribute", "song.merge", "song.split", "song.cutHere", "-", "song.compact"] },
   ],
   view: [
     "view.roll",
@@ -424,7 +430,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     // 승급하면 곡 메뉴로 옮긴다 (악기와 조 비교는 음정 변환 아래)
     { group: "lab.wholeSong", items: ["lab.ensemble", "-", "lab.sectionOrder", "lab.instrumentKey", "-", "lab.fitPlan", "lab.fitTrim"] },
     { group: "lab.recordTakes", items: ["lab.loopBars", "-", "lab.recordAgain", "lab.recordPrev", "lab.recordNext", "lab.recordBase", "lab.recordBars", "-", "lab.recordDone"] },
-    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols", "-", "lab.driveSave", "lab.driveOpen", "lab.driveAuto", "lab.driveSync"] },
+    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols", "-", "lab.driveSave", "lab.driveOpen", "lab.driveAuto", "lab.driveSync", "-", "lab.midiOut"] },
     "-",
     // 승급하면 도구 메뉴의 MIDI 건반 녹음 아래로 옮긴다
     "lab.tapEntry",
@@ -433,10 +439,9 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "lab.print",
     "-",
     // 승급하면 보기 → 표시 ▸ 로 옮긴다
-    "lab.chordRow",
-    "lab.noteSymbols",
+    { group: "lab.show", items: ["lab.chordRow", "lab.noteSymbols", "lab.drumStaff"] },
     "-",
-    { group: "lab.game", items: ["lab.game"] },
+    { group: "lab.game", items: ["lab.game", "-", "lab.gameMove"] },
     { group: "lab.importGame", items: ["lab.importGame"] },
   ],
 };

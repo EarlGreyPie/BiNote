@@ -1,6 +1,6 @@
 import { add, cmp, DEFAULT_PROFILE, eq, rat, gameLengths, gameNotes, gameTempo, lengthLimitKey, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type TempoEvent } from "@mmlce/core";
 import type { Diagnostic } from "./parser.js";
-import { continues, dropDanglingTies } from "./compare.js";
+import { sustains, dropDanglingTies } from "./compare.js";
 
 /** 출력에 필요한 음 정보. 모델의 Note와 파서의 ParsedNote 둘 다 넘길 수 있다. */
 export interface PrintableNote {
@@ -481,7 +481,7 @@ function printWith(
       });
       continue;
     }
-    const continued = prev !== undefined && continues(prev, note);
+    const continued = prev !== undefined && sustains(prev, note, limit);
     prev = note;
     if (cmp(note.start, pos) > 0) writeRest(note.start);
     flushTempo(pos);

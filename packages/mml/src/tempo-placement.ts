@@ -21,6 +21,7 @@ export interface TempoMove {
  * 우선순위: (1) 어떤 채널에서 음의 시작·끝과 딱 맞는 위치
  *          (2) 쉼표 구간 안이고 앞뒤 쉼표를 정확히 쓸 수 있는 채널
  *          (3) 음 가운데지만 &로 나눈 두 토막을 정확히 쓸 수 있는 채널
+ *              (음 가운데 템포를 피하는 게임(length.avoidTempoInNote)은 &로 이은 두 음 사이도 (3)으로 친다. 남은 것은 tempoInNotes로 알린다)
  *          (4) 그래도 없으면 음을 버리지 않도록 뒤쪽 가장 가까운 음 경계로 옮겨 쓴다 (moved에 적는다).
  *              옮길 경계가 어느 채널에도 없으면(모든 음이 끝난 뒤) 그 자리 그대로 첫 채널에 쓴다
  * prefer를 주면 표시한 채널(tempoSeats: 악보의 4번 이후)이 (1)~(3)으로 쓸 수 있는 한 그 채널들 가운데서 고르고, 모두 못 쓸 때만 나머지를 본다:
@@ -158,9 +159,14 @@ export function canPlaceTempoAt(notes: readonly PrintableNote[], at: Rat, length
 /** lengths: 쉼표·음을 나눠 쓸 수 있는지 보는 음길이 한도 (곡 프로필의 length) */
 function rankAt(notes: readonly PrintableNote[], at: Rat, lengths: LengthLimit): { rank: number; snap?: Rat } {
   let prevEnd: Rat = { n: 0, d: 1 };
-  for (const n of notes) {
+  for (const [k, n] of notes.entries()) {
     const end = add(n.start, n.dur);
-    if (eq(n.start, at) || eq(end, at)) return { rank: 1 };
+    if (eq(n.start, at)) return { rank: 1 };
+    if (eq(end, at)) {
+      // 음 가운데 템포를 피하는 게임(PC)은 &로 이은 두 음 사이도 음 가운데로 본다
+      const next = lengths.avoidTempoInNote && n.tie === "next" ? notes[k + 1] : undefined;
+      return { rank: next && eq(next.start, at) ? 3 : 1 };
+    }
     if (cmp(at, n.start) < 0) {
       // prevEnd ~ n.start 사이 쉼표 안
       return canWriteExactly(sub(at, prevEnd), lengths) && canWriteExactly(sub(n.start, at), lengths) ? { rank: 2 } : { rank: 4, snap: n.start };
@@ -172,6 +178,21 @@ function rankAt(notes: readonly PrintableNote[], at: Rat, lengths: LengthLimit):
   }
   // 마지막 음 뒤: 쉼표 하나로 자리를 만든다
   return cmp(at, prevEnd) === 0 || canWriteExactly(sub(at, prevEnd), lengths) ? { rank: cmp(at, prevEnd) === 0 ? 1 : 2 } : { rank: 5 };
+}
+
+/**
+ * 다 쓴 게임 글에서 음 가운데(&로 이은 자리 포함)에 적힌 템포. 그런 템포를 피하는 게임(PC, length.avoidTempoInNote)에서만 찾고 나머지는 빈 목록이다.
+ * 자리를 정한 결과가 아니라 글을 다시 읽어 보므로, 출력기가 나눈 음이나 화면 글을 그대로 쓴 트랙도 빠짐없이 센다
+ */
+export function tempoInNotes(text: string, lengths: LengthLimit): TempoEvent[] {
+  if (!lengths.avoidTempoInNote || !text.includes("&")) return [];
+  const parsed = parseMml(text, { lengths });
+  const joints = parsed.notes.flatMap((n, k) => {
+    const end = add(n.start, n.dur);
+    const next = parsed.notes[k + 1];
+    return n.tie === "next" && next && eq(next.start, end) ? [end] : [];
+  });
+  return normalizeTempo(parsed.tempo).filter((e) => joints.some((at) => eq(at, e.at)));
 }
 
 /**

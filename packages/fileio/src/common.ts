@@ -35,8 +35,8 @@ export { hexColor, trackColor } from "@mmlce/mme";
  * 파일의 악기 번호를 공통 ID로. PC 마비노기와 같은 번호로 알려진 악기만 이름을 붙이고,
  * 모르는 번호는 `mabi:번호`로 남겨 재생할 때 사운드팩의 같은 번호를 쓴다.
  */
-export function instrumentFromProgram(program: number) {
-  return { canonical: instrumentByProgram(program)?.id ?? `mabi:${program}`, program };
+export function instrumentFromProgram(program: number, profile?: GameProfile) {
+  return { canonical: instrumentByProgram(program, profile)?.id ?? `mabi:${program}`, program };
 }
 
 /** 파일을 어느 게임의 글로 읽을지 (길이 숫자의 값이 게임마다 다를 수 있다). 모르는 게임이거나 없으면 기본 게임 */

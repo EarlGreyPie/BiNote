@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Song, Track } from "@mmlce/core";
   import { t } from "./i18n.svelte";
+  import { commandHint } from "./activeKeys.svelte";
   import InstrumentButton from "./InstrumentButton.svelte";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
@@ -361,16 +362,16 @@
             <button
               class="ms"
               class:lit={track.mute}
-              title={t("ui.muteAllHelp")}
+              title={t("ui.muteAllHelp") + (id === activeTrackId ? commandHint("track.mute") : "")}
               onclick={(e) => (e.stopPropagation(), e.shiftKey ? actions.listenAll({ kind: track.mute ? "unmute" : "mute" }) : actions.listen(id, { mute: !track.mute }))}>{t("ui.muteShort")}</button
             >
-            <button class="ms" class:lit={track.solo} title={t("ui.solo")} onclick={(e) => (e.stopPropagation(), actions.listen(id, { solo: !track.solo }))}>{t("ui.soloShort")}</button>
+            <button class="ms" class:lit={track.solo} title={t("ui.solo") + (id === activeTrackId ? commandHint("track.solo") : "")} onclick={(e) => (e.stopPropagation(), actions.listen(id, { solo: !track.solo }))}>{t("ui.soloShort")}</button>
             <span class="bar" class:over={count > charLimit(id)} title={`${count} / ${charLimit(id)}`} role="img" aria-label={`${t("ui.inspectorChars")} ${count} / ${charLimit(id)}`}>
               <span style:width="{Math.min(100, (count / charLimit(id)) * 100)}%"></span>
             </span>
             {#if side}
               <!-- 넘침은 색만으로 알리지 않는다 -->
-              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="alert-triangle" size={13} /></span>{:else}<LooseMark trackId={id} />{/if}
+              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="circle-alert" size={13} /></span>{:else}<LooseMark trackId={id} />{/if}
             {:else}
               <span class="count" class:over={count > charLimit(id)}>{count}</span><LooseMark trackId={id} />
             {/if}

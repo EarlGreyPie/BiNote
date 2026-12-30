@@ -1,10 +1,11 @@
-import { charLimitAt, type GameProfile, type Song } from "@mmlce/core";
+import { charLimitAt, type GameProfile, type Song, type TempoEvent } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { distributeChords, type BookFit } from "./distribute.js";
 import { settleMove } from "./settle.js";
 import { gameScores } from "./game-output.js";
 import { fitSlots } from "./slot-fit.js";
 import { widestLimit } from "./track-limits.js";
+import type { BlockedTrack } from "./unwritable.js";
 
 /**
  * 파트마다 이어 읽는 악보책 (profile.scoreBook.perPart, PC 자브키엘의 악보집).
@@ -30,6 +31,10 @@ export interface PartBook {
   readonly scrolls: readonly PartScroll[];
   /** 명령 경계에서 한도 안으로 끊을 수 없어(& 사슬이 한도보다 김 등) 한도를 넘긴 조각이 있는 트랙 */
   readonly stuck: readonly string[];
+  /** 게임 길이로 쓸 수 없는 조각이 든 트랙과 그 자리 (GameScore.blocked). 비어 있지 않으면 복사하지 않는다 */
+  readonly blocked: readonly BlockedTrack[];
+  /** 피할 자리가 없어 음 가운데에 적은 템포 (GameScore.inNote) */
+  readonly inNote: readonly TempoEvent[];
 }
 
 export interface PartSplit {
@@ -114,7 +119,7 @@ export function splitParts(song: Song, profile: GameProfile): PartSplit {
       const parts = cut.map((c) => c[s] ?? "");
       return { parts, text: `MML@${parts.join(",")};` };
     });
-    return { playerId: score.playerId, index, trackIds: score.pasted, limits, scrolls, stuck };
+    return { playerId: score.playerId, index, trackIds: score.pasted, limits, scrolls, stuck, blocked: score.blocked, inNote: score.inNote };
   });
   return { books, scrolls: Math.max(0, ...books.map((b) => b.scrolls.length)) };
 }

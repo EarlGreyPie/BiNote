@@ -195,6 +195,9 @@ describe("오선보 마디 폭과 단 높이 (빽빽한 마디)", () => {
     const line0 = on.staveY[0]! + 40;
     expect(line0 - 14 - 4 * 13 - 9).toBeGreaterThanOrEqual(26);
     expect(on.staveY[0]!).toBeGreaterThan(off.staveY[0]!);
+    // 높은음자리표 위에 8이나 15가 붙으면 이름이 겹치지 않게 그만큼 더 비운다
+    for (const octave of ["8va", "15ma"] as const) expect(staffGeom([{ ...row, octave }], true).staveY[0]! - on.staveY[0]!).toBe(12);
+    expect(staffGeom([{ ...row, octave: "8vb" }], true).staveY[0]).toBe(on.staveY[0]);
     // 아래 단: 이름이 없으면 비우지 않는다
     expect(staffRowLabels({ trackId: "PL1", name: "", legend: [] }, true)).toEqual([]);
   });

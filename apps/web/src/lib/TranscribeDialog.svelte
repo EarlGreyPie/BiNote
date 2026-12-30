@@ -512,7 +512,7 @@
         disabled={running || !canRange}
       />
       {#if !canRange}<p class="muted small">{t("ui.transcribeRangeReferenceOnly")}</p>{/if}
-      {#if rangeProblem}<p class="warn">{rangeProblem}</p>{/if}
+      {#if rangeProblem}<p class="msg-error">{rangeProblem}</p>{/if}
       {#if ranged && clip}
         {@const from = Math.max(0, clip.a)}
         {@const to = Math.min(audioBuffer?.duration ?? clip.b, clip.b)}
@@ -535,7 +535,7 @@
       {#if checking}
         <p class="muted">{t("ui.transcribeChecking")}</p>
       {:else if !health}
-        <p class="warn">{t("ui.transcribeNotFound")}</p>
+        <p class="msg-warn">{t("ui.transcribeNotFound")}</p>
         <p class="muted">{t("ui.transcribeNotFoundHelp")}</p>
       {:else}
         <p class="ok">{t("ui.transcribeFound", { version: health.version || "?" })}</p>
@@ -544,14 +544,14 @@
         <label>{t("ui.transcribePort")} <input class="num" type="number" min="1024" max="65535" placeholder={String(DEFAULT_BASIC_SCRIPTOR_PORT)} bind:value={portText} disabled={running} /></label>
         <button onclick={check} disabled={checking || running}>{t("ui.transcribeCheck")}</button>
       </div>
-      {#if health?.noticePending}<p class="warn">{t("ui.scriptorNoticePending")}</p>{/if}
+      {#if health?.noticePending}<p class="msg-warn">{t("ui.scriptorNoticePending")}</p>{/if}
       {#if health && !paired}
         <p class="muted">{t("ui.transcribePairHelp")}</p>
         <div class="row">
           <input class="code" inputmode="numeric" autocomplete="off" aria-label={t("ui.transcribePairCode")} bind:value={code} placeholder="000000" onkeydown={(e) => e.key === "Enter" && !e.isComposing && doPair()} />
           <button class="primary" onclick={doPair} disabled={code.trim() === ""}>{t("ui.transcribePair")}</button>
         </div>
-        {#if pairError}<p class="warn">{pairError}</p>{/if}
+        {#if pairError}<p class="msg-error">{pairError}</p>{/if}
       {/if}
       {#if health && paired}
         <div class="row">
@@ -562,9 +562,9 @@
             {/each}
           </select>
         </div>
-        {#if !health.engines.some((e) => e.ready)}<p class="warn">{t("ui.transcribeNoEngine")}</p>{/if}
+        {#if !health.engines.some((e) => e.ready)}<p class="msg-warn">{t("ui.transcribeNoEngine")}</p>{/if}
         {#each basicRows as row (row.id)}{@render optionRow(row)}{/each}
-        {#if needsInstrument(ctx)}<p class="warn">{t("ui.scriptorPickOne")}</p>{/if}
+        {#if needsInstrument(ctx)}<p class="msg-warn">{t("ui.scriptorPickOne")}</p>{/if}
         <div class="row">
           <label class="name" for="transcribe-velocity">{t("ui.transcribeVelocity")}</label>
           <select id="transcribe-velocity" bind:value={velocity} disabled={running}>
@@ -620,9 +620,9 @@
     {:else if engine === "scriptor" && health?.separatorPending && sentSeparate !== undefined && sentSeparate !== "off" && answers === 0}
       <p class="muted small">{t("ui.scriptorMayAsk")}</p>
     {/if}
-    {#if answerError}<p class="warn">{answerError}</p>{/if}
+    {#if answerError}<p class="msg-error">{answerError}</p>{/if}
   {/if}
-  {#if error}<p class="warn">{error}</p>{/if}
+  {#if error}<p class="msg-error">{error}</p>{/if}
   {#if offerSeparateOff}
     <div class="row">
       <span class="muted">{t("ui.scriptorVramHelp")}</span>
@@ -712,8 +712,8 @@
     height: 100%;
     background: var(--accent, #4a8);
   }
-  .warn {
-    color: var(--warn, #c48a00);
+  .msg-error,
+  .msg-warn {
     margin: 6px 0 0;
   }
   .ok {

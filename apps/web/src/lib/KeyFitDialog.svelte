@@ -77,7 +77,7 @@
       {/if}
     </div>
     {#if barMode === "typed" && barText.trim() !== "" && !typedBars}
-      <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+      <p class="msg-error">{t("ui.volumeBarsInvalid")}</p>
     {:else if barMode !== "all"}
       <p class="muted small">{t("ui.keyFitBarsHelp")}</p>
     {/if}
@@ -114,8 +114,7 @@
   .muted {
     margin: 6px 0 0;
   }
-  .warn {
-    color: var(--warn, #c48a00);
+  .msg-error {
     margin: 6px 0 0;
   }
   .spacer {

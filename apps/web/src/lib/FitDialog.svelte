@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type FewerBooks, type ProgramForPack, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type FewerBooks, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import LooseMark from "./LooseMark.svelte";
   import { looseView } from "./looseView.svelte";
@@ -14,7 +14,8 @@
   import type { AutoTask } from "./autoVersion";
   import type { FitTab } from "./splitView";
   import FitPlanPanel from "./FitPlanPanel.svelte";
-  import type { FitPlanMarks } from "./fitPlanJob";
+  import { fitPlanSession } from "./fitPlanSession";
+  import type { FitPlanCompare, FitPlanMarks } from "./fitPlanJob";
   import TrimPanel from "./TrimPanel.svelte";
   import type { MergeShown } from "./mergeTechnique";
   import type { TrimMarks } from "./trimPlan";
@@ -69,6 +70,9 @@
     cursor: Rat | undefined;
     onfix: (at: Rat, on: boolean) => void;
     onunfixall: () => void;
+    /** 실험실 cutMarker: 고정이 곡의 나눌 자리 마커로 저장된다 */
+    cutSaved?: boolean;
+    onmovecut?: (from: Rat, to: Rat) => void;
     /** 피아노롤 위 예상 분할 위치 보기 (보기 메뉴와 같은 설정) */
     previewOn: boolean;
     onpreview: (on: boolean) => void;
@@ -92,8 +96,8 @@
     ontrimmarks?: (marks: TrimMarks | undefined) => void;
     /** 실험실 fitPlan: 곡 전체 계획 칸에서 세 보기에 표시할 것이 바뀔 때마다 */
     onplanmarks?: (marks: FitPlanMarks | undefined) => void;
-    /** 곡 전체 계획에서 악기를 바꿀 때 사운드팩에 맞는 번호 */
-    programFor?: ProgramForPack;
+    /** 곡 전체 계획에서 악기를 바꾸고 악기와 조 비교 창을 여는 데 쓰는 것 */
+    compare: FitPlanCompare;
     /** 트랙(악보)으로 가기 */
     ontrack?: (trackId: string) => void;
     ondropped?: (shown: MergeShown | undefined) => void;
@@ -124,7 +128,7 @@
   /** 파트마다 이어 읽는 악보책(PC)이면 장 수, 아니면 나눈 권 수 */
   const perPart = $derived(p.profile.scoreBook.perPart);
   const scrolls = $derived(perPart ? splitParts(p.song, p.profile).scrolls : 0);
-  const books = $derived(perPart ? (scrolls > 1 ? scrolls : undefined) : split?.result.needed ? split.result.parts.length : undefined);
+  const books = $derived(perPart ? (scrolls > 1 ? scrolls : undefined) : split && (split.result.needed || split.result.forced) ? split.result.parts.length : undefined);
   /** 자리 맞추기로 넘침이 줄면 바꿀 자리 (자리마다 한도가 다른 게임만) */
   const slotFit = $derived(slotLimitsDiffer(p.profile) ? fitSlots(p.song, p.profile, p.locked) : undefined);
   /** 악보책을 한 권씩 넣는 게임(모바일)에서만: 이어 읽는 악보책(PC)은 한 권에 맞출 일이 없다 */
@@ -137,6 +141,7 @@
     { id: "trim", label: "ui.fitTrim" },
   ] as const satisfies readonly { id: FitTab; label: string }[];
   const tabs = $derived(TABS.filter((tab) => (tab.id !== "trim" && tab.id !== "plan") || trimOn));
+  $effect(() => () => fitPlanSession.close());
 </script>
 
 <dialog bind:this={dialog} onclose={p.onclose}>
@@ -154,7 +159,7 @@
       {#if !p.chars}
         <span class="muted">{t("ui.fitCounting")}</span>
       {:else if over > 0}
-        <span class="warn">{t("ui.fitOver", { count: over, limit })}</span>
+        <span class="msg-warn">{t("ui.fitOver", { count: over, limit })}</span>
       {:else}
         <span>{t("ui.fitAllIn", { limit })}</span>
       {/if}
@@ -184,7 +189,7 @@
   {/if}
 
   {#if looseView.total > 0 && p.tab !== "split"}
-    <p class="loose">
+    <p class="loose msg-warn">
       {t("ui.looseFitNote", { count: looseView.total })}
       <button
         class="small"
@@ -261,7 +266,7 @@
           listenAt={p.listenAt}
           onlisten={p.onlisten}
           onstoplisten={p.onstoplisten}
-          programFor={p.programFor}
+          compare={p.compare}
           onmarks={p.onplanmarks}
           ontrack={p.ontrack}
           onseek={p.onseek}
@@ -277,7 +282,7 @@
           profile={p.profile}
           locked={p.locked}
           chars={p.chars}
-          {books}
+          books={perPart || split?.result.needed ? books : undefined}
           cursor={p.cursor}
           listening={p.listening ?? false}
           listenAt={p.listenAt}
@@ -290,7 +295,10 @@
         />
       {/key}
     {:else if perPart}
-      <ScrollPanel song={p.song} profile={p.profile} locked={p.locked} onfewer={p.onfewer} />
+      <ScrollPanel song={p.song} profile={p.profile} locked={p.locked} onfewer={p.onfewer} onspot={(id, spot) => {
+        dialog.close();
+        p.onspot(id, spot);
+      }} />
     {:else if p.splitProgress}
       <p class="muted" role="status">
         {p.progressLabel(p.splitProgress)} {Math.round(p.splitProgress.fraction * 100)}%
@@ -315,7 +323,7 @@
           onreduce={scores.some((s) => s.trackIds.length > firstSeat) ? () => p.ontab("merge", firstSeat) : undefined}
         />
       {/if}
-      {#if trimOn && split.result.parts.length > 1}
+      {#if trimOn && split.result.needed && split.result.parts.length > 1}
         <p><button class="small" onclick={() => p.ontab("trim")}>{t("ui.trimGo")}</button></p>
       {/if}
       <SplitPanel
@@ -336,6 +344,8 @@
         cursor={p.cursor}
         onfix={p.onfix}
         onunfixall={p.onunfixall}
+        saved={p.cutSaved ?? false}
+        onmove={p.onmovecut}
         maxLength={p.profile.length.max}
         onspot={(id, spot) => {
           dialog.close();
@@ -349,7 +359,7 @@
         maxBooks={p.profile.scoreBook.maxScores}
       />
     {:else if p.splitError}
-      <p class="warn">{p.splitError}</p>
+      <p class="msg-error">{p.splitError}</p>
     {:else}
       <p class="muted">{p.progressLabel({ stage: "split", fraction: 0 })}</p>
     {/if}
@@ -466,6 +476,5 @@
   }
   .loose {
     margin: 4px 0;
-    color: var(--loose);
   }
 </style>

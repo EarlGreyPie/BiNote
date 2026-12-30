@@ -193,7 +193,7 @@ export function read3mle(text: string, options: Read3mleOptions = {}): ReadResul
   channels.forEach((num, index) => {
     const p = props.get(num);
     const patch = Number(p?.get("Patch") ?? 0) || 0;
-    const instrument = instrumentFromProgram(patch);
+    const instrument = instrumentFromProgram(patch, game);
     if (index % perScore === 0) players.push({ id: `p${players.length + 1}`, name: (options.scoreName ?? ((n) => `악보 ${n}`))(players.length + 1), instrument });
     const player = players[players.length - 1]!;
     const name = p?.get("Name") || `Channel${num}`;
@@ -323,7 +323,7 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
     const printed = optimizeMml(track.notes, { tempo: placed[index] ?? [], profile: songProfile(song) });
     diagnostics.push(...printedNotices(printed.diagnostics, track.name));
     // 출력기 글은 곡 위치로 쓰고(앞 쉼표 포함) 주석 자리도 곡 위치라 원문 앞 자리를 빼지 않는다
-    return withComments(printed.text, trackComments(track));
+    return withComments(printed.text, trackComments(track), undefined, songProfile(song).length);
   });
   // 출력기로 다시 쓴 글은 원문 끝 쉼표가 사라지므로, 악보마다 원래 길이까지 채운다 (게임에 넣을 글과 같게).
   // 화면 글 그대로 쓸 때는 출력기 글에만 붙인다 (원문은 한 글자도 바꾸지 않는다)

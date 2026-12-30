@@ -54,5 +54,17 @@ export function cutUnit(unit: readonly Note[], at: Rat): Note[] {
 
 /** 트랙 일부(near)만 from부터 써 본 글자 수. 게임이 쓸 수 없는 길이가 있으면 undefined */
 export function nearLength(near: readonly Note[], from: Rat, profile: GameProfile): number | undefined {
-  return writtenLength(near.map((n) => ({ ...n, start: sub(n.start, from) })), profile);
+  const notes = near.map((n) => ({ ...n, start: sub(n.start, from) }));
+  let sizes = nearSizes.get(profile);
+  if (!sizes) nearSizes.set(profile, (sizes = new Map()));
+  const key = notes.map((n) => `${n.start.n}/${n.start.d},${n.dur.n}/${n.dur.d},${n.pitch},${n.vol},${n.tie}`).join(" ");
+  if (sizes.has(key)) return sizes.get(key);
+  const size = writtenLength(notes, profile);
+  if (sizes.size >= NEAR_SIZES) sizes.clear();
+  sizes.set(key, size);
+  return size;
 }
+
+/** 몇 음을 써 본 글자 수. 병합은 조합을 견주며 같은 자리를 수없이 다시 써 보므로 기억해 둔다. 글자는 음의 자리, 길이, 높이, 볼륨, 이음만으로 정해진다 */
+const nearSizes = new WeakMap<GameProfile, Map<string, number | undefined>>();
+const NEAR_SIZES = 100_000;

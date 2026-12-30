@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { GameProfile, Song } from "@mmlce/core";
-  import { fewerScrolls, splitParts, type BookFit, type FewerScrolls } from "@mmlce/mml";
+  import { fewerScrolls, splitParts, type BookFit, type FewerScrolls, type UnwritableSpot } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
   import { t } from "./i18n.svelte";
+  import BlockedNote from "./BlockedNote.svelte";
 
   /**
    * 파트마다 이어 읽는 악보책 (PC 자브키엘의 악보집, profile.scoreBook.perPart). 글자 수 맞추기 창의 악보책 칸.
@@ -14,8 +15,10 @@
     locked: ReadonlySet<string>;
     /** 고르게 옮기기 적용 (실행 취소 한 칸, 화음 분산 명령) */
     onfewer: (fit: BookFit) => void;
+    /** 게임이 못 읽는 길이가 든 자리로 가기 */
+    onspot: (trackId: string, spot: UnwritableSpot) => void;
   }
-  let { song, profile, locked, onfewer }: Props = $props();
+  let { song, profile, locked, onfewer, onspot }: Props = $props();
 
   const split = $derived(splitParts(song, profile));
   const choices = $derived(profile.scoreBook.choices ?? [profile.scoreBook.maxScores]);
@@ -55,7 +58,7 @@
 
 <div class="scrolls">
   <p class="muted help">{t("ui.scrollHelp")}</p>
-  {#if profile.exportNotice}<p class="note warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
+  {#if profile.exportNotice}<p class="note msg-warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
   <div class="headline">
     <strong>{t("ui.scrollCount", { count: split.scrolls })}</strong>
     {#if choices.length > 1}
@@ -66,7 +69,7 @@
         </select>
       </label>
     {/if}
-    {#if split.scrolls > size}<span class="warn">{t("ui.scrollOver", { max: size, count: split.scrolls })}</span>{/if}
+    {#if split.scrolls > size}<span class="msg-warn">{t("ui.scrollOver", { max: size, count: split.scrolls })}</span>{/if}
   </div>
 
   {#if split.scrolls > 1}
@@ -87,7 +90,9 @@
   {#each split.books as book (`${book.playerId}:${book.index}`)}
     <section>
       <h3>{playerName(book.playerId)}{book.index > 0 ? ` #${book.index + 1}` : ""}</h3>
-      {#if book.stuck.length > 0}<p class="warn">{t("ui.scrollStuck", { names: book.stuck.map(nameOf).join(", ") })}</p>{/if}
+      {#if book.stuck.length > 0}<p class="msg-warn">{t("ui.scrollStuck", { names: book.stuck.map(nameOf).join(", ") })}</p>{/if}
+      <BlockedNote {song} blocked={book.blocked} max={profile.length.max} ongo={onspot} />
+      {#if book.inNote.length > 0}<p class="msg-warn">{t("ui.outputTempoInNote", { count: book.inNote.length })}</p>{/if}
       <table>
         <thead>
           <tr>
@@ -104,7 +109,7 @@
               {#each scroll.parts as part, k (k)}
                 <td class="num" class:full={part.length > book.limits[k]!}>{part.length} <span class="muted">/ {book.limits[k]}</span></td>
               {/each}
-              <td><button class="small" onclick={() => copy(key, scroll.text)}>{copied === key ? t("ui.copied") : t("ui.copy")}</button></td>
+              <td><button class="small" disabled={book.blocked.length > 0} onclick={() => copy(key, scroll.text)}>{copied === key ? t("ui.copied") : t("ui.copy")}</button></td>
             </tr>
           {/each}
         </tbody>

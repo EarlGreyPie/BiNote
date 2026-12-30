@@ -21,21 +21,22 @@ export function volumeLabelNotes(
   mode: VolumeLabelMode,
   from = -Infinity,
   to = Infinity,
-  inView: (n: Note) => boolean = () => true,
+  inView: ((n: Note) => boolean) | undefined,
+  joins: boolean,
 ): Map<string, number> {
   const out = new Map<string, number>();
   if (mode === "off") return out;
-  const vols = chainVolumes(notes);
+  const vols = chainVolumes(notes, joins);
   const sorted = [...notes].sort((a, b) => cmp(a.start, b.start));
   let prevVol: number | undefined;
   let firstShown = false;
   sorted.forEach((n, i) => {
     const prev = sorted[i - 1];
     // 이음 사슬의 뒤 조각은 앞 음과 한 소리라 쓰지 않는다
-    if (prev && prev.tie === "next" && cmp(add(prev.start, prev.dur), n.start) === 0) return;
+    if (prev && prev.tie === "next" && cmp(add(prev.start, prev.dur), n.start) === 0 && (joins || prev.pitch === n.pitch)) return;
     const vol = vols.get(n.id) ?? n.vol;
     const at = toFloat(n.start);
-    const shown = at >= from && at < to && inView(n);
+    const shown = at >= from && at < to && (!inView || inView(n));
     const changed = prevVol === undefined || vol !== prevVol;
     prevVol = vol;
     if (!shown) return;

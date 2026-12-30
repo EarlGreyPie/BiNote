@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { add, arpCells, arpSequence, arpTimes, CHORD_KINDS, cmp, emptySong, planArpeggio, rat, type ArpOptions, type Note, type Song, type Track } from "../src/index.js";
+import { add, arpCells, arpSequence, arpTimes, CHORD_KINDS, cmp, emptySong, PC_PROFILE, planArpeggio, rat, soundingRangeOf, type ArpOptions, type Note, type Song, type Track } from "../src/index.js";
 
 /** 8분음표 단위로 음을 만든다 */
 const n = (id: string, start: number, dur: number, pitch: number, vol = 10): Note => ({ id, start: rat(start, 8), dur: rat(dur, 8), pitch, vol, tie: "none" });
@@ -57,6 +57,11 @@ describe("화음 음 가져오기", () => {
 });
 
 describe("순서·옥타브·자리", () => {
+  it("음역 가운데에 있어도 소리가 나지 않는 음은 빼고 수를 센다 (PC 베이스)", () => {
+    const range = soundingRangeOf(PC_PROFILE, "bass-guitar");
+    expect(arpSequence({ pitches: [48, 52, 55], start: rat(0) }, { order: "up", octaves: 2, range })).toEqual({ pitches: [48, 52, 55, 64, 67], outOfRange: 1 });
+  });
+
   const cell = { pitches: [60, 64, 67], start: rat(0), end: rat(1, 4) };
   it("위로·아래로·위아래(맨 위·맨 아래는 한 번)", () => {
     expect(arpSequence(cell, { ...base, order: "up" }).pitches).toEqual([60, 64, 67]);

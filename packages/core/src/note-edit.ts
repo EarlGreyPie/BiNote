@@ -16,34 +16,35 @@ function end(n: Note): Rat {
  * 그 사슬 첫 음의 v를 받는다 (&로 이은 음은 첫 음 v로 울렸으므로, 적혀 있던 v로 바뀌어 들리지 않게. splitNote와 같은 규칙)
  * explicitVol(호출하는 쪽이 볼륨을 일부러 정한 음 id)에 든 음은 이 보정을 받지 않는다. 명시한 볼륨이 사슬 보정보다 우선한다
  */
-function tidy(notes: readonly Note[], before?: readonly Note[], explicitVol?: ReadonlySet<string>): Note[] {
+function tidy(notes: readonly Note[], before?: readonly Note[], explicitVol?: ReadonlySet<string>, joins = true): Note[] {
   const out = [...notes].sort((a, b) => cmp(a.start, b.start));
   for (let i = 0; i < out.length; i++) {
     const n = out[i]!;
     const next = out[i + 1];
     if (n.tie === "next" && (!next || cmp(next.start, end(n)) !== 0)) out[i] = { ...n, tie: "none" };
   }
-  return before ? keepChainVolumes(out, before, explicitVol) : out;
+  return before ? keepChainVolumes(out, before, explicitVol, joins) : out;
 }
 
 /**
  * 편집 전(before) & 사슬 가운데에 있던 음이 편집 뒤(notes, 시작 순) 앞 음과 더 이상 &로 바로 이어지지 않으면,
  * 그 사슬 첫 음의 v를 준다. &로 이은 음은 게임에서 첫 음 v로 울렸으므로, 사슬이 끊겨도 들리던 볼륨이 바뀌지 않게 한다.
+ * joins가 false면(PC, tieChains) 높이가 달라져 새로 치게 된 음도 끊긴 것이다.
  * 음은 id로 찾는다 (편집 중 음을 복사하므로). explicitVol에 든 음은 그대로 둔다 (호출하는 쪽이 볼륨을 일부러 정한 음).
  * 음 편집(placeNote 등)과 마디 넣기·빼기가 함께 쓴다
  */
-export function keepChainVolumes(notes: readonly Note[], before: readonly Note[], explicitVol?: ReadonlySet<string>): Note[] {
+export function keepChainVolumes(notes: readonly Note[], before: readonly Note[], explicitVol: ReadonlySet<string> | undefined, joins: boolean): Note[] {
   const out = [...notes];
   // 편집 전 사슬에서 첫 음이 아니던 음 id → 그 사슬 첫 음의 v
   const headVol = new Map<string, number>();
-  for (const chain of tieChains(before)) for (const n of chain.slice(1)) headVol.set(n.id, chain[0]!.vol);
+  for (const chain of tieChains(before, joins)) for (const n of chain.slice(1)) headVol.set(n.id, chain[0]!.vol);
   if (headVol.size === 0) return out;
   for (let i = 0; i < out.length; i++) {
     const n = out[i]!;
     const vol = headVol.get(n.id);
     if (vol === undefined || vol === n.vol || explicitVol?.has(n.id)) continue;
     const prev = out[i - 1];
-    const stillTied = prev?.tie === "next" && cmp(end(prev), n.start) === 0;
+    const stillTied = prev?.tie === "next" && cmp(end(prev), n.start) === 0 && (joins || prev.pitch === n.pitch);
     if (!stillTied) out[i] = { ...n, vol };
   }
   return out;
@@ -53,8 +54,8 @@ export function keepChainVolumes(notes: readonly Note[], before: readonly Note[]
  * `placed` 자리를 비우고 넣는다. 잘린 앞 음과 짝을 잃은 &는 풀린다.
  * explicitVol에 든 음은 & 사슬이 끊겨도 적힌 v를 그대로 둔다 (tidy 참고)
  */
-export function placeNote(notes: readonly Note[], placed: Note, explicitVol?: ReadonlySet<string>): Note[] {
-  return tidy(placeRaw(notes, placed), notes, explicitVol);
+export function placeNote(notes: readonly Note[], placed: Note, explicitVol: ReadonlySet<string> | undefined, joins: boolean): Note[] {
+  return tidy(placeRaw(notes, placed), notes, explicitVol, joins);
 }
 
 /** placeNote에서 &정리만 뺀 것 (여러 음을 넣는 중간에는 아직 안 넣은 뒤 음 때문에 &를 풀면 안 된다) */
@@ -75,18 +76,18 @@ function placeRaw(notes: readonly Note[], placed: Note): Note[] {
   return out;
 }
 
-export function removeNotes(notes: readonly Note[], ids: ReadonlySet<string>): Note[] {
-  return tidy(notes.filter((n) => !ids.has(n.id)), notes);
+export function removeNotes(notes: readonly Note[], ids: ReadonlySet<string>, joins: boolean): Note[] {
+  return tidy(notes.filter((n) => !ids.has(n.id)), notes, undefined, joins);
 }
 
 /**
  * 음을 옮기거나 길이를 바꾼다. 바뀐 자리에 있던 다른 음은 placeNote 규칙으로 정리한다.
  * change에 vol이 있으면 (원래 값과 같아도) 그 음은 & 사슬 보정 없이 change.vol을 그대로 쓴다
  */
-export function updateNote(notes: readonly Note[], id: string, change: Partial<Omit<Note, "id">>): Note[] {
+export function updateNote(notes: readonly Note[], id: string, change: Partial<Omit<Note, "id">>, joins: boolean): Note[] {
   const target = notes.find((n) => n.id === id);
   if (!target) return [...notes];
-  return placeNote(notes, { ...target, ...change }, change.vol !== undefined ? new Set([id]) : undefined);
+  return placeNote(notes, { ...target, ...change }, change.vol !== undefined ? new Set([id]) : undefined, joins);
 }
 
 /** 위치 바로 앞(또는 그 위치)에 있는 음. 새 음의 볼륨을 이어받을 때 쓴다 */
@@ -130,15 +131,16 @@ export function toggleTie(notes: readonly Note[], id: string): Note[] | undefine
 export function replaceNotes(
   notes: readonly Note[],
   changes: ReadonlyMap<string, Note | null>,
-  explicitVol?: ReadonlySet<string>,
+  explicitVol: ReadonlySet<string> | undefined,
+  joins: boolean,
 ): Note[] {
   let out: Note[] = notes.filter((n) => !changes.has(n.id));
   const placed = [...changes.values()].filter((n): n is Note => n !== null).sort((a, b) => cmp(a.start, b.start));
   // 넣는 음이 남은 음·서로와 겹치지 않으면 하나씩 넣어도 자르거나 지울 음이 없으므로 뒤에 붙이기만 한다 (결과가 같다).
   // 넣는 음이 많을 때 음마다 트랙 전체를 훑지 않게 (트릴·꾸밈음처럼 한 트랙에 수천 음을 넣는 경우)
-  if (placed.length > 1 && fitsApart(out, placed, changes)) return tidy([...out, ...placed], notes, explicitVol);
+  if (placed.length > 1 && fitsApart(out, placed, changes)) return tidy([...out, ...placed], notes, explicitVol, joins);
   for (const n of placed) out = placeRaw(out, n);
-  return tidy(out, notes, explicitVol);
+  return tidy(out, notes, explicitVol, joins);
 }
 
 /**
@@ -346,16 +348,18 @@ export interface NoteClip {
 }
 
 /**
- * 한 트랙(겹치지 않는 음)에서 &로 이은 음 덩어리들. 시작 순. &가 있어도 다음 음이 바로 붙어 있지 않으면 덩어리가 끝난다
+ * 한 트랙(겹치지 않는 음)에서 &로 이은 음 덩어리들. 시작 순. &가 있어도 다음 음이 바로 붙어 있지 않으면 덩어리가 끝난다.
+ * joins: 높이가 다른 음의 &도 이어지는 게임인지 (songJoins). false면 높이가 바뀌는 자리에서도 덩어리가 끝난다: PC는 뒤 음을 제 v로
+ * 새로 치므로, 볼륨을 보거나 고치는 셈은 이 값을 넘긴다. 음을 함께 옮기는 셈은 그대로 둔다 (적어 둔 &를 지킨다)
  */
-export function tieChains(notes: readonly Note[]): Note[][] {
+export function tieChains(notes: readonly Note[], joins = true): Note[][] {
   const sorted = [...notes].sort((a, b) => cmp(a.start, b.start));
   const chains: Note[][] = [];
   let chain: Note[] = [];
   sorted.forEach((n, i) => {
     chain.push(n);
     const next = sorted[i + 1];
-    if (!(n.tie === "next" && next && cmp(end(n), next.start) === 0)) {
+    if (!(n.tie === "next" && next && cmp(end(n), next.start) === 0 && (joins || n.pitch === next.pitch))) {
       chains.push(chain);
       chain = [];
     }
@@ -365,11 +369,11 @@ export function tieChains(notes: readonly Note[]): Note[][] {
 
 /**
  * 음마다 실제로 나는 볼륨. &로 바로 이은 음은 게임에서 첫 음 v로 이어 나므로 사슬 첫 음 v를 쓴다
- * (뒤 조각의 v는 무시된다)
+ * (뒤 조각의 v는 무시된다). joins는 tieChains와 같다
  */
-export function chainVolumes(notes: readonly Note[]): Map<string, number> {
+export function chainVolumes(notes: readonly Note[], joins: boolean): Map<string, number> {
   const out = new Map<string, number>();
-  for (const chain of tieChains(notes)) for (const n of chain) out.set(n.id, chain[0]!.vol);
+  for (const chain of tieChains(notes, joins)) for (const n of chain) out.set(n.id, chain[0]!.vol);
   return out;
 }
 
@@ -445,10 +449,10 @@ export function fitNotes(target: readonly Note[], incoming: readonly Note[]): { 
  * 뒤 음 v는 그 음이 실제로 울리던 v(& 사슬 첫 음의 v)를 받고, 원래 음의 &는 뒤 음이 이어받는다.
  * at이 음 안(시작·끝 제외)이 아니면 undefined. 돌려주는 값은 [바뀐 트랙 음, 앞 음, 뒤 음]
  */
-export function splitNote(notes: readonly Note[], id: string, at: Rat, newId: string): [Note[], Note, Note] | undefined {
+export function splitNote(notes: readonly Note[], id: string, at: Rat, newId: string, joins: boolean): [Note[], Note, Note] | undefined {
   const n = notes.find((x) => x.id === id);
   if (!n || cmp(at, n.start) <= 0 || cmp(at, end(n)) >= 0) return undefined;
-  const chain = tieChains(notes).find((c) => c.some((x) => x.id === id));
+  const chain = tieChains(notes, joins).find((c) => c.some((x) => x.id === id));
   const cut: Note = { ...n, dur: sub(at, n.start), tie: "none" };
   // 연주 시각: 앞 음은 연주 시작을 지키고 끝은 자른 자리. 뒤 음은 새 id라 주인이 달라 저절로 없다 (played.ts 규칙 1)
   const head: Note = playedOf(n) ? withPlayed(cut, playedStart(n), at) : cut;
@@ -490,20 +494,21 @@ export interface VolumeBar {
   readonly vol: number;
 }
 
-const volumeBarCache = new WeakMap<readonly Note[], readonly VolumeBar[]>();
+const volumeBarCache = [new WeakMap<readonly Note[], readonly VolumeBar[]>(), new WeakMap<readonly Note[], readonly VolumeBar[]>()] as const;
 
 /**
  * 이음 사슬마다 막대 하나. 시작 순. 재생 중에는 화면을 그릴 때마다 부르므로 음 목록마다 한 번만 셈한다
  * (음 목록은 고치면 새 배열이 된다)
  */
-export function volumeBars(notes: readonly Note[]): readonly VolumeBar[] {
-  const hit = volumeBarCache.get(notes);
+export function volumeBars(notes: readonly Note[], joins: boolean): readonly VolumeBar[] {
+  const cache = volumeBarCache[joins ? 0 : 1];
+  const hit = cache.get(notes);
   if (hit) return hit;
-  const out = tieChains(notes).map((chain) => {
+  const out = tieChains(notes, joins).map((chain) => {
     const head = chain[0]!;
     return { head, ids: chain.map((n) => n.id), start: head.start, end: end(chain[chain.length - 1]!), vol: head.vol };
   });
-  volumeBarCache.set(notes, out);
+  cache.set(notes, out);
   return out;
 }
 
@@ -537,9 +542,9 @@ export function rampVolumes(
  * 첫 음 id → v 를 사슬에 적용한다. 꼬리 음 v도 같이 덮어(`wholeChain`) 나중에 &를 풀거나 잘라도
  * 들리던 v가 남게 한다. 음 순서·위치는 그대로, 바뀐 것이 없으면 같은 배열 내용을 돌려준다
  */
-export function applyVolumes(notes: readonly Note[], byHead: ReadonlyMap<string, number>, wholeChain = true): Note[] {
+export function applyVolumes(notes: readonly Note[], byHead: ReadonlyMap<string, number>, joins: boolean, wholeChain = true): Note[] {
   const target = new Map<string, number>();
-  for (const chain of tieChains(notes)) {
+  for (const chain of tieChains(notes, joins)) {
     const v = byHead.get(chain[0]!.id);
     if (v === undefined) continue;
     for (const n of wholeChain ? chain : chain.slice(0, 1)) target.set(n.id, v);
@@ -572,12 +577,12 @@ function soundingIn(sorted: readonly Note[], at: Rat): Note | undefined {
  * 멜로디가 아닌 다른 트랙에서 울리는 음과 높이를 견준다: 가장 높으면 top, 가장 낮으면 bottom, 사이면 middle.
  * 견줄 음이 없으면 혼자 반주하는 음이라 멜로디보다 낮으면 bottom, 아니면 top
  */
-export function voiceRanks(voices: readonly { readonly id: string; readonly notes: readonly Note[]; readonly melody: boolean }[]): Map<string, Map<string, VoiceRank>> {
+export function voiceRanks(voices: readonly { readonly id: string; readonly notes: readonly Note[]; readonly melody: boolean }[], joins: boolean): Map<string, Map<string, VoiceRank>> {
   const sorted = voices.map((v) => ({ ...v, notes: [...v.notes].sort((a, b) => cmp(a.start, b.start)) }));
   const out = new Map<string, Map<string, VoiceRank>>();
   for (const voice of sorted) {
     const ranks = new Map<string, VoiceRank>();
-    for (const chain of tieChains(voice.notes)) {
+    for (const chain of tieChains(voice.notes, joins)) {
       const head = chain[0]!;
       if (voice.melody) {
         ranks.set(head.id, "melody");

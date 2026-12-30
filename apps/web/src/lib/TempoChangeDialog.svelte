@@ -90,7 +90,7 @@
   <h2>{t("ui.tempoChange")}</h2>
   <BarTargetRow name="tempo-bars" {loopBars} {loopRange} bind:mode={barMode} bind:text={barText} onpick={pickBars} />
   {#if target && target.kind !== "all" && bpms.length === 0}
-    <p class="warn">{t("ui.tempoChangeNoBars")}</p>
+    <p class="msg-error">{t("ui.tempoChangeNoBars")}</p>
   {/if}
   <div class="seg">
     {#each MODES as m (m)}
@@ -108,7 +108,7 @@
       {t("ui.tempoChangePreview", { n: bpms.length, min: Math.min(...bpms), max: Math.max(...bpms), toMin: Math.min(...after), toMax: Math.max(...after) })}
     </p>
   {/if}
-  {#if out > 0}<p class="warn">{t("ui.tempoChangeOut", { n: out, min: tempoRange.min, max: tempoRange.max })}</p>{/if}
+  {#if out > 0}<p class="msg-warn">{t("ui.tempoChangeOut", { n: out, min: tempoRange.min, max: tempoRange.max })}</p>{/if}
   <label class="keep" title={t("ui.tempoChangeKeepTimeHelp")}>
     <input type="checkbox" bind:checked={keepTime} onchange={() => (failed = "")} />
     {t("ui.tempoChangeKeepTime")}
@@ -118,7 +118,7 @@
     <p class="muted">{t("ui.timeScaleLink")} <button onclick={() => (dialog.close(), onscale())}>{t("ui.timeScale")}…</button></p>
   {/if}
   {#if barMode !== "all"}<p class="muted">{t(keepTime ? "ui.tempoChangeKeepTimeEdge" : "ui.tempoChangeEdge")}</p>{/if}
-  {#if failed}<p class="warn">{failed}</p>{/if}
+  {#if failed}<p class="msg-error">{failed}</p>{/if}
   <div class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
@@ -148,8 +148,8 @@
     font-size: var(--size-title-large);
     padding: 4px 8px;
   }
-  .warn {
-    color: var(--warn, #c48a00);
+  .msg-error,
+  .msg-warn {
     margin: 6px 0 0;
   }
   .muted {

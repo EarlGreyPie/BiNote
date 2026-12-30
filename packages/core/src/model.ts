@@ -1,4 +1,4 @@
-import type { Rat } from "./rat.js";
+import { cmp, type Rat } from "./rat.js";
 import type { MadeRecord } from "./made.js";
 
 /**
@@ -54,6 +54,8 @@ export interface Marker {
    * 머리의 [x]가 끝냄 표시다. 화면에는 memoText로 보인다. 트랙 메모는 범위가 없다
    */
   readonly trackId?: string;
+  /** 나눌 자리 마커: 악보책을 나눌 때 이 자리에서 반드시 자른다 (구조 마커에만). 없으면 "가능하면 먼저 선택"하는 보통 마커 */
+  readonly cut?: true;
   readonly extras?: Extras;
 }
 
@@ -86,6 +88,19 @@ export function isMemo(m: Pick<Marker, "kind">): boolean {
 /** 곡 구조 마커만 (작업 메모를 뺀다). 마커를 구간 이름·나눌 자리로 읽는 곳은 이것만 본다 */
 export function structureMarkers<M extends Pick<Marker, "kind">>(markers: readonly M[]): M[] {
   return markers.filter((m) => !isMemo(m));
+}
+
+/** 나눌 자리 마커만 (악보책을 반드시 자르는 구조 마커, 자리순) */
+export function cutMarkers<M extends Pick<Marker, "kind" | "cut" | "at">>(markers: readonly M[]): M[] {
+  return structureMarkers(markers)
+    .filter((m) => m.cut === true)
+    .sort((a, b) => cmp(a.at, b.at));
+}
+
+/** 나눌 자리 표시를 뗀 마커 (이름과 자리는 그대로). 마커를 복제하거나 메모로 바꿀 때 쓴다 */
+export function withoutCut<M extends { readonly cut?: true }>(marker: M): Omit<M, "cut"> {
+  const { cut: _cut, ...rest } = marker;
+  return rest;
 }
 
 /** 작업 메모만 (자리순) */

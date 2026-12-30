@@ -74,9 +74,11 @@
      */
     bottomTabs?: Snippet | undefined;
     bottomEnd?: Snippet | undefined;
+    /** 곡 이름 옆의 게임 표시 (폰 폭에서 위 띠 대신) */
+    game?: Snippet | undefined;
   }
 
-  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, actions, parts, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false, bottomTabs, bottomEnd }: Props = $props();
+  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, actions, parts, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false, bottomTabs, bottomEnd, game }: Props = $props();
 
   let portraitView = $state<"structure" | "mml">("structure");
   // 세로 화면에서 롤의 음을 두 번 눌러(또는 검사로) 글 자리로 가라고 하면 편집기 쪽을 보여 준다
@@ -112,6 +114,7 @@
         charLimit={charLimit(active.track.id)}
         showListen={true}
         onlisten={(change) => actions.listen(active.track.id, change)}
+        current
         onlistenall={actions.listenAll}
         ongodiag={(from, to) => ongodiag(active.track.id, from, to)}
         onrename={(name) => actions.renameTrack(active.track.id, name)}
@@ -155,6 +158,7 @@
         </span>
       {/if}
       <strong class="file" title={fileName}>{fileName || t("ui.tracks")}</strong>
+      {@render game?.()}
       <span class="muted">{t("ui.paneCounts", { scores: groups.length, tracks: song.tracks.length })}</span>
       <span class="spacer"></span>
       <Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreItems} />
@@ -299,6 +303,13 @@
     padding: 0 8px;
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
+  }
+  /* 좁으면 수 설명부터 줄고 곡 이름은 그다음이다 (게임 표시는 줄지 않는다) */
+  .pane-head .muted {
+    flex-shrink: 100;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .file {
     min-width: 0;

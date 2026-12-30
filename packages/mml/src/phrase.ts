@@ -1,10 +1,11 @@
-import {
+import { songJoins,
   add,
   bpmAt,
   chainVolumes,
   cmp,
   emptySong,
   eq,
+  hasFixedPitch,
   isSoloInstrument,
   keyAt,
   keyTonic,
@@ -94,7 +95,7 @@ export function phraseOf(song: Song, ids: ReadonlySet<string>, o: { readonly kee
   const meter = meterAt(song.timeSig, from);
   let id = 0;
   const tracks = picked.map(({ track, notes }, k): Track => {
-    const heard = chainVolumes(track.notes);
+    const heard = chainVolumes(track.notes, songJoins(song));
     const lastOfChain = new Set(tieChains(notes).map((c) => c.at(-1)!.id));
     const clean = unmarkNotes(notes).map((n): Note => ({
       id: `n${++id}`,
@@ -181,14 +182,14 @@ export function keyShift(phrase: Song, song: Song, at: Rat): { readonly semitone
   return { semitones: up > 6 ? up - 12 : up, from, to };
 }
 
-/** 높이를 옮기지 않는 악구: 음 높이가 소리를 바꾸지 않는 타악기 */
+/** 높이를 옮기지 않는 악구: 큰북·심벌즈처럼 높이가 없는 타악기나 음마다 부위가 다른 드럼뿐 */
 export function fixedPitch(phrase: Song, profile: GameProfile): boolean {
-  return phrase.tracks.length > 0 && phrase.tracks.every((t) => profile.pitchlessInstruments.includes(trackInstrument(phrase, t).canonical));
+  return phrase.tracks.length > 0 && phrase.tracks.every((t) => hasFixedPitch(profile, trackInstrument(phrase, t).canonical));
 }
 
 /** 옮길 수 있는 반음 수의 범위 (MIDI 0-127 안) */
-export function shiftRange(phrase: Song): readonly [number, number] {
-  const pitches = phrase.tracks.flatMap((t) => t.notes.map((n) => n.pitch));
+export function shiftRange(phrase: Song, profile: GameProfile): readonly [number, number] {
+  const pitches = phrase.tracks.filter((t) => !hasFixedPitch(profile, trackInstrument(phrase, t).canonical)).flatMap((t) => t.notes.map((n) => n.pitch));
   if (pitches.length === 0) return [0, 0];
   const low = Math.min(...pitches);
   const high = Math.max(...pitches);
@@ -199,24 +200,27 @@ export function shiftRange(phrase: Song): readonly [number, number] {
  * 높이와 볼륨을 옮긴 사본. 높이를 옮기거나 keepStrings가 아니면 타브 줄 번호를 뗀다 (타브가 줄을 다시 정한다).
  * 볼륨은 모두 같은 수만큼 옮기고 게임 범위 끝에 맞춘 수를 센다
  */
-export function shiftedPhrase(phrase: Song, o: { readonly semitones: number; readonly volume: number; readonly keepStrings: boolean; readonly range: { readonly min: number; readonly max: number } }): { readonly song: Song; readonly clamped: number } {
+export function shiftedPhrase(phrase: Song, o: { readonly semitones: number; readonly volume: number; readonly keepStrings: boolean; readonly profile: GameProfile }): { readonly song: Song; readonly clamped: number } {
   let clamped = 0;
-  const tracks = phrase.tracks.map((t): Track => ({
-    ...t,
-    notes: t.notes.map((n) => {
+  const range = o.profile.volume;
+  const tracks = phrase.tracks.map((t): Track => {
+    // 타악기는 가락과 함께 옮기지 않는다 (드럼은 음마다 부위가 다르고, 마비노기 심벌즈는 징 자리가 따로 있다)
+    const semitones = hasFixedPitch(o.profile, trackInstrument(phrase, t).canonical) ? 0 : o.semitones;
+    const notes = t.notes.map((n) => {
       const { tabString, lab, ...rest } = n;
-      const vol = Math.min(o.range.max, Math.max(o.range.min, n.vol + o.volume));
+      const vol = Math.min(range.max, Math.max(range.min, n.vol + o.volume));
       if (vol !== n.vol + o.volume) clamped++;
       return {
         ...rest,
-        pitch: n.pitch + o.semitones,
+        pitch: n.pitch + semitones,
         vol,
-        ...(tabString !== undefined && o.keepStrings && o.semitones === 0 ? { tabString } : {}),
+        ...(tabString !== undefined && o.keepStrings && semitones === 0 ? { tabString } : {}),
         // 표시가 기억하는 원래 높이와 볼륨은 옮긴 음에 맞지 않는다
-        ...(lab && o.semitones === 0 && vol === n.vol ? { lab } : {}),
+        ...(lab && semitones === 0 && vol === n.vol ? { lab } : {}),
       };
-    }),
-  }));
+    });
+    return { ...t, notes };
+  });
   return { song: { ...phrase, tracks }, clamped };
 }
 
@@ -299,11 +303,11 @@ export type PhrasePlan =
   | { readonly ok: false; readonly problem: PasteProblem | "no-place" };
 
 /** 이 자리에 맞추기의 기준: 받는 트랙에서 자리 바로 앞 음의 볼륨, 없으면 그 트랙의 처음 볼륨 */
-function volumeHere(track: Track | undefined, at: Rat): number | undefined {
+function volumeHere(track: Track | undefined, at: Rat, joins: boolean): number | undefined {
   if (!track || track.notes.length === 0) return undefined;
   const sorted = [...track.notes].sort(byStart);
   const near = sorted.filter((n) => cmp(n.start, at) < 0).at(-1) ?? sorted[0]!;
-  return chainVolumes(track.notes).get(near.id) ?? near.vol;
+  return chainVolumes(track.notes, joins).get(near.id) ?? near.vol;
 }
 
 /** 마디 안 같은 자리로 넣을 때의 마디선과 악구에서 읽기 시작할 자리. 못갖춘마디라 첫 음이 들어갈 자리가 없으면 undefined */
@@ -320,12 +324,12 @@ export function planPhrase(song: Song, phrase: Song, o: PhraseOptions): PhrasePl
   const profile = songProfile(song);
   const lead = [...o.map].find(([, to]) => to.kind === "track");
   const receiver = lead?.[1].kind === "track" ? song.tracks.find((t) => t.id === (lead[1] as { trackId: string }).trackId) : undefined;
-  const heard = o.volume === "fit" ? volumeHere(receiver, add(place.at, sub(shape.first, place.from))) : undefined;
-  const loudest = Math.max(...phrase.tracks.flatMap((t) => [...chainVolumes(t.notes).values()]));
+  const heard = o.volume === "fit" ? volumeHere(receiver, add(place.at, sub(shape.first, place.from)), songJoins(song)) : undefined;
+  const loudest = Math.max(...phrase.tracks.flatMap((t) => [...chainVolumes(t.notes, songJoins(phrase)).values()]));
   const semitones = fixedPitch(phrase, profile) ? 0 : o.semitones;
   const player = song.players.find((p) => p.id === receiver?.playerId);
   const keepStrings = samePlayerTab(phrase.players[0]?.tab, player?.tab ?? o.tab);
-  const shifted = shiftedPhrase(phrase, { semitones, volume: heard === undefined ? 0 : heard - loudest, keepStrings, range: profile.volume });
+  const shifted = shiftedPhrase(phrase, { semitones, volume: heard === undefined ? 0 : heard - loudest, keepStrings, profile });
   // 새 트랙은 원래 악기가 아니라 받는 트랙의 악기로 만든다 (한 악보의 화음이 두 악기로 갈라지지 않게)
   const sound = receiver && player ? (isSoloInstrument(profile, player.instrument.canonical) ? player.instrument : trackInstrument(song, receiver)) : undefined;
   const source: Song = sound

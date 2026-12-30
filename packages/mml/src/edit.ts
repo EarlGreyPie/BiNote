@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   bpmBefore,
   bpmAt,
   add,
@@ -76,7 +76,7 @@ import { settleMove } from "./settle.js";
 import { fitOneBook } from "./one-book.js";
 import { measureTracks, outgrown } from "./track-measure.js";
 import { gameScores, withoutDefaultStart } from "./game-output.js";
-import { pitchlessForOutput } from "./pitchless.js";
+import { songForOutput } from "./pitchless.js";
 import { mergeTies, textMatches } from "./compare.js";
 import { audibleTempo, gameSource, localAt, shortestWriting, spliceText, surgicalSource, sameTempo, tempoInsertOffset, tempoTokens, type TempoToken } from "./tempo-text.js";
 
@@ -123,15 +123,17 @@ function scoreTempo(song: Song, ids: readonly string[], moved?: TempoMove[]): { 
   const generated = new Map<string, TempoEvent[]>();
   if (free.length === 0) return { generated, missing: open.map((w) => w.event) };
   // 원문 없는 첫 트랙에 모두 넣는다 (음 가운데면 출력기가 &로 나누고, 그럴 수 없으면 뒤쪽 음 경계로 옮긴다)
-  const [placed] = placeTempo(
-    [free[0]!.notes],
+  // 음 가운데 템포를 피하는 게임(PC)은 원문 없는 트랙 모두에서 음·쉼표 경계를 찾는다
+  const into = lengths.avoidTempoInNote ? free : free.slice(0, 1);
+  const placed = placeTempo(
+    into.map((t) => t.notes),
     open.map((w) => w.event),
     moved,
     (e) => open.find((w) => eq(w.event.at, e.at))?.next,
     undefined,
     lengths,
   );
-  generated.set(free[0]!.id, placed ?? []);
+  into.forEach((t, k) => generated.set(t.id, placed[k] ?? []));
   return { generated, missing: [] };
 }
 
@@ -199,7 +201,7 @@ export function printedTrackText(
   const generated = byTrack.get(track.id);
   const printed = printedNotes(track.notes, generated ?? [], profile);
   const comments = track.mml ? [] : (track.comments ?? []);
-  const text = comments.length > 0 ? withComments(printed.text, comments) : printed.text;
+  const text = comments.length > 0 ? withComments(printed.text, comments, undefined, profile.length) : printed.text;
   return { text, diagnostics: printed.diagnostics, moved: generated ? moved.length : 0 };
 }
 
@@ -692,7 +694,7 @@ export function insertTime(at: Rat, length: Rat, label = "마디 넣기"): Comma
             return { ...n, start: shift(n.start), ...(split ? { tie: "none" as const } : {}) };
           });
           // &가 풀려 새로 소리 내게 된 뒤 음은 사슬 첫 음 v를 받는다 (게임은 & 뒤 v를 무시하고 첫 음 v로 이어 울렸다)
-          return { ...rest, notes: keepChainVolumes(notes, sorted) };
+          return { ...rest, notes: keepChainVolumes(notes, sorted, undefined, songJoins(song)) };
         }),
       };
       // 곡 처음(0)의 t는 지도처럼 제자리에 둔다
@@ -786,7 +788,7 @@ export function deleteTime(at: Rat, length: Rat, label = "마디 빼기"): Comma
           });
           const { mml: _mml, ...rest } = t;
           // 사슬이 끊겨 새로 소리 내게 된 음은 사슬 첫 음 v를 받는다 (마디 넣기와 같은 규칙)
-          return { ...rest, notes: keepChainVolumes(notes, sorted) };
+          return { ...rest, notes: keepChainVolumes(notes, sorted, undefined, songJoins(song)) };
         }),
       };
       // 구간 안 자리는 구간 시작으로, 뒤는 구간만큼 당긴다
@@ -2155,8 +2157,8 @@ function offOutputBy(song: Song, mode: "exact" | "micro"): { readonly trackId: s
   // 높이는 음이름만 견준다: MML 옥타브 범위 밖 음(o0 등)은 출력기가 옥타브째 옮겨 쓰는데, 그것은 시각이 어긋난 것이 아니다 (따로 알린다)
   const key = (tempo: readonly TempoEvent[], n: { readonly start: Rat; readonly dur: Rat; readonly pitch: number }) =>
     `${seconds(tempo, n.start)}|${seconds(tempo, add(n.start, n.dur))}|${((n.pitch % 12) + 12) % 12}`;
-  // 게임 글은 높이와 상관없는 타악기를 한 높이로 쓰므로 곡 모델도 같게 바꿔 견준다
-  const model = pitchlessForOutput(song, songProfile(song));
+  // 게임 글은 높이와 상관없는 타악기와 적을 수 없는 음의 높이를 바꿔 쓰므로 곡 모델도 같게 바꿔 견준다
+  const model = songForOutput(song, songProfile(song));
   for (const score of gameScores(song, songChordsPerScore(song))) {
     const parsed = score.texts.map(({ trackId, text }) => ({ trackId, result: parseMml(text, { lengths: songProfile(song).length }) }));
     const extra = score.tempoTrack === undefined ? [] : parseMml(score.tempoTrack, { lengths: songProfile(song).length }).tempo;
@@ -2165,8 +2167,8 @@ function offOutputBy(song: Song, mode: "exact" | "micro"): { readonly trackId: s
       const track = model.tracks.find((t) => t.id === trackId);
       if (!track) continue;
       const heard = new Map<string, number>();
-      for (const n of mergeTies(result.notes)) heard.set(key(tempo, n), (heard.get(key(tempo, n)) ?? 0) + 1);
-      for (const n of mergeTies(track.notes)) {
+      for (const n of mergeTies(result.notes, songProfile(song).length)) heard.set(key(tempo, n), (heard.get(key(tempo, n)) ?? 0) + 1);
+      for (const n of mergeTies(track.notes, songProfile(song).length)) {
         const k = key(modelTempo, n);
         const left = heard.get(k) ?? 0;
         if (left > 0) heard.set(k, left - 1);

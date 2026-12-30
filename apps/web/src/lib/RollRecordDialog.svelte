@@ -353,7 +353,7 @@
       </SettingGroup>
     {/if}
     {#if view === "tab"}<p class="muted small">{t("ui.rollRecordTabNote")}</p>{/if}
-    {#if barsProblem}<p class="error small" role="alert">{barsProblem}</p>{:else}<p class="muted small">{t("ui.rollRecordEstimate", { time: clock(seconds), mb: mb(estimate) })}</p>{/if}
+    {#if barsProblem}<p class="msg-error small" role="alert">{barsProblem}</p>{:else}<p class="muted small">{t("ui.rollRecordEstimate", { time: clock(seconds), mb: mb(estimate) })}</p>{/if}
     <p class="muted small">{t("ui.rollRecordWait")}</p>
     <p class="muted small">{t("ui.rollRecordRights")}</p>
   {:else if phase.kind === "starting"}
@@ -367,7 +367,7 @@
     <p>{t("ui.rollRecordDone", { name: phase.name, mb: mb(phase.bytes) })}</p>
     {#if phase.note}<p class="muted small">{phase.note}</p>{/if}
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="msg-error" role="alert">{error}</p>{/if}
   <div class="actions">
     {#if phase.kind === "setup"}
       <button onclick={onclose}>{t("ui.cancel")}</button>
@@ -457,8 +457,5 @@
     max-width: 100%;
     border-radius: var(--radius-inner);
     border: 1px solid var(--line);
-  }
-  .error {
-    color: var(--danger);
   }
 </style>

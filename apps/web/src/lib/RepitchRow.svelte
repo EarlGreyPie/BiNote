@@ -28,7 +28,7 @@
 <style>
   .repitch-row {
     border-radius: var(--radius-inner);
-    background: color-mix(in srgb, var(--warn) 16%, var(--panel));
+    background: var(--accent-soft);
   }
   .place {
     font-variant-numeric: tabular-nums;

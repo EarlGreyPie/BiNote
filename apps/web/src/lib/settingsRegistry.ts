@@ -48,7 +48,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("display", "minimap", "chordRow", "chordRow.sevenths", "chordRow.weak"),
   ...portable("display", "soundMapOpacity", "rollLayer", "rollFlow", "rollKeySide", "rollWheel"),
   ...portable("display", "tabTrackTint", "tabEventFont", "tabFollowCursor", "tabAlign"),
-  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "print"),
+  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "drumStaff", "print"),
 
   // ── 입력 ──
   ...portable("input", "selectMove", "keyLock", "barDragMode", "pickBackground", "referenceLock"),
@@ -84,6 +84,8 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...device("shell", "paneWidth", "paneDock", "sideBySide", "rollShareV", "editorHeight", "editorCount", "editorMax", "dualEditor"),
   ...device("staffHeight", "staffZoom", "tabGap", "referenceVideo.box", "loudnessPanel"),
   ...device("masterVolume", "syncOffsetMs", "midiPedalInvert", "labs.penFingers"),
+  // 출력 장치 이름과 박자 맞추기 값은 그 기기에 꽂은 악기의 것이다
+  ...device("midiOut"),
   // 저장 방식은 브라우저가 저장 창·공유 창을 띄울 수 있는지에 달렸다
   ...device("saveMode", "saveShare"),
 

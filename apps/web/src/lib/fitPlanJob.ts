@@ -1,6 +1,7 @@
-import { foldPitch, INSTRUMENTS, isSoloInstrument, soundingRangeOf, trackInstrument, type GameProfile, type Note, type Song } from "@mmlce/core";
-import { FIT_PLAN_CUTS, fitPlan, noteChains, type DroppedNote, type FitPlan, type FitPlanCut, type FitPlanMerge, type FitPlanOptions, type FitPlanProgress } from "@mmlce/mml";
+import { instrumentsOf, isSoloInstrument, type GameProfile, type Note, type Song } from "@mmlce/core";
+import { FIT_PLAN_CUTS, fitPlan, fitPlanTable, instrumentSlots, mergeJoinGroups, slotAdvice, type DroppedNote, type FitPlan, type FitPlanCut, type FitPlanKnown, type FitPlanMerge, type FitPlanOptions, type FitPlanProgress, type FitPlanTable, type InstrumentCase, type SlotAdvice } from "@mmlce/mml";
 import { mergeGhosts, mergeMarksOf, pulledUnits, techniqueBands, type MergeShown } from "./mergeTechnique";
+import type { ScoreTuning } from "./tunings";
 import type { MergeMarks } from "./mergeReport";
 import type { RecordBand } from "./record/bands";
 import type { GhostNote } from "./rollDraw";
@@ -19,9 +20,29 @@ export function planFit({ song, profile, locked, keepHits, ...options }: FitPlan
   return fitPlan(song, profile, { ...options, locked: new Set(locked), keepHits: new Set(keepHits) }, onProgress);
 }
 
-/** 워커를 거치며 새로 만들어진 음과 트랙을 지금 곡의 객체로 되돌린다 (빠지는 음 듣기와 마디 그림은 객체로 견준다) */
-export function boundPlan(song: Song, plan: FitPlan): FitPlan {
-  const { unit, track } = binder(song);
+/** 직접 고르는 목록을 모두 센다 */
+export function planTable({ song, profile, cut, locked, known, deep }: FitPlanRequest, onProgress: (table: FitPlanTable) => void): FitPlanTable {
+  return fitPlanTable(song, profile, { cut, known, deep, locked: new Set(locked) }, onProgress);
+}
+
+/** 다시 세기 시작한 목록이 앞에서 다 센 줄을 지우지 않게, 줄마다 아직 세지 않은 것은 앞의 값을 둔다 */
+export function richer(was: FitPlanTable["rows"], now: FitPlanTable["rows"]): FitPlanTable["rows"] {
+  return Object.fromEntries(Object.entries(now).map(([key, list]) => [key, list.map((c) => (c.state === "wait" ? (was[key]?.find((x) => x.tracks === c.tracks && x.way === c.way) ?? c) : c))]));
+}
+
+/** 목록에서 대표 조합만 세어 더 찾아볼 것이 남은 트랙 수 */
+export const roughCount = (rows: FitPlanTable["rows"]): number => Object.values(rows).flat().filter((c) => c.state === "ok" && c.rough).length;
+
+/** 더 찾는 동안 지금까지 센 조합 수 */
+export const triedCount = (known: FitPlanKnown): number => Object.values(known).reduce((sum, c) => sum + Object.keys(c?.tried ?? {}).length, 0);
+
+/**
+ * 워커를 거치며 새로 만들어진 음과 트랙을 지금 곡의 객체로 되돌린다 (빠지는 음 듣기와 마디 그림은 객체로 견준다).
+ * base: 악기와 옥타브를 바꿔 계획에 넣은 곡. 빠지는 음은 옥타브를 옮기기 전인 지금 곡의 음으로 되돌려야 세 보기의 음과 맞는다
+ */
+export function boundPlan(song: Song, plan: FitPlan, base = song): FitPlan {
+  const { unit } = binder(song);
+  const { track } = binder(base);
   const homes = new Map(song.tracks.flatMap((t) => t.notes.map((n) => [n.id, n] as const)));
   const merge = (m: FitPlanMerge): FitPlanMerge => ({
     dropped: m.dropped.map((d) => ({ trackId: d.trackId, note: unit({ trackId: d.trackId, notes: [d.note] }).notes[0]! })),
@@ -31,7 +52,7 @@ export function boundPlan(song: Song, plan: FitPlan): FitPlan {
   });
   return {
     ...plan,
-    song: plan.changed ? { ...plan.song, tracks: plan.song.tracks.map(track) } : song,
+    song: plan.changed ? { ...plan.song, tracks: plan.song.tracks.map(track) } : base,
     drops: plan.drops.map((d) => ({ ...unit(d), ...(d.partner ? { partner: unit(d.partner) } : {}) })),
     changes: plan.changes.map(unit),
     merges: plan.merges.map(merge),
@@ -69,26 +90,39 @@ export function planMarks(song: Song, plan: FitPlan): FitPlanMarks {
   };
 }
 
-// ── 악기 바꾸기 (1단계: 사용자가 직접 고른다. 2단계의 악기 추천도 이 모양으로 값을 넣으면 된다) ──
+// ── 악기 바꾸기. 계산은 악기와 조 비교와 같은 것을 쓴다 (packages/mml instrument-key). 계획은 악기와 옥타브를 바꾼 곡으로 처음부터 계산한다 ──
 
-// 악기를 바꾼 곡은 악기와 조 비교와 같은 계산으로 만든다. 계획은 그 곡으로 처음부터 계산한다 (같은 악기가 된 악보는 함께 병합할 수 있다)
-export { instrumentKey, withInstruments, type FitInstruments } from "@mmlce/mml";
+/** 곡 전체 계획이 악기와 조 비교와 이어지는 데 쓰는 것 */
+export interface FitPlanCompare {
+  /** 번호로만 아는 악기의 실제 악기 (트랙 id → 악기) */
+  readonly sounding: Readonly<Record<string, string>>;
+  /** 튜닝을 정하지 않은 악보가 쓰는 튜닝 */
+  readonly tuning: ScoreTuning;
+  /** 경우를 적용한 곡 (사운드팩 번호와 타브의 줄까지 적용할 때와 같게). 옮길 수 없으면 undefined */
+  readonly songFor: (c: InstrumentCase) => Song | undefined;
+  /** 악기와 조 비교 창을 연다. put을 주면 곡에 적용하지 않고 선택한 악기와 옥타브를 넘긴다 */
+  readonly open: (start: { readonly case: InstrumentCase; readonly slotKey?: string; readonly put?: (c: InstrumentCase) => void }) => void;
+}
 
 /** 계획에서 고를 수 있는 악기. 오르골과 축음기는 연주자가 아니라 장식품이 연주해 합주 트랙 수로 셀 수 없다 */
-export const fitInstruments = (profile: GameProfile) => INSTRUMENTS.filter((i) => !isSoloInstrument(profile, i.id)).map((i) => i.id);
+export const fitInstruments = (profile: GameProfile) => instrumentsOf(profile).filter((i) => !isSoloInstrument(profile, i.id)).map((i) => i.id);
 
-/** 이 악기의 음역을 벗어나 옥타브가 바뀌어 나는 음 수 (게임은 음을 없애지 않고 옥타브째 접어 낸다). 높이가 없는 타악기는 0 */
-export function foldedCount(song: Song, trackIds: readonly string[], profile: GameProfile): number {
-  let count = 0;
-  for (const t of song.tracks) {
-    if (!trackIds.includes(t.id)) continue;
-    const { canonical } = trackInstrument(song, t);
-    if (profile.pitchlessInstruments.includes(canonical)) continue;
-    const range = soundingRangeOf(profile, canonical);
-    count += noteChains(t.notes).filter((c) => foldPitch(c[0]!.pitch, range) !== c[0]!.pitch).length;
-  }
-  return count;
+export interface FitAdviceRequest {
+  readonly song: Song;
+  readonly profile: GameProfile;
+  readonly sounding: Readonly<Record<string, string>>;
 }
+
+/** 악보마다 악기 목록에 적을 값을 센다. 된 악보부터 돌려준다 */
+export function adviseFit({ song, profile, sounding }: FitAdviceRequest, onSlot: (advice: SlotAdvice) => void): true {
+  const instruments = fitInstruments(profile);
+  for (const slot of instrumentSlots(song, profile)) if (!slot.pitchless) onSlot(slotAdvice(song, profile, slot, instruments, sounding));
+  return true;
+}
+
+/** 이 곡에서 playerId의 악보를 others 가운데 하나와 함께 병합할 수 있는지 */
+export const joinsWith = (song: Song, profile: GameProfile, locked: ReadonlySet<string>, playerId: string, others: readonly string[]): boolean =>
+  mergeJoinGroups(song, profile, locked).groups.some((g) => g.some((s) => s.playerId === playerId) && g.some((s) => others.includes(s.playerId)));
 
 // ── 고른 값 기억 ──
 

@@ -82,6 +82,7 @@ export async function renderPatched(
     synth.controllerChange(p.channel, 0, p.bank);
     synth.programChange(p.channel, p.program);
     synth.midiChannels[p.channel]!.setSystemParameter("gain", p.gain ?? 1);
+    synth.midiChannels[p.channel]!.setSystemParameter("keyShift", p.shift ?? 0);
     setBendRange(synth, p.channel, BEND_RANGE);
   }
 

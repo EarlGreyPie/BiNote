@@ -200,7 +200,7 @@
         </div>
       {:else if ended}
         <div class="row" role="status">
-          <span class:warn={ended === "failed"}>{t(ended === "failed" ? "ui.trimFailed" : "ui.trimStopped")}</span>
+          <span class:msg-error={ended === "failed"}>{t(ended === "failed" ? "ui.trimFailed" : "ui.trimStopped")}</span>
           <button
             class="small"
             onclick={() => {
@@ -215,8 +215,8 @@
       {:else if result?.status === "stuck"}
         {@const guarded = result.stuck.filter((id) => locked.has(id) || weights[id] === "guard")}
         {@const text = result.stuck.filter((id) => !guarded.includes(id))}
-        {#if guarded.length > 0}<p class="warn">{t("ui.trimStuckGuard", { list: listNames(guarded) })}</p>{/if}
-        {#if text.length > 0}<p class="warn">{t("ui.trimStuckText", { list: listNames(text) })}</p>{/if}
+        {#if guarded.length > 0}<p class="msg-warn">{t("ui.trimStuckGuard", { list: listNames(guarded) })}</p>{/if}
+        {#if text.length > 0}<p class="msg-warn">{t("ui.trimStuckText", { list: listNames(text) })}</p>{/if}
       {/if}
 
       {#if level}
@@ -230,7 +230,7 @@
             {#if level.fits}
               <strong>{drops > 0 ? t("ui.trimOne", { count: drops }) : t("ui.trimOneNone")}</strong>
             {:else}
-              <strong class="warn">{t("ui.trimNoFit")}</strong>
+              <strong class="msg-warn">{t("ui.trimNoFit")}</strong>
               <span class="muted">{level.level === "inner" ? t("ui.trimNoFitHelp", { left: level.left }) : t("ui.trimLeft", { left: level.left })}</span>
             {/if}
             {#if joinCount(level) > 0}<span class="muted">{t("ui.trimJoined", { count: joinCount(level) })}</span>{/if}

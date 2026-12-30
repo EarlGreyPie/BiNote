@@ -55,7 +55,7 @@
   {:else}
     <p>{t("ui.driveGoneAuto")}</p>
   {/if}
-  {#if problem}<p class="bad" role="alert">{problem}</p>{/if}
+  {#if problem}<p class="msg-error" role="alert">{problem}</p>{/if}
   {#if busy}<p role="status">{t("ui.driveWorking")}</p>{/if}
   <div class="ways">
     {#if conflict}
@@ -111,9 +111,6 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     margin: var(--space-3) 0;
-  }
-  .bad {
-    color: var(--danger);
   }
   /* 폰: 화면 아래에서 올라온다 */
   @media (max-width: 599px) {

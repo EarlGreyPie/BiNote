@@ -137,7 +137,7 @@
     {t("ui.lengthSetTyped")}
     <input type="text" size="8" placeholder="8. · 12 · 3/16" bind:value={typed} aria-invalid={typedBad} />
   </label>
-  {#if typedBad}<p class="warn">{t("ui.lengthSetBadLength")}</p>{/if}
+  {#if typedBad}<p class="msg-error">{t("ui.lengthSetBadLength")}</p>{/if}
 
   <fieldset>
     <legend>{t("ui.lengthSetMode")}</legend>

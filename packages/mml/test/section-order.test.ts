@@ -57,6 +57,10 @@ describe("새 순서", () => {
     expect(notes(shorter.song, "t1")).toEqual([[0, 1, 60], [1, 1, 64], [2, 1, 65]]);
     expect(shorter.bars).toEqual({ before: 4, after: 3 });
     expect(shorter.seconds.after).toBeCloseTo(shorter.seconds.before * 0.75);
+    // 한 번 더 나온 구간의 마커는 나눌 자리 표시를 뗀다
+    const cutB = { ...four, markers: four.markers.map((m) => (m.id === "m2" ? { ...m, cut: true as const } : m)) };
+    const again = plan(cutB, [...order(abc, [0, 1]), { ...order(abc, [1])[0]!, copy: 2 }, ...order(abc, [2])]);
+    expect(again.song.markers.map((m) => [f(m.at), m.cut])).toEqual([[0, undefined], [1, true], [2, undefined], [3, undefined]]);
     const twice = plan(four, [...order(abc, [0, 1]), { ...order(abc, [1])[0]!, copy: 2 }, ...order(abc, [2])]);
     expect(twice.joints).toHaveLength(1);
     expect(twice.song.markers.map((m) => [f(m.at), m.label])).toEqual([[0, "A"], [1, "B"], [2, "B (2)"], [3, "C"]]);

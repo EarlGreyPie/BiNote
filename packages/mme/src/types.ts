@@ -34,7 +34,8 @@ export interface MmeKeyEvent {
 
 /**
  * 마커. kind가 없으면 곡 구조 마커(A·B·후렴 등), "memo"면 작업 메모.
- * 메모만 done(끝냄)·end(범위 끝)·trackId(그 트랙 MML 주석과 짝인 트랙 메모)를 쓴다
+ * 메모만 done(끝냄)·end(범위 끝)·trackId(그 트랙 MML 주석과 짝인 트랙 메모)를 쓴다.
+ * 구조 마커만 cut(악보책을 반드시 이 자리에서 나눔)을 쓴다
  */
 export interface MmeMarker {
   readonly id: string;
@@ -44,6 +45,7 @@ export interface MmeMarker {
   readonly done?: boolean;
   readonly end?: Rat;
   readonly trackId?: string;
+  readonly cut?: true;
   readonly extras?: MmeExtras;
 }
 

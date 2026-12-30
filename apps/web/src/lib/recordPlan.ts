@@ -1,4 +1,4 @@
-import { add, cmp, measureStart, meterAt, meterGrid, placeNote, sub, tieChains, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
+import { add, cmp, measureStart, meterMap, placeNote, sub, tieChains, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
 import type { ScoreGroup } from "./scores";
 import type { TakeNote } from "./midiRecord";
 
@@ -149,9 +149,8 @@ const overlaps = (a: { start: Rat; dur: Rat }, start: Rat, stop: Rat) => cmp(a.s
 
 /** 위치가 든 마디의 끝 (위치가 마디선이면 그 위치) */
 function measureEnd(timeSig: readonly TimeSigEvent[], at: Rat): Rat {
-  const start = measureStart(timeSig, at);
-  if (cmp(start, at) === 0) return at;
-  return add(start, meterGrid(meterAt(timeSig, start)).measure);
+  const { start, end } = meterMap(timeSig).barAt(at);
+  return cmp(start, at) === 0 ? at : end;
 }
 
 /** 녹음 음의 손으로 친 끝 (페달 꼬리 앞) */
@@ -534,7 +533,7 @@ function beforeIn(index: BaseIndex, added: readonly Note[], at: Rat): Note[] {
 }
 
 /** 넣을 바꿈: 곡에 있는 트랙의 바뀐 뒤 음 전체와, 더할 새 트랙의 음 (setTracksNotesAddingTracks에 그대로 넘긴다) */
-export function planChanges(assign: TakeAssign): { changes: { trackId: string; notes: Note[] }[]; newTracks: Note[][] } {
+export function planChanges(assign: TakeAssign, joins: boolean): { changes: { trackId: string; notes: Note[] }[]; newTracks: Note[][] } {
   const touched = new Set(assign.cleared.map((c) => c.trackId));
   const changes: { trackId: string; notes: Note[] }[] = [];
   const newTracks: Note[][] = [];
@@ -544,7 +543,7 @@ export function planChanges(assign: TakeAssign): { changes: { trackId: string; n
       continue;
     }
     if (lane.added.length === 0 && !touched.has(lane.trackId)) continue;
-    changes.push({ trackId: lane.trackId, notes: lane.added.reduce<Note[]>((notes, n) => placeNote(notes, n), [...lane.base]) });
+    changes.push({ trackId: lane.trackId, notes: lane.added.reduce<Note[]>((notes, n) => placeNote(notes, n, undefined, joins), [...lane.base]) });
   }
   return { changes, newTracks };
 }

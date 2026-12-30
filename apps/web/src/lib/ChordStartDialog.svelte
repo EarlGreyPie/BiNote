@@ -352,7 +352,7 @@
       <label><input type="checkbox" checked={state0.endTonic} onchange={(e) => setState({ ...state0, endTonic: e.currentTarget.checked })} /> {t("ui.chordStartEnd")}</label>
       {#if reopen}<span class="muted fine">{t("ui.chordStartFixed")}</span>{/if}
     </div>
-    <p class="notice" aria-live="polite" hidden={!notice}>{notice}</p>
+    <p class="notice msg-info" aria-live="polite" hidden={!notice}>{notice}</p>
 
     <div class="cols">
       <section aria-labelledby="chord-start-prog">
@@ -489,15 +489,15 @@
         {/if}
       </div>
       {#if keep}
-        <p class="notice" data-chord-start-kept>
+        <p class="notice msg-warn" data-chord-start-kept>
           <span>{t(reopen?.melody === "edited" ? "ui.chordStartEdited" : "ui.chordStartOther")}</span>
           <button type="button" class="small" disabled={melodyLocked || !fours} onclick={() => ((keep = false), choice.number === undefined && set({ number: 1 }), sound())}>{t("ui.chordStartReplace")}</button>
         </p>
-        {#if longer}<p class="warn">{t("ui.chordStartLonger")}</p>{/if}
+        {#if longer}<p class="msg-warn">{t("ui.chordStartLonger")}</p>{/if}
       {:else if !fours}
-        <p class="notice" data-chord-start-meter>{t("ui.chordStartMeterOff", { meter: meterText(choice.meter) })}</p>
+        <p class="notice msg-warn" data-chord-start-meter>{t("ui.chordStartMeterOff", { meter: meterText(choice.meter) })}</p>
       {:else if seeds.length === 0 && choice.number !== undefined}
-        <p class="notice">{t("ui.chordStartNarrow")}</p>
+        <p class="notice msg-warn">{t("ui.chordStartNarrow")}</p>
       {:else}
         <div class="seeds">
           {#each shown as s (s.number)}
@@ -528,15 +528,15 @@
     </section>
 
     {#if !plan.ok}
-      <p class="warn">{t(plan.reason === "tracks" ? "ui.accompTracksShort" : "ui.accompEmpty", { have: room(place.song, trackId), need: plan.need })}</p>
+      <p class="msg-warn">{t(plan.reason === "tracks" ? "ui.accompTracksShort" : "ui.accompEmpty", { have: room(place.song, trackId), need: plan.need })}</p>
     {:else}
       <div class="sum" data-chord-start-sum>
-        <strong class:warn={people > 1}>{t(melody.length > 0 ? "ui.chordStartSum" : "ui.chordStartSumEmpty", { n: result.specs.length })} · {t(people > 1 ? "ui.chordStartPeople" : "ui.chordStartSolo", { people })}</strong>
+        <strong class:msg-warn={people > 1}>{t(melody.length > 0 ? "ui.chordStartSum" : "ui.chordStartSumEmpty", { n: result.specs.length })} · {t(people > 1 ? "ui.chordStartPeople" : "ui.chordStartSolo", { people })}</strong>
         <span class="muted">
           {#each chars as c, i (c.id)}{i > 0 ? " · " : ""}<span class:warn={c.over}>{t("ui.chordStartChars", { name: c.name, n: num(c.n) })}{limits.size > 1 ? ` ${t("ui.chordStartLimit", { limit: num(c.limit) })}` : ""}</span>{/each}
           {#if limits.size === 1}{t("ui.chordStartLimit", { limit: num([...limits][0]!) })}{/if}
         </span>
-        {#if chars.some((c) => c.over)}<p class="warn fine">{t("ui.accompCharsOver")}</p>{/if}
+        {#if chars.some((c) => c.over)}<p class="msg-warn fine">{t("ui.accompCharsOver")}</p>{/if}
         {#if melody.length === 0 && isPending(profile, "emptyFirstTrack")}<p class="muted fine">{t("ui.chordStartPending")}</p>{/if}
       </div>
     {/if}
@@ -648,9 +648,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 12px;
-    padding: 6px 12px;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--warn) 12%, transparent);
   }
   .notice[hidden] {
     display: none;
@@ -798,7 +795,7 @@
     position: absolute;
     top: 1px;
     right: 3px;
-    color: var(--warn);
+    color: var(--state-stale);
     font-size: var(--size-caption);
     line-height: 1.2;
   }
@@ -879,7 +876,7 @@
     background: var(--bg-hover);
   }
   .seed.on .play {
-    background: var(--accent);
+    background: var(--accent-fill);
     color: var(--on-accent);
   }
   .pic {

@@ -4,6 +4,10 @@ import {
   bendValue,
   buildSchedule,
   LivePlayer,
+  patchShift,
+  kitKey,
+  KIT_RING,
+  moveBanks,
   onlyTracks,
   PREVIEW_CHANNEL,
   SoundPackRegistry,
@@ -12,12 +16,17 @@ import {
   type Unresolved,
   type InstrumentGains,
   type ListenVoiceRef,
+  type PackPlan,
   type Schedule,
   type SlotPatch,
   limiterWorkletSource,
   PeakLimiter,
+  MidiSink,
+  PairClock,
+  routeSink,
+  type MidiRoute,
 } from "@mmlce/audio/browser";
-import { DEFAULT_PROFILE, positionToSeconds, songProfile, type GameProfile, type Rat, type Song } from "@mmlce/core";
+import { gmDrumKey, soundingRangeOf, soundingShift, isSilentPitch, DEFAULT_PROFILE, positionToSeconds, songProfile, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import { runElapsed } from "./record/runElapsed";
 import type { WorkletSynthesizer } from "spessasynth_lib";
 import processorUrl from "spessasynth_lib/dist/spessasynth_processor.min.js?url";
@@ -28,7 +37,7 @@ import { needsStretch, type ReferenceTone } from "./referencePitch";
 import { STRETCH_LEAD, StretchVoice } from "./referenceStretch";
 import { pcEnvironmentNow } from "./basicScriptor";
 import { previewPitch } from "./instrumentRange";
-import { PreviewVoices } from "./previewVoices";
+import { KitRings, PreviewVoices } from "./previewVoices";
 import { preparePlay } from "./playPlan";
 import type { WavRequest } from "./jobs";
 import { captureClock, type CaptureRun } from "./rollRecord";
@@ -36,6 +45,8 @@ import { nextSynthLag, SynthClock, synthLagOf, type ClockPing } from "./synthClo
 import { effectiveOutputDelay, OutputDelay, outputDelayOf } from "./outputDelay";
 import { audioDeviceSignature, audioLag, CLOCK_STOP_SLACK, LATENCY_JUMP, clockMoves, clockStats, FROZEN_MS, isTouchWebKit, needsRebuild, settlesWithin, staleAfterReturn, type ClockPair } from "./audioHealth";
 
+/** 미리듣기에서 뗄 때 끌 것이 없는 건반 (드럼 키트) */
+const NO_NOTE = -1;
 /** CC 0 = 뱅크 선택(MSB) */
 const BANK_SELECT = 0;
 /** 리미터 워크릿 이름 */
@@ -111,6 +122,28 @@ export interface PreparedStems {
   readonly units: readonly { readonly schedule: Schedule; readonly patches: readonly SlotPatch[]; readonly packs: readonly StemPack[] }[];
   readonly unresolved: readonly Unresolved[];
 }
+
+/** 외부 MIDI 기기로 보내는 길 (midiOut.svelte.ts가 채운다). 시각은 performance.now()와 같은 밀리초 */
+export interface MidiLink {
+  send(data: readonly number[], at: number): void;
+  clear(): void;
+  /** 박자 맞추기 값(ms). 양수면 늦게 보낸다 */
+  offsetMs(): number;
+  /** 기기에 알릴 벤드 범위(반음). 0이면 붙인 음을 늘 새로 친다 */
+  bendRange(): number;
+}
+
+/** 외부 MIDI 맞춰 보기: 딸깍 간격(초) */
+const MIDI_SYNC_STEP = 0.6;
+
+/** 올린 사운드팩 파일과 신스에 올릴 때 정한 뱅크 자리 */
+interface LoadedFile {
+  readonly file: File;
+  readonly plan: PackPlan;
+}
+
+/** 신스에 올릴 바이트: 파일을 읽어 정해 둔 뱅크 자리로 고친다. 재생과 WAV가 같은 바이트를 쓴다 */
+const packBytes = async (pack: LoadedFile): Promise<ArrayBuffer> => moveBanks(await pack.file.arrayBuffer(), pack.plan.moves);
 
 export class Engine {
   readonly registry = new SoundPackRegistry();
@@ -229,6 +262,8 @@ export class Engine {
       });
     }
     // 뒤로 가기 캐시에서 돌아온 페이지도 오디오가 멈춰 있을 수 있다
+    // 창을 닫거나 새로 고칠 때 외부 기기에 음이 남지 않게
+    window.addEventListener("pagehide", () => this.midi.silence());
     window.addEventListener("pageshow", (e) => {
       if (!e.persisted) return;
       this.suspect = true;
@@ -350,10 +385,10 @@ export class Engine {
     this.channels = MAX_CHANNELS;
     synth.reset();
     // 오디오를 새로 만든 경우: 올려 두었던 사운드팩을 같은 이름·뱅크로 다시 올린다 (등록부는 그대로)
-    for (const [id, { bank, file }] of [...this.packFiles]) {
-      if (this.packFiles.get(id)?.file !== file) continue;
+    for (const [id, pack] of [...this.packFiles]) {
+      if (this.packFiles.get(id) !== pack) continue;
       try {
-        await synth.soundBankManager.addSoundBank(await file.arrayBuffer(), id, bank);
+        await synth.soundBankManager.addSoundBank(await packBytes(pack), id, pack.plan.bank);
       } catch {
         // 한 팩을 못 올려도 나머지 팩과 오디오는 살린다 (그 팩 악기만 소리가 나지 않는다)
       }
@@ -365,6 +400,7 @@ export class Engine {
         return context.currentTime;
       },
       setGain: (channel, gain) => synth.midiChannels[channel]?.setSystemParameter("gain", gain),
+      setShift: (channel, semitones) => synth.midiChannels[channel]?.setSystemParameter("keyShift", semitones),
       // 받은 시각은 오디오 시계이고, 신스는 자기 시계로 예약을 처리한다. 뒤처진 만큼 빼서 넣는다 (synthClock.ts)
       setPatch(channel, bank, program, at) {
         const time = clock.at(at);
@@ -390,7 +426,7 @@ export class Engine {
       cut: (channel, at) => synth.controllerChange(channel, 120, 0, { time: clock.cut(channel, at) }),
       silence: () => synth.stopAll(true),
     };
-    this.player = new LivePlayer(sink);
+    this.player = new LivePlayer(routeSink(sink, this.midi));
     this.player.onEnd = () => {
       this.stopReference();
       this.onEnd?.();
@@ -632,6 +668,8 @@ export class Engine {
     // 다음 재생 때 또 새로 만들었다 (사운드팩을 재생마다 다시 올림)
     // 벽시계 기준도 같이 비운다: 사운드팩을 올리느라 화면이 몇 초 멈춘 것을 "얼었다"(잠금·절전)로 보지 않게
     this.beat = undefined;
+    this.midiClock = new PairClock();
+    this.stopMidiSync();
     try {
       this.player?.stop();
     } catch {
@@ -643,6 +681,7 @@ export class Engine {
     // 누르고 있는 건반(previewHeld)은 비우지 않는다: 누른 건반이 오디오를 새로 만들게 했을 때(잠자기 뒤 첫 미리듣기)
     // 그 건반 소리가 새 오디오에서 나야 한다. 뗄 때 previewOff가 지운다
     this.previewSent = new PreviewVoices();
+    this.previewRings.clear();
     try {
       this.synth?.destroy();
     } catch {
@@ -705,27 +744,34 @@ export class Engine {
     this.registry.isBasic(this.registry.resolve(instrument, program, this.registry.idOfLabel(pack))?.packId);
 
   /** 올린 사운드팩 파일 (WAV 저장 때 워커에서 다시 읽는다) */
-  private packFiles = new Map<string, { bank: number; file: File }>();
+  private packFiles = new Map<string, LoadedFile>();
 
   /** basic: BiNote 기본 소리 팩 (등록부가 늘 맨 끝에 두고 번호로는 찾지 않는다) */
   async addPack(file: File, options: { basic?: boolean } = {}): Promise<SoundPackInfo> {
     this.packVersion++;
-    let synth = await this.live();
-    const id = `${file.name}#${this.registry.nextBank}`;
-    const bank = this.registry.nextBank;
-    this.packFiles.set(id, { bank, file });
+    await this.live();
+    const id = this.registry.newId(file.name);
+    // 드럼 키트와 다른 뱅크가 다른 팩과 겹치지 않게 자리를 먼저 정하고, 그대로 고친 바이트를 올린다
+    const bytes = await file.arrayBuffer();
+    const pack: LoadedFile = { file, plan: this.registry.plan(id, bytes) };
+    const { bank, moves } = pack.plan;
+    this.packFiles.set(id, pack);
+    // 파일을 읽는 사이 오디오를 새로 만들었을 수 있다
+    let synth: WorkletSynthesizer;
     try {
+      synth = await this.live();
       // 올리는 사이 오디오를 새로 만들면 새 신스가 이 팩도 다시 올리므로, 버린 신스의 대답은 기다리지 않는다
-      if (!(await this.untilLost(synth.soundBankManager.addSoundBank(await file.arrayBuffer(), id, bank)))) synth = await this.live();
+      if (!(await this.untilLost(synth.soundBankManager.addSoundBank(moveBanks(bytes, moves), id, bank)))) synth = await this.live();
     } catch (e) {
       this.packFiles.delete(id);
+      this.registry.release(id);
       throw e;
     }
     // 팩을 바꾸면 신스가 준비해 둔 음을 비운다
     this.preparedVoices.clear();
-    // 팩마다 뱅크를 밀어 올렸으므로, 이 팩의 프리셋은 그 뱅크 번호로 보인다
+    // 팩마다 뱅크를 밀어 올렸으므로, 이 팩의 뱅크 0 프리셋은 그 뱅크 번호로 보인다
     const presets = synth.presetList
-      .filter((p) => p.bankMSB === bank)
+      .filter((p) => p.bankMSB === bank && !p.isGMGSDrum)
       .map((p) => ({ program: p.program, bankMSB: 0, name: p.name }));
     const info = this.registry.add(id, file.name, { presets }, options);
     // 등록부에 실제로 들어간 뒤에도 한 번 더 (그사이 예열을 마친 재생이 새 팩 없이 시작하지 않게)
@@ -784,9 +830,11 @@ export class Engine {
    * lead: 예비박. leadIn초(오디오 시간)를 비우고 시작한다. endless면(MIDI 건반 녹음) 곡이 끝나도 정지할 때까지 멈추지 않는다.
    * loopFrom이 있으면(건반 반복 녹음) 처음 한 번은 시작 자리부터 듣고, 그 뒤로는 시작 뒤 loopFrom초 자리부터 loop까지만 되풀이한다.
    * noReference: 원곡을 함께 틀지 않는다 (병합 칸 미리 듣기처럼 지금 곡이 아닌 곡을 들을 때).
-   * gameSound: 듣기 소리를 쓰지 않는다 (곡 검사·고치기 창의 짧게 듣기는 늘 게임 악기 소리) */
-  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean; loopFrom?: number }, noReference = false, gameSound = false): Promise<Unresolved[]> {
+   * gameSound: 듣기 소리를 쓰지 않는다 (곡 검사·고치기 창의 짧게 듣기는 늘 게임 악기 소리).
+   * noMidi: 외부 MIDI로 보내지 않고 그 트랙은 게임 악기 소리로 낸다 (롤 녹화) */
+  async play(song: Song, from?: Rat, loop?: number, rate = 1, offset = 0, lead?: { leadIn: number; endless?: boolean; loopFrom?: number }, noReference = false, gameSound = false, noMidi = false): Promise<Unresolved[]> {
     const request = ++this.playRequest;
+    this.stopMidiSync();
     await this.live();
     const context = this.context!;
     // 오디오가 쉬고 있다 깨어나면(첫 재생, 아이패드가 재운 뒤) 첫 음이 늦게 나므로 시계가 실제로 돌기를 기다리고 조금 늦게 시작한다
@@ -802,10 +850,10 @@ export class Engine {
     let last: Unresolved[] = [];
     const ready = await preparePlay({
       plan: () => {
-        const schedule = buildSchedule(song, songProfile(song), { ...(from ? { from } : {}), ...this.listenOptions(gameSound) });
+        const schedule = buildSchedule(song, songProfile(song), { ...(from ? { from } : {}), ...this.listenOptions(gameSound, noMidi) });
         const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
         last = unresolved;
-        this.ensureChannels(Math.max(-1, ...patches.map((p) => p.channel)));
+        this.ensureChannels(Math.max(-1, ...patches.filter((p) => !p.midi).map((p) => p.channel)));
         this.playingPatches = patches;
         return { schedule, patches, unresolved };
       },
@@ -819,7 +867,7 @@ export class Engine {
       packVersion: () => this.packVersion,
       // 기다리는 사이 정지나 다른 재생을 눌렀으면 이 재생은 시작하지 않는다
       cancelled: () => request !== this.playRequest,
-      gainOf: (packId, program) => this.registry.gainOf(packId, program, this.gains),
+      gainOf: (patch) => this.registry.gainOf(patch, this.gains),
     });
     if (!ready) return last;
     const { patches, unresolved } = ready;
@@ -828,10 +876,13 @@ export class Engine {
     // 원곡을 늘여 재생하면 처리기가 앞서 받아 둘 시간만큼 조금 늦게 시작한다 (첫 음의 앞머리가 뭉개지지 않게)
     const stretched = !noReference && this.stretchReady(rate);
     const base = cold ? COLD_START_DELAY : stretched ? STRETCH_LEAD : START_DELAY;
-    const delay = lead ? base + Math.max(0, lead.leadIn) : cold || stretched ? base : undefined;
+    // 외부 기기를 앞당겨 보내면(박자 맞추기 −) 첫 음이 지난 때가 되지 않게 그만큼 더 늦게 시작한다
+    const early = patches.some((p) => p.midi) ? Math.max(0, -this.midiLagMs() / 1000) : 0;
+    const delay = lead ? base + early + Math.max(0, lead.leadIn) : cold || stretched || early > 0 ? base + early : undefined;
     // 앞 재생이 여기서 멈춘다: 그 순간 들리던 자리를 알린다 (녹음). 앞 재생에 예약해 둔 딸깍도 끈다
     this.noticeStopping();
     this.stopClicks();
+    this.midi.setRoutes(patches.flatMap((p) => (p.midi ? [p.midi] : [])));
     this.player!.start(schedule, patches, { ...(loop ? { loop, ...(lead?.loopFrom ? { loopFrom: lead.loopFrom } : {}) } : {}), ...(delay !== undefined ? { delay } : {}), ...(rate !== 1 ? { rate } : {}), ...(offset > 0 ? { offset } : {}) });
     this.fromSeconds = from ? positionToSeconds(song.tempo, from) : 0;
     this.loopFrom = loop ? (lead?.loopFrom ?? 0) : 0;
@@ -839,7 +890,7 @@ export class Engine {
     // 녹화 갈래가 열려 있으면 이 재생이 녹화 시계의 기준이다. 녹화는 1배속·반복 없음·처음부터만 (아니면 시계를 두지 않는다)
     // 시작 늦춤(lead, 롤 녹화의 "앞에 1초 여유")은 그대로 시계에 든다: 그동안 시계가 구간 처음보다 앞(앞머리)이다. 끝없는 재생(MIDI 녹음)만 뺀다
     if (this.capture) this.capture.run = rate === 1 && !loop && !(offset > 0) && !lead?.endless ? { from: this.fromSeconds, origin: this.runOrigin } : undefined;
-    this.liveRun = { request, from, profileId: song.meta.profileId, tempo: JSON.stringify(song.tempo), tracks: audibleTrackIds(song).join("\n"), endless: !!lead?.endless, gameSound };
+    this.liveRun = { request, from, profileId: song.meta.profileId, tempo: JSON.stringify(song.tempo), tracks: audibleTrackIds(song).join("\n"), endless: !!lead?.endless, gameSound, noMidi, midi: this.midiSignature(patches) };
     this.noReference = noReference;
     if (noReference) this.stopReference();
     else this.startReference();
@@ -847,7 +898,7 @@ export class Engine {
   }
 
   /** 지금 재생을 시작한 곡의 조건. 재생 중에 고친 곡을 이어 붙일 수 있는지(update) 가린다 */
-  private liveRun: { request: number; from: Rat | undefined; profileId: string; tempo: string; tracks: string; endless: boolean; gameSound: boolean } | undefined;
+  private liveRun: { request: number; from: Rat | undefined; profileId: string; tempo: string; tracks: string; endless: boolean; gameSound: boolean; noMidi: boolean; midi: string } | undefined;
 
   /**
    * 실험실 "재생 중 고친 것 바로 듣기": 재생을 멈추지 않고 고친 곡을 이어 붙인다 (LivePlayer.replace).
@@ -861,12 +912,14 @@ export class Engine {
     if (!run || !player?.playing || run.request !== this.playRequest || run.endless) return { result: "idle" };
     if (song.meta.profileId !== run.profileId || JSON.stringify(song.tempo) !== run.tempo || audibleTrackIds(song).join("\n") !== run.tracks) return { result: "restart" };
     const plan = () => {
-      const schedule = buildSchedule(song, songProfile(song), { ...(run.from ? { from: run.from } : {}), ...this.listenOptions(run.gameSound) });
+      const schedule = buildSchedule(song, songProfile(song), { ...(run.from ? { from: run.from } : {}), ...this.listenOptions(run.gameSound, run.noMidi) });
       return { schedule, ...assignPatches(schedule, this.registry, this.gains) };
     };
     const version = this.packVersion;
     let next = plan();
-    if (next.patches.some((p) => p.channel >= this.channels)) return { result: "restart" };
+    if (next.patches.some((p) => !p.midi && p.channel >= this.channels)) return { result: "restart" };
+    // 외부 MIDI의 채널·음색·벤드 범위가 바뀌었으면 이어 붙이지 않는다
+    if (this.midiSignature(next.patches) !== run.midi) return { result: "restart" };
     // 새로 쓰는 음(바꾼 악기·세기)만 미리 준비한다. 이미 준비한 음은 건너뛴다
     await this.prepareVoices(next.schedule, next.patches);
     if (run !== this.liveRun || run.request !== this.playRequest || !player.playing) return { result: "idle" };
@@ -899,9 +952,10 @@ export class Engine {
     for (const e of schedule.events) {
       if (e.type !== "on") continue;
       const patch = bySlot.get(e.slot);
-      if (!patch) continue;
-      const key = `${patch.packId}/${patch.bank}/${patch.program}/${e.note}/${e.velocity}`;
-      if (!this.preparedVoices.has(key)) todo.set(key, { patch, note: e.note, velocity: e.velocity });
+      if (!patch || patch.midi) continue;
+      const note = e.note + (patch.shift ?? 0);
+      const key = `${patch.packId}/${patch.bank}/${patch.program}/${note}/${e.velocity}`;
+      if (!this.preparedVoices.has(key)) todo.set(key, { patch, note, velocity: e.velocity });
     }
     if (todo.size === 0) return;
     const ch = Engine.PREVIEW_CHANNEL;
@@ -935,11 +989,11 @@ export class Engine {
   async wavRequest(song: Song, options: { gameSound?: boolean } = {}): Promise<{ request: WavRequest; unresolved: Unresolved[]; voiced: boolean } | undefined> {
     if (this.packFiles.size === 0) return undefined;
     // 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 재생 볼륨은 WAV에 쓰지 않는다
-    const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf, ...(!options.gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}) });
+    const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf, ...(options.gameSound ? {} : this.heardVoices()) });
     const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
     const used = new Set(patches.map((p) => p.packId));
     const packs = await Promise.all(
-      [...this.packFiles].filter(([id]) => used.has(id)).map(async ([id, { bank, file }]) => ({ id, bank, bytes: await file.arrayBuffer() })),
+      [...this.packFiles].filter(([id]) => used.has(id)).map(async ([id, pack]) => ({ id, bank: pack.plan.bank, bytes: await packBytes(pack) })),
     );
     // 재생과 같은 끝단(전체 음량 → 리미터)으로 그려 음색과 균형이 들은 소리와 같다. 파일은 끝에 가장 크게 키우므로(toWav)
     // 전체 음량은 파일 크기에 닿지 않는다
@@ -948,7 +1002,7 @@ export class Engine {
 
   /** 트랙별 WAV에 쓰는 일정 옵션: WAV 저장과 같은 규칙 (다른 소리로 듣기는 들리는 대로, 재생 볼륨은 넣지 않는다) */
   private stemOptions() {
-    return { canonicalOf: this.canonicalOf, ...(this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}) };
+    return { canonicalOf: this.canonicalOf, ...this.heardVoices() };
   }
 
   /** 트랙별 WAV 창에 보일 것: 트랙마다 끝나는 시각과 소리 낼 악기가 있는지 */
@@ -983,7 +1037,7 @@ export class Engine {
     const used = new Set(built.flatMap((b) => b.patches.map((p) => p.packId)));
     const packs = [...this.packFiles]
       .filter(([id]) => used.has(id))
-      .map(([id, { bank, file }]) => ({ id, bank, key: `${id}:${file.size}:${file.lastModified}`, bytes: () => file.arrayBuffer() }));
+      .map(([id, pack]) => ({ id, bank: pack.plan.bank, key: `${id}:${pack.file.size}:${pack.file.lastModified}`, bytes: () => packBytes(pack) }));
     return {
       units: built.map(({ schedule, patches }) => {
         const ids = new Set(patches.map((p) => p.packId));
@@ -1008,13 +1062,122 @@ export class Engine {
   setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {
     this.listenVoice = map;
   }
-  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 재생 볼륨 + 듣기 소리). gameSound면 듣기 소리를 뺀다 */
-  private listenOptions(gameSound: boolean) {
+  /** 지금 팩에서 찾을 수 있는 듣기 소리만. 일정이 드럼 키트의 건반으로 바꾼 음을 게임 악기로 내는 일이 없게 여기서 거른다 */
+  private heardVoices(): { trackVoice?: ReadonlyMap<string, ListenVoiceRef> } {
+    const found = [...this.listenVoice].filter(([, v]) => this.registry.voice(v));
+    return found.length > 0 ? { trackVoice: new Map(found) } : {};
+  }
+  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 재생 볼륨 + 듣기 소리 + 외부 MIDI). gameSound면 듣기 소리와 외부 MIDI를 뺀다 */
+  private listenOptions(gameSound: boolean, noMidi = false) {
     return {
       canonicalOf: this.canonicalOf,
       ...(this.listenDb.size > 0 ? { trackDb: this.listenDb } : {}),
-      ...(!gameSound && this.listenVoice.size > 0 ? { trackVoice: this.listenVoice } : {}),
+      ...(gameSound ? {} : this.heardVoices()),
+      ...(gameSound || noMidi || this.midiRoutes.size === 0 ? {} : { trackMidi: this.midiRoutes, midiBendRange: this.midiLink?.bendRange() ?? 0 }),
     };
+  }
+
+  // ───── 외부 MIDI (실험실 midiOut) ─────
+
+  /** 외부 MIDI로 내는 트랙 → 채널. 기기가 연결되지 않았으면 앱이 빈 표를 넘겨 게임 악기 소리로 들린다 */
+  private midiRoutes: ReadonlyMap<string, MidiRoute> = new Map();
+  private midiLink: MidiLink | undefined;
+  private midiClock = new PairClock();
+  private readonly midi = new MidiSink({
+    now: () => {
+      const now = performance.now();
+      const c = this.context;
+      if (c?.state === "running") this.midiClock.add(c.currentTime, now);
+      return now;
+    },
+    audioNow: () => this.context?.currentTime ?? 0,
+    heardAt: (audio) => this.midiClockMs(audio) + this.midiLagMs(),
+    send: (data, at) => this.midiLink?.send(data, at),
+    clear: () => this.midiLink?.clear(),
+    bendRange: () => this.midiLink?.bendRange() ?? 0,
+    direct: () => typeof document !== "undefined" && document.visibilityState === "hidden",
+    setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+    clearInterval: (h) => globalThis.clearInterval(h as ReturnType<typeof globalThis.setInterval>),
+  });
+
+  /** 오디오 시각(초) → performance.now(). 아직 재지 않았으면 지금 읽어 쓴다 */
+  private midiClockMs(audio: number): number {
+    const ms = this.midiClock.ms(audio);
+    if (ms !== undefined) return ms;
+    const c = this.context;
+    if (!c) return performance.now();
+    this.midiClock.add(c.currentTime, performance.now());
+    return this.midiClock.ms(audio)!;
+  }
+
+  /** 앱 소리가 스피커에서 나기까지의 지연 + 박자 맞추기 (ms) */
+  private midiLagMs(): number {
+    return this.outputLag * 1000 + (this.midiLink?.offsetMs() ?? 0);
+  }
+
+  private midiSignature(patches: readonly SlotPatch[]): string {
+    const used = patches.filter((p) => p.midi);
+    return used.length > 0 ? JSON.stringify([this.midiLink?.bendRange(), used.map((p) => [p.slot, p.midi])]) : "";
+  }
+
+  setMidiLink(link: MidiLink | undefined): void {
+    this.midiLink = link;
+  }
+
+  setMidiRoutes(routes: ReadonlyMap<string, MidiRoute>): void {
+    this.midiRoutes = routes;
+  }
+
+  /** 기기를 바꾸거나 끄기 전에 부른다: 울리던 음을 끄고, 다음 기기에는 음색을 다시 보낸다 */
+  midiRelease(): void {
+    this.stopMidiSync();
+    this.midi.silence();
+    this.midi.forget();
+  }
+
+  /** "모든 음 끄기": 16채널 모두 */
+  midiPanic(): void {
+    this.midi.panic();
+  }
+
+  /** 소리 시험: 한 음을 잠깐 낸다 */
+  midiTest(route: MidiRoute, note: number): void {
+    this.midi.play(route, note, 100);
+    setTimeout(() => this.midi.release(route.channel, note), 600);
+  }
+
+  private midiSync: ReturnType<typeof setInterval> | undefined;
+  private midiSyncRun = 0;
+
+  /** 맞춰 보기: 앱의 딸깍과 외부 기기의 음을 같은 박에 되풀이한다. 멈출 때까지 이어진다. 오디오를 켜지 못하면 false */
+  async startMidiSync(route: MidiRoute, note: number): Promise<boolean> {
+    this.stopMidiSync();
+    const run = ++this.midiSyncRun;
+    if ((await this.tapStart()) === undefined || run !== this.midiSyncRun) return false;
+    const context = this.context!;
+    this.midi.setRoutes([route]);
+    let next = context.currentTime + 0.3;
+    this.midi.setPatch(route.channel, 0, 0, context.currentTime);
+    const fill = () => {
+      while (next < context.currentTime + 0.5) {
+        this.clickAt(next, false);
+        this.midi.noteOn(route.channel, note, 110, next);
+        this.midi.noteOff(route.channel, note, next + 0.15);
+        next += MIDI_SYNC_STEP;
+      }
+    };
+    fill();
+    this.midiSync = setInterval(fill, 50);
+    return true;
+  }
+
+  stopMidiSync(): void {
+    this.midiSyncRun++;
+    if (this.midiSync === undefined) return;
+    clearInterval(this.midiSync);
+    this.midiSync = undefined;
+    this.stopClicks();
+    this.midi.silence();
   }
   private playingPatches: readonly SlotPatch[] = [];
 
@@ -1023,7 +1186,8 @@ export class Engine {
     const synth = this.synth;
     if (!synth) return;
     for (const p of this.playingPatches) {
-      synth.midiChannels[p.channel]?.setSystemParameter("gain", this.registry.gainOf(p.packId, p.program, gains));
+      if (p.midi) continue;
+      synth.midiChannels[p.channel]?.setSystemParameter("gain", this.registry.gainOf(p, gains));
     }
     this.previewKey = "";
   }
@@ -1178,8 +1342,15 @@ export class Engine {
   private previewHeld = new Set<number>();
   /** 누른 건반 높이 → 음역에 맞춰 접어 보낸 높이 (뗄 때 보낸 높이로 끈다) */
   private previewSent = new PreviewVoices();
+  /** 드럼 키트로 낸 미리듣기의 늦은 끄기 (보낸 높이마다) */
+  private readonly previewRings = new KitRings();
+  /** 외부 MIDI로 낸 미리듣기: 누른 건반 → 보낸 채널과 음 */
+  private readonly previewMidi = new Map<number, { channel: number; note: number }>();
 
-  /** profile은 곡의 프로필 (재생과 같은 음역으로 높이를 접는다). pack은 트랙에서 고른 팩 파일 이름 */
+  /**
+   * profile은 곡의 프로필 (재생과 같은 음역으로 높이를 접는다). pack은 트랙에서 고른 팩 파일 이름.
+   * 외부 MIDI로 내는 트랙이면(track) 앱 소리 대신 그 채널로 보낸다
+   */
   async previewOn(
     instrument: string,
     program: number | undefined,
@@ -1188,7 +1359,19 @@ export class Engine {
     profile: GameProfile = DEFAULT_PROFILE,
     pack?: string,
     voice?: ListenVoiceRef,
+    track?: string,
   ): Promise<void> {
+    const midi = track === undefined ? undefined : this.midiRoutes.get(track);
+    if (midi) {
+      const heard = this.canonicalOf(instrument, program, pack) ?? instrument;
+      const range = soundingRangeOf(profile, heard);
+      if (isSilentPitch(pitch, range)) return;
+      this.previewMidiOff(pitch);
+      const note = gmDrumKey(heard, profile)?.(pitch) ?? Math.max(0, Math.min(127, previewPitch(profile, heard, pitch) + (range.keys ? soundingShift(profile, heard) : 0)));
+      this.previewMidi.set(pitch, { channel: midi.channel, note });
+      this.midi.play(midi, note, velocity);
+      return;
+    }
     this.previewHeld.add(pitch);
     const synth = await this.live();
     await settlesWithin(this.context!.resume(), RESUME_TIMEOUT);
@@ -1196,7 +1379,8 @@ export class Engine {
     if (!this.previewHeld.has(pitch)) return;
     // 듣기 소리를 고른 트랙이면 그 프리셋 (음역 접기는 게임 악기 기준)
     const game = this.registry.resolve(instrument, program, this.registry.idOfLabel(pack));
-    const patch = (voice ? this.registry.voice(voice.pack, voice.program) : undefined) ?? game;
+    const voiced = voice ? this.registry.voice(voice) : undefined;
+    const patch = voiced ?? game;
     if (!patch) {
       // 사운드팩이 없거나 그 악기가 없으면 간단한 소리로 높이만 들려준다
       this.fallbackOn(pitch, velocity);
@@ -1208,20 +1392,42 @@ export class Engine {
     if (key !== this.previewKey) {
       synth.controllerChange(ch, BANK_SELECT, patch.bank);
       synth.programChange(ch, patch.program);
-      synth.midiChannels[ch]?.setSystemParameter("gain", this.registry.gainOf(patch.packId, patch.program, this.gains));
+      synth.midiChannels[ch]?.setSystemParameter("gain", this.registry.gainOf(patch, this.gains));
       this.previewKey = key;
     }
     // 재생과 같이 실제 악기 음역으로 옥타브째 접는다 (번호로만 아는 악기도 알아본 악기로)
-    const sent = previewPitch(profile, game?.canonical ?? instrument, pitch);
+    const heard = game?.canonical ?? instrument;
+    const range = soundingRangeOf(profile, heard);
+    // 이 게임에서 소리가 나지 않는 음 (PC)
+    if (isSilentPitch(pitch, range)) return;
+    const kit = voiced && voice?.kit;
+    const sent = kit ? kitKey(heard, voice, pitch) : previewPitch(profile, heard, pitch) + patchShift(range.keys ? soundingShift(profile, heard) : undefined, patch);
+    // 같은 높이로 울리던 키트 타격은 여기서 끝난다. 그 끄기가 남아 새 소리를 끊지 않게 함께 물린다
+    if (this.previewRings.take(sent)) synth.noteOff(ch, sent);
+    if (kit) {
+      // 드럼 키트는 재생처럼 손을 떼도 끝까지 울린다 (뗄 때 끌 것이 없다고 적어 둔다)
+      for (const off of this.previewSent.press(pitch, NO_NOTE)) if (off !== NO_NOTE) synth.noteOff(ch, off);
+      synth.noteOn(ch, sent, velocity);
+      this.previewRings.ring(sent, KIT_RING, () => synth.noteOff(ch, sent));
+      return;
+    }
     // 같은 건반이 아직 울리면(다른 악기로 다시 누름) 앞 음을 먼저 끈다
-    for (const off of this.previewSent.press(pitch, sent)) synth.noteOff(ch, off);
+    for (const off of this.previewSent.press(pitch, sent)) if (off !== NO_NOTE) synth.noteOff(ch, off);
     synth.noteOn(ch, sent, velocity);
   }
 
+  private previewMidiOff(pitch: number): void {
+    const sent = this.previewMidi.get(pitch);
+    if (!sent) return;
+    this.previewMidi.delete(pitch);
+    this.midi.release(sent.channel, sent.note);
+  }
+
   previewOff(pitch: number): void {
+    this.previewMidiOff(pitch);
     this.previewHeld.delete(pitch);
     // 다른 건반이 같은 높이로 접혀 아직 울리면 끄지 않는다
-    for (const off of this.previewSent.release(pitch)) this.synth?.noteOff(Engine.PREVIEW_CHANNEL, off);
+    for (const off of this.previewSent.release(pitch)) if (off !== NO_NOTE) this.synth?.noteOff(Engine.PREVIEW_CHANNEL, off);
     this.fallbackOff(pitch);
   }
 

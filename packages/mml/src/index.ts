@@ -37,6 +37,8 @@ export * from "./fast-run-fit.js";
 export * from "./pitchless.js";
 export * from "./track-color.js";
 export * from "./profile-change.js";
+export * from "./game-move.js";
+export * from "./game-checks.js";
 export * from "./paste-at.js";
 export * from "./paste-block.js";
 export * from "./section-order.js";

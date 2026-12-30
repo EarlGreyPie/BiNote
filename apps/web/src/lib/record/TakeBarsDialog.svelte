@@ -29,7 +29,7 @@
 <dialog bind:this={dialog} {onclose}>
   <h2>{t("ui.recordTakesByBar")} · {barLabel(song.timeSig, group.range)}</h2>
   <p class="muted small">{t("ui.recordTakesByBarHelp")}</p>
-  {#if edited}<p class="warn">{t("ui.recordTakesEditedHelp")}</p>{/if}
+  {#if edited}<p class="msg-warn">{t("ui.recordTakesEditedHelp")}</p>{/if}
   <div class="scroll">
     <table>
       <thead>

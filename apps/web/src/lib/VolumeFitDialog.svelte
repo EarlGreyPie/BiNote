@@ -66,7 +66,7 @@
     <p class="muted">{t("ui.volumeFitNone")}</p>
   {/if}
   {#if halves}<p class="muted">{t("ui.volumeFitHalves")}</p>{/if}
-  {#if drift !== undefined}<p class="warn">{t("ui.volumeFitDrift", { seconds: drift.toFixed(1) })}</p>{/if}
+  {#if drift !== undefined}<p class="msg-warn">{t("ui.volumeFitDrift", { seconds: drift.toFixed(1) })}</p>{/if}
   <div class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
@@ -103,9 +103,6 @@
   }
   .tracks label {
     overflow-wrap: anywhere;
-  }
-  .warn {
-    color: var(--warn);
   }
   .spacer {
     flex: 1;

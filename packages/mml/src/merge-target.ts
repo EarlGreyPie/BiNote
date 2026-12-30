@@ -12,6 +12,7 @@ import { mergeTracksResult, planTrackMerge, type MergeTracksOptions, type MergeT
  * 1. 조합마다 옮길 계획만 센다 (planTrackMerge). 빠지는 음 수는 이때 정해진다.
  * 2. 앞 순위부터 게임 출력을 다시 읽어 확인한다 (mergeTracksResult). 보여 줄 만큼 받아들여지면 멈춘다.
  * 여러 악보를 하나로 모을 때(join)는 조합이 많아(12트랙에서 6트랙이면 924개), TARGET_FULL_MAX를 넘으면 대표 조합 셋만 세고 모두 확인한다.
+ *    deep이면 그 셋에서 시작해 비울 트랙을 하나씩 바꿔 보며 음이 덜 빠지는 조합으로 옮겨 간다. 어느 하나를 바꿔도 더 나아지지 않으면 멈춘다.
  * 3. 자리가 모자라 어느 조합으로도 목표까지 못 비우면(1·2단계) 몇 트랙까지 줄일 수 있는지 한 트랙씩 늘려 찾는다.
  */
 
@@ -24,13 +25,23 @@ export const TARGET_FULL_MAX = 60;
 /** 여러 악보 조합을 모두 셀 때 게임 출력까지 확인할 가장 많은 수 (한도를 넘는 조합이 뒤로 밀리며 끝없이 확인하지 않게) */
 const JOIN_CHECK_MAX = 8;
 
+/** 더 찾을 때 셀 가장 많은 조합 수 (악보가 셋 이상이면 바꿔 볼 것이 많다) */
+const DEEP_MAX = 600;
+
 /** 대표 조합을 고르는 차례: 뒤 악보의 뒤 트랙부터, 음이 적은 트랙부터, 앞 악보의 앞 트랙부터 */
 export type MergeTargetKind = "back" | "sparse" | "front";
 
 export interface MergeTargetOptions extends Pick<MergeTracksOptions, "level" | "choose" | "weights" | "trim" | "groups" | "join"> {
   /** 제외한 트랙: 음을 주지도 받지도 않고 그대로 남는다 (남는 트랙 수에는 든다) */
   readonly skip?: readonly string[] | undefined;
+  /** 조합이 많아 대표만 셌으면 이어서 더 나은 조합을 찾는다 (join) */
+  readonly deep?: boolean | undefined;
 }
+
+/** 조합 하나를 센 값 */
+export type MergeTargetCount = Pick<MergeTargetWay, "emptied" | "dropped" | "trimmed">;
+/** 비울 트랙(묶음 차례로 쉼표로 이은 id) → 센 값. 도중에 멈췄다 다시 찾을 때 같은 조합을 또 세지 않게 한다 */
+export type MergeTargetTried = Map<string, MergeTargetCount>;
 
 /** 비울 트랙 조합 하나 */
 export interface MergeTargetWay {
@@ -64,7 +75,9 @@ export interface MergeTargets {
   readonly total: number;
   /** 대표 조합만 셌으면 모든 조합의 수 (join) */
   readonly sampled?: number;
-  /** 모든 조합 (순위 차례) */
+  /** 대표 조합에서 이어 더 찾았는지 */
+  readonly deep?: boolean;
+  /** 센 조합 (순위 차례) */
   readonly ways: readonly MergeTargetWay[];
   /** 자리가 모자라 목표까지 못 줄일 때, 이 단계에서 줄일 수 있는 가장 적은 트랙 수. 한 트랙도 못 줄이면 묶음 트랙 수 그대로 */
   readonly reachable?: number;
@@ -126,12 +139,12 @@ function overLimit(song: Song, profile: GameProfile, playerId: string): NonNulla
 
 /** 조합의 병합 옵션 (비울 트랙과 제외한 트랙이 아니면 모두 남길 트랙) */
 export function targetMerge(group: readonly string[], remove: readonly string[], options: MergeTargetOptions): MergeTracksOptions {
-  const { skip, ...rest } = options;
+  const { skip, deep: _deep, ...rest } = options;
   return { ...rest, remove, keep: group.filter((id) => !remove.includes(id) && !skip?.includes(id)) };
 }
 
 /** 순위: 넣을 수 있는 조합, 많이 비우는 조합, 한도를 넘는 트랙이 적은 조합(join), 빠지는 음, 끝이 줄어드는 음 순서로 보고, 같으면 뒤 트랙을 비우는 쪽 */
-function ranked(group: readonly string[], ways: Iterable<MergeTargetWay>): MergeTargetWay[] {
+function ranking(group: readonly string[]): (a: MergeTargetWay, b: MergeTargetWay) => number {
   const place = new Map(group.map((id, i) => [id, i]));
   const later = (a: MergeTargetWay, b: MergeTargetWay) => {
     for (let i = a.remove.length - 1; i >= 0; i--) {
@@ -140,7 +153,7 @@ function ranked(group: readonly string[], ways: Iterable<MergeTargetWay>): Merge
     }
     return 0;
   };
-  return [...ways].sort((a, b) => Number(!!a.kept) - Number(!!b.kept) || b.emptied - a.emptied || (a.over?.length ?? 0) - (b.over?.length ?? 0) || a.dropped - b.dropped || a.trimmed - b.trimmed || later(a, b));
+  return (a, b) => Number(!!a.kept) - Number(!!b.kept) || b.emptied - a.emptied || (a.over?.length ?? 0) - (b.over?.length ?? 0) || a.dropped - b.dropped || a.trimmed - b.trimmed || later(a, b);
 }
 
 const counted = (plan: MergeTracksPlan) => ({ emptied: plan.emptied.length, dropped: plan.dropped.length, trimmed: plan.trimmed.length });
@@ -153,6 +166,7 @@ export function mergeTargets(
   options: MergeTargetOptions,
   locked?: ReadonlySet<string>,
   onProgress: (progress: MergeTargetProgress) => void = () => {},
+  tried: MergeTargetTried = new Map(),
 ): MergeTargets {
   if (!targetPossible(group, target, options)) return { total: 0, ways: [] };
   const free = candidates(group, options);
@@ -171,15 +185,38 @@ export function mergeTargets(
   const backKey = count > 0 ? free.slice(-count).join() : undefined;
   const ways = new Map<string, MergeTargetWay>();
   const plans = new Map<string, MergeTracksPlan>();
-  const list = () => ranked(group, ways.values());
+  const compare = ranking(group);
+  const list = () => [...ways.values()].sort(compare);
+  const countOf = (remove: readonly string[]): MergeTargetWay => {
+    const key = remove.join();
+    const was = ways.get(key);
+    if (was) return was;
+    let found = tried.get(key);
+    if (!found) {
+      const plan = planTrackMerge(song, targetMerge(group, remove, options));
+      // 더 찾을 때는 조합이 많아 계획을 모두 들고 있지 않는다
+      if (plans.size < TARGET_FULL_MAX) plans.set(key, plan);
+      tried.set(key, (found = counted(plan)));
+    }
+    const kind = kinds.get(key)?.kind;
+    const way: MergeTargetWay = { remove, ...found, back: key === backKey, checked: false, ...(kind ? { kind } : {}) };
+    ways.set(key, way);
+    return way;
+  };
+  /** 게임 출력을 다시 읽어 확인한다 */
+  const check = (way: MergeTargetWay): MergeTargetWay => {
+    if (way.checked) return way;
+    const key = way.remove.join();
+    const { kept, song: merged } = mergeTracksResult(song, profile, targetMerge(group, way.remove, options), locked, true, plans.get(key));
+    const over = join && !kept ? overLimit(merged, profile, join.into) : [];
+    const done = { ...way, checked: true, ...(kept ? { kept } : {}), ...(over.length > 0 ? { over } : {}) };
+    ways.set(key, done);
+    return done;
+  };
 
   combos.forEach((remove, i) => {
     onProgress({ done: i, total: combos.length, ways: list() });
-    const key = remove.join();
-    const plan = planTrackMerge(song, targetMerge(group, remove, options));
-    plans.set(key, plan);
-    const kind = kinds.get(key)?.kind;
-    ways.set(key, { remove, ...counted(plan), back: key === backKey, checked: false, ...(kind ? { kind } : {}) });
+    countOf(remove);
   });
 
   // 앞 순위와 뒤 트랙부터 비우는 조합을 확인한다. 넣을 수 없는 조합은 순위 뒤로 밀리고 다음 조합을 본다
@@ -190,13 +227,48 @@ export function mergeTargets(
     onProgress({ done: combos.length, total: combos.length, ways: now });
     const next = now.find((w, i) => !w.checked && worth(w) && (i < TARGET_SHOWN || w.back));
     if (!next) break;
-    const key = next.remove.join();
-    const { kept, song: merged } = mergeTracksResult(song, profile, targetMerge(group, next.remove, options), locked, true, plans.get(key));
-    const over = join && !kept ? overLimit(merged, profile, join.into) : [];
-    ways.set(key, { ...next, checked: true, ...(kept ? { kept } : {}), ...(over.length > 0 ? { over } : {}) });
+    check(next);
   }
 
-  const result = { total: combos.length, ways: list(), ...(sampled ? { sampled: all } : {}) };
+  // 대표 조합마다, 비울 트랙 하나를 남길 트랙 하나와 바꿔 보며 나아지는 쪽으로 옮긴다. 확인해서 받아들여진 조합으로만 옮긴다
+  if (sampled && options.deep) {
+    const sure = () => list().filter((w) => w.checked);
+    const alive = () => onProgress({ done: ways.size, total: all, ways: sure() });
+    /** 잃는 것이 없으면 더 찾을 것도 없다 */
+    const perfect = () => {
+      const best = sure()[0];
+      return !!best && !best.kept && !best.over && best.dropped === 0 && best.trimmed === 0;
+    };
+    for (const start of sure().filter(worth)) {
+      let now = start;
+      let moved = true;
+      while (moved && ways.size < DEEP_MAX && !perfect()) {
+        moved = false;
+        for (const add of free) {
+          if (now.remove.includes(add) || ways.size >= DEEP_MAX) continue;
+          const swaps = now.remove.map((out) => {
+            alive();
+            const picked = new Set([...now.remove, add]);
+            picked.delete(out);
+            return countOf(free.filter((id) => picked.has(id)));
+          });
+          for (const way of swaps.sort(compare)) {
+            if (!worth(way) || compare(way, now) >= 0) break;
+            alive();
+            const next = check(way);
+            if (compare(next, now) >= 0) continue;
+            now = next;
+            moved = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const deep = sampled && !!options.deep;
+  // 더 찾았으면 확인한 조합만 돌려준다 (세기만 한 조합이 확인한 조합보다 앞에 놓이지 않게)
+  const result = { total: ways.size, ways: deep ? list().filter((w) => w.checked) : list(), ...(sampled ? { sampled: all } : {}), ...(deep ? { deep } : {}) };
   // 다 비울 수는 있는데 게임 출력이 거절된 것이면 단계나 트랙 수를 바꿔도 같으므로 더 찾지 않는다
   if (result.ways.some((w) => w.emptied === count)) return result;
   const alive = () => onProgress({ done: combos.length, total: combos.length, ways: result.ways });

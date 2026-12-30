@@ -1,6 +1,6 @@
 import { clampFifths, cmp, LossCollector, rat, ZERO, type KeyEvent, type LossItem, type PlayerTab, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import type { Smf } from "./smf.js";
-import { suggestInstrument, suggestInstrumentByName, type InstrumentSuggestion } from "./gm.js";
+import { suggestInstrument, suggestInstrumentByName, type DrumStroke, type InstrumentSuggestion } from "./gm.js";
 import { isClipLabel, parseClip, type BsClip } from "./bsClip.js";
 
 /** MIDI에서 읽은 음. 위치·길이는 tick을 그대로 옮긴 정확한 분수(온음표 단위) */
@@ -30,6 +30,8 @@ export interface RawNote {
   readonly slurTo?: Rat;
   /** 이 음 앞에 붙은 꾸밈음 (MusicXML에서 읽었을 때만). 가져오기 창의 "꾸밈음 넣기"가 쓴다 (ImportPlan.graces) */
   readonly grace?: RawGrace;
+  /** 드럼을 치는 방법 (기타 프로 드럼 트랙만). PC 드럼으로 가져올 때 림숏, 고스트, 초크를 가른다 */
+  readonly stroke?: DrumStroke;
   /** 음에 붙은 주법 (기타 프로에서 읽었을 때만). 가져오기 창의 "주법 옮기기"가 쓴다 (ImportPlan.techniques) */
   readonly tech?: RawTech;
 }
@@ -83,6 +85,8 @@ export interface MidiPart {
   readonly group?: string;
   /** 타브 튜닝·카포 (기타 프로에서 읽었을 때만). 이 파트를 받은 연주자의 튜닝(Player.tab)이 된다 */
   readonly tab?: PlayerTab;
+  /** tab의 개방현 높이 (1번 줄부터). tab이 튜닝 이름만 적었을 때도 있다 */
+  readonly tabStrings?: readonly number[];
 }
 
 export interface MidiAnalysis {

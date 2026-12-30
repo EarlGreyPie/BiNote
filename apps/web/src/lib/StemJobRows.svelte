@@ -40,8 +40,8 @@
   {/if}
   {#if stems.clipped}
     <div class="clipped" role="alert">
-      <p>{t("ui.stemClipped", { list: list(stems.clipped.names) })}</p>
-      {#if stems.clipped.mixed}<p>{t("ui.stemMixed")}</p>{/if}
+      <p class="msg-warn">{t("ui.stemClipped", { list: list(stems.clipped.names) })}</p>
+      {#if stems.clipped.mixed}<p class="msg-warn">{t("ui.stemMixed")}</p>{/if}
       <div class="buttons">
         <button class="small" disabled={blocked || saving} title={blocked ? t("ui.stemBusy") : undefined} onclick={onlower}>{t("ui.stemLowerAll")}</button>
         <button class="small" onclick={() => stems.dismiss()}>{t("ui.close")}</button>

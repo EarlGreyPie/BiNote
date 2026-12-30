@@ -153,7 +153,7 @@
       <p class="muted" class:warn={c.over}>{t("ui.gateChars", { name: c.name, before: c.before, after: c.after })}{#if c.over}{` · ${t("ui.slideCharsOver", { limit: c.limit })}`}{/if}</p>
     {/each}
   {:else}
-    <p class="warn">{t("ui.pedalNone")}</p>
+    <p class="msg-warn">{t("ui.pedalNone")}</p>
   {/if}
   {#if s && s.faded > 0}<p class="muted">{t("ui.pedalFaded", { n: s.faded })}</p>{/if}
   {#if s && s.long + s.unwritable + s.locked > 0}
@@ -217,6 +217,8 @@
   }
   .warn {
     color: var(--danger);
+  }
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

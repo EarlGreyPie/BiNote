@@ -108,14 +108,14 @@
         {/each}
       </dl>
     {:else if view?.blocked}
-      <p class="warn">{view.blocked}</p>
+      <p class="msg-warn">{view.blocked}</p>
     {:else if target}
       <p class="muted">{t("ui.timeScaleWorking")}</p>
     {/if}
   </section>
   {#if view && view.short.length > 0}
     <div class="short">
-      <p class="warn">{t("ui.timeScaleShort", { max: maxLength })}</p>
+      <p class="msg-warn">{t("ui.timeScaleShort", { max: maxLength })}</p>
       <ul>
         {#each view.shortRows as row, k (k)}<li>{row}</li>{/each}
         {#if view.shortMore > 0}<li>{t("ui.timeScaleMore", { n: view.shortMore })}</li>{/if}
@@ -128,10 +128,10 @@
     </div>
   {/if}
   {#if view && !view.blocked}
-    {#each view.warnings as line (line)}<p class="warn">{line}</p>{/each}
+    {#each view.warnings as line (line)}<p class="msg-warn">{line}</p>{/each}
     {#each view.hints as line (line)}<p class="muted">{line}</p>{/each}
   {/if}
-  {#if failed}<p class="warn">{failed}</p>{/if}
+  {#if failed}<p class="msg-error">{failed}</p>{/if}
   <div class="actions">
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
@@ -199,7 +199,10 @@
     margin-top: 8px;
   }
   .warn {
-    color: var(--warn);
+    color: var(--danger);
+  }
+  .msg-error,
+  .msg-warn {
     margin: 8px 0 0;
   }
   .muted {

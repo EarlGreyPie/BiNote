@@ -259,3 +259,17 @@ describe("무작위 곡", () => {
       expect(copied).toBeGreaterThan(300);
     }, 60_000);
 });
+
+describe("PC 곡의 슬러", () => {
+  it("앞 마디의 다른 높이 음과 &로 이어진 자리에 옮겨도 첫 음은 원본의 볼륨이다 (PC는 새로 친다)", () => {
+    const text = "o4l4v3ccc&v9edef v3ggg&v5edeg";
+    const copied = (profileId: string) => {
+      const base = make([["piano", text]]);
+      const song: Song = { ...base, meta: { ...base.meta, profileId } };
+      const plan = planCopyToSpans(song, { from: rat(3, 4), to: rat(7, 4), trackIds: ["t1"] }, [rat(10, 4)], true);
+      return plan.song.tracks[0]!.notes.filter((n) => cmp(n.start, rat(10, 4)) >= 0).map((n) => [n.pitch, n.vol]);
+    };
+    expect(copied("pc")).toEqual([[64, 9], [62, 9], [64, 9], [65, 9]]);
+    expect(copied("mobile")[0]).toEqual([64, 3]);
+  });
+});

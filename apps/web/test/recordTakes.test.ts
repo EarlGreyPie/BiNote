@@ -134,7 +134,7 @@ describe("녹음 묶음: 고르기 계산", () => {
       const { assign } = planPick(s, group, pick, deps);
       const flat = (a: typeof plain) => takeGhosts(a, new Map()).map((g) => [g.kind, g.pitch, g.start, g.dur]);
       expect(flat(assign)).toEqual(flat(plain));
-      const { changes } = planChanges(plain);
+      const { changes } = planChanges(plain, true);
       const after = pickCommand(group, pick, deps).apply(s);
       for (const c of changes) expect(after.tracks.find((t) => t.id === c.trackId)!.notes.map((n) => [n.pitch, n.start, n.dur, n.vol])).toEqual([...c.notes].map((n) => [n.pitch, n.start, n.dur, n.vol]));
     }

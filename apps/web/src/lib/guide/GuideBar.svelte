@@ -123,7 +123,7 @@
       {/if}
     {:else if step}
       {#if need}
-        <span class="need">{text(need.text)}</span>
+        <span class="msg-warn msg-plain">{text(need.text)}</span>
         {#if need.back}
           {@const back = need.back}
           <button class="link" tabindex="-1" onmousedown={keep} onclick={() => onneed(back)}>{t("guide.needBack")}</button>
@@ -199,9 +199,6 @@
   .ok {
     color: var(--accent-text);
     font-weight: 600;
-  }
-  .need {
-    color: var(--state-stale);
   }
   .more-parts {
     display: inline-flex;

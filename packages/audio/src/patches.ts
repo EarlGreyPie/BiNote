@@ -1,4 +1,6 @@
-import type { InstrumentGains, SoundPackRegistry } from "./registry.js";
+import { DEFAULT_PROFILE, PC_PROFILE, soundingShift } from "@mmlce/core";
+import { MIDI_BASE, type MidiRoute } from "./midiOut.js";
+import type { InstrumentGains, ResolvedPatch, SoundPackRegistry } from "./registry.js";
 import type { Schedule } from "./schedule.js";
 
 /**
@@ -17,6 +19,20 @@ export interface SlotPatch {
   readonly packId: string;
   /** 악기별 음량 배율 (설정의 악기별 음량). 없으면 1 */
   readonly gain?: number;
+  /** 팩에 보낼 때 옮길 반음 수. 없으면 0 */
+  readonly shift?: number;
+  /** 외부 MIDI로 보내는 소리 지점. channel은 MIDI_BASE + MIDI 채널이고, 뱅크·프로그램·팩은 쓰지 않는다 */
+  readonly midi?: MidiRoute;
+}
+
+/**
+ * PC 곡의 음을 이 패치에 보낼 때 옮길 반음 수. PC 게임 음원은 피아노가 한 옥타브, 바이올린이 두 옥타브 위로 나게 만들어져 있어 그대로 보내고,
+ * 그렇지 않은 팩(기본 소리, 모바일 팩)은 그만큼 옮겨 같은 높이로 들려준다. shift는 게임에서 적은 음보다 위로 나는 반음 수
+ */
+export function patchShift(shift: number | undefined, patch: Pick<ResolvedPatch, "canonical" | "pc">): number {
+  if (shift === undefined) return 0;
+  const id = patch.canonical ?? "";
+  return shift - (patch.pc ? soundingShift(PC_PROFILE, id) : 12 * (DEFAULT_PROFILE.soundingOctave[id] ?? 0));
 }
 
 export interface Unresolved {
@@ -35,16 +51,21 @@ export function assignPatches(
   const patches: SlotPatch[] = [];
   const unresolved: Unresolved[] = [];
   schedule.slots.forEach((slot, index) => {
+    if (slot.midi) {
+      patches.push({ slot: index, channel: MIDI_BASE + slot.midi.channel, bank: 0, program: 0, packId: "", midi: slot.midi });
+      return;
+    }
     // 듣기 소리가 있으면 그 프리셋. 그 팩·번호가 지금 없으면 게임 악기 소리로 (값은 지우지 않는다)
     // 고른 팩(파일 이름)이 지금 없으면 자동처럼 위쪽 팩부터 찾는다
-    const patch = (slot.voice ? registry.voice(slot.voice.pack, slot.voice.program) : undefined) ?? registry.resolve(slot.instrument, slot.program, registry.idOfLabel(slot.pack));
+    const patch = (slot.voice ? registry.voice(slot.voice) : undefined) ?? registry.resolve(slot.instrument, slot.program, registry.idOfLabel(slot.pack));
     const channel = CHANNELS[index];
     if (!patch || channel === undefined) {
       unresolved.push(slot.program === undefined ? { slot: index, instrument: slot.instrument } : { slot: index, instrument: slot.instrument, program: slot.program });
       return;
     }
-    const gain = registry.gainOf(patch.packId, patch.program, gains);
-    patches.push({ slot: index, channel, bank: patch.bank, program: patch.program, packId: patch.packId, ...(gain !== 1 ? { gain } : {}) });
+    const gain = registry.gainOf(patch, gains);
+    const shift = patchShift(slot.shift, patch);
+    patches.push({ slot: index, channel, bank: patch.bank, program: patch.program, packId: patch.packId, ...(gain !== 1 ? { gain } : {}), ...(shift !== 0 ? { shift } : {}) });
   });
   return { patches, unresolved };
 }

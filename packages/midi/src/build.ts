@@ -1,4 +1,5 @@
 import {
+  soundingShift,
   velocityToVolume,
   add,
   charLimitAt,
@@ -19,6 +20,7 @@ import {
   mul,
   normalizeTempo,
   shortestLength,
+  STANDARD_TUNING,
   rat,
   toFloat,
   ZERO,
@@ -30,18 +32,19 @@ import {
   type Marker,
   type Note,
   type Player,
+  type PlayerTab,
   type Rat,
   type Song,
   type TempoEvent,
   type TimeSigEvent,
   type Track,
 } from "@mmlce/core";
-import { INSTRUMENTS } from "@mmlce/core";
+import { DRUM_KIT, INSTRUMENTS, instrumentInGame, isKit } from "@mmlce/core";
 import { trackColor } from "@mmlce/fileio";
 import type { MidiAnalysis, MidiPart } from "./analyze.js";
 import { fitGridNotes } from "./writable.js";
 import { compressChords, type CompressOptions, type CompressOrder, type CompressPreset } from "./compress.js";
-import { drumInstrument } from "./gm.js";
+import { drumInstrument, drumKeyPitch, drumKitPitch, suggestionIn } from "./gm.js";
 import { songImportance, type SongImportance } from "./importance.js";
 import { prepareQuantize, tidy, type GridNote, type PreparedQuantize, type QuantizeOptions, type QuantizeResult } from "./quantize.js";
 import { assignVoices } from "./voices.js";
@@ -50,7 +53,7 @@ import { fillRests } from "./fill.js";
 import { applyGraces, applySlurs, type SlurMode, type SlurReport } from "./scoreMarks.js";
 import { accentParts, applyTechniques, type GpConvert, type GpTechniqueResult } from "./gp/gpTechniques.js";
 import { attenuateChords, fillVolume } from "./attenuate.js";
-import { canWriteExactly, gameTimeline, gameTimelineOf, measureTracks, mergeVoices, outgrown, timelineCovers, timelineText } from "@mmlce/mml";
+import { mmlPitchRange, canWriteExactly, gameTimeline, gameTimelineOf, measureTracks, mergeVoices, outgrown, timelineCovers, timelineText } from "@mmlce/mml";
 
 /** 악기 지정 화면에서 정한 연주자 하나 */
 export interface PlayerPlan {
@@ -248,7 +251,7 @@ export function meterChanges(song: Pick<Song, "timeSig">): LossItem {
 
 /**
  * 기본 계획: 드럼이 아닌 파트는 GM 악기 번호와 추천 악기가 같으면 한 연주자로 묶고(MIDI 오른손·왼손 트랙 등),
- * MusicXML 파트(group)는 같은 파트의 보표끼리만 묶는다. 드럼은 큰북·심벌즈 연주자로 나눈다. 화음 수는 프로필의 연주자당 최대.
+ * MusicXML 파트(group)는 같은 파트의 보표끼리만 묶는다. 드럼은 큰북·심벌즈 연주자로 나누고, 드럼이 있는 PC 곡에서는 드럼 연주자 하나로 둔다. 화음 수는 프로필의 연주자당 최대.
  * mergeSameInstrument: GM 번호가 달라도 추천 악기가 같으면 한 연주자로 묶는다 (화음 자리를 나눠 갖지 않게)
  */
 export function suggestPlan(analysis: MidiAnalysis, profile: GameProfile, options: { readonly mergeSameInstrument?: boolean } = {}): ImportPlan {
@@ -257,13 +260,13 @@ export function suggestPlan(analysis: MidiAnalysis, profile: GameProfile, option
   const byProgram = new Map<string, MidiPart[]>();
   for (const part of analysis.parts) {
     if (part.drum) continue;
-    const key = part.group !== undefined ? `g:${part.group}` : `${options.mergeSameInstrument ? "" : part.program}:${part.suggestion.canonical}`;
+    const key = part.group !== undefined ? `g:${part.group}` : `${options.mergeSameInstrument ? "" : part.program}:${suggestionIn(profile, part).canonical}`;
     const list = byProgram.get(key) ?? [];
     list.push(part);
     byProgram.set(key, list);
   }
   for (const parts of byProgram.values()) {
-    const s = parts[0]!.suggestion;
+    const s = suggestionIn(profile, parts[0]!);
     players.push({
       name: parts.map((p) => p.name).filter((v, i, a) => a.indexOf(v) === i).join(" + "),
       instrument: instrumentRef(s.canonical),
@@ -273,7 +276,9 @@ export function suggestPlan(analysis: MidiAnalysis, profile: GameProfile, option
   }
   const drums = analysis.parts.filter((p) => p.drum).map((p) => p.id);
   if (drums.length > 0) {
-    for (const canonical of ["bass-drum", "cymbal"] as const) {
+    // 드럼이 있는 게임(PC)에서는 드럼 하나가 모두 친다. 한꺼번에 치는 부위가 있어 화음을 쓴다
+    if (instrumentInGame(profile, DRUM_KIT)) players.push({ name: DRUM_KIT, instrument: instrumentRef(DRUM_KIT), parts: drums, chords: profile.maxChordsPerPlayer });
+    else for (const canonical of ["bass-drum", "cymbal"] as const) {
       players.push({ name: canonical, instrument: instrumentRef(canonical), parts: drums, chords: 1 });
     }
   }
@@ -417,30 +422,33 @@ function planParts(analysis: MidiAnalysis, plan: ImportPlan): { parts: MidiPart[
 /** "빼도 됨" 표시가 있고 0화음이라 만들지 않는 연주자 */
 const isDropped = (pp: PlayerPlan) => !!pp.droppable && pp.chords < 1;
 
-/** 프로필 옥타브 밖 높이를 옥타브째 접은 파트들 (exact 가져오기). 드럼은 타악기 높이로 바뀌니 그대로 */
-function foldParts(parts: readonly MidiPart[], profile: GameProfile): { parts: MidiPart[]; folded: number } {
+/**
+ * 프로필 옥타브 밖 높이를 옥타브째 접은 파트들 (exact 가져오기). 드럼은 타악기 높이로 바뀌니 그대로.
+ * 내려 적는 악기(writtenBy)가 받는 파트는 그만큼 높은 음까지 적을 수 있다
+ */
+function foldParts(parts: readonly MidiPart[], profile: GameProfile, players: readonly PlayerPlan[]): { parts: MidiPart[]; folded: number } {
   const low = (profile.octave.min + 1) * 12;
   const high = Math.min(127, (profile.octave.max + 1) * 12 + 11);
+  const roomOf = new Map(parts.map((p) => [p.id, Math.min(...players.filter((pp) => pp.parts.includes(p.id)).map((pp) => soundingShift(profile, pp.instrument.canonical)))]));
   let folded = 0;
-  const fold = (pitch: number) => {
+  const fold = (pitch: number, top: number) => {
     let p = pitch;
     while (p < low) p += 12;
-    while (p > high) p -= 12;
+    while (p > top) p -= 12;
     if (p !== pitch) folded++;
     return p;
   };
   /** 꾸밈음은 본음을 접은 만큼 함께 옮긴 뒤, 그래도 밖이면 따로 접는다 */
-  const foldNote = (n: MidiPart["notes"][number]) => {
-    const pitch = fold(n.pitch);
-    const by = pitch - n.pitch;
-    // 주법에 적힌 높이(트릴 상대 음, 하모닉스)도 본음을 접은 만큼 함께 옮겨 간격을 지킨다
-    const tech = n.tech && by !== 0 ? { ...n.tech, ...(n.tech.trill ? { trill: { ...n.tech.trill, pitch: n.tech.trill.pitch + by } } : {}), ...(n.tech.harmonic ? { harmonic: { ...n.tech.harmonic, pitch: n.tech.harmonic.pitch + by } } : {}) } : n.tech;
-    const body = { ...n, pitch, ...(tech ? { tech } : {}) };
-    if (!n.grace) return body;
-    const notes = n.grace.notes.map((g) => ({ ...g, pitch: fold(g.pitch + pitch - n.pitch) }));
-    return { ...body, grace: { ...n.grace, notes } };
+  const foldNote = (n: MidiPart["notes"][number], top: number) => {
+    const moved = movedNote(n, fold(n.pitch, top) - n.pitch);
+    return moved.grace ? { ...moved, grace: { ...moved.grace, notes: moved.grace.notes.map((g) => ({ ...g, pitch: fold(g.pitch, top) })) } } : moved;
   };
-  return { parts: parts.map((p) => (p.drum ? p : { ...p, notes: p.notes.map((n) => (n.pitch < low || n.pitch > high || n.grace ? foldNote(n) : n)) })), folded };
+  const out = parts.map((p) => {
+    if (p.drum) return p;
+    const top = high + roomOf.get(p.id)!;
+    return { ...p, notes: p.notes.map((n) => (n.pitch < low || n.pitch > top || n.grace ? foldNote(n, top) : n)) };
+  });
+  return { parts: out, folded };
 }
 
 function buildPlain(
@@ -454,7 +462,7 @@ function buildPlain(
   if (plan.quantize?.exact) {
     // 프로필 옥타브(o0~o9 등)로 적을 수 없는 높이는 옥타브째 접는다 (o-1로 잘못 쓰이거나 버려지지 않게). 드럼은 타악기 높이로 바뀌니 그대로
     const techniques = plan.techniques?.length ? plan.techniques : undefined;
-    const { parts: inRange, folded } = foldParts(techniques?.includes("accent") ? accentParts(parts) : parts, profile);
+    const { parts: inRange, folded } = foldParts(techniques?.includes("accent") ? accentParts(parts) : parts, profile, plan.players);
     const exactPartOf = new Map(inRange.map((p) => [p.id, p]));
     const sources = new Map<string, GridNote>();
     const result = assemble(analysis, plan, profile, title, exactPartOf, exactPlace(inRange), true, sources);
@@ -528,6 +536,7 @@ function exactPlace(parts: readonly MidiPart[]): QuantizeResult {
         ...(n.hand !== undefined ? { hand: n.hand } : {}),
         ...(n.slurTo !== undefined ? { slurTo: n.slurTo } : {}),
         ...(n.grace !== undefined ? { grace: n.grace } : {}),
+        ...(n.stroke !== undefined ? { stroke: n.stroke } : {}),
         ...(n.tech !== undefined ? { tech: n.tech } : {}),
       }),
     ),
@@ -677,10 +686,83 @@ function groupByPart(notes: readonly GridNote[]): Map<string, GridNote[]> {
   return byPart;
 }
 
-const drumKindOf = (pp: PlayerPlan) => (pp.instrument.canonical === "bass-drum" || pp.instrument.canonical === "cymbal" ? pp.instrument.canonical : undefined);
+const drumKindOf = (pp: PlayerPlan) => {
+  const { canonical } = pp.instrument;
+  return canonical === "bass-drum" || canonical === "cymbal" || canonical === "snare-drum" || isKit(canonical) ? canonical : undefined;
+};
+/** 큰북·심벌즈: 소리가 하나뿐이라 한 화음이면 된다 */
+const singleDrum = (pp: PlayerPlan) => drumKindOf(pp) !== undefined && !isKit(pp.instrument.canonical);
+/** 드럼 파트의 음을 이 타악기로 칠 때의 높이. 이 타악기에 없는 소리면 undefined */
+const drumPitchFor = (kind: string, n: Pick<GridNote, "pitch" | "stroke">, profile: GameProfile) =>
+  isKit(kind) ? drumKitPitch(n.pitch, n.stroke) : drumKeyPitch(kind, n.pitch, profile);
 
 /**
- * 연주자에게 모을 음. 드럼 파트는 이 연주자의 타악기에 해당하는 음만 골라 정해진 높이로 친다.
+ * 드럼 파트의 음을 이 타악기로 칠 음으로 바꾼다. 꾸밈음과 트릴 상대 음도 같은 표로 바꾼다(GM 건반 그대로 두면 소리가 없거나 다른 부위가 난다).
+ * 이 타악기에 없는 소리의 꾸밈음과 트릴은 뗀다. 어느 타악기에도 없는 꾸밈음은 본음처럼 unmappedDrums가 센다. 하모닉스는 타악기에 없다
+ */
+function drumNote(kind: string, n: GridNote, profile: GameProfile): GridNote | undefined {
+  const at = (x: Pick<GridNote, "pitch" | "stroke">) => drumPitchFor(kind, x, profile);
+  const pitch = at(n);
+  if (pitch === undefined) return undefined;
+  const { grace, tech, ...rest } = n;
+  const graces = grace?.notes.flatMap((g) => {
+    const p = at(g);
+    return p === undefined ? [] : [{ ...g, pitch: p }];
+  });
+  const other = tech?.trill && at(tech.trill);
+  const { trill, harmonic: _, ...plain } = tech ?? {};
+  return {
+    ...rest,
+    pitch,
+    ...(grace && graces!.length > 0 ? { grace: { ...grace, notes: graces! } } : {}),
+    ...(tech ? { tech: { ...plain, id: tech.id, ...(trill && other !== undefined ? { trill: { ...trill, pitch: other } } : {}) } } : {}),
+  };
+}
+
+/** 음을 by 반음 옮긴다. 꾸밈음과 주법에 적힌 높이(트릴 상대 음, 하모닉스)도 함께 옮겨 본음과의 간격을 지킨다 */
+function movedNote<N extends Pick<GridNote, "pitch" | "grace" | "tech">>(n: N, by: number): N {
+  if (by === 0) return n;
+  const up = <T extends { readonly pitch: number }>(x: T): T => ({ ...x, pitch: x.pitch + by });
+  const { grace, tech } = n;
+  return {
+    ...up(n),
+    ...(grace ? { grace: { ...grace, notes: grace.notes.map(up) } } : {}),
+    ...(tech ? { tech: { ...tech, ...(tech.trill ? { trill: up(tech.trill) } : {}), ...(tech.harmonic ? { harmonic: up(tech.harmonic) } : {}) } } : {}),
+  };
+}
+
+/**
+ * 파일의 음(들리는 높이)을 이 악기로 적을 음으로 바꾸는 함수. PC에서 적은 음보다 옥타브 위로 나는 악기(피아노, 바이올린 등)는 그만큼 내려 적는다.
+ * 적을 수 없게 낮아지는 음은 그대로 두고, 꾸밈음만 낮아지면 꾸밈음만 옥타브를 올린다.
+ * 음을 고르고 줄이는 계산은 들리는 높이로 하고(악기끼리 견주고 두 손을 가른다) 곡에 적을 때 바꾼다
+ */
+function writtenBy(pp: PlayerPlan, profile: GameProfile): (n: GridNote) => GridNote {
+  const shift = drumKindOf(pp) ? 0 : soundingShift(profile, pp.instrument.canonical);
+  if (shift === 0) return (n) => n;
+  const { low } = mmlPitchRange(profile.octave);
+  return (n) => {
+    if (n.pitch - shift < low) return n;
+    const moved = movedNote(n, -shift);
+    if (!moved.grace) return moved;
+    return { ...moved, grace: { ...moved.grace, notes: moved.grace.notes.map((g) => ({ ...g, pitch: g.pitch < low ? g.pitch + 12 * Math.ceil((low - g.pitch) / 12) : g.pitch })) } };
+  };
+}
+
+/** 이 연주자의 타브 튜닝. 내려 적는 악기는 줄 높이도 그만큼 내려야 파일에 적힌 줄과 프렛이 그대로 맞는다 */
+function writtenTab(pp: PlayerPlan, partOf: ReadonlyMap<string, MidiPart>, profile: GameProfile): PlayerTab | undefined {
+  const parts = pp.parts.map((id) => partOf.get(id)).filter((p): p is MidiPart => p !== undefined);
+  // 튜닝이 다른 파트를 한 연주자에 모으면 첫 파트의 튜닝을 쓴다 (가져오기 창이 알린다)
+  const from = parts.find((p) => p.tab !== undefined);
+  const shift = drumKindOf(pp) ? 0 : soundingShift(profile, pp.instrument.canonical);
+  if (shift === 0) return from?.tab;
+  // 튜닝이 적혀 있지 않은 타브(MusicXML)는 앱이 표준 튜닝으로 보이므로 그것을 내린다
+  if (!from && !parts.some((p) => p.notes.some((n) => n.string !== undefined))) return undefined;
+  const strings = (from ? (from.tabStrings ?? from.tab!.strings ?? STANDARD_TUNING.strings) : STANDARD_TUNING.strings).map((p) => p - shift);
+  return strings.every((p) => p >= 0) ? { tuning: "custom", capo: from?.tab?.capo ?? 0, strings } : undefined;
+}
+
+/**
+ * 연주자에게 모을 음 (높이는 들리는 높이. writtenBy가 적을 높이로 바꾼다). 드럼 파트는 이 연주자의 타악기에 해당하는 음만 골라 정해진 높이(PC 드럼은 부위마다 정해진 음)로 친다.
  * merged: 그렇게 바꾼 뒤 같은 자리의 같은 음이 되어 하나로 합쳐진 음 수 (tidy는 같은 자리 음만 빼고, 겹친 음은 끝만 자른다)
  */
 function playerNotes(pp: PlayerPlan, byPart: ReadonlyMap<string, GridNote[]>, partOf: ReadonlyMap<string, MidiPart>, profile: GameProfile, order?: CompressOrder): { notes: GridNote[]; merged: number } {
@@ -693,7 +775,10 @@ function playerNotes(pp: PlayerPlan, byPart: ReadonlyMap<string, GridNote[]>, pa
     if (partOf.get(id)?.drum) {
       if (!drumKind) continue;
       // 음이 아주 많은 파트(받아 적기 결과 등)도 되게 펼치기(push(...)) 대신 하나씩 넣는다
-      for (const n of list) if (drumInstrument(n.pitch) === drumKind) notes.push({ ...n, pitch: profile.percussionPitch });
+      for (const n of list) {
+        const hit = drumNote(drumKind, n, profile);
+        if (hit) notes.push(hit);
+      }
     } else for (const n of list) notes.push(n);
   }
   if (across && !drumKind) {
@@ -802,7 +887,11 @@ function assemble(
   const compressed: { plan: number; player: string; dropped: number; shortened: number; filled: number; merged: number; tailsTrimmed: number; notes: number; lost: number }[] = [];
   let noteId = 0;
   let unmappedDrums = 0;
+  /** 꾸밈음도 넣는 가져오기인지 (넣지 않으면 빠진 드럼 소리로 세지 않는다) */
+  const gracesIn = !!plan.graces || !!plan.techniques?.includes("grace");
   const countedDrums = new Set<string>();
+  /** PC에만 있는 타악기(드럼, 작은북) 가운데 이 드럼 파트를 치는 것. 드럼이 있으면 표에 없는 소리만 센다 */
+  const extraDrums = (id: string) => plan.players.filter((pp) => pp.parts.includes(id)).map((pp) => pp.instrument.canonical).filter((k) => isKit(k) || k === "snare-drum");
 
   // 연주자 악기로 바꾼 뒤 합쳐진 음 (드럼 높이를 타악기 한 높이로 바꾼 뒤 등)
   let instrumentMerged = 0;
@@ -813,7 +902,9 @@ function assemble(
     for (const id of pp.parts) {
       if (!partOf.get(id)?.drum || countedDrums.has(id)) continue;
       countedDrums.add(id);
-      unmappedDrums += (byPart.get(id) ?? []).filter((n) => drumInstrument(n.pitch) === undefined).length;
+      const extra = extraDrums(id);
+      const hits = (byPart.get(id) ?? []).flatMap((n): Pick<GridNote, "pitch" | "stroke">[] => [n, ...(gracesIn ? (n.grace?.notes ?? []) : [])]);
+      unmappedDrums += hits.filter((n) => (extra.some(isKit) || drumInstrument(n.pitch) === undefined) && !extra.some((k) => drumPitchFor(k, n, profile) !== undefined)).length;
     }
     const { notes, merged: mergedHere } = gathered[planIndex]!;
     if (isDropped(pp)) {
@@ -829,18 +920,19 @@ function assemble(
     // 화음감쇠: 손마다 함께 치는 음 수만큼 v를 낮춘다
     const volumeOf = (n: GridNote) => velocityToVolume(n.velocity, profile);
     const volumes = drumKind || plan.attenuate === false ? undefined : attenuateChords(result.notes, volumeOf, profile, hands);
+    const written = writtenBy(pp, profile);
     const toNoteOnly = (n: GridNote): Note => ({
       id: `n${++noteId}`,
       start: n.start,
       dur: n.dur,
-      pitch: n.pitch,
+      pitch: written(n).pitch,
       vol: volumes?.get(n) ?? volumeOf(n),
       tie: "none",
       ...(n.string !== undefined ? { tabString: n.string } : {}),
     });
     const toNote = (n: GridNote): Note => {
       const note = toNoteOnly(n);
-      if (sources && (n.slurTo || n.grace || plan.techniques?.length)) sources.set(note.id, n);
+      if (sources && (n.slurTo || n.grace || plan.techniques?.length)) sources.set(note.id, written(n));
       return keepPlayed && n.received ? withPlayed(note, n.received.start, n.received.end) : note;
     };
     let voices: Note[][] = assignVoices(result.notes, pp.chords).map((voice) => voice.map(toNote));
@@ -860,12 +952,14 @@ function assemble(
     const fill = (list: Note[][]): { tracks: Note[][]; added: number } => {
       if (!(plan.fill ?? true) || drumKind || result.spare.length === 0) return { tracks: list, added: 0 };
       const minLength = later(rat(1, 16), rat(1, q.grid));
-      const volumeAt = (n: GridNote, start: Rat, now: readonly (readonly Note[])[]) => fillVolume(volumeOf(n), n.pitch, start, now, profile);
+      // spare는 곡의 음과 견주려고 적은 높이로 바꿔 넘긴다. 손은 들리는 높이로 가른다
+      const shift = soundingShift(profile, pp.instrument.canonical);
+      const volumeAt = (n: GridNote, start: Rat, now: readonly (readonly Note[])[]) => fillVolume(volumeOf(n), n.pitch, start, now, profile, shift);
       const measure = (tracks: readonly (readonly Note[])[]) => {
         const measured = measureTracks(alone(tracks), profile);
         return tracks.map((_, k) => measured.get(`v${k + 1}`)?.chars ?? 0);
       };
-      return fillRests(list, result.spare, volumeAt, () => `n${++noteId}`, { minLength, charLimit: slotLimits(list.length), measure });
+      return fillRests(list, result.spare.map(written), volumeAt, () => `n${++noteId}`, { minLength, charLimit: slotLimits(list.length), measure });
     };
     // 화음 병합은 빈 채널 채우기보다 먼저: 드문 트랙을 비운 뒤 남은 트랙의 쉼을 채운다
     let merged = 0;
@@ -896,13 +990,12 @@ function assemble(
     voices = done;
     const spot = (n: { readonly start: Rat; readonly pitch: number }) => `${n.start.n}/${n.start.d}:${n.pitch}`;
     const played = new Set(voices.flatMap((v) => v.map(spot)));
-    const lost = notes.reduce((s, n) => s + (played.has(spot(n)) ? 0 : 1), 0);
+    const lost = notes.reduce((s, n) => s + (played.has(spot(written(n))) ? 0 : 1), 0);
 
     // 한 연주자는 maxChordsPerPlayer 트랙까지. 그보다 많이 주면 같은 악기 연주자를 더 만든다
     const size = profile.maxChordsPerPlayer;
     const groups = Math.ceil(voices.length / size);
-    // 튜닝이 다른 파트를 한 연주자에 모으면 첫 파트의 튜닝을 쓴다 (가져오기 창이 알린다)
-    const tab = pp.parts.map((id) => partOf.get(id)?.tab).find((t) => t !== undefined);
+    const tab = writtenTab(pp, partOf, profile);
     for (let g = 0; g < groups; g++) {
       const name = groups > 1 ? `${pp.name} (${g + 1})` : pp.name;
       const player: Player = { id: `p${players.length + 1}`, name, instrument: pp.instrument, ...(tab ? { tab } : {}) };
@@ -988,9 +1081,8 @@ export function allocateChords(analysis: MidiAnalysis, plan: ImportPlan, total: 
   const partOf = new Map(analysis.parts.map((p) => [p.id, p]));
   const demand = plan.players.map((pp) => {
     const parts = pp.parts.map((id) => partOf.get(id)).filter((p): p is MidiPart => !!p);
-    const isDrum = pp.instrument.canonical === "bass-drum" || pp.instrument.canonical === "cymbal";
     const notes = parts.reduce((s, p) => s + p.notes.length, 0);
-    const poly = isDrum ? 1 : Math.max(1, ...parts.map((p) => p.polyphony), parts.reduce((s, p) => s + Math.min(p.polyphony, 2), 0));
+    const poly = singleDrum(pp) ? 1 : Math.max(1, ...parts.map((p) => p.polyphony), parts.reduce((s, p) => s + Math.min(p.polyphony, 2), 0));
     return { notes, poly: Math.min(poly, profile.maxChordsPerPlayer) };
   });
   const given = demand.map(() => 1);
@@ -1055,14 +1147,14 @@ const NOTHING = 1e-9;
 
 /**
  * 연주자마다 화음 수에 따른 손실을 실제 압축으로 잰다 (성부 나누기·채우기는 하지 않는다). 손실이 없어지는 화음 수나
- * 손으로 넣을 수 있는 최대(maxChordsPerPlayer의 두 배)까지. 타악기는 1화음까지. chords는 보지 않는다 ("빼도 됨"으로 0인 연주자만 겹친 음 지우기에서 뺀다)
+ * 손으로 넣을 수 있는 최대(maxChordsPerPlayer의 두 배)까지. 큰북·심벌즈는 1화음까지. chords는 보지 않는다 ("빼도 됨"으로 0인 연주자만 겹친 음 지우기에서 뺀다)
  */
 export function lossCurves(analysis: MidiAnalysis, plan: ImportPlan, profile: GameProfile): LossCurve[] {
   const bar = pickupBar(analysis);
   const base = bar ? padPickup(analysis, bar.main, plan).analysis : analysis;
   const { parts, partOf } = planParts(base, plan);
   // 칸 맞춤은 실제 가져오기와 같은 길로 (박마다 고르기면 박 격자)
-  const placed = plan.quantize?.exact ? exactPlace(foldParts(parts, profile).parts) : (beatQuantizer(base, parts, plan) ?? prepareQuantize(parts, base.tempo, plan.quantize)).place();
+  const placed = plan.quantize?.exact ? exactPlace(foldParts(parts, profile, plan.players).parts) : (beatQuantizer(base, parts, plan) ?? prepareQuantize(parts, base.tempo, plan.quantize)).place();
   const byPart = groupByPart(placed.notes);
   const gathered = plan.players.map((pp) => playerNotes(pp, byPart, partOf, profile, plan.order).notes);
   const importance = importanceOf(plan, gathered, base.timeSig);
@@ -1074,7 +1166,7 @@ export function lossCurves(analysis: MidiAnalysis, plan: ImportPlan, profile: Ga
     const lost = [notes.length];
     if (notes.length === 0) return { notes: 0, loss, lost, score };
     const options = compressOptions(pp, partOf, profile, plan.order, (n, sounding) => importance.within(n, k, sounding));
-    const most = drumKindOf(pp) ? 1 : profile.maxChordsPerPlayer * 2;
+    const most = singleDrum(pp) ? 1 : profile.maxChordsPerPlayer * 2;
     for (let max = 1; max <= most; max++) {
       const r = compressChords(notes, { ...options, max });
       const sum = (worth: (n: GridNote) => number) => r.dropped.reduce((s, n) => s + worth(n), 0) + r.cuts.reduce((s, c) => s + worth(c.note) * c.ratio * CUT_WEIGHT, 0);

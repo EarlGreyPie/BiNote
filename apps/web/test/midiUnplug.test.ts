@@ -33,14 +33,24 @@ beforeEach(() => {
   vi.stubGlobal("$state", (v: unknown) => v);
   vi.stubGlobal("localStorage", { getItem: () => "0", setItem: () => {} });
 });
-afterEach(() => vi.unstubAllGlobals());
+/** MIDI 접근 하나를 함께 쓰므로, 시험마다 연결을 모두 끊어야 다음 시험이 새로 얻는다 */
+const made: MidiKeys[] = [];
+function connectable(on: ConstructorParameters<typeof MidiKeys>[0]): MidiKeys {
+  const keys = new MidiKeys(on);
+  made.push(keys);
+  return keys;
+}
+afterEach(() => {
+  for (const keys of made.splice(0)) keys.stop();
+  vi.unstubAllGlobals();
+});
 
 describe("건반을 뽑을 때", () => {
   const connect = async () => {
     const kb = keyboard();
     vi.stubGlobal("navigator", { platform: "Linux x86_64", userAgent: LINUX, requestMIDIAccess: async () => kb.access });
     const on = handlers();
-    const keys = new MidiKeys(on);
+    const keys = connectable(on);
     await keys.toggle();
     return { kb, on, keys };
   };
@@ -88,7 +98,7 @@ describe("윈도우 Chrome·Edge의 연결", () => {
   it("숨은 iframe에서 연결하고, 끊으면 iframe을 지워 장치를 놓는다", async () => {
     const kb = keyboard();
     const { frame, top } = windows(async () => kb.access);
-    const keys = new MidiKeys(handlers());
+    const keys = connectable(handlers());
     await keys.toggle();
     expect(keys.status?.devices).toEqual(["건반"]);
     expect(frame.remove).not.toHaveBeenCalled();
@@ -100,14 +110,14 @@ describe("윈도우 Chrome·Edge의 연결", () => {
   it("허용하지 않으면 다시 묻지 않고, 다른 까닭으로 실패하면 보통 방법으로 연결한다", async () => {
     const denied = windows(() => Promise.reject(Object.assign(new Error(), { name: "NotAllowedError" })));
     const on = handlers();
-    await new MidiKeys(on).toggle();
+    await connectable(on).toggle();
     expect(on.unsupported).toHaveBeenCalledOnce();
     expect(denied.top).not.toHaveBeenCalled();
     expect(denied.frame.remove).toHaveBeenCalledOnce();
 
     const kb = keyboard();
     const other = windows(() => Promise.reject(new Error("frame")), vi.fn(async () => kb.access));
-    const keys = new MidiKeys(handlers());
+    const keys = connectable(handlers());
     await keys.toggle();
     expect(keys.status?.devices).toEqual(["건반"]);
     expect(other.frame.remove).toHaveBeenCalledOnce();

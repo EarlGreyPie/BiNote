@@ -2,14 +2,11 @@
  * DAW식 이동·고르기 명령의 셈 (화면 없이 시험할 수 있게 따로 둔다).
  * 마디 앞뒤로 가기, 곡 끝, 커서 앞·뒤 음 고르기, 끄는 동안 격자 끄기, 가장자리 자동 넘김.
  */
-import { add, cmp, meterAt, meterGrid, measureStart, ZERO, type Note, type Rat, type TimeSigEvent } from "@mmlce/core";
+import { add, cmp, meterGrid, meterMap, measureStart, ZERO, type Note, type Rat, type TimeSigEvent } from "@mmlce/core";
 
 /** at 바로 다음 마디의 시작. 박자가 마디 가운데서 바뀌면 그 자리가 다음 마디 시작이다 (덜 찬 마디도 한 마디로 센다) */
 export function nextBarStart(timeSig: readonly TimeSigEvent[], at: Rat): Rat {
-  const here = measureStart(timeSig, at);
-  const next = add(here, meterGrid(meterAt(timeSig, at)).measure);
-  const change = [...timeSig].sort((a, b) => cmp(a.at, b.at)).find((s) => cmp(s.at, at) > 0);
-  return change && cmp(change.at, next) < 0 ? change.at : next;
+  return meterMap(timeSig).barAt(at).end;
 }
 
 /**

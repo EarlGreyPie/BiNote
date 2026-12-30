@@ -39,6 +39,29 @@ export interface UserKeymap {
   readonly base: PresetId;
   /** 바꾼 명령만 (빈 배열은 "키 없음") */
   readonly overrides: Bindings;
+  /** 어느 기본 키 위에서 만든 것인지 (KEYMAP_REV). 없으면 1.1.5-beta.9까지 만든 것 */
+  readonly rev?: number;
+}
+
+/**
+ * 기본 키의 뜻을 바꿀 때마다 올린다. 옛 번호로 만든 내 키 설정은 읽을 때 옛 키를 적어 넣어 쓰던 대로 둔다 (keepOldKeys).
+ * 2 = 1.1.5-beta.9: Ctrl+Shift+S 마비꼬 저장 → 다른 이름으로 저장, 마비꼬 호환 F3 다음 찾기 → 곡 처음으로
+ */
+export const KEYMAP_REV = 2;
+
+/** 뜻을 바꾼 기본 키의 옛 자리 (바탕마다) */
+const OLD_KEYS: Readonly<Record<PresetId, Bindings>> = {
+  mmlce: { "file.saveMmi": ["Ctrl+Shift+S"] },
+  mabiicco: { "file.saveMmi": ["Ctrl+Shift+S"], "edit.findNext": ["F3"] },
+  binote2: { "file.saveMmi": ["Ctrl+Shift+S"] },
+};
+
+/** 옛 기본 키 위에서 만든 내 키 설정이 쓰던 키를 그대로 갖게 한다. 그 명령이나 그 키를 직접 바꿔 두었으면 그것을 따른다 */
+function keepOldKeys(base: PresetId, overrides: Bindings, rev: unknown): Bindings {
+  if (typeof rev === "number" && rev >= KEYMAP_REV) return overrides;
+  const taken = new Set(Object.values(overrides).flat());
+  const kept = Object.entries(OLD_KEYS[base]).filter(([c, keys]) => !overrides[c as CommandId] && !keys.some((k) => taken.has(k)));
+  return kept.length > 0 ? { ...overrides, ...Object.fromEntries(kept) } : overrides;
 }
 
 export type ActiveKeymap = { readonly kind: "builtin"; readonly id: PresetId } | { readonly kind: "user"; readonly id: string };
@@ -96,7 +119,7 @@ function parseUser(raw: unknown): UserKeymap | undefined {
   const name = cleanName(r.name);
   if (!name) return undefined;
   const base = PRESETS.includes(r.base as PresetId) ? (r.base as PresetId) : "mmlce";
-  return { id: r.id, name, base, overrides: cleanOverrides(r.overrides).overrides };
+  return { id: r.id, name, base, overrides: keepOldKeys(base, cleanOverrides(r.overrides).overrides, r.rev), rev: KEYMAP_REV };
 }
 
 /** 저장해 둔 새 모양을 읽는다. 없거나 모르는 모양이면 undefined (그때는 옛 칸에서 옮겨 온다) */
@@ -124,7 +147,7 @@ export function migrate(oldRaw: unknown, name: string, id: string): KeymapStore 
   const old = parseSettings(oldRaw ?? null);
   const { overrides } = cleanOverrides(old.overrides);
   if (Object.keys(overrides).length === 0) return { v: 1, active: { kind: "builtin", id: old.preset }, user: [] };
-  return { v: 1, active: { kind: "user", id }, user: [{ id, name: cleanName(name) || "keys", base: old.preset, overrides }] };
+  return { v: 1, active: { kind: "user", id }, user: [{ id, name: cleanName(name) || "keys", base: old.preset, overrides: keepOldKeys(old.preset, overrides, undefined), rev: KEYMAP_REV }] };
 }
 
 /**
@@ -190,7 +213,7 @@ export function editActive(store: KeymapStore, edit: (s: KeymapSettings) => Keym
   }
   if (store.user.length >= USER_KEYMAP_LIMIT) return { kind: "full", store };
   const id = newId();
-  const fresh: UserKeymap = { id, name: uniqueName(name, store.user.map((x) => x.name)), base, overrides: next.overrides };
+  const fresh: UserKeymap = { id, name: uniqueName(name, store.user.map((x) => x.name)), base, overrides: next.overrides, rev: KEYMAP_REV };
   return { kind: "copied", store: { ...store, user: [...store.user, fresh], active: { kind: "user", id } }, name: fresh.name, created: true };
 }
 
@@ -209,7 +232,7 @@ export function saveAs(store: KeymapStore, name: string, id: string): KeymapStor
   const clean = cleanName(name);
   if (!clean || store.user.length >= USER_KEYMAP_LIMIT) return undefined;
   const s = activeSettings(store);
-  const fresh: UserKeymap = { id, name: uniqueName(clean, store.user.map((x) => x.name)), base: s.preset, overrides: s.overrides };
+  const fresh: UserKeymap = { id, name: uniqueName(clean, store.user.map((x) => x.name)), base: s.preset, overrides: s.overrides, rev: KEYMAP_REV };
   return { ...store, user: [...store.user, fresh], active: { kind: "user", id } };
 }
 
@@ -238,7 +261,7 @@ export function resetActive(store: KeymapStore): KeymapStore {
 
 /** 키 설정 하나를 파일 글로 (프리셋 하나 = 파일 하나) */
 export function exportText(name: string, settings: KeymapSettings, app: string): string {
-  return `${JSON.stringify({ format: KEYMAP_FILE_FORMAT, version: KEYMAP_FILE_VERSION, name, base: settings.preset, overrides: settings.overrides, app }, null, 2)}\n`;
+  return `${JSON.stringify({ format: KEYMAP_FILE_FORMAT, version: KEYMAP_FILE_VERSION, name, base: settings.preset, rev: KEYMAP_REV, overrides: settings.overrides, app }, null, 2)}\n`;
 }
 
 /** 파일 이름: binote-keys-<이름>.json (파일 이름에 못 쓰는 글자는 _로) */
@@ -279,7 +302,7 @@ export function importText(store: KeymapStore, text: string, bytes: number, fall
   const base = PRESETS.includes(r.base as PresetId) ? (r.base as PresetId) : "mmlce";
   const { overrides, skippedCommands, skippedKeys } = cleanOverrides(r.overrides);
   const name = uniqueName(cleanName(typeof r.name === "string" ? r.name : "") || cleanName(fallbackName) || "keys", store.user.map((x) => x.name));
-  const fresh: UserKeymap = { id, name, base, overrides };
+  const fresh: UserKeymap = { id, name, base, overrides: keepOldKeys(base, overrides, r.rev), rev: KEYMAP_REV };
   return { kind: "ok", store: { ...store, user: [...store.user, fresh], active: { kind: "user", id } }, name, skippedCommands, skippedKeys };
 }
 

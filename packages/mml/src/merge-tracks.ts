@@ -1,4 +1,4 @@
-import { volumeForDb, dbOfVolume, add, cmp, sub, handSplit, maxChordsOf, songProfile, tieChains, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { songJoins, joinsPitches, volumeForDb, dbOfVolume, add, cmp, sub, handSplit, maxChordsOf, songProfile, tieChains, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { keepTextEnd, restoreSong } from "./edit.js";
 import { brokenByMerge, keepMadeTracks } from "./merge-made.js";
 import { MergeGroups, type MergeTechniques, type ReshapeKind } from "./merge-groups.js";
@@ -463,7 +463,7 @@ function louderAfterDrop(song: Song, group: readonly string[], dropped: readonly
   if (dropped.length === 0) return out;
   const gone = new Set(dropped.map((d) => d.note));
   const heads: Note[] = [];
-  for (const t of song.tracks) if (group.includes(t.id)) for (const c of tieChains(t.notes)) if (c[0]!.vol > 0) heads.push(c[0]!);
+  for (const t of song.tracks) if (group.includes(t.id)) for (const c of tieChains(t.notes, joinsPitches(profile))) if (c[0]!.vol > 0) heads.push(c[0]!);
   const byStart = new Map<string, Note[]>();
   for (const n of heads) {
     const key = `${n.start.n}/${n.start.d}`;
@@ -504,7 +504,7 @@ function withVolumes(song: Song, louder: ReadonlyMap<Note, number>): Song {
     tracks: song.tracks.map((t) => {
       if (!t.notes.some((n) => louder.has(n))) return t;
       const set = new Map<Note, number>();
-      for (const c of tieChains(t.notes)) {
+      for (const c of tieChains(t.notes, songJoins(song))) {
         const v = louder.get(c[0]!);
         if (v !== undefined) for (const n of c) set.set(n, v);
       }
