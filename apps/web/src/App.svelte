@@ -56,6 +56,7 @@
     tempoClock,
     inBars,
     meterGrid,
+    meterMap,
     measureStart,
     ZERO,
     foldPitch,
@@ -6252,7 +6253,9 @@
   function editBar(kind: "insert" | "delete") {
     if (!history) return;
     const at = placeBarStart(history.song.timeSig, placeForCommand());
-    const bar = meterGrid(meterAt(history.song.timeSig, at)).measure;
+    // 뺄 때는 그 마디의 실제 길이만 (박자가 마디 중간에 바뀌면 짧은 마디다. 박자표 길이로 빼면 다음 마디 음까지 지워진다)
+    const here = meterMap(history.song.timeSig).barAt(at);
+    const bar = kind === "insert" ? meterGrid(here.sig).measure : sub(here.end, here.start);
     // 원곡·배경 영상보다 앞(또는 곡 처음)이면 그 위치도 함께 옮긴다.
     // 원곡·영상이 울리는 가운데를 넣거나 뺐으면 그 자리부터 어긋난다고 알린다
     const plan = kind === "insert" ? insertPlan(history.song, at, bar) : deletePlan(history.song, [[at, add(at, bar)]]);

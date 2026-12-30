@@ -1,6 +1,6 @@
 import { add, cmp, div, rat, sub, type Rat } from "./rat.js";
 import { trackInstrument, type Note, type Song } from "./model.js";
-import { measureStart, meterAt, meterGrid } from "./meter.js";
+import { meterMap } from "./meter.js";
 import { tieChains } from "./note-edit.js";
 
 /**
@@ -90,18 +90,12 @@ export function pedalSpansOf(song: Pick<Song, "timeSig">, range: readonly [Rat, 
   if (cmp(to, from) <= 0) return [];
   const cuts: Rat[] = [];
   if (release === "bar" || release === "half") {
-    let bar = measureStart(song.timeSig, from);
-    while (cmp(bar, to) < 0) {
-      const { measure } = meterGrid(meterAt(song.timeSig, bar));
-      // 박자가 마디 중간에 바뀌어도 다음 마디 시작을 넘지 않게
-      const next = measureStart(song.timeSig, add(bar, measure));
-      const nextBar = cmp(next, bar) > 0 ? next : add(bar, measure);
+    for (const { start: bar, end: nextBar } of meterMap(song.timeSig).bars(from, to)) {
       if (cmp(bar, from) > 0) cuts.push(bar);
       if (release === "half") {
         const mid = add(bar, div(sub(nextBar, bar), rat(2)));
         if (cmp(mid, from) > 0 && cmp(mid, to) < 0) cuts.push(mid);
       }
-      bar = nextBar;
     }
   }
   const points = [from, ...cuts, to];

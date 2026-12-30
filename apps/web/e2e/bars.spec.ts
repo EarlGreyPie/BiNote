@@ -106,3 +106,27 @@ test("타브 보기에서도 Alt+I가 된다 (⏮ 뒤 타브 커서는 곡 처�
   await page.keyboard.press("Alt+KeyI");
   expect(await exportMml(page)).toBe("MML@l1rcdef,l1r<cdef;");
 });
+
+test("박자가 바뀌어 짧아진 마디를 빼면 그 마디만 빠지고 다음 마디 음은 남는다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l4cdefgab>cdefgab>c;");
+  const goBar = async (bar: number) => {
+    await page.getByRole("button", { name: "처음으로" }).click();
+    await focusRoll(page);
+    for (let i = 1; i < bar; i++) await page.keyboard.press("Control+ArrowRight");
+  };
+  // 4/4에서 3마디부터 2/4로 바꾼 뒤 처음을 3/4로: 3마디가 두 박만 남는다
+  for (const [bar, beats] of [[3, "2"], [1, "3"]] as const) {
+    await goBar(bar);
+    await menu(page, "곡", "마디·박자", /^박자 바꾸기/);
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("spinbutton").first().fill(beats);
+    await dialog.getByRole("button", { name: "바꾸기", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await goBar(3);
+  await page.keyboard.press("Alt+Shift+KeyI");
+  expect(await exportMml(page)).toBe("MML@cdefga>defgab>c;");
+  await page.getByRole("button", { name: "실행 취소" }).click();
+  expect(await exportMml(page)).toBe("MML@cdefgab>cdefgab>c;");
+});

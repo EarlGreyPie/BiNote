@@ -2,6 +2,13 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.4 (2026-12-30)
+
+Fixes notes in the next bar being deleted in songs where the meter changes in the middle of a bar.
+
+- Fixed **Delete bar** also deleting notes from the next bar when a mid-bar meter change had made the bar short. **Replace** recording no longer clears notes in the next bar either.
+- Fixed **Tap tempo**, bar line dragging (**Both sides only**) and **Every bar** pedal release miscounting bar lines in songs with such short bars.
+
 ## 1.1.3 (2026-12-25)
 
 Fixes tracks shifting out of place in the code you paste into the game, and corrects the app text and guidebooks in English, Japanese and Chinese (Traditional and Simplified).

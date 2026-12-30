@@ -1,4 +1,4 @@
-import { add, cmp, measureStart, meterAt, meterGrid, placeNote, sub, tieChains, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
+import { add, cmp, measureStart, meterMap, placeNote, sub, tieChains, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
 import type { ScoreGroup } from "./scores";
 import type { TakeNote } from "./midiRecord";
 
@@ -149,9 +149,8 @@ const overlaps = (a: { start: Rat; dur: Rat }, start: Rat, stop: Rat) => cmp(a.s
 
 /** 위치가 든 마디의 끝 (위치가 마디선이면 그 위치) */
 function measureEnd(timeSig: readonly TimeSigEvent[], at: Rat): Rat {
-  const start = measureStart(timeSig, at);
-  if (cmp(start, at) === 0) return at;
-  return add(start, meterGrid(meterAt(timeSig, start)).measure);
+  const { start, end } = meterMap(timeSig).barAt(at);
+  return cmp(start, at) === 0 ? at : end;
 }
 
 /** 녹음 음의 손으로 친 끝 (페달 꼬리 앞) */
