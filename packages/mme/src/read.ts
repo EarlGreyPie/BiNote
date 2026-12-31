@@ -64,7 +64,7 @@ export function looksLikeProject(text: string): boolean {
 /** 편집 화면 상태 (고른 트랙, 격자, 원곡 맞춤 등). BiNote가 정하고 BiNote가 검사한다 */
 export type ProjectEditor = Readonly<Record<string, unknown>>;
 
-/** 서식 파일 표시 (파일 맨 위 template 칸). song = 곡 서식, track = 트랙 서식, phrase = 악구 보관함의 악구 */
+/** 템플릿 파일 표시 (파일 맨 위 template 칸). song = 곡 템플릿, track = 트랙 템플릿, phrase = 악구 보관함의 악구 */
 export interface ProjectTemplateMark {
   readonly kind: "song" | "track" | "phrase";
   readonly name: string;
@@ -302,6 +302,7 @@ type Volume = { readonly min: number; readonly max: number };
 /** 게임 값을 모를 때: 범위를 맞추지 않는다 */
 const ANY_VOLUME: Volume = { min: -Infinity, max: Infinity };
 
+const CLEFS = ["treble", "bass", "alto", "tenor"] as const;
 const ROLES: readonly MmeTrackRole[] = ["melody", "harmony", "bass", "free"];
 
 /** 읽기 설정을 들고 곡 하나(본 곡과 스냅샷 곡)를 읽는다 */
@@ -414,8 +415,11 @@ class Reader<Tool extends string> {
           ...(memo && e.done === true ? { done: true } : {}),
           // 트랙 메모(주석에서 온 메모)는 범위가 없다
           ...(memo && typeof e.trackId === "string" && e.trackId ? { trackId: e.trackId } : end && cmp(end, at) > 0 ? { end } : {}),
+          // 인쇄 줄바꿈은 트랙과 짝이 아닌 메모에만
+          ...(memo && !trackMemo && (e.print === "line" || e.print === "page") ? { print: e.print } : {}),
           // 나눌 자리 표시는 구조 마커에만
-          ...(!memo && e.cut === true ? { cut: true as const } : {}),
+          ...(!memo && e.cut === true ? { cut: true as const, ...(e.pause === true ? { pause: true as const } : {}) } : {}),
+          ...(!memo && e.check === true ? { check: true as const } : {}),
           ...withExtras(e, F.marker),
         });
       } else warn(diagnostics, "project-dropped", "markers");
@@ -511,6 +515,7 @@ class Reader<Tool extends string> {
         ...readMix(tr.mix),
         ...(tr.mmiSong === true ? { mmiSong: true } : {}),
         ...(tr.mmlDialect === "mabiicco" ? { mmlDialect: "mabiicco" as const } : {}),
+        ...(CLEFS.includes(tr.staffClef as (typeof CLEFS)[number]) ? { staffClef: tr.staffClef as (typeof CLEFS)[number] } : {}),
         ...withExtras(tr, F.track, TRACK_INNER),
       });
     }
@@ -628,6 +633,8 @@ function readNotes(raw: unknown, trackId: string, where: string, usedIds: Set<st
       ...(lab ? { lab } : {}),
       ...(made ? { made } : {}),
       ...(played ? { played } : {}),
+      ...(namesPitch(n.pitchName, pitch as number) ? { pitchName: n.pitchName } : {}),
+      ...(n.ottava === 1 || n.ottava === -1 ? { ottava: n.ottava } : {}),
       ...withExtras(n, F.note, NOTE_INNER),
     });
   }
@@ -648,6 +655,14 @@ function readNotes(raw: unknown, trackId: string, where: string, usedIds: Set<st
   if (clamped > 0) warn(diagnostics, "project-volume-clamped", where, { count: clamped });
   // 마지막 음의 &는 이을 음이 없으므로 풀지 않고 그대로 둔다 (편집기에서 보이는 그대로)
   return out;
+}
+
+/** 글자 하나에 올림표나 내림표 두 개까지 붙인 이름이고 그 높이를 가리키는지 (MmeNote.pitchName). 아니면 버린다: 없어도 음은 그대로다 */
+function namesPitch(name: unknown, pitch: number): name is string {
+  if (typeof name !== "string" || !/^[a-g](#{0,2}|b{1,2})$/.test(name)) return false;
+  const marks = name.length - 1;
+  const at = [9, 11, 0, 2, 4, 5, 7]["abcdefg".indexOf(name[0]!)]! + (name[1] === "#" ? marks : -marks);
+  return (at - pitch) % 12 === 0;
 }
 
 /** 연주 시각 (MmeNote.played). 모르는 모양이거나 둘 다 0이거나 연주 끝이 연주 시작보다 앞서면 버린다: 없어도 음은 그대로다 */

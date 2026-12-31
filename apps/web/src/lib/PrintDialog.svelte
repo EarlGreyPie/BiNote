@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { pedalMarks, songChordNames, trackInstrument, type GameProfile, type Song } from "@mmlce/core";
+  import { barAt, barBreaks, barRehearsals, mergesOnStaff, pedalMarks, scoreParts, songChordNames, trackInstrument, type GameProfile, type PrintBreak, type Rat, type Song } from "@mmlce/core";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { chordLabels } from "./chordRow";
   import { chordRowOn, chordRowPrefs } from "./chordRow.svelte";
   import type { PartTag } from "./duoPlay";
   import { fonts } from "./fonts.svelte";
   import { i18n, instrumentName, t } from "./i18n.svelte";
-  import { drumRow } from "./drumStaff.svelte";
+  import { drumRow, drumStaffOn } from "./drumStaff.svelte";
+  import { partPrefs, setPartPref, staffStyle, TIDY_LIMITS, tidyPrefs, tidyRule, type TidyLimit, type TidyPrefs } from "./staffStyle.svelte";
   import { noteSymbolsOn, symbolsOf } from "./noteSymbols.svelte";
   import { loadPrintPrefs, NOTE_SIZES, PRINT_KINDS, savePrintPrefs, type NoteSize, type PrintKind } from "./printLayout";
   import { clearPrint, installPaper, planPrint, printAll, printFont, printPage, type PrintScore } from "./printPages";
@@ -29,14 +30,19 @@
     view: ViewMode;
     /** 지금 보기에 보이는 트랙 (처음 값) */
     shownIds: readonly string[];
+    /** 오선보를 파트로 보고 있었다 (인쇄도 파트마다로 시작한다) */
+    partView?: boolean;
     /** 밝은 화면의 트랙 색 */
     colors: ReadonlyMap<string, string>;
     tuningOf: (playerId: string) => ScoreTuning;
     oninfo: (info: SongInfo) => void;
+    /** 자리 at이 든 마디에 인쇄 줄바꿈을 넣거나 지운다 (곡에 저장, 되돌리기 하나) */
+    onbreak: (at: Rat, kind: PrintBreak | undefined) => void;
+    onclearbreaks: () => void;
     onmusicxml: () => void;
     onclose: () => void;
   }
-  let { song, profile, groups, parts, view, shownIds, colors, tuningOf, oninfo, onmusicxml, onclose }: Props = $props();
+  let { song, profile, groups, parts, view, shownIds, partView = false, colors, tuningOf, oninfo, onbreak, onclearbreaks, onmusicxml, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   const removePaper = installPaper();
@@ -50,10 +56,17 @@
   let withChords = $state(chordRowOn());
   let size = $state<NoteSize>(prefs.size);
   let colored = $state(prefs.colored);
-  let separate = $state(false);
+  /** 모아서, 악보마다, 파트마다 */
+  type Split = "together" | "score" | "part";
+  // svelte-ignore state_referenced_locally
+  let split = $state<Split>(partView ? "part" : "together");
   // svelte-ignore state_referenced_locally
   let picked = $state.raw<ReadonlySet<string>>(new Set(shownIds.filter((id) => !song.tracks.find((tr) => tr.id === id)?.mute)));
-  $effect(() => savePrintPrefs({ size, colored }));
+  let hideRests = $state(prefs.hideRests);
+  let withMarks = $state(true);
+  /** 보기 정리: 화면의 설정에서 시작하고, 여기서 바꿔도 화면은 그대로다 */
+  let tidy = $state<TidyPrefs>({ ...tidyPrefs });
+  $effect(() => savePrintPrefs({ size, colored, hideRests }));
 
   const info = $derived(songInfoOf(song.meta));
   // svelte-ignore state_referenced_locally
@@ -84,7 +97,16 @@
     return tuning.capo > 0 ? `${name} · ${t("ui.capoN", { n: tuning.capo })}` : name;
   };
   const used = $derived(groups.map((g) => ({ g, ids: g.trackIds.filter((id) => picked.has(id)) })).filter((x) => x.ids.length > 0));
-  const canSplit = $derived(used.length > 1);
+  /** 파트마다 인쇄할 것 (음이 없는 파트는 뺀다). 드럼보로 모아 보면 타악기는 악보가 달라도 한 파트다. 타브만 인쇄하면 드럼보가 없어 악보대로 */
+  const printParts = $derived(
+    scoreParts(song, { trackIds: song.tracks.filter((tr) => picked.has(tr.id)).map((tr) => tr.id), drums: drumStaffOn() && kind !== "tab" }).filter((p) => p.trackIds.some((id) => song.tracks.find((tr) => tr.id === id)!.notes.length > 0)),
+  );
+  /** 한 단에 모을 현악기가 있는 파트 */
+  const stringParts = $derived(kind !== "tab" && printParts.some((p) => p.trackIds.length > 1 && mergesOnStaff(p.canonical)));
+  const splits = $derived<Split[]>(["together", ...(used.length > 1 ? (["score"] as const) : []), ...(printParts.length > 1 || stringParts ? (["part"] as const) : [])]);
+  /** 고른 트랙이 바뀌어 없어진 방법이면 모아서 */
+  const splitNow = $derived<Split>(splits.includes(split) ? split : "together");
+  const SPLIT_LABEL = { together: "ui.printTogether", score: "ui.printSeparate", part: "ui.printParts" } as const;
   const scores = $derived.by((): PrintScore[] => {
     const lines = (list: typeof used): string[] => {
       const names = [...new Set(list.map((x) => nameOf(x.g)))].join(" / ");
@@ -92,7 +114,15 @@
       const tunings = [...new Set(list.map((x) => tuningText(x.g.playerId)))];
       return [names, tunings.join(" / ")];
     };
-    if (separate && canSplit) return used.map((x) => ({ trackIds: x.ids, lines: lines([x]) }));
+    if (splitNow === "part") {
+      return printParts.map((p) => {
+        const g = groups.find((x) => x.playerId === p.playerId)!;
+        // 쪽마다 누구 몫인지 알 수 있게 "악보 번호 · 악기". 드럼보는 악보가 섞이므로 이름만
+        const name = p.drums && p.trackIds.length > 1 ? t("ui.staffDrums") : `${t("ui.scoreN", { n: g.number })} · ${instrumentName(p.canonical)}`;
+        return { trackIds: p.trackIds, name, lines: kind === "staff" ? [name] : [name, tuningText(p.playerId)] };
+      });
+    }
+    if (splitNow === "score") return used.map((x) => ({ trackIds: x.ids, lines: lines([x]) }));
     // 트랙 순서는 보기와 같게 곡의 순서로
     const ids = song.tracks.filter((tr) => picked.has(tr.id)).map((tr) => tr.id);
     return ids.length > 0 ? [{ trackIds: ids, lines: lines(used) }] : [];
@@ -115,8 +145,21 @@
       symbols,
       parts,
       drums: drumRow(),
+      style: { ...staffStyle({ oneStaff: splitNow === "part", sounding: kind !== "tab" }), tidy: kind === "tab" ? undefined : tidyRule(tidy) },
+      rehearsals: withMarks,
+      hideRests,
+      note: (done) => t(done.gaps > 0 ? (done.overlaps > 0 ? "ui.printTidied" : "ui.printTidiedGap") : "ui.printTidiedOverlap"),
     }),
   );
+  const hasMarks = $derived(barRehearsals(song.markers, plan.bars).size > 0);
+  // 줄바꿈: 마디 번호는 화면의 마디 번호와 같다
+  const barNumber = (i: number) => barAt(song.timeSig, plan.bars[i]!.start);
+  const breaks = $derived([...barBreaks(song.markers, plan.bars)].map(([i, kind]) => ({ at: plan.bars[i]!.start, bar: barNumber(i), name: t(kind === "page" ? "ui.printBreakPage" : "ui.printBreakLine") })));
+  let breakBar = $state<number | null>(null);
+  const breakAt = $derived(breakBar === null ? undefined : plan.bars.find((b, i) => i > 0 && barNumber(i) === breakBar)?.start);
+  function addBreak(kind: PrintBreak) {
+    if (breakAt) onbreak(breakAt, kind);
+  }
   const summary = $derived(t("ui.printSummary", { pages: plan.pageCount, bars: plan.bars.length, lines: plan.perPage }));
 
   function pick(ids: readonly string[], on: boolean) {
@@ -225,6 +268,22 @@
         </div>
         <label class="check"><input type="checkbox" bind:checked={withChords} /> {t("ui.printChords")}</label>
         <label class="check"><input type="checkbox" bind:checked={colored} /> {t("ui.printColored")}</label>
+        {#if kind !== "tab"}
+          <label class="check" title={t("ui.partSoundingHelp")}><input type="checkbox" checked={partPrefs.sounding} onchange={(e) => setPartPref("sounding", e.currentTarget.checked)} /> {t("ui.partSoundingShort")}</label>
+        {/if}
+        {#if hasMarks}
+          <label class="check" title={t("ui.printRehearsalsHelp")}><input type="checkbox" bind:checked={withMarks} /> {t("ui.printRehearsals")}</label>
+        {/if}
+        <label class="check" class:off={!plan.canHide} title={t("ui.printHideRestsHelp")}><input type="checkbox" bind:checked={hideRests} disabled={!plan.canHide} /> {t("ui.printHideRests")}</label>
+        {#if kind !== "tab"}
+          <label class="check" title={t("ui.tidyGapHelp")}><input type="checkbox" bind:checked={tidy.gap} /> {t("ui.tidyGap")}</label>
+          {#if tidy.gap}
+            <span class="seg sub" role="group" aria-label={t("ui.tidyGap")}>
+              {#each TIDY_LIMITS as n (n)}<button class:on={tidy.limit === n} aria-pressed={tidy.limit === n} onclick={() => (tidy.limit = n satisfies TidyLimit)}>{t(n === 16 ? "ui.tidyLimit16" : "ui.tidyLimit8")}</button>{/each}
+            </span>
+          {/if}
+          <label class="check" title={t("ui.tidyOverlapHelp")}><input type="checkbox" bind:checked={tidy.overlap} /> {t("ui.tidyOverlap")}</label>
+        {/if}
       </section>
       <section>
         <h3>{t("ui.printTracks")}</h3>
@@ -252,9 +311,13 @@
             {/each}
           </div>
         {/if}
-        {#if canSplit}
-          <label class="check"><input type="radio" name="print-split" value={false} bind:group={separate} /> {t("ui.printTogether")}</label>
-          <label class="check"><input type="radio" name="print-split" value={true} bind:group={separate} /> {t("ui.printSeparate")}</label>
+        {#if splits.length > 1}
+          {#each splits as s (s)}
+            <label class="check"><input type="radio" name="print-split" checked={splitNow === s} onchange={() => (split = s)} /> {t(SPLIT_LABEL[s])}</label>
+          {/each}
+          {#if splitNow === "part" && stringParts}
+            <label class="check sub" title={t("ui.partOneStaffHelp")}><input type="checkbox" checked={partPrefs.oneStaff} onchange={(e) => setPartPref("oneStaff", e.currentTarget.checked)} /> {t("ui.partOneStaffShort")}</label>
+          {/if}
         {/if}
       </section>
       <section>
@@ -273,15 +336,37 @@
           </span>
         </div>
       </section>
+      <section>
+        <h3>{t("ui.printBreaks")}</h3>
+        <div class="break">
+          <input type="number" min="2" step="1" aria-label={t("ui.printBreakBar")} title={t("ui.printBreakBar")} placeholder={t("ui.printBreakBar")} bind:value={breakBar} />
+          <button disabled={!breakAt} onclick={() => addBreak("line")}>{t("ui.printBreakLine")}</button>
+          <button disabled={!breakAt} onclick={() => addBreak("page")}>{t("ui.printBreakPage")}</button>
+        </div>
+        {#if breaks.length > 0}
+          <ul class="breaks" aria-label={t("ui.printBreaks")}>
+            {#each breaks as b (b.bar)}
+              <li>
+                <span>{t("ui.printBreakItem", { bar: b.bar })} · {b.name}</span>
+                <button aria-label={t("ui.printBreakRemove", { bar: b.bar, name: b.name })} title={t("ui.printBreakRemove", { bar: b.bar, name: b.name })} onclick={() => onbreak(b.at, undefined)}>×</button>
+              </li>
+            {/each}
+          </ul>
+          <button class="fix" onclick={onclearbreaks}>{t("ui.printBreakClear")}</button>
+        {/if}
+        <p class="muted">{t("ui.printBreaksHelp")}</p>
+      </section>
       <section class="summary" aria-live="polite">
         {#if plan.empty}
           <p class="msg-warn">{t("ui.printEmpty")}</p>
         {:else if plan.tooTall}
           <p class="msg-warn">{t("ui.printTooTall")}</p>
+          {#if splitNow !== "part" && splits.includes("part")}<button class="fix" onclick={() => (split = "part")}>{t("ui.printPartsNow")}</button>{/if}
         {:else}
           <p><b>{summary}</b></p>
           <p class="muted">{t("ui.printPdfHelp")}</p>
           {#if plan.approx > 0}<p class="msg-warn">{t("ui.printApprox", { n: plan.approx })}</p>{/if}
+          {#if plan.tidied.gaps + plan.tidied.overlaps > 0}<p class="muted">{t("ui.printTidiedN", { n: plan.tidied.gaps + plan.tidied.overlaps })}</p>{/if}
           {#if plan.hidden > 0}<p class="msg-warn">{t("ui.printHidden", { n: plan.hidden })}</p>{/if}
           {#if plan.missing > 0}<p class="msg-warn">{t("ui.printMissing", { n: plan.missing })}</p>{/if}
           {#if plan.pageCount > MANY_PAGES}<p class="msg-warn">{t("ui.printMany")}</p>{/if}
@@ -387,6 +472,48 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .check.sub {
+    padding-left: 24px;
+  }
+  .check.off {
+    opacity: 0.55;
+  }
+  section > .seg.sub {
+    margin-left: 24px;
+  }
+  .break {
+    display: flex;
+    gap: 8px;
+  }
+  .break input {
+    flex: 1;
+    min-width: 0;
+  }
+  .break button {
+    flex: none;
+  }
+  .breaks {
+    max-height: 132px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+  }
+  .breaks li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 4px 2px 10px;
+  }
+  .breaks li + li {
+    border-top: 1px solid var(--line);
+  }
+  .fix {
+    align-self: flex-start;
   }
   .tracks {
     max-height: 240px;

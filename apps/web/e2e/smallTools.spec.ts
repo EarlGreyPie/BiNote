@@ -29,7 +29,7 @@ test("세기 흩뜨리기: 볼륨 일괄 조정 창에서 글자 수를 미리 �
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120v10l8cdefgab>cdefgab>c;");
-  await menu(page, "곡", "한꺼번에 바꾸기", /^볼륨 일괄 조정/);
+  await menu(page, "곡", "한 번에 바꾸기", /^볼륨 일괄 조정/);
   const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: "볼륨 일괄 조정" }) });
   await dialog.getByRole("radio", { name: /흩뜨리기/ }).check();
   await dialog.getByRole("combobox", { name: "흩뜨릴 단계" }).selectOption("3");

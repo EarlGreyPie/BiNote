@@ -2,7 +2,7 @@ import { CHORD_KINDS } from "./arpeggio.js";
 import type { AccompChord, CellChoice } from "./chord-suggest.js";
 import type { ModeKey } from "./mode.js";
 import type { Note } from "./model.js";
-import { SEED_CONTOURS, SEED_FORMS, SEED_RHYTHMS, SEED_SCORE, type SeedBar, type SeedDensity } from "./melody-seed-values.js";
+import { SEED_CONTOURS, SEED_FORMS, SEED_RHYTHMS, SEED_SCORE, SEED_TRIPLETS, type SeedBar, type SeedDensity } from "./melody-seed-values.js";
 import type { PitchRange } from "./profile.js";
 import { add, mul, rat, sub, type Rat } from "./rat.js";
 import { swingOffset, type SwingRatio } from "./swing.js";
@@ -22,11 +22,13 @@ export interface SeedInput {
   readonly density: SeedDensity;
   /** 스윙 리듬이면 그 비율: 박 사이의 8분음표를 반주와 같이 늦춘다 */
   readonly swing?: SwingRatio | undefined;
+  /** 셋잇단 넣기: 악구마다 SEED_TRIPLETS번, 2박이나 4박을 셋잇단 세 음으로 바꾼다 */
+  readonly triplet?: boolean | undefined;
   /** 멜로디 악기가 소리 내는 음역 (GameProfile) */
   readonly range?: PitchRange | undefined;
   /** v의 범위 (GameProfile.volume) */
   readonly volume?: { readonly min: number; readonly max: number } | undefined;
-  /** 게임 글로 정확히 쓸 수 있는 길이인지. 스윙한 길이를 쓸 수 없으면 스윙하지 않는다 */
+  /** 게임 글로 정확히 쓸 수 있는 길이인지. 스윙이나 셋잇단의 길이를 쓸 수 없으면 둘 다 넣지 않는다 */
   readonly canWrite?: ((dur: Rat) => boolean) | undefined;
 }
 
@@ -78,6 +80,8 @@ interface Slot {
   /** 마디 안 자리와 길이 (8분음표 수) */
   readonly at: number;
   readonly len: number;
+  /** 셋잇단의 몇째 음인지 (0부터). at은 그 박의 처음이고 len은 한 박의 1/3이다 */
+  readonly third?: 0 | 1 | 2;
   /** 이 자리의 화음 음 이름 */
   readonly chord: ReadonlySet<number>;
   /** 높낮이 모양이 바라는 높이 */
@@ -88,6 +92,37 @@ interface Slot {
 interface PhraseSlots {
   readonly from: number;
   readonly to: number;
+}
+
+/** 셋잇단으로 바꿀 수 있는 박: 2박과 4박 (8분음표 자리) */
+const TRIPLET_BEATS = [2, 6] as const;
+/** 그 박이 4분음표 하나이거나 8분음표 둘인지 */
+function wholeBeat(rhythm: SeedBar, beat: number): boolean {
+  let at = 0;
+  for (const [i, len] of rhythm.entries()) {
+    if (at === beat) return len === 2 || (len === 1 && rhythm[i + 1] === 1);
+    at += Math.abs(len);
+  }
+  return false;
+}
+
+/**
+ * 악구에서 셋잇단으로 바꿀 박 (마디 순서 × 8 + 자리). bars는 악구 끝 마디를 뺀 마디들의 리듬이고, third는 되풀이 악구와 본보기 악구의 셋째 마디 리듬이다.
+ * 되풀이 악구가 본보기와 같은 자리를 바꾸도록, 셋째 마디에서는 두 리듬 모두 바꿀 수 있는 박을 먼저 쓴다
+ */
+function tripletBeats(bars: readonly SeedBar[], third: readonly SeedBar[], turn: number, count: number): ReadonlySet<number> {
+  const all = bars.flatMap((rhythm, b) => TRIPLET_BEATS.filter((at) => wholeBeat(rhythm, at)).map((at) => ({ b, at })));
+  const shared = all.filter(({ b, at }) => b < 2 || third.every((rhythm) => wholeBeat(rhythm, at)));
+  const list = shared.length > 0 ? shared : all;
+  const out = new Set<number>();
+  if (list.length === 0 || count === 0) return out;
+  const order = list.map((_, i) => list[(turn + i) % list.length]!);
+  const first = order[0]!;
+  // 둘째부터는 다른 마디를 먼저 고른다
+  for (const s of [first, ...order.filter((x) => x.b !== first.b), ...order.filter((x) => x.b === first.b)]) {
+    if (out.size < count) out.add(s.b * EIGHTHS + s.at);
+  }
+  return out;
 }
 
 function layOut(input: SeedInput, variant: number, center: number): { slots: Slot[]; phrases: PhraseSlots[] } {
@@ -107,20 +142,33 @@ function layOut(input: SeedInput, variant: number, center: number): { slots: Slo
     const from = slots.length;
     const bars = Math.min(PHRASE, count - p * PHRASE);
     const span = Math.max(1, (bars - 1) * EIGHTHS);
+    const rhythmAt = (b: number, repeats: boolean): SeedBar => recipe.picks[repeats && b === 2 ? recipe.form[1] : recipe.form[b]!]!;
+    const repeats = phrase.like !== undefined;
+    const triplets = tripletBeats(
+      input.triplet ? Array.from({ length: bars - 1 }, (_, b) => rhythmAt(b, repeats)) : [],
+      [rhythmAt(2, false), rhythmAt(2, true)],
+      variant + phrase.kind,
+      SEED_TRIPLETS[input.density],
+    );
     for (let b = 0; b < bars; b++) {
       const ends = b === bars - 1;
       // 되풀이 악구는 첫 두 마디를 본보기 그대로, 셋째 마디는 본보기의 둘째 리듬으로 조금 바꾼다
-      const rhythm: SeedBar = ends ? (p === form.length - 1 ? recipe.end : recipe.rest) : recipe.picks[phrase.like !== undefined && b === 2 ? recipe.form[1] : recipe.form[b]!]!;
+      const rhythm: SeedBar = ends ? (p === form.length - 1 ? recipe.end : recipe.rest) : rhythmAt(b, repeats);
       const bar = p * PHRASE + b;
       const model = phrase.like !== undefined && b < 2 && !ends ? slots.findIndex((s) => s.bar === phrase.like! * PHRASE + b) : -1;
       let at = 0;
       let k = 0;
+      const put = (at: number, len: number, third?: 0 | 1 | 2) => {
+        const t = Math.min(1, (b * EIGHTHS + at + (third ?? 0) * len) / span);
+        slots.push({ bar, at, len, ...(third !== undefined ? { third } : {}), chord: chords[bar]![at < EIGHTHS / 2 ? 0 : 1]!, aim: center + (phrase.kind === 1 ? S.centerLift : 0) + recipe.contour(t), ...(model >= 0 ? { like: model + k } : {}) });
+        k++;
+      };
       for (const len of rhythm) {
-        if (len > 0) {
-          const t = Math.min(1, (b * EIGHTHS + at) / span);
-          slots.push({ bar, at, len, chord: chords[bar]![at < EIGHTHS / 2 ? 0 : 1]!, aim: center + (phrase.kind === 1 ? S.centerLift : 0) + recipe.contour(t), ...(model >= 0 ? { like: model + k } : {}) });
-          k++;
-        }
+        const beat = at - (at % 2);
+        if (triplets.has(b * EIGHTHS + beat)) {
+          // 이 박은 음표 하나(4분)나 둘(8분)이 채운다. 첫 음표에서 세 음을 넣고 나머지는 건너뛴다
+          if (at === beat) for (const third of [0, 1, 2] as const) put(beat, 2 / 3, third);
+        } else if (len > 0) put(at, len);
         at += Math.abs(len);
       }
     }
@@ -138,6 +186,9 @@ function windowOf(range: PitchRange | undefined): { low: number; high: number; s
   }
   return { low: Math.max(S.range.low + shift, range?.low ?? 0), high: Math.min(S.range.high + shift, range?.high ?? 127), shift };
 }
+
+/** 박 사이의 음인지 (셋잇단은 둘째와 셋째 음) */
+const offBeat = (s: Slot) => (s.third !== undefined ? s.third > 0 : s.at % 2 === 1);
 
 const leapCost = (from: number, to: number) => S.leap[Math.min(Math.abs(to - from), S.leap.length - 1)]!;
 
@@ -168,7 +219,7 @@ function pitchesOf(slots: readonly Slot[], { from, to }: PhraseSlots, done: read
     const s = here[k]!;
     let cost = S.contour * Math.abs(x - s.aim);
     if (!inChord(k, x)) {
-      cost += s.at % 2 === 1 ? S.offNonChord : S.weakNonChord;
+      cost += offBeat(s) ? S.offNonChord : S.weakNonChord;
       if (s.len >= 3) cost += S.longNonChord;
       if (s.len >= 2 && inChord(k, x - 1)) cost += S.avoidNote;
     }
@@ -178,7 +229,7 @@ function pitchesOf(slots: readonly Slot[], { from, to }: PhraseSlots, done: read
   };
   const step = (k: number, a: number, x: number) => {
     const wide = Math.abs(x - a) > 2;
-    return leapCost(a, x) + (wide && !(inChord(k - 1, a) && inChord(k, x)) ? S.nonChordLeap : 0) + (wide && isLast && k === end ? S.finalStep : 0);
+    return leapCost(a, x) + (wide && !(inChord(k - 1, a) && inChord(k, x)) ? S.nonChordLeap : 0) + (wide && isLast && k === end ? S.finalStep : 0) + (here[k]!.third && Math.abs(x - a) > 5 ? S.tripletLeap : 0);
   };
   const turn = (z: number, a: number, x: number) => {
     let cost = 0;
@@ -252,12 +303,13 @@ export function seedMelody(input: SeedInput, variant: number): Note[] {
   const spans = (swing: SwingRatio | undefined) =>
     slots.map((s) => {
       const start = time(s.bar, s.at, swing);
+      if (s.third !== undefined) return { start: add(start, rat(s.third, 12)), dur: rat(1, 12) };
       return { start, dur: sub(time(s.bar, s.at + s.len, swing), start) };
     });
-  let times = spans(input.swing);
-  if (input.swing && input.canWrite && !times.every((t) => input.canWrite!(t.dur))) times = spans(undefined);
+  const times = spans(input.swing);
+  if ((input.swing || input.triplet) && input.canWrite && !times.every((t) => input.canWrite!(t.dur))) return seedMelody({ ...input, swing: undefined, triplet: false }, variant);
   const level = (v: number) => (input.volume ? Math.max(input.volume.min, Math.min(input.volume.max, v)) : v);
-  return slots.map((s, i) => ({ id: "", ...times[i]!, pitch: pitches[i]!, vol: level(s.at % 2 === 1 && s.len === 1 ? S.offVol : S.vol), tie: "none" }));
+  return slots.map((s, i) => ({ id: "", ...times[i]!, pitch: pitches[i]!, vol: level(offBeat(s) && s.len <= 1 ? S.offVol : S.vol), tie: "none" }));
 }
 
 /** 후보 1번부터 count번까지. 앞의 후보와 음이 모두 같은 변형은 건너뛴다. 서로 다른 것이 모자라면 덜 나올 수 있다 */

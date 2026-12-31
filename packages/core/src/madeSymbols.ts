@@ -17,6 +17,8 @@ export interface GraceSymbol {
   readonly pitch: number;
   readonly dur: Rat;
   readonly tabString?: number;
+  /** 직접 고른 이름 (Note.pitchName) */
+  readonly pitchName?: string;
 }
 
 /** 음 하나에 붙는 기호 */
@@ -247,7 +249,7 @@ export function madeSymbols(song: Song): MadeSymbols {
         const before = members.get(main.id) ?? [main.id];
         members.set(main.id, [...graces.map((g) => g.id), ...before]);
         mark(main.id, {
-          graces: graces.map((g) => ({ id: g.id, pitch: g.pitch, dur: g.dur, ...(g.tabString !== undefined ? { tabString: g.tabString } : {}) })),
+          graces: graces.map((g) => ({ id: g.id, pitch: g.pitch, dur: g.dur, ...(g.tabString !== undefined ? { tabString: g.tabString } : {}), ...(g.pitchName !== undefined ? { pitchName: g.pitchName } : {}) })),
           ...(tied ? { graceTied: true } : {}),
         });
       }

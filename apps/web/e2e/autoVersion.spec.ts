@@ -6,7 +6,7 @@ import { acceptAsks, expect, focusRoll, menu, openApp, pasteAsNewSong, test } fr
 const versions = (page: Page) => page.getByRole("dialog", { name: "버전 목록" });
 const autos = (page: Page) => versions(page).getByRole("option", { name: /자동/ });
 const openVersions = async (page: Page) => {
-  await menu(page, "파일", "버전·서식", /^버전 목록/);
+  await menu(page, "파일", "버전·템플릿", /^버전 목록/);
   await expect(versions(page)).toBeVisible();
 };
 
@@ -37,7 +37,7 @@ for (const [view, title, name] of [
     await versions(page).getByRole("option", { name: new RegExp(`^${name}`) }).click();
     await versions(page).getByRole("button", { name: "견주기" }).click();
     await expect(versions(page).getByText("바뀜")).toBeVisible();
-    await versions(page).getByRole("button", { name: "이 버전으로 되살리기" }).click();
+    await versions(page).getByRole("button", { name: "이 버전으로 되돌리기" }).click();
     // 되살리기 직전 곡도 남는다
     await expect(autos(page)).toHaveCount(2);
     await versions(page).getByRole("option", { name: new RegExp(`^${name}`) }).click();
@@ -126,4 +126,49 @@ test("곡 전체에 넣은 페달을 다시 고칠 때마다 직전 곡이 남�
     await expect(autos(page)).toHaveCount(++count);
     await versions(page).getByRole("button", { name: "닫기" }).click();
   }
+});
+
+test("연주 누락음 고치기를 이어서 적용하면 처음 적용하기 전 곡 하나만 남는다", async ({ page }) => {
+  await acceptAsks(page);
+  await openApp(page);
+  // 2마디에서 넘치고, 앞뒤에 꽉 찬 자리가 있어 2단계가 더 고친다
+  await pasteAsNewSong(page, "MML@t120o4e1r1e1,t120o4f1r1f1,t120o4g1r1g1,t120o4a16b16r2..r1a1,t120o4a+16r16v13>c2r4.r1c1,t120o4f+16r16v8>c2r4.r1c1;MML@t120r1r1o4f+1,t120r1r1o4g+1;");
+  await menu(page, "곡", /^검사/, /^연주 누락음 고치기/);
+  const dialog = page.locator("dialog[open]", { has: page.getByRole("heading", { name: /연주 누락음 고치기/ }) });
+  await dialog.getByRole("button", { name: "1 넘친 자리만" }).click();
+  await dialog.getByRole("button", { name: "음 1개 고치기" }).click();
+  await expect(dialog.getByText(/^빠질 자리 0곳/)).toBeVisible();
+  await dialog.getByRole("button", { name: "2 한 자리 비우기" }).click();
+  await dialog.getByRole("button", { name: /^음 [1-9]\d*개 고치기$/ }).click();
+  await expect(dialog.getByRole("button", { name: "음 0개 고치기" })).toBeVisible();
+  await dialog.getByRole("button", { name: "닫기" }).click();
+  await openVersions(page);
+  await expect(autos(page)).toHaveCount(1);
+  await versions(page).getByRole("option", { name: /^연주 누락음 고치기 전/ }).click();
+  await versions(page).getByRole("button", { name: "이 버전으로 되돌리기" }).click();
+  await versions(page).getByRole("button", { name: "닫기" }).click();
+  await menu(page, "곡", /^검사/, /^연주 누락음 고치기/);
+  await expect(dialog.getByText(/^빠질 자리 1곳/)).toBeVisible();
+});
+
+test("조옮김은 곡 전체에 적용할 때만 남는다", async ({ page }) => {
+  await acceptAsks(page);
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@t120l8crdrerfr;");
+  const transpose = async (scope: RegExp) => {
+    await menu(page, "곡", "한 번에 바꾸기", /^조옮김/);
+    const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: /^조옮김/ }) });
+    await dialog.getByRole("radio", { name: scope }).check();
+    await dialog.getByRole("button", { name: "+1", exact: true }).click();
+    await dialog.getByRole("button", { name: "적용", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await transpose(/^이 트랙/);
+  await openVersions(page);
+  await expect(autos(page)).toHaveCount(0);
+  await versions(page).getByRole("button", { name: "닫기" }).click();
+  await transpose(/^곡 전체/);
+  await openVersions(page);
+  await expect(autos(page)).toHaveCount(1);
+  await expect(versions(page).getByRole("option", { name: /^곡 전체 조옮김 전/ })).toBeVisible();
 });

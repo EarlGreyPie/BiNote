@@ -2,6 +2,7 @@
   import { MIDI_DRUM_CHANNEL } from "@mmlce/audio/browser";
   import { gmText } from "./gmNames";
   import { t } from "./i18n.svelte";
+  import Switch from "./Switch.svelte";
   import { withMidi, type MidiOutVoice, type MidiVoiceField } from "./listenVoice";
 
   /** 악기와 소리 창의 외부 MIDI 칸 (실험실 midiOut): 채널, 음색 번호, 뱅크, 소리 시험 */
@@ -53,6 +54,10 @@
     </span>
   </div>
   <p class="muted">{t("ui.midiVoiceProgramHelp")}</p>
+  {#if field.oneSound}
+    <label class="written"><Switch label={t("ui.midiVoiceAsWritten")} checked={value.asWritten === true} onchange={(on) => field.onchange(withMidi(value, { asWritten: on || undefined }))} /><span>{t("ui.midiVoiceAsWritten")}</span></label>
+    <p class="muted">{t(value.asWritten ? "ui.midiVoiceAsWrittenOn" : "ui.midiVoiceAsWrittenOff")}</p>
+  {/if}
   <div class="test"><button type="button" disabled={!field.ready || field.channel === undefined} onclick={field.ontest}>{t("ui.midiVoiceTest")}</button><span>{t(field.percussion ? "ui.midiVoiceTestDrum" : "ui.midiVoiceTestHelp")}</span></div>
   <p class="muted">{t(field.score ? "ui.midiVoiceHelpScore" : "ui.midiVoiceHelp")}</p>
 {/if}
@@ -80,8 +85,12 @@
     width: 100%;
     min-height: var(--ctl-h);
   }
+  .written {
+    font-size: var(--size-label);
+  }
   .port,
   .bank,
+  .written,
   .test {
     display: flex;
     align-items: center;

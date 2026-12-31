@@ -1,4 +1,4 @@
-import { barAt, cmp, duoPlayBlock, duoPlays, eq, maxChordsOf, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Song, type Track } from "@mmlce/core";
+import { barAt, cmp, duoPlayBlock, duoPlays, maxChordsOf, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Song, type Track } from "@mmlce/core";
 import { planBooks } from "./books.js";
 import { chordsPerScore } from "./clipboard.js";
 import { frontTracks, soundGroups } from "./distribute.js";
@@ -12,26 +12,31 @@ import { noteChains } from "./merge.js";
 import type { TrimmedUnit } from "./merge-score.js";
 import { mergeTargets, targetMerge, targetWeights, type MergeTargetCount, type MergeTargetOptions, type MergeTargetTried } from "./merge-target.js";
 import { mergeTracksResult, type MergeLevel } from "./merge-tracks.js";
-import { unitEnd } from "./note-unit.js";
+import { reviveVoices, voiceStage, type FitPlanVoiceFix } from "./fit-voices.js";
 import { fitOneBook } from "./one-book.js";
 import { alternateHits, type HitLength } from "./percussion.js";
+import { PlanGate } from "./plan-gate.js";
+import { isGone } from "./plan-ledger.js";
+import { blockingFaults, verifyPlan, type PlanFault } from "./plan-verify.js";
 import type { JoinedScores } from "./settle.js";
+import { putTracks, scoreAlone } from "./score-end.js";
 import { settleMove } from "./settle.js";
 import { withSpreadTrack } from "./spread.js";
 import { widestLimit } from "./track-limits.js";
 import { measureTracks } from "./track-measure.js";
+import type { VoiceDropOptions, VoicePlace } from "./voice-limit.js";
 
 /**
  * 곡 전체 계획 (실험실 fitPlan, 글자 수 맞추기 창의 첫 칸). 곡 전체 트랙 수 목표를 받아 악기마다 트랙 수를 나누고 넘친 트랙을 맞춘다.
- * 음을 옮기거나 빼는 규칙은 여기 두지 않는다. 있는 계산(merge-target, one-book, fit-trim, books)을 정해진 순서로 곡의 사본에 실제로 실행하고 견준다.
+ * 음을 옮기거나 빼는 규칙은 여기 두지 않는다. 있는 계산(merge-target, voice-fix, one-book, fit-trim, books)을 정해진 순서로 곡의 사본에 실제로 실행하고 견준다.
  *
  * 1. 악기 묶음마다 "트랙을 k개로 줄이면 음이 몇 개 빠지는가"를 필요한 만큼만 센다. 센 값(known)은 목표를 바꿔도 다시 쓴다.
  * 2. 전체가 목표 이하이면서 빠지는 음의 합이 가장 적은 나눔을 고른다. 사용자가 정한 묶음은 그대로 두고 나머지만 고른다.
- * 3. 병합 → 둘이 나눠 연주 → 넘친 악보마다 화음 분산, 글자만 줄이기, 빈 트랙 더하기, 음 빼기 → (허용하면) 악보책.
+ * 3. 병합 → 둘이 나눠 연주 → (켜면) 연주 누락음 고치기 → 넘친 악보마다 화음 분산, 글자만 줄이기, 빈 트랙 더하기, 음 빼기 → (켜면) 연주 누락음 다시 세기 → (허용하면) 악보책.
  * 설계: 설계_곡전체_계획_한번에_맞추기.md
  */
 
-/** 음 빼기를 어디까지 허용하는지. 화음 병합의 1·2·3단계와 글자 수 조정하기의 단계를 함께 정한다 */
+/** 음 빼기를 어디까지 허용하는지. 화음 병합의 1·2·3단계와 한 장으로 줄이기의 단계를 함께 정한다 */
 export type FitPlanCut = "none" | "double" | "inner";
 export const FIT_PLAN_CUTS: readonly FitPlanCut[] = ["none", "double", "inner"];
 const MERGE_LEVEL_OF: Readonly<Record<FitPlanCut, MergeLevel>> = { none: 1, double: 2, inner: 3 };
@@ -69,6 +74,10 @@ export interface FitPlanOptions {
   readonly keepHits?: ReadonlySet<string> | undefined;
   /** 같은 곡과 잠금으로 앞에서 센 값 */
   readonly known?: FitPlanKnown | undefined;
+  /** 연주 누락음을 함께 고친다. 주선율과 보강 선율은 받은 곡의 트랙이다. 없으면 고치지 않는다 */
+  readonly voices?: FitPlanVoiceFix | undefined;
+  /** 번호로만 아는 악기의 실제 악기 (연주 누락음 세기) */
+  readonly canonicalOf?: VoiceDropOptions["canonicalOf"] | undefined;
   /** 여러 악보를 모을 때 대표 조합만 센 값에서 이어 더 나은 조합을 찾는다. 오래 걸리므로 빠른 계획을 보여 준 뒤에 쓴다 */
   readonly deep?: boolean | undefined;
 }
@@ -89,6 +98,7 @@ export type FitPlanStep =
   | { readonly kind: "join"; readonly from: readonly string[]; readonly tracks: number }
   | { readonly kind: "merge"; readonly playerId: string; readonly tracks: number }
   | { readonly kind: "duo" }
+  | { readonly kind: "voice"; readonly cut: number; readonly removed: number }
   | { readonly kind: "spread"; readonly moved: number }
   | { readonly kind: "lighten"; readonly chars: number }
   | { readonly kind: "add"; readonly count: number }
@@ -169,10 +179,23 @@ export interface FitPlanMerge {
   readonly changes: readonly TechniqueChange[];
 }
 
-/** room = 병합할 때 옮길 자리가 없어서 */
+/** room = 병합할 때 옮길 자리가 없어서, voice = 연주 누락음을 고치려고 */
 export interface FitPlanDrop extends TrimUnit {
-  readonly why: TrimWhy | "room";
+  readonly why: TrimWhy | "room" | "voice";
   readonly partner?: TrimUnit;
+}
+
+/** 연주 누락음 단계의 결과 */
+export interface FitPlanVoices {
+  /** 끝을 줄인 음과 뺀 음 (되살린 음은 빼고) */
+  readonly cut: number;
+  readonly removed: number;
+  /** 뒤 단계에서 음이 더 빠져 되살린 음 */
+  readonly revived: number;
+  /** 고치려는 자리 가운데 남은 곳. 고치지 않았으면 소리가 넘치는 자리 */
+  readonly open: readonly VoicePlace[];
+  /** 받은 곡에서는 들리던 주선율이 이 계획 때문에 빠지게 되는 자리 (병합 때문이어도). 적용할지는 사용자가 정한다 */
+  readonly melodyLost: readonly VoicePlace[];
 }
 
 export interface FitPlan {
@@ -194,6 +217,10 @@ export interface FitPlan {
   readonly changes: readonly TrimChange[];
   readonly heavy: readonly TrimHeavyBar[];
   readonly merges: readonly FitPlanMerge[];
+  /** 규칙을 모르는 게임이면 없음 */
+  readonly voices?: FitPlanVoices;
+  /** 끝 확인(verifyPlan)에서 어긋난 장부와 구조의 조건. 있으면 적용하지 않는다. 누락음의 결과는 voices.melodyLost에 있다 */
+  readonly faults?: readonly PlanFault[];
   /** 대표 조합만 센 값으로 골라, 더 찾으면(deep) 음이 덜 빠질 수 있다 */
   readonly rough: boolean;
   readonly known: FitPlanKnown;
@@ -246,12 +273,7 @@ interface Choice extends FitPlanOption {
 const sorted = (notes: readonly Note[]) => [...notes].sort((a, b) => cmp(a.start, b.start));
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 /** 악보 하나만 남긴 곡 */
-const only = (song: Song, playerId: string): Song => ({ ...song, players: song.players.filter((p) => p.id === playerId), tracks: song.tracks.filter((t) => t.playerId === playerId) });
-/** 한 악보만 고친 곡(part)의 트랙을 곡에 넣는다 */
-const put = (song: Song, part: Song): Song => {
-  const now = new Map(part.tracks.map((t) => [t.id, t]));
-  return { ...song, tracks: song.tracks.map((t) => now.get(t.id) ?? t) };
-};
+const only = scoreAlone;
 
 function rowsOf(song: Song, profile: GameProfile, locked: ReadonlySet<string>): Row[] {
   const { groups, blocked } = mergeJoinGroups(song, profile, locked);
@@ -565,7 +587,7 @@ function addTracks(whole: Song, playerId: string, instrument: string, profile: G
     const part = only(grown, playerId);
     const step = { kind: "add", count: added } as const;
     const one = fitOneBook(part, profile, options.locked, leave);
-    if (one) return { song: put(grown, one.song), steps: [step, ...(one.moved > 0 ? [{ kind: "spread", moved: one.moved } as const] : [])], added };
+    if (one) return { song: putTracks(grown, one.song), steps: [step, ...(one.moved > 0 ? [{ kind: "spread", moved: one.moved } as const] : [])], added };
     if (!drum || (fix.longer ?? "none") === "none" || options.locked?.has(source)) continue;
     // 치는 차례대로 번갈아 나누면 음 사이가 벌어져 길게 쓸 수 있다
     const seats = [source, ...part.tracks.filter((t) => !whole.tracks.some((o) => o.id === t.id)).map((t) => t.id)];
@@ -573,7 +595,7 @@ function addTracks(whole: Song, playerId: string, instrument: string, profile: G
     const dealt = settleMove(part, { ...part, tracks: part.tracks.map((t) => (seats.includes(t.id) ? { ...withoutText(t), notes: hands[seats.indexOf(t.id)]! } : t)) }, profile, { locked: options.locked });
     if (dealt.kept) continue;
     const result = fitTrim(dealt.song, profile, { levels: ["sound"], longer: fix.longer, locked: options.locked, leave }).levels[0];
-    if (result?.song) return { song: put(grown, result.song), steps: [step, { kind: "lighten", chars: chars(part, profile) - chars(result.song, profile) }], result, added };
+    if (result?.song) return { song: putTracks(grown, result.song), steps: [step, { kind: "lighten", chars: chars(part, profile) - chars(result.song, profile) }], result, added };
   }
   return undefined;
 }
@@ -589,7 +611,7 @@ function fitScore(whole: Song, playerId: string, instrument: string, profile: Ga
   const { mine, leave } = overOf(part, instrument, profile);
   if (mine.length === 0) return { song: whole, steps: [], added: 0 };
   const one = fitOneBook(part, profile, options.locked, leave);
-  if (one) return { song: put(whole, one.song), steps: [{ kind: "spread", moved: one.moved }], added: 0 };
+  if (one) return { song: putTracks(whole, one.song), steps: [{ kind: "spread", moved: one.moved }], added: 0 };
   const shared = { locked: options.locked, leave, moreRest: options.moreRest, longer: fix.longer, keepHits: options.keepHits };
   if (fix.split && most > 0) {
     const added = addTracks(whole, playerId, instrument, profile, most, fix, options);
@@ -604,7 +626,7 @@ function fitScore(whole: Song, playerId: string, instrument: string, profile: Ga
     const dropped = r.dropped.filter((d) => d.why !== "join").length;
     return [...(spread > 0 ? [{ kind: "spread", moved: spread } as const] : []), ...(r.dropped.length > 0 ? [{ kind: "trim", dropped } as const] : [{ kind: "lighten", chars: chars(part, profile) - chars(r.song!, profile) } as const])];
   };
-  if (sound.song) return { song: put(whole, sound.song), steps: stepsOf(sound, light.spread), result: sound, added: 0 };
+  if (sound.song) return { song: putTracks(whole, sound.song), steps: stepsOf(sound, light.spread), result: sound, added: 0 };
   if (most > 0 && !fix.split) {
     const added = addTracks(whole, playerId, instrument, profile, most, fix, options);
     if (added) return added;
@@ -616,24 +638,14 @@ function fitScore(whole: Song, playerId: string, instrument: string, profile: Ga
     const cut = fitTrim(part, profile, { ...shared, weights: trimWeights(whole), levels: [level] }, alive);
     if (cut.status === "stuck") return { song: whole, steps: [], added: 0, blocked: { kind: "stuck", trackIds: cut.stuck } };
     const found = cut.levels[0]!;
-    if (found.song) return { song: put(whole, found.song), steps: stepsOf(found, cut.spread), result: found, added: 0 };
+    if (found.song) return { song: putTracks(whole, found.song), steps: stepsOf(found, cut.spread), result: found, added: 0 };
     left = found.left;
     hits = found.hits;
   }
   return { song: whole, steps: [], added: 0, blocked: { kind: "over", left }, hits };
 }
 
-/** 고친 곡의 음에서 받은 곡의 음을 찾는다. 병합하면 음이 다른 트랙으로 가지만 id와 자리는 남는다 */
-function sources(song: Song): (trackId: string, note: Note) => { readonly trackId: string; readonly note: Note } {
-  const byId = new Map<string, { trackId: string; note: Note }[]>();
-  for (const t of song.tracks) for (const note of t.notes) byId.set(note.id, [...(byId.get(note.id) ?? []), { trackId: t.id, note }]);
-  return (trackId, note) => {
-    const same = (byId.get(note.id) ?? []).filter((x) => eq(x.note.start, note.start) && x.note.pitch === note.pitch);
-    return same.find((x) => x.trackId === trackId) ?? same[0] ?? { trackId, note };
-  };
-}
-
-/** 마디마다 음이 많이 빠지는지 (글자 수 조정하기와 같은 기준) */
+/** 마디마다 음이 많이 빠지는지 (한 장으로 줄이기와 같은 기준) */
 function heavyBars(song: Song, drops: readonly FitPlanDrop[]): TrimHeavyBar[] {
   const playerOf = new Map(song.tracks.map((t) => [t.id, t.playerId]));
   const bars = new Map<string, { playerId: string; bar: number; lost: number; notes: number }>();
@@ -650,7 +662,21 @@ function heavyBars(song: Song, drops: readonly FitPlanDrop[]): TrimHeavyBar[] {
   return [...bars.values()].filter((b) => b.lost > b.notes * TRIM_TUNING.heavyBar).sort((a, b) => a.bar - b.bar);
 }
 
+/**
+ * 곡 전체 계획을 만든다. 연주 누락음은 맞추기 앞에서 고친다. 그렇게 해서 맞지 않는 악보가 남으면 맞추기를 먼저 하고 그 한도 안에서만 고쳐 본다.
+ * 그래서 누락음을 끄면 맞는 곡이 누락음을 켰다고 막히거나 악보책으로 나뉘지 않는다
+ */
 export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOptions, onProgress: (progress: FitPlanProgress) => void = () => {}): FitPlan {
+  let fraction = 0;
+  const first = makePlan(song, profile, options, false, (p) => onProgress({ ...p, fraction: (fraction = p.fraction) }));
+  const fits = (p: FitPlan) => p.books === 1 && p.rows.every((r) => r.blocked === undefined);
+  if (!options.voices || !profile.voiceLimit || first.problem || fits(first)) return first;
+  const late = makePlan(song, profile, { ...options, known: first.known }, true, (p) => onProgress({ ...p, stage: "fit", fraction }));
+  return fits(late) ? late : first;
+}
+
+/** voicesLast면 연주 누락음을 맞추기 뒤에만 고친다 */
+function makePlan(song: Song, profile: GameProfile, options: FitPlanOptions, voicesLast: boolean, onProgress: (progress: FitPlanProgress) => void): FitPlan {
   const locked = options.locked ?? new Set<string>();
   const rows = rowsOf(song, profile, locked);
   const fixOf = (row: Row): FitPlanFix => options.fixed?.[row.key] ?? {};
@@ -710,7 +736,8 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
       settled.set(row, [allocate([list], 1).picked[0]!]);
     }
   }
-  const lists = () => rows.map((r) => settled.get(r) ?? choicesOf(r, counts, profile, solo));
+  // 혼자 연주하는 트랙 수인데 한 악보로 모을 수 없으면 악보마다 줄일 수 있는 데까지 줄이고 남은 트랙 수를 알린다
+  const lists = () => rows.map((r) => settled.get(r) ?? [choicesOf(r, counts, profile, solo), choicesOf(r, counts, profile, false)].find((list) => list.length > 0)!);
   const usedBy = () => sum([...settled.values()].map((c) => c[0]!.tracks));
   const open = rows.filter((r) => !settled.has(r));
   const full = () => {
@@ -733,37 +760,40 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
   stage = "fit";
   tell();
 
-  // ---- 병합 ----
-  let next = song;
+  // ---- 병합. 여기서부터 곡은 관문(PlanGate)을 지나서만 바뀐다 ----
+  const heard: VoiceDropOptions = options.canonicalOf ? { canonicalOf: options.canonicalOf } : {};
+  const voices = profile.voiceLimit && options.voices ? { ...options.voices, ...heard } : undefined;
+  const gate = new PlanGate(song, profile, { ...heard, locked, melody: voices?.melody, target });
+  const joined = new Map<string, string>();
   const merges: FitPlanMerge[] = [];
   const steps = rows.map((): FitPlanStep[] => []);
   const blocked: (FitPlanBlock | undefined)[] = rows.map(() => undefined);
   const lost = rows.map(() => ({ dropped: 0, trimmed: 0 }));
-  const sourceOf = sources(song);
-  const drops: FitPlanDrop[] = [];
-  const back = (unit: TrimUnit): TrimUnit => {
-    const found = unit.notes.map((n) => sourceOf(unit.trackId, n));
-    return { trackId: found[0]!.trackId, notes: found.map((f) => f.note) };
-  };
+  const rowOf = new Map(rows.flatMap((r, i) => r.trackIds.map((id) => [id, i] as const)));
+  const origins = new Map(song.tracks.flatMap((t) => t.notes.map((note) => [note.id, { trackId: t.id, note }] as const)));
+  const starts = gate.ledger();
+  /** 단계가 알려 준 음의 받은 곡 음과 묶음 */
+  const originOf = (trackId: string, note: Note) => origins.get(note.id) ?? origins.get(gate.home(note.id)?.head ?? "") ?? { trackId, note };
+  const unitOf = (u: TrimUnit): TrimUnit => starts.lines.get(gate.home(u.notes[0]!.id)?.head ?? "")?.unit ?? u;
   rows.forEach((row, i) => {
     const choice = picked[i]!;
     const merge = (ids: readonly string[], size: number, join?: JoinedScores) => {
       const count = counts.peek(ids, size, join);
       if (!count || (count.remove.length === 0 && !join)) return;
-      const result = mergeTracksResult(counts.songFor(join, next), profile, targetMerge(ids, count.remove, counts.mergeOptions(ids, join)), locked);
+      const result = mergeTracksResult(counts.songFor(join, gate.now), profile, targetMerge(ids, count.remove, counts.mergeOptions(ids, join)), locked);
       if (result.kept) return;
-      next = result.song;
-      const unit = (u: TrimmedUnit): TrimmedUnit => ({ ...u, ...back(u) });
+      const into = new Map(join?.from.map((id) => [id, join.into]));
+      if (gate.commit(result.song, { kind: "merge", joined: into })) return;
+      for (const [from, to] of into) joined.set(from, to);
+      const unit = (u: TrimmedUnit): TrimmedUnit => ({ ...u, ...unitOf(u) });
       merges.push({
-        dropped: result.dropped.map((d) => sourceOf(d.trackId, d.note)),
+        dropped: result.dropped.map((d) => originOf(d.trackId, d.note)),
         trimmed: result.trimmed.map(unit),
         reshaped: (result.reshaped ?? []).map(unit),
-        changes: (result.techniques?.changes ?? []).map((c) => ({ ...c, notes: c.notes.map((n) => sourceOf("", n).note) })),
+        changes: (result.techniques?.changes ?? []).map((c) => ({ ...c, notes: c.notes.map((n) => originOf("", n).note) })),
       });
       lost[i]!.dropped += result.dropped.length;
       lost[i]!.trimmed += result.trimmed.length;
-      const gone = new Set(result.dropped.map((d) => sourceOf(d.trackId, d.note).note));
-      for (const t of song.tracks) if (ids.includes(t.id)) for (const c of noteChains(sorted(t.notes))) if (gone.has(c[0]!)) drops.push({ trackId: t.id, notes: c.filter((n) => gone.has(n)), why: "room" });
       steps[i]!.push(join ? { kind: "join", from: join.from, tracks: size } : { kind: "merge", playerId: song.tracks.find((t) => t.id === ids[0])!.playerId, tracks: size });
     };
     if (choice.way === "together") merge(row.parts.flatMap((p) => p.ids), choice.tracks, row.join);
@@ -775,47 +805,144 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
   rows.forEach((row, i) => {
     const { duo } = fixOf(row);
     if (duo === undefined) return;
+    const { now } = gate;
     const mine = new Set(row.parts.map((p) => p.playerId));
-    const flip = (id: string) => mine.has(id) && duoPlays(next, id, profile) !== duo && (!duo || duoPlayBlock(next, id, profile) === undefined);
-    if (!next.players.some((p) => flip(p.id))) return;
-    const flipped = new Set(next.players.filter((p) => flip(p.id)).map((p) => p.id));
-    next = { ...next, players: next.players.map((p) => (flipped.has(p.id) ? withDuoPlay(p, duo) : p)) };
+    const flip = (id: string) => mine.has(id) && duoPlays(now, id, profile) !== duo && (!duo || duoPlayBlock(now, id, profile) === undefined);
+    const flipped = new Set(now.players.filter((p) => flip(p.id)).map((p) => p.id));
+    if (flipped.size === 0) return;
+    if (gate.commit({ ...now, players: now.players.map((p) => (flipped.has(p.id) ? withDuoPlay(p, duo) : p)) }, { kind: "merge" })) return;
     if (duo) steps[i]!.push({ kind: "duo" });
   });
 
+  // ---- 연주 누락음. 병합이 음을 빼면 넘치던 자리가 풀리므로 그 뒤에, 분산이 주선율을 다른 트랙으로 옮기기 전에 한다 ----
+  const merged = gate.now;
+  const mergedTo = gate.ledger();
+  /** 빠진 음(받은 곡의 첫 음 id)의 까닭. 단계마다 앞뒤 장부에서 새로 빠진 음에 적는다 */
+  const why = new Map<string, Pick<FitPlanDrop, "why" | "partner">>();
+  const voiceCut = new Set<string>();
+  let ledger = mergedTo;
+  /** 단계 하나가 끝난 뒤의 장부를 앞 장부와 견줘 까닭을 적고, 새로 빠진 음과 짧아진 음을 알려 준다 */
+  const note = (reason: (head: string) => Pick<FitPlanDrop, "why" | "partner">) => {
+    const was = ledger;
+    ledger = gate.ledger();
+    const gone: string[] = [];
+    const shorter: string[] = [];
+    if (was === ledger) return { gone, shorter };
+    for (const [head, l] of ledger.lines) {
+      const before = was.lines.get(head)!;
+      if (isGone(l) && !isGone(before)) {
+        gone.push(head);
+        why.set(head, reason(head));
+      } else if (!isGone(l) && before.endNow && cmp(l.endNow!, before.endNow) < 0) shorter.push(head);
+    }
+    return { gone, shorter };
+  };
+  const spared = new Set([...locked, ...rows.filter((r) => fixOf(r).keep).flatMap((r) => r.trackIds)]);
+  /**
+   * 목표 안에서 이 악보의 이 악기가 더 쓸 수 있는 트랙 수(free). 목표에서 지금 쓰는 트랙과, 나누기로 정해 둔 다른 타악기의 몫을 뺀다.
+   * 비어 있던 같은 소리의 트랙도 쓰면 한 트랙이다. 쓸 수 있는 수(reuse)만 열어 두고 나머지(closed)는 닫는다. own은 넘친 트랙
+   */
+  const seatsOf = (now: Song, playerId: string, row: Row, own: readonly Track[]) => {
+    const others = sum([...extra].map(([r, n]) => (r !== row && !steps[rows.indexOf(r)]!.some((s) => s.kind === "add") ? n : 0)));
+    const mine = extra.get(row) ?? 0;
+    const free = Math.max(mine, target - filledTracks(now) - others);
+    const groups = soundGroups(now, profile);
+    const sounds = new Set(own.map((t) => groups.get(t.id)));
+    const idle = now.tracks.filter((t) => t.playerId === playerId && t.notes.length === 0 && !locked.has(t.id) && sounds.has(groups.get(t.id))).map((t) => t.id);
+    const reuse = Math.min(idle.length, free - mine);
+    return { free, reuse, closed: idle.slice(reuse) };
+  };
+  /** 악보 하나에서 닫을 빈 트랙 (악기가 섞인 악보면 악기마다) */
+  const closedIn = (now: Song, playerId: string): readonly string[] => {
+    const sizes = gate.measure(now);
+    const long = now.tracks.filter((t) => t.playerId === playerId && sizes.get(t.id)!.chars > sizes.get(t.id)!.limit);
+    return rows.flatMap((row) => {
+      const own = row.parts.some((p) => p.playerId === playerId) ? long.filter((t) => trackInstrument(now, t).canonical === row.instrument) : [];
+      return own.length > 0 ? seatsOf(now, playerId, row, own).closed : [];
+    });
+  };
+  let voiceOpen: readonly VoicePlace[] = [];
+  const useVoices = (strict: boolean) => {
+    voiceOpen = voiceStage(gate, voices!, spared, strict ? undefined : closedIn);
+    for (const head of note(() => ({ why: "voice" })).shorter) voiceCut.add(head);
+  };
+  if (voices && !voicesLast) useVoices(false);
+  const voiced = ledger;
+  tell();
+
   // ---- 넘친 트랙 맞추기. 많이 넘친 악보부터 남는 트랙을 쓴다 ----
-  const merged = next;
-  const used = () => ensembleTracks(next);
   const lengths = rows.map((): HitLengthSizes[] => []);
   const hits = rows.map((): TrimHits[] => []);
-  const changes: TrimChange[] = [];
-  const over = new Map(overs(merged, profile));
+  const over = new Map([...gate.measure()].filter(([, m]) => m.chars > m.limit));
+  const fixed = gate.now;
   const jobs = rows
-    .flatMap((row, i) => row.parts.filter((p) => merged.players.some((x) => x.id === p.playerId)).map((p) => ({ row, i, playerId: p.playerId })))
+    .flatMap((row, i) => row.parts.filter((p) => fixed.players.some((x) => x.id === p.playerId)).map((p) => ({ row, i, playerId: p.playerId })))
     .map((j) => {
-      const own = merged.tracks.filter((t) => t.playerId === j.playerId && over.has(t.id) && trackInstrument(merged, t).canonical === j.row.instrument);
+      const own = fixed.tracks.filter((t) => t.playerId === j.playerId && over.has(t.id) && trackInstrument(fixed, t).canonical === j.row.instrument);
       return { ...j, own, excess: Math.max(0, ...own.map((t) => over.get(t.id)!.chars - over.get(t.id)!.limit)) };
     })
     .filter((j) => j.own.length > 0)
     .sort((a, b) => b.excess - a.excess);
   jobs.forEach(({ row, i, playerId, own }, k) => {
-    if (row.percussion) lengths[i]!.push(...own.map((t) => hitLengthSizes(only(merged, playerId), profile, t.id)));
-    const others = sum([...extra].filter(([r]) => r !== row).map(([r, n]) => (rows.indexOf(r) >= 0 && !steps[rows.indexOf(r)]!.some((s) => s.kind === "add") ? n : 0)));
-    const most = row.percussion && !fixOf(row).split ? 0 : Math.max(extra.get(row) ?? 0, target - used() - others);
-    const fitted = fitScore(next, playerId, row.instrument, profile, most, fixOf(row), options, tell);
-    next = fitted.song;
-    steps[i]!.push(...fitted.steps);
-    if (fitted.blocked) blocked[i] = fitted.blocked;
+    const { now } = gate;
+    if (row.percussion) lengths[i]!.push(...own.map((t) => hitLengthSizes(only(fixed, playerId), profile, t.id)));
+    const { free, reuse, closed } = seatsOf(now, playerId, row, own);
+    const most = row.percussion && !fixOf(row).split ? 0 : free - reuse;
+    const fitted = fitScore(now, playerId, row.instrument, profile, most, fixOf(row), closed.length > 0 ? { ...options, locked: new Set([...locked, ...closed]) } : options, tell);
     hits[i]!.push(...(fitted.hits ?? fitted.result?.hits ?? []));
-    if (fitted.result) {
-      const real = fitted.result.dropped.filter((d) => d.why !== "join");
-      lost[i]!.dropped += real.length;
-      drops.push(...fitted.result.dropped.map((d: TrimDrop): FitPlanDrop => ({ ...back(d), why: d.why, ...(d.partner ? { partner: back(d.partner) } : {}) })));
-      changes.push(...fitted.result.trimmed.map((c) => ({ ...c, ...back(c) })));
-      lost[i]!.trimmed += fitted.result.trimmed.filter((c) => c.end && cmp(c.end, unitEnd(c.notes)) < 0).length;
+    if (fitted.blocked) blocked[i] = fitted.blocked;
+    else if (gate.commit(fitted.song, { kind: "fit" })) blocked[i] = { kind: "over", left: Math.max(...own.map((t) => over.get(t.id)!.chars - over.get(t.id)!.limit)) };
+    else {
+      const said = new Map<string, TrimDrop>((fitted.result?.dropped as readonly TrimDrop[] | undefined)?.map((d) => [gate.home(d.notes[0]!.id)?.head ?? "", d]));
+      const { gone } = note((head) => {
+        const d = said.get(head);
+        return { why: d?.why ?? "room", ...(d?.partner ? { partner: unitOf(d.partner) } : {}) };
+      });
+      const dropped = gone.filter((head) => why.get(head)!.why !== "join").length;
+      steps[i]!.push(...fitted.steps.map((x) => (x.kind === "trim" ? { ...x, dropped } : x)));
     }
     fraction = 0.75 + (0.25 * (k + 1)) / (jobs.length + 1);
     tell();
+  });
+
+  // ---- 연주 누락음 다시 세기: 쉼표를 메워 다시 넘친 자리는 고치고, 음이 더 빠져 고치지 않아도 되는 음은 되살린다 ----
+  let revived = 0;
+  if (voices && (voicesLast || gate.now !== fixed)) {
+    useVoices(true);
+    revived = reviveVoices(gate, mergedTo, voiced, spared, voices.near);
+    ledger = gate.ledger();
+  }
+  const next = gate.now;
+
+  // ---- 결과의 목록은 모두 장부에서 만든다 ----
+  const drops: FitPlanDrop[] = [];
+  const changes: TrimChange[] = [];
+  const voiceLost = rows.map(() => ({ cut: 0, removed: 0 }));
+  const joins = new Set([...why].flatMap(([, w]) => (w.why === "join" && w.partner ? [w.partner.notes[0]!.id] : [])));
+  for (const [head, l] of ledger.lines) {
+    const { unit } = l;
+    const i = rowOf.get(unit.trackId);
+    const at = mergedTo.lines.get(head)!;
+    if (isGone(l)) {
+      const w = isGone(at) ? ({ why: "room" } as const) : why.get(head)!;
+      drops.push({ ...unit, ...w });
+      if (i === undefined || isGone(at) || w.why === "join") continue;
+      lost[i]!.dropped++;
+      if (w.why === "voice") voiceLost[i]!.removed++;
+      continue;
+    }
+    const turn = cmp(l.endNow!, at.endNow!);
+    const vol = l.now[0]!.note.vol;
+    const change = { ...unit, ...(turn < 0 || (turn > 0 && !joins.has(head)) ? { end: l.endNow! } : {}), ...(vol !== at.now[0]!.note.vol ? { vol } : {}) };
+    if ("end" in change || "vol" in change) changes.push(change);
+    if (i === undefined || turn >= 0) continue;
+    lost[i]!.trimmed++;
+    if (voiceCut.has(head)) voiceLost[i]!.cut++;
+  }
+  steps.forEach((list, i) => {
+    const { cut, removed } = voiceLost[i]!;
+    const place = list.findIndex((s) => s.kind !== "join" && s.kind !== "merge" && s.kind !== "duo");
+    if (cut + removed > 0) list.splice(place < 0 ? list.length : place, 0, { kind: "voice", cut, removed });
   });
 
   // ---- 악보책 ----
@@ -830,14 +957,30 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
   }
 
   // ---- 결과 ----
-  const was = measureTracks(song, profile);
-  const after = measureTracks(next, profile);
+  const was = gate.measure(song);
+  const after = gate.measure();
+  /** 계획이 더한 트랙은 그 악보와 악기의 묶음에 든다 */
+  const rowAt = (id: string): number | undefined => {
+    const known = rowOf.get(id);
+    if (known !== undefined) return known;
+    const t = next.tracks.find((x) => x.id === id)!;
+    const at = rows.findIndex((r) => r.instrument === trackInstrument(next, t).canonical && r.parts.some((p) => (joined.get(p.playerId) ?? p.playerId) === t.playerId));
+    return at < 0 ? undefined : at;
+  };
+  // 한 악보를 고치면 모든 악보가 함께 끝나는 자리가 달라져, 먼저 맞춘 악보가 다시 넘칠 수 있다. 그러면 맞지 않는다고 알린다
+  if (books === 1) {
+    for (const [id, m] of after) {
+      const i = m.chars > m.limit ? rowAt(id) : undefined;
+      const known = i === undefined ? undefined : blocked[i];
+      if (i !== undefined && known?.kind !== "stuck") blocked[i] = { kind: "over", left: Math.max(m.chars - m.limit, known?.left ?? 0) };
+    }
+  }
   const tempoTracks = new Set(gameScores(next, chordsPerScore(next, profile), profile.maxChordsPerPlayer, widestLimit(profile)).filter((s) => s.tempoTrack !== undefined).map((s) => s.playerId));
   const result = rows.map((row, i): FitPlanRow => {
     const players = row.parts.map((p) => p.playerId).filter((id) => next.players.some((p) => p.id === id));
     const left = next.tracks.filter((t) => players.includes(t.playerId) && t.notes.length > 0 && trackInstrument(next, t).canonical === row.instrument);
     const choice = picked[i]!;
-    const longest = (list: ReturnType<typeof measureTracks>, ids: readonly string[]) => Math.max(0, ...ids.map((id) => list.get(id)?.chars ?? 0));
+    const longest = (list: ReadonlyMap<string, { readonly chars: number }>, ids: readonly string[]) => Math.max(0, ...ids.map((id) => list.get(id)?.chars ?? 0));
     return {
       key: row.key,
       players: row.parts.map((p) => p.playerId),
@@ -861,7 +1004,10 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
       ...(blocked[i] ? { blocked: blocked[i] } : {}),
     };
   });
-  const droppedIds = new Set(drops.map((d) => d.notes[0]!));
+  /** 한도를 넘지만 화면이 그렇다고 알리는 트랙 */
+  const told = new Set([...after.keys()].filter((id) => books > 1 || (rowAt(id) !== undefined && blocked[rowAt(id)!])));
+  const faults = blockingFaults(verifyPlan({ before: song, after: next, profile, ...heard, edits: gate.done, locked, melody: voices?.melody, target, joined, heardFrom: merged, sizesOf: (s) => gate.measure(s), claims: { removed: drops.map((d) => d.notes[0]!.id), blocked: told } }, ledger));
+  const wasLost = gate.risk(song).melodyDrop;
   drops.sort((a, b) => cmp(a.notes[0]!.start, b.notes[0]!.start));
   return {
     rows: result,
@@ -874,9 +1020,21 @@ export function fitPlan(song: Song, profile: GameProfile, options: FitPlanOption
     dropped: sum(lost.map((l) => l.dropped)),
     trimmed: sum(lost.map((l) => l.trimmed)),
     drops,
-    changes: changes.filter((c) => !droppedIds.has(c.notes[0]!)),
+    changes,
     heavy: heavyBars(song, drops),
     merges,
+    ...(faults.length > 0 ? { faults } : {}),
+    ...(profile.voiceLimit
+      ? {
+          voices: {
+            cut: sum(voiceLost.map((x) => x.cut)),
+            removed: sum(voiceLost.map((x) => x.removed)),
+            revived,
+            open: voices ? voiceOpen : gate.places().filter((p) => p.level === "drop"),
+            melodyLost: voices ? gate.places().filter((p) => p.level === "drop" && p.notes.some((n) => gate.names.isMelody(n.noteId) && !wasLost.has(gate.names.nameOf(n.noteId)))) : [],
+          },
+        }
+      : {}),
     rough: counts.rough(),
     known: counts.known,
   };
@@ -891,7 +1049,7 @@ function backMoves(before: Song, after: Song, profile: GameProfile): number {
 }
 
 /** 음이 있는 트랙 수 */
-const ensembleTracks = (song: Song) => song.tracks.filter((t) => t.notes.length > 0).length;
+const filledTracks = (song: Song) => song.tracks.filter((t) => t.notes.length > 0).length;
 
 /** 곡 전체 계획을 적용하는 명령. 계산은 워커에서 이미 했으므로 결과 곡을 그대로 넣는다. 그사이 곡이 바뀌었으면 넣지 않는다 */
 export function fitPlanSong(before: Song, after: Song, label = "곡 전체 계획"): Command {

@@ -1,4 +1,4 @@
-import { bpmBefore, add, cmp, DEFAULT_BPM, cutMarkers, structureMarkers, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, sub, ZERO, type GameProfile, type LengthLimit, type Marker, type Rat, type Song, type TempoEvent, DEFAULT_PROFILE, gameTempo } from "@mmlce/core";
+import { bpmBefore, add, cmp, DEFAULT_BPM, cutMarkers, sectionMarkers, eq, maxChordsOf, normalizeTempo, positionToSeconds, rat, soundsOf, sub, ZERO, type GameProfile, type LengthLimit, type Marker, type Note, type Rat, type Song, type TempoEvent, DEFAULT_PROFILE, gameTempo } from "@mmlce/core";
 import { blockedTracks, type BlockedTrack } from "./unwritable.js";
 import { scoreChunks } from "./clipboard.js";
 import { optimizeMml } from "./optimizer.js";
@@ -9,7 +9,7 @@ import { textMatches } from "./compare.js";
 import { audibleTempo } from "./tempo-text.js";
 import { barStarts } from "./spread.js";
 import { canAddTempoTrack, tempoTrackHelps, tempoTrackText } from "./tempo-track.js";
-import { padScore, scoreEnd, THROWAWAY_REST } from "./score-end.js";
+import { filledEnd, padScore, sheetEnd, THROWAWAY_REST } from "./score-end.js";
 import { songForOutput } from "./pitchless.js";
 import { widestLimit } from "./track-limits.js";
 import { measureTracks } from "./track-measure.js";
@@ -41,6 +41,10 @@ import { measureTracks } from "./track-measure.js";
  * 울리는 음이 가장 적은 곳으로 고른다. 쉼표가 있으면 잃는 게 없고, 없으면 걸친 음 끝이 짧아진다.
  * 자르는 자리에 걸친 음은 다음 권 첫머리에서 다시 치는데, 다음 권으로 넘어가는 부분이 아주 짧으면(MIN_CARRY_SEC 미만)
  * 다시 치면 "툭" 하고만 나므로 넘기지 않고 버린다 (이런 음도 cut에 든다: 자르는 자리에 걸친 음).
+ *
+ * 넘어가는 방법: 위는 박자 지키기다. 나눌 자리 마커에 소리 지키기(Marker.pause)가 있으면 앞당기지 않는다. 앞 권은 자르는 자리 앞에서
+ * 시작한 소리를 끝까지 담고, 다음 권은 그 소리를 다시 치지 않는다. 걸친 소리가 가장 늦게 끝나는 자리까지 모든 악보를 채워
+ * 연주자마다 다음 권이 같은 때에 시작하게 한다. 그 자리에서는 걸친 소리와 지연만큼 쉰다 (SplitPart.wait).
  */
 export interface SplitOptions {
   /** 한도 안에 들어가는 가장 먼 자리에서 이 비율만큼 앞까지를 자를 후보로 본다 */
@@ -77,6 +81,8 @@ export interface SplitChoice {
   readonly clean: boolean;
   /** 지연 구간에서 잘려 나가는 소리 길이 (초, 음마다 따로 센 합). 지연을 메우지 못하면 Infinity */
   readonly lost: number;
+  /** 지연 구간에서 소리가 나던 시간 (초, 겹친 음은 한 번만). 화면에 "빠지는 소리"로 보이는 값이라 틈보다 길어지지 않는다. 지연을 메우지 못하면 0 */
+  readonly gone: number;
   /** 끊기는 음 수 */
   readonly cut: number;
 }
@@ -102,8 +108,16 @@ export interface SplitPart {
   readonly clean: boolean;
   /** 지연 구간에서 잘려 나가는 소리 길이 (초). 마지막 권은 0, 지연을 메우지 못하면 Infinity */
   readonly lost: number;
+  /** 지연 구간에서 소리가 나던 시간 (초, SplitChoice.gone). 마지막 권은 0 */
+  readonly gone: number;
   /** 권 끝이 사용자가 고정한 자리인지 */
   readonly fixed: boolean;
+  /** 권 끝에서 소리 지키기로 넘어가는지. 빠지는 소리가 없어 clean은 true, trim·cut·lost·gone은 0이다 */
+  readonly pause: boolean;
+  /** 소리 지키기에서 권 끝 자리부터 다음 권까지 (초): 걸친 소리가 울리는 시간(ring)과 권 사이 지연. 박자 지키기는 0 */
+  readonly wait: number;
+  /** wait 가운데 걸친 소리가 울리는 시간 (초) */
+  readonly ring: number;
   /** 이 권 끝 대신 자를 수 있는 다른 자리 (options.choices일 때, 위치 순. 지금 자리는 빠진다). 마지막 권은 빈 목록 */
   readonly choices: readonly SplitChoice[];
 }
@@ -136,25 +150,55 @@ function distinct(list: readonly Rat[]): Rat[] {
 /** 나눌 자리 마커를 쓸 수 없는 까닭: front = 첫 음 앞(첫 음 자리도), end = 마지막 음 끝과 그 뒤. 그 자리에서 자르면 빈 권이 된다 */
 export type CutTrouble = "front" | "end";
 
+/** 자를 수 있는 자리의 규칙 (splitSong과 cutPlaces가 함께 쓴다) */
+interface CutScope {
+  /** 쓸 수 있는 소리 지키기 자리 (위치 순) */
+  readonly pauses: readonly Rat[];
+  /** 그 자리에서 자를 수 없는 까닭. pause면 다음 권에 새로 시작하는 소리가 있어야 한다 */
+  readonly trouble: (at: Rat, pause?: boolean) => CutTrouble | undefined;
+  /** 같은 높이로 이은 소리의 첫 음 자리. 소리 지키기는 소리마다 앞뒤 권 하나에만 담는다 */
+  readonly origin: (n: PrintableNote) => Rat;
+}
+
+function cutScope(tracks: readonly (readonly Note[])[], wanted: readonly Rat[]): CutScope {
+  let first: Rat | undefined;
+  let last: Rat = ZERO;
+  for (const n of tracks.flat()) {
+    if (!first || cmp(n.start, first) < 0) first = n.start;
+    last = max(last, add(n.start, n.dur));
+  }
+  const front = first ?? ZERO;
+  const plain = (at: Rat): CutTrouble | undefined => (cmp(at, ZERO) <= 0 || cmp(at, front) <= 0 ? "front" : cmp(at, last) >= 0 ? "end" : undefined);
+  if (wanted.length === 0) return { pauses: [], trouble: plain, origin: (n) => n.start };
+  const sounds = tracks.flatMap((notes) => soundsOf(notes)).map((s) => ({ notes: s, from: s[0]!.start, to: add(s[s.length - 1]!.start, s[s.length - 1]!.dur) }));
+  const origins = new Map<PrintableNote, Rat>();
+  for (const s of sounds) for (const n of s.notes) origins.set(n, s.from);
+  const fresh = (at: Rat) => sounds.some((s) => cmp(s.from, at) >= 0);
+  const pauses = wanted.filter((at) => !plain(at) && fresh(at));
+  const trouble = (at: Rat, pause = false) => {
+    const why = plain(at);
+    if (why) return why;
+    if (pause) return fresh(at) ? undefined : "end";
+    // 앞 권에서 끝까지 울린 소리만 남은 자리에서 자르면 빈 권이 된다
+    const after = pauses.filter((p) => cmp(p, at) <= 0).pop();
+    return !after || sounds.some((s) => cmp(s.from, after) >= 0 && cmp(s.to, at) > 0) ? undefined : "end";
+  };
+  return { pauses, trouble, origin: (n) => origins.get(n) ?? n.start };
+}
+
 /** 나눌 자리 마커들과, 쓸 수 없는 마커는 그 까닭 (자리순). splitSong이 지키는 자리와 같은 규칙이다 */
 export function cutPlaces(song: Song): { readonly marker: Marker; readonly trouble?: CutTrouble }[] {
   const marked = cutMarkers(song.markers);
   if (marked.length === 0) return [];
-  let first: Rat | undefined;
-  let last: Rat = ZERO;
-  for (const t of song.tracks) {
-    for (const n of t.notes) {
-      if (!first || cmp(n.start, first) < 0) first = n.start;
-      last = max(last, add(n.start, n.dur));
-    }
-  }
+  const scope = cutScope(song.tracks.map((t) => t.notes), marked.filter((m) => m.pause).map((m) => m.at));
   return marked.map((marker) => {
-    if (cmp(marker.at, ZERO) <= 0 || cmp(marker.at, first ?? ZERO) <= 0) return { marker, trouble: "front" as const };
-    return cmp(marker.at, last) >= 0 ? { marker, trouble: "end" as const } : { marker };
+    const trouble = scope.trouble(marker.at, marker.pause);
+    return trouble ? { marker, trouble } : { marker };
   });
 }
 
 export function splitSong(song: Song, profile: GameProfile, options: SplitOptions = {}): SplitResult {
+  const sheet = sheetEnd(song);
   // 높이와 상관없는 타악기(큰북·심벌즈)는 한 높이로, 적을 수 없는 높이는 같은 소리로 나는 옥타브로 쓴다 (나눈 권은 게임에 넣을 글이다)
   song = songForOutput(song, profile);
   const limit = widestLimit(profile);
@@ -166,8 +210,8 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   const tempo = audibleTempo(song.tempo);
   const scores = scoreIndexes(song, options.maxChords ?? ((id) => maxChordsOf(profile, song.players.find((p) => p.id === id)?.instrument.canonical)));
 
-  // 악보마다 길이 (원문 끝 쉼표 포함). 곡 끝은 가장 긴 악보 끝이다
-  const ends = scores.map((score) => scoreEnd(score.map((k) => song.tracks[k]!), undefined, profile.length));
+  // 악보마다 길이 (원문 끝 쉼표 포함). 짧은 악보도 가장 긴 악보 끝까지 채운다: 마지막 권 길이가 다르면 합주에서 반복할 때 어긋난다 (sheetEnd)
+  const ends = scores.map((score) => filledEnd(score.map((k) => song.tracks[k]!), sheet, profile.length));
   let lastNote: Rat = ZERO;
   for (const notes of tracks) for (const n of notes) lastNote = max(lastNote, add(n.start, n.dur));
   const songEnd = ends.reduce(max, lastNote);
@@ -186,9 +230,11 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
     return m && m.chars <= limit ? { trackId: t.trackId, text: m.text } : undefined;
   });
   // 고정 자리와 나눌 자리 마커: 첫 음 앞과 마지막 음 끝부터는 자를 수 없다 (빈 권이 된다). 음 가운데 자리도 받는다 (걸친 음은 다음 권에서 다시 친다)
-  const firstNote = tracks.flatMap((notes) => notes.slice(0, 1)).reduce<Rat | undefined>((least, n) => (least && cmp(least, n.start) <= 0 ? least : n.start), undefined) ?? ZERO;
-  const usable = (r: Rat) => cmp(r, ZERO) > 0 && cmp(r, firstNote) > 0 && cmp(r, lastNote) < 0;
-  const marked = profile.scoreBook.perPart ? [] : cutMarkers(song.markers).map((m) => m.at);
+  const cutsHere = profile.scoreBook.perPart ? [] : cutMarkers(song.markers);
+  const scope = cutScope(tracks, cutsHere.filter((m) => m.pause).map((m) => m.at));
+  const { pauses } = scope;
+  const usable = (r: Rat) => !scope.trouble(r, cutsHere.some((m) => m.pause && eq(m.at, r)));
+  const marked = cutsHere.map((m) => m.at);
   const oneBook = fitting.every((t) => t !== undefined);
   // 한 권에 들어가는 곡은 쓸 수 있는 나눌 자리 마커가 있을 때만 나눈다
   if (oneBook && !marked.some(usable)) {
@@ -216,13 +262,43 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   // 마지막 음 끝에서는 자르지 않는다 (그 뒤는 끝 쉼표뿐이라 빈 권이 된다)
   const candidates = [...keys.values()].filter(usable).sort(cmp);
   // 구조 마커만 나눌 자리로 먼저 본다 (작업 메모는 곡 구조가 아니다)
-  const markers = structureMarkers(song.markers).map((m) => m.at);
+  const markers = sectionMarkers(song.markers).map((m) => m.at);
 
-  /** [start, end)를 한 권으로 쓴 결과. 끝이 곡 끝이 아니면 다음 권 지연만큼 앞당겨 끝내고, 그 길이를 끝 쉼표로 채운다 */
+  /** start에서 시작하는 권의 앞 소리 지키기 자리 (없으면 ZERO). 그 앞에서 시작한 소리는 앞 권이 끝까지 울렸다 */
+  const floorOf = (start: Rat) => pauses.filter((p) => cmp(p, start) <= 0).pop() ?? ZERO;
+  const listMemo = new Map<string, readonly (readonly PrintableNote[])[]>();
+  /** [from, to)에서 시작한 소리만 담은 음 목록. 이어질 음이 빠진 음은 &를 풀어 준다 */
+  const soundsIn = (from: Rat, to?: Rat): readonly (readonly PrintableNote[])[] => {
+    if (pauses.length === 0) return tracks;
+    const key = `${from.n}/${from.d}-${to ? `${to.n}/${to.d}` : ""}`;
+    let known = listMemo.get(key);
+    if (!known) {
+      known = tracks.map((notes) => {
+        const mine = notes.filter((n) => cmp(scope.origin(n), from) >= 0 && (!to || cmp(scope.origin(n), to) < 0));
+        return mine.map((n, k) => {
+          if (n.tie !== "next") return n;
+          const next = mine[k + 1];
+          return next && eq(next.start, add(n.start, n.dur)) ? n : { ...n, tie: "none" as const };
+        });
+      });
+      listMemo.set(key, known);
+    }
+    return known;
+  };
+  /** 소리 지키기 자리 end에 걸친 소리가 가장 늦게 끝나는 자리 (걸친 소리가 없으면 end) */
+  const ringEnd = (start: Rat, end: Rat) => soundsIn(floorOf(start), end).flat().reduce<Rat>((late, n) => max(late, add(n.start, n.dur)), end);
+  const pauseAt = (end: Rat) => pauses.some((p) => eq(p, end));
+
+  /** [start, end)를 한 권으로 쓴 결과. 끝이 곡 끝이 아니면 다음 권 지연만큼 앞당겨 끝내고, 그 길이를 끝 쉼표로 채운다. 소리 지키기 자리면 걸친 소리 끝까지 쓴다 */
   const part = (start: Rat, end: Rat, quick = false, verify = false) => {
+    const floor = floorOf(start);
+    if (pauseAt(end)) {
+      const until = ringEnd(start, end);
+      return { trim: ZERO, until, ...render(song, scores, ends, soundsIn(floor, end), tempo, start, until, quick, true, verify, minCarry, limit, profile) };
+    }
     const trim = cmp(end, songEnd) < 0 ? gapAt(tempo, end, gapMs, start) : ZERO;
     const until = sub(end, trim);
-    return { trim, until, ...render(song, scores, ends, tracks, tempo, start, until, quick, cmp(end, songEnd) < 0, verify, minCarry, limit, profile) };
+    return { trim, until, ...render(song, scores, ends, soundsIn(floor), tempo, start, until, quick, cmp(end, songEnd) < 0, verify, minCarry, limit, profile) };
   };
   // 실제로 내보낼 글(앞당김·끝 쉼표 포함)로 한도를 검사한다. 단순 출력이 들어가면 최적화 출력도 들어간다.
   // 같은 구간을 여러 번 묻게 되므로(최소 권 수 계산 + 자리 고르기) 결과를 기억해 둔다
@@ -383,8 +459,17 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   const timeline = normalizeTempo(tempo);
   const sec = (r: Rat) => positionToSeconds(timeline, r);
   // v0으로 시작한 붙임 사슬은 소리가 없으니 쉬는 자리로 본다 (자를 자리 고르기에만 쓴다)
-  const audible = tracks.map(audibleNotes);
-  const sounding = busySpans(audible, sec);
+  const heardMemo = new Map<Rat, { audible: PrintableNote[][]; sounding: ReturnType<typeof busySpans> }>();
+  /** start에서 시작하는 권에서 들리는 음 (소리 지키기로 앞 권에서 끝까지 울린 소리는 빼고) */
+  const heard = (start: Rat) => {
+    const floor = floorOf(start);
+    let known = heardMemo.get(floor);
+    if (!known) {
+      const audible = soundsIn(floor).map(audibleNotes);
+      heardMemo.set(floor, (known = { audible, sounding: busySpans(audible, sec) }));
+    }
+    return known;
+  };
   /** start에서 c로 자를 때 지연 구간 [from, at] (초). 메우지 못하면 undefined */
   const windowAt = (start: Rat, c: Rat) => {
     const gap = gapAt(tempo, c, gapMs, start);
@@ -393,11 +478,12 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   /** 지연 구간에서 모든 트랙이 쉬는 자리인지 (권 안 모든 후보를 보므로 가볍게 본다) */
   const cleanAt = (start: Rat, c: Rat) => {
     const w = windowAt(start, c);
-    return w !== undefined && !overlaps(sounding, w.from, w.at);
+    return w !== undefined && !overlaps(heard(start).sounding, w.from, w.at);
   };
   /** start에서 자르는 자리마다 값. 정렬 비교마다 다시 세지 않게 후보마다 한 번만 센다 (곡이 길면 cutCount가 가장 오래 걸린다) */
   const costFrom = (start: Rat) => {
     const costs = new Map<Rat, Cost>();
+    const { audible, sounding } = heard(start);
     return (c: Rat): Cost => {
       let known = costs.get(c);
       if (known !== undefined) return known;
@@ -428,7 +514,8 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   /** 자리 값을 나누기 결과에 쓰는 꼴로 (잘려 나가는 소리는 초) */
   const choiceAt = (start: Rat, c: Rat): SplitChoice => {
     const x = costFrom(start)(c);
-    return { at: c, clean: x.clean, lost: x.lost === Infinity ? Infinity : x.lost / 100, cut: x.clean ? 0 : x.count };
+    const w = windowAt(start, c);
+    return { at: c, clean: x.clean, lost: x.lost === Infinity ? Infinity : x.lost / 100, gone: w ? spanSeconds(heard(start).sounding, w.from, w.at) : 0, cut: x.clean ? 0 : x.count };
   };
   const barLines = new Set(barStarts(song.timeSig, songEnd).map((r) => `${r.n}/${r.d}`));
   const onBar = (r: Rat) => barLines.has(`${r.n}/${r.d}`);
@@ -439,7 +526,7 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
   const alignToBars = (ends: Rat[]) => {
     const lostAt = (prev: Rat, c: Rat) => {
       const w = windowAt(prev, c);
-      return w ? lostSeconds(sounding, w.from, w.at) : Infinity;
+      return w ? lostSeconds(heard(prev).sounding, w.from, w.at) : Infinity;
     };
     for (let k = 0; k < ends.length - 1; k++) {
       const end = ends[k]!;
@@ -467,27 +554,44 @@ export function splitSong(song: Song, profile: GameProfile, options: SplitOption
     }
     return out.sort(cmp).map((c) => choiceAt(start, c));
   };
+  /** 권에 담긴 쓸 수 없는 조각. 앞 권에서 끝까지 울린 소리는 이 권의 글에 없다 */
+  const blockedPart = (from: Rat, to: Rat) => {
+    const floor = floorOf(from);
+    return blockedIn(from, to).flatMap((b) => {
+      const spots = b.spots.filter((s) => s.kind === "r" || cmp(s.at, floor) >= 0);
+      return spots.length > 0 ? [{ ...b, spots }] : [];
+    });
+  };
   /** [start, end)를 내보낼 권으로 (마지막 권이면 끝까지) */
   const finalPart = (start: Rat, end: Rat, choices: readonly SplitChoice[] = []): SplitPart => {
     if (cmp(end, songEnd) >= 0) {
       const last = part(start, songEnd, false, true);
-      return { start, end: songEnd, texts: last.texts, tempoTracks: last.tempoTracks, cut: 0, trim: ZERO, moved: last.moved, lossy: last.lossy, blocked: blockedIn(start, songEnd), ...LAST };
+      return { start, end: songEnd, texts: last.texts, tempoTracks: last.tempoTracks, cut: 0, trim: ZERO, moved: last.moved, lossy: last.lossy, blocked: blockedPart(start, songEnd), ...LAST };
     }
     const chosen = part(start, end, false, true);
+    const fixed = fixedCuts.some((f) => eq(f, end));
+    if (pauseAt(end)) {
+      const ring = sec(chosen.until) - sec(end);
+      return { start, end, texts: chosen.texts, tempoTracks: chosen.tempoTracks, cut: 0, trim: ZERO, moved: chosen.moved, lossy: chosen.lossy, blocked: blockedPart(start, end), clean: true, lost: 0, gone: 0, fixed, pause: true, ring, wait: ring + (gapMs ?? 0) / 1000, choices };
+    }
     const x = choiceAt(start, end);
     return {
       start,
       end,
       texts: chosen.texts,
       tempoTracks: chosen.tempoTracks,
-      cut: cutCount(tracks, end, chosen.trim),
+      cut: cutCount(soundsIn(floorOf(start)), end, chosen.trim),
       trim: chosen.trim,
       moved: chosen.moved,
       lossy: chosen.lossy,
-      blocked: blockedIn(start, end),
+      blocked: blockedPart(start, end),
       clean: x.clean,
       lost: x.lost,
-      fixed: fixedCuts.some((f) => eq(f, end)),
+      gone: x.gone,
+      fixed,
+      pause: false,
+      wait: 0,
+      ring: 0,
       choices,
     };
   };
@@ -722,6 +826,16 @@ function lostSeconds(busy: ReturnType<typeof busySpans>, from: number, to: numbe
   return total;
 }
 
+/** [from, to) 안에서 하나라도 울리는 시간(초, 겹친 음은 한 번만) */
+function spanSeconds(busy: ReturnType<typeof busySpans>, from: number, to: number): number {
+  let total = 0;
+  for (const [s, e] of busy.spans) {
+    if (s >= to) break;
+    if (e > from) total += Math.min(e, to) - Math.max(s, from);
+  }
+  return total;
+}
+
 /** [start, end) 구간의 채널별 텍스트. 구간 밖으로 걸친 음은 잘라서 넣는다 */
 function render(
   song: Song,
@@ -755,7 +869,7 @@ function render(
   // 악보마다 따로: 게임은 악보 하나씩 붙여넣으므로 템포를 악보마다 넣어야 그 연주자가 그 빠르기로 친다
   for (const [s, score] of scores.entries()) {
     // 마지막 권(padEnd가 아님)은 그 악보 길이까지만 쓴다: 악보가 끝난 뒤 템포는 넣지 않는다.
-    // 이미 끝난 악보는 그때 템포 하나만 적는다 (지금까지처럼 빈 악보로 두지 않는다)
+    // 음이 있는 악보는 모두 곡 끝까지 간다 (ends). 음이 하나도 없는 악보만 자기 길이에서 끝난다
     const until = padEnd ? end : max(start, min(end, ends[s]!));
     const local = tempoIn(tempo, start, until);
     /** 템포를 prefer 자리에 먼저 두고 쓴 글 */
@@ -899,7 +1013,7 @@ const MAX_CHOICES = 6;
 /** 다른 자리를 찾을 때 검사해 보는 자리 수 */
 const MAX_CHOICE_TRIES = 24;
 /** 마지막 권 (지연이 없다) */
-const LAST = { clean: true, lost: 0, fixed: false, choices: [] as readonly SplitChoice[] } as const;
+const LAST = { clean: true, lost: 0, gone: 0, fixed: false, pause: false, wait: 0, ring: 0, choices: [] as readonly SplitChoice[] } as const;
 
 const max = (a: Rat, b: Rat) => (cmp(a, b) >= 0 ? a : b);
 const min = (a: Rat, b: Rat) => (cmp(a, b) <= 0 ? a : b);

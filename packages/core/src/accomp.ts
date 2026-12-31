@@ -1,5 +1,5 @@
 import { add, cmp, div, mul, rat, sub, toFloat, type Rat } from "./rat.js";
-import { accompTracks, countFromThin, rhythmMisfit, rhythmOf, type AccompPattern, type ChordHit, type Meter, type TableRow } from "./accomp-rhythms.js";
+import { accompTracks, countFromThin, rhythmCount, rhythmMisfit, rhythmOf, type AccompPattern, type ChordHit, type Meter, type TableRow } from "./accomp-rhythms.js";
 import type { AccompChord, CellChoice, ChordCell } from "./chord-suggest.js";
 import { chordTones, diatonic, pickTones, tensionsOf, type ChordTone, type Tension, type TensionDefault, type ToneRole } from "./chord-tones.js";
 import { barAt, barBounds, meterAt, meterGrid } from "./meter.js";
@@ -31,7 +31,7 @@ export interface AccompOptions {
   /** 멜로디 음 (반주를 이보다 아래에 둔다) */
   readonly melody: readonly Note[];
   readonly pattern: AccompPattern;
-  /** 화음 음 수 (2~4). 없으면 thin으로 정한다 */
+  /** 화음 음 수 (2~4, 리듬의 maxCount까지). 없으면 thin으로 정한다 */
   readonly count?: number | undefined;
   /** 1.1.5의 "5음 빼기" (count가 없을 때만) */
   readonly thin?: boolean | undefined;
@@ -397,7 +397,7 @@ const WALK = [
 export function planAccomp(options: AccompOptions, newId: () => string): AccompPlan {
   const { range, zones, pattern, cells, timeSig } = options;
   const row = rhythmOf(pattern);
-  const count = options.count ?? countFromThin(pattern, options.thin ?? false);
+  const count = rhythmCount(pattern, options.count ?? countFromThin(pattern, options.thin ?? false));
   const need = accompTracks(pattern, count);
   if (need > options.maxTracks) return { ok: false, reason: "tracks", need };
   const meter = rhythmMisfit(row, timeSig, cells);
@@ -432,6 +432,8 @@ export function planAccomp(options: AccompOptions, newId: () => string): AccompP
   const wanted = (tones: readonly ChordTone[]): ChordTone[][] => {
     if (pattern === "broken") return [pickTones(tones.filter((t) => t.role === "root" || t.role === "third" || t.role === "fifth"), 3, false)];
     if (row.voices === "line") return [pickTones(tones, 3, true)];
+    // 한 줄로 펼쳐 치는 리듬은 화음 음 수와 상관없이 세 음
+    if (table && row.voices === "single") return [pickTones(tones, 3, false)];
     const plain = tones.every((t) => t.role === "root" || t.role === "third" || (t.role === "fifth" && !t.vital));
     if (table && count === 2 && plain) {
       // 3화음 두 음: 3음과, 5음이나 근음 가운데 가까운 음

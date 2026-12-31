@@ -174,6 +174,7 @@ test("악보에서 고르면 그 악보의 모든 트랙을 한 채널로 보내
   await dialog(page).getByRole("button", { name: "연결 방법 보기" }).click();
   const how = page.getByRole("dialog", { name: "연결 방법" });
   await expect(how).toContainText("가상 MIDI 포트");
+  await expect(how).not.toContainText("MIDI Settings"); // 윈도우에서만 나온다
   await shot(page, "PC_연결_방법");
   await how.getByRole("button", { name: "뒤로" }).click();
   // 박자 맞추기: 앱의 딸깍 소리와 같은 박에 음을 보낸다
@@ -182,6 +183,54 @@ test("악보에서 고르면 그 악보의 모든 트랙을 한 채널로 보내
   await expect.poll(async () => (await kinds(page, 0x90)).length).toBeGreaterThanOrEqual(2);
   await dialog(page).getByRole("button", { name: "맞춰 보기 멈추기" }).click();
 });
+
+for (const [label, use] of [
+  ["PC", { viewport: { width: 1280, height: 800 } }],
+  ["폰", { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true }],
+] as const) {
+  test.describe(`타악기 ${label}`, () => {
+    test.use(use);
+    test("큰북 트랙에서 적은 음높이 그대로 보내기를 켜면 세 보기에서 적은 높이가 10번 채널로 나간다", async ({ page }) => {
+      await page.addInitScript(fakeOut);
+      await openApp(page);
+      await pasteAsNewSong(page, "MML@t120v12l4o2cdf+a+cdf+a+;");
+      await trackButton(page).click();
+      await expect(picker(page).getByRole("switch", { name: "적은 음높이 그대로 보내기" })).toHaveCount(0);
+      await picker(page).getByRole("button", { name: "큰북" }).click();
+      if (!(await picker(page).isVisible())) await trackButton(page).click();
+      await picker(page).getByRole("button", { name: "닫기" }).click();
+      await sendOut(page);
+      await connect(page);
+      await dialog(page).getByRole("button", { name: "닫기" }).click();
+      const written = picker(page).getByRole("switch", { name: "적은 음높이 그대로 보내기" });
+      await expect(written).not.toBeChecked();
+      await picker(page).getByRole("button", { name: "닫기" }).click();
+      const heard = async () => {
+        await page.evaluate(() => (window.__out = []));
+        await play(page).click();
+        await expect.poll(async () => (await kinds(page, 0x90)).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+        await page.getByRole("button", { name: /^정지/ }).first().click();
+        const ons = await kinds(page, 0x90);
+        expect(new Set(ons.map((m) => m.data[0]! & 0x0f))).toEqual(new Set([9]));
+        return ons.slice(0, 3).map((m) => m.data[1]);
+      };
+      expect(await heard()).toEqual([36, 36, 36]);
+      await trackButton(page).click();
+      await written.click();
+      await expect(written).toBeChecked();
+      await written.scrollIntoViewIfNeeded();
+      await shot(page, `${label}_적은_음높이`);
+      await picker(page).getByRole("button", { name: "닫기" }).click();
+      for (const view of ["피아노롤", "타브", "오선보"]) {
+        await page.getByRole("button", { name: view, exact: true }).first().click();
+        expect(await heard()).toEqual([36, 38, 42]);
+        await trackButton(page).click();
+        await expect(written).toBeChecked();
+        await picker(page).getByRole("button", { name: "닫기" }).click();
+      }
+    });
+  });
+}
 
 test("MIDI 출력을 쓸 수 없는 기기에서는 까닭을 보이고 설정은 지우지 않는다", async ({ page }) => {
   await page.addInitScript(() => {

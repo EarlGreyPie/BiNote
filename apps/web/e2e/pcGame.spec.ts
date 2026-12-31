@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { writeSmf, type SmfEvent } from "@mmlce/midi";
-import { expect, exportMml, menu, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
+import { expect, exportMml, menu, openApp, pasteAsNewSong, SAMPLE_MML, test, trackTabs } from "./fixtures";
 
 // PC 마비노기 게임 바꾸기와 드럼 (실험실 gameProfile, 베타 판에서만, 1.1.5-beta.9)
 
@@ -79,6 +79,13 @@ test.describe("실험실 켬", () => {
     // Bravura의 15ma 음자리표 (낮은음자리 U+E066, 높은음자리 U+E054)
     await expect(page.locator("section.staff.full .vf-clef text").first()).toHaveText(/[\uE066\uE054]/);
     await page.screenshot({ path: test.info().outputPath("pc-cello-staff.png") });
+    // 가온음자리표는 모양을 지키고(U+E05C) 숫자만 따로 적는다 (Codex #674)
+    await trackTabs(page).first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: /^오선보 음자리표/ }).click();
+    await page.getByRole("menuitemradio", { name: "가온음자리표 (테너)" }).click();
+    await expect(page.locator("section.staff.full .vf-clef text").first()).toHaveText(/\uE05C/);
+    await expect(page.locator("section.staff.full svg text").filter({ hasText: /^15$/ }).first()).toBeAttached();
+    await page.screenshot({ path: test.info().outputPath("pc-cello-tenor.png") });
   });
 
   test("마비노기 모바일 곡으로 가져오면 빠지는 드럼이 있을 때 마비노기 곡으로 듣는 길을 알린다", async ({ page }) => {
@@ -86,7 +93,7 @@ test.describe("실험실 켬", () => {
   });
 
   for (const view of ["피아노롤", "타브", "오선보"])
-    test(`${view}: MIDI 드럼을 표의 음으로 가져오고, 음정 변환은 드럼 음을 옮기지 않는다`, async ({ page }) => {
+    test(`${view}: MIDI 드럼을 표의 음으로 가져오고, 조옮김은 드럼 음을 옮기지 않는다`, async ({ page }) => {
       await newSongsFor(page, PC);
       await openDrums(page);
       await page.getByRole("button", { name: view, exact: true }).first().click();
@@ -96,7 +103,7 @@ test.describe("실험실 켬", () => {
       expect(mml).toMatch(/f/);
       expect(mml).toMatch(/a/);
       expect(mml).not.toMatch(/[cdeg]/);
-      await menu(page, "곡", /한꺼번에 바꾸기/, /음정 변환/);
+      await menu(page, "곡", /한 번에 바꾸기/, /조옮김/);
       const dialog = page.locator("dialog[open]");
       await dialog.getByRole("radio", { name: "곡 전체" }).check();
       await expect(dialog.getByText("타악기 음 12개는 옮기면 다른 소리가 날 수 있어 그대로 둡니다.")).toBeVisible();

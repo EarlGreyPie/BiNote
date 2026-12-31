@@ -122,7 +122,7 @@ test("실험실 중요한 음 남기기: 중요도·고르는 법·끝 줄이기
       await dialog.getByText("빼기 전에 음 끝을 줄여 넣어 보기").click();
       await expect(dialog.getByText("음 2개를 뺍니다.")).toBeVisible();
       await expect(page.locator(".staff.full .merge-trim")).toHaveCount(0);
-      await dialog.getByText("예전 방식", { exact: true }).click();
+      await dialog.getByText("이전 방식", { exact: true }).click();
       await expect(dialog.getByText("음 2개를 뺍니다.")).toBeVisible();
       await expect(dialog.getByText("빼기 전에 음 끝을 줄여 넣어 보기")).toHaveCount(0);
       expect(await page.evaluate(() => [localStorage.getItem("mmlce.mergeChoose"), localStorage.getItem("mmlce.mergeTrim")])).toEqual(["legacy", "0"]);

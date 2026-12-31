@@ -1,7 +1,7 @@
 import { cmp, toFloat } from "./rat.js";
 import type { Note } from "./model.js";
 import { tieChains } from "./note-edit.js";
-import { keyAlter } from "./staff.js";
+import { keyAlter } from "./staff-name.js";
 
 /**
  * 높이만 다시 넣기 (오선보 입력 2단계)의 셈. 리듬(자리·길이)·v·&는 그대로 두고 음 높이만 바꾼다.

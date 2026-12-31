@@ -1,4 +1,4 @@
-import { drumSeat, drumSeatStep, staffSpell, toFloat, type DrumSeat, type StaffBar, type StaffClef, type StaffItem, type StaffOctave, type StaffSymbols, type StaffTrack } from "@mmlce/core";
+import { drumSeat, drumSeatStep, spellingStep, spellOf, staffSpell, toFloat, type DrumSeat, type StaffBar, type StaffClef, type StaffItem, type StaffOctave, type StaffSymbols, type StaffTrack } from "@mmlce/core";
 
 /**
  * 오선보 보기 자리 잡기 (그리기 전 계산, VexFlow 없이). 마디 폭은 음표 수·모양으로 어림해 미리 정해 두고,
@@ -24,7 +24,7 @@ export const LABEL_LINE = 16;
 
 /** 맨 위 줄에서 가장 아래 이름 바닥선까지 */
 export function labelGapOf(row: { readonly clef: StaffClef; readonly octave?: StaffOctave["mark"] }): number {
-  return LABEL_GAP + (row.clef === "treble" && (row.octave === "8va" || row.octave === "15ma") ? CLEF_MARK_ROOM : 0);
+  return LABEL_GAP + (row.clef !== "bass" && row.clef !== "percussion" && (row.octave === "8va" || row.octave === "15ma") ? CLEF_MARK_ROOM : 0) + (row.clef === "tenor" ? 10 : 0);
 }
 
 /** 맨 앞 칸에 이름을 적는 단 (StaffRow의 이름 부분) */
@@ -49,7 +49,7 @@ export function staffRowLabels(row: StaffLabelRow, trackColors: boolean): { read
   return out;
 }
 /** 오선 다섯 줄의 높이 */
-const STAFF_LINES = 40;
+export const STAFF_LINES = 40;
 /** 음 높이 한 칸(줄↔칸)의 px */
 const STEP = 5;
 /** 기둥 길이 + 묶음 줄 */
@@ -63,6 +63,9 @@ const DYNAMIC_PAD = 8;
 /** 페달 줄: 위 칸(셈여림 줄·음) 아래로 내리는 만큼과 그 아래 여백 */
 const PEDAL_DROP = 10;
 const PEDAL_PAD = 8;
+/** 옥타브 꺾쇠 줄 (단 위 8va, 단 아래 8vb): 음 바깥으로 띄우는 거리, 줄 두께 */
+const OTTAVA_GAP = 6;
+const OTTAVA_ROW = 14;
 
 /** 타브 단 (악보 인쇄): 줄 사이, 오선 단 아래로 띄우는 거리, 맨 아랫줄 밑 여백과 리듬 기둥 자리, 타브만 있을 때 맨 윗줄 위 여백 */
 export const TAB_LINE_GAP = 13;
@@ -76,13 +79,26 @@ export const STAFF_FOLD_DROP = 14;
 export const STAFF_FOLD_SIZE = 10;
 const STAFF_FOLD_ROOM = STAFF_FOLD_DROP + STAFF_FOLD_SIZE / 2 + 2;
 
-/** 음자리표마다 맨 위 줄·맨 아래 줄의 온음 자리 (옥타브 × 7 + 글자 순서. 높은음자리표 F5·E4, 낮은음자리표 A3·G2) */
+/** 음자리표마다 맨 위 줄·맨 아래 줄의 온음 자리 (옥타브 × 7 + 글자 순서. 높은음자리표 F5·E4, 낮은음자리표 A3·G2, 알토 G4·F3, 테너 E4·D3) */
 const LINES: Readonly<Record<StaffClef, { readonly top: number; readonly bottom: number }>> = {
   treble: { top: 38, bottom: 30 },
   bass: { top: 26, bottom: 18 },
+  alto: { top: 32, bottom: 24 },
+  tenor: { top: 30, bottom: 22 },
   percussion: { top: 38, bottom: 30 },
 };
-const LETTER_STEP: Readonly<Record<string, number>> = { c: 0, d: 1, e: 2, f: 3, g: 4, a: 5, b: 6 };
+
+/** 조표 없이 적은 온음 자리. 곡의 모든 음에 묻는 값이라 높이마다 한 번만 센다 */
+const plainSteps = new Map<number, number>();
+function plainStep(pitch: number): number {
+  let step = plainSteps.get(pitch);
+  if (step === undefined) {
+    plainSteps.set(pitch, (step = spellingStep(staffSpell(pitch, 0))));
+  }
+  return step;
+}
+/** 음의 온음 자리. 이름을 따로 정한 음은 그 이름대로 */
+const stepOf = (x: { readonly pitch: number; readonly name?: string }): number => (x.name === undefined ? plainStep(x.pitch) : spellingStep(spellOf(x, 0)));
 
 /** 오선 단 하나의 그리기 자리 */
 export interface StaffGeom {
@@ -92,6 +108,8 @@ export interface StaffGeom {
   readonly dynamicY: readonly (number | undefined)[];
   /** 단마다 페달 줄(Ped. 글자 바닥선). 페달 표시가 없는 단은 undefined (페달 넣기 G-2) */
   readonly pedalY: readonly (number | undefined)[];
+  /** 단마다 옥타브 꺾쇠 글자 바닥선: 8va(above)·8vb(below). 꺾쇠가 하나도 없으면 없다 */
+  readonly ottavaY?: { readonly above: readonly (number | undefined)[]; readonly below: readonly (number | undefined)[] };
   /** 단마다 아래에 붙는 타브 단의 맨 윗줄 (악보 인쇄에서만. 타브가 없는 단은 undefined) */
   readonly tabY?: readonly (number | undefined)[];
   /** 줄 하나의 높이 (템포 줄 + 모든 단, 줄 사이 여백 빼고) */
@@ -104,7 +122,7 @@ export interface StaffGeom {
  * 템포 줄은 맨 위 단 위 STAFF_TOP 안에 있고, 맨 위 단의 높은 음은 그 아래 여백 안에 든다
  */
 export function staffGeom(
-  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[]; readonly tab?: { readonly lines: number }; readonly tabOnly?: boolean; readonly octave?: StaffOctave["mark"] } & Partial<StaffLabelRow>)[],
+  rows: readonly ({ readonly clef: StaffClef; readonly voices: readonly StaffTrack[]; readonly pedal?: readonly unknown[]; readonly ottava?: readonly { readonly mark: "8va" | "8vb" }[]; readonly tab?: { readonly lines: number }; readonly tabOnly?: boolean; readonly octave?: StaffOctave["mark"] } & Partial<StaffLabelRow>)[],
   /** 트랙 색을 켰나 (켜면 큰보표 단 위에 트랙 이름을 쌓으므로 그만큼 비운다) */
   trackColors = false,
   /** 화음 이름 줄을 두나 */
@@ -116,6 +134,8 @@ export function staffGeom(
   const dynamicY: (number | undefined)[] = [];
   const pedalY: (number | undefined)[] = [];
   const tabY: (number | undefined)[] = [];
+  const overY: (number | undefined)[] = [];
+  const underY: (number | undefined)[] = [];
   let y = STAFF_TOP + (chordRow ? STAFF_CHORD_ROW : 0);
   /** 맨 앞 칸 이름이 위 단에 겹치지 않게 비울 높이: 이름 줄 수만큼 */
   const labelRoomOf = (row: (typeof rows)[number]) => {
@@ -128,6 +148,8 @@ export function staffGeom(
       staveY.push(line0 - STAVE_LINE0);
       dynamicY.push(undefined);
       pedalY.push(undefined);
+      overY.push(undefined);
+      underY.push(undefined);
       tabY.push(line0);
       y = line0 + (row.tab.lines - 1) * TAB_LINE_GAP + TAB_STEM_ROOM;
       continue;
@@ -144,10 +166,7 @@ export function staffGeom(
           if (it.dynamic) dynamics = true;
           if (it.pitch === undefined || (row.clef === "percussion" && it.drum === undefined)) continue;
           const seats = it.drum === undefined ? undefined : [drumSeat(it.drum, it.pitch)!, ...(it.chord ?? []).map((c) => drumSeat(c.drum, c.pitch)!)];
-          const steps = seats?.map(drumSeatStep) ?? [it.pitch, ...(it.chord ?? []).map((c) => c.pitch)].map((p) => {
-            const sp = staffSpell(p, 0);
-            return sp.octave * 7 + LETTER_STEP[sp.letter]!;
-          });
+          const steps = seats?.map(drumSeatStep) ?? [{ ...it, pitch: it.pitch }, ...(it.chord ?? [])].map(stepOf);
           const hi = Math.max(...steps);
           const lo = Math.min(...steps);
           // 기둥 방향: 두 성부면 첫째 위·둘째 아래, 한 성부면 가운데 줄보다 낮으면 위로 (어느 쪽이든 넉넉히)
@@ -172,6 +191,9 @@ export function staffGeom(
         }
       }
     });
+    // 8va 꺾쇠: 가장 높은 음 위에 한 줄
+    const over = row.ottava?.some((o) => o.mark === "8va") ? Math.max(above, 8) + OTTAVA_GAP : undefined;
+    if (over !== undefined) above = over + OTTAVA_ROW;
     above = Math.max(MIN_ABOVE, above + 4, labelRoomOf(row));
     let under = Math.max(MIN_BELOW, below + 4);
     const line0 = y + above;
@@ -181,6 +203,13 @@ export function staffGeom(
       dynamicY.push(base);
       under = Math.max(under, base - line0 - STAFF_LINES + DYNAMIC_PAD);
     } else dynamicY.push(undefined);
+    overY.push(over === undefined ? undefined : line0 - over);
+    // 8vb 꺾쇠: 셈여림 줄 아래 (없으면 음 밑), 페달 줄 위
+    if (row.ottava?.some((o) => o.mark === "8vb")) {
+      under = (dynamics ? under : Math.max(8, below)) + OTTAVA_GAP + OTTAVA_ROW;
+      underY.push(line0 + STAFF_LINES + under - 4);
+      under = Math.max(MIN_BELOW, under);
+    } else underY.push(undefined);
     // 페달 줄: 셈여림 줄 아래 (없으면 단 아래 음 밑). 페달 표시가 있는 단만 자리를 낸다
     if (row.pedal && row.pedal.length > 0) {
       const base = line0 + STAFF_LINES + under + PEDAL_DROP;
@@ -194,24 +223,37 @@ export function staffGeom(
       y += (row.tab.lines - 1) * TAB_LINE_GAP + TAB_PAD;
     } else tabY.push(undefined);
   }
-  return { staveY, dynamicY, pedalY, ...(tabY.some((t) => t !== undefined) ? { tabY } : {}), height: y + 8 };
+  const ottavas = [...overY, ...underY].some((o) => o !== undefined);
+  return { staveY, dynamicY, pedalY, ...(ottavas ? { ottavaY: { above: overY, below: underY } } : {}), ...(tabY.some((t) => t !== undefined) ? { tabY } : {}), height: y + 8 };
 }
 
 /**
- * 단 위 음 하나의 머리 자리 (줄 안 y)와 덧줄 y들. pitch는 적는 높이(옥타브 표시를 더한 것), fifths는 그 마디의 조표.
+ * 단 위 음 하나의 머리 자리 (줄 안 y)와 덧줄 y들. pitch는 적는 높이(옥타브 표시를 더한 것), fifths는 그 마디의 조표, name은 따로 정한 이름.
  * 타악기 단은 가운데 줄, 드럼보로 모은 단은 seat 자리
  */
-export function staffHead(staveY: number, clef: StaffClef, pitch: number, fifths: number, seat?: DrumSeat): { readonly y: number; readonly ledgers: readonly number[] } {
+export function staffHead(staveY: number, clef: StaffClef, pitch: number, fifths: number, seat?: DrumSeat, name?: string): { readonly y: number; readonly ledgers: readonly number[] } {
   const line0 = staveY + STAVE_LINE0;
   if (clef === "percussion" && !seat) return { y: line0 + STAFF_LINES / 2, ledgers: [] };
   const { top, bottom } = LINES[clef];
-  const sp = staffSpell(pitch, fifths);
-  const step = seat ? drumSeatStep(seat) : sp.octave * 7 + LETTER_STEP[sp.letter]!;
+  const step = seat ? drumSeatStep(seat) : spellingStep(spellOf({ pitch, ...(name === undefined ? {} : { name }) }, fifths));
+  return headAt(line0, top, bottom, step);
+}
+
+/** 온음 자리 하나의 머리 y와 덧줄 y들 (top·bottom = 맨 위·아래 줄의 온음 자리) */
+function headAt(line0: number, top: number, bottom: number, step: number): { readonly y: number; readonly ledgers: readonly number[] } {
   const yOf = (s: number) => line0 + (top - s) * STEP;
   const ledgers: number[] = [];
   for (let s = top + 2; s <= step; s += 2) ledgers.push(yOf(s));
   for (let s = bottom - 2; s >= step; s -= 2) ledgers.push(yOf(s));
   return { y: yOf(step), ledgers };
+}
+
+/** 줄 안 y → 그 단의 가장 가까운 줄이나 칸 (staffHead를 거꾸로). far = 다섯 줄에서 떨어진 거리 */
+export function staffLineAt(staveY: number, clef: StaffClef, y: number): { readonly step: number; readonly y: number; readonly ledgers: readonly number[]; readonly far: number } {
+  const line0 = staveY + STAVE_LINE0;
+  const { top, bottom } = LINES[clef];
+  const step = top - Math.round((y - line0) / STEP);
+  return { step, ...headAt(line0, top, bottom, step), far: Math.max(0, line0 - y, y - line0 - STAFF_LINES) };
 }
 
 /** 기호가 붙은 음이 단 위·아래로 더 차지하는 높이 (맨 위·아래 줄에서). above·below는 그 음과 기둥만의 높이 */
@@ -225,8 +267,7 @@ function symbolRoom(symbols: StaffSymbols, above: number, below: number, top: nu
   }
   if (symbols.trill) up = Math.max(up, 0) + 26;
   for (const g of (symbols.graces ?? []).flat()) {
-    const sp = staffSpell(g.pitch, 0);
-    const step = sp.octave * 7 + LETTER_STEP[sp.letter]!;
+    const step = stepOf(g);
     // 꾸밈음은 기둥이 늘 위다 (작은 음표라 기둥도 짧다)
     up = Math.max(up, (step - top) * STEP + 28);
     down = Math.max(down, (bottom - step) * STEP + 8);
@@ -342,15 +383,15 @@ const MAX_STRETCH = 1.8;
 
 /**
  * 악보처럼 줄바꿈: 마디를 차례로 줄 폭(lineWidth)에 들어가는 만큼 한 줄에 넣는다. 한 마디가 줄 폭보다 넓으면 그 마디만 한 줄.
- * 마지막 줄이 아닌 줄은 마디 폭을 같은 비율로 늘려 줄 끝을 맞춘다 (MAX_STRETCH까지)
+ * 마지막 줄이 아닌 줄은 마디 폭을 같은 비율로 늘려 줄 끝을 맞춘다 (MAX_STRETCH까지). breaks = 반드시 새 줄에서 시작할 마디 (인쇄 줄바꿈)
  */
-export function wrapBars(rawWidths: readonly number[], lineWidth: number, lead: (i: number) => number = () => 0): WrappedLayout {
+export function wrapBars(rawWidths: readonly number[], lineWidth: number, lead: (i: number) => number = () => 0, breaks?: { has(i: number): boolean }): WrappedLayout {
   const systems: StaffSystem[] = [];
   let first = 0;
   let sum = 0;
   rawWidths.forEach((w, i) => {
     // 줄 첫 마디가 되면 조표를 다시 그릴 자리(lead)가 붙는다
-    if (i > first && sum + w > lineWidth) {
+    if (i > first && (sum + w > lineWidth || breaks?.has(i))) {
       systems.push({ first, last: i - 1 });
       first = i;
       sum = lead(i);

@@ -7,6 +7,8 @@
   import Icon from "./Icon.svelte";
   import { isCopied, newTracksToPick, nextExportPick, pasteOrderAdd, pasteOrderMove, pasteOrderOf, pasteOrderRemove, pasteOrderShift, pasteSlots, songOrdered, tracksLeftOut, trackStamp, type ExportResume, type OutputRow, type PasteOrder, type TempoAdvice } from "./output";
   import { looseCounts, sumOf } from "./looseLength";
+  import { pasteTitle } from "./pasteTitle";
+  import TitleCopy from "./TitleCopy.svelte";
   import { tick, untrack, type Snippet } from "svelte";
   import { duoBlockText, duoPlayerText } from "./duoPlay";
   import { flip } from "svelte/animate";
@@ -21,6 +23,8 @@
    */
   interface Props {
     song: Song;
+    /** 악보 제목으로 복사할 곡 이름 (songTitle) */
+    title: string;
     rows: readonly OutputRow[];
     tempo: readonly TempoAdvice[];
     profile: GameProfile;
@@ -58,7 +62,7 @@
     onclose: () => void;
   }
 
-  let { song, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, onduo, duoLab, ensemble, onclose }: Props = $props();
+  let { song, title, rows, tempo, profile, chordsOf, copied, colors, oncopied, ontrack, onseek, onconvert, ondistribute, onsplit, onchecks, onspot, onfixlengths, resume, onduo, duoLab, ensemble, onclose }: Props = $props();
   const limit = $derived(widestLimit(profile));
   /** 자리마다 한도가 다른 게임(PC)은 붙이는 순서 = 자리라서 순서를 바꾸면 한도가 달라진다. 늘 곡 순서로만 붙인다 */
   const fixedOrder = $derived(slotLimitsDiffer(profile));
@@ -390,7 +394,8 @@
   /** 악보 수 (둘이 나눠 연주하는 악보의 두 장은 하나로 센다) */
   const scoreCount = $derived(new Set(rows.map((r) => r.number)).size);
   /** 쓸 수 있는 나눌 자리 마커 수 (파트마다 이어 읽는 악보집은 마커로 나누지 않는다) */
-  const cutCount = $derived(profile.scoreBook.perPart ? 0 : cutPlaces(song).filter((c) => !c.trouble).length);
+  const cuts = $derived(profile.scoreBook.perPart ? [] : cutPlaces(song).filter((c) => !c.trouble));
+  const pauseCount = $derived(cuts.filter((c) => c.marker.pause).length);
   const overCount = $derived(rows.filter((r) => r.over).length);
   const fixCount = $derived(rows.filter(cannot).length);
   const allCopied = $derived(rows.length > 0 && rows.every((r) => trackIdsOf(r).every(done)));
@@ -490,9 +495,9 @@
   {@render ensemble?.(closeThen)}
   {#if profile.exportNotice}<p class="note msg-warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
 
-  {#if cutCount > 0}
+  {#if cuts.length > 0}
     <p class="note">
-      {t("ui.outputCutMarkers", { count: cutCount })}
+      {pauseCount > 0 ? t("ui.outputCutMarkersPause", { count: cuts.length, pause: pauseCount }) : t("ui.outputCutMarkers", { count: cuts.length })}
       <button class="small" onclick={() => closeThen(onsplit)}>{t("ui.split")}…</button>
     </p>
   {/if}
@@ -549,6 +554,7 @@
           {#if row.fold > 0}<button class="badge state-name link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputFold", { count: row.fold })}</button>{/if}
           {#if row.errors > 0}<button class="badge bad link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputErrors", { count: row.errors })}</button>{/if}
           {#if row.warnings > 0}<button class="badge state-name link" title={t("ui.outputChecksHint")} onclick={() => closeThen(onchecks)}>{t("ui.outputWarnings", { count: row.warnings })}</button>{/if}
+          <TitleCopy end title={pasteTitle(title, { score: row.number, scores: scoreCount, person: row.person }, t)} name={scoreName(row)} />
         </div>
         {#if duoShown(row)}
           {@const block = duoPlayBlock(song, row.playerId, profile)}
@@ -619,6 +625,8 @@
     {#if soloMuted.length > 0}<p class="note msg-warn">{t("ui.exportSoloChannel", { names: soloMuted.join(", "), count: soloSize })}</p>{/if}
     {#if paste}<BlockedNote {song} blocked={paste.blocked} max={profile.length.max} ongo={(id, spot) => closeThen(() => onspot(id, spot))} />{/if}
     {#if paste && paste.asIs.length > 0}<p class="muted note">{t("ui.outputAsIs")}</p>{/if}
+    {#if paste?.filled}<p class="muted note end-filled">{t("ui.exportEndFilled")}</p>{/if}
+    {#if paste?.short}<p class="note msg-warn">{t("ui.exportEndShort")}</p>{/if}
     {#if paste && paste.moved.length > 0}<p class="muted note">{t("ui.outputTempoMoved", { count: paste.moved.length })}</p>{/if}
     {#if paste && paste.inNote.length > 0}<p class="note msg-warn">{t("ui.outputTempoInNote", { count: paste.inNote.length })}</p>{/if}
     {#if leftOut.length > 0}

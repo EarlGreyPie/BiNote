@@ -1,7 +1,7 @@
 import { acceptAsks, expect, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
 import { firstSpot, openView, readNames, surface, tip, VIEWS } from "./chordSpots";
 
-// 화음 이름 줄 (실험실 chordRow, 1.1.5): 세 보기에 그 자리의 화음 이름을 적는다. 곡은 바꾸지 않는다
+// 코드 이름 줄 (실험실 chordRow, 1.1.5): 세 보기에 그 자리의 화음 이름을 적는다. 곡은 바꾸지 않는다
 
 /** 마디마다 C, F, G, Am. 둘째·셋째 트랙이 화음을 채운다 */
 const SONG = "MML@t120o5l4cegefacf<gb>dg<a>cea,o4l1cfga,o4l1eabo5c;";
@@ -40,10 +40,10 @@ for (const view of VIEWS) {
 
     // 오른쪽 누르기 메뉴에서 숨기고, 실험실 메뉴에서 다시 켠다
     await page.mouse.click(at.x, at.y, { button: "right" });
-    await page.getByRole("menuitem", { name: "화음 이름 줄 숨기기" }).click();
+    await page.getByRole("menuitem", { name: "코드 이름 줄 숨기기" }).click();
     if (view === "오선보") await expect(surface(page, view)).toHaveCount(0);
     else expect(await firstSpot(page, view)).toBeUndefined();
-    await menu(page, "실험실", /^표시/, "화음 이름 줄");
+    await menu(page, "실험실", /^표시/, "코드 이름 줄");
     await expect.poll(async () => (await readNames(page, view))[0], { timeout: 30_000 }).toBe("C");
     await expect(page.getByRole("button", { name: /실행 취소/ }).first()).toBeDisabled();
   });

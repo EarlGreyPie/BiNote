@@ -64,6 +64,8 @@ export interface StartChoice {
   readonly tempo: number;
   readonly rhythm: AccompPattern;
   readonly density: SeedDensity;
+  /** 멜로디에 셋잇단 넣기. 직접 고르지 않았으면 없음: 리듬의 처음 값을 쓴다 (tripletOf) */
+  readonly triplet?: boolean | undefined;
   /** 멜로디 후보 번호 (1부터). 없으면 멜로디 없이 */
   readonly number: number | undefined;
 }
@@ -74,13 +76,14 @@ export interface SeedMade {
   readonly number: number;
   readonly variant: number;
   readonly swing?: SwingRatio | undefined;
+  readonly triplet?: true | undefined;
 }
 export function parseSeedMade(raw: unknown): SeedMade | undefined {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const density = SEED_DENSITIES.find((d) => d === o["density"]);
   const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
   const swing = SWING_RATIOS.find((r) => r === o["swing"]);
-  return density && whole(o["number"]) && o["number"] > 0 && whole(o["variant"]) ? { density, number: o["number"], variant: o["variant"], ...(swing ? { swing } : {}) } : undefined;
+  return density && whole(o["number"]) && o["number"] > 0 && whole(o["variant"]) ? { density, number: o["number"], variant: o["variant"], ...(swing ? { swing } : {}), ...(o["triplet"] === true ? { triplet: true } : {}) } : undefined;
 }
 
 /** 넣을 곡과 자리 */
@@ -147,8 +150,17 @@ function accompChoice(choice: StartChoice, place: StartPlace): AccompChoice {
   };
 }
 
-/** 스윙 리듬이면 멜로디의 박 사이 8분음표도 같은 비율로 늦춘다 */
-const swingOf = (choice: StartChoice, place: StartPlace): SwingRatio | undefined => (rhythmOf(choice.rhythm).swing ? (place.old?.choice.swing ?? DEFAULT_CHOICE.swing) : undefined);
+const EIGHTH = rat(1, 8);
+/** 멜로디의 박 사이 8분음표를 반주와 같은 자리로 늦추는 비율: 셋잇단 리듬은 2:1, 8분 스윙 리듬은 고른 비율. 16분 스윙에서는 8분음표가 제자리라 늦추지 않는다 */
+const swingOf = (choice: StartChoice, place: StartPlace): SwingRatio | undefined => {
+  const row = rhythmOf(choice.rhythm);
+  if (row.triple) return "2:1";
+  return row.swing && "grid" in row && eq(row.grid, EIGHTH) ? (place.old?.choice.swing ?? DEFAULT_CHOICE.swing) : undefined;
+};
+/** 셋잇단 넣기를 고를 수 있는 리듬인지: 멜로디의 8분음표를 늦추는 리듬 */
+export const tripletShown = (choice: StartChoice, place: StartPlace): boolean => swingOf(choice, place) !== undefined;
+/** 멜로디에 셋잇단을 넣는지. 고르지 않았으면 셋잇단 리듬에서만 넣는다 */
+export const tripletOf = (choice: StartChoice, place: StartPlace): boolean => tripletShown(choice, place) && (choice.triplet ?? !!rhythmOf(choice.rhythm).triple);
 
 /** 멜로디 후보 1번부터 count번까지. 4/4가 아니면 없다. 음은 넣을 자리로 옮겨 돌려준다 */
 export function startSeeds(choice: StartChoice, place: StartPlace, count: number): SeedCandidate[] {
@@ -160,6 +172,7 @@ export function startSeeds(choice: StartChoice, place: StartPlace, count: number
       key: choice.state.key,
       density: choice.density,
       swing: swingOf(choice, place),
+      triplet: tripletOf(choice, place),
       range: soundingRangeOf(place.profile, track ? trackInstrument(place.song, track).canonical : "piano"),
       volume: place.profile.volume,
       canWrite: place.canWrite,
@@ -221,7 +234,7 @@ export function startResult(choice: StartChoice, place: StartPlace, seed: SeedCa
     const notes = (seed?.notes ?? []).map((n) => ({ ...n, id: newId() }));
     if (notes.length > 0 || now.length > 0) {
       const swing = swingOf(choice, place);
-      const options: SeedMade | undefined = seed && { density: choice.density, number: seed.number, variant: seed.variant, ...(swing ? { swing } : {}) };
+      const options: SeedMade | undefined = seed && { density: choice.density, number: seed.number, variant: seed.variant, ...(swing ? { swing } : {}), ...(tripletOf(choice, place) ? { triplet: true } : {}) };
       if (options) seedStep = steps.length;
       push({ command: setTracksNotes([{ trackId: place.trackId, notes }], names.label, "tail"), ...(options ? { info: { tool: "seed" as const, options, trackId: place.trackId, picked: [] } } : {}) });
     }
@@ -356,7 +369,9 @@ export function reopenStart(song: Song, record: MadeRecord, old: AccompMade, pla
   const seed = parseSeedMade(seedRecord?.options);
   const notes = song.tracks.find((t) => t.id === place.trackId)?.notes ?? [];
   const tempo = [...song.tempo].reverse().find((e) => cmp(e.at, origin) <= 0)?.bpm ?? DEFAULT_BPM;
-  const base = { state, meter, tempo, rhythm: old.choice.rhythm, density: seed?.density ?? "normal" } as const;
+  // 처음 값과 같으면 비워 두어, 창에서 리듬을 바꾸면 그 리듬의 처음 값을 따르게 한다
+  const triplet = seed && !!seed.triplet !== !!rhythmOf(old.choice.rhythm).triple ? !!seed.triplet : undefined;
+  const base = { state, meter, tempo, rhythm: old.choice.rhythm, density: seed?.density ?? "normal", triplet } as const;
   const choice: StartChoice = { ...base, number: seed?.number };
   const result = (melody: StartMelody): StartReopen => ({ choice, origin, old, melody, seedId: seedRecord?.id });
   if (notes.length === 0) return { ...result("none"), choice: { ...base, number: undefined } };

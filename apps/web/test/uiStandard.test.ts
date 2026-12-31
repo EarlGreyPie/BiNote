@@ -136,7 +136,7 @@ describe("토큰 들이기 (옛 변수 → 역할 이름)", () => {
 // 기존 창과 같은 배경 막(rgb 0 0 0 / 0.4)·그림자·제목 글자 크기를 그대로 적었다. var(--…, #색) 뒤 값은 지웠다. 창 공통 변수가 생기면 함께 줄인다
 // 1.1.0-beta.5 (UI 규격 2걸음): 대화 창 공통 모양(@mmlce/ui controls.css)과 글자 7단계 변수(--size-*)로 54·1까지 줄였다.
 // 남은 글자 크기 하나는 화면 배율의 html 글자 크기(calc(16Px * --ui-scale))다
-// 1.1.0-beta.5 통합: 함께 합친 창(트랙 더하기, 버전, 서식, 벤딩)도 공통 창 모양으로 바꿔 50·1
+// 1.1.0-beta.5 통합: 함께 합친 창(트랙 더하기, 버전, 템플릿, 벤딩)도 공통 창 모양으로 바꿔 50·1
 const BASELINE = { colors: 46, fontSizes: 1 } as const;
 
 function styleSources(): { file: string; css: string }[] {

@@ -49,6 +49,8 @@ export interface DistributeOptions {
   readonly leave?: ReadonlySet<string> | undefined;
   /** 앞자리 트랙의 음은 앞자리끼리만 옮긴다 (못 맞추면 over에 남는다). 없으면 앞자리를 먼저 쓰고 모자랄 때 뒤 자리도 쓴다 */
   readonly frontOnly?: boolean;
+  /** 옮겨도 되는 음. 트랙과 음의 시작을 묻고, 보내는 트랙과 받는 트랙이 모두 참이어야 옮긴다. 없으면 모두 */
+  readonly within?: ((trackId: string, at: Rat) => boolean) | undefined;
 }
 
 export function distributeChords(song: Song, profile: GameProfile, options: DistributeOptions = {}): DistributeResult {
@@ -130,7 +132,10 @@ function moveChords(song: Song, profile: GameProfile, options: DistributeOptions
         for (const to of receivers(from)) {
           const room = -over(to);
           if (room <= 0) continue;
-          const runs = freeRuns(tracks[from]!.notes, tracks[to]!.notes).flatMap(halves).filter(
+          const { within } = options;
+          const free = freeRuns(tracks[from]!.notes, tracks[to]!.notes);
+          const open = within ? free.flatMap((r) => insideRuns(r, (n) => within(tracks[from]!.id, n.start) && within(tracks[to]!.id, n.start))) : free;
+          const runs = open.flatMap(halves).filter(
             (r) => !tried.has(`${from}>${to}:${r[0]!.id}:${r.length}`),
           );
           // 넘친 만큼에 가장 가까운 묶음부터 (음 하나당 대략 2.5자로 어림)
@@ -279,6 +284,23 @@ function joinsTie(to: readonly Note[], run: readonly Note[]): boolean {
   const mine = tails(run);
   const theirs = tails(to);
   return run.some((n) => theirs.has(key(n.start))) || (mine.size > 0 && to.some((n) => mine.has(key(n.start))));
+}
+
+/** 묶음에서 옮겨도 되는 음이 이어지는 조각들. &로 이은 음은 모두 옮겨도 될 때만 넣는다 */
+function insideRuns(run: readonly Note[], ok: (note: Note) => boolean): Note[][] {
+  const out: Note[][] = [];
+  let joined = false;
+  for (let i = 0; i < run.length; ) {
+    let end = i + 1;
+    while (end < run.length && run[end - 1]!.tie === "next") end++;
+    const chain = run.slice(i, end);
+    const fits = chain.every(ok);
+    if (fits && joined) out.at(-1)!.push(...chain);
+    else if (fits) out.push(chain);
+    joined = fits;
+    i = end;
+  }
+  return out;
 }
 
 /** 큰 묶음은 반씩 나눈 묶음도 후보로 낸다 (&로 이어진 음 사이에서는 나누지 않는다) */

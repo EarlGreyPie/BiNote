@@ -70,7 +70,7 @@ test.describe("실험실 켬", () => {
       await charLimit(page, 2400);
       expect(await exportMml(page)).toBe(before);
       // 옮기기 전 곡은 이름 붙인 버전으로도 남는다
-      await menu(page, "파일", "버전·서식", /^버전 목록/);
+      await menu(page, "파일", "버전·템플릿", /^버전 목록/);
       await expect(page.getByRole("dialog", { name: "버전 목록" }).getByRole("option", { name: /옮기기 전 \(모바일\)/ })).toBeVisible();
     });
 
@@ -82,13 +82,13 @@ test.describe("실험실 켬", () => {
     await moveDialog(page).getByRole("button", { name: "옮기기", exact: true }).click();
     await expect(moveDialog(page)).toHaveCount(0);
     await charLimit(page, 1200);
-    await menu(page, "파일", "버전·서식", /^버전 목록/);
+    await menu(page, "파일", "버전·템플릿", /^버전 목록/);
     const versions = page.getByRole("dialog", { name: "버전 목록" });
     await expect(versions.getByRole("option", { name: /옮기기 전 \(모바일\)/ })).toBeVisible();
     await versions.getByRole("button", { name: "닫기" }).click();
     // 새로고침해도 두 작업이 따로 있고, 원래 곡은 그대로다
     await page.reload();
-    const rows = page.getByRole("button", { name: "되살리기" });
+    const rows = page.getByRole("button", { name: "열기", exact: true });
     await expect(rows).toHaveCount(2);
     await rows.nth(1).click();
     await charLimit(page, 2400);

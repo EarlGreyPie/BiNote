@@ -2,7 +2,7 @@ import { beatPlace, noteWeight, toFloat, type TimeSigEvent } from "@mmlce/core";
 import type { GridNote } from "./quantize.js";
 
 /**
- * MIDI 가져오기에서 쓰는 음 점수. 점수 자체는 화음 병합·글자 수 조정하기와 같은 것(@mmlce/core noteWeight)이고,
+ * MIDI 가져오기에서 쓰는 음 점수. 점수 자체는 화음 병합·한 장으로 줄이기와 같은 것(@mmlce/core noteWeight)이고,
  * 여기서는 "그 순간 함께 울리는 음"을 곡 전체 악기에서 찾아 넘긴다. 다른 악기가 같은 높이를 내고 있으면 겹친 음으로 보고 싸게 매기므로,
  * 화음 자리가 모자란 곳에서만 겹친 음이 먼저 빠진다 (자리가 넉넉하면 그대로 남는다).
  */
@@ -86,8 +86,16 @@ export function songImportance(players: readonly (readonly GridNote[])[], drums:
   const gone = new Set<GridNote>();
   const elsewhere = (note: GridNote, player: number) => {
     const at = toFloat(note.start);
-    // 같은 높이만 시작 순서로: at 근처를 지나면 멈춘다
-    for (const x of byPitch.get(note.pitch) ?? []) {
+    // 같은 높이만 시작 순서로: at 근처에서 시작해 지나면 멈춘다. 곡 처음부터 보면 음 수의 제곱만큼 걸려 큰 곡의 가져오기 창이 멈췄다
+    const list = byPitch.get(note.pitch) ?? [];
+    let lo = 0;
+    for (let hi = list.length; lo < hi; ) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid]!.start < at - NEAR - EPS) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < list.length; i++) {
+      const x = list[i]!;
       if (x.start > at + NEAR + EPS) break;
       if (x.player !== player && Math.abs(x.start - at) <= NEAR + EPS && !gone.has(x.note)) return true;
     }

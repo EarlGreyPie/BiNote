@@ -6,8 +6,8 @@
   import type { Template, TemplateKind } from "./templates";
 
   /**
-   * 서식 창 (실험실 → 버전·서식 ▸). 곡 서식: 고른 서식으로 새 곡, 지금 곡을 서식으로 남기기.
-   * 트랙 서식: 고른 악보에 그 트랙 더하기, 고른 트랙을 서식으로 남기기. 서식은 이 브라우저에 남고, 파일로 내보내고 가져온다.
+   * 템플릿 창 (실험실 → 버전·템플릿 ▸). 곡 템플릿: 고른 템플릿으로 새 곡, 지금 곡을 템플릿으로 남기기.
+   * 트랙 템플릿: 고른 악보에 그 트랙 더하기, 고른 트랙을 템플릿으로 남기기. 템플릿은 이 브라우저에 남고, 파일로 내보내고 가져온다.
    * 새 곡 첫 화면 꾸미기는 공통 UI 작업에 맡기고 여기서는 목록 창 하나로만 둔다
    */
   interface Props {
@@ -15,9 +15,9 @@
     templates: readonly Template[];
     /** 곡이 열려 있는지 (남기기·트랙 더하기에 필요) */
     hasSong: boolean;
-    /** 트랙 서식을 더할 악보 이름 (없으면 더할 수 없다) */
+    /** 트랙 템플릿을 더할 악보 이름 (없으면 더할 수 없다) */
     playerName: string | undefined;
-    /** 트랙 서식으로 남길 고른 트랙 이름 */
+    /** 트랙 템플릿으로 남길 고른 트랙 이름 */
     trackName: string | undefined;
     onkind: (kind: TemplateKind) => void;
     onuse: (id: string) => void;
@@ -50,7 +50,7 @@
     if (picked !== undefined && !shown.some((x) => x.id === picked)) picked = undefined;
   });
 
-  /** 이 서식을 지금 쓸 수 있는지 (곡 서식은 늘, 트랙 서식은 더할 악보가 있을 때) */
+  /** 이 템플릿을 지금 쓸 수 있는지 (곡 템플릿은 늘, 트랙 템플릿은 더할 악보가 있을 때) */
   const usable = (x: Template) => x.kind === "song" || (hasSong && playerName !== undefined);
   const canUse = $derived(!!pickedTpl && usable(pickedTpl));
   const canSave = $derived(hasSong && (kind === "song" || trackName !== undefined));

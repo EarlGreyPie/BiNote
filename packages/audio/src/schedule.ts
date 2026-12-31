@@ -1,6 +1,6 @@
 import { add, chainSampleEnd, chainSamplePosition, cmp, eq, foldPitch, gmDrumKey, gmDrumKeyOf, isSilentPitch, soundingShift, sampleZoneAt, soundedSong, soundingRangeOf, tempoClock, trackInstrument, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
 import { CHANNELS } from "./patches.js";
-import { midiStrokeEvents, type MidiRoute, type MidiSpan, type MidiStroke } from "./midiOut.js";
+import { midiDrumKey, midiStrokeEvents, type MidiRoute, type MidiSpan, type MidiStroke } from "./midiOut.js";
 import type { PackVoiceRef } from "./registry.js";
 
 /** 신스에 보낼 소리 지점. 악기는 아직 실제 팩 번호가 아니라 공통 ID다 */
@@ -102,7 +102,7 @@ export interface ScheduleOptions {
    */
   readonly canonicalOf?: (instrument: string, program: number | undefined, pack?: string) => string | undefined;
   /**
-   * 실험실 재생 볼륨 (1.1.0-beta.6): 트랙마다 더할 dB. 앱에서 들을 때만 쓰고 MML·곡 검사·WAV에는 닿지 않는다 (듣기 층).
+   * 실험실 트랙별 볼륨 (1.1.0-beta.6): 트랙마다 더할 dB. 앱에서 들을 때만 쓰고 MML·곡 검사·WAV에는 닿지 않는다 (듣기 층).
    * 세기가 이미 가장 크면(127) 더 커지지 않는다
    */
   readonly trackDb?: ReadonlyMap<string, number>;
@@ -189,8 +189,8 @@ export function buildSchedule(song: Song, profile: GameProfile, options: Schedul
     const midi = options.trackMidi?.get(track.id);
     const voice = midi ? undefined : options.trackVoice?.get(track.id);
     /** 드럼 키트의 건반으로 치는 트랙: 팩의 키트로 듣거나, 타악기를 외부 MIDI로 보낸다 */
-    // 외부 MIDI의 타악기는 MIDI로 저장할 때와 같은 건반(gmDrumKey, 마비노기 심벌즈의 징 포함), 듣기 소리의 키트는 고른 건반(kitKey)
-    const kit = midi ? gmDrumKey(instrument, profile) : voice?.kit ? (pitch: number) => kitKey(instrument, voice, pitch) : undefined;
+    // 외부 MIDI의 타악기는 MIDI로 저장할 때와 같은 건반(마비노기 심벌즈의 징 포함)이거나 적은 높이 그대로(midiDrumKey), 듣기 소리의 키트는 고른 건반(kitKey)
+    const kit = midi ? midiDrumKey(instrument, profile, midi) : voice?.kit ? (pitch: number) => kitKey(instrument, voice, pitch) : undefined;
     const keyed = range.keys !== undefined;
     slots.push({
       key,

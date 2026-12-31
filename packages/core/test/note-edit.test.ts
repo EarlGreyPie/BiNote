@@ -165,7 +165,7 @@ describe("많은 음 한꺼번에 넣기·트랙 색인 (점검 S35)", () => {
   });
 });
 
-describe("음정 변환", () => {
+describe("조옮김", () => {
   it("반음 단위로 옮기고, MIDI 범위를 넘으면 하지 않는다", () => {
     const notes = [note("a", 0, 2, 60), note("b", 2, 2, 120)];
     expect(transposeNotes(notes, -12)!.map((n) => n.pitch)).toEqual([48, 108]);

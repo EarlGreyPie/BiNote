@@ -63,7 +63,7 @@ async function newSong(page: Page, mml: string) {
 async function makeWork(page: Page, mml: string, version: string) {
   const before = (await works(page)).length;
   await newSong(page, mml);
-  await menu(page, "파일", "버전·서식", /^버전 목록/);
+  await menu(page, "파일", "버전·템플릿", /^버전 목록/);
   const dlg = page.getByRole("dialog", { name: "버전 목록" });
   await dlg.getByRole("textbox", { name: "버전 이름" }).fill(version);
   await dlg.getByRole("button", { name: "지금 버전 남기기" }).click();
@@ -123,7 +123,7 @@ test("PC: 두 곡을 백업하고 저장소를 비운 뒤, 백업에서 하나�
   await openDialog(page).getByRole("listitem").nth(1).getByRole("button").click();
   await expect(openDialog(page)).toHaveCount(0);
   expect(await exportMml(page)).toMatch(/cdef/);
-  await menu(page, "파일", "버전·서식", /^버전 목록/);
+  await menu(page, "파일", "버전·템플릿", /^버전 목록/);
   await expect(page.getByRole("dialog", { name: "버전 목록" }).getByRole("option", { name: /가 판/ })).toBeVisible();
   await page.getByRole("dialog", { name: "버전 목록" }).getByRole("button", { name: "닫기" }).click();
   // 다시 부르면 파일을 다시 고르지 않고 목록이 뜨고, 연 곡이 표시된다

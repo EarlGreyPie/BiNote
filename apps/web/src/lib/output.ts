@@ -1,5 +1,5 @@
 import { barBeatAt, charLimitAt, duoPlays, maxChordsOf, songProfile, type GameProfile, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
-import { gameScores, scoreSheets, limitOf, temposOutside, trackLimits, widestLimit, trackSource, type BlockedTrack, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
+import { gameScores, scoreSheets, sheetEnd, limitOf, temposOutside, trackLimits, widestLimit, trackSource, type BlockedTrack, type Diagnostic, type SongDiagnostic } from "@mmlce/mml";
 
 /** 게임 밖 길이를 고치러 갔다가 돌아왔을 때 이어서 복사할 것 (MML로 내보내기 창에서 고른 트랙·순서·템포) */
 export interface ExportResume {
@@ -165,11 +165,13 @@ export function previewRows(before: Song, after: Song, profile: GameProfile, cou
 }
 
 /**
- * 복사한 뒤 트랙이 바뀌었는지 알아보는 도장: 음과 원문, 곡 템포. 템포를 넣어 복사하면 곡 템포가 글에 들어가므로
+ * 복사한 뒤 트랙이 바뀌었는지 알아보는 도장: 음과 원문, 곡 템포, 곡 끝. 짧은 악보는 곡 끝까지 쉼표로 채워 복사하므로 곡 끝이 달라지면 모두 바뀐 것이 된다. 템포를 넣어 복사하면 곡 템포가 글에 들어가므로
  * 곡 템포를 바꾸면 그 트랙도 "복사 뒤 바뀜"이 된다. 둘이 나눠 연주를 켜고 끌 때도 붙여넣는 장이 달라지므로 그 악보 트랙이 모두 바뀐 것이 된다
  */
 export function trackStamp(song: Song, track: Track): string {
+  const end = sheetEnd(song);
   return JSON.stringify([
+    [end.n, end.d],
     track.notes.map((n) => [n.start.n, n.start.d, n.dur.n, n.dur.d, n.pitch, n.vol, n.tie]),
     track.mml ?? null,
     track.instrument ?? null,

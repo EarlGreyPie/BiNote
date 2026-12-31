@@ -70,6 +70,10 @@ export const COMMANDS = [
   // 나눌 자리 마커(실험실 cutMarker): 편집 커서 자리에서 켜고 끈다
   "event.cutMarker",
   "event.memo",
+  // 인쇄 줄바꿈 (실험실 scorePrint): 편집 커서가 있는 마디에. 처음 키는 없다
+  "event.printLine",
+  "event.printPage",
+  "event.printClear",
   "bar.insert",
   "bar.delete",
   "tempo.tap",
@@ -138,6 +142,19 @@ export const COMMANDS = [
   "view.noteSymbols",
   // 드럼보로 모아 보기 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
   "view.drumStaff",
+  // 조표에 맞는 임시표 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
+  "view.keyNames",
+  // 오선보 다듬기 (실험실 staffPolish): 임시표 이름 다음·이전·자동, 구간 8va·8vb. 실험실이 꺼져 있으면 키를 그대로 넘긴다
+  "note.nameNext",
+  "note.namePrev",
+  "note.nameAuto",
+  "note.ottavaUp",
+  "note.ottavaDown",
+  "note.ottavaOff",
+  // 레이어 "파트", 파트에서 현악기 모으기와 소리 나는 높이로 적기 (실험실). 기본 키 없이 명령만 둔다
+  "view.layerPart",
+  "view.oneStaff",
+  "view.sounding",
   "help.guide",
   "grid.double",
   "grid.half",
@@ -320,6 +337,9 @@ const COMMON: Bindings = {
   "note.tie": ["Alt+L"],
   "note.split": ["Alt+S"],
   "note.glue": ["Alt+G"],
+  // 임시표 이름 바꾸기 (실험실). 세 키 설정에서 비어 있던 자리
+  "note.nameNext": ["Alt+J"],
+  "note.namePrev": ["Alt+Shift+J"],
   // 오선보 탭: 높이만 다시 넣기 켜기·끄기
   "staff.repitch": ["Alt+E"],
   // 오선보 탭: 음 넣기 켜기·끄기 (Alt+N은 작업 메모 넣기가 쓴다)

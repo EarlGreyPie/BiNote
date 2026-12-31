@@ -1,4 +1,4 @@
-import { CUT_DIM, CUT_LINE, cutIconWidth, drawScissors } from "./bookMarkDraw";
+import { CUT_DIM, CUT_LINE, cutIconWidth, drawBooks, drawCutIcons } from "./bookMarkDraw";
 import type { TechniqueBand } from "./mergeTechnique";
 import { drawRecordBands, type RecordBand } from "./record/bands";
 import type { BookMark } from "./splitView";
@@ -63,6 +63,7 @@ import { memoDotSplit, TRACK_DOT } from "./memoRow";
 import { drawChordRow, type ChordFit } from "./chordRow";
 import { sharpContext } from "./sharpCanvas";
 import { drawLaneSpans, drawRollSpans } from "./spanDraw";
+import { cutSpan, drawVoiceCut, drawVoiceEarly, drawVoiceMark, earlyText, type VoiceMarks } from "./voiceMarks";
 import type { SpanMarks } from "./similarSpans";
 
 /**
@@ -84,6 +85,9 @@ export interface GhostNote {
   readonly tailFrom?: Rat | undefined;
 }
 
+/** 펜 도구를 올린 자리에 놓일 음 (실험실 staffClick) */
+export type LandingNote = Pick<GhostNote, "start" | "dur" | "pitch" | "color"> & { readonly kind: "landing" };
+
 /** 피아노롤 한 장을 그릴 때 필요한 것 (PianoRoll.svelte가 넘긴다) */
 export interface RollDrawOptions {
   readonly view: RollView;
@@ -98,7 +102,7 @@ export interface RollDrawOptions {
   /** 여러 트랙을 함께 끄는 중: 지금 놓으면 다른 트랙에서 잘리거나 지워질 음 */
   readonly lossOthers?: PlaceLoss | undefined;
   /** MIDI 건반 녹음 중 친 음 (트랙과 상관없이 높이대로 녹음 색 테두리로) */
-  readonly ghost?: readonly GhostNote[] | undefined;
+  readonly ghost?: readonly (GhostNote | LandingNote)[] | undefined;
   /** 두드려 넣고 높이를 아직 채우지 않은 음 (점선 테두리) */
   readonly unfilled?: ReadonlySet<string> | undefined;
   /** 높이만 다시 넣기에서 바꿀 음 (굵은 테두리) */
@@ -122,10 +126,10 @@ export interface RollDrawOptions {
   readonly bands?: readonly RecordBand[] | undefined;
   /** 화음 병합 칸이 열려 있는 동안 바뀔 주법 묶음 */
   readonly techniqueBands?: readonly TechniqueBand[] | undefined;
-  /** 악보책 예상 분할 위치: 지연 구간을 옅게 칠하고(소리가 잘리면 경고 색), 자르는 자리에 선과 "n권" */
+  /** 연주 누락음 표시 (녹화에는 넣지 않는다) */
+  readonly voiceMarks?: VoiceMarks | undefined;
+  /** 악보책 예상 분할 위치 (drawBooks). 권 이름은 BookLabels가 위에 겹친다 */
   readonly books?: readonly BookMark[] | undefined;
-  /** 권 표시 글 ("2권") */
-  readonly bookLabel?: ((book: number) => string) | undefined;
   /** 쓸 수 없는 나눌 자리 마커 id (흐리게) */
   readonly deadCuts?: ReadonlySet<string> | undefined;
   readonly colors: ReadonlyMap<string, string> | undefined;
@@ -180,44 +184,6 @@ export interface RollDrawOptions {
   readonly ratio?: number | undefined;
   /** 모든 트랙을 고른 트랙처럼 진하게 (롤 녹화: 영상에서 트랙마다 진하기가 다르지 않게) */
   readonly allActive?: boolean | undefined;
-}
-
-/**
- * 악보책 예상 분할 위치. 지연 구간(앞 권을 일찍 끝내는 구간)은 시간 축을 따라 옅게 칠하고(모두 쉬면 흐린 색, 소리가 잘리면 경고 색),
- * 자르는 자리에 실선(고정한 자리는 굵게)을 긋고, 마디 줄에 "n권"을 쓴다
- */
-function drawBookMarks(g: CanvasRenderingContext2D, v: RollView, books: readonly BookMark[], css: (name: string) => string, label: (book: number) => string): void {
-  const horizontal = v.orientation === "horizontal";
-  const along = horizontal ? v.width : v.height;
-  const bar = barRowSize(v);
-  g.save();
-  for (const b of books) {
-    const p = timeToScreen(v, b.at);
-    const q = timeToScreen(v, b.trimFrom);
-    if (Math.max(p, q) < 0 || Math.min(p, q) > along) continue;
-    const color = b.clean ? css("--muted") : css("--danger");
-    g.fillStyle = color;
-    g.globalAlpha = b.clean ? 0.1 : 0.16;
-    if (horizontal) g.fillRect(Math.min(p, q), 0, Math.abs(p - q), v.height);
-    else g.fillRect(0, Math.min(p, q), v.width, Math.abs(p - q));
-    g.globalAlpha = 0.9;
-    g.fillStyle = b.fixed ? css("--accent") : css("--text");
-    const w = b.fixed ? 3 : 1.5;
-    if (horizontal) g.fillRect(p - w / 2, 0, w, v.height);
-    else g.fillRect(0, p - w / 2, v.width, w);
-    // 마디 줄에 권 이름: 자르는 자리 바로 앞(지연 구간 쪽)에 써서 그 마디 번호를 가리지 않는다
-    const text = label(b.book);
-    g.font = 'bold 11px "D2Coding", ui-monospace, monospace';
-    const tw = g.measureText(text).width + 6;
-    const x = horizontal ? p - tw - 2 : barTop(v) + 2;
-    const y = horizontal ? barTop(v) + 1 : p - 16;
-    g.globalAlpha = 1;
-    g.fillStyle = b.fixed ? css("--accent-fill") : css("--text");
-    g.fillRect(x, y, tw, Math.min(bar - 2, 14));
-    g.fillStyle = b.fixed ? css("--on-accent") : css("--bg");
-    g.fillText(text, x + 3, y + 11);
-  }
-  g.restore();
 }
 
 /** 음량 레인 그리기 */
@@ -528,6 +494,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     }
     return hatches.get(key) ?? null;
   };
+  const early: { readonly text: string; readonly x: number; readonly y: number }[] = [];
   const tracks = [...s.tracks].sort((a, b) => Number(a.id === activeId) - Number(b.id === activeId));
   for (const track of tracks) {
     const range = trackFoldRange(profile, s, track, o.canonicalOf);
@@ -620,6 +587,17 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
         if (horizontal) g.fillText(label, r.x + 3, r.y + r.h / 2 + 3.5);
         else g.fillText(label, r.x + 2, r.y + r.h - 3);
       }
+      // 게임에서 빠질 음(실선과 사선), 아슬아슬한 음(점선), 고치기 창에서 뺄 음(흐리게)
+      const voice = o.voiceMarks?.get(n.id);
+      if (voice) {
+        const warn = o.css("--state-stale");
+        drawVoiceMark(g, voice, { x: box.x + 0.5, y: box.y + 0.5, w: Math.max(1, box.w - 1), h: Math.max(1, box.h - 1) }, { warn, bg, hatch: hatch(warn) });
+        // 고치기 창에서 끝을 줄일 음: 새 끝에 선, 없어지는 부분은 빗금
+        const gone = voice.remove ? undefined : cutSpan(voice, st, du);
+        if (gone) drawVoiceCut(g, noteRect(v, gone[0], gone[1] - gone[0], n.pitch), horizontal, { line: warn, bg, hatch: hatch(warn) });
+        // 먼저 시작하게 밀 악구: 첫 음 위에 화살표와 ms (모든 음을 그린 뒤에)
+        if (voice.early !== undefined) early.push({ text: earlyText(voice.early, horizontal), x: horizontal ? r.x : r.x + r.w + 3, y: horizontal ? r.y - 3 : r.y + r.h });
+      }
       // 두드려 넣고 높이를 아직 채우지 않은 음: 바탕 위에 점선 테두리 / 높이만 다시 넣기에서 바꿀 음: 강조색 굵은 테두리
       if (o.unfilled?.has(n.id) && !o.target?.has(n.id)) {
         g.fillStyle = o.css("--panel");
@@ -706,6 +684,14 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   }
   g.globalAlpha = 1;
 
+  // 고치기 창에서 먼저 시작하게 밀 악구
+  if (early.length > 0) {
+    const font = g.font;
+    g.font = '11px "Pretendard GOV", Pretendard, sans-serif';
+    for (const e of early) drawVoiceEarly(g, e.text, e.x, e.y, { ink: o.css("--accent"), bg });
+    g.font = font;
+  }
+
   // 연주 시각 눈금 (실험실 beatGrid, 보기에서 켬): 연주 시각이 있는 음마다 연주 시작 자리에 가는 줄 하나 (음 높이만큼)
   if (o.playedTicks) {
     g.fillStyle = o.css("--accent");
@@ -750,6 +736,19 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       const du = toFloat(n.dur);
       if (st > to || st + du < from || n.pitch < low || n.pitch > high) continue;
       const r = noteRect(v, st, du, n.pitch);
+      if (n.kind === "landing") {
+        // 펜 도구를 올린 자리에 놓일 음: 그 트랙 색으로 흐리게
+        g.fillStyle = g.strokeStyle = n.color ?? muted;
+        g.globalAlpha = 0.3;
+        g.fillRect(r.x + 0.5, r.y + 0.5, Math.max(2, r.w - 1), Math.max(2, r.h - 1));
+        g.globalAlpha = 0.8;
+        g.lineWidth = 1;
+        g.setLineDash([4, 3]);
+        g.strokeRect(r.x + 0.5, r.y + 0.5, Math.max(1, r.w - 1), Math.max(1, r.h - 1));
+        g.setLineDash([]);
+        g.globalAlpha = 1;
+        continue;
+      }
       const kind = n.kind ?? "placed";
       if (kind === "dropped" && n.miss) {
         // 두드려 넣기: 있던 음과 겹쳐 넣지 못한 두드림은 그 자리에 ×
@@ -995,8 +994,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       g.fillStyle = color;
       // 기준선: 칸 위에서 글자 크기만큼 (기본 11px 글자·14px 칸에서 11)
       const from = left + (horizontal ? 3 : 1);
-      if (l.cut) drawScissors(g, from, top + (row - font) / 2, font, color);
-      g.fillText(l.text, from + (l.cut ? cutIconWidth(font) : 0), top + font);
+      if (l.cut) drawCutIcons(g, from, top + (row - font) / 2, font, color, l.pause);
+      g.fillText(l.text, from + (l.cut ? cutIconWidth(font, l.pause) : 0), top + font);
     };
     // 라벨 글자는 조금 크고 굵게 (작은 글자에 옅은 색이면 안 읽힌다)
     const saved = g.font;
@@ -1132,7 +1131,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   if (o.bands && o.bands.length > 0) {
     drawRecordBands(g, o.bands, { horizontal, at: (time) => timeToScreen(v, time), min: horizontal ? v.keyboard : 0, max: horizontal ? v.width : v.height - v.keyboard, edge: barBottom(v), font: Math.min(10, barFontSize(v)), css: o.css });
   }
-  if (o.books && o.books.length > 0) drawBookMarks(g, v, o.books, o.css, o.bookLabel ?? String);
+  if (o.books && o.books.length > 0) drawBooks(g, o.books, { at: (time) => timeToScreen(v, time), horizontal, min: horizontal ? v.keyboard : 0, max: horizontal ? v.width : v.height - v.keyboard, from: o.ruler, to: horizontal ? v.height : v.width, css: o.css });
   if (cursorAt !== undefined) {
     const p = timeToScreen(v, cursorAt);
     g.strokeStyle = o.css("--accent");

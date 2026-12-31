@@ -82,8 +82,8 @@
         <InstrumentButton target={{ kind: "track", id: track.id }} label={t("ui.trackInstrument")} title={t("ui.trackInstrumentHelp")} look="inspector" disabled={locked} />
       </div>
       <div class="row">
-        <span class="name-cell">{t("ui.trackVolumeStep")}</span>
-        <span class="value"><TrackVolumeStep stepper={volumeStep} trackId={track.id} name={t("ui.trackVolumeStep")} /></span>
+        <span class="name-cell">{t("ui.mmlVolume")}</span>
+        <span class="value"><TrackVolumeStep stepper={volumeStep} trackId={track.id} name={t("ui.mmlVolume")} /></span>
       </div>
       <div class="row" title={t("ui.polyphonyHelp")}>
         <span class="name-cell">{t("ui.inspectorPoly")}</span>

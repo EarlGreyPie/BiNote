@@ -130,9 +130,9 @@ export interface EditorState {
   readonly video?: VideoFit;
   /** 트랙 id → 보기 상태 (숨기거나 잠근 트랙만) */
   readonly trackView?: Readonly<Record<string, TrackViewState>>;
-  /** 재생 볼륨: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  /** 트랙별 볼륨: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
   readonly listenDb?: Readonly<Record<string, number>>;
-  /** 게임처럼 듣기 (재생 볼륨과 듣기 소리를 잠시 끔) */
+  /** 게임처럼 듣기 (트랙별 볼륨과 듣기 소리를 잠시 끔) */
   readonly listenGame?: true;
   /** 듣기 소리 (1.1.0-beta.10): 트랙 id → 게임 악기 대신 들려줄 프리셋 (팩 파일 이름·번호·프리셋 이름). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
   readonly listenVoice?: ListenVoices;

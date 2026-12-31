@@ -25,7 +25,7 @@ export type OpenResult = ReadResult & {
   readonly snapshots?: readonly ProjectSnapshot[];
   /** 건반 녹음 묶음 (프로젝트 파일만) */
   readonly recordTakes?: readonly RecordTakeGroup[];
-  /** 서식 파일 표시 (프로젝트 파일만) */
+  /** 템플릿 파일 표시 (프로젝트 파일만) */
   readonly template?: ProjectTemplateMark;
 };
 

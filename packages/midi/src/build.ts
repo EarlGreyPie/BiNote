@@ -39,7 +39,7 @@ import {
   type TimeSigEvent,
   type Track,
 } from "@mmlce/core";
-import { DRUM_KIT, INSTRUMENTS, instrumentInGame, isKit } from "@mmlce/core";
+import { DRUM_KIT, INSTRUMENTS, instrumentInGame, isKit, pitchNameOf, staffBars, staffNoteNames } from "@mmlce/core";
 import { trackColor } from "@mmlce/fileio";
 import type { MidiAnalysis, MidiPart } from "./analyze.js";
 import { fitGridNotes } from "./writable.js";
@@ -532,6 +532,7 @@ function exactPlace(parts: readonly MidiPart[]): QuantizeResult {
         velocity: n.velocity,
         part: p.id,
         ...(n.string !== undefined ? { string: n.string } : {}),
+        ...(n.name !== undefined ? { name: n.name } : {}),
         ...(n.voice !== undefined ? { voice: n.voice } : {}),
         ...(n.hand !== undefined ? { hand: n.hand } : {}),
         ...(n.slurTo !== undefined ? { slurTo: n.slurTo } : {}),
@@ -929,6 +930,7 @@ function assemble(
       vol: volumes?.get(n) ?? volumeOf(n),
       tie: "none",
       ...(n.string !== undefined ? { tabString: n.string } : {}),
+      ...(n.name !== undefined ? { pitchName: n.name } : {}),
     });
     const toNote = (n: GridNote): Note => {
       const note = toNoteOnly(n);
@@ -1040,7 +1042,7 @@ function assemble(
     tracks,
   };
   return {
-    song,
+    song: withoutPlainNames(song),
     grid: q.grid,
     tripletBeats: q.tripletBeats,
     merged: q.merged + instrumentMerged,
@@ -1048,6 +1050,26 @@ function assemble(
     unmappedDrums,
     ...(exact ? { tempoFixed } : {}),
     ...(tempoFit ? { tempoFit } : {}),
+  };
+}
+
+/** 악보에서 읽은 음 이름(pitchName) 가운데 자동 이름과 다른 것만 남긴다 */
+function withoutPlainNames(song: Song): Song {
+  if (!song.tracks.some((t) => t.notes.some((n) => n.pitchName !== undefined))) return song;
+  const bars = staffBars(song);
+  return {
+    ...song,
+    tracks: song.tracks.map((t) => {
+      const auto = staffNoteNames(t.notes, bars, false);
+      return {
+        ...t,
+        notes: t.notes.map((n) => {
+          if (n.pitchName === undefined) return n;
+          const { pitchName, ...rest } = n;
+          return pitchNameOf(n) === undefined || pitchName === auto.get(n.id) ? rest : n;
+        }),
+      };
+    }),
   };
 }
 

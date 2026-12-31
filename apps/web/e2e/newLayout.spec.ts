@@ -64,7 +64,7 @@ test("살펴보기 칸: 고른 음 세기를 바꾸면 되돌리기 한 번에 �
   await page.keyboard.press("Control+a");
   await expect(right).toContainText("음 8개");
   await expect(song).toHaveCount(0);
-  const slider = right.getByRole("slider", { name: "볼륨 v" });
+  const slider = right.getByRole("slider", { name: "볼륨(v)" });
   await slider.fill("5");
   await expect(right).toContainText("v5");
   await expect(page.locator(".cm-content").first()).toContainText("v5");

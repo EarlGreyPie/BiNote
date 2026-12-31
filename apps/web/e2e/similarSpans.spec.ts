@@ -104,7 +104,7 @@ test("찾은 곳이 없으면 자리를 직접 더할 수 있고, 안 되는 자
   await openPanel(page);
   await source(page, "13-16");
   await expect(panel(page)).toContainText(/멜로디 트랙에 13-16마디와 비슷한 곳이 없습니다/);
-  await panel(page).getByRole("button", { name: /^자리 직접 더하기/ }).click();
+  await panel(page).getByRole("button", { name: /^자리 직접 추가/ }).click();
   const at = panel(page).getByLabel("시작 마디");
   for (const [text, problem] of [["15", "원본과 겹칩니다"], ["19", "곡 끝을 넘습니다"], ["가", "곡 안의 자리를 입력하세요"]] as const) {
     await at.fill(text);

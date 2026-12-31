@@ -39,11 +39,12 @@
     type StartPick,
     type StartState,
   } from "@mmlce/core";
-  import { measureTracks, scorePeople, type MadeStep } from "@mmlce/mml";
+  import { measureTracks, scorePeople, type MadeStep, type VoiceDropOptions } from "@mmlce/mml";
   import { onMount } from "svelte";
   import AccompCellEditor from "./AccompCellEditor.svelte";
-  import { accompClashText, KEY_OPTIONS, keyLabel, keyValue, parseKey } from "./accompText";
-  import { FIRST_STATE, melodyLonger, rhythmFor, seedMeter, START_METERS, startCellName, startResult, startRhythms, startSeeds, type StartChoice, type StartPlace, type StartReopen } from "./chordStart";
+  import { accompVoice } from "./accompPlan";
+  import { accompClashText, accompVoiceText, KEY_OPTIONS, keyLabel, keyValue, parseKey } from "./accompText";
+  import { FIRST_STATE, melodyLonger, rhythmFor, seedMeter, START_METERS, startCellName, startResult, startRhythms, startSeeds, tripletOf, tripletShown, type StartChoice, type StartPlace, type StartReopen } from "./chordStart";
   import { i18n, instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
 
@@ -61,6 +62,8 @@
     trackId: string;
     room: (song: Song, trackId: string) => number;
     canWrite: (dur: Rat) => boolean;
+    /** 실제로 소리 나는 악기 (연주 누락음을 곡 검사와 같게 센다) */
+    canonicalOf: VoiceDropOptions["canonicalOf"];
     origin: Rat;
     reopen?: StartReopen | undefined;
     title?: string | undefined;
@@ -78,7 +81,7 @@
     onaccomp?: (() => void) | undefined;
     onclose: () => void;
   }
-  let { song, bare, profile, trackId, room, canWrite, origin, reopen, title, melodyLocked, listening, onlisten, onfollow, onstop, onchord, onapply, onrestore, onaccomp, onclose }: Props = $props();
+  let { song, bare, profile, trackId, room, canWrite, canonicalOf, origin, reopen, title, melodyLocked, listening, onlisten, onfollow, onstop, onchord, onapply, onrestore, onaccomp, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -141,6 +144,8 @@
     const track = result.preview.tracks.find((tr) => tr.id === trackId);
     return track ? scorePeople(profile, trackInstrument(result.preview, track).canonical, result.preview.tracks.filter((tr) => tr.playerId === track.playerId).length) : 1;
   });
+  /** 넣으면 생기는, 게임에서 음이 빠질 자리와 아슬아슬한 자리 */
+  const voice = $derived(result.steps ? accompVoice(place.song, result.preview, profile, canonicalOf) : { drop: 0, near: 0 });
   const longer = $derived(keep && melodyLonger(result.preview, trackId, result.range[1]));
 
   // ── 바꾸기 ──
@@ -485,6 +490,10 @@
           <span class="seg" role="group" aria-label={t("ui.chordStartDensity")}>
             {#each SEED_DENSITIES as d (d)}<button type="button" class:on={choice.density === d} aria-pressed={choice.density === d} onclick={() => (set({ density: d }), sound())}>{t(`ui.chordStartDensity.${d}`)}</button>{/each}
           </span>
+          {#if tripletShown(choice, place)}
+            {@const calm = choice.density === "calm"}
+            <label title={t("ui.chordStartTripletHelp")}><input type="checkbox" checked={!calm && tripletOf(choice, place)} disabled={calm} onchange={(e) => (set({ triplet: e.currentTarget.checked }), sound())} /> {t("ui.chordStartTriplet")}</label>
+          {/if}
           <span class="muted fine wide">{t("ui.chordStartMelodyHelp")}</span>
         {/if}
       </div>
@@ -537,6 +546,7 @@
           {#if limits.size === 1}{t("ui.chordStartLimit", { limit: num([...limits][0]!) })}{/if}
         </span>
         {#if chars.some((c) => c.over)}<p class="msg-warn fine">{t("ui.accompCharsOver")}</p>{/if}
+        {#if voice.drop + voice.near > 0}<p class="fine {voice.drop > 0 ? 'msg-warn' : 'muted'}" data-accomp-voice>{accompVoiceText(voice)}</p>{/if}
         {#if melody.length === 0 && isPending(profile, "emptyFirstTrack")}<p class="muted fine">{t("ui.chordStartPending")}</p>{/if}
       </div>
     {/if}

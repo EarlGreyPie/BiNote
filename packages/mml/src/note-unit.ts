@@ -3,7 +3,7 @@ import { writtenLength } from "./written-length.js";
 
 /**
  * 음 묶음(음 하나 또는 &로 이은 음들, noteChains)을 다루는 작은 계산. 자리가 모자라 음을 빼거나 줄이는
- * 화음 병합(merge-score.ts)과 글자 수 조정하기(fit-trim.ts)가 함께 쓴다
+ * 화음 병합(merge-score.ts)과 한 장으로 줄이기(fit-trim.ts)가 함께 쓴다
  */
 
 export const noteEnd = (n: Note): Rat => add(n.start, n.dur);

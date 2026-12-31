@@ -3,7 +3,8 @@ import { chordName, eq, History, MOBILE_PROFILE, pickProgression, pressChord, ra
 import { readProject, writeProject } from "@mmlce/fileio";
 import { applyMadeRestore, canWriteExactly, madeCommands, setTracksNotes } from "@mmlce/mml";
 import { accompMadeOptions, parseAccompMade } from "../src/lib/accompOptions";
-import { FIRST_STATE, reopenStart, rhythmFor, START_METERS, startRecordOf, startResult, startRhythms, startSeeds, type StartChoice, type StartPlace } from "../src/lib/chordStart";
+import { FIRST_STATE, reopenStart, rhythmFor, START_METERS, startRecordOf, startResult, startRhythms, startSeeds, tripletOf, tripletShown, type StartChoice, type StartPlace } from "../src/lib/chordStart";
+import { accompVoice } from "../src/lib/accompPlan";
 import { open, songOf } from "./reharmSongs";
 
 // 화음으로 시작 (실험실 chordStart): 창의 상태 → 명령 → 기록 → 창의 상태
@@ -169,5 +170,93 @@ describe("화음으로 시작: 화음 바꾸기, 다른 판과 함께", () => {
     expect(cellNames(reopen(again).back.choice)).toEqual(cellNames(reopen(song).back.choice));
     expect(reopen(again).back.melody).toBe("seed");
     expect(eq(reopen(again).back.origin, rat(0))).toBe(true);
+  });
+});
+
+describe("화음으로 시작: 셋잇단", () => {
+  const triplets = (s: Song) => s.tracks[0]!.notes.filter((n) => eq(n.dur, rat(1, 12)) && eq(rat(n.start.n * 4, n.start.d), rat(Math.round((n.start.n * 4) / n.start.d))));
+
+  it("셋잇단 리듬은 처음부터 켜지고, 스윙 리듬은 꺼진 채 보이고, 그 밖의 리듬에는 보이지 않는다", () => {
+    const of = (rhythm: StartChoice["rhythm"], triplet?: boolean) => [tripletShown({ ...CHOICE, rhythm }, place()), tripletOf({ ...CHOICE, rhythm, triplet }, place())];
+    for (const id of ["tripletBroken", "tripletBeats", "swingTriplet"] as const) expect(of(id), id).toEqual([true, true]);
+    expect(of("tripletBroken", false)).toEqual([true, false]);
+    expect(of("charleston")).toEqual([true, false]);
+    expect(of("charleston", true)).toEqual([true, true]);
+    expect(of("ballad", true)).toEqual([false, false]);
+    // 16분 스윙의 멜로디는 고른 8분음표라 셋잇단과 섞지 않는다
+    expect(of("swing16", true)).toEqual([false, false]);
+  });
+
+  it("넣은 뒤 다시 열면 리듬과 셋잇단 설정, 멜로디 후보가 그대로다", () => {
+    for (const rhythm of ["tripletBroken", "tripletBeats", "swingTriplet", "charleston"] as const)
+      for (const triplet of [undefined, true, false]) {
+        const choice: StartChoice = { ...CHOICE, rhythm, triplet };
+        const song = make(choice);
+        const on = tripletOf(choice, place());
+        expect(triplets(song).length > 0, `${rhythm} ${triplet}`).toBe(on);
+        const { back, base } = reopen(readProject(writeProject(song)).song);
+        expect(back.melody, `${rhythm} ${triplet}`).toBe("seed");
+        expect(back.choice.rhythm).toBe(rhythm);
+        expect(tripletOf(back.choice, place())).toBe(on);
+        const r = startResult(back.choice, { ...place(base), fresh: false, old: back.old }, "keep", names, back.seedId);
+        expect(sound(r.preview)).toEqual(sound(song));
+      }
+  });
+
+  it("셋잇단 리듬의 반주도 화음 바꾸기로 한 칸만 바꾼다", () => {
+    for (const rhythm of ["tripletBroken", "tripletBeats", "swingTriplet"] as const) {
+      const song = make({ ...CHOICE, rhythm });
+      const { work, list } = open(song, 2);
+      expect(work.route, rhythm).toBe("accomp");
+      const next = work.apply(list[0]!.parts, list[0]!.way)!.command.apply(song);
+      // 워킹 베이스의 앞 마디 넷째 박은 바뀐 화음의 근음으로 다가가는 음이라 함께 바뀐다
+      const outside = (s: Song) => s.tracks.slice(1).map((t) => t.notes.filter((n) => toFloat(n.start) < 0.75 || toFloat(n.start) >= 2).map(text));
+      expect(outside(next), rhythm).toEqual(outside(song));
+      expect(sound(next), rhythm).not.toEqual(sound(song));
+    }
+  });
+});
+
+describe("넣으면 게임에서 음이 빠질 자리", () => {
+  const note = (id: string, start: Rat, dur: Rat, pitch: number): Note => ({ id, start, dur, pitch, vol: 10, tie: "none" });
+  /** 같은 높이대에서 l12를 고르게 치는 트랙 n개 (템포 120: 트랙마다 자리 3개) */
+  const packed = (n: number): Song => {
+    const base = make({ ...CHOICE, number: undefined });
+    const track = base.tracks[0]!;
+    return { ...base, made: [], tempo: [{ ...base.tempo[0]!, bpm: 120 }], tracks: Array.from({ length: n }, (_, k) => ({ ...track, id: `t${k + 1}`, notes: Array.from({ length: 12 }, (_, i) => note(`n${k}-${i}`, rat(i, 12), rat(1, 12), 60 + k)) })) };
+  };
+  it("새로 생긴 자리만 세고, 규칙이 없는 게임이면 세지 않는다", () => {
+    const [two, three] = [packed(2), packed(3)];
+    const added = accompVoice(two, three, MOBILE_PROFILE, undefined);
+    expect(added.drop).toBeGreaterThan(0);
+    expect(accompVoice(three, three, MOBILE_PROFILE, undefined)).toEqual({ drop: 0, near: 0 });
+    expect(accompVoice(two, three, { ...MOBILE_PROFILE, voiceLimit: null }, undefined)).toEqual({ drop: 0, near: 0 });
+  });
+});
+
+describe("화음으로 시작: 스윙 리듬의 멜로디", () => {
+  const melody = (rhythm: StartChoice["rhythm"]) => startSeeds({ ...CHOICE, tempo: 90, rhythm, density: "dense" }, place(), 3);
+  const starts = (rhythm: StartChoice["rhythm"]) => melody(rhythm).map((s) => s.notes.map((n) => `${n.start.n}/${n.start.d} ${n.pitch}`));
+
+  it("16분 스윙에서는 8분음표가 제자리이고, 기록에도 스윙 비율이 없다", () => {
+    for (const s of melody("swing16")) for (const n of s.notes) expect(8 % n.start.d, `${n.start.n}/${n.start.d}`).toBe(0);
+    const song = make({ ...CHOICE, tempo: 90, rhythm: "swing16" });
+    const seed = song.made!.find((r) => r.tool === "seed")!;
+    expect(JSON.stringify(seed.options)).not.toContain("swing");
+    // 반주는 16분 쌍이 2:1로 나뉜다
+    expect(song.tracks.slice(1).some((t) => t.notes.some((n) => n.start.d % 3 === 0))).toBe(true);
+    // 다시 열어 그대로 넣으면 같은 소리다
+    const { back, base } = reopen(song);
+    expect([back.melody, back.choice.rhythm]).toEqual(["seed", "swing16"]);
+    expect(sound(startResult(back.choice, { ...place(base), fresh: false, old: back.old }, "keep", names, back.seedId).preview)).toEqual(sound(song));
+  });
+
+  it("8분 스윙 리듬은 전처럼 멜로디의 뒤 8분음표를 늦춘다", () => {
+    const rhythms = startRhythms([4, 4]).flatMap((r) => (r.swing && r.id !== "swing16" ? [r.id] : []));
+    expect(rhythms).toEqual(expect.arrayContaining(["shuffle", "charleston", "swingBeats"]));
+    for (const rhythm of rhythms) {
+      expect(starts(rhythm).flat().some((x) => /\/(3|6|12) /.test(x)), rhythm).toBe(true);
+      expect(JSON.stringify(make({ ...CHOICE, tempo: 90, rhythm }).made!.find((r) => r.tool === "seed")!.options), rhythm).toContain('"swing":"2:1"');
+    }
   });
 });

@@ -1,11 +1,11 @@
-import { onDrumStaff, STANDARD_TUNING, staffBars, staffTempoRuns, toFloat, trackInstrument, type GameProfile, type MadeSymbols, type PedalMark, type Song, type StaffBar, type StaffTempoRun, type TabTuning } from "@mmlce/core";
+import { barBreaks, barRehearsals, onDrumStaff, STANDARD_TUNING, staffBars, staffTempoRuns, toFloat, trackInstrument, type GameProfile, type MadeSymbols, type PedalMark, type Song, type StaffBar, type StaffTempoRun, type TabTuning } from "@mmlce/core";
 import type { ChordLabel, StaffChord } from "./chordRow";
 import type { PartTag } from "./duoPlay";
 import { contentHeight, contentWidth, headHeight, MM, NOTE_SCALE, packSystems, PRINT_BAR_ZOOM, SYSTEM_GAP_MM, type NoteSize, type PrintKind } from "./printLayout";
 import { readableColor } from "./staffColor";
-import { drawGutter, drawStaff, type StaffInk, type StaffRow, type VexFlowModule } from "./staffDraw";
+import { drawGutter, drawStaff, textWidth, type StaffInk, type StaffRow, type VexFlowModule } from "./staffDraw";
 import { barIndexAt, barWidths, keyLead, STAFF_GUTTER, staffGeom, wrapBars, type StaffGeom, type WrappedLayout } from "./staffLayout";
-import { staffRows, staffTrackOf } from "./staffRows";
+import { staffRows, staffTrackOf, type StaffStyle } from "./staffRows";
 import { rhythmTab, staffTab, tabPlaces, withTab, type TabPlaces } from "./staffTab";
 import { tempoLead, tempoReserve, tempoTexts, type TempoText } from "./staffTempo";
 import { tuningStrings, type ScoreTuning } from "./tunings";
@@ -18,11 +18,13 @@ import { tuningStrings, type ScoreTuning } from "./tunings";
 /** 종이 색: 화면 테마와 상관없이 흰 바탕에 검은색, 어림해 그린 음은 회색 */
 export const PRINT_INK: StaffInk = { text: "#000000", muted: "#444444", approx: "#808080", line: "#333333", bg: "#ffffff" };
 
-/** 모아 인쇄하면 하나, 악보마다 따로 인쇄하면 악보 수만큼 */
+/** 모아 인쇄하면 하나, 악보나 파트마다 따로 인쇄하면 그 수만큼 */
 export interface PrintScore {
   readonly trackIds: readonly string[];
   /** 첫 쪽 왼쪽에 적는 줄 (악보 이름과 악기, 튜닝과 카포) */
   readonly lines: readonly string[];
+  /** 파트 이름. 있으면 쪽마다 아래에 제목과 함께 적는다 (낱장이 섞여도 누구 몫인지 알게) */
+  readonly name?: string;
 }
 
 export interface PrintInput {
@@ -43,12 +45,28 @@ export interface PrintInput {
   readonly parts?: ReadonlyMap<string, PartTag> | undefined;
   /** 드럼보로 모아 보기 (화면 설정을 따른다) */
   readonly drums?: { readonly name: string } | undefined;
+  /** 악보를 적는 방법 (화면 설정을 따른다) */
+  readonly style?: StaffStyle | undefined;
+  /** 구조 마커 이름을 연습 기호로 적는다 */
+  readonly rehearsals?: boolean | undefined;
+  /** 한 줄 내내 쉬는 단을 그 줄에서 뺀다 */
+  readonly hideRests?: boolean | undefined;
+  /** 보기 정리를 했을 때 첫 쪽 아래에 작게 적는 글 */
+  readonly note?: ((tidied: PrintPlan["tidied"]) => string) | undefined;
+}
+
+/** 한 줄에 그릴 단들 (쉬는 단을 숨기면 줄마다 다르다) */
+interface PrintRows {
+  readonly rows: readonly StaffRow[];
+  readonly geom: StaffGeom;
 }
 
 interface PrintPart {
   readonly score: PrintScore;
-  readonly rows: readonly StaffRow[];
-  readonly geom: StaffGeom;
+  /** 줄마다 그릴 단. 같은 단을 그리는 줄은 같은 값을 함께 쓴다 */
+  readonly shown: readonly PrintRows[];
+  /** 줄마다 높이 (px, 종이 크기) */
+  readonly heights: readonly number[];
   readonly wrapped: WrappedLayout;
   readonly pages: readonly (readonly [number, number])[];
   readonly head: number;
@@ -69,10 +87,54 @@ export interface PrintPlan {
   readonly missing: number;
   readonly tooTall: boolean;
   readonly empty: boolean;
+  /** 보기 정리로 실제와 다른 길이로 그린 음 수 */
+  readonly tidied: { readonly gaps: number; readonly overlaps: number };
+  /** 숨길 수 있는 단이 둘 이상인 인쇄가 있는지 (큰보표와 오선·타브 묶음은 하나로 센다) */
+  readonly canHide: boolean;
+  /** 마디 → 연습 기호 */
+  readonly rehearsals: ReadonlyMap<number, string>;
   readonly runs: readonly StaffTempoRun[];
   readonly texts: readonly TempoText[];
   readonly chords: readonly StaffChord[] | undefined;
   readonly trackColor: ((trackId: string) => string) | undefined;
+}
+
+/** 연습 기호 줄의 높이와 글자 (화면 그림 크기 px) */
+const MARK_ROW = 26;
+const MARK_FONT = 13;
+/** 연습 기호 글은 이만큼만 */
+const MARK_MAX = 12;
+export const rehearsalText = (name: string): string => ([...name].length > MARK_MAX ? [...name].slice(0, MARK_MAX).join("") + "…" : name);
+
+/** 함께 숨기고 함께 보이는 단 묶음: 큰보표는 위아래 단 [첫 단, 끝 단] */
+export function rowBundles(rows: readonly Pick<StaffRow, "braceDown">[]): (readonly [number, number])[] {
+  const out: (readonly [number, number])[] = [];
+  for (let r = 0; r < rows.length; r++) {
+    if (rows[r]!.braceDown && r + 1 < rows.length) out.push([r, ++r]);
+    else out.push([r, r]);
+  }
+  return out;
+}
+
+/** 그 단이 마디 [first, last]에서 내내 쉬는지 (오선에도 붙은 타브에도 음이 없다) */
+export function rowRests(row: Pick<StaffRow, "voices" | "tab">, first: number, last: number): boolean {
+  for (let i = first; i <= last; i++) {
+    if (row.voices.some((v) => v.measures[i]?.items.some((it) => it.noteId !== undefined))) return false;
+    if (row.tab?.measures[i]?.voices.some((v) => v.some((x) => x.marks.length > 0))) return false;
+  }
+  return true;
+}
+
+/** 줄마다 보일 단: 첫 줄은 모두, 그 뒤는 그 줄에 음이 있는 묶음만. 모두 쉬는 줄은 맨 위 묶음을 남긴다 */
+export function shownRows(rows: readonly StaffRow[], systems: readonly { readonly first: number; readonly last: number }[], hide: boolean): (readonly number[])[] {
+  const all = rows.map((_, r) => r);
+  if (!hide) return systems.map(() => all);
+  const bundles = rowBundles(rows);
+  return systems.map((sys, k) => {
+    if (k === 0) return all;
+    const kept = bundles.filter(([a, b]) => all.slice(a, b + 1).some((r) => !rowRests(rows[r]!, sys.first, sys.last)));
+    return (kept.length > 0 ? kept : bundles.slice(0, 1)).flatMap(([a, b]) => all.slice(a, b + 1));
+  });
 }
 
 export function planPrint(input: PrintInput): PrintPlan {
@@ -97,7 +159,7 @@ export function planPrint(input: PrintInput): PrintPlan {
   const missing = new Set<string>();
   let hidden = 0;
 
-  const rowsOf = (ids: readonly string[], symbols: PrintInput["symbols"]) => staffRows(symbols?.song ?? song, ids, bars, colors, profile.volume, profile.soundingOctave, input.pedals, symbols, input.parts, input.drums);
+  const rowsOf = (ids: readonly string[], symbols: PrintInput["symbols"]) => staffRows(symbols?.song ?? song, ids, bars, colors, profile.volume, profile.soundingOctave, input.pedals, symbols, input.parts, input.drums, input.style);
   /** 악보 하나의 줄 배정. 손 자리는 타브 보기처럼 그 악보의 켜진 트랙을 모두 보고 정한다 */
   const placesOf = (playerId: string, ids: ReadonlySet<string>): { places: TabPlaces; lines: number } => {
     const tuning = input.tuningOf(playerId);
@@ -143,6 +205,10 @@ export function planPrint(input: PrintInput): PrintPlan {
     return out;
   };
 
+  const breaks = barBreaks(song.markers, bars);
+  const rehearsals: ReadonlyMap<number, string> = input.rehearsals ? barRehearsals(song.markers, bars) : new Map();
+  const tidied = { gaps: 0, overlaps: 0 };
+  let canHide = false;
   let tooTall = false;
   let perPage = 0;
   const scale = NOTE_SCALE[input.size];
@@ -151,14 +217,16 @@ export function planPrint(input: PrintInput): PrintPlan {
     .filter((s) => s.trackIds.length > 0)
     .map((score): PrintPart => {
       const rows = build(score.trackIds);
+      canHide ||= rowBundles(rows).length > 1;
       for (const row of rows) {
+        tidied.gaps += row.tidied?.gaps ?? 0;
+        tidied.overlaps += row.tidied?.overlaps ?? 0;
         if (row.tabOnly) continue;
         for (const v of row.voices) {
           hidden += v.hidden;
           for (const m of v.measures) for (const it of m.items) if (it.approx) for (const id of [it.noteId, ...(it.chord ?? []).map((c) => c.noteId)]) if (id !== undefined) approx.add(id);
         }
       }
-      const geom = staffGeom(rows, trackColor !== undefined, !!chords);
       const widths = barWidths(
         bars,
         rows.map((r) => r.voices),
@@ -167,12 +235,25 @@ export function planPrint(input: PrintInput): PrintPlan {
       );
       const key = keyLead(bars);
       const tempo = tempoLead(runs, "brief");
-      const wrapped = wrapBars(widths, lineWidth, (i) => key(i) + tempo(i));
+      const wrapped = wrapBars(widths, lineWidth, (i) => key(i) + tempo(i), breaks);
       const head = headHeight({ title: input.title !== "", subs: Math.max(score.lines.length, input.author === "" ? 0 : 1) });
-      const packed = packSystems(wrapped.systems.length, geom.height * scale, { page: contentHeight(), head, gap: SYSTEM_GAP_MM * MM });
+      // 줄 높이는 남은 단의 조합마다 한 번만 센다
+      const sets = new Map<string, PrintRows>();
+      const shown = shownRows(rows, wrapped.systems, input.hideRests === true).map((own) => {
+        const key = own.join();
+        let made = sets.get(key);
+        if (!made) {
+          const list = own.length === rows.length ? rows : own.map((r) => rows[r]!);
+          sets.set(key, (made = { rows: list, geom: staffGeom(list, trackColor !== undefined, !!chords) }));
+        }
+        return made;
+      });
+      const heights = shown.map(({ geom }, k) => (geom.height + (marksIn(rehearsals, wrapped.systems[k]!).length > 0 ? MARK_ROW : 0)) * scale);
+      const newPage = new Set(wrapped.systems.flatMap((sys, k) => (breaks.get(sys.first) === "page" ? [k] : [])));
+      const packed = packSystems(heights, { page: contentHeight(), head, gap: SYSTEM_GAP_MM * MM }, newPage);
       tooTall ||= packed.tooTall;
       for (const [a, b] of packed.pages) perPage = Math.max(perPage, b - a + 1);
-      return { score, rows, geom, wrapped, pages: packed.pages, head, scale, trackOf: staffTrackOf(song, score.trackIds) };
+      return { score, shown, heights, wrapped, pages: packed.pages, head, scale, trackOf: staffTrackOf(song, score.trackIds) };
     });
   const blocked = empty || tooTall;
   return {
@@ -186,11 +267,42 @@ export function planPrint(input: PrintInput): PrintPlan {
     missing: missing.size,
     tooTall: tooTall && !empty,
     empty,
+    tidied,
+    canHide,
+    rehearsals,
     runs,
     texts,
     chords,
     trackColor,
   };
+}
+
+/** 그 줄에 적을 연습 기호 [마디, 글] */
+const marksIn = (rehearsals: ReadonlyMap<number, string>, sys: { readonly first: number; readonly last: number }): (readonly [number, string])[] =>
+  [...rehearsals].filter(([i]) => i >= sys.first && i <= sys.last);
+
+/** 연습 기호 줄: 마디 왼쪽 끝에 맞춘 네모 안 글자. 앞 기호와 겹치면 오른쪽으로 민다 */
+function drawRehearsals(marks: readonly (readonly [number, string])[], leftOf: (bar: number) => number, width: number, scale: number, font: string): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${MARK_ROW}`);
+  svg.setAttribute("width", String(width * scale));
+  svg.setAttribute("height", String(MARK_ROW * scale));
+  svg.setAttribute("class", "print-marks");
+  let edge = 0;
+  for (const [bar, name] of marks) {
+    const text = rehearsalText(name);
+    const w = textWidth(text, MARK_FONT, "bold", "normal", font) + 10;
+    const x = Math.max(edge, Math.min(leftOf(bar), width - w - 1));
+    edge = x + w + 4;
+    const rect = document.createElementNS(NS, "rect");
+    for (const [k, v] of Object.entries({ x: x + 0.5, y: 3.5, width: w, height: MARK_ROW - 8, fill: "none", stroke: PRINT_INK.text, "stroke-width": 1.2 })) rect.setAttribute(k, String(v));
+    const label = document.createElementNS(NS, "text");
+    for (const [k, v] of Object.entries({ x: x + 5.5, y: MARK_ROW - 9.5, "font-size": MARK_FONT, "font-weight": "bold", "font-family": font, fill: PRINT_INK.text })) label.setAttribute(k, String(v));
+    label.textContent = text;
+    svg.append(rect, label);
+  }
+  return svg;
 }
 
 function box(className: string, text?: string): HTMLDivElement {
@@ -230,7 +342,7 @@ export function printPage(vf: VexFlowModule, plan: PrintPlan, k: number, font: s
     }
     page.append(head);
   }
-  const { rows, geom, wrapped, scale } = part;
+  const { wrapped, scale } = part;
   const lineWidth = Math.floor(contentWidth() / scale) - STAFF_GUTTER;
   const trackColor = plan.trackColor;
   const noteColor = trackColor
@@ -242,15 +354,21 @@ export function printPage(vf: VexFlowModule, plan: PrintPlan, k: number, font: s
   const [first, last] = part.pages[at]!;
   for (let s = first; s <= last; s++) {
     const sys = wrapped.systems[s]!;
+    const { rows, geom } = part.shown[s]!;
     const el = box("print-system");
     // 줄 사이는 다음 줄과의 사이라 마지막 줄에는 없다
-    el.style.height = `${(geom.height * scale) / MM + (s < last ? SYSTEM_GAP_MM : 0)}mm`;
+    el.style.height = `${part.heights[s]! / MM + (s < last ? SYSTEM_GAP_MM : 0)}mm`;
     const gutter = box("");
     const body = box("");
     el.append(gutter, body);
     const width = wrapped.left[sys.last]! + wrapped.width[sys.last]! - wrapped.left[sys.first]!;
     // 마디 하나가 종이보다 넓으면 그 줄만 더 줄인다
     const fit = scale * Math.min(1, (STAFF_GUTTER + lineWidth) / (STAFF_GUTTER + width));
+    const marks = marksIn(plan.rehearsals, sys);
+    if (marks.length > 0) {
+      el.style.paddingTop = `${(MARK_ROW * scale) / MM}mm`;
+      el.prepend(drawRehearsals(marks, (bar) => STAFF_GUTTER + wrapped.left[bar]! - wrapped.left[sys.first]!, STAFF_GUTTER + Math.max(lineWidth, width), fit, font));
+    }
     drawGutter(vf, gutter, rows, STAFF_GUTTER, PRINT_INK, trackColor, geom, undefined, font);
     drawStaff(vf, body, plan.bars, wrapped, rows, [sys.first, sys.last], PRINT_INK, {
       font,
@@ -266,7 +384,10 @@ export function printPage(vf: VexFlowModule, plan: PrintPlan, k: number, font: s
     page.append(el);
   }
   const foot = box("print-foot");
-  foot.append(box("print-left", title), box("print-right", `${at + 1} / ${part.pages.length}`));
+  const left = box("print-left", [title, part.score.name ?? ""].filter((x) => x !== "").join(" · "));
+  // 첫 쪽에만: 실제와 다른 길이로 그린 음이 있음을 종이에도 남긴다
+  if (k === 0 && plan.input.note && plan.tidied.gaps + plan.tidied.overlaps > 0) left.append(box("print-note", plan.input.note(plan.tidied)));
+  foot.append(left, box("print-right", `${at + 1} / ${part.pages.length}`));
   page.append(foot);
   return page;
 }
@@ -326,13 +447,25 @@ const PAPER_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.print-note {
+  display: inline;
+  margin-left: 4mm;
+  font-size: 7.5pt;
+}
 .print-system {
   display: flex;
+  position: relative;
+  box-sizing: border-box;
   align-items: flex-start;
 }
 .print-system > div {
   flex: none;
   line-height: 0;
+}
+.print-marks {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 .print-foot {
   position: absolute;

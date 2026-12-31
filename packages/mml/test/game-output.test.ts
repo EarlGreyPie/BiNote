@@ -259,14 +259,14 @@ describe("gamePaste 여러 악보에서 고른 트랙", () => {
     expect(tempoOf(q.texts.map((x) => x.text))).toEqual(["1/2:90"]);
   });
 
-  it("고른 트랙 길이까지의 템포만, 고른 템포 지도를 주면 그것을 쓴다", () => {
+  it("곡 끝까지의 템포를 넣고(먼저 끝나는 트랙도), 고른 템포 지도를 주면 그것을 쓴다", () => {
     const s = many();
     const longSong = { ...s, tracks: s.tracks.map((t) => (t.id === "z" ? track("z", "p2", "g1g1g1") : t)) };
-    expect(tempoOf(gamePaste(longSong, ["a", "b"], 6, 6, { tempo: true }).texts.map((x) => x.text))).toEqual(["0/1:150"]);
+    expect(tempoOf(gamePaste(longSong, ["a", "b"], 6, 6, { tempo: true }).texts.map((x) => x.text))).toEqual(["0/1:150", "2/1:90", "3/1:90"]);
     const long = gamePaste(longSong, ["a", "z"], 6, 6, { tempo: true });
     expect(tempoOf(long.texts.map((x) => x.text))).toEqual(["0/1:150", "2/1:90"]);
     const picked = gamePaste(many(), ["f"], 6, 6, { tempo: true, tempoMap: [{ at: rat(0), bpm: 100 }] });
-    expect(tempoOf(picked.texts.map((x) => x.text))).toEqual(["0/1:100"]);
+    expect(tempoOf(picked.texts.map((x) => x.text))).toEqual(["0/1:100", "1/1:100"]);
   });
 
   it("원문 끝 쉼표로 늘인 길이를 지킨다 (템포를 꺼도 끝 쉼표 뒤 t는 게임 기본 t120)", () => {
@@ -295,8 +295,8 @@ describe("gamePaste 여러 악보에서 고른 트랙", () => {
     const mixed = { ...s, tracks: s.tracks.map((t) => (t.id === "u" ? own : t)) };
     const choices = pasteTempoChoices(mixed, ["a", "u"], 6);
     expect(choices.map((c) => [c.key, c.scores, c.tempo.map((e) => e.bpm)])).toEqual([
-      ["song", [0], [150]],
-      ["u", [1], [100]],
+      ["song", [0], [150, 90]],
+      ["u", [1], [100, 90]],
     ]);
   });
 });

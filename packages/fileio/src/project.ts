@@ -6,6 +6,7 @@ import {
   pruneMade,
   filePlayed,
   ownPlayed,
+  pitchNameOf,
   type Extras,
   type InstrumentRef,
   type KeyEvent,
@@ -97,7 +98,7 @@ export interface ProjectWriteOptions {
   readonly snapshots?: readonly ProjectSnapshot[];
   /** 건반 녹음 묶음. 비었으면 적지 않는다 */
   readonly recordTakes?: readonly RecordTakeGroup[];
-  /** 서식 파일로 적을 때 서식 표시 (서식 파일은 열면 늘 이름 없는 새 곡이 된다) */
+  /** 템플릿 파일로 적을 때 템플릿 표시 (템플릿 파일은 열면 늘 이름 없는 새 곡이 된다) */
   readonly template?: ProjectTemplateMark;
 }
 
@@ -129,7 +130,7 @@ export interface ProjectReadResult {
   readonly snapshots: readonly ProjectSnapshot[];
   /** 건반 녹음 묶음. 없으면 빈 목록 */
   readonly recordTakes: readonly RecordTakeGroup[];
-  /** 서식 파일이면 그 표시 */
+  /** 템플릿 파일이면 그 표시 */
   readonly template?: ProjectTemplateMark;
   /** 파일 맨 위의 모르는 필드 (더 새 판이 더한 것). 저장할 때 ProjectWriteOptions.extras로 돌려준다 */
   readonly extras?: Extras;
@@ -230,6 +231,10 @@ export function projectFromObject(raw: unknown): ProjectReadResult {
 type Obj = Record<string, unknown>;
 
 export function projectObject(song: Song, options: ProjectWriteOptions = {}): ProjectFile {
+  return projectShape(song, options);
+}
+
+function projectShape(song: Song, options: ProjectWriteOptions, notes?: (list: readonly Note[]) => unknown): ProjectFile {
   const file: ProjectFile = {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -237,7 +242,7 @@ export function projectObject(song: Song, options: ProjectWriteOptions = {}): Pr
     ...(options.app ? { app: options.app } : {}),
     savedAt: (options.savedAt ?? new Date()).toISOString(),
     // 붙은 음이 없는 만든 기록은 적지 않는다
-    song: fileSong(pruneMade(song)),
+    song: fileSong(pruneMade(song), notes),
     ...(options.editor ? { editor: options.editor } : {}),
     ...(options.snapshots && options.snapshots.length > 0 ? fileSnapshots(options.snapshots) : {}),
     ...(options.recordTakes && options.recordTakes.length > 0 ? { [RECORD_TAKES]: writeRecordTakes(options.recordTakes) } : {}),
@@ -247,19 +252,20 @@ export function projectObject(song: Song, options: ProjectWriteOptions = {}): Pr
 }
 
 /** 트랙 하나를 파일 모양으로 (모르는 필드를 제자리에) */
-/** 음을 파일 모양으로: 연주 시각은 유효한 것의 dStart·dEnd만 (주인 표시 of는 읽을 때 음 id로 채운다) */
+/** 음을 파일 모양으로: 연주 시각은 유효한 것의 dStart·dEnd만 (주인 표시 of는 읽을 때 음 id로 채운다), 고른 음 이름은 지금 높이의 이름만 */
 function fileNote(n: Note): Obj {
-  const { played: _p, ...rest } = n;
+  const { played: _p, pitchName: _n, ...rest } = n;
   const played = filePlayed(n);
-  return unfoldExtras({ ...rest, ...(played ? { played } : {}) }, F.note);
+  const pitchName = pitchNameOf(n);
+  return unfoldExtras({ ...rest, ...(played ? { played } : {}), ...(pitchName === undefined ? {} : { pitchName }) }, F.note);
 }
 
-function fileTrack(t: Track, song: Song): Obj {
-  return unfoldExtras({ ...t, ...textCountField(t.mml, song), notes: t.notes.map(fileNote) }, F.track);
+function fileTrack(t: Track, song: Song, notes: (list: readonly Note[]) => unknown = (list) => list.map(fileNote)): Obj {
+  return unfoldExtras({ ...t, ...textCountField(t.mml, song), notes: notes(t.notes) }, F.track);
 }
 
-/** 곡을 파일의 song 모양으로 (모르는 필드를 제자리에) */
-function fileSong(song: Song): Obj {
+/** 곡을 파일의 song 모양으로 (모르는 필드를 제자리에). notes: 트랙의 음 목록을 적는 법 (없으면 음 하나하나를 파일 모양으로) */
+function fileSong(song: Song, notes?: (list: readonly Note[]) => unknown): Obj {
   const groups = (list: readonly MadeNotes[]) => list.map((g) => ({ ...g, notes: g.notes.map(fileNote) }));
   return unfoldExtras(
     {
@@ -270,7 +276,7 @@ function fileSong(song: Song): Obj {
       markers: song.markers.map((m) => unfoldExtras(m, F.marker)),
       ...(song.keys ? { keys: song.keys.map((k) => unfoldExtras(k, F.key)) } : {}),
       players: song.players.map((p) => unfoldExtras(p, F.player)),
-      tracks: song.tracks.map((t) => fileTrack(t, song)),
+      tracks: song.tracks.map((t) => fileTrack(t, song, notes)),
       sources: song.sources.map((s) => unfoldExtras(s, F.source)),
       ...(song.made ? { made: song.made.map((r) => unfoldExtras({ ...r, before: groups(r.before), after: groups(r.after) }, F.made)) } : {}),
     },
@@ -363,9 +369,30 @@ function textCountField(mml: Track["mml"], song: Song): { mml?: Track["mml"] } {
 
 const NOTES_MARK = "\u0000notes:";
 
+/**
+ * 바로 앞에 적은 파일의 음 목록 글 (음 목록 객체 → 들여쓴 줄들). 곡은 바뀌지 않는 객체라 그대로인 트랙은 다시 적지 않는다:
+ * 큰 곡을 고치는 동안 10초마다 자동 보존해도 고친 트랙만큼만 걸리게.
+ * 실행 취소 기록에 남은 옛 트랙의 글까지 쌓이지 않게, 적을 때마다 이번에 쓴 것만 남긴다 (파일 하나 크기까지)
+ */
+let lastLines: ReadonlyMap<object, { readonly inner: string; readonly text: string }> = new Map();
+
 /** 곡을 프로젝트 글로 */
 export function writeProject(song: Song, options: ProjectWriteOptions = {}): string {
-  return projectText(projectObject(song, options));
+  const lists: (readonly Note[])[] = [];
+  // 지금 곡의 음 목록은 자리표만 두고, 글로 바꿀 때 앞에 적은 것이 있으면 그대로 쓴다
+  const file = projectShape(song, options, (list) => {
+    lists.push(list);
+    return `${NOTES_MARK}${lists.length - 1}`;
+  });
+  const used = new Map<object, { readonly inner: string; readonly text: string }>();
+  const text = projectText(file, lists, (list, inner, write) => {
+    const had = used.get(list) ?? lastLines.get(list);
+    const entry = had?.inner === inner ? had : { inner, text: write() };
+    used.set(list, entry);
+    return entry.text;
+  });
+  lastLines = used;
+  return text;
 }
 
 /**
@@ -388,15 +415,22 @@ export function carrySnapshots(text: string, from: string): string {
   }
 }
 
-/** 파일 객체를 글로: 들여쓰고 음은 한 줄에 하나씩 */
-function projectText(file: object): string {
+/**
+ * 파일 객체를 글로: 들여쓰고 음은 한 줄에 하나씩.
+ * raw: 파일 객체에 자리표로만 적힌 음 목록 (아직 파일 모양이 아니다). keep: 음 목록의 글을 기억해 두고 쓰는 법
+ */
+function projectText(
+  file: object,
+  raw: readonly (readonly Note[])[] = [],
+  keep: (list: object, inner: string, write: () => string) => string = (_list, _inner, write) => write(),
+): string {
   // 음 배열은 자리표로 바꿔 두었다가, 들여쓰기에 맞춰 한 줄에 음 하나씩 끼운다
-  const noteLists: (readonly Note[])[] = [];
+  const noteLists: (readonly object[])[] = [...raw];
   const text = JSON.stringify(
     file,
     (key, value: unknown) => {
       if (key === "notes" && Array.isArray(value)) {
-        noteLists.push(value as readonly Note[]);
+        noteLists.push(value as readonly object[]);
         return `${NOTES_MARK}${noteLists.length - 1}`;
       }
       return value;
@@ -405,10 +439,12 @@ function projectText(file: object): string {
   );
   return (
     text.replace(/^( *)"notes": "\\u0000notes:(\d+)"/gm, (_whole, indent: string, index: string) => {
-      const notes = noteLists[Number(index)]!;
+      const k = Number(index);
+      const notes = noteLists[k]!;
       if (notes.length === 0) return `${indent}"notes": []`;
       const inner = `${indent}  `;
-      return `${indent}"notes": [\n${notes.map((n) => inner + JSON.stringify(n)).join(",\n")}\n${indent}]`;
+      const lines = keep(notes, inner, () => notes.map((n) => inner + JSON.stringify(k < raw.length ? fileNote(n as Note) : n)).join(",\n"));
+      return `${indent}"notes": [\n${lines}\n${indent}]`;
     }) + "\n"
   );
 }

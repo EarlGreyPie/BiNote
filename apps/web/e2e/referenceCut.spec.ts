@@ -303,7 +303,7 @@ test("겹친 줄: 둘째 파일을 줄 2에 놓으면 결과 길이가 긴 줄�
   await expect(dialog.getByText(/결과 길이 0:06 \//)).toBeVisible();
   // 다른 줄이 되면 이음매 듣기는 사라진다
   await expect(dialog.getByRole("button", { name: /이음매/ })).toHaveCount(0);
-  const lanes = dialog.getByRole("region", { name: "줄 볼륨과 굽기 때 손질" });
+  const lanes = dialog.getByRole("region", { name: "줄 볼륨과 파일로 만들 때 손질" });
   await expect(lanes.getByText("줄 2", { exact: true })).toBeVisible();
   await lanes.getByRole("checkbox", { name: "낮은 음 줄이기" }).first().check();
   await expect(lanes.getByRole("checkbox", { name: "크기 맞추기" })).toBeChecked();
@@ -332,7 +332,7 @@ test("지금 곡 굽기: 사운드팩이 없으면 창 안에 까닭을 알린�
   await page.getByRole("menuitem", { name: /가져오기·내보내기/ }).click();
   await page.getByRole("menuitem", { name: /원곡 다듬기/ }).click();
   const dialog = cutDialog(page);
-  await dialog.getByRole("button", { name: "지금 곡 굽기" }).click();
+  await dialog.getByRole("button", { name: "지금 곡을 파일로 만들기" }).click();
   await expect(dialog.getByText("WAV로 저장하려면 사운드팩을 먼저 불러오세요", { exact: false })).toBeVisible();
   await expect(dialog.locator(".row")).toHaveCount(0);
 });

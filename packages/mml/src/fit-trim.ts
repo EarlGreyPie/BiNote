@@ -38,7 +38,7 @@ import { measureTracks } from "./track-measure.js";
 import { writtenLength } from "./written-length.js";
 
 /**
- * 글자 수 조정하기 (실험실 fitTrim, 글자 수 맞추기 창). 화음 분산을 해도 한도를 넘는 트랙에서 소리를 가장 덜 해치는 것부터 덜어 한 권에 맞춘다.
+ * 한 장으로 줄이기 (실험실 fitTrim, 글자 수 맞추기 창). 화음 분산을 해도 한도를 넘는 트랙에서 소리를 가장 덜 해치는 것부터 덜어 한 장에 맞춘다.
  * 음을 고치는 편집이라 사용자가 눌렀을 때만 부른다. 내보내기·악보책 나누기·분산·병합·글자 수 줄이기는 이 파일을 부르지 않는다.
  *
  * 1. 화음 분산만으로 되는지 본다 (fitOneBook). 안 되면 분산으로 줄인 곡을 바탕으로 삼는다.
@@ -57,7 +57,7 @@ import { writtenLength } from "./written-length.js";
 export type TrimLevel = "sound" | "double" | "inner";
 export const TRIM_LEVELS: readonly TrimLevel[] = ["sound", "double", "inner"];
 
-/** 손해 값과 고르는 범위. 게임 한도가 아니라 우리 잣대다 (설계 "바이노트 글자 수 조정하기" 2장). 고치면 같은 곡으로 다시 잰다 */
+/** 손해 값과 고르는 범위. 게임 한도가 아니라 우리 잣대다 (설계 "바이노트 한 장으로 줄이기" 2장). 고치면 같은 곡으로 다시 잰다 */
 export const TRIM_TUNING = {
   /** 볼륨 다듬기: 바로 앞 음과 이만큼까지 다르면 맞춘다. 원래 v에서도 이보다 멀어지지 않는다 */
   volumeStep: 2,
@@ -186,7 +186,7 @@ export interface TrimLevelResult {
 export type TrimStatus =
   /** 모든 트랙이 한도 안이라 할 일이 없다 */
   | "fits"
-  /** 화음 분산만으로 한 권에 들어간다 */
+  /** 화음 분산만으로 한 장에 들어간다 */
   | "spread"
   /** 넘치는 트랙에 게임 글로 다시 쓸 수 없는 음이 있거나(겹친 음, 못 쓰는 길이) 잠겨 있다 */
   | "stuck"
@@ -1163,6 +1163,6 @@ export function fitTrim(song: Song, profile: GameProfile, options: TrimOptions =
 }
 
 /** 고른 단계의 결과를 곡에 넣는 명령. 계산은 워커에서 이미 했으므로 그 결과 곡(before를 조정한 after)을 그대로 넣는다. 그사이 곡이 바뀌었으면 넣지 않는다 */
-export function trimSong(before: Song, after: Song, label = "글자 수 조정하기"): Command {
+export function trimSong(before: Song, after: Song, label = "한 장으로 줄이기"): Command {
   return { label, apply: (song) => (song === before ? after : song), invert: (was) => restoreSong(was) };
 }

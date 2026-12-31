@@ -57,6 +57,7 @@ import { songJoins,
   type TimeSigEvent,
   type Track,
   type TrackText,
+  printBreakOf,
 } from "@mmlce/core";
 import { parseMml, type ParseResult } from "./parser.js";
 import { readEdit } from "./read-edit.js";
@@ -270,6 +271,28 @@ export function uniqueNoteIds(tracks: readonly Track[]): Track[] {
   });
 }
 
+/**
+ * 다시 쓴 글을 읽은 음(read)이 다시 쓰기 전 음(notes)의 id를 물려받게 한다. 소리가 같은 글이라 자리와 높이는 그대로이고 길이만 & 조각으로 나뉘거나 합쳐지므로,
+ * 같은 자리에서 시작하는 음은 그 음이고 새로 생긴 조각만 새 id를 받는다. 음이 어디서 왔는지를 id로 따라가려면(곡 전체 계획의 장부) 글을 다시 읽는 곳은 여기뿐이어야 한다.
+ * taken: 곡에서 쓰고 있는 id (새 id를 더한다)
+ */
+export function inheritNoteIds(notes: readonly Note[], read: readonly Note[], taken: Set<string>): Note[] {
+  const old = [...notes].sort((a, b) => cmp(a.start, b.start));
+  let k = 0;
+  return read.map((n) => {
+    while (k + 1 < old.length && cmp(old[k + 1]!.start, n.start) <= 0) k++;
+    const from = old[k];
+    if (from && eq(from.start, n.start)) return from.id === n.id ? n : { ...n, id: from.id };
+    const stem = from?.id ?? n.id;
+    let id: string;
+    let i = 1;
+    do id = `${stem}&${++i}`;
+    while (taken.has(id));
+    taken.add(id);
+    return { ...n, id };
+  });
+}
+
 /** 템포 목록에서 지울 것들을 하나씩만 뺀다 (같은 위치·같은 빠르기가 여러 트랙에 있을 수 있음) */
 function removeEach(from: readonly TempoEvent[], remove: readonly TempoEvent[], same: (e: TempoEvent, r: TempoEvent) => boolean = (e, r) => e.bpm === r.bpm && cmp(e.at, r.at) === 0): TempoEvent[] {
   const out = [...from];
@@ -400,6 +423,7 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
   // 어느 채널에도 쓸 수 없는 템포가 있으면 (잠근 트랙만 경계가 맞는 등) 그대로 둔다. 뒤 음 경계로 옮겨 쓴 템포는 출력과 같으므로 괜찮다
   if (dropped.length > 0) return { song, kept: "tempo" };
   const tracks: Track[] = [];
+  const taken = new Set(song.tracks.flatMap((t) => t.notes.map((n) => n.id)));
   for (const t of song.tracks) {
     // 잠근 트랙은 글도 그대로 둔다
     if (locked?.has(t.id)) {
@@ -417,7 +441,7 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
     // 곡을 그대로 둔다 (글자 수를 줄이려다 음을 잃거나 게임이 못 읽는 글로 바꾸지 않게)
     if (!textMatches(read, t.notes, outProfile.length) || !lengthsInRange(mml.text, outProfile.length)) return { song, kept: "notes" };
     // 틱 셈 게임에서 칸 밖 음(정확한 분수)은 그대로 둔다. 글은 게임 모양이고 곡은 정확한 자리를 지킨다
-    const notes = gameNotes(t.notes, outProfile.length).notes === t.notes ? carryTabStrings(t.notes, read) : t.notes;
+    const notes = gameNotes(t.notes, outProfile.length).notes === t.notes ? carryTabStrings(t.notes, inheritNoteIds(t.notes, read, taken)) : t.notes;
     tracks.push({ ...t, notes, mml });
   }
   // 원문 끝 쉼표가 사라져 악보가 짧아지지 않게 악보 길이를 지킨다 (score-end.ts). 쉼표와 그 자리 템포만 붙으므로 음은 그대로.
@@ -894,7 +918,7 @@ export interface DeleteBarsCheck {
 /** before에 있던 안 끝낸 작업 메모 가운데 after에 없는 것의 수 (마디 빼기·지우기로 사라진 할 일) */
 export function lostOpenMemos(before: Song, after: Song): number {
   const kept = new Set(after.markers.map((m) => m.id));
-  return before.markers.filter((m) => m.kind === "memo" && !m.done && !kept.has(m.id)).length;
+  return before.markers.filter((m) => m.kind === "memo" && !m.done && printBreakOf(m) === undefined && !kept.has(m.id)).length;
 }
 
 export function checkDeleteBars(song: Song, ranges: readonly BarRange[]): DeleteBarsCheck {
@@ -1329,6 +1353,19 @@ export function setTracksNotes(changes: readonly { trackId: string; notes: reado
       };
       return keepTextEnd(song, next, [...byId.keys()], keep);
     },
+    invert: (before) => restoreSong(before),
+  };
+}
+
+/**
+ * 음에 적는 방법(직접 고른 이름, 옥타브 표시)만 바꾸는 명령. 소리와 글자는 그대로이므로 쓴 MML 원문(띄어쓰기, 주석, 표기)도 그대로 둔다.
+ * notes는 그 트랙의 음 전체이고, 이 두 칸 말고는 같아야 한다 (다른 것이 바뀌면 setTracksNotes)
+ */
+export function setNoteMarks(changes: readonly { readonly trackId: string; readonly notes: readonly Note[] }[], label = "오선보 표기"): Command {
+  const byId = new Map(changes.map((c) => [c.trackId, c.notes]));
+  return {
+    label,
+    apply: (song) => ({ ...song, tracks: song.tracks.map((t) => (byId.has(t.id) ? { ...t, notes: byId.get(t.id)! } : t)) }),
     invert: (before) => restoreSong(before),
   };
 }

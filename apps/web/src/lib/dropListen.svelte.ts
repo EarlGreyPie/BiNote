@@ -1,7 +1,7 @@
 import type { Note, Rat, Song } from "@mmlce/core";
 import { droppedBars, droppedListenStart, type MergeListenMode } from "./chordTools";
 
-/** 음을 빼는 창(화음 병합, 글자 수 조정하기)이 듣기에 넘기는 것. 창의 상태가 바뀌면 다시 읽는다 */
+/** 음을 빼는 창(화음 병합, 한 장으로 줄이기)이 듣기에 넘기는 것. 창의 상태가 바뀌면 다시 읽는다 */
 export interface DropListenSource {
   readonly song: Song;
   /** 들을 것이 있고 계산이 끝났는지 */

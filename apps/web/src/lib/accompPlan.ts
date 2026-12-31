@@ -5,6 +5,7 @@ import {
   INSTRUMENTS,
   maxChordsOf,
   planAccomp,
+  rhythmCount,
   ratKey,
   songChordNames,
   soundingRangeOf,
@@ -22,6 +23,7 @@ import {
   type Rat,
   type Song,
 } from "@mmlce/core";
+import { voiceDrops, type VoiceDropOptions, type VoicePlace } from "@mmlce/mml";
 import { accompCountOf, type AccompChoice, type AccompMade, type AccompPlace } from "./accompOptions";
 
 /**
@@ -56,7 +58,7 @@ export function accompSetting(song: Song, profile: GameProfile, choice: AccompCh
     newInstrument,
     instrument: place === "same" ? melodyInstrument : newInstrument,
     maxTracks: place === "same" ? sameRoom : maxChordsOf(profile, newInstrument),
-    count: accompCountOf({ count: choice.count, place }),
+    count: rhythmCount(choice.rhythm, accompCountOf({ count: choice.count, place })),
     vol,
     bassVol: clamp(vol + (defaults.bassVol - defaults.vol)),
   };
@@ -129,6 +131,27 @@ export function accompPlan(
     },
     newId,
   );
+}
+
+/** 넣으면 새로 생기는, 게임에서 음이 빠질 자리(drop)와 아슬아슬한 자리(near)의 수 */
+export interface AccompVoice {
+  readonly drop: number;
+  readonly near: number;
+}
+/**
+ * 넣기 전 곡과 넣은 뒤 곡의 연주 누락음(voiceDrops)을 견준다. 리듬을 가리지 않는 한 계산이고 화음 반주 넣기와 화음으로 시작이 같이 쓴다.
+ * 이미 있던 자리는 세지 않고, 아슬아슬하던 자리가 빠지게 되거나 빠지는 음이 늘면 센다. 규칙이 없는 게임이면 늘 0이다
+ */
+export function accompVoice(before: Song, after: Song, profile: GameProfile, canonicalOf: VoiceDropOptions["canonicalOf"]): AccompVoice {
+  const options: VoiceDropOptions = canonicalOf ? { canonicalOf } : {};
+  const key = (p: VoicePlace) => `${ratKey(p.at)} ${p.instrument} ${p.zone.low}`;
+  const old = new Map(voiceDrops(before, profile, options).map((p) => [key(p), p]));
+  const added = voiceDrops(after, profile, options).filter((p) => {
+    const was = old.get(key(p));
+    return !was || (p.level === "drop" && (was.level === "near" || p.count > was.count));
+  });
+  const drop = added.filter((p) => p.level === "drop").length;
+  return { drop, near: added.length - drop };
 }
 
 /** 계획에 넣는 칸 */

@@ -90,7 +90,7 @@ test.describe("실험실 켬", () => {
     await paste(/덮어쓰기/);
     await expect(trackEditor(page)).toContainText("l1cc");
     await expect(summary(page)).toHaveCount(0);
-    await paste(/^지금 곡에 더하기/);
+    await paste(/^지금 곡에 추가/);
     await expect(summary(page)).toContainText("연주자 2명");
   });
 

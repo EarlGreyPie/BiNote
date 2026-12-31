@@ -27,7 +27,7 @@
     where: (trackId: string) => string;
     onseek: (at: Rat) => void;
     onsplit: () => void;
-    /** 글자 수 조정하기 칸으로 (실험실 fitTrim. 없으면 링크를 두지 않는다) */
+    /** 한 장으로 줄이기 칸으로 (실험실 fitTrim. 없으면 링크를 두지 않는다) */
     ontrim?: (() => void) | undefined;
     onapply: (command: Command) => void;
     onclose: () => void;

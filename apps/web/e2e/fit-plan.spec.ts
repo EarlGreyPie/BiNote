@@ -144,7 +144,7 @@ test("음을 빼지 않아 목표에 못 닿으면 까닭과 단계마다 빠지
   await done(page);
   const cut = panel(page).getByRole("radiogroup", { name: "음 빼기" });
   await expect(cut.getByRole("radio", { name: "빼지 않음" })).toBeChecked();
-  const short = panel(page).getByRole("status", { name: "목표에 못 미친 까닭" });
+  const short = panel(page).getByRole("status", { name: "목표에 못 미친 이유" });
   await expect(short).toContainText(/음을 빼지 않으면 1[3-7]트랙이 가장 적습니다. 목표는 12트랙입니다./);
   await expect(short).toContainText(/안쪽 음까지 빼기\s*1[0-2]트랙 · 음 \d+개 빠짐/, { timeout: 90_000 });
   // 닿지 못한 다른 목표를 음이 빠지지 않는다고 말하지 않는다. 계산이 끝나도 단계는 그대로다
@@ -181,7 +181,7 @@ test("타악기는 1트랙 그대로 맞추고, 음 길이는 고른 때만 늘�
   await perc.getByRole("combobox").selectOption("none");
   await perc.getByRole("radio", { name: "다른 트랙으로 나누기" }).check();
   await done(page);
-  await expect(drum).toContainText("빈 트랙 1개를 더해 나누기");
+  await expect(drum).toContainText("빈 트랙 1개를 추가해 나누기");
 });
 
 test("악기를 직접 바꾸면 그 악기로 다시 계산하고 음역을 벗어나는 음을 알린다", async ({ page }) => {
@@ -315,6 +315,22 @@ test("넘친 트랙이 있고 조를 옮기면 글자 수가 줄 때 알리고, 
   await expect(note).toHaveCount(0);
 });
 
+test("계산을 멈추면 앞의 조건으로 만든 계획은 적용할 수 없다", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openSample(page);
+  await openPlan(page);
+  await done(page);
+  const apply = panel(page).locator("footer").getByRole("button");
+  await expect(apply).toBeEnabled();
+  await panel(page).getByRole("group", { name: "전체 트랙 수" }).getByRole("button", { name: "18", exact: true }).click();
+  await panel(page).getByRole("button", { name: "멈추기", exact: true }).click();
+  await expect(panel(page).getByRole("progressbar")).toHaveCount(0);
+  await expect(apply).toBeDisabled();
+  await panel(page).getByRole("button", { name: "다시 계산" }).click();
+  await done(page);
+  await expect(apply).toBeEnabled();
+});
+
 test("계획이 바꾸는 음을 피아노롤, 타브, 오선보에 표시한다", async ({ page }) => {
   test.setTimeout(240_000);
   await openSample(page);
@@ -339,12 +355,55 @@ test("계획이 바꾸는 음을 피아노롤, 타브, 오선보에 표시한다
   }
 });
 
+/** 피아노 6트랙. 1마디 1.5박에 소리가 9개가 되어 하나가 게임에서 빠진다 (voice-drop.spec.ts와 같은 곡) */
+const FULL = "MML@t120o4e1,t120o4f1,t120o4g1,t120o4a16b16r2..,t120o4a+16r16v13>c2,t120o4f+16r16v8>c2;";
+const voiceStep = (page: Page, name: string) => panel(page).getByRole("radiogroup", { name: "연주 누락음" }).getByRole("radio", { name });
+
+test("연주 누락음을 함께 고치고, 줄과 합계에 보이고, 실행 취소 한 번으로 돌아온다", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await pasteAsNewSong(page, FULL);
+  await openPlan(page);
+  await done(page);
+  // 처음에는 고치지 않고 자리 수만 알린다
+  await expect(voiceStep(page, "고치지 않음")).toBeChecked();
+  await expect(total(page)).toContainText("게임에서 음이 빠질 자리 1곳");
+  await expect(panel(page).getByRole("button", { name: "적용", exact: true })).toBeDisabled();
+  await voiceStep(page, "1 넘친 자리만").check();
+  await done(page);
+  await expect(rows(page)).toContainText("연주 누락음 고치기 (끝 0개, 음 1개)");
+  await expect(total(page)).toContainText("연주 누락음: 끝 줄이기 0개 · 음 빼기 1개 · 남는 자리 0곳");
+  const box = panel(page).getByRole("group", { name: "연주 누락음 고치기" });
+  await expect(box.getByRole("group", { name: "주선율 트랙" }).getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await expect(box.getByRole("button", { name: "덜 빼기" })).toHaveAttribute("aria-pressed", "true");
+  await panel(page).locator("details").filter({ hasText: "빠지는 음:" }).locator("summary").click();
+  await expect(panel(page).locator(".drops li").first()).toContainText("연주 누락음");
+  await shot(page, "voices");
+  // 모든 트랙을 주선율로 하면 고칠 것이 없어 자리가 남는다
+  const lines = await box.getByRole("group", { name: "주선율 트랙" }).getByRole("checkbox").all();
+  for (const c of lines) await c.check();
+  await done(page);
+  await expect(total(page)).toContainText("음 빼기 0개 · 남는 자리 1곳");
+  for (const [k, c] of lines.entries()) if (k !== 4) await c.uncheck();
+  await done(page);
+  await panel(page).getByRole("button", { name: /적용$/ }).click();
+  await expect(total(page)).toContainText("5트랙 → 5트랙");
+  await expect(total(page)).not.toContainText("빠질 자리");
+  await dialog(page).getByRole("button", { name: "닫기" }).first().click();
+  await focusRoll(page);
+  await page.keyboard.press("Control+z");
+  await openPlan(page);
+  await done(page);
+  await expect(total(page)).toContainText("게임에서 음이 빠질 자리 1곳");
+});
+
 test.describe("휴대폰", () => {
   test("좁은 화면에서는 악기마다 카드로 쌓이고 가로로 넘치지 않는다", async ({ page }) => {
     test.setTimeout(120_000);
     await openSample(page);
     await openPlan(page);
     await done(page);
+    await voiceStep(page, "1 넘친 자리만").check();
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await dialog(page).evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);
     await expect(row(page, PIANOS).getByRole("button", { name: "직접", exact: true })).toBeVisible();

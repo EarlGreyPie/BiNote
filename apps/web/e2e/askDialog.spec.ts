@@ -65,7 +65,7 @@ test("새 악보 물음: 이름과 본문이 읽히고, Esc는 그만두며, 물
   await menu(page, "파일", /^새 악보/);
   const ask = page.getByRole("alertdialog", { name: "새 악보를 만들까요?" });
   await expect(ask).toBeVisible();
-  await expect(ask).toHaveAccessibleDescription(/지난 작업 되살리기/);
+  await expect(ask).toHaveAccessibleDescription(/지난 작업 열기/);
   await expect(ask.getByRole("button", { name: "새로 만들기" })).toBeFocused();
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Escape");

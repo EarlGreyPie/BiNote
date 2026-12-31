@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, rat, type GameProfile, type Note, type Player, type Song, type Track } from "@mmlce/core";
-import { ensembleSummary, fitPlan, fitPlanSong, fitPlanTable, measureTracks, parseTrackText, type FitPlan, type FitPlanOptions } from "../src/index.js";
+import { ensembleSummary, fitPlan, fitPlanSong, fitPlanTable, measureTracks, parseTrackText, scoreAlone, type FitPlan, type FitPlanOptions } from "../src/index.js";
+import { crowded as crowdedSong } from "./voice-songs.js";
 
 const piano = (id: string): Player => ({ id, name: id, instrument: { canonical: "piano" } });
 const flute: Player = { id: "f", name: "플루트", instrument: { canonical: "flute" } };
@@ -145,6 +146,43 @@ describe("곡 전체 계획: 트랙 나누기", () => {
 });
 
 describe("곡 전체 계획: 글자 수 맞추기", () => {
+  it("악보 하나만 떼어 맞출 때도 다른 악보와 함께 끝나려고 붙는 쉼표를 센다", () => {
+    const s = song([piano("p1"), piano("p2")], [track("a", "p1", "o4c16r16e16r16g8r8".repeat(6)), track("b", "p2", "o4c1&c1&c1&c1&c1&c1&c1&c1&c1")]);
+    const { chars } = measureTracks(s, MOBILE_PROFILE).get("a")!;
+    expect(measureTracks({ ...s, players: [s.players[0]!], tracks: [s.tracks[0]!] }, MOBILE_PROFILE).get("a")!.chars).toBeLessThan(chars);
+    expect(measureTracks(scoreAlone(s, "p1"), MOBILE_PROFILE).get("a")!.chars).toBe(chars);
+    // 더 줄일 수 없으면 맞지 않는다고 알리고, 떼어 낼 때 적은 끝자리는 곡에 남지 않는다
+    const p = plan(s, {}, limit(chars - 1));
+    expect(p.rows[0]!.blocked).toEqual({ kind: "over", left: 1 });
+    expect(p.song).toMatchObject({ players: s.players, tracks: [{ id: "a" }, { id: "b" }] });
+    expect(Object.getOwnPropertySymbols(p.song)).toEqual([]);
+    for (let seed = 1; seed <= 30; seed++) {
+      const x = crowdedSong(seed);
+      const whole = measureTracks(x, MOBILE_PROFILE);
+      for (const { id } of x.players) for (const [key, m] of measureTracks(scoreAlone(x, id), MOBILE_PROFILE)) expect([seed, key, m.text]).toEqual([seed, key, whole.get(key)!.text]);
+    }
+  });
+
+  it("다른 악보가 더 늦게 끝나도 타악기를 여러 트랙으로 나눈다", () => {
+    const s = song([drum, piano("p1")], [beats("t", 4), track("a", "p1", "o4c1&c1&c1&c1&c1&c1")]);
+    const p = plan(s, { cut: "none", fixed: { "d:bass-drum": { split: true, longer: "8" } } }, limit(50));
+    const r = row(p, "d:bass-drum");
+    expect(r.blocked).toBeUndefined();
+    expect(r).toMatchObject({ after: { tracks: 4, dropped: 0 } });
+    expect(fits(p, limit(50))).toBe(true);
+    expect(heads(p.song)).toEqual(heads(s));
+  });
+
+  it("비어 있던 트랙에 음을 옮길 때도 정한 트랙 수를 넘지 않는다", () => {
+    const s = song([piano("p1")], [track("a", "p1", "o4c16r16e16r16g8r8".repeat(12)), track("b", "p1", "")]);
+    const tight = limit(Math.ceil(measureTracks(s, MOBILE_PROFILE).get("a")!.chars * 0.7));
+    const used = (target: number) => plan(s, { target, cut: "none" }, tight).song.tracks.filter((t) => t.notes.length > 0).length;
+    expect(used(1)).toBe(1);
+    // 남는 트랙이 있으면 빈 트랙을 쓴다
+    expect(plan(s, { target: 2 }, tight)).toMatchObject({ tracks: 2, dropped: 0 });
+    expect(plan(s, { target: 2 }, tight).song.tracks).toHaveLength(2);
+  });
+
   const long = "o4c16d16e16f16g16a16b16g16".repeat(12);
   const crowded = song([piano("p1")], [track("a", "p1", long), track("b", "p1", `o3${"c1".repeat(6)}`)]);
 

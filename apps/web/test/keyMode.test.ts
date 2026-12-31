@@ -17,7 +17,7 @@ const all = (s: Song) => s.tracks.map((track) => ({ track, notes: track.notes })
 const pitches = (s: Song) => s.tracks.map((t) => t.notes.map((n) => n.pitch));
 const toMinor = (tonics: number[], minorKind: KeyModeOptions["minorKind"] = "natural"): KeyModeOptions => ({ mode: "major", minorKind, tonics, withKeys: true });
 
-describe("조성 변환 창 계산", () => {
+describe("장조·단조 바꾸기 창 계산", () => {
   it("다장조 곡을 추정하고 자연단음계로 바꾸면 미·라·시만 내려가고, 곡 처음에 다단조 조표가 들어간다", () => {
     const s = song("l4 o4 cdefgab>c", "l2 o3 ce");
     const segments = keyModeSegments(s, all(s));
@@ -104,12 +104,12 @@ describe("조성 변환 창 계산", () => {
   });
 });
 
-describe("조성 변환 명령 (setNotesAndKeys)", () => {
+describe("장조·단조 바꾸기 명령 (setNotesAndKeys)", () => {
   it("음과 조표가 실행 취소·다시 실행 한 칸으로 함께 움직이고, 편집 검사를 지난다", () => {
     const s = song("l4 o4 cdefgab>c", "l2 o3 ce");
     const h = guarded(s);
     const plan = planKeyMode(s, all(s), keyModeSegments(s, all(s)), toMinor([0]), { bars: undefined, end: rat(2) });
-    h.run(setNotesAndKeys(plan.changes, plan.keys, "조성 변환"));
+    h.run(setNotesAndKeys(plan.changes, plan.keys, "장조·단조 바꾸기"));
     expect(h.refused).toBe(false);
     expect(pitches(h.song)).toEqual(pitches(plan.after));
     expect(h.song.keys).toEqual([{ at: ZERO, fifths: -3 }]);
@@ -149,7 +149,7 @@ describe("조성 변환 명령 (setNotesAndKeys)", () => {
 });
 
 describe("PC 드럼", () => {
-  it("조성 변환 대상에서 드럼 트랙을 뺀다", () => {
+  it("장조·단조 바꾸기 대상에서 드럼 트랙을 뺀다", () => {
     const s = song("l4 o2fa", "l4 o4ce");
     const drum: Song = { ...s, players: s.players.map((p) => ({ ...p, instrument: { canonical: "drum" } })) };
     expect(keyModeTargets(PC_PROFILE, s, all(s)).percussion).toBe(0);

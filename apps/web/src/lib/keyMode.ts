@@ -33,7 +33,7 @@ import { trackSoundingInstrument, trackSoundingRange, type CanonicalOf } from ".
 import { tabMissing } from "./tabFit";
 
 /**
- * 조성 변환 창(실험실 keyMode)의 계산. 범위 고르기는 App의 transposeTargets를 그대로 받고,
+ * 장조·단조 바꾸기 창(실험실 keyMode)의 계산. 범위 고르기는 App의 transposeTargets를 그대로 받고,
  * 여기서는 타악기 트랙을 빼고, 조표 구간마다 조를 추정하고, 바꾼 결과와 알림 숫자를 센다. 곡은 바꾸지 않는다
  */
 

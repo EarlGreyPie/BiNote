@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chordName, cmp, songChordNames, toFloat, type NamedChord, type Rat, type Song } from "@mmlce/core";
+  import { chordName, cmp, sectionMarkers, songChordNames, toFloat, type NamedChord, type Rat, type Song } from "@mmlce/core";
   import { adviseJoint, jointTable, type JointAdvice, type JointChoice, type OrderJoint } from "@mmlce/mml";
   import { flushSync, onDestroy, onMount } from "svelte";
   import { i18n, t } from "./i18n.svelte";
@@ -127,7 +127,7 @@
   const out = $derived(removedParts(order));
   const same = $derived(sameOrder(order));
   const markers = $derived(freshOrder(song).items.length);
-  const noMarkers = $derived(!song.markers.some((m) => m.kind !== "memo"));
+  const noMarkers = $derived(sectionMarkers(song.markers).length === 0);
   const item = $derived(picked?.kind === "item" ? order.items.find((x) => x.uid === picked!.uid) : undefined);
   const pair = $derived(picked?.kind === "joint" ? jointItems(order, picked.uid) : undefined);
   const pickupItem = $derived(order.items.find((x) => pinned(song, x)));

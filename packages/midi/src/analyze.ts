@@ -13,6 +13,8 @@ export interface RawNote {
   readonly velocity: number;
   /** 타브 줄 번호 (1 = 가장 높은 줄). MusicXML에서 읽었을 때만 */
   readonly string?: number;
+  /** 악보에 적힌 음 이름 ("db", "c##". MusicXML에서 읽었을 때만). 가져온 곡에는 자동 이름과 다를 때만 남긴다 */
+  readonly name?: string;
   /** 악보 성부 (MusicXML에서 읽었을 때만). 칸 맞춤 없이 가져올 때 다른 성부의 같은 높이 음을 자르지 않는다 */
   readonly voice?: string;
   /**

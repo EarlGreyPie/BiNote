@@ -53,10 +53,20 @@ describe("정리할 작업 고르기", () => {
   it("본문은 넘칠 때만 읽는다", () => {
     expect(needsSweep(KEEP_WORKS)).toBe(false);
     expect(needsSweep(KEEP_WORKS + 1)).toBe(true);
+    // 이미 정리하고도 남은 수면 저장할 때마다 다시 읽지 않는다
+    expect(needsSweep(KEEP_WORKS + 1, KEEP_WORKS + 1)).toBe(false);
+    expect(needsSweep(KEEP_WORKS + 2, KEEP_WORKS + 1)).toBe(true);
   });
 });
 
 describe("workStore (자동 보존 저장소)", () => {
+  it("열기만 한 곡은 고친 작업을 밀어내지 않고, 최근 하나만 남긴다", () => {
+    const edited = Array.from({ length: KEEP_WORKS }, (_, i) => ({ id: `w${i}`, savedAt: i }));
+    const seen = [1, 2, 3].map((i) => ({ id: `u${i}`, savedAt: 1000 + i, untouched: true as const }));
+    expect(staleWorks([...edited, ...seen], "u3").sort()).toEqual(["u1", "u2"]);
+    expect(staleWorks([...edited, ...seen], "u1")).toEqual(["u2"]);
+  });
+
   it("beta.32가 남긴 작업을 그대로 보이고 되살린다", async () => {
     const now = Date.now();
     await seedBeta32([work("old-a", now - 2000), work("old-b", now - 1000)]);
@@ -101,11 +111,28 @@ describe("workStore (자동 보존 저장소)", () => {
       throw new DOMException("full", "QuotaExceededError");
     });
     expect(await store.saveWork(work("a", 1))).toBe("quota");
-    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+    // 새로 연 연결에서도 안 되면 실패다
+    const broken = () => {
       throw new DOMException("nope", "InvalidStateError");
-    });
+    };
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(broken).mockImplementationOnce(broken);
     expect(await store.saveWork(work("a", 2))).toBe("failed");
     expect(await store.saveWork(work("a", 3))).toBe("saved");
+  });
+
+  it("열어 둔 연결이 끊겼으면 새로 열어 적는다 (아이패드에서 앱을 가려 둔 뒤)", async () => {
+    const store = await freshStore();
+    expect(await store.saveWork(work("a", 1))).toBe("saved");
+    const opened = vi.spyOn(indexedDB, "open");
+    expect(await store.saveWork(work("a", 2))).toBe("saved");
+    // 평소에는 다시 열지 않는다
+    expect(opened).not.toHaveBeenCalled();
+    vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementationOnce(() => {
+      throw new DOMException("closing", "InvalidStateError");
+    });
+    expect(await store.saveWork(work("a", 3))).toBe("saved");
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect((await store.loadWork("a"))?.savedAt).toBe(3);
   });
 });
 

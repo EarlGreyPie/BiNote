@@ -38,6 +38,8 @@ export const SEED_SCORE = {
   avoidNote: 4,
   /** 화음 밖 음에 온음보다 넓게 뛰어 들어오거나 나갈 때 */
   nonChordLeap: 3,
+  /** 셋잇단 안에서 완전4도보다 넓게 뛸 때 */
+  tripletLeap: 1.5,
 
   // ── 움직임 ──
   /** 음 사이 거리. 차례대로 0반음(같은 음), 1반음, 2반음 … 12반음 이상 */
@@ -90,6 +92,9 @@ export const SEED_FORMS: readonly (readonly [number, number, number])[] = [
   [0, 1, 1],
   [0, 1, 2],
 ];
+
+/** 셋잇단 넣기를 켰을 때 악구(네 마디)마다 셋잇단으로 바꾸는 박의 수 */
+export const SEED_TRIPLETS: Readonly<Record<SeedDensity, number>> = { calm: 0, normal: 1, dense: 2 };
 
 /** 높낮이 모양: 악구 안 자리(0 처음, 1 끝) → 가운데 높이에서 몇 반음 */
 export const SEED_CONTOURS: readonly ((t: number) => number)[] = [

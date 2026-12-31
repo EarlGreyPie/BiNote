@@ -15,7 +15,7 @@
     onclose: () => void;
     /** 곡 프로필의 길이 한도 */
     limit: LengthLimit;
-    /** 실험실이 켜져 있으면 박마다 고르기·시작과 끝 따로·기준·연주 시각으로 되돌리기를 보인다 (beatGrid) */
+    /** 실험실이 켜져 있으면 박마다 고르기·기준·연주 시각으로 되돌리기를 보인다 (beatGrid) */
     labsOn?: boolean;
     /** 고른 음 가운데 연주 시각이 있는 음 수 */
     played?: number;
@@ -38,22 +38,38 @@
     strength: (typeof STRENGTHS)[number];
     swing: "" | "8" | "16";
     ratio: SwingRatio;
+    /** 스윙을 켜기 전의 "맞출 것". 스윙을 끄면 이 값으로 돌아간다 */
+    before: SnapWhat;
   }
+  const WHATS: readonly SnapWhat[] = ["move", "start", "end", "both"];
   const parse = (raw: unknown): Saved => {
     const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    const swing = v.swing === "8" || v.swing === "16" ? v.swing : "";
+    const what = WHATS.find((w) => w === v.what) ?? "move";
+    // 통째로 옮기기 + 스윙은 음이 겹쳐 사라진다: 저장된 설정이 그러면 시작과 끝 따로로 연다
+    const heal = swing !== "" && what === "move";
     return {
       grid: SNAP_GRIDS.some((g) => g.d === v.grid && isGridDivision(g.d, gridLimit)) || (labsOn && v.grid === BEAT) ? (v.grid as number) : 16,
-      what: v.what === "start" || v.what === "end" || (labsOn && v.what === "both") ? v.what : "move",
+      what: heal ? "both" : what,
       basis: labsOn && played > 0 && v.basis === "played" ? "played" : "now",
       strength: STRENGTHS.includes(v.strength as never) ? (v.strength as Saved["strength"]) : 100,
-      swing: v.swing === "8" || v.swing === "16" ? v.swing : "",
+      swing,
       ratio: v.ratio === "3:1" || v.ratio === "3:2" ? v.ratio : "2:1",
+      before: WHATS.find((w) => w === v.before) ?? (swing ? "move" : what),
     };
   };
 
   let dialog: HTMLDialogElement;
   let form = $state<Saved>(loadStored(KEY, (raw) => parse(parseJson(raw))));
   const beat = $derived(labsOn && form.grid === BEAT);
+  /** 스윙을 켜면 시작과 끝을 따로 맞추고, 끄면 켜기 전 값으로 돌아간다. 켠 채 다른 값을 고르는 것은 막지 않는다 */
+  function setSwing(swing: Saved["swing"]) {
+    if (swing && !form.swing) form = { ...form, swing, before: form.what, what: "both" };
+    else if (!swing && form.swing) form = { ...form, swing, what: form.before };
+    else form = { ...form, swing };
+  }
+  /** 쌍 이름. 2:1이면 되는 길이를 붙인다: 8분 쌍 (6-12) */
+  const unitName = (n: 8 | 16) => (form.ratio === "2:1" ? t("ui.snapSwingUnitAs", { n, long: (n * 3) / 4, short: (n * 3) / 2 }) : t("ui.snapSwingUnit", { n }));
   /** 스윙 펴기 (기본 끔, 창을 열 때마다 끔) */
   let straighten = $state(false);
   const options = $derived<SnapOptions>({
@@ -103,7 +119,7 @@
       <option value="move">{t("ui.snapWhatMove")}</option>
       <option value="start">{t("ui.snapWhatStart")}</option>
       <option value="end">{t("ui.snapWhatEnd")}</option>
-      {#if labsOn}<option value="both">{t("ui.snapWhatBoth")}</option>{/if}
+      <option value="both">{t("ui.snapWhatBoth")}</option>
     </select>
 
     {#if labsOn}
@@ -121,12 +137,12 @@
 
     <span>{t("ui.snapSwing")}</span>
     <span class="row">
-      <select bind:value={form.swing} disabled={beat}>
+      <select bind:value={() => form.swing, setSwing} disabled={beat} aria-label={t("ui.snapSwing")} data-testid="snap-swing">
         <option value="">{t("ui.snapSwingOff")}</option>
-        <option value="8">{t("ui.snapSwingUnit", { n: 8 })}</option>
-        <option value="16">{t("ui.snapSwingUnit", { n: 16 })}</option>
+        <option value="8">{unitName(8)}</option>
+        <option value="16">{unitName(16)}</option>
       </select>
-      <select bind:value={form.ratio} disabled={!form.swing} aria-label={t("ui.snapSwingRatio")}>
+      <select bind:value={form.ratio} disabled={!form.swing} aria-label={t("ui.snapSwingRatio")} data-testid="snap-swing-ratio">
         <option value="2:1">{t("ui.snapSwing21")}</option>
         <option value="3:1">{t("ui.snapSwing31")}</option>
         <option value="3:2">{t("ui.snapSwing32")}</option>
@@ -142,6 +158,7 @@
   {/if}
   {#if form.strength !== 100}<p class="muted">{t("ui.snapStrengthHelp")}</p>{/if}
   <p class="muted">{t("ui.snapPreview", { moved: plan.moved, ms: plan.maxShiftMs })}</p>
+  {#if plan.kept > 0}<p class="muted" data-testid="snap-kept">{t("ui.snapKept", { count: plan.kept })}</p>{/if}
   {#if plan.pushed > 0}<p class="muted">{t("ui.snapPushed", { count: plan.pushed })}</p>{/if}
   {#if plan.cut + plan.removed + plan.collided > 0}<p class="msg-warn">{t("ui.snapLoss", { cut: plan.cut + plan.collided, removed: plan.removed })}</p>{/if}
   {#if plan.unwritable}<p class="msg-warn">{t("ui.snapUnwritable")}</p>{/if}

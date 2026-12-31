@@ -2,6 +2,100 @@
 
 What changed in each BiNote version, from 1.0.0 on. Earlier versions (beta and rc) are written only in Korean, in [CHANGELOG.md](../../CHANGELOG.md). A new version applies when you reopen the app. You can see your version at the bottom of Settings or under ? → About BiNote.
 
+## 1.1.5-beta.10 (2026-12-31)
+
+The tenth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).
+
+### Changes and improvements
+
+- **How to connect** in **MIDI output** (Labs) and the guide now explain how to create a virtual MIDI port on Windows. With ports from the MIDI Settings app, choose (A) on one side and (B) on the other.
+- Playback looks smoother on slow devices. Marking the note that is sounding in the MML editor and drawing the tab now take less work. The sounding note has a yellow background and an underline instead of an outline.
+- The start screen and chapter 14 of the guide now list the minimum for mobile devices and the recommendation for large scores: 4 GB of memory and iPadOS or iOS 17 on iPad and iPhone (6 GB for large scores), and 6 GB of memory and Android 11 on Android (8 GB for large scores). These have not been tested on devices yet. BiNote is not blocked on devices below the minimum.
+- If the app closed unexpectedly, the start screen asks whether to continue the song you had open. On phones and iPad, it may also ask after you swipe the app away.
+- The **staff view** appears sooner for songs with many tracks, and playback stutters less on slow devices. Staves on screen are drawn first, and the rest are drawn as you scroll.
+- **Show score book cuts** now makes it clear where sound is lost. The next book starts about 1 second late, so the code of the book before it ends that much early, and the sound in that stretch is not in the code you copy. How a song is split has not changed.
+  - The piano roll, tab and staff show the stretch with hatching instead of a light tint, and add a label such as “0.40 s of sound cut” when sound is lost.
+  - Click a label such as “Book 2” to open **Split into score books** at that cut.
+  - **Split into score books** shows how many seconds of sound each book loses, and tells you again when you copy that book. Places where several tracks sound together are counted once.
+- You can choose how the score book moves to the next book at each book cut marker (**Book cut markers** in Labs).
+  - **Keep in time** (default): moves on without a pause. About 1 second of sound at the end of the book is lost.
+  - **Keep the sound**: plays to the end, pauses for about 1 second, then moves on. Held notes ring out in the book before the cut, and every player's book is made the same length so the next one starts together.
+  - Turn on **Split score books here** in the tempo, meter and marker window, press **More** in the marker list, or choose it at a cut in **Split into score books**. The piano roll, tab and staff show how long the pause is.
+- **Split into score books** has a new **Listen to this cut** button. It joins the code of the two books as the game plays them and plays the part around the cut.
+- Rows in the **Marker list** are shorter. Press **More** (the down arrow) at the end of a row to show **Loop**, **Duplicate…** and the new **Delete marker** below it.
+- Deleting a book cut marker (Labs) also clears the score book split you set with it. When you delete all of them, every fixed cut is released and splitting is automatic again. Undo brings back the markers and the split together.
+- Even with **Show score book cuts** on, automatic cuts appear only after you run **Split into score books** once in the open song. They are hidden again when you delete all book cut markers. Book cut markers you placed are always shown.
+- **Export MML** and **Split into score books** now have **Copy title**. It copies a title for the score in the game and adds a number when there are several scores or books, as in “Night Walk Score 2” or “Night Walk Book 3”.
+- The player name boxes in the **Ensemble guide** (Labs) now appear only after you press **Make role list**. Names you wrote still appear next to the instruments when the boxes are folded.
+- The **missing notes** check now uses values newly confirmed in the game. One sample zone of an instrument can play 8 sounds at once, and an ended sound keeps its place for about 0.27 seconds. That time and instruments other than piano and violin still need checking, and different devices may drop different notes, so it stays marked as not yet measured.
+  - Notes from all players on the same instrument are counted together. Before, each score was counted separately.
+  - The piano roll, tab and staff outline the notes the game would drop with a solid line and borderline notes with a dashed line. Borderline notes are in spots that are full with 8 sounds, where a note sometimes drops in an ensemble. Hover or press and hold to see the number of sounds at that moment. While **Fix missing notes** is open, notes to be removed or shortened also show the reason.
+  - Choosing a spot in the check list selects its notes.
+- Instead of delaying notes, **Fix missing notes** now adds markers, or shortens and removes notes. Choose one of three levels under **How much to fix**.
+  - **0 Mark only**: changes no notes and adds a marker at each spot. You can go from marker to marker and fix them by hand, and the markers are kept in a MabiIcco file (.mmi).
+  - **1 Overfull spots** (default): fixes only spots where more than 8 sounds play.
+  - **2 Keep one place free**: also fixes spots that are full with 8 sounds, so at most 7 remain. Notes may still drop on some devices.
+  - Choose **How to fix**. **Remove less** (default) shortens the ends of earlier notes, then removes doubled accompaniment notes, then chord notes. Notes that double the melody go last, and only at overfull spots. **Play it safe** also removes those and the lowest note where spots remain.
+  - Choose the **melody tracks**. Their notes are not changed. You can also limit the fix to a range of bars.
+  - The summary shows how many notes each method changes, and how many melody notes are doubled and how often doubling changes, before and after.
+  - The piano roll, tab and staff preview the notes to shorten.
+  - If shortening would push a track over the character limit, the next method is used. You can also let chord distribution make room.
+  - At each spot where a melody double would be removed, you can leave it or remove another note instead. Markers can be added at the spots that remain.
+  - Each spot shows the notes to change, and you can listen to it before and after the fix.
+  - The window has a section you can open that explains why notes drop and how to fix them by hand.
+  - **Fix missing notes** in **Song fix-up** (Labs) works like 1 Overfull spots with Remove less.
+- **Fix missing notes** has a new **Move by an octave** section. It shows how many dropped notes remain if you move a track instead of removing notes, and which tracks already play at that height. The sound changes, so listen and choose for yourself.
+- Added **Start the melody early** (not yet measured) to the same window. Instead of removing notes, it moves the melody and backing melody slightly earlier so that the accompaniment is dropped instead, either by phrase or for the whole track. It has not been checked in the game and may have no effect, so it starts turned off.
+- **Whole-song plan** (Labs) can also fix **missing notes**. It fixes them after merging, counts again once the characters fit, and puts back notes that no longer need to go. If fitting the tracks or characters newly drops the melody somewhere, those spots are listed. It is off by default.
+- **Keep a version before big changes** (Settings → Saving, on by default) now covers more tools. The current song is also kept before Fix missing notes, Compare instruments and keys and Match volume to the reference, and before Transpose, Major/minor change, Fit to key signature, Adjust volume, Chord attenuation or Restore tuplets is applied to the whole song.
+- When you listen to a bass drum, cymbal or snare drum track through **MIDI output** (Labs), you can turn on **Send pitches as written**. One track can then play every drum sound of the external instrument, such as snare and hi-hat, without changing the track instrument. The sound in the game and the MML do not change.
+- **Accidentals That Match the Key** (Labs → Show): in the staff view, notes outside the key signature get the name that key normally uses. In C major, E♭ is shown instead of D♯, or D♯ when an E follows. Double sharps and double flats are used only when they fit the next note exactly. This also applies to score printing and MusicXML.
+- **Part** layer (Labs): the piano roll and staff show only the tracks in the same score with the same instrument as the selected track. The staff gathers the tracks of a violin, lute, mandolin, folk guitar, ukulele, electric guitar, bass guitar or cello onto one staff. Turn that off in Labs → Show to keep one staff per track.
+- Score printing now has **Print each part separately**. Each part starts on a new page, with page numbers from 1 and the part name at the bottom.
+- **Write Parts at Sounding Pitch** (Labs → Show, off at first): instruments that sound in a different octave from the MML, such as the violin, are written at the pitch you hear. It applies only to the staff with the **Part** layer and to score printing.
+- **Staff Clef** (Labs): choose the treble, bass, alto or tenor clef in the track menu. The choice is saved in the song. With **Auto**, the cello and bass guitar use the bass clef, and the lute is written an octave higher, like the folk guitar.
+- **Staff Notation** (Labs, toolbar ⋯): change the accidental of the selected notes to another name with the same pitch (Alt+J), or add 8va and 8vb to reduce ledger lines. The same menu works in the piano roll, tab and staff, and the result is saved in the song.
+- **Tidy up** (Labs, top of the staff, off at first): tidies short gaps and overlaps between notes so fewer tiny rests are shown.
+- With **Note entry** on in the staff, clicking an empty line or space with a mouse or pen places a note there (Labs). A faint preview shows the note first. The **Draw** tool in the piano roll shows the same preview.
+- Score printing now has **Print breaks** (line and page), **Print marker names as rehearsal marks** and **Hide resting staves**. Breaks are saved in the song; earlier versions show them as work notes.
+- The new staff and print features only change how the score is shown. The sound, MML and character count stay the same.
+- **Add chord accompaniment** and **Start from chords** (Labs) have a new rhythm, **16th swing** (4/4). It splits two sixteenths into a 12th and a 24th and suits tempos from 70 to 110. In **Start from chords**, the eighths of the melody stay straight with this rhythm. Other rhythms make the same notes as before.
+- **Add chord accompaniment** and **Start from chords** (Labs) have three new triplet rhythms. **Broken triplets** and **Triplet beats** work in 2/4, 3/4, 4/4 and 2/2, and **Swing triplets** works in 4/4. Triplet beats uses up to 2 chord notes so that notes do not drop.
+- **Start from chords** (Labs) has a new **Add triplets** option. It turns some of beats 2 and 4 in the melody into triplets. It is on at first for triplet rhythms, and you can turn it on for eighth-note swing rhythms. It cannot be used with **Calm**.
+- **Add chord accompaniment** and **Start from chords** (Labs) now tell you before you add an accompaniment how many spots it creates that drop notes in the game, and how many are borderline.
+- In **Snap selected notes to grid**, turning swing on changes **Snap** to **Start and end separately**, and turning it off brings back the value you had before. **Start and end separately** no longer needs Labs. At 2:1 the pair names also show the lengths, as in “1/8 pairs (6-12)”.
+- The start screen now has a **Paste MML@** button next to **New score**. Before, the only way in was a link in the **What you can open** card. The start buttons are laid out three to a row, and **Start from chords** (Labs) moved to the end.
+- The **Paste MML@** window has a new **Paste from clipboard** button, shown while the box is empty.
+- On devices with a mouse, a line under the start buttons says you can also press Ctrl+V or drop a file.
+
+### Names and descriptions
+
+- Many names in the Korean interface have changed. Features, shortcuts, saved songs and settings are unchanged. In English, only the names below change.
+- The volume fader on each track is now called **Per-track volume** instead of **Playback volume**. It applies only when listening in the app and does not change the MML.
+- The volume used in the game is now shown as **MML volume (v)**. It replaces **Track volume v** and **Score volume v** in the track and score menus.
+- The preview window of **Tidy MML text** now has the same name as the menu.
+- The MIDI recording bar now labels the **Recording mode** and shows what the selected mode does. On phones, **Close** is now next to the title and the description is hidden while recording, so more of the score stays visible.
+- **Adjust to the limit** now always says at the top that notes may be trimmed or dropped.
+- The help for **Replace** in MIDI recording and tap entry now says that notes in bars you rested in are cleared too. The range that is cleared has not changed.
+
+### Fixes
+
+- Fixed ensembles drifting apart on repeat when a song has two or more scores and one ends early. **Export MML** and **Split into score books** now fill shorter scores with rests and tempo, so all scores loop back together. Copy all of your scores again.
+- Fixed the screen freezing for several seconds when opening or editing a song with many tracks and notes in the **staff view**. Songs with many piano or harp tracks in one score were affected most.
+- Fixed autosave being put off for as long as you kept editing. It now saves every 10 seconds.
+- Fixed large songs not being autosaved when you had imported but not edited them. Songs with 3,000 notes or more are now saved before they open in the staff view.
+- Fixed stuttering when the staff view moved to the next line during playback, or when you scrolled it yourself.
+- The import window opens sooner for large MIDI, MusicXML, and Guitar Pro files.
+- When MIDI output went to a virtual port that comes as an (A) and (B) pair, played notes could be entered again while the MIDI keyboard connection was on. This no longer happens.
+- With **Show score book cuts** on, adding a book cut marker, undoing it, and then editing the song (such as inserting or deleting a bar) made the undone marker's **Book 2** line appear again. Only the line was drawn; the marker was not back in the song. This no longer happens in the piano roll, tab or staff.
+- With a slower playback speed, listening in **Find similar passages** and **Phrase shelf** stopped before the passage ended. This no longer happens.
+- Fixed key signatures on bass clef staves being drawn at the treble clef positions.
+- Fixed MusicXML export writing every black key as a sharp in songs with a flat key signature. Labs must be on.
+- Fixed the **Open in piano roll** button, which appears when you select a note in the staff view, covering nearby notes, so clicking them opened the piano roll. The button now appears where it does not cover notes.
+- Fixed **Whole-song plan** (Labs) sometimes using more tracks than you set when it fitted the characters of a song that has empty tracks.
+- Fixed swing in **Snap selected notes to grid** removing the notes that follow or leaving gaps between notes. Beats where two notes would land on the same place and beats with triplets are not changed, and are shown as “Beats left as they are”.
+- Pressing Ctrl+V to paste MML@ text did nothing after you had pressed a button or closed a window. This is fixed.
+
 ## 1.1.5-beta.9 (2026-12-30)
 
 The ninth 1.1.5 beta. It is available only on the beta page (beta.binote.pages.dev).

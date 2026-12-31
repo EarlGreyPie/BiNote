@@ -1,4 +1,4 @@
-import { foldPitch, soundingRangeOf, trackInstrument, bpmBefore, bpmAt, toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
+import { foldPitch, soundingRangeOf, trackInstrument, bpmBefore, bpmAt, toGame, gameWithTempo, charLimitAt, cmp, DEFAULT_BPM, gameNotes, gameTempo, usesTicks, ZERO, songProfile, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type Track, type TrackText } from "@mmlce/core";
 import { duoChunks, mmlAt, pasteTrackIds, scoreChunks, type ScoreChunk } from "./clipboard.js";
 import { mergeTies, textMatches } from "./compare.js";
 import { ownText, trackSource } from "./edit.js";
@@ -7,7 +7,7 @@ import { parseMml } from "./parser.js";
 import { type PrintableNote } from "./printer.js";
 import { placeTempo, placeTempoByScore, tempoInNotes, tempoSeats, tempoTrackKey, worthScattering, type TempoMove } from "./tempo-placement.js";
 import { canAddTempoTrack, tempoTrackHelps, tempoTrackText } from "./tempo-track.js";
-import { padScore, scoreEnd, tempoBefore } from "./score-end.js";
+import { filledEnd, padScore, scoreEnd, sheetEnd, tempoBefore } from "./score-end.js";
 import { blockedTracks, lengthsInRange, type BlockedTrack } from "./unwritable.js";
 import { songForOutput } from "./pitchless.js";
 import { audibleTempo, gameReadyText, gameSource, sameTempo, shortestWriting, spliceText, surgicalSource, tempoTokens } from "./tempo-text.js";
@@ -106,6 +106,7 @@ export interface GameScore extends ScoreChunk {
  * 게임 길이로 쓸 수 없는 조각(1/128 등)이 있으면 그 트랙과 자리를 blocked에 적는다. 그 글은 내보내지 않는다.
  * 템포는 뒤 자리(tempoSeats, 모바일 4번 이후) 트랙에 먼저 쓴다. 그래서 한도를 넘는데 자리를 가리지 않으면 모두 한도 안인 악보만 자리를 가리지 않고 나눠 쓴다.
  * 앞자리뿐인 악보가 그래도 한도를 넘으면 템포 트랙(tempo-track.ts)을 더해 본다.
+ * 악보마다 길이가 다르면 짧은 악보도 가장 긴 악보 끝까지 템포와 쉼표를 쓴다 (sheetEnd). 그래야 합주에서 반복해도 모두 함께 처음으로 돌아간다.
  * 템포 자리가 그 악보 모든 채널에서 음 가운데라 정확히 쪼갤 수 없으면 뒤쪽 가장 가까운 음 경계로 옮겨 쓰고 moved에 적는다.
  */
 export function gameScores(
@@ -118,7 +119,10 @@ export function gameScores(
    * 붙여넣는 자리마다 한도가 다른 게임(profile.trackCharLimits)이면 자리마다 둘 가운데 작은 값
    */
   charLimit?: number,
+  /** 모든 악보가 함께 끝나는 자리 (생략하면 이 곡의 sheetEnd). 곡의 일부 악보만 떼어 물으면 곡 전체의 값을 준다. "own"이면 악보마다 자기 길이로 끝낸다 (앱이 되읽는 공유 글) */
+  until?: Rat | "own",
 ): GameScore[] {
+  const sheet = until === "own" ? ZERO : (until ?? sheetEnd(song));
   const moved = new Map<string, TempoMove[]>();
   const profile = songProfile(song);
   // 높이와 상관없는 타악기(큰북·심벌즈)는 한 높이로, 적을 수 없는 높이는 같은 소리로 나는 옥타브로 쓴다 (게임에 넣을 글에만)
@@ -126,8 +130,10 @@ export function gameScores(
   const lengths = profile.length;
   // 템포 자리는 출력기가 쓸 게임 모양 곡(toGame)으로 정한다. 곡 자체는 정확한 분수 그대로
   const game = gameWithTempo(toGame(song, lengths), (map) => withoutDefaultStart(audibleTempo(map)));
-  const placed = placeTempoByScore(game, maxChords, moved);
   const chunks = scoreChunks(song, maxChords);
+  const endOf = new Map(chunks.map((chunk) => [chunk, filledEnd(chunk.trackIds.map((id) => song.tracks.find((x) => x.id === id)!), sheet, lengths)] as const));
+  const ends = new Map(chunks.flatMap((chunk) => chunk.trackIds.map((id) => [id, endOf.get(chunk)!] as const)));
+  const placed = placeTempoByScore(game, maxChords, moved, undefined, undefined, ends);
   /** 게임 한도 밖 숫자를 적은 트랙 */
   const outside = new Set<string>();
   /** 트랙마다 쓴 글. 출력기로 정확히 쓸 수 없으면 화면의 글 그대로 (asIs) */
@@ -145,7 +151,7 @@ export function gameScores(
       return { text: text ?? unrewritten(song, t, trackSource(song, t), tempo, profile), asIs: text === undefined };
     });
     // 다시 쓴 글이 원문 끝 쉼표를 잃어 악보가 짧아지지 않게 악보 길이를 지킨다 (score-end.ts)
-    const end = scoreEnd(tracks, undefined, lengths);
+    const end = endOf.get(chunk)!;
     const limit = charLimit === undefined ? undefined : limitsOf(chunk).map((x) => Math.min(x, charLimit));
     // 악보 끝의 t는 게임 소리를 바꾸지 않지만, 여러 악보의 글을 BiNote로 다시 읽으면 템포를 모두 모으므로 그 자리의 새 빠르기를 적는다
     const padded = padScore(out.map((x) => x.text), end, bpmAt(song.tempo, end), lengths, undefined, limit);
@@ -155,13 +161,13 @@ export function gameScores(
     let out = write(chunk, placed);
     const limits = limitsOf(chunk).map((x) => Math.min(x, charLimit ?? x));
     if (worthScattering(out.map((x) => x.text), chunk.trackIds.map((id) => placed.get(id) ?? []), limits, profile)) {
-      const scattered = write(chunk, placeTempoByScore(game, maxChords, undefined, undefined, undefined, undefined, new Set([chunk.trackIds[0]!])));
+      const scattered = write(chunk, placeTempoByScore(game, maxChords, undefined, undefined, undefined, ends, new Set([chunk.trackIds[0]!])));
       if (scattered.every((x, k) => x.text.length <= limits[k]!)) out = scattered;
     }
     const first = chunk.trackIds[0]!;
     if (out.some((x, k) => x.text.length > limits[k]!) && canAddTempoTrack(song, chunk.playerId, pastedOf.get(chunk)!.length, profile)) {
       const moves = new Map<string, TempoMove[]>();
-      const at = placeTempoByScore(game, maxChords, moves, undefined, undefined, undefined, undefined, (ids) => ids[0] === first);
+      const at = placeTempoByScore(game, maxChords, moves, undefined, undefined, ends, undefined, (ids) => ids[0] === first);
       const tempoTrack = tempoTrackText(at.get(tempoTrackKey(first)) ?? [], profile);
       if (tempoTrack !== undefined) {
         const lighter = write(chunk, at);
@@ -261,6 +267,10 @@ export interface GamePaste {
   readonly moved: readonly TempoMove[];
   /** 피할 자리가 없어 음 가운데에 적은 템포 (그런 템포를 피하는 게임만, tempoInNotes) */
   readonly inNote: readonly TempoEvent[];
+  /** 고른 트랙이 곡보다 먼저 끝나 곡 끝까지 쉼표로 채웠다 (합주에서 반복해도 모든 장이 함께 처음으로 돌아간다) */
+  readonly filled: boolean;
+  /** 채웠지만 쉼표로 정확히 쓸 수 없는 길이가 남아 이 글이 다른 장보다 조금 먼저 끝난다. filled와 함께 참이 되지 않는다 */
+  readonly short: boolean;
 }
 
 export interface GamePasteOptions {
@@ -291,7 +301,7 @@ function withoutTempo(source: TrackText, lengths: LengthLimit): string {
 /**
  * 여러 악보에서 고른 트랙(최대 pasteLimit개)을 붙여넣는 글 하나로 쓴다. 게임은 붙여넣은 글 하나를 악보 하나로 친다:
  * 템포는 이 글 안에서만 읽고(없으면 t120, 다른 붙여넣기에서 이어받지 않는다), 길이는 가장 긴 채널로 정한다.
- * 그래서 템포를 넣으면 곡 처음 템포(없으면 t120)부터 고른 트랙에 모두 넣고, 길이는 고른 트랙 중 가장 긴 트랙에 맞춘다(padScore).
+ * 그래서 템포를 넣으면 곡 처음 템포(없으면 t120)부터 고른 트랙에 모두 넣고, 길이는 곡에서 가장 긴 악보 끝에 맞춘다(sheetEnd, padScore). 장마다 길이가 다르면 반복할 때 짧은 장이 먼저 처음으로 돌아간다.
  * 고른 트랙이 오르골·축음기 악보 하나와 똑같으면 지금까지처럼 나머지 트랙을 소리 없는 채널로 붙인다 (pasteTrackIds).
  * 둘이 나눠 연주하는 악보의 한 사람 몫과 똑같아도 나머지를 붙이고, 이때는 두 장의 글이 같게 악보 차례로 쓴 뒤 채널만 돌린다 (duoChunks)
  */
@@ -303,6 +313,7 @@ export function gamePaste(
   options: GamePasteOptions,
 ): GamePaste {
   const profile = songProfile(song);
+  const sheet = sheetEnd(song);
   song = songForOutput(song, profile);
   const lengths = profile.length;
   const order = song.tracks.map((t) => t.id);
@@ -314,7 +325,7 @@ export function gamePaste(
   const pasted = orderPasted(chunk ? pasteTrackIds(song, chunk, maxChords, pasteLimit) : (duo?.sheet.pasted ?? trackIds), trackIds, options.order);
   const ids = duo ? [...duo.whole] : pasted.filter((id): id is string => id !== null);
   const tracks = ids.map((id) => song.tracks.find((t) => t.id === id)!);
-  const end = scoreEnd(tracks, undefined, lengths);
+  const end = filledEnd(tracks, sheet, lengths);
   const map = audibleTempo(options.tempoMap ?? song.tempo);
   const startsAtZero = map.length > 0 && cmp(map[0]!.at, ZERO) === 0;
   const tempo = options.tempo ? withoutDefaultStart(tempoBefore(startsAtZero ? map : [{ at: ZERO, bpm: DEFAULT_BPM }, ...map], cmp(end, ZERO) > 0 ? end : { n: 1, d: 1 })) : [];
@@ -352,6 +363,8 @@ export function gamePaste(
   const written = new Map(ids.map((id, k) => [id, out.texts[k]!]));
   const outside = new Set(ids.filter((id) => !lengthsInRange(written.get(id)!, lengths)));
   const asIs = ids.filter((id, k) => out.asIs[k]);
+  // 바라던 자리가 아니라 다 쓴 글이 정말 끝나는 자리로 알린다 (트랙마다의 끝 쉼표와 템포까지 든 글)
+  const reached = out.texts.some((text) => cmp(parseMml(text, { lengths }).gameEnd, end) >= 0);
   return {
     trackIds,
     texts: trackIds.map((trackId) => ({ trackId, text: written.get(trackId)! })),
@@ -363,6 +376,8 @@ export function gamePaste(
     asIs: trackIds.filter((id) => asIs.includes(id)),
     blocked: blockedTracks(song, ids.filter((id) => outside.has(id)), lengths),
     moved,
+    filled: reached && cmp(scoreEnd(tracks, undefined, lengths), end) < 0,
+    short: !reached,
     inNote: [...written.values()].flatMap((text) => tempoInNotes(text, lengths)),
   };
 }
@@ -379,7 +394,7 @@ export interface PasteTempoChoice {
 /**
  * 고른 트랙이 든 악보들의 템포가 서로 다른지. 곡 템포 지도는 곡에 하나지만, 원문에 t가 적힌 악보는
  * 그 원문 템포가 곡 템포와 다를 수 있다 (다른 템포로 쓴 MML을 모은 곡 등. 곡 검사 tempo-mismatch).
- * 악보마다 원문 t가 있으면 그 템포, 없으면 곡 템포를 고른 트랙의 길이까지 견주어, 둘 이상이면 고를 거리를 돌려준다.
+ * 악보마다 원문 t가 있으면 그 템포(그 악보가 끝난 뒤는 곡 템포), 없으면 곡 템포를 고른 트랙의 길이까지 견주어, 둘 이상이면 고를 거리를 돌려준다.
  * 하나뿐이면 빈 목록
  */
 export function pasteTempoChoices(song: Song, selected: readonly string[], maxChords: number | ((playerId: string) => number)): PasteTempoChoice[] {
@@ -387,16 +402,19 @@ export function pasteTempoChoices(song: Song, selected: readonly string[], maxCh
   const lengths = songProfile(song).length;
   const picked = song.tracks.filter((t) => selected.includes(t.id));
   const end = scoreEnd(picked, undefined, lengths);
-  const songTempo = audibleTempo(tempoBefore(song.tempo, end));
+  const songTempo = audibleTempo(song.tempo);
+  const upTo = (tempo: readonly TempoEvent[]) => tempoBefore(tempo, end);
   const out: { key: string; scores: number[]; tempo: TempoEvent[] }[] = [];
   chunks.forEach((chunk, k) => {
     if (!chunk.trackIds.some((id) => selected.includes(id))) return;
     const tracks = chunk.trackIds.map((id) => song.tracks.find((t) => t.id === id)!);
-    const own = audibleTempo(tempoBefore(tracks.flatMap((t) => (ownText(t, lengths) ? tempoTokens(t.mml!, undefined, lengths).map(({ at, bpm }) => ({ at, bpm })) : [])), scoreEnd(tracks, undefined, lengths)));
-    const tempo = own.length > 0 ? tempoBefore(own, end) : songTempo;
-    const same = out.find((c) => sameTempo(c.tempo, tempo));
+    const chunkEnd = scoreEnd(tracks, undefined, lengths);
+    const own = audibleTempo(tempoBefore(tracks.flatMap((t) => (ownText(t, lengths) ? tempoTokens(t.mml!, undefined, lengths).map(({ at, bpm }) => ({ at, bpm })) : [])), chunkEnd));
+    // 고른 것끼리 다른지는 고른 트랙의 길이까지만 견주지만, 짧은 장은 곡 끝까지 채우므로 넣을 템포는 곡 끝까지 돌려준다
+    const tempo = own.length > 0 ? audibleTempo([...own, ...songTempo.filter((e) => cmp(e.at, chunkEnd) >= 0)]) : songTempo;
+    const same = out.find((c) => sameTempo(upTo(c.tempo), upTo(tempo)));
     if (same) same.scores.push(k);
-    else out.push({ key: own.length > 0 && !sameTempo(own, songTempo) ? chunk.trackIds[0]! : "song", scores: [k], tempo });
+    else out.push({ key: own.length > 0 && !sameTempo(own, tempoBefore(songTempo, chunkEnd)) ? chunk.trackIds[0]! : "song", scores: [k], tempo });
   });
   return out.length > 1 ? out : [];
 }

@@ -1,6 +1,6 @@
 import { toFloat, type Rat } from "@mmlce/core";
 
-/** 세 보기의 마디 번호 줄(오선보는 마디 위)에 보이는 구간 띠: 건반 녹음 구간, 글자 수 조정하기에서 음이 많이 빠지는 마디 */
+/** 세 보기의 마디 번호 줄(오선보는 마디 위)에 보이는 구간 띠: 건반 녹음 구간, 한 장으로 줄이기에서 음이 많이 빠지는 마디 */
 export interface RecordBand {
   readonly from: number;
   readonly to: number;

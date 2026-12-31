@@ -12,7 +12,7 @@ describe("도구 표", () => {
   });
   it("고른 음 전부에 하는 단축키 명령은 표에서도 여러 트랙을 받는다", () => {
     // 메뉴 자리 이름이 단축키 명령과 다른 것. 반음·격자 옮기기는 메뉴에 없는 키다
-    const slotOf: Record<string, string> = { "edit.transpose": "song.transpose", "edit.volume": "song.volume", "edit.keyFit": "song.keyFit" };
+    const slotOf: Record<string, string> = { "edit.transpose": "song.transpose", "edit.volume": "song.volume", "edit.keyFit": "song.keyFit", ...Object.fromEntries(["nameNext", "namePrev", "nameAuto", "ottavaUp", "ottavaDown", "ottavaOff"].map((id) => [`note.${id}`, `lab.${id}`])) };
     const keyOnly = new Set(["note.pitchUp", "note.pitchDown", "note.nudgeLeft", "note.nudgeRight"]);
     for (const [command, kind] of Object.entries(PICKED_COMMANDS)) {
       const slot = slotOf[command] ?? command.replace(/^note\./, "edit.");

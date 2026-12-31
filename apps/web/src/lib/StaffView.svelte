@@ -2,11 +2,15 @@
   import type { SpanMarks } from "./similarSpans";
   import type { RecordBand } from "./record/bands";
   import type { BookMark } from "./splitView";
+  import BookLabels from "./BookLabels.svelte";
+  import { lineKey, linePitch, ottavaForInput, ownsRow, rowOttava, staffLine, trackOfRow, type StaffLine } from "./staffClick";
+  import { penHover } from "./penMode.svelte";
   import { staffGhosts } from "./record/staffGhosts";
   import type { RecordGhost } from "./recordPlan";
   import { scopeCommandOf } from "./activeKeys.svelte";
   import type { CommandId } from "./keymap";
-  import { songJoins, type Marker, cutMarkers, withMembers, add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, pedalMarks, songProfile, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
+  import { memoFlag } from "./memoRow";
+  import { barBreaks, songJoins, type Marker, structureMarkers, ottavaShift, withMembers, add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, pedalMarks, songProfile, trackInstrument, type Note, type Rat, type Song, sameStaffBars, type StaffBar } from "@mmlce/core";
   import { editPickedNotes, gluePickedNotes, hiddenLoss, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
   import { scalePicked } from "./tabSelect";
   import { notesBeside } from "./editNav";
@@ -17,23 +21,27 @@
   import { RepitchSession } from "./repitchSession.svelte";
   import { coarsePointer } from "./mmlPad.svelte";
   import type { EventKind, EventLabel, NoteLength } from "./roll";
-  import { snapNearest } from "./roll";
+  import { snapDown, snapNearest } from "./roll";
   import { noteClipboard } from "./noteClipboard.svelte";
-  import { boxHits, boxHitsAll, drawnNoteIds, hitBoxes, neighborNote, parseStaffTap, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
+  import { boxHits, boxHitsAll, drawnNoteIds, drawnStandIn, hitBoxes, neighborNote, parseStaffTap, restSign, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
   import type { MergeMarks } from "./mergeReport";
   import { staffBrackets } from "./mergeTechnique";
-  import { staffRows, staffTrackOf } from "./staffRows";
+  import { clearTop } from "./staffFloat";
+  import { staffRows, staffTrackOf, type ShownStaff } from "./staffRows";
   import { drumRow } from "./drumStaff.svelte";
+  import { setTidy, staffStyle, TIDY_LIMITS, tidyPrefs, tidyRule } from "./staffStyle.svelte";
+  import Menu, { type MenuItem } from "./Menu.svelte";
   import { noteSymbolsOn, setNoteSymbols, symbolsOf } from "./noteSymbols.svelte";
   import { dimColor, readableColor } from "./staffColor";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
   import type { PartTag } from "./duoPlay";
-  import { drawGutter, drawStaff, loadVexFlow, type StaffDrawn, type StaffHit, type StaffChordHit, type StaffRow, type StaffRunHit, type VexFlowModule } from "./staffDraw";
+  import { rowsWithin, SlicedJob, SLICE_MS, staffChunkKey } from "./staffChunks";
+  import { drawGutter, drawStaffSteps, loadVexFlow, type StaffDrawn, type StaffHit, type StaffChordHit, type StaffRow, type StaffRunHit, type VexFlowModule } from "./staffDraw";
   import { foldedNotes } from "./foldView";
   import type { CanonicalOf } from "./instrumentRange";
-  import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, linePlace, STAFF_CHORD_ROW, STAFF_GUTTER, STAFF_TOP, STAFF_ZOOM, staffGeom, timeToX, visibleBars, wrapBars, xToTime, type BarPlace, type TimeAnchors } from "./staffLayout";
+  import { barIndexAt, barOffsets, barWidths, followSystem, keyLead, linePlace, STAFF_CHORD_ROW, STAFF_GUTTER, STAFF_TOP, STAFF_ZOOM, STAVE_LINE0, staffGeom, timeToX, visibleBars, wrapBars, xToTime, type BarPlace, type TimeAnchors } from "./staffLayout";
   import { parseStaffTempoMode, runLabel, tempoLead, tempoReserve, tempoTexts, type StaffTempoMode } from "./staffTempo";
   import { buttonName, LONG_PRESS_MS } from "./buttonName";
   import { movedTooFar } from "./longPress";
@@ -41,6 +49,8 @@
   import { buttonNamesOn, labs } from "./labs.svelte";
   import LooseMarks from "./LooseMarks.svelte";
   import { chordDown, chordHover, type ChordRowView } from "./chordRow.svelte";
+  import { cutSpan, earlyText, shownVoiceMarks, type VoiceMark, type VoiceMarks } from "./voiceMarks";
+  import { voiceTips } from "./voiceHover.svelte";
   import ChordRowHint from "./ChordRowHint.svelte";
   import { loosePins, type PlacedPin } from "./looseLength";
   import { looseView } from "./looseView.svelte";
@@ -58,6 +68,8 @@
     song: Song;
     /** 화음 병합 칸이 열려 있는 동안: 빠질 음은 머리를 경고 색으로, 끝이 줄어들 음은 머리 오른쪽에 경고 색 선 */
     mergeMarks?: MergeMarks | undefined;
+    /** 연주 누락음 표시 (voiceMarks.ts) */
+    voiceMarks?: VoiceMarks | undefined;
     /** 비슷한 구간 찾기의 표시 (실험실) */
     spans?: SpanMarks | undefined;
     /** 번호로만 아는 악기의 실제 악기 (접혀 나는 음 표시를 재생과 같은 음역으로) */
@@ -114,6 +126,10 @@
     onundo?: () => void;
     /** 오선보 음자리표 옥타브 표시 (기타 8vb는 12): 빈 트랙의 처음 기준 높이를 적힌 높이에서 MML 높이로 바꾼다 */
     writtenShift?: (trackId: string) => number;
+    /** 선택한 트랙을 잠갔는지 (놓일 음 미리 보기를 띄우지 않는다. 넣기 거절은 onnotes가 한다) */
+    lockedTrack?: boolean;
+    /** 레이어가 "파트": 현악기를 한 단에 모으기와 소리 나는 높이로 적기를 쓴다 */
+    partView?: boolean;
     /** 여러 트랙을 한 번에 바꾼다 (피아노 롤과 같은 앱의 길: 잠긴 트랙이 끼면 통째로 거절). 거절되면 false */
     onnotesmany?: (changes: readonly { trackId: string; notes: readonly Note[] }[], label: string) => boolean;
     /** 여러 트랙 묶음을 붙일 트랙이 지금 없을 때 */
@@ -142,6 +158,8 @@
     bands?: readonly RecordBand[] | undefined;
     /** 악보책 예상 분할 위치 (보기 메뉴, 피아노롤과 같은 표시) */
     books?: readonly BookMark[] | undefined;
+    /** 자르는 자리의 이름표를 눌렀다 */
+    onbook?: ((mark: BookMark) => void) | undefined;
     /** 쓸 수 없는 나눌 자리 마커 id (흐리게 그린다) */
     deadCuts?: ReadonlySet<string> | undefined;
     /** 나눌 자리 마커를 두 번 누르거나(터치와 펜은 길게) 템포·박자·마커 창을 연다. 피아노롤·타브 이벤트 줄과 같은 창 */
@@ -157,7 +175,7 @@
     work?: number | undefined;
   }
 
-  let { song, canonicalOf, mergeMarks, spans, trackIds, colors, volume, soundingOctave = {}, parts, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools, memory, onmemory, onshown, chords, ghosts = [], unfilled, onrepitched, bands = [], books = [], deadCuts, onevent, loop, work }: Props = $props();
+  let { song, canonicalOf, mergeMarks, voiceMarks, spans, trackIds, colors, volume, soundingOctave = {}, parts, playhead, cursor, themeKey, onpick, onseek, onclose, full = false, activeTrackId, onnotes, onselecttrack, oncursor, keyLock = false, highlight, onpreview, onnotice, ontempo, ontrim, cursorAt, inputDur, division = 16, onstepkey, onundo, writtenShift, lockedTrack = false, partView = false, onnotesmany, onmissingtracks, onstack, noteLengths, noteLength, padTriplets = false, onnotelength, ondot, onpadkey, ontools, memory, onmemory, onshown, chords, ghosts = [], unfilled, onrepitched, bands = [], books = [], onbook, deadCuts, onevent, loop, work }: Props = $props();
 
   /** 오선보 탭에서만 고른다 (위 칸은 보기만) */
   const editing = $derived(full && !!onnotes);
@@ -442,6 +460,10 @@
     const known = new Set(shownTracks.flatMap((tr) => tr.notes.map((n) => n.id)));
     pickAcross(ids.filter((id) => known.has(id)));
   }
+  /** 지금 그리는 트랙과 적는 방법 (함께 그려지는 음을 찾는 명령이 화면과 같게 센다) */
+  export function shownStaff(): ShownStaff {
+    return { trackIds, soundingOctave, style };
+  }
   export function wideSelection(): readonly Note[] {
     if (!wideOn) return [];
     return song.tracks.flatMap((tr) => tr.notes.filter((n) => wide.has(n.id)));
@@ -647,8 +669,10 @@
   function centerPitch(): number {
     if (!active) return 71;
     const grand = grandRow();
-    const lower = grand ? isLowerTrack(active.id) : rows.find((r) => r.trackId === active!.id)?.clef === "bass";
-    return staffCenterPitch(lower ? "bass" : "treble", writtenShift?.(active.id) ?? 0);
+    const row = grand ? undefined : rows.find((r) => r.trackId === active!.id || (r.shift !== undefined && r.legend?.some((l) => l.trackId === active!.id)));
+    const own = row?.clef;
+    const clef = grand ? (isLowerTrack(active.id) ? "bass" : "treble") : own === undefined || own === "percussion" ? "treble" : own;
+    return staffCenterPitch(clef, row?.shift ?? writtenShift?.(active.id) ?? 0);
   }
   /** 큰보표에서 음이 없는 트랙의 단: 같은 악보에서 첫 트랙이 아니면 아래로 본다 (음이 없어 단을 정할 근거가 없다) */
   function isLowerTrack(id: string): boolean {
@@ -667,11 +691,10 @@
     onpreview(pitch, true);
     setTimeout(() => onpreview(pitch, false), 250);
   }
-  /** 음 하나 넣기 (덮어쓰기). 거절되면(잠긴 트랙 등) 커서는 제자리 */
-  function putNote(pitch: number) {
+  /** 음 하나 넣기 (덮어쓰기). 거절되면(잠긴 트랙 등) 커서는 제자리. at이 없으면 편집 커서 자리에 */
+  function putNote(pitch: number, at: Rat = inputAt()) {
     if (!entry || !active || !onnotes || !inputDur) return;
-    const at = inputAt();
-    const done = inputNote(active.notes, at, inputDur, pitch, freshIds("i")(), songJoins(song));
+    const done = inputNote(active.notes, at, inputDur, pitch, freshIds("i")(), songJoins(song), ottavaForInput(song, rows, active.id, pitch, at, writtenShift?.(active.id)));
     if (onnotes(active.id, done.notes, INPUT_LABEL) === false) return;
     noteTrim(true, done.loss);
     previewPitch(pitch);
@@ -921,7 +944,12 @@
     );
   });
 
-  const bars = $derived(staffBars(song));
+  let lastBars: StaffBar[] = [];
+  /** 마디가 그대로면 앞 목록을 그대로 쓴다: 고치지 않은 트랙을 다시 세지 않게 (staffRows) */
+  const bars = $derived.by(() => {
+    const now = staffBars(song);
+    return sameStaffBars(lastBars, now) ? lastBars : (lastBars = now);
+  });
   // 페달 넣기(실험실) 표시: 실험실을 끄면 그리지 않는다 (곡의 기록은 그대로)
   const pedals = $derived(labs.on ? pedalMarks(song) : []);
   /**
@@ -929,7 +957,10 @@
    * (넣을 자리와 바꿀 음이 실제 음 하나하나라서)
    */
   const symbols = $derived(noteSymbolsOn() && !entry && !repitch ? symbolsOf(song) : undefined);
-  const rows: StaffRow[] = $derived(staffRows(symbols?.song ?? song, trackIds, bars, colors, volume, soundingOctave, pedals, symbols, parts, drumRow()));
+  /** 음 넣기와 높이만 다시 넣기 동안에는 보기 정리를 잠시 끈다 (방금 넣은 음의 길이가 다르게 보이지 않게) */
+  const typing = $derived(!!entry || !!repitch);
+  const style = $derived({ ...staffStyle({ oneStaff: partView, sounding: partView }), tidy: typing ? undefined : tidyRule() });
+  const rows: StaffRow[] = $derived(staffRows(symbols?.song ?? song, trackIds, bars, colors, volume, soundingOctave, pedals, symbols, parts, drumRow(), style));
   const views = $derived(rows.flatMap((r) => r.voices));
   /** 그린 음 id (너무 짧아 안 그린 음은 누를 수도 화살표로 갈 수도 없다) */
   const drawn = $derived(drawnNoteIds(views));
@@ -971,6 +1002,16 @@
   const offsets = $derived(barOffsets(widths));
   const total = $derived(offsets[offsets.length - 1] ?? 0);
   const hidden = $derived(views.reduce((s, v) => s + v.hidden, 0));
+  /** 보기 정리로 실제와 다른 길이로 그린 음 */
+  const tidied = $derived(rows.reduce((s, r) => ({ gaps: s.gaps + (r.tidied?.gaps ?? 0), overlaps: s.overlaps + (r.tidied?.overlaps ?? 0) }), { gaps: 0, overlaps: 0 }));
+  const tidyMenu = $derived<MenuItem[]>([
+    { label: t("ui.tidyGap"), title: t("ui.tidyGapHelp"), checked: tidyPrefs.gap, run: () => setTidy({ gap: !tidyPrefs.gap }) },
+    ...TIDY_LIMITS.map((n) => ({ label: t(n === 16 ? "ui.tidyLimit16" : "ui.tidyLimit8"), checked: tidyPrefs.limit === n, disabled: !tidyPrefs.gap, run: () => setTidy({ limit: n }) })),
+    { separator: true },
+    { label: t("ui.tidyOverlap"), title: t("ui.tidyOverlapHelp"), checked: tidyPrefs.overlap, run: () => setTidy({ overlap: !tidyPrefs.overlap }) },
+  ]);
+  /** 옥타브 표시를 달 수 없는 음 (함께 울리는 음과 표시가 다르다) */
+  const ottavaMissed = $derived(rows.reduce((s, r) => s + (r.ottavaMissed ?? 0), 0));
   const approx = $derived(views.some((v) => v.measures.some((m) => m.items.some((i) => i.approx))));
 
   let scroller: HTMLDivElement;
@@ -1080,14 +1121,33 @@
   }
 
   /** 범위가 바뀔 때만 그리게 글로 (범위 배열은 스크롤마다 새로 만들어진다) */
-  const rangeKey = $derived(wrapped ? (systemRange ? `s${systemRange[0]}-${systemRange[1]}` : "") : range ? `${range[0]}-${range[1]}` : "");
+  const rangeKey = $derived.by(() => {
+    if (wrapped && !systemRange) return "";
+    // 처음과 끝 줄에서 보이는 단까지 (줄이 화면보다 높으면 같은 줄 안에서 넘겨도 보이는 단이 바뀐다)
+    const seenRows = (k: number) => rowsWithin(geom, ...rowWindow(k)).join();
+    if (systemRange) return `s${systemRange[0]}-${systemRange[1]}:${seenRows(systemRange[0])}:${seenRows(systemRange[1])}`;
+    return range ? `${range[0]}-${range[1]}:${seenRows(0)}` : "";
+  });
+  /** 조각 k 안에서 보이는 세로 범위 (위아래로 room만큼 더). 아직 안 보이는 조각은 처음 보일 자리: 뒤 줄은 위쪽, 앞 줄은 아래쪽 */
+  function rowWindow(k: number, room = 0): [number, number] {
+    if (!wrapped) return [scrollTop - room, scrollTop + viewHeight + room];
+    const top = k * systemHeight;
+    const at = scrollTop + viewHeight <= top ? top : scrollTop >= top + systemHeight ? top + systemHeight - viewHeight : scrollTop;
+    return [at - top - room, at - top + viewHeight + room];
+  }
 
   /**
    * 따로 그린 조각 (SVG 하나씩). 한 줄 배치는 마디 CHUNK개씩, 줄바꿈 배치는 줄 하나씩 (키 = 조각·줄 번호).
-   * 스크롤하면 새로 보이는 조각만 그리고, 멀어진 조각은 버린다. 곡·트랙·배율·폭·테마가 바뀌면 모두 버리고 다시 그린다
+   * 스크롤하면 새로 보이는 조각만 그리고, 멀어진 조각은 버린다. 곡·트랙·배율·폭·테마가 바뀌면 그림이 달라지는 조각만 다시 그린다 (key).
+   * 화면 밖 조각은 짧게 나눠 미리 그려, 재생이 다음 줄로 넘어가는 순간에 그리지 않게 한다 (jobs).
+   * 조각 안에서도 세로로 보이는 단만 그리고, 위아래로 한 화면만큼은 틈날 때 채운다 (fill). 더 먼 단은 넘겨서 보일 때 그린다
    */
   const CHUNK = 4;
-  const chunks = new Map<number, { el: HTMLDivElement; drawn: StaffDrawn }>();
+  const chunks = new Map<number, { el: HTMLDivElement; drawn: StaffDrawn; key: string }>();
+  /** 그리고 있는 조각 (끝나면 chunks로 간다) */
+  const jobs = new Map<number, { el: HTMLDivElement; job: SlicedJob<StaffDrawn> }>();
+  /** 그려 둔 조각에 빠진 단을 채우는 일. 단 하나를 그리다 말면 반만 보이므로 멈추기만 하고 버리지 않는다 */
+  let fill: SlicedJob<void> | undefined;
   let anchors = $state.raw<ReadonlyMap<number, TimeAnchors>>(new Map());
 
   function ink() {
@@ -1146,7 +1206,18 @@
     };
   }
 
+  function dropJobs(keep: (k: number) => boolean = () => false) {
+    for (const [k, j] of jobs) {
+      if (keep(k)) continue;
+      j.job.cancel();
+      j.el.remove();
+      jobs.delete(k);
+    }
+  }
   function clearChunks() {
+    dropJobs();
+    fill?.cancel();
+    fill = undefined;
     for (const c of chunks.values()) c.el.remove();
     chunks.clear();
   }
@@ -1181,7 +1252,7 @@
       for (const [i, a] of c.drawn.anchors) all.set(i, a);
       // 한 줄 배치: 그림 칸이 음자리표 칸 오른쪽. 줄바꿈 배치: 줄 몸통이 줄 위치 + 음자리표 칸 오른쪽
       const dy = wrapped ? k * systemHeight : 0;
-      for (const h of c.drawn.hits) hits.push({ ...h, part: k, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, ...(h.headX === undefined ? {} : { headX: h.headX + STAFF_GUTTER }), y0: h.y0 + dy, y1: h.y1 + dy });
+      for (const h of c.drawn.hits) hits.push({ ...h, part: k, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, ...(h.headX === undefined ? {} : { headX: h.headX + STAFF_GUTTER }), ...(h.headY === undefined ? {} : { headY: h.headY + dy }), y0: h.y0 + dy, y1: h.y1 + dy });
       for (const h of c.drawn.runHits) runs.push({ ...h, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, y0: h.y0 + dy, y1: h.y1 + dy });
       for (const h of c.drawn.chordHits) names.push({ ...h, x0: h.x0 + STAFF_GUTTER, x1: h.x1 + STAFF_GUTTER, y0: h.y0 + dy, y1: h.y1 + dy });
     }
@@ -1191,74 +1262,162 @@
     placedRuns = runs;
   }
 
-  /** 줄바꿈 배치: 보이는 줄과 앞뒤 한 줄을 그리고(없는 것만), 그보다 먼 줄은 버린다. 줄마다 맨 앞에 음자리표·이름 칸 */
-  function ensureSystems(m: VexFlowModule, w: NonNullable<typeof wrapped>, r: readonly [number, number]) {
-    const from = Math.max(0, r[0] - 1);
-    const to = Math.min(w.systems.length - 1, r[1] + 1);
-    for (const [k, c] of chunks) {
-      if (k < from - 1 || k > to + 1) {
-        c.el.remove();
-        chunks.delete(k);
+  /** 조각의 마디 [첫, 끝] */
+  function chunkBars(k: number): readonly [number, number] {
+    const sys = wrapped?.systems[k];
+    return sys ? [sys.first, sys.last] : [k * CHUNK, Math.min(bars.length - 1, k * CHUNK + CHUNK - 1)];
+  }
+  /** 조각마다 같은 그리기 값 (색과 고른 트랙). 그릴 때 한 번 읽어 모든 조각이 함께 쓴다 */
+  function drawLook() {
+    const colorsInk = ink();
+    const opts = drawOptions(colorsInk, !!wrapped);
+    const look = JSON.stringify([!!wrapped, systemHeight, colorsInk, trackColors, activeTrackId, trackIds.length, tempoMode, [...colors]]);
+    const key = (k: number) => staffChunkKey({ bars, place, rows, geom, texts: tempoLabels, runs: tempoRuns, chords: staffChords, trackOf, folds, dropped: mergeMarks?.dropped, look }, chunkBars(k));
+    return { colorsInk, opts, key };
+  }
+  /** 조각 하나를 놓고 그리기 시작한다. 줄바꿈 배치는 줄마다 맨 앞에 음자리표·이름 칸 */
+  function* chunkSteps(m: VexFlowModule, el: HTMLDivElement, k: number, { colorsInk, opts }: ReturnType<typeof drawLook>): Generator<void, StaffDrawn> {
+    // 차례가 와서 그리기 시작할 때 놓는다 (빈 줄이 먼저 보이지 않게)
+    paint.append(el);
+    const lazy = { ...opts, lazy: true };
+    if (!wrapped) return yield* seenRowSteps(k, yield* drawStaffSteps(m, el, bars, place, rows, chunkBars(k), colorsInk, lazy));
+    const head = document.createElement("div");
+    head.className = "system-gutter";
+    const body = document.createElement("div");
+    body.className = "chunk";
+    body.style.left = `${STAFF_GUTTER}px`;
+    el.append(head, body);
+    drawGutter(m, head, rows, STAFF_GUTTER, colorsInk, "trackColor" in opts ? opts.trackColor : undefined, geom, opts.fade);
+    yield;
+    return yield* seenRowSteps(k, yield* drawStaffSteps(m, body, bars, place, rows, chunkBars(k), colorsInk, lazy));
+  }
+  /** 자리를 잡은 조각에서 보이는 단을 그린다 (그리는 사이에 넘겼으면 새로 보이는 단까지) */
+  function* seenRowSteps(k: number, drawn: StaffDrawn): Generator<void, StaffDrawn> {
+    for (;;) {
+      const row = missingRow(drawn, k);
+      if (row === undefined) return drawn;
+      yield* drawn.paintRow(row);
+    }
+  }
+  function missingRow(drawn: StaffDrawn, k: number, room = 0): number | undefined {
+    return drawn.rest.size === 0 ? undefined : rowsWithin(geom, ...rowWindow(k, room)).find((r) => drawn.rest.has(r));
+  }
+  /** 보이는 조각 [첫, 끝] */
+  function seenChunks(): readonly [number, number] | undefined {
+    return wrapped ? systemRange : range && [Math.floor(range[0] / CHUNK), Math.floor(range[1] / CHUNK)];
+  }
+  /** 그려 둔 조각에서 다음에 채울 단. 보이는 단(urgent)이 먼저이고, 화면 밖 단은 그릴 조각이 남아 있지 않을 때만 */
+  function nextRow(): { drawn: StaffDrawn; row: number; urgent: boolean } | undefined {
+    const seen = seenChunks();
+    if (!seen) return undefined;
+    for (const urgent of jobs.size > 0 ? [true] : [true, false]) {
+      for (let k = seen[0]; k <= seen[1]; k++) {
+        const drawn = chunks.get(k)?.drawn;
+        const row = drawn && missingRow(drawn, k, urgent ? 0 : viewHeight);
+        if (row !== undefined) return { drawn: drawn!, row, urgent };
       }
     }
-    let added = false;
-    const colors = ink();
-    const opts = drawOptions(colors, true);
-    for (let k = from; k <= to; k++) {
-      if (chunks.has(k)) continue;
-      const sys = w.systems[k]!;
-      const el = document.createElement("div");
+    return undefined;
+  }
+  function* fillSteps(): Generator<void, void> {
+    const urgent = nextRow()?.urgent;
+    // 보이는 단을 다 채우면 한 번 끝내 누를 자리를 새로 모은다
+    for (let next = nextRow(); next && next.urgent === urgent; next = nextRow()) yield* next.drawn.paintRow(next.row);
+  }
+  function fillJob(): SlicedJob<void> {
+    return (fill ??= new SlicedJob(
+      fillSteps(),
+      () => {
+        fill = undefined;
+        collectAnchors();
+        nextJob();
+      },
+      (e) => {
+        fill = undefined;
+        console.error(e);
+        failed = true;
+      },
+    ));
+  }
+  function startChunk(m: VexFlowModule, k: number, look: ReturnType<typeof drawLook>) {
+    const el = document.createElement("div");
+    if (wrapped) {
       el.className = "system";
       el.style.top = `${k * systemHeight}px`;
-      const head = document.createElement("div");
-      head.className = "system-gutter";
-      const body = document.createElement("div");
-      body.className = "chunk";
-      body.style.left = `${STAFF_GUTTER}px`;
-      el.append(head, body);
-      paint.append(el);
-      drawGutter(m, head, rows, STAFF_GUTTER, colors, "trackColor" in opts ? opts.trackColor : undefined, geom, opts.fade);
-      chunks.set(k, { el, drawn: drawStaff(m, body, bars, place, rows, [sys.first, sys.last], colors, opts) });
-      added = true;
-    }
-    if (added) collectAnchors();
-  }
-
-  /** 보이는 마디가 든 조각과 오른쪽 한 조각을 그리고(없는 것만), 앞뒤 한 조각보다 먼 조각은 버린다 */
-  function ensureChunks(m: VexFlowModule, r: readonly [number, number]) {
-    const from = Math.floor(r[0] / CHUNK);
-    const to = Math.floor(r[1] / CHUNK);
-    for (const [k, c] of chunks) {
-      if (k < from - 1 || k > to + 1) {
-        c.el.remove();
-        chunks.delete(k);
-      }
-    }
-    let added = false;
-    const colors = ink();
-    const opts = drawOptions(colors);
-    // 오른쪽으로 한 조각 더 미리 그린다: 재생선이 아직 안 그린 조각에 들어가면 고르게 나눈 자리에 있다가,
-    // 그려지는 순간 음표 자리로 옮겨 가며 뒤로 튀어 보였다
-    const ahead = Math.min(to + 1, Math.floor((bars.length - 1) / CHUNK));
-    for (let k = from; k <= ahead; k++) {
-      if (chunks.has(k)) continue;
-      const first = k * CHUNK;
-      const last = Math.min(bars.length - 1, first + CHUNK - 1);
-      const el = document.createElement("div");
+    } else {
       el.className = "chunk";
-      el.style.left = `${offsets[first]}px`;
-      paint.append(el);
-      chunks.set(k, { el, drawn: drawStaff(m, el, bars, place, rows, [first, last], colors, opts) });
-      added = true;
+      el.style.left = `${offsets[k * CHUNK]}px`;
     }
-    if (added) collectAnchors();
+    const job = new SlicedJob(
+      chunkSteps(m, el, k, look),
+      (drawn) => {
+        jobs.delete(k);
+        chunks.set(k, { el, drawn, key: look.key(k) });
+        collectAnchors();
+        // 이어서 다음 조각
+        nextJob();
+      },
+      (e) => {
+        jobs.delete(k);
+        console.error(e);
+        failed = true;
+      },
+    );
+    jobs.set(k, { el, job });
+    return job;
+  }
+  /** 한 번에 하나씩: 보이는 조각, 보이는 단, 화면 밖 조각, 화면 밖 단 */
+  function nextJob() {
+    const [first] = jobs;
+    const seen = seenChunks();
+    const row = nextRow();
+    if (first && !(row?.urgent && seen && (first[0] < seen[0] || first[0] > seen[1]))) first[1].job.later();
+    else if (fill || row) fillJob().later();
   }
 
-  /** 지금 배치에 맞춰 보이는 곳을 그린다 */
-  function ensureVisible(m: VexFlowModule) {
-    if (wrapped) {
-      if (systemRange) ensureSystems(m, wrapped, systemRange);
-    } else if (range) ensureChunks(m, range);
+  /**
+   * 보이는 조각을 그리고, 앞뒤 조각을 나눠서 미리 그린다. 먼 조각은 버린다.
+   * now면 보이는 조각을 바로 다 그린다 (고친 뒤). 아니면(스크롤) 보이는 조각도 나눠 그려, 재생 중에 악보를 넘겨도 화면이 멈추지 않게 한다
+   */
+  function ensureVisible(m: VexFlowModule, now: boolean) {
+    const seen = seenChunks();
+    if (!seen) return;
+    const [from, to] = seen;
+    const count = wrapped ? wrapped.systems.length : Math.ceil(bars.length / CHUNK);
+    // 재생이 다음 줄로 넘어가면 한 화면이 통째로 바뀔 수 있어, 보이는 만큼 앞서 그린다
+    const ahead = Math.min(count - 1, to + (to - from + 1));
+    const near = (k: number) => k >= from - 1 && k <= ahead;
+    for (const [k, c] of chunks) {
+      if (k >= from - 2 && k <= ahead + 1) continue;
+      c.el.remove();
+      chunks.delete(k);
+    }
+    const want: number[] = [];
+    for (let k = from; k <= ahead; k++) want.push(k);
+    if (wrapped && from > 0) want.push(from - 1);
+    // 이미 그리던 조각은 이어서 그린다
+    dropJobs(near);
+    const missing = want.filter((k) => !chunks.has(k) && !jobs.has(k));
+    if (missing.length > 0) {
+      const look = drawLook();
+      for (const k of missing) startChunk(m, k, look);
+    }
+    // 보이는 조각이 먼저 오게 차례를 다시 놓는다
+    const order = [...jobs].sort(([a], [b]) => want.indexOf(a) - want.indexOf(b));
+    jobs.clear();
+    for (const [k, j] of order) jobs.set(k, j);
+    const until = performance.now() + (now ? Infinity : SLICE_MS);
+    for (const [k, j] of order) {
+      if (k < from || k > to) break;
+      const left = until - performance.now();
+      if (left <= 0) break;
+      j.job.run(left);
+    }
+    const left = until - performance.now();
+    if (left > 0 && nextRow()?.urgent) fillJob().run(left);
+    for (const [, j] of jobs) j.job.pause();
+    fill?.pause();
+    nextJob();
   }
 
   $effect(() => {
@@ -1266,29 +1425,30 @@
     const m = vf;
     void [bars, place, rows, systemHeight, trackColors, trackOf, geom, tempoOptions, staffChords, activeTrackId, mergeMarks, folds];
     untrack(() => {
-      clearChunks();
-      anchors = new Map();
-      if (!m || rows.length === 0) return;
+      dropJobs();
+      if (!m || rows.length === 0) {
+        clearChunks();
+        anchors = new Map();
+        return;
+      }
       // 앞 그림에서 실패했어도 곡·배치가 바뀌면 다시 그려 본다 (한 번 실패하면 새로 고칠 때까지 안 보이던 것)
       failed = false;
-      try {
-        ensureVisible(m);
-      } catch (e) {
-        console.error(e);
-        failed = true;
+      // 그림이 달라지지 않는 조각은 그대로 둔다 (한 음을 고치면 그 줄만 다시 그린다)
+      const last = wrapped ? wrapped.systems.length : Math.ceil(bars.length / CHUNK);
+      const { key } = drawLook();
+      for (const [k, c] of chunks) {
+        if (k < last && c.el.parentElement === paint && c.key === key(k)) continue;
+        c.el.remove();
+        chunks.delete(k);
       }
+      collectAnchors();
+      ensureVisible(m, true);
     });
   });
   $effect(() => {
     void rangeKey;
     untrack(() => {
-      if (!vf || rows.length === 0 || failed) return;
-      try {
-        ensureVisible(vf);
-      } catch (e) {
-        console.error(e);
-        failed = true;
-      }
+      if (vf && rows.length > 0 && !failed) ensureVisible(vf, false);
     });
   });
   $effect(() => () => clearChunks());
@@ -1343,10 +1503,29 @@
           return { mark: b, gap, x: end ? end.left + end.width : spot.x, top: end ? end.top : spot.top };
         }),
   );
-  /** 나눌 자리 마커: 오선보에는 이벤트 줄이 없어 보표 위에 가위와 이름을 깃발로 그린다 */
-  const cutFlags = $derived(bars.length === 0 ? [] : cutMarkers(song.markers).map((m) => ({ marker: m, ...spotOf(toFloat(m.at)), dead: deadCuts?.has(m.id) ?? false })));
+  /** 인쇄 줄바꿈 표시: 화면 배치는 바꾸지 않고 마디 앞에 작은 표만 둔다 */
+  const breakFlags = $derived(
+    bars.length === 0 || !labs.on
+      ? []
+      : [...barBreaks(song.markers, bars)].map(([i, kind]) => {
+          const at = toFloat(bars[i]!.start);
+          return { kind, at, name: t(kind === "page" ? "ui.printBreakPage" : "ui.printBreakLine"), ...spotOf(at) };
+        }),
+  );
+  /** 나눌 자리 마커와 표시 마커(연주 누락음): 오선보에는 이벤트 줄이 없어 보표 위에 이름을 깃발로 그린다. room은 다음 깃발까지의 폭 */
+  const cutFlags = $derived.by(() => {
+    if (bars.length === 0) return [];
+    const flags = structureMarkers(song.markers)
+      .filter((m) => m.cut || m.check)
+      .sort((a, b) => cmp(a.at, b.at))
+      .map((m) => ({ marker: m, ...spotOf(toFloat(m.at)), dead: deadCuts?.has(m.id) ?? false }));
+    return flags.map((f, k) => {
+      const next = flags[k + 1];
+      return { ...f, room: f.marker.check && next && next.top === f.top ? Math.max(0, next.x - f.x - 3) : undefined };
+    });
+  });
   function openCut(m: Marker) {
-    onevent?.({ label: { kind: "marker", at: m.at, id: m.id, text: m.label, cut: true, x: 0, y: 0, w: 0, h: 0 }, kind: "marker", at: m.at, work: carried.work });
+    onevent?.({ label: { kind: "marker", at: m.at, id: m.id, text: m.label, ...(m.cut ? { cut: true as const } : {}), x: 0, y: 0, w: 0, h: 0 }, kind: "marker", at: m.at, work: carried.work });
   }
   /** 길게 누르기로 창을 열었으면 뒤따르는 click은 자리를 옮기지 않는다 */
   let cutPress: { timer: ReturnType<typeof setTimeout>; x: number; y: number; opened: boolean } | undefined;
@@ -1367,11 +1546,11 @@
   $effect(() => dropCutPress);
   /** 올려 본 녹음의 음: 머리 자리와 길이를 나타내는 가로줄 (줄이 바뀌면 그 줄 끝까지) */
   const ghostSpots = $derived(
-    staffGhosts(song, rows, geom, bars, ghosts, soundingOctave).map((g) => ({ ...g, ...spotOf(g.from), width: stretch(g.from, g.to)[0]?.width ?? 0 })),
+    staffGhosts(song, rows, geom, bars, ghosts, soundingOctave, style).map((g) => ({ ...g, ...spotOf(g.from), width: stretch(g.from, g.to)[0]?.width ?? 0 })),
   );
   // 비슷한 구간 찾기 (피아노롤·타브와 같은 색과 뜻)
   const spanSpots = $derived(
-    spans ? staffGhosts(song, rows, geom, bars, spans.incoming, soundingOctave).map((g) => ({ ...g, ...spotOf(g.from), width: stretch(g.from, g.to)[0]?.width ?? 0 })) : [],
+    spans ? staffGhosts(song, rows, geom, bars, spans.incoming, soundingOctave, style).map((g) => ({ ...g, ...spotOf(g.from), width: stretch(g.from, g.to)[0]?.width ?? 0 })) : [],
   );
   const spanEdges = $derived.by(() => {
     if (!spans) return [];
@@ -1513,11 +1692,14 @@
   }
   function onpaintdown(event: PointerEvent) {
     swallowClick = false;
+    byFinger = event.pointerType === "touch";
+    clearLanding();
     if (!editing || repitch || entry || event.pointerType === "touch" || event.button !== 0 || hitAt(event)) return;
     const [x, y] = contentXY(event);
     boxFrom = { x, y, pointer: event.pointerId, add: event.shiftKey || event.ctrlKey || event.metaKey || addMode };
   }
   function onpaintmove(event: PointerEvent) {
+    if (entry) hoverLanding(event);
     if (!boxFrom || event.pointerId !== boxFrom.pointer) return;
     const [x, y] = contentXY(event);
     if (!boxRect && Math.hypot(x - boxFrom.x, y - boxFrom.y) < 5) return;
@@ -1655,6 +1837,48 @@
   /** 병합에서 끝이 줄어들 음과 시작이 당겨질 음의 머리, 바뀌는 주법 묶음의 꺾쇠 */
   const trimBoxes = $derived(headBoxes(mergeMarks?.trimmed));
   const pullBoxes = $derived(headBoxes(mergeMarks?.pulled));
+  /** 연주 누락음 표시: 음표 머리마다 (붙임줄로 나뉜 음표는 첫 머리만). 함께 친 같은 음은 머리 하나로 그리므로, 안 그린 음의 표시는 그 머리에 붙인다 */
+  const voiceShown = $derived.by(() => {
+    if (!voiceMarks) return undefined;
+    const notes = shownTracks.flatMap((tr) => tr.notes);
+    const stands = new Map<string, string>();
+    for (const n of notes) {
+      if (!voiceMarks.has(n.id) || drawn.has(shownId(n.id))) continue;
+      const to = drawnStandIn(n, notes, (id) => drawn.has(shownId(id)));
+      if (to !== undefined) stands.set(n.id, shownId(to));
+    }
+    // 대신 붙인 머리는 남을 음이라 흐리게 하지 않는다
+    const marks = new Map([...voiceMarks].flatMap(([id, m]) => (!stands.has(id) ? [[id, m] as const] : m.level || m.early !== undefined ? [[id, { ...m, remove: false }] as const] : [])));
+    return shownVoiceMarks(marks, (id) => stands.get(id) ?? shownId(id));
+  });
+  const voiceBoxes = $derived(
+    voiceShown ? headBoxes(new Set(voiceShown.keys())).map((b) => ({ ...b, mark: voiceShown.get(b.noteId)! })).filter((b) => b.mark) : [],
+  );
+  /** 고치기 창에서 끝을 줄일 음 뒤에 생길 쉼표 (머리 높이에 흐리게). 줄어든 자리는 새 끝부터 지금 끝까지다 */
+  const voiceRests = $derived.by(() => {
+    if (!voiceShown) return [];
+    const by = new Map<string, readonly [number, number, number]>();
+    for (const n of shownTracks.flatMap((tr) => tr.notes)) {
+      const mark = voiceMarks?.get(n.id);
+      const gone = mark?.remove || !drawn.has(shownId(n.id)) ? undefined : cutSpan(mark, toFloat(n.start), toFloat(n.dur));
+      if (!gone) continue;
+      const was = by.get(shownId(n.id));
+      by.set(shownId(n.id), was ? [Math.min(was[0], gone[0]), Math.max(was[1], gone[1]), was[2]] : [...gone, toFloat(n.start)]);
+    }
+    return headBoxes(new Set(by.keys())).flatMap((b) => {
+      const [from, to, start] = by.get(b.noteId)!;
+      // 줄이 바뀌면 새 끝이 있는 줄에 그린다
+      const spot = spotOf(from);
+      const row = spotOf(start).top;
+      return [{ id: b.noteId, x: Math.max(spot.x, spot.top === row ? b.x1 + 4 : 0), y: (b.y0 + b.y1) / 2 + spot.top - row, sign: restSign(to - from) }];
+    });
+  });
+  function voiceMarkAt(e: PointerEvent): VoiceMark | undefined {
+    if (voiceBoxes.length === 0) return undefined;
+    const rect = content.getBoundingClientRect();
+    const [px, py] = [e.clientX - rect.left, e.clientY - rect.top];
+    return voiceBoxes.find((b) => px >= (b.headX ?? b.x0) - 4 && px <= b.x1 + 4 && py >= b.y0 - 4 && py <= b.y1 + 4)?.mark;
+  }
   const spanGone = $derived(headBoxes(spans?.removed));
   const spanChanged = $derived(headBoxes(spans?.changed));
   /** 길이가 바뀔 음의 머리 아래 선: 새 길이만큼 (줄이 바뀌면 그 줄 끝까지) */
@@ -1703,14 +1927,16 @@
       return [{ ...pin, x: head ? Math.max(spot.x, head.x1 + 2) : spot.x, y: head?.y0 ?? spot.top + STAFF_TOP, w: end.system === spot.system ? Math.max(6, end.x - spot.x) : 6, h: head ? head.y1 - head.y0 : 10 }];
     });
   });
-  /** "피아노 롤에서 열기" 단추 자리: 고른 첫 음 위쪽, 보이는 칸 안으로 당긴다 */
+  let openWidth = $state(150);
+  let openHeight = $state(26);
+  /** "피아노롤에서 열기" 버튼 자리: 고른 첫 음 위쪽, 보이는 칸 안으로 당긴다. 다른 음을 가리면 그 음을 누르다 피아노롤로 넘어가므로 음을 피한다 */
   const openSpot = $derived.by(() => {
     if (!editing || repitch || entry || tapMode !== "select" || selectedNotes.length === 0) return undefined;
     const id = shownId(selectedNotes[0]!.id);
     const box = pickBoxes.filter((b) => b.noteId === id).sort((a, b) => a.x0 - b.x0)[0];
     if (!box) return undefined;
-    const left = Math.max(scrollLeft + 2, Math.min(box.x0, scrollLeft + viewWidth - 150));
-    const top = Math.max(scrollTop + 2, box.y0 - 28);
+    const left = Math.max(scrollLeft + 2, Math.min(box.x0, scrollLeft + viewWidth - openWidth - 2));
+    const top = clearTop(placedHits, box, { left, width: openWidth, height: openHeight }, [scrollTop + 2, scrollTop + viewHeight - openHeight - 2]);
     return { left, top };
   });
 
@@ -1719,30 +1945,101 @@
       swallowClick = false;
       return;
     }
+    const spot = pointAt(event);
+    if (!spot) return;
+    if (spot.hit && !(entry && !byFinger && labs.on && besideHead(spot.hit, spot))) pressNote(spot.hit, event);
+    else if (!placeByClick(spot)) onseek(spot.time);
+  }
+
+  /** 누른 자리: 그 자리의 음, 곡 시간, 줄 안 y. 줄 밖이면 undefined */
+  function pointAt(event: MouseEvent): { hit: StaffHit | undefined; time: number; x: number; y: number } | undefined {
     const box = paint.getBoundingClientRect();
     if (wrapped) {
       // 누른 줄 안에서 찾는다 (줄 칸 기준 자리)
       const k = Math.floor((event.clientY - box.top) / systemHeight);
       const sys = wrapped.systems[k];
-      if (!sys) return;
+      if (!sys) return undefined;
       const x = event.clientX - box.left - STAFF_GUTTER;
       const y = event.clientY - box.top - k * systemHeight;
-      const hit = nearest(chunks.get(k)?.drawn.hits ?? [], x, y);
-      if (hit) pressNote(hit, event);
-      else {
-        // 줄 끝 마디선 오른쪽(늘리지 않은 줄의 빈 곳)을 누르면 그 줄 끝 바로 앞으로 (마디 끝 = 다음 줄 처음이 되지 않게)
-        const right = place.left[sys.last]! + place.width[sys.last]!;
-        onseek(x <= 0 ? toFloat(bars[sys.first]!.start) : xToTime(bars, place, anchors, Math.min(x, right - 1), [sys.first, sys.last]));
-      }
-      return;
+      // 줄 끝 마디선 오른쪽(늘리지 않은 줄의 빈 곳)을 누르면 그 줄 끝 바로 앞으로 (마디 끝 = 다음 줄 처음이 되지 않게)
+      const right = place.left[sys.last]! + place.width[sys.last]!;
+      return {
+        hit: nearest(chunks.get(k)?.drawn.hits ?? [], x, y),
+        time: x <= 0 ? toFloat(bars[sys.first]!.start) : xToTime(bars, place, anchors, Math.min(x, right - 1), [sys.first, sys.last]),
+        x,
+        y,
+      };
     }
     const x = event.clientX - box.left;
     const y = event.clientY - box.top;
     let hit: StaffHit | undefined;
     for (const c of chunks.values()) hit ??= nearest(c.drawn.hits, x, y);
-    if (hit) pressNote(hit, event);
-    else onseek(xToTime(bars, place, anchors, x));
+    return { hit, time: xToTime(bars, place, anchors, x), x, y };
   }
+
+  // ── 눌러 넣기와 놓을 자리 미리 보기 (실험실 staffClick). 음 넣기 동안 마우스와 펜으로만. 셈은 staffClick.ts ──
+  /** 마지막으로 누른 것이 손가락인지 (손가락으로는 넣지 않고 커서만 옮긴다) */
+  let byFinger = false;
+  /** 누를 자리는 음표보다 넓다. 눌러 넣기에서는 머리를 벗어난 줄이나 칸이면 그 음을 누른 것으로 보지 않는다 */
+  const besideHead = (hit: StaffHit, spot: { x: number; y: number }) => hit.headY === undefined || Math.abs(spot.y - hit.headY) > 2.5 || (hit.headX !== undefined && (spot.x < hit.headX - 3 || spot.x > hit.headX + 16));
+  /** 놓일 음. 악보 위에 겹쳐 음표 하나만 그린다 (악보는 다시 그리지 않는다) */
+  let landing = $state.raw<{ at: Rat; line: StaffLine; pitch: number } | undefined>(undefined);
+  /** 그 자리에 놓일 음. 단 밖이거나 지금 넣을 수 없으면 undefined */
+  function landingAt(spot: { time: number; y: number }): { at: Rat; line: StaffLine; pitch: number | undefined; own: boolean } | undefined {
+    if (!labs.on || !entry || !active || !inputDur || !onnotes) return undefined;
+    const line = staffLine(rows, geom, spot.y);
+    if (!line) return undefined;
+    const at = snapDown(spot.time, division);
+    const row = rows[line.row]!;
+    const own = ownsRow(song, rows, line.row, active.id);
+    // 꺾쇠 안에 놓으면 그 음도 꺾쇠에 들어가므로 보이는 줄에서 꺾쇠만큼 되돌린다
+    const shift = (row.shift ?? writtenShift?.(active.id) ?? 0) + ottavaShift(rowOttava(row, at));
+    return { at, line, pitch: linePitch(line.step, bars[barIndexAt(bars, toFloat(at))]?.fifths ?? 0, shift), own };
+  }
+  /** 음 넣기 동안 빈 오선을 눌렀으면 넣는다. 다른 트랙의 단이면 그 트랙만 선택한다. 할 일이 없으면 false (커서만 옮긴다) */
+  function placeByClick(spot: { time: number; y: number }): boolean {
+    if (byFinger) return false;
+    const to = landingAt(spot);
+    if (!to) return false;
+    if (!to.own) {
+      onselecttrack?.(trackOfRow(rows[to.line.row]!));
+      return false;
+    }
+    if (to.pitch === undefined) return false;
+    landing = undefined;
+    putNote(to.pitch, to.at);
+    return true;
+  }
+  let hoverFrame = 0;
+  /** 마우스나 띄운 펜이 지나가는 자리에 놓일 음을 보인다. 한 화면에 한 번만 세고, 칸이나 줄이 바뀔 때만 옮긴다 */
+  function hoverLanding(event: PointerEvent) {
+    if (!labs.on || !entry || playhead !== undefined || lockedTrack || !(penHover(event) || (event.pointerType === "mouse" && event.buttons === 0))) return clearLanding();
+    if (hoverFrame) cancelAnimationFrame(hoverFrame);
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+      const spot = entry ? pointAt(event) : undefined;
+      const to = spot && (!spot.hit || besideHead(spot.hit, spot)) ? landingAt(spot) : undefined;
+      if (!to || !to.own || to.pitch === undefined) landing = undefined;
+      else if (!landing || lineKey(landing.at, landing.line) !== lineKey(to.at, to.line)) landing = { at: to.at, line: to.line, pitch: to.pitch };
+    });
+  }
+  function clearLanding() {
+    if (hoverFrame) cancelAnimationFrame(hoverFrame);
+    hoverFrame = 0;
+    if (landing) landing = undefined;
+  }
+  // 음 넣기를 끄거나 재생하거나 트랙을 바꾸면 지운다
+  $effect(() => {
+    void activeTrackId;
+    if (!entry || playhead !== undefined || lockedTrack) untrack(clearLanding);
+  });
+  $effect(() => clearLanding);
+  const landingSpot = $derived.by(() => {
+    if (!landing || !inputDur) return undefined;
+    const from = toFloat(landing.at);
+    const dur = toFloat(inputDur);
+    return { ...spotOf(from), y: landing.line.y, ledgers: landing.line.ledgers, width: stretch(from, from + dur)[0]?.width ?? 0, hollow: dur >= 0.5, stem: dur < 1, up: (rows[landing.line.row]?.clef ?? "treble") !== "percussion" && landing.line.y > geom.staveY[landing.line.row]! + 60 };
+  });
 
   // 칸 높이 끌기
   let drag: { y: number; h: number } | undefined;
@@ -1770,15 +2067,32 @@
     {#each b.gap as g (g.top)}
       <div class="book-gap" class:lost={!b.mark.clean} style:left="{g.left}px" style:top="{g.top}px" style:width="{g.width}px" style:height="{geom.height}px"></div>
     {/each}
-    <div class="book-cut" class:fixed={b.mark.fixed} style:left="{b.x}px" style:top="{b.top}px" style:height="{geom.height}px"><span>{t("ui.splitPart", { n: b.mark.book })}</span></div>
+    <div class="book-cut" class:fixed={b.mark.fixed} style:left="{b.x}px" style:top="{b.top}px" style:height="{geom.height}px"></div>
+  {/each}
+  <BookLabels spots={bookBoxes.map((b, k) => ({ mark: b.mark, place: `right:calc(100% - ${b.x - 1}px);top:${b.top}px`, room: b.x - (k > 0 && bookBoxes[k - 1]!.top === b.top ? bookBoxes[k - 1]!.x : STAFF_GUTTER) }))} onopen={onbook} />
+  {#each breakFlags as f (f.at)}
+    <button
+      type="button"
+      class="break-flag"
+      class:beside={cutFlags.some((c) => c.top === f.top && Math.abs(c.x - f.x) < 2)}
+      tabindex="-1"
+      style:left="{f.x}px"
+      style:top="{f.top}px"
+      aria-label="{t('ui.printBreaks')} · {f.name}"
+      title="{t('ui.printBreaks')} · {f.name}"
+      onclick={(e) => {
+        e.stopPropagation();
+        onseek(f.at);
+      }}>{memoFlag(false, f.kind)}</button>
   {/each}
   {#each cutFlags as f (f.marker.id)}
-    <div class="cut-line" class:dead={f.dead} style:left="{f.x}px" style:top="{f.top}px" style:height="{geom.height}px">
+    <div class="cut-line" class:dead={f.dead} class:check={f.marker.check} style:left="{f.x}px" style:top="{f.top}px" style:height="{geom.height}px">
       <button
         type="button"
         class="cut-flag"
         tabindex="-1"
-        title="{f.marker.label} · {t('ui.cutMarkerCheck')}"
+        style:max-width={f.room === undefined ? undefined : `${f.room}px`}
+        title="{f.marker.label}{f.marker.cut ? ` · ${t('ui.cutMarkerCheck')}` : ''}{f.marker.pause ? ` · ${t('ui.bookTurnSound')}` : ''}"
         onclick={(e) => {
           e.stopPropagation();
           if (!cutPress?.opened) onseek(toFloat(f.marker.at));
@@ -1792,7 +2106,8 @@
         onpointerup={dropCutPress}
         onpointercancel={dropCutPress}
         oncontextmenu={(e) => e.preventDefault()}
-      ><Icon name="scissors" size={12} />{f.marker.label}</button>
+      >{#if f.marker.cut}<Icon name="scissors" size={12} />{/if}{#if f.marker.pause}<Icon name="pause" size={12} />{/if}{f.marker.label}</button>
+      {#if f.marker.pause}<svg class="caesura" viewBox="0 0 16 18" style:top="{(geom.staveY[0] ?? 0) + STAVE_LINE0 - 11}px" aria-hidden="true"><path d="M2 17 8 1M8 17 14 1" /></svg>{/if}
     </div>
   {/each}
   {#each bandBoxes as b, i (i)}
@@ -1816,6 +2131,17 @@
       {/each}
     </svg>
   {/if}
+  {#if landingSpot}
+    {@const g = landingSpot}
+    <svg class="take-ghosts" aria-hidden="true" data-testid="staff-landing">
+      <g class="landing" transform="translate({g.x} {g.top})">
+        {#each g.ledgers as y (y)}<line x1="-4" x2="16" y1={y} y2={y} />{/each}
+        <line class="length" x1="12" x2={Math.max(12, g.width - 2)} y1={g.y} y2={g.y} />
+        {#if g.stem}<line class="stem" x1={g.up ? 11.5 : 0.5} x2={g.up ? 11.5 : 0.5} y1={g.y} y2={g.y + (g.up ? -30 : 30)} />{/if}
+        <ellipse class:hollow={g.hollow} cx="6" cy={g.y} rx="6" ry="4.5" />
+      </g>
+    </svg>
+  {/if}
   {#if spans}
     <svg class="take-ghosts spans" aria-hidden="true">
       {#each spanSpots as g, i (i)}
@@ -1837,6 +2163,23 @@
   {/if}
   {#each pickBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
     <div class="pick" data-note={b.noteId} style:left="{b.x0}px" style:top="{b.y0}px" style:width="{b.x1 - b.x0}px" style:height="{b.y1 - b.y0}px"></div>
+  {/each}
+  {#each voiceRests as r (`${r.id}@${r.x}@${r.y}`)}
+    <!-- 악보 글꼴의 기호라 글자 크기 단계가 아니라 오선 크기(VexFlow 30)를 따른다 -->
+    <svg class="voice-rest" data-note={r.id} width="1" height="1" style:left="{r.x}px" style:top="{r.y}px" aria-hidden="true"><text font-size="30">{r.sign}</text></svg>
+  {/each}
+  {#each voiceBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
+    <div
+      class="voice-mark"
+      class:drop={b.mark.level === "drop"}
+      class:near={b.mark.level === "near"}
+      class:remove={b.mark.remove}
+      data-note={b.noteId}
+      style:left="{(b.headX ?? b.x0) - 3}px"
+      style:top="{b.y0 - 1}px"
+      style:width="{b.x1 - (b.headX ?? b.x0) + 6}px"
+      style:height="{b.y1 - b.y0 + 2}px"
+    >{#if b.mark.early !== undefined}<span class="voice-early">{earlyText(b.mark.early)}</span>{/if}</div>
   {/each}
   {#each trimBoxes as b (`${b.noteId}@${b.x0}@${b.y0}`)}
     <div class="merge-trim" data-note={b.noteId} style:left="{b.x1 + 1}px" style:top="{b.y0}px" style:height="{b.y1 - b.y0}px"></div>
@@ -1897,7 +2240,7 @@
   {/each}
   {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} width={STAFF_GUTTER + (wrapped ? wrapped.lineWidth : total) + RIGHT_PAD} />{/if}
   {#if openSpot}
-    <button class="small open-roll" style:left="{openSpot.left}px" style:top="{openSpot.top}px" onclick={openInRoll}>{t("ui.staffOpenRoll")}</button>
+    <button class="small open-roll" bind:offsetWidth={openWidth} bind:offsetHeight={openHeight} style:left="{openSpot.left}px" style:top="{openSpot.top}px" onclick={openInRoll}>{t("ui.staffOpenRoll")}</button>
   {/if}
 {/snippet}
 
@@ -1911,6 +2254,10 @@
       {:else}<span class="approx-key" title={t("ui.staffApproxHelp")}>{t("ui.staffApprox")}</span>{/if}
     {/if}
     {#if hidden > 0}<span class="muted" title={t("ui.staffHiddenHelp")}>{t("ui.staffHidden", { n: hidden })}</span>{/if}
+    {#if ottavaMissed > 0}<span class="muted" title={t("ui.ottavaMissedHelp")}>{t("ui.ottavaMissed", { n: ottavaMissed })}</span>{/if}
+    {#if labs.on && (tidyPrefs.gap || tidyPrefs.overlap)}
+      <span class="muted" title={typing ? t("ui.tidyPausedHelp") : t("ui.tidiedHelp", { n: tidied.gaps + tidied.overlaps })}>{typing ? t("ui.tidyPaused") : [...(tidyPrefs.gap ? [t("ui.tidiedGap")] : []), ...(tidyPrefs.overlap ? [t("ui.tidiedOverlap")] : [])].join(" · ")}</span>
+    {/if}
     {#if repitch}<span class="repitch-on state-name" role="status">{t("ui.staffRepitchOn")}{repitch.note ? ` · ${repitch.note}` : ""}</span>{/if}
     {#if entry}<span class="repitch-on state-name" role="status">{t("ui.staffInputOn", { len: inputDur ? lengthText(inputDur) : "" })}{entry.note ? ` · ${entry.note}` : ""}</span>{/if}
     {#if editing && hiddenPicked > 0}<span class="muted" title={t("ui.staffHiddenHelp")}>{t("ui.staffPickedHidden", { n: hiddenPicked })}</span>{/if}
@@ -1923,6 +2270,7 @@
         <option value="all">{t("ui.staffTempoAll")}</option>
       </select>
     </label>
+    {#if labs.on}<span class="tidy" class:on={tidyPrefs.gap || tidyPrefs.overlap} title={t("ui.tidyHelp")}><Menu label={t("ui.tidy")} caret align="right" items={tidyMenu} /></span>{/if}
     {#if labs.on}<button class="small" class:on={noteSymbolsOn()} aria-pressed={noteSymbolsOn()} title={t("ui.labNoteSymbolsHelp")} onclick={() => setNoteSymbols(!noteSymbolsOn())}>{t("ui.staffSymbols")}</button>{/if}
     <button class="small" class:on={trackColors} aria-pressed={trackColors} title={t("ui.staffTrackColorsHelp")} onclick={toggleTrackColors}>{t("ui.staffTrackColors")}</button>
     {#if !full}<button class="small" title={t("ui.close")} aria-label={t("ui.close")} onclick={onclose}>×</button>{/if}
@@ -1941,7 +2289,7 @@
       <!-- 줄바꿈 배치: 줄마다 음자리표 칸 + 마디들, 세로로 넘긴다 -->
       <div class="content" bind:this={content} style:width="{STAFF_GUTTER + wrapped.lineWidth + RIGHT_PAD}px" style:height="{wrapped.systems.length * systemHeight}px">
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="paint wrapped" bind:this={paint} {onclick} {ondblclick} onpointerdown={onpaintdown} onpointermove={onpaintmove} onpointerup={onpaintup} onpointercancel={onpaintup}></div>
+        <div class="paint wrapped" bind:this={paint} use:voiceTips={voiceMarkAt} {onclick} {ondblclick} onpointerdown={onpaintdown} onpointermove={onpaintmove} onpointerup={onpaintup} onpointercancel={onpaintup} onpointerleave={clearLanding}></div>
         {@render overlay()}
         {#if cursorSpot !== undefined && playSpot === undefined}<div class="line cursor" style:left="{cursorSpot.x}px" style:top="{cursorSpot.top}px" style:height="{systemHeight - SYSTEM_GAP}px"></div>{/if}
         {#if playSpot !== undefined}<div class="line play" style:left="{playSpot.x}px" style:top="{playSpot.top}px" style:height="{systemHeight - SYSTEM_GAP}px"></div>{/if}
@@ -1950,7 +2298,7 @@
       <div class="content" bind:this={content} style:width="{STAFF_GUTTER + total + 24}px" style:height="{geom.height}px">
         <div class="gutter" bind:this={gutter} style:width="{STAFF_GUTTER}px"></div>
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="paint" bind:this={paint} style:left="{STAFF_GUTTER}px" style:width="{total}px" {onclick} {ondblclick} onpointerdown={onpaintdown} onpointermove={onpaintmove} onpointerup={onpaintup} onpointercancel={onpaintup}></div>
+        <div class="paint" bind:this={paint} use:voiceTips={voiceMarkAt} style:left="{STAFF_GUTTER}px" style:width="{total}px" {onclick} {ondblclick} onpointerdown={onpaintdown} onpointermove={onpaintmove} onpointerup={onpaintup} onpointercancel={onpaintup} onpointerleave={clearLanding}></div>
         {@render overlay()}
         {#if cursorSpot !== undefined && playSpot === undefined}<div class="line cursor full-height" style:left="{cursorSpot.x}px"></div>{/if}
         {#if playSpot !== undefined}<div class="line play full-height" style:left="{playSpot.x}px"></div>{/if}
@@ -2045,6 +2393,23 @@
   .small {
     min-width: 28px;
     padding: 0 6px;
+  }
+  .tidy {
+    flex: none;
+    white-space: nowrap;
+  }
+  .tidy :global(.menu-button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: var(--size-caption);
+  }
+  .tidy.on :global(.menu-button) {
+    border-color: var(--accent-focus);
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   .msg {
     margin: 8px;
@@ -2152,6 +2517,43 @@
     background: var(--danger);
     pointer-events: none;
     z-index: 1;
+  }
+  /* 연주 누락음: 빠질 음은 실선, 아슬아슬한 음은 점선, 고치기 창에서 뺄 음은 흐리게 */
+  .voice-mark {
+    position: absolute;
+    border: 2px solid transparent;
+    border-radius: var(--radius-check);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .voice-rest {
+    position: absolute;
+    overflow: visible;
+    font-family: Bravura;
+    fill: var(--state-stale);
+    opacity: 0.75;
+    pointer-events: none;
+    z-index: 1;
+  }
+  /* 먼저 시작하게 밀 악구의 첫 음 위 */
+  .voice-early {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 2px);
+    padding: 0 2px;
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+    color: var(--accent);
+    font-size: var(--size-label);
+    white-space: nowrap;
+  }
+  .voice-mark.drop {
+    border-color: var(--state-stale);
+  }
+  .voice-mark.near {
+    border: 2px dashed var(--state-stale);
+  }
+  .voice-mark.remove {
+    background: color-mix(in srgb, var(--panel) 65%, transparent);
   }
   .merge-trim.pull {
     background: var(--accent);
@@ -2280,6 +2682,25 @@
     fill: none;
     stroke-width: 2;
   }
+  /* 눌러 넣기: 놓일 음 */
+  .take-ghosts .landing {
+    opacity: 0.55;
+  }
+  .take-ghosts .landing ellipse {
+    fill: var(--accent);
+    stroke: var(--accent);
+    stroke-dasharray: none;
+  }
+  .take-ghosts .landing ellipse.hollow {
+    fill: var(--panel);
+  }
+  .take-ghosts .landing .stem,
+  .take-ghosts .landing .length {
+    stroke: var(--accent);
+  }
+  .take-ghosts .landing .stem {
+    stroke-width: 1.5;
+  }
   /* 두드려 넣고 높이를 아직 채우지 않은 음 */
   .unfilled {
     position: absolute;
@@ -2329,13 +2750,14 @@
     pointer-events: none;
     z-index: 3;
   }
+  /* 앞 권의 코드에 들어가지 않는 구간: 선택 범위와 헷갈리지 않게 빗금 (피아노롤·타브의 drawBooks와 같은 모양) */
   .book-gap {
-    background: var(--muted);
-    opacity: 0.12;
+    background: repeating-linear-gradient(-45deg, var(--muted) 0 1.5px, transparent 1.5px 6px);
+    opacity: 0.35;
   }
   .book-gap.lost {
-    background: var(--danger);
-    opacity: 0.18;
+    background: repeating-linear-gradient(-45deg, var(--danger) 0 1.5px, transparent 1.5px 6px);
+    opacity: 0.6;
   }
   .book-cut {
     width: 2px;
@@ -2346,21 +2768,23 @@
     width: 3px;
     background: var(--accent);
   }
-  .book-cut span {
+  .break-flag {
     position: absolute;
-    right: 100%;
-    top: 0;
+    z-index: 2;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
     padding: 0 3px;
-    background: inherit;
-    color: var(--panel);
+    border: 0;
+    background: var(--panel);
+    color: var(--ev-memo);
     font-size: var(--size-caption);
-    font-weight: 600;
-    line-height: 1.2;
-    white-space: nowrap;
+    line-height: 1.1;
+    transform: translateX(-50%);
   }
-  .book-cut.fixed span {
-    background: var(--accent-fill);
-    color: var(--on-accent);
+  /* 같은 마디 앞에 마커 이름이 있으면 가려지지 않게 선 왼쪽에 둔다 */
+  .break-flag.beside {
+    transform: translateX(-100%);
   }
   .cut-line {
     position: absolute;
@@ -2370,8 +2794,23 @@
     background: var(--ev-marker);
     pointer-events: none;
   }
+  .cut-line.check {
+    width: 1px;
+    margin-left: 0;
+  }
   .cut-line.dead {
     opacity: 0.4;
+  }
+  /* 끊어 쉬는 표(//): 소리 지키기로 넘어가는 자리의 맨 윗보표 첫 줄에 걸쳐 그린다 */
+  .caesura {
+    position: absolute;
+    right: 5px;
+    width: 16px;
+    height: 18px;
+    fill: none;
+    stroke: var(--ev-marker);
+    stroke-width: 2.2;
+    stroke-linecap: round;
   }
   .cut-flag {
     position: absolute;

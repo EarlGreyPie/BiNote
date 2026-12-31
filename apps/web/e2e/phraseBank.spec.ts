@@ -159,7 +159,7 @@ test("악구 파일을 열면 보관함에 더할지 묻고, 곡으로 열 수�
   await input.setInputFiles(phraseFile());
   await expect(dialog(page)).toContainText("악구 파일입니다. 보관함에 더할까요?");
   await shot(page, "파일물음");
-  await dialog(page).getByRole("button", { name: "보관함에 더하기" }).click();
+  await dialog(page).getByRole("button", { name: "보관함에 추가" }).click();
   await expect(row(page, "도입")).toBeVisible();
   // 패널의 가져오기: 같은 이름이면 새 이름으로
   await page.locator("[data-phrase-input]").setInputFiles([phraseFile(), file("보통.mme", writeProject(phraseSong()))]);
@@ -186,10 +186,10 @@ test("전체 백업에 악구가 들어가고, 백업에서 보관함에 더한�
   const path = await got.path();
   await page.evaluate(() => localStorage.setItem("mmlce.phrases", ""));
   await page.locator("[data-backup-input]").setInputFiles({ name: "백업.zip", mimeType: "application/zip", buffer: (await import("node:fs")).readFileSync(path) });
-  await dialog(page).getByRole("button", { name: "보관함에 더하기" }).click();
+  await dialog(page).getByRole("button", { name: "보관함에 추가" }).click();
   await expect(dialog(page)).toContainText("보관함에 악구 1개를 더했습니다.");
   await shot(page, "백업열기");
-  await dialog(page).getByRole("button", { name: "보관함에 더하기" }).click();
+  await dialog(page).getByRole("button", { name: "보관함에 추가" }).click();
   await expect(dialog(page)).toContainText("이미 있는 악구입니다");
 });
 

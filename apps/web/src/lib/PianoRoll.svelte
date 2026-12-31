@@ -8,6 +8,8 @@
   import { isDoubleTap } from "./memoRow";
   import { chordSpotAt, chordTextWidth, fitChordRow } from "./chordRow";
   import { chordDown, chordHover, type ChordRowView } from "./chordRow.svelte";
+  import { type VoiceMark, type VoiceMarks } from "./voiceMarks";
+  import { voiceTips } from "./voiceHover.svelte";
   import ChordRowHint from "./ChordRowHint.svelte";
   import { scopeIds, type ScopeLevel } from "./selectScope";
   import { scalePicked } from "./tabSelect";
@@ -59,7 +61,8 @@
   import LooseMarks from "./LooseMarks.svelte";
   import { loosePins, type PlacedPin } from "./looseLength";
   import { looseView } from "./looseView.svelte";
-  import { drawRoll, type GhostNote } from "./rollDraw";
+  import { labs } from "./labs.svelte";
+  import { drawRoll, type GhostNote, type LandingNote } from "./rollDraw";
   import { DEFAULT_MARKS, recordPageStart, recordView, type RecordMarks, type RecordSource } from "./rollRecord";
   import { bakeBackdrop, behindRoll, vizTint, drawBackdrop, vizScale, WIDE_SHARE, type SceneBackdrop, type SceneFrame, type SceneImage, type SceneVizInput } from "./recordScene";
   import { createVizState, drawCenterWave, drawViz, makePalette, stripHeight, vizDemoState, vizStep, VIZ_HEIGHT, type VizPalette } from "./visualizer/visualizer";
@@ -80,7 +83,8 @@
   import { scaledPx } from "./uiScaleNow.svelte";
   import { clipTracks, idsInRange, moveInTracks, pasteTracks, removeFromTracks } from "./multiTrack";
   import { EDGE_SPEED, edgeScroll, freeDivision, notesBeside } from "./editNav";
-  import type { BookMark } from "./splitView";
+  import { bookSpots, type BookMark } from "./splitView";
+  import BookLabels from "./BookLabels.svelte";
   import type { CutPlan } from "./referenceCut";
   import { CUT_LABEL_BOX, cutLabelAt, labelMeasure, waveCuts } from "./referenceCutMarks";
   import { agreeSpeed, fallShift, fallSpeed, rowDiff, sameFrame, SPEED_FRAME_GAP, SPEED_FRAME_WIDTH, SPEED_PICK_GAP, SPEED_RETRY_AFTER, SPEED_ROW_SCALE, speedBand, speedPairTimes, speedPickLost, speedPickPress, speedPickWheel, toGray } from "./videoSpeed";
@@ -118,6 +122,8 @@
     BAR_ROW,
     barRowSize,
     barBottom,
+    barTop,
+    timeToScreen,
     inMemoRow,
     memoLabelAt,
     memoLabels,
@@ -151,6 +157,8 @@
     loop?: readonly [number, number] | undefined;
     /** 악보책 예상 분할 위치 (보기 → 악보책 나눌 자리 보기) */
     books?: readonly BookMark[] | undefined;
+    /** 자르는 자리의 이름표를 눌렀다 (악보책 나누기 칸을 그 자리로 연다) */
+    onbook?: ((mark: BookMark) => void) | undefined;
     /** 쓸 수 없는 나눌 자리 마커 id (흐리게 그린다) */
     deadCuts?: ReadonlySet<string> | undefined;
     oncursor?: (time: number | undefined) => void;
@@ -175,6 +183,8 @@
     bands?: readonly RecordBand[] | undefined;
     /** 화음 병합 칸이 열려 있는 동안 바뀔 주법 묶음의 자리 */
     techniqueBands?: readonly TechniqueBand[] | undefined;
+    /** 연주 누락음 표시 (voiceMarks.ts) */
+    voiceMarks?: VoiceMarks | undefined;
     activeTrackId: string | undefined;
     orientation: Orientation;
     /** 격자: 온음표의 1/division */
@@ -317,7 +327,7 @@
     noLane?: boolean;
   }
 
-  let { cursor, loop, loopDraw = false, books, deadCuts, oncursor, onloop, song: fullSong, ghost = [], unfilled, repitchTarget, onrepitchaim, onkey, spans, bands, techniqueBands, activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, chords, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, soundMap, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false, noLane = false }: Props =
+  let { cursor, loop, loopDraw = false, books, onbook, deadCuts, oncursor, onloop, song: fullSong, ghost = [], unfilled, repitchTarget, onrepitchaim, onkey, spans, bands, techniqueBands, voiceMarks, activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, chords, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, soundMap, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false, noLane = false }: Props =
     $props();
 
   /** 레이어: 고른 트랙이 든 보기만 그리고 다루는 곡 (나머지 트랙은 롤에서 보이지도 눌리지도 않는다) */
@@ -1087,6 +1097,15 @@
     return () => c.removeEventListener("wheel", onwheel);
   });
 
+  /** 악보책 이름표: 마디 줄의 자르는 선 바로 앞 (세로 롤은 선 바로 아래, 시간이 위로 흐르므로 앞쪽이다) */
+  const bookLabels = $derived(
+    !books?.length
+      ? []
+      : orientation === "horizontal"
+        ? bookSpots(books, (time) => timeToScreen(view, time), KEYBOARD, width, (px) => `right:${width - px + 2}px;top:${barTop(view)}px`)
+        : bookSpots(books, (time) => timeToScreen(view, time), height - KEYBOARD, 0, (px) => `left:${barTop(view) + 2}px;top:${px + 2}px`).map((b) => ({ ...b, room: b.room > 18 ? Infinity : 0 })),
+  );
+
   /** 롤 뒤에 영상이나 배경이 있어 롤 바탕을 비우는지 */
   const seeThrough = $derived.by(() => !!video || stageBehind);
 
@@ -1103,7 +1122,7 @@
       loss: dragLoss,
       dragOthers,
       lossOthers: dragLossOthers,
-      ghost,
+      ghost: ghosts,
       unfilled,
       target: repitchTarget,
       spans,
@@ -1119,9 +1138,9 @@
       range: marking ?? loop,
       bands,
       techniqueBands,
+      voiceMarks,
       books,
       deadCuts,
-      bookLabel: (n: number) => t("ui.splitPart", { n }),
       colors,
       ruler: rulerSize(),
       look,
@@ -1624,9 +1643,23 @@
     return notes.find((n) => n.pitch === pitch && toFloat(n.start) <= time && time < toFloat(n.start) + toFloat(n.dur));
   }
 
-  /** 다른 트랙의 음을 누르면 그 트랙과 그 음을 고른다 (설정에서 껐거나 잠근 트랙이면 하지 않는다). 골랐으면 true */
+  /** 연주 누락음 표시가 있는 음만 (표시 위 풍선이 찾는다) */
+  const voiceNotes = $derived(voiceMarks ? song.tracks.flatMap((tr) => tr.notes.filter((n) => voiceMarks.has(n.id))) : []);
+  function voiceMarkAt(e: PointerEvent): VoiceMark | undefined {
+    if (voiceNotes.length === 0 || inRuler(e) || inWave(e)) return undefined;
+    const at = pointer(e);
+    const note = at.time === undefined ? undefined : hit(voiceNotes, at.time, at.pitch);
+    return note && voiceMarks?.get(note.id);
+  }
+
+  /** 누르면 고르게 되는 다른 트랙 (설정에서 껐거나 잠근 트랙이면 없다) */
+  function otherAt(time: number, pitch: number): Song["tracks"][number] | undefined {
+    return pickOthers ? song.tracks.find((t) => t.id !== activeTrackId && !locked?.has(t.id) && hit(t.notes, time, pitch)) : undefined;
+  }
+
+  /** 다른 트랙의 음을 누르면 그 트랙과 그 음을 고른다. 골랐으면 true */
   function pickOtherAt(time: number, pitch: number): boolean {
-    const other = pickOthers ? song.tracks.find((t) => t.id !== activeTrackId && !locked?.has(t.id) && hit(t.notes, time, pitch)) : undefined;
+    const other = otherAt(time, pitch);
     if (!other) return false;
     onselecttrack(other.id);
     const picked = hit(other.notes, time, pitch);
@@ -1772,6 +1805,7 @@
   }
 
   function onpointerdown(e: PointerEvent) {
+    landing = undefined;
     // 펜·터치: 길게 누르거나 끌 때 브라우저가 글자 고르기·복사를 하지 않게
     if (e.pointerType !== "mouse") e.preventDefault();
     // 영상 속도 직접 재기 중이면 누른 자리는 음을 찍지 않고 재기에 쓴다
@@ -2050,7 +2084,7 @@
       id: freshIds("r")(),
       start: noteStart,
       dur: noteDur ?? rat(1, division),
-      pitch: keyLock ? snapToKey(at.pitch, keyFifthsAt(song.keys, noteStart)) : at.pitch,
+      pitch: placedPitch(at.pitch, noteStart),
       vol: volume ?? noteBefore(active.notes, noteStart)?.vol ?? DEFAULT_VOLUME,
       tie: "none",
     };
@@ -2260,6 +2294,31 @@
     autoScroll(e);
   }
 
+  // ── 놓을 자리 미리 보기 (실험실 staffClick, 오선보와 타브와 같은 뜻): 펜 도구로 누르면 들어갈 음을 흐리게 ──
+  let landing = $state.raw<{ start: Rat; pitch: number } | undefined>(undefined);
+  /** 그 자리를 펜 도구로 눌렀을 때 새로 들어갈 자리. 음을 잡거나 다른 트랙을 고르게 되는 자리면 undefined */
+  function landingAt(e: PointerEvent): { start: Rat; pitch: number } | undefined {
+    if (!labs.on || playhead !== undefined || tool !== "pen" || eraser || repitchTarget || !active || activeLocked || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return undefined;
+    const [x, y] = canvasXY(e);
+    const at = pointer(e);
+    if (at.time === undefined || inRuler(e) || inWave(e) || (showEvents && eventRow(view, x, y) !== undefined) || (memoRow && memoUnder(e))) return undefined;
+    if (hitNear(active.notes, at.time, at.pitch, e) || otherAt(at.time, at.pitch)) return undefined;
+    const start = snapDown(at.time, division);
+    return { start, pitch: placedPitch(at.pitch, start) };
+  }
+  /** 새 음의 높이 (조표 맞춤 입력이면 조 안으로) */
+  const placedPitch = (pitch: number, at: Rat) => (keyLock ? snapToKey(pitch, keyFifthsAt(song.keys, at)) : pitch);
+  function hoverLanding(e: PointerEvent) {
+    const to = landingAt(e);
+    if (to?.pitch !== landing?.pitch || !to !== !landing || (to && landing && cmp(to.start, landing.start) !== 0)) landing = to;
+  }
+  $effect(() => {
+    void activeTrackId;
+    if (playhead !== undefined || tool !== "pen" || activeLocked || repitchTarget) landing = undefined;
+  });
+  /** 녹음 중 친 음에 놓일 음을 더한 것 */
+  const ghosts = $derived<readonly (GhostNote | LandingNote)[]>(landing && !drag ? [...ghost, { ...landing, dur: noteDur ?? rat(1, division), kind: "landing", color: active ? (colors?.get(active.id) ?? active.color) : undefined }] : ghost);
+
   /** 마우스를 음 위에 올리면 옮기기·길이 바꾸기 자리를 커서 모양으로 알려 준다 */
   function hover(e: PointerEvent) {
     // 펜을 띄운 채(실험실 펜 입력)면 음량 레인 미리 보기만 마우스처럼 띄운다. 펜에는 커서 모양이 없다
@@ -2267,10 +2326,12 @@
     if (!pen && (e.pointerType !== "mouse" || e.buttons !== 0)) return;
     const [hx, hy] = canvasXY(e);
     if (inLane(view, hx, hy)) {
+      landing = undefined;
       laneHoverAt(e, hx, hy);
       return;
     }
     if (lane.hover) lane.hover = undefined;
+    hoverLanding(e);
     if (pen) return;
     let shape = "";
     const at = pointer(e);
@@ -3011,6 +3072,7 @@
   <canvas
     bind:this={canvas}
     data-testid="piano-roll"
+    use:voiceTips={voiceMarkAt}
     title={memoHover}
     {onpointerdown}
     {onpointermove}
@@ -3021,6 +3083,7 @@
       if (!lane.drag) lane.hover = undefined;
       memoHover = undefined;
       mapNote = undefined;
+      landing = undefined;
       chordHover(undefined);
     }}
     onpointercancel={(e) => {
@@ -3060,6 +3123,11 @@
   {#if mapNote && soundMap}
     {@const name = pitchLabel(mapNote.pitch)}
     <div class="map-note" class:left={mapNote.x > width - 170} style:left="{mapNote.x}px" style:top="{Math.max(4, mapNote.y - (mapNote.held ? 64 : 34))}px">{mapNote.held ? name : t("ui.soundMapPress", { name })}</div>
+  {/if}
+  {#if bookLabels.length > 0}
+    <div class="book-labels" style={orientation === "horizontal" ? `left:${KEYBOARD}px;top:0;width:${Math.max(0, width - KEYBOARD)}px;height:${rulerSize()}px` : `left:0;top:0;width:${width}px;height:${Math.max(0, height - KEYBOARD)}px`}>
+      <BookLabels spots={bookLabels} onopen={onbook} />
+    </div>
   {/if}
   {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} {width} />{/if}
   {#if chords?.sparse}
@@ -3245,6 +3313,12 @@
   </div>
 </div>
 <style>
+  /* 악보책 이름표가 건반·줄 이름 위로 넘어가지 않게 자르는 칸 (칸 자체는 눌림을 받지 않는다) */
+  .book-labels {
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+  }
   /* ui-scale: fixed — 캔버스 그림과 자리를 맞추므로 화면 배율을 따르지 않는다 (lib/uiScale.ts). 안쪽은 롤·타브 확대로 키운다 */
   /* 지우개 모드: 마우스 모양으로도 알 수 있게 */
   .roll.eraser canvas {

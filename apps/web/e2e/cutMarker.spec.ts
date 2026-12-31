@@ -14,7 +14,7 @@ const shot = async (page: Page, name: string) => {
 
 const VIEWS = ["피아노롤", "타브", "오선보"] as const;
 type View = (typeof VIEWS)[number];
-/** 한 권에 들어가는 여덟 마디 */
+/** 한 장에 들어가는 여덟 마디 */
 const SONG = `MML@t120l8${"cdefgab>c<".repeat(8)},l2o3${"cgfg".repeat(4)};`;
 
 const dialog = (page: Page) => page.locator("dialog[open]");
@@ -53,7 +53,7 @@ async function closeDialog(page: Page) {
 }
 
 for (const view of VIEWS) {
-  test(`${view}: Alt+Shift+M으로 넣고 빼며, 한 권에 들어가는 곡도 그 자리에서 나눈다`, async ({ page }) => {
+  test(`${view}: Alt+Shift+M으로 넣고 빼며, 한 장에 들어가는 곡도 그 자리에서 나눈다`, async ({ page }) => {
     await openApp(page);
     await pasteAsNewSong(page, SONG);
     await openView(page, view);
@@ -63,7 +63,7 @@ for (const view of VIEWS) {
     await expect(flag(page)).toHaveCount(view === "오선보" ? 1 : 0);
     await shot(page, `view-${view}`);
     await openSplit(page);
-    await expect(dialog(page).getByText("한 권에 들어가지만 나눌 자리 마커 1개에 맞춰 2권으로 나눴습니다")).toBeVisible();
+    await expect(dialog(page).getByText("한 장에 들어가지만 나눌 자리 마커 1개에 맞춰 2권으로 나눴습니다")).toBeVisible();
     const row = dialog(page).locator(".cut-row");
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("4마디 1박");
@@ -193,4 +193,177 @@ test.describe("폰", () => {
     expect(inner.x + inner.width).toBeLessThanOrEqual(390);
     await shot(page, "phone-window");
   });
+});
+
+/** 한 장을 넘는 한 트랙 곡 (되풀이가 없어 줄여 쓸 수 없다) */
+function longSong(): string {
+  let seed = 7;
+  const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  return `MML@t120l8${Array.from({ length: 3000 }, () => "cdefgab"[next(7)]).join("")};`;
+}
+
+/** 악보책 나눌 자리 보기를 켜고 나누기 창을 열었다 닫는다 (창 결과가 지금 곡 것으로 남는다) */
+async function previewFromWindow(page: Page) {
+  await openSplit(page);
+  await dialog(page).getByRole("checkbox", { name: "악보책 나눌 자리 보기" }).check();
+  await expect(dialog(page).getByText("모든 채널이 한도 안이라 나눌 필요가 없습니다")).toBeVisible();
+  await closeDialog(page);
+}
+
+// 되돌린 마커의 "2권" 선이 다음 편집 때 되살아나 마커가 또 생긴 것처럼 보였다 (1.1.5-beta.9). 선은 오선보에서 요소로 셀 수 있다. 세 보기가 같은 목록을 쓴다
+for (const [name, key] of [["마디 넣기", "Alt+i"], ["마디 빼기", "Alt+Shift+i"]] as const) {
+  test(`나눌 자리 마커를 되돌린 뒤 ${name}를 해도 그 자리의 권 선이 되살아나지 않는다`, async ({ page }) => {
+    await openApp(page);
+    await pasteAsNewSong(page, SONG);
+    await openView(page, "오선보");
+    await previewFromWindow(page);
+    await placeAt(page, 4);
+    await page.keyboard.press("Alt+Shift+M");
+    const line = page.locator(".book-cut");
+    await expect(line).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator(".book-label")).toContainText("2권");
+    await page.keyboard.press("Control+z");
+    await expect(flag(page)).toHaveCount(0);
+    await expect(line).toHaveCount(0);
+    // 다시 나누기 전(1.2초 쉬는 동안)에 나타나는 선도 잡는다
+    await page.evaluate(() => {
+      const w = window as unknown as { __lines: number };
+      w.__lines = 0;
+      new MutationObserver(() => (w.__lines += document.querySelectorAll(".book-cut").length)).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.keyboard.press(key);
+    await page.waitForTimeout(3000);
+    expect(await page.evaluate(() => (window as unknown as { __lines: number }).__lines)).toBe(0);
+    await expect(line).toHaveCount(0);
+  });
+}
+
+test("창에서 고정한 자리를 되돌리면 세 보기의 선도 창처럼 자동 자리로 보인다", async ({ page }) => {
+  await openApp(page);
+  // 한 장을 넘는 곡 (자동으로 나눌 자리가 있다)
+  await pasteAsNewSong(page, longSong());
+  await openView(page, "오선보");
+  await openSplit(page);
+  await dialog(page).getByRole("checkbox", { name: "악보책 나눌 자리 보기" }).check();
+  const row = dialog(page).locator(".cut-row").first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await row.getByRole("button", { name: "이 자리 고정" }).click();
+  await expect(row.locator(".badge")).toHaveText("고정");
+  await closeDialog(page);
+  const line = page.locator(".book-cut");
+  await expect(page.locator(".book-cut.fixed")).toHaveCount(1);
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".book-cut.fixed")).toHaveCount(0);
+  await expect(line.first()).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Alt+i");
+  await expect(page.locator(".book-cut.fixed")).toHaveCount(0);
+  await expect(line.first()).toBeVisible({ timeout: 20_000 });
+  await openSplit(page);
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(dialog(page).locator(".cut-row .badge")).toHaveCount(0);
+});
+
+test("나누는 계산이 도는 사이 마커를 되돌리면 늦게 온 결과를 그리지 않는다", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("mmlce.splitPreview", "1");
+    // 나누기 결과를 2초 늦게 받는다 (큰 곡처럼)
+    const Real = window.Worker;
+    window.Worker = class extends Real {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!String(url).includes("split.worker")) return;
+        let handler: ((e: MessageEvent) => void) | null = null;
+        super.onmessage = (e) => void setTimeout(() => handler?.(e), 2000);
+        Object.defineProperty(this, "onmessage", { set: (f) => (handler = f), get: () => handler });
+      }
+    };
+  });
+  await openApp(page);
+  await pasteAsNewSong(page, SONG);
+  await openView(page, "오선보");
+  // 나누기를 실행한 뒤에만 뒤에서 다시 나눈다
+  await openSplit(page);
+  await closeDialog(page);
+  // 처음 곡의 결과가 오기를 기다린다 (쉬는 시간 1.2초 + 2초)
+  await page.waitForTimeout(4500);
+  await placeAt(page, 4);
+  await page.keyboard.press("Alt+Shift+M");
+  await expect(flag(page)).toHaveCount(1);
+  await page.waitForTimeout(2000);
+  await page.keyboard.press("Control+z");
+  await expect(flag(page)).toHaveCount(0);
+  await page.waitForTimeout(3000);
+  await expect(page.locator(".book-cut")).toHaveCount(0);
+});
+
+/** 마커 목록에서 줄을 펼쳐 마커를 지운다 */
+async function deleteFromList(page: Page, k: number) {
+  const list = page.getByRole("dialog", { name: "마커 목록" });
+  await list.getByRole("button", { name: "더 보기" }).nth(k).click();
+  await list.getByRole("button", { name: "마커 지우기" }).click();
+}
+
+test("마커 목록에서 나눌 자리 마커를 지우면 그 나누기도 취소되고, 실행 취소로 함께 돌아온다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, SONG);
+  await openView(page, "오선보");
+  await previewFromWindow(page);
+  for (const presses of [2, 5]) {
+    await placeAt(page, presses);
+    await page.keyboard.press("Alt+Shift+M");
+  }
+  const line = page.locator(".book-cut");
+  await expect(flag(page)).toHaveCount(2);
+  await expect(line).toHaveCount(2, { timeout: 20_000 });
+
+  await menu(page, "보기", /^창$/, /^마커 목록/);
+  const list = page.getByRole("dialog", { name: "마커 목록" });
+  // 접힌 줄에는 반복·복제·지우기가 없고, 한 번에 한 줄만 펼친다
+  await expect(list.getByRole("button", { name: "마커 지우기" })).toHaveCount(0);
+  await list.getByRole("button", { name: "더 보기" }).nth(0).click();
+  await list.getByRole("button", { name: "더 보기" }).nth(1).click();
+  await expect(list.getByRole("button", { name: "반복" })).toHaveCount(1);
+  await shot(page, "marker-list-open");
+  await list.getByRole("button", { name: "더 보기" }).nth(1).click();
+
+  // 하나를 지우면 나머지는 그대로
+  await deleteFromList(page, 0);
+  await expect(flag(page)).toHaveCount(1);
+  await expect(line).toHaveCount(1, { timeout: 20_000 });
+  // 모두 지우면 처음으로
+  await deleteFromList(page, 0);
+  await expect(flag(page)).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  await list.getByRole("button", { name: "닫기" }).click();
+  await focusRoll(page).catch(() => undefined);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(flag(page)).toHaveCount(2);
+  await expect(line).toHaveCount(2, { timeout: 20_000 });
+  await page.keyboard.press("Control+y");
+  await page.keyboard.press("Control+y");
+  await expect(line).toHaveCount(0);
+});
+
+test("자동으로 나눈 자리는 악보책 나누기를 실행한 뒤에만 보이고, 나눌 자리 마커를 모두 지우면 다시 숨는다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.splitPreview", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, longSong());
+  await openView(page, "오선보");
+  const line = page.locator(".book-cut");
+  await page.waitForTimeout(6000);
+  await expect(line).toHaveCount(0);
+  await openSplit(page);
+  await expect(dialog(page).locator(".cut-row").first()).toBeVisible({ timeout: 30_000 });
+  await closeDialog(page);
+  await expect(line.first()).toBeVisible();
+  // 직접 정한 마커를 넣었다가 지우면 자동 자리도 다시 숨는다
+  await placeAt(page, 4);
+  await page.keyboard.press("Alt+Shift+M");
+  await expect(page.locator(".book-cut.fixed")).toHaveCount(1, { timeout: 20_000 });
+  await menu(page, "보기", /^창$/, /^마커 목록/);
+  await deleteFromList(page, 0);
+  await page.waitForTimeout(4000);
+  await expect(line).toHaveCount(0);
 });

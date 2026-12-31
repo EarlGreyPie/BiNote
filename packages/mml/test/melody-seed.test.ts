@@ -113,7 +113,7 @@ describe("멜로디 후보", () => {
 });
 
 describe("멜로디 없이 반주만", () => {
-  it("진행 7가지, 12개 조, 리듬 19가지에서 누른 화음 그대로이고 빈 칸과 빠진 음이 없다", () => {
+  it("진행 7가지, 12개 조, 모든 리듬에서 누른 화음 그대로이고 빈 칸과 빠진 음이 없다", () => {
     let n = 0;
     for (const s of songs([8]))
       for (const r of RHYTHMS) {
@@ -125,6 +125,6 @@ describe("멜로디 없이 반주만", () => {
           expect(plan.tracks.some((t) => t.some((x) => cmp(x.start, c.cell.start) >= 0 && cmp(x.start, c.cell.end) < 0))).toBe(true);
         }
       }
-    expect(n).toBe(7 * 12 * 19);
+    expect(n).toBe(7 * 12 * RHYTHMS.length);
   });
 });

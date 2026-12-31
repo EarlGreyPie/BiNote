@@ -48,7 +48,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("display", "minimap", "chordRow", "chordRow.sevenths", "chordRow.weak"),
   ...portable("display", "soundMapOpacity", "rollLayer", "rollFlow", "rollKeySide", "rollWheel"),
   ...portable("display", "tabTrackTint", "tabEventFont", "tabFollowCursor", "tabAlign"),
-  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "drumStaff", "print"),
+  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "drumStaff", "keyNames", "oneStaff", "staffSounding", "staffTidy", "print"),
 
   // ── 입력 ──
   ...portable("input", "selectMove", "keyLock", "barDragMode", "pickBackground", "referenceLock"),

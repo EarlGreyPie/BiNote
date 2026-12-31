@@ -50,10 +50,10 @@ async function connect(page: Page, options: object, locale?: string): Promise<{ 
 
 async function openDialog(page: Page, locale?: string): Promise<void> {
   if (locale) await menu(page, "Labs", /Import & export/, /Transcribe from audio/);
-  else await menu(page, "실험실", /가져오기·내보내기/, /음원에서 받아 적기/);
+  else await menu(page, "실험실", /가져오기·내보내기/, /음원에서 채보/);
 }
 
-const start = (dialog: Locator) => dialog.getByRole("button", { name: "받아 적기", exact: true }).click();
+const start = (dialog: Locator) => dialog.getByRole("button", { name: "채보", exact: true }).click();
 const imported = (page: Page) => page.locator("dialog[open]").getByRole("heading", { name: "MIDI 가져오기" });
 const option = (dialog: Locator, id: string) => dialog.locator(`[data-option="${id}"]`);
 
@@ -71,14 +71,14 @@ for (const options of [true, false]) {
     const { dialog, port } = await connect(page, { agreed: true, options });
     await option(dialog, "instrument").getByRole("button", { name: "직접 선택" }).click();
     await expect(dialog.getByText("악기를 하나 이상 선택하세요")).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "받아 적기", exact: true })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "채보", exact: true })).toBeDisabled();
     const list = option(dialog, "instruments");
     await list.getByRole("button", { name: "피아노", exact: true }).click();
     await dialog.getByText("고급 설정").click();
     const piano = option(dialog, "piano_engine");
     // 악기 하나만 고르면 독주라 피아노 엔진이 잠긴다
     await expect(piano.getByRole("button", { name: "늘 쓰기" })).toBeDisabled();
-    await expect(dialog.getByTestId("scriptor-why-piano_engine")).toHaveText("한 악기 독주로 받아 적을 때는 선택할 수 없습니다");
+    await expect(dialog.getByTestId("scriptor-why-piano_engine")).toHaveText("한 악기 독주로 채보할 때는 선택할 수 없습니다");
     // 같이 고를 수 없는 악기는 꺼진다
     await list.getByRole("button", { name: "통기타" }).click();
     await expect(list.getByRole("button", { name: "기타(종류 모름)" })).toBeDisabled();
@@ -129,7 +129,7 @@ test("악기 분리 안내를 거절하면 자동은 분리하지 않고 끝나 
   await dialog.getByText("고급 설정").click();
   await option(dialog, "separate").getByRole("button", { name: "켜기" }).click();
   await start(dialog);
-  await dialog.getByRole("button", { name: "받아 적기 중단" }).click();
+  await dialog.getByRole("button", { name: "채보 중단" }).click();
   await expect(dialog.getByText(/분리 모델 안내에 동의하지 않았습니다/)).toBeVisible();
   await expect(dialog.getByTestId("scriptor-question")).toHaveCount(0);
 });
@@ -137,7 +137,7 @@ test("악기 분리 안내를 거절하면 자동은 분리하지 않고 끝나 
 test("그래픽 메모리가 모자라 실패하면 악기 분리를 끄는 버튼이 보인다", async ({ page }) => {
   const { dialog, port } = await connect(page, { agreed: true, fail: "vram_short" });
   await start(dialog);
-  await expect(dialog.getByText("베이직 스크립터에서 받아 적지 못했습니다: 그래픽 메모리가 부족합니다")).toBeVisible();
+  await expect(dialog.getByText("베이직 스크립터에서 채보하지 못했습니다: 그래픽 메모리가 부족합니다")).toBeVisible();
   await dialog.getByRole("button", { name: "악기 분리 끄기" }).click();
   await expect(dialog.locator("summary")).toHaveText("고급 설정: 악기 분리 끄기");
   await start(dialog);
@@ -157,10 +157,10 @@ test("상태 묻기가 잠시 끊겨도 작업을 지우지 않고 이어 간다
 test("MuScriptor 고지를 확인하지 않은 Basic Scriptor에는 보내지 않고, 확인한 뒤 다시 찾으면 된다", async ({ page }) => {
   const { dialog, port } = await connect(page, { agreed: true, notice: true });
   await expect(dialog.getByText(/MuScriptor 고지를 먼저 확인한 뒤/)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "받아 적기", exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "채보", exact: true })).toBeDisabled();
   await fetch(`http://127.0.0.1:${port}/mock/notice`, { method: "POST" });
   await dialog.getByRole("button", { name: "다시 찾기" }).click();
-  await expect(dialog.getByRole("button", { name: "받아 적기", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "채보", exact: true })).toBeEnabled();
 });
 
 test("서버가 새 설정을 주면 줄이 저절로 생기고 값이 실린다. 한국어가 아닌 화면에서는 영어 글을 쓴다", async ({ page }) => {

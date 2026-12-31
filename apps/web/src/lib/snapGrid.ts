@@ -153,9 +153,107 @@ export interface SnapPlan {
   readonly removed: number;
   /** 옮긴 음끼리 겹쳐 잘리거나 합쳐지는 고른 음 수 */
   readonly collided: number;
+  /** 스윙을 걸지 않고 그대로 둔 박 수 (keptBeats). 스윙이 아니면 0 */
+  readonly kept: number;
 }
 
 const endOf = (n: Note) => add(n.start, n.dur);
+
+/** 스윙에서 그대로 두는 박을 세는 한 박: 마디 처음부터 센 4분음표 (16분 쌍도 한 박에 두 쌍) */
+const SWING_BEAT = rat(1, 4);
+
+interface KeptBeats {
+  readonly size: number;
+  /** 이 음의 시작이 그대로 둘 박에 있는지 */
+  readonly start: (n: Note) => boolean;
+  /** 이 음의 끝이 그대로 둘 박에 있는지 (박 처음에서 끝나면 앞 박) */
+  readonly end: (n: Note) => boolean;
+}
+
+/**
+ * 스윙을 걸면 음이 사라지거나 다른 리듬이 되는 박. 모든 트랙이 함께 그대로 둔다 (같은 때 치던 음이 갈라지지 않게).
+ * - 한 트랙에서 시작이 다른 두 음이 한 자리로 모이는 박. 고르지 않은 음도 제자리에 있는 음으로 본다
+ * - 박의 1/3과 2/3에서 모두 음이 시작하는 박(고른 셋잇단). 16분 쌍이면 2/3에서 시작하는 음만 있어도(6-12) 그대로 둔다: 16분 자리가 아니다
+ * - 옮긴 음이 고르지 않은 음을 자르거나 덮는 박(끝만 맞추면 고른 뒤 음도 제자리라 같다), 이은 음(& 사슬)의 안쪽 음을 덮는 박. 통째로 옮기기(move)는 보지 않는다 (겹침은 창이 알린다)
+ * 박 하나를 그대로 두면 옆 박에서 옮긴 음과 새로 부딪힐 수 있어, 더 늘지 않을 때까지 다시 본다
+ */
+function keptBeats(
+  song: Pick<Song, "tracks" | "timeSig">,
+  ids: ReadonlySet<string>,
+  options: Pick<SnapOptions, "swing" | "what">,
+  startOf: (n: Note) => Rat,
+  stopOf: (n: Note) => Rat,
+): KeptBeats {
+  const barOf = barSpanAt(song.timeSig);
+  const beatOf = (at: Rat): Rat => {
+    const [from] = barOf(at);
+    const q = div(sub(at, from), SWING_BEAT);
+    return add(from, mul(SWING_BEAT, rat(Math.floor(q.n / q.d))));
+  };
+  const key = (r: Rat) => `${r.n}/${r.d}`;
+  const kept = new Set<string>();
+  const start = (n: Note) => kept.has(key(beatOf(n.start)));
+  // 끝은 그 끝을 품은 박: 박 처음에서 끝나면 한 박 앞 자리로 센다 (마디 끝이 박보다 짧게 잘린 곳도 앞 박이 된다)
+  const endBeat = (n: Note): Rat => {
+    const at = endOf(n);
+    const beat = beatOf(at);
+    if (!eq(beat, at)) return beat;
+    const back = sub(at, rat(1, 1024));
+    return beatOf(cmp(back, n.start) > 0 ? back : n.start);
+  };
+  const end = (n: Note) => kept.has(key(endBeat(n)));
+
+  const lines = song.tracks
+    .filter((t) => t.notes.some((n) => ids.has(n.id)))
+    .map((t) => tieChains(t.notes).map((chain) => ({ head: chain[0]!, tail: chain[chain.length - 1]!, joined: chain.length > 1, picked: chain.some((n) => ids.has(n.id)) })));
+
+  const thirds = new Map<string, Set<1 | 2>>();
+  for (const { head, picked } of lines.flat()) {
+    if (!picked) continue;
+    const beat = beatOf(head.start);
+    const part = div(sub(head.start, beat), SWING_BEAT);
+    if (part.d !== 3) continue;
+    const seen = thirds.get(key(beat)) ?? new Set();
+    thirds.set(key(beat), seen.add(part.n as 1 | 2));
+  }
+  for (const [beat, seen] of thirds) if (seen.has(2) && (seen.has(1) || options.swing?.unit === 16)) kept.add(beat);
+
+  const whole = options.what === "move";
+  /** 시작을 옮기는지, 끝을 옮기는지. 옮기지 않는 쪽은 지금 자리로 견준다 */
+  const moves = options.what !== "end";
+  const stops = options.what !== "start";
+  for (let before = -1; before !== kept.size; ) {
+    before = kept.size;
+    for (const line of lines) {
+      const place = line.map((c) => {
+        if (!c.picked) return { ...c, from: c.head.start, to: endOf(c.tail) };
+        return { ...c, from: !moves || start(c.head) ? c.head.start : startOf(c.head), to: !stops || end(c.tail) ? endOf(c.tail) : stopOf(c.tail) };
+      });
+      /** 옮긴 시작·끝이 든 박을 그대로 두기로 한다 */
+      const keep = (c: (typeof place)[number], edge: "start" | "end") => {
+        if (!c.picked) return;
+        if (edge === "start" && !eq(c.from, c.head.start)) kept.add(key(beatOf(c.head.start)));
+        if (edge === "end" && !eq(c.to, endOf(c.tail))) kept.add(key(endBeat(c.tail)));
+      };
+      place.forEach((a, i) => {
+        const b = place[i + 1];
+        if (b && cmp(b.from, a.from) <= 0) {
+          keep(a, "start");
+          keep(b, "start");
+        }
+        if (whole) return;
+        if (a.joined && moves && cmp(a.from, endOf(a.head)) >= 0) keep(a, "start");
+        if (a.joined && stops && cmp(a.to, a.tail.start) <= 0) keep(a, "end");
+        // 둘 다 고른 음이면 맞닿은 끝과 시작이 함께 옮겨진다. 끝만 옮길 때는 뒤 음이 제자리라 고르지 않은 음처럼 본다
+        if (!b || (a.picked === b.picked && moves)) return;
+        if (a.picked && stops && cmp(a.to, b.from) > 0) keep(a, "end");
+        if (a.picked && moves && cmp(a.from, b.from) >= 0) keep(a, "start");
+        if (b.picked && moves && cmp(b.from, a.to) < 0) keep(b, "start");
+      });
+    }
+  }
+  return { size: kept.size, start, end };
+}
 
 /**
  * 고른 음(ids)을 격자에 맞춘 결과. 곡은 바꾸지 않는다. 붙임줄 사슬은 한 덩어리로 다룬다: 사슬에 고른 음이 하나라도 있으면
@@ -173,13 +271,14 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Part
   // 시작과 끝이 같은 자리로 맞춰진 음의 최소 길이: 박마다 고르기면 그 박에서 고른 칸 (가져오기의 cellAt과 같다)
   const fixedCell = restore ? rat(1, restore.max) : options.strength === 100 && !options.swing ? options.grid : fineGrid(options);
   const cell = (at: Rat): Rat => (beat ? beat.cellAt(at) : fixedCell);
-  /** 시작·끝 붙이기 한 벌: 끝이 시작보다 뒤가 아니면 시작 + 칸 하나 */
-  const place = (start: Rat, end: Rat): { start: Rat; end: Rat } => {
-    if (beat) return beat.place(start, end);
-    const to = snap(start);
-    const stop = snap(end);
-    return { start: to, end: cmp(stop, to) <= 0 ? add(to, cell(to)) : stop };
-  };
+  const snapStart = (n: Note) => snap(fromStart(n));
+  const snapEnd = (n: Note) => snap(fromEnd(n));
+  const kept = options.swing && !restore && !beat ? keptBeats(song, ids, options, snapStart, snapEnd) : undefined;
+  /** 옮긴 시작·끝. 그대로 둘 박이면 지금 자리 */
+  const startTo = (n: Note) => (kept?.start(n) ? n.start : snapStart(n));
+  const endTo = (n: Note) => (kept?.end(n) ? endOf(n) : snapEnd(n));
+  /** 음 하나의 끝: 끝이 시작보다 뒤가 아니면 시작 + 칸 하나 */
+  const stopOf = (n: Note, to: Rat, stop: Rat): Rat => (beat ? beat.place(fromStart(n), fromEnd(n)).end : cmp(stop, to) <= 0 ? add(to, cell(to)) : stop);
   const clock = tempoClock(song.tempo);
   const changes: { trackId: string; notes: readonly Note[] }[] = [];
   let moved = 0;
@@ -202,7 +301,7 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Part
       const head = chain[0]!;
       const tail = chain[chain.length - 1]!;
       if (what === "move") {
-        const to = snap(fromStart(head));
+        const to = startTo(head);
         shift(head.start, to);
         if (eq(to, head.start)) continue;
         const delta = sub(to, head.start);
@@ -210,7 +309,7 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Part
         shift(endOf(tail), add(endOf(tail), delta));
         moved += chain.length;
       } else if (what === "start") {
-        const to = snap(fromStart(head));
+        const to = startTo(head);
         shift(head.start, to);
         let stop = endOf(head);
         if (cmp(stop, to) <= 0) {
@@ -222,7 +321,7 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Part
         plan.set(head.id, keepPlayed(head, { ...head, start: to, dur: sub(stop, to) }));
         moved++;
       } else if (what === "end") {
-        const to = snap(fromEnd(tail));
+        const to = endTo(tail);
         let stop = to;
         if (cmp(stop, tail.start) <= 0) {
           stop = add(tail.start, cell(tail.start));
@@ -234,13 +333,13 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Part
         moved++;
       } else {
         // 시작과 끝을 따로: 사슬이면 첫 음 시작과 끝 음 끝만 (사슬 안 이음매는 그대로)
-        const to = snap(fromStart(head));
-        let stop = snap(fromEnd(tail));
+        const to = startTo(head);
+        let stop = endTo(tail);
         shift(head.start, to);
         if (chain.length === 1) {
           // 붙이기 한 벌 (박마다 고르기면 가져오기와 같은 BeatGrid.place)
           if (cmp(stop, to) <= 0) pushed++;
-          stop = place(fromStart(head), fromEnd(tail)).end;
+          stop = stopOf(head, to, stop);
           shift(endOf(head), stop);
           if (eq(to, head.start) && eq(stop, endOf(head))) continue;
           plan.set(head.id, keepPlayed(head, { ...head, start: to, dur: sub(stop, to) }));
@@ -287,7 +386,7 @@ export function planSnap(song: Pick<Song, "tracks" | "timeSig" | "tempo"> & Part
     }
     changes.push({ trackId: track.id, notes });
   }
-  return { changes, moved, picked, maxShiftMs: Math.round(maxShift), pushed, cut, removed, collided };
+  return { changes, moved, picked, maxShiftMs: Math.round(maxShift), pushed, cut, removed, collided, kept: kept?.size ?? 0 };
 }
 
 /**

@@ -227,7 +227,7 @@ test("새 명령은 단축키 창과 명령 찾기에 나온다", async ({ page 
   await expect(dialog.locator("tr.fixed").filter({ hasText: "Shift+A-G" })).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  const mute = page.getByRole("button", { name: /^(M|끄기)$/ }).first();
+  const mute = page.getByRole("button", { name: /^(M|음소거)$/ }).first();
   const palette = page.locator("dialog.ui-command-palette[open]");
   for (const [query, name] of [["지우개", "지우개 도구"], ["솔로", "지금 트랙 솔로 켜기/끄기"], ["메트로놈", "메트로놈"], ["반복 구간", "반복 구간 켜기/끄기"], ["바꾸기", "MML 편집기에서 찾아 바꾸기"], ["음소거", "지금 트랙 음소거 켜기/끄기"]] as const) {
     await page.keyboard.press("Control+K");

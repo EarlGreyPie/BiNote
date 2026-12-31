@@ -47,6 +47,7 @@ function parseMidiVoice(v: Record<string, unknown>): MidiOutVoice {
     ...(midi7(v.program) ? { program: v.program } : {}),
     ...(midi7(v.bankMsb) ? { bankMsb: v.bankMsb } : {}),
     ...(midi7(v.bankLsb) ? { bankLsb: v.bankLsb } : {}),
+    ...(v.asWritten === true ? { asWritten: true as const } : {}),
   };
 }
 
@@ -236,6 +237,8 @@ export interface MidiVoiceField {
   /** 자동이면 받을 채널이 모자람 */
   readonly overflow: boolean;
   readonly percussion: boolean;
+  /** 소리 하나로 나는 타악기(큰북·심벌즈·작은북)가 있음: 적은 음높이 그대로 보낼 수 있다 */
+  readonly oneSound: boolean;
   readonly gameLike: boolean;
   readonly score: boolean;
   readonly onchange: (voice: MidiOutVoice | undefined) => void;

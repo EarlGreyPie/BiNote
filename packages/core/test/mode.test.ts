@@ -5,7 +5,7 @@ const note = (id: string, beat: number, pitch: number, tie: "none" | "next" = "n
 const KINDS: MinorKind[] = ["natural", "harmonic", "melodic"];
 const C_MAJOR = [60, 62, 64, 65, 67, 69, 71];
 
-describe("조성 변환: 음 하나 (modeShift)", () => {
+describe("장조·단조 바꾸기: 음 하나 (modeShift)", () => {
   it("다장조 → 다단조: 자연 3·6·7음, 화성 3·6음, 가락 3음만 반음 내린다", () => {
     expect(C_MAJOR.map((p) => modeShift(p, 0, "major", "natural"))).toEqual([60, 62, 63, 65, 67, 68, 70]);
     expect(C_MAJOR.map((p) => modeShift(p, 0, "major", "harmonic"))).toEqual([60, 62, 63, 65, 67, 68, 71]);

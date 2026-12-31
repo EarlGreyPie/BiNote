@@ -70,7 +70,8 @@ const instrumentOf = (ref: InstrumentRef): HeadInstrument =>
 export function shareText(song: Song, tabOf: (player: Player) => PlayerTab | undefined = (p) => p.tab): ShareText {
   const profile = songProfile(song);
   const chords = (id: string) => maxChordsOf(profile, song.players.find((p) => p.id === id)?.instrument.canonical);
-  const scores = gameScores(song, chords, profile.maxChordsPerPlayer, widestLimit(profile));
+  // 되읽을 곡의 악보 길이가 늘지 않게, 짧은 악보를 곡 끝까지 채우지 않는다
+  const scores = gameScores(song, chords, profile.maxChordsPerPlayer, widestLimit(profile), "own");
   const blocked = [...new Set(scores.flatMap((s) => s.blocked.map((b) => b.trackId)))];
   if (blocked.length > 0) return { blocked };
   // 화음 수 한도로 나뉜 악보는 연주자 하나로 다시 모은다. 읽는 쪽에서 같은 한도로 다시 나뉜다

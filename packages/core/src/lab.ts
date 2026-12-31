@@ -263,7 +263,7 @@ export function planLabClear(song: Song, picked: readonly Note[], options: { rea
     const lab = n.lab;
     const m = changed.get(e.trackId) ?? new Map<string, Note>();
     changed.set(e.trackId, m);
-    // 하모닉스를 만든 뒤 음정 변환 등으로 높이가 바뀌었으면 처음 높이로 되돌리지 않고 표시만 버린다
+    // 하모닉스를 만든 뒤 조옮김 등으로 높이가 바뀌었으면 처음 높이로 되돌리지 않고 표시만 버린다
     const fresh = lab.kind === "ghost" || harmonicPitch(lab) === n.pitch;
     const restore = (x: Note): Note => {
       const { lab: _lab, ...rest } = x;

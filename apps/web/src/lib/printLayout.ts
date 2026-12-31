@@ -45,19 +45,27 @@ export interface PackedPages {
   readonly tooTall: boolean;
 }
 
-/** 높이가 같은 줄 count개를 위에서부터 쪽에 채운다. 줄은 쪽 사이에서 잘리지 않고, 첫 쪽은 머리말만큼 자리가 적다 */
-export function packSystems(count: number, height: number, room: { readonly page: number; readonly head: number; readonly gap: number }): PackedPages {
-  // 마지막 줄 아래 사이는 없어도 된다
-  const fits = (space: number) => Math.floor((space + room.gap + 0.01) / (height + room.gap));
-  const first = fits(room.page - room.head);
-  if (count === 0) return { pages: [], tooTall: false };
-  if (first < 1) return { pages: [], tooTall: true };
+/**
+ * 줄을 위에서부터 쪽에 채운다. heights = 줄마다 높이 (쉬는 단을 숨기면 줄마다 다르다), newPage = 반드시 새 쪽에서 시작할 줄 (쪽 바꿈).
+ * 줄은 쪽 사이에서 잘리지 않고, 첫 쪽은 머리말만큼 자리가 적다
+ */
+export function packSystems(heights: readonly number[], room: { readonly page: number; readonly head: number; readonly gap: number }, newPage?: { has(system: number): boolean }): PackedPages {
   const pages: (readonly [number, number])[] = [];
-  for (let at = 0; at < count; ) {
-    const n = pages.length === 0 ? first : fits(room.page);
-    pages.push([at, Math.min(count, at + n) - 1]);
-    at += n;
+  let first = 0;
+  let used = 0;
+  let space = room.page - room.head;
+  for (let k = 0; k < heights.length; k++) {
+    const height = heights[k]!;
+    if (k > first && (used + room.gap + height > space + 0.01 || newPage?.has(k))) {
+      pages.push([first, k - 1]);
+      first = k;
+      used = 0;
+      space = room.page;
+    }
+    if (k === first && height > space + 0.01) return { pages: [], tooTall: true };
+    used += (k === first ? 0 : room.gap) + height;
   }
+  if (heights.length > 0) pages.push([first, heights.length - 1]);
   return { pages, tooTall: false };
 }
 
@@ -65,6 +73,8 @@ export function packSystems(count: number, height: number, room: { readonly page
 export interface PrintPrefs {
   readonly size: NoteSize;
   readonly colored: boolean;
+  /** 한 줄 내내 쉬는 단을 그 줄에서 뺀다 */
+  readonly hideRests: boolean;
 }
 const KEY = "mmlce.print";
 
@@ -75,8 +85,8 @@ export function parsePrintPrefs(raw: string | null): PrintPrefs {
   } catch {
     v = undefined;
   }
-  const o = (typeof v === "object" && v !== null ? v : {}) as { size?: unknown; colored?: unknown };
-  return { size: NOTE_SIZES.find((s) => s === o.size) ?? "normal", colored: o.colored === true };
+  const o = (typeof v === "object" && v !== null ? v : {}) as { size?: unknown; colored?: unknown; hideRests?: unknown };
+  return { size: NOTE_SIZES.find((s) => s === o.size) ?? "normal", colored: o.colored === true, hideRests: o.hideRests === true };
 }
 export const loadPrintPrefs = (): PrintPrefs => loadStored(KEY, parsePrintPrefs);
 export const savePrintPrefs = (prefs: PrintPrefs): void => saveStored(KEY, JSON.stringify(prefs));

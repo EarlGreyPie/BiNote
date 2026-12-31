@@ -21,22 +21,6 @@
     provide: (f) => View.decorations.from(f),
   });
 
-  /** 재생 중 지금 울리는 음 표시 (3MLE처럼 글에서 재생 자리를 따라간다) */
-  const markPlaying = StateEffect.define<{ from: number; to: number } | null>();
-  const playingMark = Decoration.mark({ class: "cm-playing-note" });
-  const playingNote = StateField.define<DecorationSet>({
-    create: () => Decoration.none,
-    update(marks, tr) {
-      marks = marks.map(tr.changes);
-      for (const e of tr.effects) {
-        if (!e.is(markPlaying)) continue;
-        marks = e.value && e.value.to > e.value.from ? Decoration.set([playingMark.range(e.value.from, e.value.to)]) : Decoration.none;
-      }
-      return marks;
-    },
-    provide: (f) => View.decorations.from(f),
-  });
-
   const flushers = new Set<() => void>();
 
   /** 열려 있는 편집기들이 기다리던 입력을 모두 곡에 반영한다 (저장·재생 단축키 전에) */
@@ -79,6 +63,7 @@
   import { onMount, untrack } from "svelte";
   import { i18n, t } from "./i18n.svelte";
   import { mmlHighlight, mmlTheme } from "./mml-highlight";
+  import { playingNote, showPlayingNote } from "./mmlPlayingMark";
   import { mmlEditorKeymap } from "./mmlEditorKeys";
   import { multiSelect, selectSameKey } from "./mmlMultiSelect";
   import { searchPhrases } from "./mmlSearch";
@@ -226,7 +211,7 @@
           mmlHighlight,
           mmlTheme,
           pickedNote,
-          playingNote,
+          playingNote(),
           linter(null),
           lintGutter(),
           EditorView.updateListener.of((u) => {
@@ -273,17 +258,7 @@
 
   // 재생 자리 표시. 입력 중(포커스)에는 스크롤을 건드리지 않는다
   $effect(() => {
-    const at = playing;
-    if (!view) return;
-    if (!at) {
-      if (view.state.field(playingNote).size > 0) view.dispatch({ effects: markPlaying.of(null) });
-      return;
-    }
-    const length = view.state.doc.length;
-    const from = Math.min(at[0], length);
-    const to = Math.min(at[1], length);
-    const effects = [markPlaying.of({ from, to })];
-    view.dispatch({ effects: follow && !view.hasFocus ? [...effects, View.scrollIntoView(from, { y: "nearest", yMargin: 24 })] : effects });
+    if (view) showPlayingNote(view, playing, follow);
   });
 
   $effect(() => {

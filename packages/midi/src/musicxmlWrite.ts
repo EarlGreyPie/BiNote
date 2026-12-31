@@ -1,4 +1,4 @@
-import { soundedSong, songProfile, soundingShift, add, clampFifths, cmp, drumSeat, madeSymbols, meterGrid, mul, pedalMarks, rat, sub, trackInstrument, trillAccidental, ZERO, type DrumHead, type DrumSeat, type InstrumentRef, type NoteSymbols, type PedalSpan, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { barBreaks, barRehearsals, soundedSong, songProfile, soundingShift, add, clampFifths, cmp, drumSeat, madeSymbols, meterGrid, mul, pedalMarks, rat, sub, trackInstrument, trillAccidental, accidentalMarker, clefOf, plainAccidental, staffOctaveOf, spellingName, spellOf, GRAND_SPLIT, staffGraceNames, staffGrandSides, staffKindOf, staffNoteNames, pickedNoteNames, pitchNameOf, staffOttava, staffSpell, ZERO, type NoteName, type TrackClef, type StaffAccidental, type StaffSpelling, type DrumHead, type DrumSeat, type InstrumentRef, type NoteSymbols, type OttavaSpan, type PedalSpan, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { heardHits, soundNotes, type SmfExportOptions } from "./export.js";
 import { gmDrumKey, gmProgramOf } from "./gm.js";
 import { escapeXml } from "./xml.js";
@@ -28,10 +28,14 @@ export interface MusicXmlExportOptions extends SmfExportOptions {
   readonly symbols?: boolean;
   /** 큰북·심벌즈를 드럼 악보의 자리와 머리로 적는다 (드럼보로 모아 보기). 파트는 합치지 않는다. 기본은 모두 가운데 한 자리 */
   readonly drumStaff?: boolean;
+  /** 음 이름을 조표와 다음 음에 맞춰 적는다 (오선보의 "임시표를 조에 맞게"와 같은 이름, staffNoteNames). 기본은 조표만 보고 적는다 */
+  readonly keyNames?: boolean;
+  /** 음에 적어 둔 것(직접 고른 음 이름, 8va·8vb)과 인쇄 줄바꿈(new-system, new-page), 마커 이름(rehearsal)을 적는다. 소리 나는 높이는 그대로 적고 8va·8vb는 octave-shift로 */
+  readonly noteMarks?: boolean;
+  /** 악기마다 관례대로 쓰는 음자리표와 트랙에서 고른 음자리표를 따른다 (오선보와 같게). 기본은 기타만 정하고 나머지는 음역으로 */
+  readonly clefs?: boolean;
 }
 
-const STEP_NAMES = ["C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"] as const;
-const STEP_ALTER = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0] as const;
 const TYPE_NAMES: readonly [number, string][] = [
   [1, "whole"],
   [2, "half"],
@@ -165,10 +169,10 @@ interface Piece {
 }
 const NO_MARKS = { tieIn: false, tieOut: false, slideIn: false, slideOut: false, slurIn: false, slurOut: false };
 
-const pitchXml = (pitch: number): string => {
-  const alter = STEP_ALTER[pitch % 12]!;
-  return `<pitch><step>${STEP_NAMES[pitch % 12]}</step>${alter ? `<alter>${alter}</alter>` : ""}<octave>${Math.floor(pitch / 12) - 1}</octave></pitch>`;
-};
+const pitchXml = (sp: StaffSpelling): string => `<pitch><step>${sp.letter.toUpperCase()}</step>${sp.alter ? `<alter>${sp.alter}</alter>` : ""}<octave>${sp.octave}</octave></pitch>`;
+const CLEF_XML: Readonly<Record<TrackClef, string>> = { treble: "<sign>G</sign><line>2</line>", bass: "<sign>F</sign><line>4</line>", alto: "<sign>C</sign><line>3</line>", tenor: "<sign>C</sign><line>4</line>" };
+const ACCIDENTAL_XML: Readonly<Record<StaffAccidental, string>> = { "#": "sharp", b: "flat", n: "natural", "##": "double-sharp", bb: "flat-flat" };
+const accidentalXml = (acc: StaffAccidental | undefined) => (acc ? `<accidental>${ACCIDENTAL_XML[acc]}</accidental>` : "");
 /**
  * 타악기 파트가 쓰는 건반마다 score-instrument 하나 (큰북·심벌즈는 하나, PC 드럼은 친 부위마다). 낮은 건반부터.
  * 기호로 묶은 꾸밈음(graces)도 세야 꾸밈음에만 나오는 건반이 다른 소리로 적히지 않는다. 파트에 음이 없어도 하나는 있어야 한다
@@ -196,20 +200,20 @@ const seatStem = (seat: DrumSeat | undefined) => (seat ? `<stem>${seat.voice ===
 const seatHead = (seat: DrumSeat | undefined) => (seat ? DRUM_HEAD_XML[seat.head] : "");
 
 /** 꾸밈음 하나 (박을 차지하지 않는 작은 음표). 하나뿐이면 빗금 친 8분음표 */
-function graceNote(pitch: number, index: number, symbols: NoteSymbols, voice: number, drumPart: string | undefined, seat?: DrumSeat): string {
+function graceNote(sp: StaffSpelling, fifths: number, index: number, symbols: NoteSymbols, voice: number, drumPart: string | undefined, seat: DrumSeat | undefined, staff: string): string {
   const count = symbols.graces!.length;
-  const tone = drumPart === undefined ? pitchXml(pitch) : unpitchedXml(seat);
+  const tone = drumPart === undefined ? pitchXml(sp) : unpitchedXml(seat);
   const slur = symbols.graceTied && index === 0 ? `<notations><slur number="${graceSlur(voice)}" type="start"/></notations>` : "";
-  return `<note><grace${count === 1 ? ' slash="yes"' : ""}/>${tone}${drumPart === undefined ? "" : `<instrument id="${drumPart}"/>`}<voice>${voice + 1}</voice><type>${count === 1 ? "eighth" : count === 2 ? "16th" : "32nd"}</type>${seatHead(seat)}${slur}</note>`;
+  return `<note><grace${count === 1 ? ' slash="yes"' : ""}/>${tone}${drumPart === undefined ? "" : `<instrument id="${drumPart}"/>`}<voice>${voice + 1}</voice><type>${count === 1 ? "eighth" : count === 2 ? "16th" : "32nd"}</type>${drumPart === undefined ? accidentalXml(plainAccidental(sp, fifths)) : ""}${seatHead(seat)}${staff}${slur}</note>`;
 }
 
 /** 본음에 붙는 기호 (붙임줄로 나뉜 음은 첫 조각에. 스타카토 점은 부르는 쪽에서 마지막 조각에). fifths가 없으면 음높이 없는 타악기 */
-function symbolNotations(symbols: NoteSymbols, shape: Shape, pitch: number, fifths: number | undefined, voice: number): string[] {
+function symbolNotations(symbols: NoteSymbols, shape: Shape, pitch: number, fifths: number | undefined, voice: number, name?: NoteName): string[] {
   const out: string[] = [];
   if (symbols.graceTied) out.push(`<slur number="${graceSlur(voice)}" type="stop"/>`);
   if (symbols.trill) {
-    const acc = fifths === undefined ? undefined : trillAccidental(pitch, symbols.trill, fifths);
-    out.push(`<ornaments><trill-mark/>${acc ? `<accidental-mark>${acc === "#" ? "sharp" : acc === "b" ? "flat" : "natural"}</accidental-mark>` : ""}</ornaments>`);
+    const acc = fifths === undefined ? undefined : trillAccidental(pitch, symbols.trill, fifths, name);
+    out.push(`<ornaments><trill-mark/>${acc ? `<accidental-mark>${ACCIDENTAL_XML[acc]}</accidental-mark>` : ""}</ornaments>`);
   }
   if (symbols.tremolo) {
     // 음표 꼬리가 나타내는 만큼은 뺀다 (8분음표 = 꼬리 하나)
@@ -218,6 +222,31 @@ function symbolNotations(symbols: NoteSymbols, shape: Shape, pitch: number, fift
   }
   if (symbols.arpeggio) out.push(symbols.arpeggio === "down" ? '<arpeggiate direction="down"/>' : "<arpeggiate/>");
   return out;
+}
+
+/** 파트 하나를 적을 단들. 보통 하나이고, 단마다 음자리표와 8va·8vb 꺾쇠가 있다 */
+interface PartStaves {
+  readonly staves: readonly { readonly clef: string; readonly ottavas: readonly OttavaSpan[] }[];
+  /** 성부(트랙) v의 음이 적히는 단 (0부터) */
+  readonly staffOf: (v: number, n: Note) => number;
+}
+
+/**
+ * 파트의 단. 보통은 모든 트랙을 한 단에 적는다. octave-shift는 단 전체에 걸리므로, 한 단에서는 다른 트랙의 음과 겹쳐 적지 못하는 8va·8vb가 있고
+ * 오선보처럼 단을 나누면(큰보표는 위·아래, 나머지는 트랙마다) 적을 수 있을 때만 나눈다
+ */
+function partStaves(voices: readonly (readonly Note[])[], grand: boolean, shift: number, noteMarks: boolean, clefXml: (v: number | undefined, notes: readonly Note[]) => string): PartStaves {
+  const all = voices.flat();
+  const one = noteMarks ? staffOttava(all) : undefined;
+  const single: PartStaves = { staves: [{ clef: clefXml(undefined, all), ottavas: one?.spans ?? [] }], staffOf: () => 0 };
+  if (!one || one.missed === 0) return single;
+  const raised = shift === 0 ? voices : voices.map((v) => v.map((n) => ({ ...n, pitch: n.pitch + shift })));
+  const sides = grand ? staffGrandSides(raised) : undefined;
+  const staffOf = (v: number, n: Note) => (!grand ? v : sides ? (sides.lower.includes(v) ? 1 : 0) : n.pitch + shift >= GRAND_SPLIT ? 0 : 1);
+  const lists = Array.from({ length: grand ? 2 : voices.length }, (_, k) => voices.flatMap((notes, v) => notes.filter((n) => staffOf(v, n) === k)));
+  const ottavas = lists.map((notes) => staffOttava(notes));
+  if (ottavas.reduce((n, o) => n + o.shift.size, 0) <= one.shift.size) return single;
+  return { staves: lists.map((notes, k) => ({ clef: grand ? CLEF_XML[k === 0 ? "treble" : "bass"] : clefXml(k, notes), ottavas: ottavas[k]!.spans })), staffOf };
 }
 
 export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}): string {
@@ -392,12 +421,36 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
     return f;
   };
 
+  const breaks = options.noteMarks ? barBreaks(song.markers, measures) : new Map<number, never>();
+  const rehearsals = options.noteMarks ? barRehearsals(song.markers, measures) : new Map<number, string>();
+
+  /** 음 id → 적을 이름. 오선보와 같은 음 목록(기호로 묶은 곡)에서 정한다 */
+  const names = new Map<string, NoteName>();
+  if (!options.keyNames && options.noteMarks) for (const track of (folded?.song ?? source).tracks) for (const [noteId, name] of pickedNoteNames(track.notes)) names.set(noteId, name);
+  if (options.keyNames) {
+    const bars = measures.map((m) => ({ start: m.start, fifths: keyAt(m.start) }));
+    for (const track of (folded?.song ?? source).tracks) for (const [noteId, name] of staffNoteNames(track.notes, bars, options.noteMarks === true)) names.set(noteId, name);
+  }
+  const spelled = (n: { readonly id: string; readonly pitch: number }, fifths: number) => {
+    const name = names.get(n.id);
+    return spellOf({ pitch: n.pitch, ...(name === undefined ? {} : { name }) }, fifths);
+  };
+
   units.forEach((u, k) => {
     const id = `P${k + 1}`;
     w(`  <part id="${id}">`);
-    const all = u.voices.flat();
-    const mean = all.length > 0 ? all.reduce((s, n) => s + n.pitch, 0) / all.length : 60;
-    const clef = u.drumKey !== undefined ? "<sign>percussion</sign>" : mean < 55 ? "<sign>F</sign><line>4</line>" : "<sign>G</sign><line>2</line>";
+    // 음자리표는 오선보와 같은 규칙으로. 파트에 트랙이 여럿이면 앞 트랙에서 고른 것을 쓴다. 음 높이는 소리 그대로 적고 아래 8은 clef-octave-change로
+    const pickedClefs = u.trackIds.map((t) => song.tracks.find((x) => x.id === t)?.staffClef);
+    const writingOf = (clef: TrackClef | undefined) => staffOctaveOf(u.canonical, songProfile(song).soundingOctave, { ...(options.clefs ? { clefs: true } : {}), clef });
+    const clefXml = (v: number | undefined, notes: readonly Note[]) => {
+      if (u.drumKey !== undefined) return "<sign>percussion</sign>";
+      const writing = writingOf(v === undefined ? pickedClefs.find((c) => c !== undefined) : pickedClefs[v]);
+      return CLEF_XML[writing.clef ?? clefOf(notes)] + (writing.mark === "8vb" ? "<clef-octave-change>-1</clef-octave-change>" : "");
+    };
+    const grand = staffKindOf(u.canonical) === "grand";
+    const { staves, staffOf } = partStaves(u.voices, grand, grand ? writingOf(undefined).shift : 0, options.noteMarks === true && u.drumKey === undefined, clefXml);
+    const several = staves.length > 1;
+    const staffXml = (staff: number) => (several ? `<staff>${staff + 1}</staff>` : "");
     const drumKeys = u.drumKey ? drumKeysOf(u, symbolsOf) : [];
     /** 이 음이 쓰는 score-instrument (타악기만) */
     const drumPartOf = (pitch: number) => (u.drumKey ? `${id}-I${Math.max(0, drumKeys.indexOf(u.drumKey(pitch))) + 1}` : undefined);
@@ -406,6 +459,9 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
     measures.forEach((m, mi) => {
       w(`    <measure number="${mi + 1}">`);
       const prev = measures[mi - 1];
+      // 인쇄 줄바꿈과 연습 기호는 첫 파트에만 (악보 프로그램은 첫 파트의 것을 모든 파트에 쓴다)
+      const pageBreak = k === 0 ? breaks.get(mi) : undefined;
+      if (pageBreak) w(`      <print new-${pageBreak === "page" ? "page" : "system"}="yes"/>`);
       const timeChanged = !prev || prev.beats !== m.beats || prev.unit !== m.unit;
       // 조표는 마디 시작에서 쓰는 조 (마디 중간에 바뀐 조는 다음 마디 첫머리에 적힌다)
       const fifths = keyAt(m.start);
@@ -415,7 +471,8 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
         w(`        <divisions>${divisions}</divisions>`);
         w(`        <key><fifths>${fifths}</fifths></key>`);
         w(`        <time><beats>${m.beats}</beats><beat-type>${m.unit}</beat-type></time>`);
-        w(`        <clef>${clef}</clef>`);
+        if (several) w(`        <staves>${staves.length}</staves>`);
+        staves.forEach(({ clef }, i) => w(`        <clef${several ? ` number="${i + 1}"` : ""}>${clef}</clef>`));
         // PC 악기: 적은 음은 그대로 두고 실제로 나는 옥타브를 이조로 적는다 (바이올린 2)
         const octaves = u.drumKey ? 0 : soundingShift(songProfile(song), u.canonical) / 12;
         if (octaves !== 0) w(`        <transpose><chromatic>0</chromatic><octave-change>${octaves}</octave-change></transpose>`);
@@ -425,6 +482,8 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
         const time = timeChanged ? `<time><beats>${m.beats}</beats><beat-type>${m.unit}</beat-type></time>` : "";
         w(`      <attributes>${key}${time}</attributes>`);
       }
+      const rehearsal = k === 0 ? rehearsals.get(mi) : undefined;
+      if (rehearsal !== undefined) w(`      <direction placement="above"><direction-type><rehearsal>${escapeXml(rehearsal)}</rehearsal></direction-type></direction>`);
       // 템포: 첫 파트에만, 마디 안 자리는 offset으로
       if (k === 0) {
         const here = tempo.filter((t) => cmp(t.at, m.start) >= 0 && cmp(t.at, m.end) < 0);
@@ -449,22 +508,47 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
       pedalHere.sort((a, b) => cmp(a.at, b.at) || (a.type === b.type ? 0 : a.type === "stop" ? -1 : 1));
       for (const pe of pedalHere) {
         const offset = divs(sub(pe.at, m.start));
-        w(`      <direction placement="below"><direction-type><pedal type="${pe.type}" line="yes"/></direction-type>${offset > 0 ? `<offset>${offset}</offset>` : ""}</direction>`);
+        w(`      <direction placement="below"><direction-type><pedal type="${pe.type}" line="yes"/></direction-type>${offset > 0 ? `<offset>${offset}</offset>` : ""}${staffXml(staves.length - 1)}</direction>`);
+      }
+      // 8va·8vb: 음 높이는 소리 그대로이고, 적힌 자리만 한 옥타브 아래(8va)·위(8vb)라는 표시
+      const shiftHere = staves.flatMap(({ ottavas }, staff) => ottavas.flatMap((sp) => [
+        ...(cmp(sp.to, m.start) > 0 && cmp(sp.to, m.end) <= 0 ? [{ at: sp.to, stop: true, mark: sp.mark, staff }] : []),
+        ...(cmp(sp.from, m.start) >= 0 && cmp(sp.from, m.end) < 0 ? [{ at: sp.from, stop: false, mark: sp.mark, staff }] : []),
+      ]));
+      shiftHere.sort((a, b) => cmp(a.at, b.at) || Number(b.stop) - Number(a.stop));
+      for (const s of shiftHere) {
+        const offset = divs(sub(s.at, m.start));
+        w(`      <direction placement="${s.mark === "8va" ? "above" : "below"}"><direction-type><octave-shift type="${s.stop ? "stop" : s.mark === "8va" ? "down" : "up"}" size="8"${several ? ` number="${(s.staff % 16) + 1}"` : ""}/></direction-type>${offset > 0 ? `<offset>${offset}</offset>` : ""}${staffXml(s.staff)}</direction>`);
       }
       const voices = pieces[k]![mi]!;
       const written = voices.map((list, v) => ({ list, v })).filter(({ list, v }) => v === 0 || list.some((p) => p.note));
+      // 임시표는 한 단의 모든 성부가 함께 쓰므로 시간 순으로 먼저 정한다 (오선보의 여러 성부와 같게)
+      const markers = staves.map(() => accidentalMarker(fifths));
+      const accidentals = new Map<Piece, StaffAccidental>();
+      if (u.drumKey === undefined) {
+        const order = written.flatMap(({ list, v }) => list.map((p) => ({ p, v }))).filter(({ p }) => p.note && !p.tieIn);
+        order.sort((a, b) => cmp(a.p.start, b.p.start) || a.v - b.v);
+        for (const { p, v } of order) {
+          const acc = markers[staffOf(v, p.note!)]!(spelled(p.note!, fifths));
+          if (acc) accidentals.set(p, acc);
+        }
+      }
       written.forEach(({ list, v }, wi) => {
         if (wi > 0) w(`      <backup><duration>${divs(sub(m.end, m.start))}</duration></backup>`);
         if (list.length === 0 || list.every((p) => !p.note)) {
-          w(`      <note><rest measure="yes"/><duration>${divs(sub(m.end, m.start))}</duration><voice>${v + 1}</voice></note>`);
+          w(`      <note><rest measure="yes"/><duration>${divs(sub(m.end, m.start))}</duration><voice>${v + 1}</voice>${staffXml(grand ? 0 : v)}</note>`);
           return;
         }
-        for (const p of list) {
+        /** 쉼표는 다음 음의 단에 (마디 끝이면 앞 음의 단에) */
+        let staff = staffOf(v, list.find((p) => p.note)!.note!);
+        for (const [pi, p] of list.entries()) {
           const n = p.note;
+          const near = n ?? list[pi + 1]?.note;
+          if (near) staff = staffOf(v, near);
           if (n && v === 0 && (!p.tieIn || lastMark === undefined)) {
             const mark = markOf(n.vol);
             if (mark !== lastMark) {
-              w(`      <direction placement="below"><direction-type><dynamics><${mark}/></dynamics></direction-type><voice>1</voice></direction>`);
+              w(`      <direction placement="below"><direction-type><dynamics><${mark}/></dynamics></direction-type><voice>1</voice>${staffXml(staff)}</direction>`);
               lastMark = mark;
             }
           }
@@ -472,14 +556,17 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
           const marked = n ? symbolsOf.get(n.id) : undefined;
           const seat = n ? seatOf(n.pitch) : undefined;
           const symbols = p.tieIn ? undefined : marked;
-          for (const [gi, g] of (symbols?.graces ?? []).entries()) w(`      ${graceNote(g.pitch, gi, symbols!, v, drumPartOf(g.pitch), seatOf(g.pitch))}`);
+          const graces = symbols?.graces ?? [];
+          const autoNames = options.keyNames && n ? staffGraceNames(graces, n.pitch, fifths) : graces.map((g) => spellingName(staffSpell(g.pitch, fifths)));
+          const graceNames = graces.map((g, gi) => (options.noteMarks ? pitchNameOf(g) : undefined) ?? autoNames[gi]!);
+          for (const [gi, g] of graces.entries()) w(`      ${graceNote(spellOf({ pitch: g.pitch, name: graceNames[gi]! }, fifths), fifths, gi, symbols!, v, drumPartOf(g.pitch), seatOf(g.pitch), staffXml(staff))}`);
           shapes.forEach((s, si) => {
             const tieIn = si > 0 || (!!n && p.tieIn);
             const tieOut = si < shapes.length - 1 || (!!n && p.tieOut);
             const parts: string[] = [];
             if (!n) parts.push("<rest/>");
             else if (u.drumKey !== undefined) parts.push(unpitchedXml(seat));
-            else parts.push(pitchXml(n.pitch));
+            else parts.push(pitchXml(spelled(n, fifths)));
             parts.push(`<duration>${divs(s.dur)}</duration>`);
             if (n && tieIn) parts.push('<tie type="stop"/>');
             if (n && tieOut) parts.push('<tie type="start"/>');
@@ -487,9 +574,10 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
             parts.push(`<voice>${v + 1}</voice>`);
             parts.push(`<type>${s.type}</type>`);
             for (let d = 0; d < s.dots; d++) parts.push("<dot/>");
-            if (n && STEP_ALTER[n.pitch % 12] && u.drumKey === undefined) parts.push("<accidental>sharp</accidental>");
+            if (si === 0) parts.push(accidentalXml(accidentals.get(p)));
             if (s.tuplet) parts.push(`<time-modification><actual-notes>${s.tuplet.actual}</actual-notes><normal-notes>${s.tuplet.normal}</normal-notes></time-modification>`);
             if (seat) parts.push(seatStem(seat), seatHead(seat));
+            parts.push(staffXml(staff));
             if (n) {
               const notations: string[] = [];
               if (tieIn) notations.push('<tied type="stop"/>');
@@ -499,7 +587,7 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
               if (si === shapes.length - 1 && p.slurIn) notations.push(`<slur number="${(v % 6) + 1}" type="stop"/>`);
               if (si === 0 && p.slurOut) notations.push(`<slur number="${(v % 6) + 1}" type="start"/>`);
               if (si === shapes.length - 1 && p.slideOut) notations.push('<slide type="start" line-type="solid"/>');
-              if (symbols && si === 0) notations.push(...symbolNotations(symbols, s, n.pitch, u.drumKey !== undefined ? undefined : fifths, v));
+              if (symbols && si === 0) notations.push(...symbolNotations(symbols, s, n.pitch, u.drumKey !== undefined ? undefined : fifths, v, names.get(n.id)));
               // 점은 오선보와 같이 붙임줄 마지막 조각에
               if (marked?.staccato && !tieOut) notations.push(`<articulations><${marked.staccato === "wedge" ? "staccatissimo" : "staccato"}/></articulations>`);
               if (n.tabString !== undefined && u.drumKey === undefined) notations.push(`<technical><string>${n.tabString}</string></technical>`);

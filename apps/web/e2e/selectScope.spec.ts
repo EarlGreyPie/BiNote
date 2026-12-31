@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 import { PICKED_COMMANDS } from "../src/lib/selectScope";
 
@@ -89,12 +90,42 @@ test("여러 트랙 고르기에서 복사·붙여넣기는 두 트랙에 그대
   expect(await exportMml(page)).toMatch(/^MML@cdefcdef,gabb\+gabb\+;$/);
 });
 
+/** 적는 방법만 바꾸는 "all" 명령 (실험실 오선보 표기): MML이 그대로라 저장한 파일의 음으로 본다. 차례대로 이어서 누른다 */
+const NOTATION: readonly (readonly [command: keyof typeof PICKED_COMMANDS, item: string, field: "pitchName" | "ottava", value: RegExp])[] = [
+  ["note.nameNext", "임시표를 다음 이름으로 바꾸기", "pitchName", /^db$/],
+  ["note.nameAuto", "임시표 이름을 자동으로", "pitchName", /^undefined$/],
+  ["note.namePrev", "임시표를 이전 이름으로 바꾸기", "pitchName", /^(b#|db)#?$/],
+  ["note.ottavaUp", "8va 붙이기", "ottava", /^1$/],
+  ["note.ottavaDown", "8vb 붙이기", "ottava", /^-1$/],
+  ["note.ottavaOff", "옥타브 표시 떼기", "ottava", /^undefined$/],
+];
+
+test("여러 트랙 고르기에서 오선보 표기 명령은 모든 트랙의 고른 음에 쓰이고 MML은 그대로다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@l4c+c+,l4>c+c+;");
+  const before = await exportMml(page);
+  await focusRoll(page);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Control+A");
+  for (const [command, item, field, value] of NOTATION) {
+    await menu(page, "실험실", "오선보 표기", item);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+Shift+S")]);
+    const song = JSON.parse(readFileSync((await file.path())!, "utf8")) as { song: { tracks: { notes: Record<string, unknown>[] }[] } };
+    const values = song.song.tracks.map((t) => t.notes.map((n) => String(n[field])));
+    expect(values.map((v) => v.length), command).toEqual([2, 2]);
+    for (const v of values.flat()) expect(v, command).toMatch(value);
+  }
+  expect(await exportMml(page)).toBe(before);
+});
+
 test("이 표의 단축키 시험은 단축키로 하는 all 명령을 모두 다룬다 (창으로 하는 것은 고른 음 전부를 넘긴다)", () => {
   // 창으로 하는 all 명령: 창이 pickedNotes()(여러 트랙 고르기 포함)를 받는다. 나머지는 위 표에 있어야 한다
   // 복사·자르기·붙이기는 위에 따로 시험이 있다
   const viaDialog = new Set(["edit.transpose", "edit.volume", "edit.keyFit", "edit.lengthSet", "edit.legato", "edit.copy", "note.split", "note.glue"]);
   const all = Object.entries(PICKED_COMMANDS).filter(([, v]) => v === "all").map(([k]) => k);
-  for (const c of all) expect(c in KEYS || viaDialog.has(c), c).toBe(true);
+  const notation = new Set<string>(NOTATION.map(([c]) => c));
+  for (const c of all) expect(c in KEYS || viaDialog.has(c) || notation.has(c), c).toBe(true);
 });
 
 test("타브: Shift+End는 자리 뒤의 음을 이 악보의 모든 트랙에서 고른다", async ({ page }) => {
@@ -111,7 +142,7 @@ test("타브: Shift+End는 자리 뒤의 음을 이 악보의 모든 트랙에�
   await expect(page.locator("[data-scope]")).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
 });
 
-test("타브: 고른 음이 없을 때 음정 변환 창의 처음 범위는 이 악보", async ({ page }) => {
+test("타브: 고른 음이 없을 때 조옮김 창의 처음 범위는 이 악보", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, TWO);

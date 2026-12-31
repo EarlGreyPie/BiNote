@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rat, type Song } from "@mmlce/core";
+import { emptySong, rat, type Song } from "@mmlce/core";
 import { hexColor, isProjectFileName, looksLikeProject, PROJECT_EXTENSION, PROJECT_VERSION, ProjectError, readMmlAt, readProject, writeProject } from "../src/index.js";
 
 function sample(): Song {
@@ -241,5 +241,17 @@ describe("조표 저장", () => {
     const raw = JSON.parse(writeProject(song));
     raw.song.keys.push({ at: { n: 1, d: 1 }, fifths: 9 });
     expect(readProject(JSON.stringify(raw)).song.keys).toEqual(song.keys);
+  });
+});
+
+describe("오선보 음자리표 (Track.staffClef)", () => {
+  it("저장하고 다시 읽어도 남고, 모르는 값은 자동으로 읽는다", () => {
+    const base = emptySong({ title: "음자리표", author: "", profileId: "mobile" });
+    const track = { id: "t", playerId: "p", name: "", color: "#112233", role: "free" as const, mute: false, solo: false, spelling: {}, notes: [], staffClef: "alto" as const };
+    const text = writeProject({ ...base, players: [{ id: "p", name: "", instrument: { canonical: "violin" } }], tracks: [track] });
+    expect(readProject(text).song.tracks[0]!.staffClef).toBe("alto");
+    const raw = JSON.parse(text);
+    raw.song.tracks[0].staffClef = "soprano";
+    expect(readProject(JSON.stringify(raw)).song.tracks[0]!.staffClef).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-/* ui-tokens.json 0.8.5에서 생성한 파일입니다. 직접 수정하지 말고 원본을 수정한 뒤 make-tokens-css.py를 실행합니다. */
+/* ui-tokens.json 0.8.6에서 생성한 파일입니다. 직접 수정하지 말고 원본을 수정한 뒤 make-tokens-css.py를 실행합니다. */
 :root{
   --font-body:'Pretendard GOV',Pretendard,sans-serif;
   --font-title:var(--font-body); /* 제목 글꼴은 브랜드 영역 전용이며 웹에서는 생략 */

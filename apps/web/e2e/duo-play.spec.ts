@@ -128,7 +128,7 @@ test("악보책: 6트랙 곡에는 트랙을 더하지 않아도 나눠 연주 �
   const first = channels(await copied(page));
   await copies.last().click();
   await expect.poll(async () => channels(await copied(page))).toEqual([...first.slice(3), ...first.slice(0, 3)]);
-  await ways.getByRole("button", { name: "‘둘이 2권’으로 곡 바꾸기" }).click();
+  await ways.getByRole("button", { name: "‘둘이 2권’ 방법으로 곡 바꾸기" }).click();
   await page.locator("dialog[open]").getByRole("button", { name: "닫기" }).first().click();
   await expect(list(page).locator(".part")).toHaveText(["첫째 연주자", "둘째 연주자"]);
 });

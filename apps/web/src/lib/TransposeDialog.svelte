@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  /** 음정 변환 범위: 고른 음 / 고른 트랙 / 고른 트랙의 악보 / 곡 전체 */
+  /** 조옮김 범위: 고른 음 / 고른 트랙 / 고른 트랙의 악보 / 곡 전체 */
   export type TransposeScope = "selection" | "track" | "score" | "song";
 
   /** 옮겨 보면 어떻게 되는지 (창에 미리 보여 준다) */

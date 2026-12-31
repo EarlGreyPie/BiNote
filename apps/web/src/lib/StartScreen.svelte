@@ -2,21 +2,25 @@
   import type { GameProfile } from "@mmlce/core";
   import { onDestroy } from "svelte";
   import type Backup from "./Backup.svelte";
+  import { isApplePlatform } from "./applePlatform";
   import { GAME_KINDS, gameKind, gameName, gameShort, type GameKind } from "./gameLook";
   import { i18n, t } from "./i18n.svelte";
   import RecoverList from "./RecoverList.svelte";
-  import { BETA_ISSUE_URL, guideQuickStartUrl, guideUrl } from "./links";
-  import { startFormats, startLabFormats, startLayout, type StartFormatRow } from "./startScreen";
+  import { keyLabel } from "./keymap";
+  import { BETA_ISSUE_URL, guideQuickStartUrl, guideSpecUrl, guideUrl } from "./links";
+  import { specDevice, specLine, startFormats, startLabFormats, startLayout, type StartFormatRow } from "./startScreen";
   import type { WorkSummary } from "./workStore";
 
   /**
    * 시작 화면(대문, 실험실을 켠 때). 곡이 없을 때 작업 칸에 한 기둥으로 놓는다.
-   * 위에서부터: 소개(베타 판은 베타 안내) → 시작 버튼 → 지난 작업(있을 때) → 불러올 수 있는 것(+실험실) → 소리 준비 → 링크 줄 → 베타 줄.
+   * 위에서부터: 소개(베타 판은 베타 안내) → 시작 버튼 → 지난 작업(있을 때) → 불러올 수 있는 것(+실험실) → 소리 준비 → 링크 줄 → 기기 사양 한 줄 → 베타 줄.
    * 곡 데이터·편집 기록은 건드리지 않고, 동작은 모두 App이 넘긴 함수로 부른다
    */
   interface Props {
     works: readonly WorkSummary[];
     elsewhere?: ReadonlySet<string> | undefined;
+    /** 지난번에 갑자기 닫힌 곡. 맨 위에서 이어서 열지 묻는다. inRoll: 오선보 대신 피아노롤로 연다 */
+    resume?: { work: WorkSummary; inRoll: boolean; onopen: () => void; onclose: () => void } | undefined;
     /** 전체 백업. 없으면 버튼을 두지 않는다 */
     backup?: ReturnType<typeof Backup> | undefined;
     /** 올린 사운드팩 수 (0이면 소리 준비 카드가 보인다) */
@@ -47,14 +51,17 @@
     ontutorial?: (() => void) | undefined;
   }
 
-  let { works, elsewhere, backup, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, game, ongame, onnew, onchordstart, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
+  let { works, elsewhere, resume, backup, packCount, basicState, basicMB, labs, pc, scriptorOn, scriptorUrl, beta, game, ongame, onnew, onchordstart, onopen, onpaste, ontranscribe, ongetbasic, onaddpack, onabout, onrestore, onforget, ontutorial }: Props = $props();
 
   let width = $state(800);
   const layout = $derived(startLayout(width));
   const formats = startFormats();
   const labFormats = $derived(startLabFormats({ labs, pc, scriptorOn, scriptorUrl }));
-  /** 마우스로 쓰는 기기에만 "끌어다 놓아도 열린다"를 보인다 */
+  /** 마우스로 쓰는 기기에만 "Ctrl+V로 붙여넣거나 끌어다 놓아도 열린다"를 보인다 */
   const finePointer = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
+
+  /** 모바일 기기 최소·권장 사양 (안내만 하고 막지 않는다) */
+  const spec = specLine(typeof navigator === "undefined" ? "all" : specDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0));
 
   /** 문제 신고 문장을 링크 앞·뒤로 가른다 (언어마다 링크 자리가 다르다) */
   const contact = $derived(t("ui.startBetaContact", { link: "\u0000" }).split("\u0000"));
@@ -125,6 +132,22 @@
 </script>
 
 <div class="start" class:phone={layout === "phone"} bind:clientWidth={width}>
+  {#if resume}
+    <section class="card resume" aria-labelledby="start-resume">
+      <h2 id="start-resume">{t("ui.resumeTitle")}</h2>
+      <p>
+        {t("ui.resumeBody", {
+          name: resume.work.title || resume.work.fileName || t("ui.recoverUntitled"),
+          time: new Date(resume.work.savedAt).toLocaleString(i18n.locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+        })}
+        {#if resume.inRoll}{t("ui.resumeInRoll")}{/if}
+      </p>
+      <div class="resume-btns">
+        <button onclick={resume.onopen}>{t("ui.resumeOpen")}</button>
+        <button class="text" onclick={resume.onclose}>{t("ui.close")}</button>
+      </div>
+    </section>
+  {/if}
   <div class="intro">
     {#if beta}
       <!-- 베타 판: 맨 위에서 베타임을 알린다 (EarlGreyPie 2026-12-05 문구) -->
@@ -157,17 +180,15 @@
     </div>
   {/if}
 
-  <div class="starts" class:four={!!ontutorial !== !!onchordstart} class:five={!!ontutorial && !!onchordstart}>
+  <div class="starts">
     <button class="start-btn primary" onclick={onnew} title={t("ui.newSongHelp")} aria-label={t("ui.newSong")} aria-describedby="start-new-sub">
       <span class="name">{t("ui.newSong")}</span>
       <span class="sub" id="start-new-sub">{t("ui.startNewSongSub")}</span>
     </button>
-    {#if onchordstart}
-      <button class="start-btn" onclick={onchordstart} title={t("ui.labChordStartHelp")} aria-label={t("ui.labChordStart")} aria-describedby="start-chords-sub">
-        <span class="name">{t("ui.labChordStart")}</span>
-        <span class="sub" id="start-chords-sub">{t("ui.chordStartSub")} <small class="lab">{t("ui.labBadge")}</small></span>
-      </button>
-    {/if}
+    <button class="start-btn" onclick={onpaste} aria-label={t("ui.paste")} aria-describedby="start-paste-sub">
+      <span class="name">{t("ui.paste")}</span>
+      <span class="sub" id="start-paste-sub">{t("ui.startPasteSub")}</span>
+    </button>
     <button class="start-btn" onclick={onopen} title={t("ui.openFileHelp")} aria-label={t("ui.startOpen")} aria-describedby="start-open-sub">
       <span class="name">{t("ui.startOpen")}</span>
       <span class="sub" id="start-open-sub">{t("ui.startOpenSub")}</span>
@@ -177,13 +198,21 @@
       <span class="sub" class:one-line={works.length === 0} id="start-recover-sub">{works.length > 0 ? t("ui.startRecoverSub") : t("ui.startRecoverNone")}</span>
     </button>
     {#if ontutorial}
-      <!-- 튜토리얼: 시작 단추 줄 끝 칸. 누르면 예제 곡·기능 따라 하기 목록을 창으로 띄운다 (EarlGreyPie 2026-12-08) -->
+      <!-- 튜토리얼: 누르면 예제 곡·기능 따라 하기 목록을 창으로 띄운다 (EarlGreyPie 2026-12-08) -->
       <button class="start-btn" data-guide="start.tutorial" onclick={ontutorial} aria-label={t("ui.firstStepsTitle")} aria-describedby="start-tutorial-sub">
         <span class="name">{t("ui.firstStepsTitle")}</span>
         <span class="sub" id="start-tutorial-sub">{t("ui.startTutorialSub")}</span>
       </button>
     {/if}
+    {#if onchordstart}
+      <!-- 실험실 동안은 맨 끝 칸. 정식으로 올릴 때 자리를 다시 본다 (EarlGreyPie 2026-12-31) -->
+      <button class="start-btn" onclick={onchordstart} title={t("ui.labChordStartHelp")} aria-label={t("ui.labChordStart")} aria-describedby="start-chords-sub">
+        <span class="name">{t("ui.labChordStart")}</span>
+        <span class="sub" id="start-chords-sub">{t("ui.chordStartSub")} <small class="lab">{t("ui.labBadge")}</small></span>
+      </button>
+    {/if}
   </div>
+  {#if finePointer}<p class="hint pc-hint">{t("ui.startPcHint", { key: keyLabel("Ctrl+V", isApplePlatform()) })}</p>{/if}
 
   <!-- 지난 작업이 있으면 단추 바로 아래에 둔다 (누르지 않아도 보이게) -->
   {#if works.length > 0}
@@ -207,7 +236,6 @@
         </div>
       {/each}
     </dl>
-    {#if finePointer}<p class="hint">{t("ui.startDropHint")}</p>{/if}
   </section>
 
   {#if labFormats.length > 0}
@@ -256,6 +284,10 @@
     <button class="link" onclick={onabout}>{t("ui.aboutTitle")}</button>
   </nav>
 
+  <p class="spec">
+    {t(spec.key, spec.params)} · <a class="link" href={guideSpecUrl(i18n.locale)} target="_blank" rel="noopener">{t("ui.startSpecMore")}</a>
+  </p>
+
   <p class="sr-only" aria-live="polite">{announce}</p>
 
   {#if beta}
@@ -277,6 +309,30 @@
   }
   .start > * {
     flex-shrink: 0;
+  }
+  /* 주 동작 색은 새 악보 하나에만 쓴다 */
+  .card.resume {
+    padding: 12px 16px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .resume h2 {
+    margin: 0;
+    font-size: var(--size-body);
+    font-weight: 600;
+  }
+  .resume p {
+    margin: 0;
+  }
+  .resume-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .resume-btns .text {
+    border-color: transparent;
+    background: none;
+    color: var(--muted);
   }
   .intro {
     text-align: center;
@@ -384,17 +440,7 @@
     color: var(--accent-text);
     font-size: var(--size-caption);
   }
-  /* 폰: 세 단추를 세로로 쌓고 이름 왼쪽·풀이 오른쪽 */
-  .starts.four {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .starts.five {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .starts.five .start-btn {
-    padding: 8px 6px;
-  }
+  /* 폰: 버튼을 세로로 쌓고 이름 왼쪽·풀이 오른쪽 */
   .phone .starts {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -447,6 +493,11 @@
     margin: 0;
     color: var(--muted);
     font-size: var(--size-label);
+  }
+  /* 버튼 줄에 딸린 안내라 바로 아래에 붙인다 */
+  .pc-hint {
+    margin-top: -12px;
+    text-align: center;
   }
   .sound {
     padding: 12px 16px 16px;
@@ -503,6 +554,14 @@
       background-color: transparent;
     }
   }
+  .spec {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--size-label);
+    text-align: center;
+    text-wrap: balance;
+    word-break: keep-all;
+  }
   .beta-line {
     margin: 0 0 16px;
     color: var(--muted);
@@ -518,7 +577,8 @@
     white-space: nowrap;
   }
   /* 터치 기기: 링크 누름 높이 44 */
-  :global([data-density="roomy"]) .links .link {
+  :global([data-density="roomy"]) .links .link,
+  :global([data-density="roomy"]) .spec .link {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

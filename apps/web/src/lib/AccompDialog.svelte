@@ -34,12 +34,12 @@
     type RhythmRow,
     type Song,
   } from "@mmlce/core";
-  import { addAccompTracks, measureTracks, scorePeople, type AccompTrackSpec } from "@mmlce/mml";
+  import { addAccompTracks, measureTracks, scorePeople, type AccompTrackSpec, type VoiceDropOptions } from "@mmlce/mml";
   import AccompCellEditor from "./AccompCellEditor.svelte";
   import { instrumentName, t } from "./i18n.svelte";
-  import { accompInputs, accompNamed, accompPlan, accompSetting, accompSuggestion } from "./accompPlan";
-  import { ACCOMP_COUNTS, ACCOMP_SCOPES, parseAccompChoice, readPins, widthChange, withChanges, writePins, type AccompChoice, type AccompMade, type AccompPinState, type AccompScope, type AccompTarget } from "./accompOptions";
-  import { accompClashText, KEY_OPTIONS, keyLabel, keyValue, parseKey } from "./accompText";
+  import { accompInputs, accompNamed, accompPlan, accompSetting, accompSuggestion, accompVoice } from "./accompPlan";
+  import { ACCOMP_COUNTS, ACCOMP_SCOPES, accompCountOf, parseAccompChoice, readPins, widthChange, withChanges, writePins, type AccompChoice, type AccompMade, type AccompPinState, type AccompScope, type AccompTarget } from "./accompOptions";
+  import { accompClashText, accompVoiceText, KEY_OPTIONS, keyLabel, keyValue, parseKey } from "./accompText";
   import { loadStored, parseJson, saveStored } from "./persist";
 
   /**
@@ -62,6 +62,8 @@
     title?: string | undefined;
     onrestore?: (() => void) | undefined;
     canWrite: (dur: Rat) => boolean;
+    /** 실제로 소리 나는 악기 (연주 누락음을 곡 검사와 같게 센다) */
+    canonicalOf: VoiceDropOptions["canonicalOf"];
     /** 들어 보는 중인지 */
     listening: boolean;
     onlisten: (preview: Song, range: readonly [Rat, Rat]) => void;
@@ -71,7 +73,7 @@
     onapply: (result: { command: ReturnType<typeof addAccompTracks>; made: AccompMade; trackId: string; picked: readonly string[]; tracks: number }) => void;
     onclose: () => void;
   }
-  let { song, profile, targets, trackId: firstTrack, room, initial, title, onrestore, canWrite, listening, onlisten, onfollow, onstop, onapply, onclose }: Props = $props();
+  let { song, profile, targets, trackId: firstTrack, room, initial, title, onrestore, canWrite, canonicalOf, listening, onlisten, onfollow, onstop, onapply, onclose }: Props = $props();
 
   const KEY = "mmlce.accomp";
   let dialog: HTMLDialogElement;
@@ -176,6 +178,8 @@
         return { id: tr.id, name: tr.name, n, limit, over: n > limit };
       });
   });
+  /** 넣으면 생기는, 게임에서 음이 빠질 자리와 아슬아슬한 자리 */
+  const voice = $derived(preview ? accompVoice(song, preview, profile, canonicalOf) : { drop: 0, near: 0 });
   const anyOver = $derived(chars.some((c) => c.over));
   const ok = $derived(!!plan?.ok && plan.tracks.some((list) => list.length > 0));
 
@@ -189,7 +193,8 @@
   /** 화음을 넣는 칸의 박자가 하나뿐인지 */
   const oneMeter = $derived(new Set(cells.filter((c) => c.choice).map((c) => meterText([meterAt(song.timeSig, c.cell.start).beats, meterAt(song.timeSig, c.cell.start).unit]))).size <= 1);
   function rhythmInfo(r: RhythmRow): { blocked: boolean; sub: string; trail: string } {
-    const need = accompTracks(r.id, count);
+    // 지금 리듬의 음 수 한도로 자르기 전 값으로 센다
+    const need = accompTracks(r.id, accompCountOf({ count: choice.count, place }));
     const meters = r.meters ? r.meters.map(meterText).join(" ") : t("ui.accompAnyMeter");
     const off = rhythmMisfit(r, song.timeSig, cells);
     if (off) return { blocked: true, sub: t(oneMeter ? "ui.accompMisfit" : "ui.accompMisfitPart", { now: meterText(off), meters }), trail: "" };
@@ -384,9 +389,9 @@
           <span>{t("ui.accompCount")}</span>
           <span class="row">
             <span class="seg" role="group" aria-label={t("ui.accompCount")}>
-              {#each ACCOMP_COUNTS as n (n)}<button class:on={count === n} aria-pressed={count === n} disabled={accompTracks(choice.rhythm, n) > maxTracks} onclick={() => set({ count: n })}>{n}</button>{/each}
+              {#each ACCOMP_COUNTS as n (n)}<button class:on={count === n} aria-pressed={count === n} disabled={accompTracks(choice.rhythm, n) > maxTracks || n > (row.maxCount ?? n)} onclick={() => set({ count: n })}>{n}</button>{/each}
             </span>
-            <span class="muted fine">{t("ui.accompCountHelp")}</span>
+            <span class="muted fine">{row.maxCount === undefined ? t("ui.accompCountHelp") : t("ui.accompCountMax", { max: row.maxCount })}</span>
           </span>
         {/if}
         {#if row.swing}
@@ -438,6 +443,7 @@
             {/each}
           </div>
           {#if anyOver}<p class="msg-warn fine">{t("ui.accompCharsOver")}</p>{:else if bassFull}<p class="muted fine">{t("ui.accompBassFull")}</p>{/if}
+          {#if voice.drop + voice.near > 0}<p class="fine {voice.drop > 0 ? 'msg-warn' : 'muted'}" data-accomp-voice>{accompVoiceText(voice)}</p>{/if}
           {#if plan.adjusted.thinned + plan.adjusted.together > 0}<p class="muted fine">{t("ui.accompAdjusted", { thinned: plan.adjusted.thinned, together: plan.adjusted.together })}</p>{/if}
           {#if plan.skipped.low + plan.skipped.unison + plan.skipped.unwritable > 0}
             <p class="muted fine">{t("ui.accompSkipped", { low: plan.skipped.low, unison: plan.skipped.unison, unwritable: plan.skipped.unwritable })}</p>

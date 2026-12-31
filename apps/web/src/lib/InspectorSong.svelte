@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { barBeatAt, memoMarkers, memoText, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+  import { todoMemos, barBeatAt, memoText, type Note, type Rat, type Song, type Track } from "@mmlce/core";
   import type { SongDiagnostic } from "@mmlce/mml";
   import { withGameChars, type TrackAnalysis } from "./analysis";
   import { diag, t } from "./i18n.svelte";
@@ -102,7 +102,7 @@
     return t("ui.checkPlace", { bar: at.bar, beat: at.beat });
   }
 
-  const memoList = $derived(memos ? memoMarkers(song.markers) : []);
+  const memoList = $derived(memos ? todoMemos(song.markers) : []);
   const CHECKS_KEY = "mmlce.inspector.checksOpen";
   let checksOpen = $state(loadStored(CHECKS_KEY, (raw) => raw === "1"));
   function toggleChecks() {

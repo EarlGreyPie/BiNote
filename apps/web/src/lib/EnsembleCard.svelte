@@ -1,6 +1,6 @@
 <script lang="ts">
   import { roleOf, type GameProfile, type Song } from "@mmlce/core";
-  import type { EnsembleNotice, EnsembleSeat, EnsembleSummary } from "@mmlce/mml";
+  import { cutPlaces, type EnsembleNotice, type EnsembleSeat, type EnsembleSummary } from "@mmlce/mml";
   import { clocks, ensembleLine, lengthText, ROLE_TABLE_LIMIT, roleTable, seatName } from "./ensembleText";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
@@ -8,6 +8,7 @@
   /**
    * 합주 안내 카드 (실험실 ensembleCard, 1.1.5, 설계_합주안내_카드와_공유링크.md 4장): 자리마다 악기, 맡을 사람, 글자 수.
    * MML로 내보내기 창의 접는 띠(brief)와 따로 여는 창이 같은 부품을 쓴다. 값은 ensembleSummary 한 곳에서 센다.
+   * 맡을 사람 칸은 "역할표 만들기"를 눌러야 나온다 (코드만 복사할 때는 자리만 차지한다). 접혀 있어도 적어 둔 이름은 보인다.
    * 곡을 바꾸는 것은 맡을 사람뿐이고, 듣기는 뮤트·솔로를 건드리지 않는다
    */
   interface Props {
@@ -32,6 +33,8 @@
 
   let { song, summary, profile, brief = false, rows = false, listening, onlisten, onrole, ontrack, onfix }: Props = $props();
 
+  /** 소리 지키기로 넘어가는 악보책 자리: 다른 도구로 만든 악보와 함께 연주하면 그 자리부터 어긋난다 */
+  const pauses = $derived(profile.scoreBook.perPart ? 0 : cutPlaces(song).filter((c) => c.marker.pause && !c.trouble).length);
   const words = { say: t, instrument: instrumentName };
   const notices = $derived(brief ? summary.notices.filter((n) => n.kind !== "chars" && n.kind !== "tempo" && n.kind !== "blocked") : summary.notices);
   const nameOf = (id: string) => song.tracks.find((tr) => tr.id === id)?.name ?? id;
@@ -72,6 +75,14 @@
     }
   }
 
+  /** 역할표를 만드는 중: 맡을 사람 칸과 복사 버튼이 보인다 (기억하지 않는다) */
+  let making = $state(false);
+  const writing = $derived(onrole !== undefined && making);
+  function toggleMaking() {
+    making = !making;
+    copied = undefined;
+  }
+
   let copied = $state<{ readonly text: string; readonly bad: boolean } | undefined>(undefined);
   async function copy() {
     const text = roleTable(song, summary, words);
@@ -98,11 +109,15 @@
 {#if summary.seats.length === 0}
   <p class="muted">{t("ui.ensembleEmpty")}</p>
 {:else}
-  <div class="card" class:brief class:plain={!onrole}>
+  <div class="card" class:brief class:plain={!writing}>
+    {#if pauses > 0}<p class="note muted">{t("ui.ensemblePauses", { count: pauses })}</p>{/if}
     {#if !rows}<div class="top">
       {@render listen("all", t("ui.ensembleListenAll"), undefined)}
       <strong class="line">{ensembleLine(summary, words, true)}</strong>
-      <button class="small" title={t("ui.ensembleCopyHelp")} onclick={copy}>{t("ui.ensembleCopy")}</button>
+      <span class="acts">
+        {#if writing || !onrole}<button class="small" title={t("ui.ensembleCopyHelp")} onclick={copy}>{t("ui.ensembleCopy")}</button>{/if}
+        {#if onrole}<button class="small" aria-expanded={making} title={t("ui.ensembleMakeHelp")} onclick={toggleMaking}><Icon name={making ? "chevron-down" : "chevron-right"} size={12} />{t("ui.ensembleMake")}</button>{/if}
+      </span>
     </div>{/if}
     {#if copied}<p class="note" class:msg-error={copied.bad} role="status">{copied.text}</p>{/if}
 
@@ -113,6 +128,7 @@
         <ul>
           {#each score.seats as seat (seat.id)}
             {@const where = { score: t("ui.scoreN", { n: score.number }), tracks: seatName(score, seat, words) }}
+            {@const who = roleOf(song, seat.id)}
             {@const over = seat.tracks.some((x) => x.chars > x.limit)}
             <li>
               {@render listen(seat.id, t("ui.ensembleListen", where), seat.tracks.map((x) => x.id))}
@@ -121,12 +137,12 @@
               {:else}
                 <span class="track" title={names(seat)}>{where.tracks}</span>
               {/if}
-              <span class="instrument">{instrumentName(seat.instrument)}</span>
-              {#if onrole}
+              <span class="instrument">{instrumentName(seat.instrument)}{#if !writing && who}<span class="muted">{" · "}{who}</span>{/if}</span>
+              {#if writing && onrole}
                 <input
                   type="text"
                   maxlength="40"
-                  value={roleOf(song, seat.id) ?? ""}
+                  value={who ?? ""}
                   placeholder={t("ui.ensembleWho")}
                   aria-label={t("ui.ensembleWhoOf", where)}
                   onchange={(e) => {
@@ -169,6 +185,18 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
+  }
+  .acts {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  .acts button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
   .line {
     flex: 1;

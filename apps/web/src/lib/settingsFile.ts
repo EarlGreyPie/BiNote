@@ -200,12 +200,12 @@ export function groupsIn(file: SettingsFile): SettingGroup[] {
 /** 처음 고를 묶음: 기기마다 다른 값은 기기 종류가 같을 때만 */
 export const initialGroups = (file: SettingsFile, here: DeviceKind): SettingGroup[] => groupsIn(file).filter((g) => g !== "device" || file.device === here);
 
-/** 되돌리기 한 벌. 목록 칸은 통째로 남기지 않고 더한 것과 바꾼 것만 적는다: 그 뒤에 새로 만든 키 설정과 서식은 되돌려도 남는다 */
+/** 되돌리기 한 벌. 목록 칸은 통째로 남기지 않고 더한 것과 바꾼 것만 적는다: 그 뒤에 새로 만든 키 설정과 템플릿은 되돌려도 남는다 */
 interface Backup {
   readonly v: 1;
   /** 바꾸기 전 저장 칸의 글 (null: 없었음) */
   readonly values: Readonly<Record<string, string | null>>;
-  /** 더한 내 키 설정·서식·악구의 id (악구는 1.1.5부터. 그 앞에 남긴 되돌리기에는 없다) */
+  /** 더한 내 키 설정·템플릿·악구의 id (악구는 1.1.5부터. 그 앞에 남긴 되돌리기에는 없다) */
   readonly keymaps: readonly string[];
   readonly templates: readonly string[];
   readonly phrases?: readonly string[];
@@ -223,7 +223,7 @@ interface ReplacedPhrase {
 export interface SettingsPlan {
   /** 칸 이름 → 새 글 (null: 지운다) */
   readonly changes: ReadonlyMap<string, string | null>;
-  /** 한도 때문에 넣지 못하는 내 키 설정·서식·악구 이름 */
+  /** 한도 때문에 넣지 못하는 내 키 설정·템플릿·악구 이름 */
   readonly dropped: readonly string[];
   /** 이 기기에서 지운 뒤라 더하지 않는 악구 수 */
   readonly deletedPhrases: number;
@@ -348,7 +348,7 @@ export function planImport(file: SettingsFile, groups: ReadonlySet<SettingGroup>
   return planOf(get, fresh, lists, dropped, deleted);
 }
 
-/** 모두 기본값으로. 화면 언어, 안내를 본 기록, 내 키 설정, 서식과 악구는 남기고 고른 키 설정만 처음 것으로 */
+/** 모두 기본값으로. 화면 언어, 안내를 본 기록, 내 키 설정, 템플릿과 악구는 남기고 고른 키 설정만 처음 것으로 */
 export function planReset(get: SettingsStorage["getItem"]): SettingsPlan {
   const fresh = new Map<string, string | null>();
   for (const e of SETTINGS) if (e.scope !== "never" && !e.merge && !RESET_KEEPS.has(e.key)) fresh.set(e.key, null);

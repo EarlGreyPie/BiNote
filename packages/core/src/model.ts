@@ -56,6 +56,15 @@ export interface Marker {
   readonly trackId?: string;
   /** 나눌 자리 마커: 악보책을 나눌 때 이 자리에서 반드시 자른다 (구조 마커에만). 없으면 "가능하면 먼저 선택"하는 보통 마커 */
   readonly cut?: true;
+  /** 나눌 자리 마커에서 소리 지키기: 앞 권을 끝까지 연주하고 쉰 뒤 넘어간다 (cut과 함께만). 없으면 박자 지키기: 앞 권을 일찍 끝내고 쉬지 않고 넘어간다 */
+  readonly pause?: true;
+  /**
+   * 표시 마커: 연주 누락음 고치기의 "표시만"이 넣은 구조 마커. 이동, 마커 목록, .mmi 내보내기에서는 보통 마커와 같지만
+   * 구간 이름이나 악보책을 나눌 자리로는 보지 않는다 (sectionMarkers). 다시 표시하면 바뀌고, 이름을 고치면 보통 마커가 된다
+   */
+  readonly check?: true;
+  /** 인쇄 줄바꿈 메모 (메모에만): 이 마디부터 새 줄("line") 또는 새 쪽("page"). 읽기는 print-breaks.ts로만 한다. 할 일로 세지 않는다 */
+  readonly print?: "line" | "page";
   readonly extras?: Extras;
 }
 
@@ -85,9 +94,14 @@ export function isMemo(m: Pick<Marker, "kind">): boolean {
   return m.kind === "memo";
 }
 
-/** 곡 구조 마커만 (작업 메모를 뺀다). 마커를 구간 이름·나눌 자리로 읽는 곳은 이것만 본다 */
+/** 곡 구조 마커만 (작업 메모를 뺀다). 표시 마커도 든다: 보이기, 이동, 내보내기에 쓴다 */
 export function structureMarkers<M extends Pick<Marker, "kind">>(markers: readonly M[]): M[] {
   return markers.filter((m) => !isMemo(m));
+}
+
+/** 구간 이름과 나눌 자리로 읽는 마커만 (작업 메모와 표시 마커를 뺀다) */
+export function sectionMarkers<M extends Pick<Marker, "kind" | "check">>(markers: readonly M[]): M[] {
+  return markers.filter((m) => !isMemo(m) && !m.check);
 }
 
 /** 나눌 자리 마커만 (악보책을 반드시 자르는 구조 마커, 자리순) */
@@ -97,9 +111,9 @@ export function cutMarkers<M extends Pick<Marker, "kind" | "cut" | "at">>(marker
     .sort((a, b) => cmp(a.at, b.at));
 }
 
-/** 나눌 자리 표시를 뗀 마커 (이름과 자리는 그대로). 마커를 복제하거나 메모로 바꿀 때 쓴다 */
-export function withoutCut<M extends { readonly cut?: true }>(marker: M): Omit<M, "cut"> {
-  const { cut: _cut, ...rest } = marker;
+/** 나눌 자리 표시와 넘어가는 방법을 뗀 마커 (이름과 자리는 그대로). 마커를 복제하거나 메모로 바꿀 때 쓴다 */
+export function withoutCut<M extends { readonly cut?: true; readonly pause?: true }>(marker: M): Omit<M, "cut" | "pause"> {
+  const { cut: _cut, pause: _pause, ...rest } = marker;
   return rest;
 }
 
@@ -178,6 +192,13 @@ export interface Note {
    * (주인 표시 of가 이 음의 id일 때만 유효하다)
    */
   readonly played?: NotePlayed;
+  /**
+   * 직접 고른 음 이름 (실험실 staffPolish): "db", "c##" 따위. 오선보·인쇄·MusicXML에 적는 방법일 뿐이라 소리·출력과는 상관없다.
+   * 읽기는 staff-name.ts의 pitchNameOf로만 한다: 지금 높이의 이름이 아니면 (반음을 옮긴 뒤의 옛 이름) 없는 것이다
+   */
+  readonly pitchName?: string;
+  /** 옥타브 표시 (실험실 staffPolish): 1 = 8va (한 옥타브 낮게 적는다), -1 = 8vb. 오선보·인쇄·MusicXML에 적는 방법일 뿐이다 */
+  readonly ottava?: 1 | -1;
   readonly extras?: Extras;
 }
 
@@ -297,8 +318,17 @@ export interface Track {
    * 어긋난 길이 찾기가 그 프로그램의 규칙으로 원래 길이를 짐작한다. 다른 출력·편집과는 상관없다
    */
   readonly mmlDialect?: "mabiicco";
+  /**
+   * 오선보에서 이 트랙을 적을 음자리표. 없으면 자동(악기와 음역). 큰보표 악기와 타악기에는 쓰지 않는다.
+   * 악보를 적는 방법일 뿐이라 소리와 MML은 바뀌지 않는다
+   */
+  readonly staffClef?: TrackClef;
   readonly extras?: Extras;
 }
+
+/** 직접 고를 수 있는 음자리표: 높은, 낮은, 가온(알토), 가온(테너) */
+export const TRACK_CLEFS = ["treble", "bass", "alto", "tenor"] as const;
+export type TrackClef = (typeof TRACK_CLEFS)[number];
 
 export interface SourceRef {
   readonly id: string;

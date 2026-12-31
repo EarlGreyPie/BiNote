@@ -81,6 +81,24 @@ describe("외부 MIDI 일정", () => {
     expect(times(buildSchedule(long, MOBILE_PROFILE, { trackMidi: routes(["t1", { channel: 1 }]) }))).toEqual(times(buildSchedule(long, MOBILE_PROFILE)));
   });
 
+  it("적은 음높이 그대로 보내기: 큰북·심벌즈·작은북은 적은 높이로 나가고, 높이가 다른 붙임은 다시 친다", () => {
+    const written = [n("a", [0, 4], [1, 4], 36), n("b", [1, 4], [1, 4], 38, { tie: "next" }), n("c", [2, 4], [1, 4], 42)];
+    const ons = (canonical: string, voice: MidiRoute, profile = MOBILE_PROFILE, id = "mobile") =>
+      buildSchedule(song([written], canonical, id), profile, { trackMidi: routes(["t1", voice]) }).events.filter((e) => e.type === "on").map((e) => e.note);
+    for (const drum of ["bass-drum", "cymbal"]) expect(ons(drum, { channel: 10, asWritten: true })).toEqual([36, 38, 42]);
+    expect(ons("snare-drum", { channel: 10, asWritten: true }, PC_PROFILE, "pc")).toEqual([36, 38, 42]);
+    // 끄면 지금까지처럼 소리 하나 (이은 음은 같은 소리라 다시 치지 않는다)
+    expect(ons("bass-drum", { channel: 10 })).toEqual([36, 36]);
+    // 드럼과 다른 악기에는 뜻이 없다
+    for (const other of ["piano", "drum"]) expect(ons(other, { channel: 10, asWritten: true }, PC_PROFILE, "pc")).toEqual(ons(other, { channel: 10 }, PC_PROFILE, "pc"));
+  });
+
+  it("적은 음높이 그대로 보내도 자동 채널은 10번이고 채널을 나누는 까닭이 되지 않는다", () => {
+    const r = allocateMidiChannels([{ id: "a", playerId: "p1", percussion: true, voice: { asWritten: true } }, { id: "b", playerId: "p1", percussion: true, voice: {} }], "score");
+    expect([...r.routes]).toEqual([["a", { channel: 10, asWritten: true }], ["b", { channel: 10 }]]);
+    expect(r.clash.size).toBe(0);
+  });
+
   it("큰북은 GM 드럼 건반으로 보낸다", () => {
     const s = buildSchedule(song([[n("a", [0, 1], [1, 4], 60)]], "bass-drum"), MOBILE_PROFILE, { trackMidi: routes(["t1", { channel: 10 }]) });
     expect(s.events.filter((e) => e.type === "on").map((e) => e.note)).toEqual([36]);

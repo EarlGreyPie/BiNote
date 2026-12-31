@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, focusRoll, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 합주 안내 (실험실 ensembleCard, 1.1.5). 세 보기에서 같은 창, 듣기는 뮤트·솔로를 건드리지 않는다
@@ -56,6 +56,7 @@ async function openCard(page: Page) {
   await menu(page, "실험실", /^곡 전체/, /^합주 안내/);
   await expect(card(page)).toBeVisible();
 }
+const makeRoles = (scope: Locator) => scope.getByRole("button", { name: "역할표 만들기" }).click();
 const copied = (page: Page) => page.evaluate(() => window.__copied.at(-1));
 
 for (const view of ["피아노롤", "타브", "오선보"] as const) {
@@ -65,6 +66,11 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     await openCard(page);
     await expect(card(page)).toContainText("연주자 4명 · 16초 · 8마디 · t120 · 트랙 6개");
     await expect(card(page)).toContainText("악보마다 길이가 다릅니다 (악보1 0:16, 악보2 0:08)");
+    // 이름 칸과 복사는 "역할표 만들기"를 눌러야 나온다. 적어 둔 이름은 접혀 있어도 보인다
+    await expect(card(page).getByRole("textbox")).toHaveCount(0);
+    await expect(card(page).getByRole("button", { name: "역할표 복사" })).toHaveCount(0);
+    await expect(card(page)).toContainText("얼그레이");
+    await makeRoles(card(page));
     await card(page).getByRole("textbox", { name: "악보1 트랙 4 맡을 사람" }).fill("파이");
     await card(page).getByRole("button", { name: "역할표 복사" }).click();
     await expect(card(page).getByRole("status")).toContainText("역할표를 복사했습니다");
@@ -75,6 +81,7 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
 test("맡을 사람은 실행 취소 한 칸이고, 알림의 버튼은 그 악보 트랙으로 간다", async ({ page }) => {
   await openProject(page);
   await openCard(page);
+  await makeRoles(card(page));
   const who = card(page).getByRole("textbox", { name: "악보2 트랙 1 맡을 사람" });
   await who.fill("  홍차 ");
   await who.press("Tab");
@@ -85,6 +92,7 @@ test("맡을 사람은 실행 취소 한 칸이고, 알림의 버튼은 그 악�
   await focusRoll(page);
   await page.keyboard.press("Control+z");
   await openCard(page);
+  await makeRoles(card(page));
   await expect(who).toHaveValue("");
 });
 
@@ -116,7 +124,40 @@ test("내보내기 창: 여러 명이면 편 띠, 혼자면 접힌 한 줄로 �
   await card(page).getByRole("button", { name: /MML로 내보내기/ }).click();
   const band = outputDialog(page).getByRole("region", { name: "합주 안내" });
   await expect(band.getByRole("button", { name: /합주 안내/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(band.getByRole("textbox")).toHaveCount(0);
+  await makeRoles(band);
   await expect(band.getByRole("textbox", { name: "악보1 트랙 1-3 맡을 사람" })).toHaveValue("얼그레이");
+  await makeRoles(band);
+  await expect(band.getByRole("textbox")).toHaveCount(0);
+});
+test("내보내기 창: 악보마다 제목을 복사하고, 악보가 여러 장이면 번호가 붙는다", async ({ page }) => {
+  await openProject(page);
+  await menu(page, "파일", /MML로 내보내기/);
+  await outputDialog(page).getByRole("button", { name: "악보2 제목 복사" }).click();
+  await expect(outputDialog(page).getByText("‘밤 산책 악보2’ 제목을 복사했습니다")).toBeVisible();
+  expect(await copied(page)).toBe("밤 산책 악보2");
+});
+test("악보책 나누기: 권과 악보마다 다른 제목을 복사한다", async ({ page }) => {
+  await openProject(page);
+  await page.keyboard.press("Home");
+  for (let k = 0; k < 2; k++) await page.keyboard.press("Control+ArrowRight");
+  await page.keyboard.press("Alt+m");
+  await page.locator("dialog[open]").getByRole("checkbox", { name: "여기서 악보책 나누기" }).check();
+  await page.locator("dialog[open]").getByRole("button", { name: "적용", exact: true }).click();
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("악보책 나누기");
+  await page.getByRole("option", { name: /악보책 나누기/ }).first().click();
+  const fit = page.locator("dialog[open]");
+  await expect(fit.locator(".cut-row")).toHaveCount(1, { timeout: 30_000 });
+  const titles = fit.getByRole("button", { name: /제목 복사$/ });
+  await expect(titles).toHaveCount(4);
+  const all: (string | undefined)[] = [];
+  for (let k = 0; k < 4; k++) {
+    await titles.nth(k).click();
+    await expect.poll(() => copied(page)).not.toBe(all.at(-1));
+    all.push(await copied(page));
+  }
+  expect(all).toEqual(["밤 산책 악보1 1권", "밤 산책 악보2 1권", "밤 산책 악보1 2권", "밤 산책 악보2 2권"]);
 });
 test("내보내기 창: 혼자 치는 곡은 접힌 한 줄", async ({ page }) => {
   await openApp(page);
@@ -155,6 +196,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
   test(`폰 ${size.width}×${size.height}: 창이 화면 안에 들어오고 옆으로 넘치지 않는다`, async ({ page }) => {
     await openProject(page);
     await openCard(page);
+    await makeRoles(card(page));
     await page.setViewportSize(size);
     const box = (await card(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

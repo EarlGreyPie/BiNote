@@ -37,7 +37,7 @@ const BEFORE_BETA5: Record<string, readonly MenuSlot[]> = {
     "song.info", "song.transpose", "song.volume", "song.keyFit", "song.chordAtt", "song.voice", "song.meter", "song.insertBar", "song.deleteBar", "song.deleteBars",
     "song.tapTempo", "song.tempoClear", "song.tempoChange", "song.tempoRamp", "view.tempoList", "song.fermata", "song.tempoSnap", "song.tempoTidy", "lab.tempoLength", "song.tempoFillScores",
     "song.offgrid", "song.restoreTuplets", "song.foldReview", "song.checks", "song.fastRun", "song.addTrack", "song.addScore",
-    "song.distribute", "song.merge", "song.split", "song.cutHere", "song.compact",
+    "song.distribute", "song.merge", "song.split", "song.cutHere", "song.bookTurnHere", "song.compact",
   ],
   // 보기 메뉴의 "단축키"는 도움말 메뉴에만 남겼다 (같은 창, 같은 단축키)
   보기: [

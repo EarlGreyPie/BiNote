@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type FewerBooks, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, trackLimits, type UnwritableSpot, widestLimit } from "@mmlce/mml";
+  import { type BookFit, type BookPlan, type BookProgress, type BookWay, type FewerBooks, fitSlots, fitSlotsSong, limitOf, scoreChunks, slotLimitsDiffer, splitParts, type SplitResult, trackLimits, type UnwritableSpot, widestLimit, type VoicePlace } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import LooseMark from "./LooseMark.svelte";
   import { looseView } from "./looseView.svelte";
@@ -23,13 +23,15 @@
   /**
    * 글자 수 맞추기 창 (곡 메뉴). 트랙마다 게임에 넣는 글자 수를 한눈에 보고, 한 창 안에서
    * 화음 분산(넘친 트랙의 음을 다른 트랙으로) → 화음 병합(트랙 줄이기) → 악보책 나누기 순으로 맞춘다.
-   * 실험실 fitTrim이면 마지막 칸(글자 수 조정하기)에서 음을 덜어 한 권에 맞춘다.
+   * 실험실 fitTrim이면 마지막 칸(한 장으로 줄이기)에서 음을 덜어 한 장에 맞춘다.
    * 실험실 fitPlan이면 첫 칸(곡 전체 계획)에서 이 방법들을 악기마다 정해 한 번에 적용한다.
    * 칸마다 적용은 지금처럼 실행 취소 한 칸이고, 적용해도 창은 닫히지 않는다 (곡이 바뀌면 칸을 새로 만든다).
    * 글자 수 줄이기(최적화)는 넣지 않는다: 게임에 넣기·내보내기·악보책은 늘 가장 짧은 글을 쓰므로 게임 글자 수가 바뀌지 않는다
    */
   interface Props {
     song: Song;
+    /** 악보책 나누기에서 악보 제목으로 복사할 곡 이름 (songTitle) */
+    title: string;
     profile: GameProfile;
     colors?: ReadonlyMap<string, string>;
     locked: ReadonlySet<string>;
@@ -72,7 +74,16 @@
     onunfixall: () => void;
     /** 실험실 cutMarker: 고정이 곡의 나눌 자리 마커로 저장된다 */
     cutSaved?: boolean;
+    /** 보기에서 이름표를 누른 자르는 자리(온음표 단위). 나누기 칸이 그 줄을 보인 뒤 onshowncut을 부른다 */
+    showCut?: number | undefined;
+    onshowncut?: () => void;
     onmovecut?: (from: Rat, to: Rat) => void;
+    /** 자르는 자리가 넘어가는 방법 (실험실 cutMarker) */
+    onpausecut?: ((at: Rat, pause: boolean) => void) | undefined;
+    onturn?: (song: Song, result: SplitResult, index: number) => void;
+    turning?: number | undefined;
+    /** 원곡이나 영상이 열려 있다 */
+    against?: boolean;
     /** 피아노롤 위 예상 분할 위치 보기 (보기 메뉴와 같은 설정) */
     previewOn: boolean;
     onpreview: (on: boolean) => void;
@@ -90,14 +101,16 @@
     onspot: (trackId: string, spot: UnwritableSpot) => void;
     /** 게임 밖 길이 창으로 (이 창은 닫는다). 나누기 칸에서 막혔으면 고친 뒤 그 칸으로 돌아온다 */
     onfixlengths: (trackIds: readonly string[] | undefined, back: boolean) => void;
-    /** 실험실 fitTrim: 글자 수 조정하기 칸 */
+    /** 실험실 fitTrim: 한 장으로 줄이기 칸 */
     trimLab?: boolean;
-    /** 글자 수 조정하기 칸에서 세 보기에 표시할 것이 바뀔 때마다 (칸이 사라지면 undefined) */
+    /** 한 장으로 줄이기 칸에서 세 보기에 표시할 것이 바뀔 때마다 (칸이 사라지면 undefined) */
     ontrimmarks?: (marks: TrimMarks | undefined) => void;
     /** 실험실 fitPlan: 곡 전체 계획 칸에서 세 보기에 표시할 것이 바뀔 때마다 */
     onplanmarks?: (marks: FitPlanMarks | undefined) => void;
     /** 곡 전체 계획에서 악기를 바꾸고 악기와 조 비교 창을 여는 데 쓰는 것 */
     compare: FitPlanCompare;
+    /** 곡 전체 계획: 연주 누락음이 남은 자리에 표시 마커를 넣은 곡 */
+    markvoices: (song: Song, places: readonly VoicePlace[]) => Song;
     /** 트랙(악보)으로 가기 */
     ontrack?: (trackId: string) => void;
     ondropped?: (shown: MergeShown | undefined) => void;
@@ -131,7 +144,7 @@
   const books = $derived(perPart ? (scrolls > 1 ? scrolls : undefined) : split && (split.result.needed || split.result.forced) ? split.result.parts.length : undefined);
   /** 자리 맞추기로 넘침이 줄면 바꿀 자리 (자리마다 한도가 다른 게임만) */
   const slotFit = $derived(slotLimitsDiffer(p.profile) ? fitSlots(p.song, p.profile, p.locked) : undefined);
-  /** 악보책을 한 권씩 넣는 게임(모바일)에서만: 이어 읽는 악보책(PC)은 한 권에 맞출 일이 없다 */
+  /** 악보책을 한 장씩 넣는 게임(모바일)에서만: 이어 읽는 악보책(PC)은 한 장에 맞출 일이 없다 */
   const trimOn = $derived((p.trimLab ?? false) && !perPart);
   const TABS = [
     { id: "plan", label: "ui.fitPlan" },
@@ -267,6 +280,7 @@
           onlisten={p.onlisten}
           onstoplisten={p.onstoplisten}
           compare={p.compare}
+          marked={p.markvoices}
           onmarks={p.onplanmarks}
           ontrack={p.ontrack}
           onseek={p.onseek}
@@ -295,7 +309,7 @@
         />
       {/key}
     {:else if perPart}
-      <ScrollPanel song={p.song} profile={p.profile} locked={p.locked} onfewer={p.onfewer} onspot={(id, spot) => {
+      <ScrollPanel song={p.song} title={p.title} profile={p.profile} locked={p.locked} onfewer={p.onfewer} onspot={(id, spot) => {
         dialog.close();
         p.onspot(id, spot);
       }} />
@@ -328,6 +342,7 @@
       {/if}
       <SplitPanel
         song={split.song}
+        title={p.title}
         result={split.result}
         profile={p.profile}
         spread={split === p.split ? split.spread : undefined}
@@ -346,6 +361,12 @@
         onunfixall={p.onunfixall}
         saved={p.cutSaved ?? false}
         onmove={p.onmovecut}
+        onpause={p.onpausecut}
+        onturn={p.onturn}
+        turning={p.turning}
+        against={p.against ?? false}
+        showCut={p.showCut}
+        onshowncut={p.onshowncut}
         maxLength={p.profile.length.max}
         onspot={(id, spot) => {
           dialog.close();

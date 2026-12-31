@@ -1,6 +1,6 @@
 import { isBetaVersion } from "./appName";
 import type { Locale } from "@mmlce/i18n";
-import { GUIDE_QUICK_ANCHORS } from "./startScreen";
+import { GUIDE_QUICK_ANCHORS, GUIDE_SPEC_ANCHORS } from "./startScreen";
 
 /** 공개 저장소(소유자/이름). 새 판의 바뀐 내용은 이 저장소의 GitHub Releases에서 읽는다 */
 export const REPO = "EarlGreyPie/BiNote";
@@ -50,6 +50,11 @@ export function guideUrl(locale: Locale, version: string = buildVersion()): stri
 /** 가이드북 0장 "퀵 가이드"로 바로 가는 주소 (시작 화면 링크 줄 맨 앞) */
 export function guideQuickStartUrl(locale: Locale, version: string = buildVersion()): string {
   return `${guideUrl(locale, version)}#${encodeURIComponent(GUIDE_QUICK_ANCHORS[locale])}`;
+}
+
+/** 가이드북 14장의 기기 최소·권장 사양으로 바로 가는 주소 (시작 화면 사양 줄) */
+export function guideSpecUrl(locale: Locale, version: string = buildVersion()): string {
+  return `${guideUrl(locale, version)}#${encodeURIComponent(GUIDE_SPEC_ANCHORS[locale])}`;
 }
 
 /**

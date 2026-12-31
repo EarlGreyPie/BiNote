@@ -172,7 +172,7 @@ test.describe("검사가 아직 밀려 있을 때", () => {
 
   test("바로 새로 고쳐도 되살린 곡에 방금 찍은 음이 있다", async ({ page }) => {
     await page.reload();
-    await page.getByRole("button", { name: "되살리기" }).click();
+    await page.getByRole("button", { name: "열기", exact: true }).click();
     await expect(noteCount(page)).toHaveText("음 13개");
   });
 });

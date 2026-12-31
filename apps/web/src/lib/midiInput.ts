@@ -266,35 +266,37 @@ export async function shareMidi(onchange: () => void): Promise<{ access: MIDIAcc
 }
 
 /**
- * 되돌아오는 포트 알아보기. 가상 포트는 출력과 입력에 같은 이름으로 나타나고, 보낸 것이 그대로 입력으로 돌아온다. 그대로 두면 재생한 음이
- * 건반 입력으로 찍힌다. 이름만 보고 막으면 디지털 피아노처럼 치기도 하고 소리도 내는 악기를 건반으로 쓸 수 없으므로,
- * 출력을 연결할 때 뜻이 없는 신호(정해지지 않은 컨트롤러) 하나를 보내고, 같은 이름의 입력에서 그것이 돌아오면 그때부터 그 입력을 무시한다
+ * 되돌아오는 포트 알아보기. 가상 포트로 보낸 것은 입력으로 돌아온다. 그대로 두면 재생한 음이 건반 입력으로 찍힌다.
+ * 돌아오는 입력의 이름은 출력과 같을 수도 있고(포트 하나짜리), 다를 수도 있다(윈도우 MIDI 설정의 (A)와 (B) 한 쌍: A로 보내면 B로 나온다).
+ * 그래서 이름으로 가리지 않고, 출력을 연결할 때 뜻이 없는 신호(정해지지 않은 컨트롤러) 하나를 보내 그것이 돌아온 입력을 그때부터 무시한다.
+ * 디지털 피아노처럼 치기도 하고 소리도 내는 악기는 신호가 돌아오지 않으므로 건반으로 쓸 수 있다
  */
 export const LOOP_PROBE: readonly number[] = [0xbf, 119, 77];
-const loops = { port: undefined as string | undefined, found: false, probe: undefined as (() => void) | undefined };
+const loops = { port: undefined as string | undefined, found: new Set<string | null | undefined>(), probe: undefined as (() => void) | undefined };
 /**
  * 출력으로 쓰는 장치가 바뀌었다 (안 쓰면 undefined). probe는 그 장치에 LOOP_PROBE를 보내는 함수로, 지금 한 번 부르고
  * 그 뒤에 건반 입력이 연결될 때마다 다시 부른다 (출력을 먼저 연결했으면 처음 보낸 신호를 들은 입력이 없다)
  */
 export function watchLoop(port: string | undefined, probe?: () => void): void {
   loops.port = port;
-  loops.found = false;
+  loops.found.clear();
   loops.probe = probe;
   probe?.();
 }
-/** 듣기 시작한 입력이 출력과 같은 이름이면 신호를 다시 보낸다. 입력이 다 열린 뒤에 보내야 돌아온 것을 놓치지 않는다 */
-function probeInput(input: MIDIInput): void {
-  if (loops.port === undefined || loops.found || input.name !== loops.port || input.state === "disconnected") return;
+/** 입력을 듣기 시작하면 신호를 다시 보낸다. 입력이 다 열린 뒤에 보내야 돌아온 것을 놓치지 않는다 */
+function probeInputs(inputs: MIDIInput[]): void {
   const port = loops.port;
-  Promise.resolve(input.open?.())
-    .then(() => loops.port === port && !loops.found && loops.probe?.())
-    .catch(() => {}); // 열지 못한 입력에서는 돌아올 것도 없다
+  if (port === undefined) return;
+  // 열지 못한 입력에서는 돌아올 것도 없으므로 실패는 넘긴다
+  void Promise.allSettled(inputs.filter((i) => i.state !== "disconnected").map((i) => i.open?.())).then(() => {
+    if (loops.port === port) loops.probe?.();
+  });
 }
 /** 이 입력에서 온 것을 버릴지 */
 function looped(name: string | null | undefined, data: Uint8Array): boolean {
-  if (loops.port === undefined || name !== loops.port) return false;
-  if (data[0] === LOOP_PROBE[0] && data[1] === LOOP_PROBE[1] && data[2] === LOOP_PROBE[2]) loops.found = true;
-  return loops.found;
+  if (loops.port === undefined) return false;
+  if (data[0] === LOOP_PROBE[0] && data[1] === LOOP_PROBE[1] && data[2] === LOOP_PROBE[2]) loops.found.add(name);
+  return loops.found.has(name);
 }
 
 /** Web MIDI 연결. 건반 이벤트를 넘기고, 끊을 함수를 돌려준다 */
@@ -317,11 +319,13 @@ export async function connectMidi(handlers: {
   };
   attach = () => {
     const names: string[] = [];
+    const inputs: MIDIInput[] = [];
     access.inputs.forEach((input) => {
       input.onmidimessage = listen(input.name);
-      probeInput(input);
+      inputs.push(input);
       names.push(input.name ?? "MIDI");
     });
+    probeInputs(inputs);
     handlers.onDevices(names);
   };
   attach();

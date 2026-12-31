@@ -1,5 +1,7 @@
 import type { Song } from "@mmlce/core";
-import type { FitPlan, FitPlanCut, FitPlanFix, FitPlanKnown, FitPlanTable, InstrumentCase } from "@mmlce/mml";
+import { orderFree, type FitPlan, type FitPlanCut, type FitPlanFix, type FitPlanKnown, type FitPlanTable, type InstrumentCase, type VoiceFixWay } from "@mmlce/mml";
+import type { FitPlanRequest } from "./fitPlanJob";
+import type { VoiceFixMoreChoice } from "./voiceFixOptions";
 
 // 곡 전체 계획 칸에서 정한 것과 센 것. 다른 칸을 보거나 창을 닫았다 열어도 같은 곡이면 이어 쓴다 (저장하지는 않는다)
 
@@ -11,6 +13,19 @@ export interface FitPlanPicks {
   readonly fixed: Readonly<Record<string, FitPlanFix>>;
   readonly keepHits: ReadonlySet<string>;
   readonly choice: InstrumentCase;
+  readonly voices: FitPlanVoicePicks;
+}
+
+/** 연주 누락음 단계에서 정한 것 */
+export interface FitPlanVoicePicks {
+  /** 0 = 고치지 않음, 1과 2 = 고치는 정도 */
+  readonly step: 0 | 1 | 2;
+  readonly way: VoiceFixWay;
+  /** 없으면 아직 정하지 않아 짐작한 트랙 */
+  readonly melody?: ReadonlySet<string> | undefined;
+  readonly more: VoiceFixMoreChoice;
+  /** 적용할 때 남은 자리에 마커를 넣는다 */
+  readonly mark: boolean;
 }
 
 /** 견주는 데 쓰는 합계만 */
@@ -25,7 +40,7 @@ const PLANS = 12;
 
 export class FitPlanSession {
   private song: Song | undefined;
-  private locks = "";
+  private basis = "";
   picks: FitPlanPicks | undefined;
   /** 더 덜 빠지는 조합 찾기를 사용자가 멈췄는지 */
   paused = false;
@@ -46,12 +61,11 @@ export class FitPlanSession {
     if (this.picks) this.picks = { ...this.picks, choice: { semitones: 0, instruments: {}, octaves: {} } };
   }
 
-  /** 곡이나 잠금이 바뀌면(적용, 실행 취소, 편집) 센 값은 맞지 않으므로 버린다 */
-  use(song: Song, locked: ReadonlySet<string>): void {
-    const locks = [...locked].sort().join();
-    if (this.song === song && this.locks === locks) return;
+  /** 센 값이 기대는 것(basisKey: 곡, 게임 규칙, 잠금, 실제 악기)이 달라지면 센 값은 맞지 않으므로 버린다 */
+  use(song: Song, basis: string): void {
+    if (this.song === song && this.basis === basis) return;
     this.song = song;
-    this.locks = locks;
+    this.basis = basis;
     this.known.clear();
     this.tables.clear();
     this.totals.clear();
@@ -76,13 +90,19 @@ export class FitPlanSession {
   }
 }
 
-/** 고른 것이 같으면 같은 글자. deep은 더 찾은 계획이다. 처음 값과 같은 것은 적지 않아, 바꿨다가 되돌린 것도 같은 것으로 본다 */
-export function planKey(request: { readonly target: number; readonly cut: FitPlanCut; readonly books?: boolean | undefined; readonly moreRest?: boolean | undefined; readonly fixed?: Readonly<Record<string, FitPlanFix>> | undefined; readonly keepHits: readonly string[] }, instruments: string, deep = false): string {
-  const fixed = Object.entries(request.fixed ?? {})
-    .map(([key, f]) => [key, { tracks: f.tracks, way: f.way, keep: f.keep || undefined, duo: f.duo, split: f.split || undefined, longer: f.longer === "none" ? undefined : f.longer }] as const)
-    .filter(([, f]) => Object.values(f).some((v) => v !== undefined))
-    .sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify([request.target, request.cut, !!request.books, !!request.moreRest, fixed, [...request.keepHits].sort(), instruments, ...(deep ? ["deep"] : [])]);
+/** 켜지 않은 것은 적지 않은 것과 같다 */
+const picked = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== false));
+
+/**
+ * 고른 것이 같으면 같은 글자. deep은 더 찾은 계획이다. 처음 값과 같은 것은 적지 않아, 바꿨다가 되돌린 것도 같은 것으로 본다.
+ * 센 값이 기대는 것(basisKey)과 센 값(known)만 빼고 요청에 든 것을 모두 적는다. 고를 것을 더해도 여기에 따로 적지 않는다
+ */
+export function planKey(request: Omit<FitPlanRequest, "song" | "profile" | "locked" | "heard"> & Partial<FitPlanRequest>, instruments: string, deep = false): string {
+  const { song: _song, profile: _profile, locked: _locked, heard: _heard, known: _known, deep: _deep, fixed, keepHits, ...rest } = request;
+  const rows = Object.entries(fixed ?? {})
+    .map(([key, f]) => [key, { ...picked({ ...f, duo: undefined, longer: f.longer === "none" ? undefined : f.longer }), duo: f.duo }] as const)
+    .filter(([, f]) => Object.values(f).some((v) => v !== undefined));
+  return orderFree({ ...picked(rest), fixed: Object.fromEntries(rows), keepHits: new Set(keepHits), instruments, deep });
 }
 
 export const fitPlanSession = new FitPlanSession();

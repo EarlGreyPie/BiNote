@@ -392,7 +392,7 @@ test("녹화 꾸미기: 곡을 고친 뒤 이미지만 골라 자동 보존에 �
   await expect(dialog.getByText("빨강.png")).toBeVisible();
   await page.waitForTimeout(500);
   await page.reload();
-  await page.getByRole("button", { name: "되살리기" }).click();
+  await page.getByRole("button", { name: "열기", exact: true }).click();
   await expect(trackEditor(page)).toHaveText("l2t240>cdef");
   await menu(page, "도구", /^롤 녹화/);
   await expect(page.locator("dialog[open]").getByText("빨강.png")).toBeVisible();
@@ -425,7 +425,7 @@ test("녹화 꾸미기: 이미지를 빼고 곡은 안 고친 채 새로고침�
   await expect(page.locator("dialog[open]").getByText("선택한 이미지 없음")).toBeVisible();
   await page.waitForTimeout(2500);
   await page.reload();
-  await page.getByRole("button", { name: "되살리기" }).first().click();
+  await page.getByRole("button", { name: "열기", exact: true }).first().click();
   await expect(trackEditor(page)).toHaveText("t240l2gfed");
   await menu(page, "도구", /^롤 녹화/);
   await expect(page.locator("dialog[open]").getByText("선택한 이미지 없음")).toBeVisible();

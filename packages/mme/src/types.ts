@@ -35,7 +35,8 @@ export interface MmeKeyEvent {
 /**
  * 마커. kind가 없으면 곡 구조 마커(A·B·후렴 등), "memo"면 작업 메모.
  * 메모만 done(끝냄)·end(범위 끝)·trackId(그 트랙 MML 주석과 짝인 트랙 메모)를 쓴다.
- * 구조 마커만 cut(악보책을 반드시 이 자리에서 나눔)을 쓴다
+ * 구조 마커만 cut(악보책을 반드시 이 자리에서 나눔)을 쓴다. pause(앞 권을 끝까지 연주하고 쉰 뒤 넘어감)는 cut과 함께만 쓴다.
+ * check는 연주 누락음 고치기가 자리를 표시하려고 넣은 구조 마커다 (구간 이름으로 읽지 않는다)
  */
 export interface MmeMarker {
   readonly id: string;
@@ -46,6 +47,10 @@ export interface MmeMarker {
   readonly end?: Rat;
   readonly trackId?: string;
   readonly cut?: true;
+  readonly pause?: true;
+  readonly check?: true;
+  /** 인쇄 줄바꿈 메모: 이 마디부터 새 줄 또는 새 쪽 (메모에만) */
+  readonly print?: "line" | "page";
   readonly extras?: MmeExtras;
 }
 
@@ -105,6 +110,10 @@ export interface MmeNote {
   readonly made?: string;
   /** 연주 시각: 격자에 붙이기 전 받은 시작·끝이 지금 자리에서 어긋난 양 (온음표 단위, 음수 가능). 출력·재생과는 상관없다 */
   readonly played?: MmeNotePlayed;
+  /** 악보에 적을 음 이름을 직접 고른 것 ("db", "c##"). 음 높이와 맞는 이름만 읽는다. 소리와는 상관없다 */
+  readonly pitchName?: string;
+  /** 옥타브 표시: 1 = 8va, -1 = 8vb. 소리와는 상관없다 */
+  readonly ottava?: 1 | -1;
   readonly extras?: MmeExtras;
 }
 
@@ -156,6 +165,8 @@ export interface MmeTrack {
   readonly mix?: { readonly volume?: number; readonly pan?: number; readonly visible?: boolean };
   readonly mmiSong?: boolean;
   readonly mmlDialect?: "mabiicco";
+  /** 오선보 음자리표. 없으면 자동 */
+  readonly staffClef?: "treble" | "bass" | "alto" | "tenor";
   readonly extras?: MmeExtras;
 }
 

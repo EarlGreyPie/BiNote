@@ -54,7 +54,7 @@ test("빈 트랙을 더해 화음 분산한 뒤 그대로 복사해도 음이 �
   await pasteAsNewSong(page, LONG);
   await openSpread(page);
   const fit = fitDialog(page);
-  await fit.getByRole("button", { name: "빈 트랙 더하기" }).click();
+  await fit.getByRole("button", { name: "빈 트랙 추가" }).click();
   await fit.getByRole("button", { name: "초과한 만큼 자동으로 선택" }).click();
   await applyAndClose(page);
   // 새 트랙도 함께 선택되어 있다
@@ -72,9 +72,9 @@ test("빈 트랙을 더해 나누기: 한 번에 구간까지 고르고, 적용�
   // 자리가 있으면 "옮길 수 있는 구간이 없습니다"나 악보책 나누기 대신 이 길을 먼저 보인다
   await expect(fit.getByText("옮길 수 있는 구간이 없습니다")).toHaveCount(0);
   await expect(fit.getByRole("button", { name: "악보책 나누기…" })).toHaveCount(0);
-  await fit.getByRole("button", { name: "빈 트랙을 더해 나누기" }).click();
+  await fit.getByRole("button", { name: "빈 트랙을 추가해 나누기" }).click();
   await expect(fit.getByRole("button", { name: "적용", exact: true })).toBeEnabled();
-  await expect(fit.getByRole("button", { name: "빈 트랙을 더해 나누기" })).toHaveCount(0);
+  await expect(fit.getByRole("button", { name: "빈 트랙을 추가해 나누기" })).toHaveCount(0);
   await expect(fit.getByRole("button", { name: "악보책 나누기…" })).toHaveCount(0);
   // 구간 목록이 길어도 적용은 스크롤하지 않고 보인다
   await expect(fit.getByRole("button", { name: "적용", exact: true })).toBeInViewport({ ratio: 1 });
@@ -94,7 +94,7 @@ test("빈 트랙을 더하고 적용하지 않은 채 닫으면 더한 트랙이
   await pasteAsNewSong(page, LONG);
   await openSpread(page);
   const fit = fitDialog(page);
-  await fit.getByRole("button", { name: "빈 트랙을 더해 나누기" }).click();
+  await fit.getByRole("button", { name: "빈 트랙을 추가해 나누기" }).click();
   await expect(fit.getByRole("button", { name: "적용", exact: true })).toBeEnabled();
   await fit.getByRole("button", { name: "닫기" }).first().click();
   await expect(ticks(page)).toHaveCount(1);
@@ -111,7 +111,7 @@ test("직접 뺀 트랙은 새 트랙이 생겨도 다시 켜지지 않고, 빠�
   await expect(output(page).locator(".left-out")).toContainText(names[1]!);
   await output(page).getByRole("button", { name: /^화음 분산/ }).click();
   const fit = fitDialog(page);
-  await fit.getByRole("button", { name: "빈 트랙 더하기" }).click();
+  await fit.getByRole("button", { name: "빈 트랙 추가" }).click();
   await fit.getByRole("button", { name: "초과한 만큼 자동으로 선택" }).click();
   await fit.getByRole("button", { name: "적용", exact: true }).click();
   await expect(ticks(page)).toHaveCount(3);

@@ -1,4 +1,4 @@
-import { songJoins,
+import { printBreakOf, songJoins,
   add,
   barAt,
   barBounds,
@@ -16,7 +16,7 @@ import { songJoins,
   pickupOf,
   rat,
   songProfile,
-  structureMarkers,
+  sectionMarkers,
   sub,
   tempoClock,
   tieChains,
@@ -78,7 +78,7 @@ export function songSections(song: Song, cuts: readonly Rat[] = []): SongSection
   const stop = songEndLine(song);
   if (cmp(stop, ZERO) <= 0) return [];
   const labels: { at: Rat; label: string }[] = [];
-  for (const m of [...structureMarkers(song.markers)].sort((a, b) => cmp(a.at, b.at))) {
+  for (const m of [...sectionMarkers(song.markers)].sort((a, b) => cmp(a.at, b.at))) {
     const at = measureStart(song.timeSig, m.at);
     if (cmp(at, stop) >= 0 || labels.some((l) => eq(l.at, at))) continue;
     labels.push({ at, label: m.label });
@@ -411,7 +411,7 @@ function plan(source: Song, given: readonly OrderPiece[]): SectionOrderResult {
       // 두 번째부터 나오는 구간의 마커는 복제된 것이라 나눌 자리 표시를 뗀다
       const { end: stopAt, ...rest } = (p.copy ?? 1) > 1 ? withoutCut(m) : m;
       const cut = stopAt ? minRat(stopAt, run.to) : undefined;
-      markers.push({ ...rest, id: `m${++markerId}`, at: add(m.at, by), ...(isMemo(m) ? {} : { label: numbered(m.label, p.copy) }), ...(cut && cmp(cut, m.at) > 0 ? { end: add(cut, by) } : {}) });
+      markers.push({ ...rest, id: `m${++markerId}`, at: add(m.at, by), ...(isMemo(m) || m.check ? {} : { label: numbered(m.label, p.copy) }), ...(cut && cmp(cut, m.at) > 0 ? { end: add(cut, by) } : {}) });
     }
   });
   markers.sort((a, b) => cmp(a.at, b.at));
@@ -476,7 +476,7 @@ function plan(source: Song, given: readonly OrderPiece[]): SectionOrderResult {
     seconds: { before: tempoClock(source.tempo)(stop), after: tempoClock(song.tempo)(total) },
     bars: { before: sourceBars(source.timeSig, stop).length, after: meters.bars },
     notes: { before: source.tracks.reduce((s, t) => s + t.notes.length, 0), after },
-    memosLeft: source.markers.filter((m) => isMemo(m) && !memos.has(m.id)).length,
+    memosLeft: source.markers.filter((m) => isMemo(m) && printBreakOf(m) === undefined && !memos.has(m.id)).length,
     made: (source.made ?? []).filter((r) => madeIds.has(r.id)).length,
     shortEnds: ended.short,
   };

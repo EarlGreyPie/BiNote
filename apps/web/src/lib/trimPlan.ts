@@ -2,7 +2,7 @@ import { add, barBounds, cmp, eq, sub, toFloat, type GameProfile, type Note, typ
 import { fitTrim, type HitLength, type DroppedNote, type MergeWeight, type TrimChange, type TrimDrop, type TrimHeavyBar, type TrimLevel, type TrimLevelResult, type TrimProgress, type TrimResult } from "@mmlce/mml";
 import type { RecordBand } from "./record/bands";
 
-// 워커와 화면 쪽이 같이 쓰는 글자 수 조정하기 계산 (실험실 fitTrim). jobs.ts는 워커를 만들므로 워커가 불러오면 순환이 된다
+// 워커와 화면 쪽이 같이 쓰는 한 장으로 줄이기 계산 (실험실 fitTrim). jobs.ts는 워커를 만들므로 워커가 불러오면 순환이 된다
 
 export interface TrimRequest {
   readonly song: Song;
@@ -96,7 +96,7 @@ export function changedTail(c: TrimChange): Note[] {
 /** 길이가 짧아지는지 (아니면 길어진다) */
 export const isShorter = (c: TrimChange) => c.end !== undefined && cmp(c.end, endOf(c.notes[c.notes.length - 1]!)) < 0;
 
-/** 글자 수 조정하기 탭이 열려 있는 동안 세 보기에 표시할 것 */
+/** 한 장으로 줄이기 탭이 열려 있는 동안 세 보기에 표시할 것 */
 export interface TrimMarks {
   /** 피아노 롤에 점선 테로 겹쳐 그릴 음: 빠지는 음과 달라지는 끝부분 */
   readonly ghosts: readonly Note[];

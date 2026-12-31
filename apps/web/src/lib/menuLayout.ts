@@ -165,6 +165,7 @@ export const MENU_SLOTS = [
   "song.merge",
   "song.split",
   "song.cutHere",
+  "song.bookTurnHere",
   "song.compact",
   // 보기
   "view.roll",
@@ -251,6 +252,18 @@ export const MENU_SLOTS = [
   "lab.chordRow",
   "lab.noteSymbols",
   "lab.drumStaff",
+  "lab.keyNames",
+  "lab.printLine",
+  "lab.printPage",
+  "lab.printClear",
+  "lab.nameNext",
+  "lab.namePrev",
+  "lab.nameAuto",
+  "lab.ottavaUp",
+  "lab.ottavaDown",
+  "lab.ottavaOff",
+  "lab.oneStaff",
+  "lab.sounding",
   "lab.musicXmlSymbols",
   "lab.game",
   "lab.gameMove",
@@ -283,6 +296,7 @@ export type MenuGroupId =
   | "lab.wholeSong"
   | "lab.recordTakes"
   | "lab.show"
+  | "lab.notation"
   | "lab.importExport"
   | "lab.game"
   | "lab.importGame";
@@ -312,6 +326,7 @@ export const GROUP_LABELS = {
   "lab.wholeSong": "ui.menuWholeSong",
   "lab.recordTakes": "ui.menuRecordTakes",
   "lab.show": "ui.menuShow",
+  "lab.notation": "ui.menuNotation",
   "lab.importExport": "ui.menuImportExport",
   "lab.game": "ui.menuGame",
   "lab.importGame": "ui.menuImportGame",
@@ -324,7 +339,7 @@ export type TopRow = GroupRow | { readonly group: MenuGroupId; readonly items: r
 
 /**
  * 메뉴 자리표. 1.1.0에 실험실에서 정식으로 올린 기능(설계 "1.1.0 실험실 정식 승급 목록")은 메뉴 재정리 설계가 정해 둔 제자리로 옮겼다:
- * 주법·꾸밈은 편집 → 주법·꾸밈 ▸, 템포 도구는 곡 → 템포 ▸, 목록 창은 보기 → 창 ▸, 버전·서식은 파일 → 버전·서식 ▸,
+ * 주법·꾸밈은 편집 → 주법·꾸밈 ▸, 템포 도구는 곡 → 템포 ▸, 목록 창은 보기 → 창 ▸, 버전·템플릿은 파일 → 버전·템플릿 ▸,
  * 녹음·녹화와 기기·소리는 새 도구 메뉴 (녹음·녹화가 정식이 되면 만들기로 한 메뉴)
  */
 export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
@@ -340,7 +355,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "file.saveAs",
     // 프로젝트(.mme) 말고는 하위 메뉴로 (단축키는 그대로 쓴다)
     { group: "file.saveOther", items: ["file.save3mle", "file.saveMmi", "file.saveMidi", "file.saveWav", "file.saveStems", "-", "file.musicXmlExport"] },
-    // 곡 버전(스냅샷)과 서식 (1.1.0에 실험실에서 정식으로)
+    // 곡 버전(스냅샷)과 템플릿 (1.1.0에 실험실에서 정식으로)
     { group: "file.versions", items: ["file.versionSave", "file.versionList", "file.versionOverlayOff", "-", "file.templateNew", "file.templateTrack"] },
     "-",
     "file.output",
@@ -400,7 +415,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     { group: "song.tracks", items: ["song.voice", "-", "song.paintScoreColors", "song.paintSixColors"] },
     { group: "song.checks", items: ["song.checks", "song.fastRun", "song.offgrid", "song.foldReview", "song.restoreTuplets"] },
     // MML로 내보내기는 파일 메뉴와 패널 ⋯ 메뉴에 있다
-    { group: "song.fitChars", items: ["song.distribute", "song.merge", "song.split", "song.cutHere", "-", "song.compact"] },
+    { group: "song.fitChars", items: ["song.distribute", "song.merge", "song.split", "song.cutHere", "song.bookTurnHere", "-", "song.compact"] },
   ],
   view: [
     "view.roll",
@@ -427,7 +442,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     { group: "lab.technique", items: ["lab.pedal", "-", "lab.chordStart", "lab.accomp", "lab.reharm", "-", "lab.reverb", "lab.reverbStamp"] },
     { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength", "lab.timeScale", "lab.tempoFit"] },
     { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix", "lab.similarSpans", "-", "lab.phraseSave", "lab.phraseBank"] },
-    // 승급하면 곡 메뉴로 옮긴다 (악기와 조 비교는 음정 변환 아래)
+    // 승급하면 곡 메뉴로 옮긴다 (악기와 조 비교는 조옮김 아래)
     { group: "lab.wholeSong", items: ["lab.ensemble", "-", "lab.sectionOrder", "lab.instrumentKey", "-", "lab.fitPlan", "lab.fitTrim"] },
     { group: "lab.recordTakes", items: ["lab.loopBars", "-", "lab.recordAgain", "lab.recordPrev", "lab.recordNext", "lab.recordBase", "lab.recordBars", "-", "lab.recordDone"] },
     { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols", "-", "lab.driveSave", "lab.driveOpen", "lab.driveAuto", "lab.driveSync", "-", "lab.midiOut"] },
@@ -439,7 +454,9 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "lab.print",
     "-",
     // 승급하면 보기 → 표시 ▸ 로 옮긴다
-    { group: "lab.show", items: ["lab.chordRow", "lab.noteSymbols", "lab.drumStaff"] },
+    { group: "lab.show", items: ["lab.chordRow", "lab.noteSymbols", "lab.drumStaff", "lab.keyNames", "lab.oneStaff", "lab.sounding"] },
+    // 승급하면 편집 메뉴로 옮긴다. 도구 줄 ⋯에도 같은 묶음이 있다
+    { group: "lab.notation", items: ["lab.nameNext", "lab.namePrev", "lab.nameAuto", "-", "lab.ottavaUp", "lab.ottavaDown", "lab.ottavaOff", "-", "lab.printLine", "lab.printPage", "lab.printClear"] },
     "-",
     { group: "lab.game", items: ["lab.game", "-", "lab.gameMove"] },
     { group: "lab.importGame", items: ["lab.importGame"] },

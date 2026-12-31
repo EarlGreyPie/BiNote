@@ -6,6 +6,7 @@ import {
   LivePlayer,
   patchShift,
   kitKey,
+  midiDrumKey,
   KIT_RING,
   moveBanks,
   onlyTracks,
@@ -26,7 +27,7 @@ import {
   routeSink,
   type MidiRoute,
 } from "@mmlce/audio/browser";
-import { gmDrumKey, soundingRangeOf, soundingShift, isSilentPitch, DEFAULT_PROFILE, positionToSeconds, songProfile, type GameProfile, type Rat, type Song } from "@mmlce/core";
+import { soundingRangeOf, soundingShift, isSilentPitch, DEFAULT_PROFILE, positionToSeconds, songProfile, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import { runElapsed } from "./record/runElapsed";
 import type { WorkletSynthesizer } from "spessasynth_lib";
 import processorUrl from "spessasynth_lib/dist/spessasynth_processor.min.js?url";
@@ -988,7 +989,7 @@ export class Engine {
    */
   async wavRequest(song: Song, options: { gameSound?: boolean } = {}): Promise<{ request: WavRequest; unresolved: Unresolved[]; voiced: boolean } | undefined> {
     if (this.packFiles.size === 0) return undefined;
-    // 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 재생 볼륨은 WAV에 쓰지 않는다
+    // 듣기 소리는 들리는 소리대로 굽는다 (부르는 쪽이 "게임 소리와 다릅니다"를 알린다). 트랙별 볼륨은 WAV에 쓰지 않는다
     const schedule = buildSchedule(song, songProfile(song), { canonicalOf: this.canonicalOf, ...(options.gameSound ? {} : this.heardVoices()) });
     const { patches, unresolved } = assignPatches(schedule, this.registry, this.gains);
     const used = new Set(patches.map((p) => p.packId));
@@ -1000,7 +1001,7 @@ export class Engine {
     return { request: { schedule, patches, packs, volume: this.masterVolume }, unresolved, voiced: schedule.slots.some((x) => x.voice) };
   }
 
-  /** 트랙별 WAV에 쓰는 일정 옵션: WAV 저장과 같은 규칙 (다른 소리로 듣기는 들리는 대로, 재생 볼륨은 넣지 않는다) */
+  /** 트랙별 WAV에 쓰는 일정 옵션: WAV 저장과 같은 규칙 (다른 소리로 듣기는 들리는 대로, 트랙별 볼륨은 넣지 않는다) */
   private stemOptions() {
     return { canonicalOf: this.canonicalOf, ...this.heardVoices() };
   }
@@ -1049,7 +1050,7 @@ export class Engine {
 
   /** 악기별 음량(dB). 설정 창에서 바꾸면 재생 중인 소리에도 바로 적용한다 */
   private gains: InstrumentGains = {};
-  /** 실험실 재생 볼륨: 트랙마다 더할 dB (재생과 재생 중 바로 듣기에만, WAV 저장에는 쓰지 않는다) */
+  /** 실험실 트랙별 볼륨: 트랙마다 더할 dB (재생과 재생 중 바로 듣기에만, WAV 저장에는 쓰지 않는다) */
   private listenDb: ReadonlyMap<string, number> = new Map();
   setListenDb(map: ReadonlyMap<string, number>): void {
     this.listenDb = map;
@@ -1067,7 +1068,7 @@ export class Engine {
     const found = [...this.listenVoice].filter(([, v]) => this.registry.voice(v));
     return found.length > 0 ? { trackVoice: new Map(found) } : {};
   }
-  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 재생 볼륨 + 듣기 소리 + 외부 MIDI). gameSound면 듣기 소리와 외부 MIDI를 뺀다 */
+  /** 재생 일정에 넣을 듣기 층 값 (악기 해석 + 트랙별 볼륨 + 듣기 소리 + 외부 MIDI). gameSound면 듣기 소리와 외부 MIDI를 뺀다 */
   private listenOptions(gameSound: boolean, noMidi = false) {
     return {
       canonicalOf: this.canonicalOf,
@@ -1367,7 +1368,7 @@ export class Engine {
       const range = soundingRangeOf(profile, heard);
       if (isSilentPitch(pitch, range)) return;
       this.previewMidiOff(pitch);
-      const note = gmDrumKey(heard, profile)?.(pitch) ?? Math.max(0, Math.min(127, previewPitch(profile, heard, pitch) + (range.keys ? soundingShift(profile, heard) : 0)));
+      const note = midiDrumKey(heard, profile, midi)?.(pitch) ?? Math.max(0, Math.min(127, previewPitch(profile, heard, pitch) + (range.keys ? soundingShift(profile, heard) : 0)));
       this.previewMidi.set(pitch, { channel: midi.channel, note });
       this.midi.play(midi, note, velocity);
       return;

@@ -146,7 +146,7 @@ export interface GameMovePlan {
 }
 
 /** 창이 보이는 곡 검사 항목 */
-const CHECK_CODES = ["player-channel-limit", "slur-restrike", "sample-cut", "tie-across-boundary", "same-note-overlap", "fast-run-drop", "length-unwritable", "tuplet-floored", "instrument-not-in-game", "silent-pitch", "pitch-fold"] as const;
+const CHECK_CODES = ["player-channel-limit", "slur-restrike", "sample-cut", "tie-across-boundary", "same-note-overlap", "voice-drop", "length-unwritable", "tuplet-floored", "instrument-not-in-game", "silent-pitch", "pitch-fold"] as const;
 
 type PitchMap = (pitch: number) => { readonly pitch: number; readonly octaves: number; readonly sounding: boolean; readonly other: boolean };
 

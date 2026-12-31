@@ -24,6 +24,26 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
 });
 
+test("넘어가는 자리와 연주자 자리의 듣기 버튼은 자기가 시작한 재생만 제 것으로 본다", async ({ page }) => {
+  await openApp(page);
+  await pasteAsNewSong(page, fullSong(3));
+  await openSplit(page);
+  const turn = dialog(page).getByRole("button", { name: "넘어가는 자리 들어 보기" }).first();
+  const seat = ways(page).getByRole("button", { name: /^악보1 트랙 1-3 듣기/ });
+  await expect(seat).toBeVisible({ timeout: 60_000 });
+  const pressed = async (on: typeof turn, off: typeof turn) => {
+    await expect(on).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+    await expect(off).toHaveAttribute("aria-pressed", "false");
+  };
+  await turn.click();
+  await pressed(turn, seat);
+  await seat.click();
+  await pressed(seat, turn);
+  // 남의 재생을 멈추기만 하지 않고 누른 자리를 듣는다
+  await turn.click();
+  await pressed(turn, seat);
+});
+
 test("혼자 2권과 둘이 1권을 견줘 선택하고, 적용은 실행 취소 한 칸이다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, fullSong(3));
@@ -47,7 +67,7 @@ test("혼자 2권과 둘이 1권을 견줘 선택하고, 적용은 실행 취소
   await ways(page).getByRole("combobox", { name: "첫 연주자 트랙 수" }).selectOption("2");
   await expect(ways(page).getByRole("radio", { name: /둘이 2권/ })).toBeVisible({ timeout: 60_000 });
   await expect(ways(page).getByRole("radio", { name: /셋이 1권/ })).toBeChecked({ timeout: 60_000 });
-  await ways(page).getByRole("button", { name: "‘셋이 1권’으로 곡 바꾸기" }).click();
+  await ways(page).getByRole("button", { name: "‘셋이 1권’ 방법으로 곡 바꾸기" }).click();
   await expect(ways(page)).toHaveCount(0);
   await expect(dialog(page).locator(".bar-row")).toHaveCount(4);
   await dialog(page).getByRole("button", { name: "닫기" }).first().click();
@@ -111,7 +131,7 @@ test("나눌 자리 보기는 세 보기에서 같고, 폰에서는 카드가 �
   await dialog(page).getByRole("button", { name: "닫기" }).first().click();
   const views = page.locator(".toolbar .seg").first();
   await views.getByRole("button", { name: "오선보" }).click();
-  await expect(page.locator(".book-cut")).toHaveText("2권", { timeout: 60_000 });
+  await expect(page.locator(".book-label")).toContainText("2권", { timeout: 60_000 });
   for (const view of ["타브", "오선보", "피아노롤"] as const) {
     await views.getByRole("button", { name: view }).click();
     if (!process.env.BOOK_WAYS_SHOT) continue;

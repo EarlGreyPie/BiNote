@@ -1,4 +1,4 @@
-import { cmp, memoMarkers, memoText, type Marker, type Rat } from "@mmlce/core";
+import { cmp, memoMarkers, printBreakOf, memoText, type Marker, type PrintBreak, type Rat } from "@mmlce/core";
 
 /**
  * 메모 줄 (작업 메모, 1.1.0에 정식): 피아노 롤과 타브의 마디 번호 줄 바로 위에 작업 메모만 보이는 얇은 줄.
@@ -7,7 +7,9 @@ import { cmp, memoMarkers, memoText, type Marker, type Rat } from "@mmlce/core";
  */
 
 /** 메모 깃발: 안 끝낸 것은 연필, 끝낸 것은 체크 (이벤트 줄 메모 라벨과 같은 표시) */
-export function memoFlag(done: boolean): string {
+/** 인쇄 줄바꿈은 할 일이 아니라서 다른 표시를 쓴다 */
+export function memoFlag(done: boolean, print?: PrintBreak): string {
+  if (print) return print === "page" ? "▤" : "↵";
   return done ? "✓" : "✎";
 }
 
@@ -76,6 +78,8 @@ export interface MemoSpot {
   /** 범위 메모 끝 (곡 위치) */
   readonly end?: Rat;
   readonly done: boolean;
+  /** 인쇄 줄바꿈이면 그 종류 */
+  readonly print?: PrintBreak;
   /** 주석에서 온 트랙 메모면 그 트랙 (글 앞에 트랙 색 점) */
   readonly trackId?: string;
   /** 메모 전체 글 (올리거나 누르면 보인다) */
@@ -111,7 +115,7 @@ export function layoutMemoRow(
   const lefts: number[] = [];
   let last = -Infinity;
   for (const m of memos) {
-    const flag = widthOf((m.trackId !== undefined ? DOT_PREFIX : "") + memoFlag(!!m.done));
+    const flag = widthOf((m.trackId !== undefined ? DOT_PREFIX : "") + memoFlag(!!m.done, printBreakOf(m)));
     const left = Math.max(posOf(m.at) + 2, last + gap);
     lefts.push(left);
     last = left + flag;
@@ -120,7 +124,7 @@ export function layoutMemoRow(
   return memos.map((m, i) => {
     const left = lefts[i]!;
     const next = i + 1 < memos.length ? lefts[i + 1]! - gap : limit;
-    const flag = (m.trackId !== undefined ? DOT_PREFIX : "") + memoFlag(!!m.done) + FLAG_GAP;
+    const flag = (m.trackId !== undefined ? DOT_PREFIX : "") + memoFlag(!!m.done, printBreakOf(m)) + FLAG_GAP;
     const room = next - left - widthOf(flag);
     // 트랙 메모의 글은 주석 안 글에서 끝냄 표시 [x]와 앞뒤 빈칸을 뺀 것
     const text = memoText(m);
@@ -131,6 +135,7 @@ export function layoutMemoRow(
       at: m.at,
       ...(m.end ? { end: m.end, endPos: posOf(m.end) } : {}),
       done: !!m.done,
+      ...(printBreakOf(m) ? { print: printBreakOf(m)! } : {}),
       ...(m.trackId !== undefined ? { trackId: m.trackId } : {}),
       text,
       shown,

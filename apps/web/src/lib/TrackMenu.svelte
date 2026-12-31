@@ -23,10 +23,11 @@
   }
 
   let { x, y, track, playerId, playerName, scoreLast, actions, start, onclose }: Props = $props();
-  /** "target"이면 옮길 악보, "color"면 트랙 색 고르는 중 */
+  /** "target"이면 옮길 악보, "color"면 트랙 색, "clef"면 오선보 음자리표를 고르는 중 */
   // svelte-ignore state_referenced_locally
-  let picking = $state<"target" | "color" | "tone" | undefined>(start);
+  let picking = $state<"target" | "color" | "clef" | "tone" | undefined>(start);
   /** 톤 이름 (0 기본, 1 연한, 2 진한, 3 사이 색) */
+  const CLEF_NAMES = [["auto", "ui.clefAuto"], ["treble", "ui.clefTreble"], ["bass", "ui.clefBass"], ["alto", "ui.clefAlto"], ["tenor", "ui.clefTenor"]] as const;
   const TONE_NAMES = ["ui.scoreTone0", "ui.scoreTone1", "ui.scoreTone2", "ui.scoreTone3"] as const;
   /** 이름 바꾸는 중이면 어느 쪽 이름인지 (메뉴 안 입력칸, 브라우저 prompt 창은 iPad에서 불편해서 안 쓴다) */
   let renaming = $state<"track" | "score" | undefined>(undefined);
@@ -192,6 +193,13 @@
     {:else}
       <button role="menuitem" title={t("ui.trackColorPinHelp")} disabled={!now} onclick={() => run(() => now && actions.setColor(id, now))}>{t("ui.trackColorPin")}</button>
     {/if}
+  {:else if picking === "clef" && track}
+    {@const id = track.id}
+    {@const now = actions.clefOf?.(id)}
+    <p class="muted clef-help">{t("ui.trackClefHelp")}</p>
+    {#each CLEF_NAMES as [clef, key] (clef)}
+      <button role="menuitemradio" class="tone" aria-checked={now === clef} class:on={now === clef} onclick={() => run(() => actions.setClef?.(id, clef))}>{t(key)}</button>
+    {/each}
   {:else if picking === "tone"}
     {@const now = actions.scoreTone?.(playerId)}
     <div class="colors" role="group" aria-label={t("ui.scoreToneMenu")}>
@@ -209,7 +217,7 @@
   {:else}
     <!-- 볼륨 −/+ : 눌러도 메뉴를 닫지 않아 여러 번 맞출 수 있다 -->
     {#if actions.volumeStep && (track || scoreLast)}
-      {@const name = t(track ? "ui.trackVolumeStep" : "ui.scoreVolumeStep")}
+      {@const name = t("ui.mmlVolume")}
       <div class="volume-step">
         <span>{name}</span>
         <TrackVolumeStep stepper={actions.volumeStep} scope={track ? "track" : "score"} trackId={track?.id ?? scoreLast ?? ""} {name} menuitem />
@@ -222,6 +230,9 @@
       <button role="menuitem" onclick={() => (picking = "color")}>
         <span class="dot" style:background={actions.colorOf(track.id)}></span>{t("ui.trackColorMenu")}…{#if actions.isColorPinned(track.id)}<span class="muted pinned">({t("ui.trackColorPinned")})</span>{/if}
       </button>
+      {#if actions.clefOf?.(track.id)}
+        <button role="menuitem" title={t("ui.trackClefHelp")} onclick={() => (picking = "clef")}>{t("ui.trackClef")}…</button>
+      {/if}
       {#if actions.isMelody(track.id)}
         <button role="menuitem" title={t("ui.melodyHelp")} onclick={() => run(() => actions.setMelody(track.id, false))}>{t("ui.unmarkMelody")}</button>
       {:else}
@@ -355,6 +366,12 @@
   .tone.on {
     font-weight: 600;
     background: var(--accent-soft);
+  }
+  .clef-help {
+    max-width: 240px;
+    margin: 0;
+    padding: 6px 8px;
+    font-size: var(--size-label);
   }
   .tone-name {
     min-width: 4.5em;

@@ -1,8 +1,8 @@
 import { changeVolumes, quietestVolume, volumeSpan, type GameProfile, type Note, type Track } from "@mmlce/core";
 
 /**
- * 트랙 볼륨 v를 창 없이 바로 ±1 (1.1.5-beta.1). 트랙 메뉴 맨 위, 믹서 줄, 재생 볼륨 패널, 살펴보기 칸, 단축키가 모두 이 셈 하나를 쓴다.
- * 재생 볼륨(listenMix.ts, dB)과 달리 곡의 v를 바꾼다: MML·게임에 들어가고 실행 취소 한 칸
+ * 트랙 볼륨 v를 창 없이 바로 ±1 (1.1.5-beta.1). 트랙 메뉴 맨 위, 믹서 줄, 트랙별 볼륨 패널, 살펴보기 칸, 단축키가 모두 이 셈 하나를 쓴다.
+ * 트랙별 볼륨(listenMix.ts, dB)과 달리 곡의 v를 바꾼다: MML·게임에 들어가고 실행 취소 한 칸
  */
 
 /** "track" 이 트랙만, "score" 이 트랙이 든 악보의 모든 트랙 */

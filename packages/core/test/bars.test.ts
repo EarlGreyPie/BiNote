@@ -123,7 +123,7 @@ describe("못갖춘마디 마디 번호", () => {
   });
 });
 
-describe("마디만 음정 변환할 음 (& 사슬째)", () => {
+describe("마디만 조옮김할 음 (& 사슬째)", () => {
   const n = (id: string, q: number, tie: Note["tie"] = "none"): Note => ({ id, start: rat(q, 4), dur: rat(1, 4), pitch: 60, vol: 8, tie });
   // 1마디: a b c d(&), 2마디: e(d에서 이어짐) f g(&), 3마디: h(g에서 이어짐) i
   const notes = [n("a", 0), n("b", 1), n("c", 2), n("d", 3, "next"), n("e", 4), n("f", 5), n("g", 7, "next"), n("h", 8), n("i", 9)];

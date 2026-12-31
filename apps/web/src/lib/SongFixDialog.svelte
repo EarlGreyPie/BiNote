@@ -260,8 +260,9 @@
                 <button class="small" onclick={() => listen(row.item, true)}>{t("ui.offgridListenAfter")}</button>
               {/if}
             {/if}
-            {#if row.detail}<button class="small" onclick={() => onopen(row.detail!)}>{t("ui.songFixDetail")}</button>{/if}
+            {#if row.detail}<button class="small" onclick={() => onopen(row.detail!)}>{row.detail === "fastRun" ? `${t("ui.fastRunFix")}…` : t("ui.songFixDetail")}</button>{/if}
           </span>
+          {#if row.item === "fastRun" && pass && (n > 0 || (pass.left ?? 0) > 0)}<p class="fine muted">{t("ui.songFixVoiceNote", { n, left: pass.left ?? 0 })}</p>{/if}
           {#if row.note}<p class="fine muted">{t(row.note)}</p>{/if}
           {#if skippedText(row.item)}<p class="fine muted">{t("ui.songFixSkipped", { list: skippedText(row.item) })}</p>{/if}
           {#if row.item === "sampleTail" || row.item === "fadedTail"}

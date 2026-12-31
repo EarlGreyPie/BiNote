@@ -2,7 +2,7 @@
   import { HIT_LENGTHS, type HitLength, type HitLengthSizes, type TrimHits } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
 
-  /** 타악기 트랙 맞추기: 음 길이 늘이기와 함께 빼는 음 묶음 (곡 전체 계획의 타악기 줄, 글자 수 조정하기) */
+  /** 타악기 트랙 맞추기: 음 길이 늘이기와 함께 빼는 음 묶음 (곡 전체 계획의 타악기 줄, 한 장으로 줄이기) */
   interface Props {
     longer: HitLength;
     onlonger: (longer: HitLength) => void;

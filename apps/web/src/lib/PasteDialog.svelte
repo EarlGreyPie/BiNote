@@ -36,6 +36,7 @@
   let { initial = "", choices, canAppend, profileId, limit, maxChords, gapMs, replaceTarget, mayopen, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
+  let box = $state<HTMLTextAreaElement>();
   // svelte-ignore state_referenced_locally
   let text = $state(initial);
   let instrumentId = $state("piano");
@@ -78,6 +79,22 @@
     if (await mayopen()) finish(onopen);
   }
 
+  /** 클립보드를 읽지 못했거나 비었을 때의 안내 */
+  let clipNote = $state("");
+  /** 클립보드의 글을 입력란에 넣는다. 버튼을 누를 때만 읽고(브라우저가 허락을 묻는다), 기다리는 동안 쓴 글은 덮어쓰지 않는다 */
+  async function fromClipboard() {
+    clipNote = "";
+    try {
+      const got = await navigator.clipboard.readText();
+      if (text.trim() !== "") return;
+      if (got.trim() === "") clipNote = t("ui.pasteClipboardEmpty");
+      else text = got;
+    } catch {
+      if (text.trim() === "") clipNote = t("ui.pasteClipboardFailed");
+    }
+    box?.focus();
+  }
+
   function replace() {
     const chosen = sources[source];
     if (!chosen || !onreplace) return;
@@ -94,8 +111,14 @@
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
   <p class="muted">{t("ui.pasteHelp")}</p>
+  {#if text.trim() === ""}
+    <div class="row clip">
+      <button onclick={() => void fromClipboard()}>{t("ui.pasteClipboard")}</button>
+      <span class="muted" role="status">{clipNote}</span>
+    </div>
+  {/if}
   <!-- svelte-ignore a11y_autofocus -->
-  <textarea bind:value={text} rows="8" spellcheck="false" placeholder="MML@t120l8cdefgab>c,o3l2ceg;" autofocus></textarea>
+  <textarea bind:this={box} bind:value={text} rows="8" spellcheck="false" placeholder="MML@t120l8cdefgab>c,o3l2ceg;" autofocus></textarea>
   <div class="row">
     <label>
       {t("ui.pasteInstrument")}
@@ -204,6 +227,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 16px;
+  }
+  .clip {
+    margin-bottom: 6px;
   }
   .modes {
     display: inline-flex;

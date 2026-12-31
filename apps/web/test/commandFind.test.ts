@@ -19,6 +19,37 @@ describe("명령 찾기 목록 (실험실 commandFind)", () => {
     expect(otherNames("125%", "ko")).toEqual([]);
   });
 
+  it("1.1.5-beta.10에서 바꾼 이름은 이전 이름으로도 찾힌다", () => {
+    const renamed: [MessageKey, string][] = [
+      ["ui.addTrackMenu", "트랙 더하기"],
+      ["ui.addScoreMenu", "악보 더하기"],
+      ["ui.labTranscribe", "음원에서 받아 적기"],
+      ["ui.transcribeLoop", "반복 구간만 받아 적기"],
+      ["ui.menuBulk", "한꺼번에 바꾸기"],
+      ["ui.tempoChange", "템포 한꺼번에 바꾸기"],
+      ["ui.deleteBar", "마디 빼기"],
+      ["ui.recoverMenu", "지난 작업 되살리기"],
+      ["ui.labChordRow", "화음 이름 줄"],
+      ["ui.listenMix", "재생 볼륨"],
+      ["cmd.track.volumeUp", "선택한 트랙 볼륨(v) 올리기"],
+      ["ui.transpose", "음정 변환"],
+      ["ui.keyMode", "조성 변환"],
+      ["ui.fitTrim", "글자 수 조정하기"],
+      ["ui.midiKeysConnect", "MIDI 키보드 연결"],
+      ["ui.muteAllTracks", "모든 트랙 끄기"],
+    ];
+    for (const [key, old] of renamed) {
+      const now = translate("ko", key);
+      expect(now, key).not.toContain(old);
+      expect(otherNames(now, "ko"), key).toContain(old);
+    }
+  });
+
+  it("선택한 음 격자에 맞추기는 스윙과 셔플, 길이로도 찾힌다", () => {
+    const list = menuCommands([{ label: "편집", items: [{ label: translate("ko", "ui.snapNotes") + "…", run: noop }] }], { locale: "ko" });
+    for (const word of ["스윙", "swing", "셔플", "shuffle", "6-12", "12-24", "スウィング", "搖擺", "摇摆"]) expect(searchCommands(list, word), word).toHaveLength(1);
+  });
+
   it("이름을 바꾼 입력 판은 옛 이름(키판·숫자판·음표 입력판·창·판)으로도 찾힌다", () => {
     // 새 이름 글 쪽 (트랙·악보 더하기 PR에서 이름이 바뀌어 옛 글 "타브 숫자판"은 이제 화면에 없다)
     expect(otherNames("MML 음 입력기", "ko")).toEqual(expect.arrayContaining(["MML 키판", "키판"]));

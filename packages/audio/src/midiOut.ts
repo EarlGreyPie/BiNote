@@ -1,3 +1,4 @@
+import { gmDrumKey, gmDrumKeyOf, type GameProfile } from "@mmlce/core";
 import type { LiveSink } from "./live.js";
 
 /**
@@ -12,6 +13,17 @@ export interface MidiVoice {
   readonly program?: number;
   readonly bankMsb?: number;
   readonly bankLsb?: number;
+  /** 소리 하나로 나는 타악기(큰북·심벌즈·작은북)를 정해진 GM 건반 대신 적은 음높이로 보낸다 (외부 악기의 드럼 맵을 치려고). 다른 악기에는 뜻이 없다 */
+  readonly asWritten?: true;
+}
+
+/**
+ * 외부 MIDI로 보낼 타악기의 건반 (재생과 미리 듣기가 함께 쓴다). 타악기가 아니면 undefined.
+ * 보통은 MIDI로 저장할 때와 같다(gmDrumKey). asWritten이면 적은 높이 그대로(o4c = 60). 드럼은 음마다 부위가 정해져 있어 늘 gmDrumKey
+ */
+export function midiDrumKey(instrument: string, profile: Pick<GameProfile, "pitchedKeys">, voice: Pick<MidiVoice, "asWritten">): ((pitch: number) => number) | undefined {
+  if (voice.asWritten && gmDrumKeyOf(instrument) !== undefined) return (pitch) => Math.max(0, Math.min(127, pitch));
+  return gmDrumKey(instrument, profile);
 }
 
 /** 채널을 정한 외부 MIDI 설정 (채널은 1부터 16) */

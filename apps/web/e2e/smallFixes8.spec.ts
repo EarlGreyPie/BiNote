@@ -2,7 +2,7 @@ import { askDialog, expect, menu, openApp, pasteAsNewSong, test, trackEditor } f
 
 // 1.1.0-beta.8 사용성 점검 작은 고침: 곡 바꾸기 확인 한 규칙, 박자 창 "N마디부터", 아래에 트랙 더하기 이름, 잘못된 MML 글자 표시
 
-const RECOVER = /‘지난 작업 되살리기’에서만 다시 열 수 있습니다/;
+const RECOVER = /‘지난 작업 열기’에서만 다시 열 수 있습니다/;
 
 test("곡을 바꾸는 네 길(새 악보·악보 열기·MML@ 새 곡·끌어다 놓기)이 같은 규칙으로 묻고, 그만두면 곡이 그대로다", async ({ page }) => {
   await openApp(page);
@@ -66,7 +66,7 @@ test("아래에 트랙 더하기는 옆 트랙 이름 규칙을 따른다 (연�
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l8cde,o3c;");
   await page.getByRole("tab", { name: /연주자 1-2/ }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "아래에 트랙 더하기" }).click();
+  await page.getByRole("menuitem", { name: "아래에 트랙 추가" }).click();
   await expect(page.getByRole("tab", { name: /연주자 1-3/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: /트랙 3/ })).toHaveCount(0);
 });

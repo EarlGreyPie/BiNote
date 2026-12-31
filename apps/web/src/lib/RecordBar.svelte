@@ -65,8 +65,8 @@
   const keep = (e: Event) => e.preventDefault();
 </script>
 
-<div class="video-bar record-bar">
-  <strong>{t("ui.labMidiRecord")}</strong>
+<div class="video-bar record-bar" class:recording={recording !== undefined}>
+  <strong class="title">{t("ui.labMidiRecord")}</strong>
   {#if !connected}
     <span class="muted">{t("ui.midiRecordNotConnected")}</span>
     <button class="small primary" data-guide="record.connect" onpointerdown={keep} onclick={onconnect}>{t("ui.midiKeysConnect")}</button>
@@ -125,7 +125,8 @@
     </label>
   {/if}
   <label data-guide="record.mode" title={punch?.modeFixed ? t("ui.recordTakesModeFixed") : t("ui.midiRecordModeHelp")}>
-    <select value={mode} disabled={recording !== undefined || punch?.modeFixed} onchange={(e) => {
+    {t("ui.midiRecordMode")}
+    <select value={mode} aria-describedby="record-mode-about" disabled={recording !== undefined || punch?.modeFixed} onchange={(e) => {
         onmode(e.currentTarget.value === "replace" ? "replace" : "overdub");
         e.currentTarget.blur();
       }}>
@@ -133,6 +134,8 @@
       <option value="replace">{t("ui.midiRecordReplace")}</option>
     </select>
   </label>
+  <!-- 태블릿은 마우스 설명을 볼 수 없어 고른 방식의 뜻을 늘 보인다 -->
+  <span class="muted" id="record-mode-about">{t(mode === "replace" ? "ui.midiRecordReplaceAbout" : "ui.midiRecordOverdubAbout")}</span>
   <label data-guide="record.pedal" title={t("ui.midiRecordPedalHelp")}>
     {t("ui.midiRecordPedal")}
     <select value={pedal} disabled={recording !== undefined} onchange={(e) => {
@@ -181,7 +184,7 @@
     {t("ui.midiRecordMetronome")}
   </label>
   {#if result}<span class="muted" data-guide="record.result">{result}</span>{/if}
-  <button class="small" onclick={onclose}>{t("ui.close")}</button>
+  <button class="small close" onclick={onclose}>{t("ui.close")}</button>
 </div>
 
 <style>
@@ -208,5 +211,18 @@
   .rec {
     color: var(--danger);
     font-variant-numeric: tabular-nums;
+  }
+  /* 폰: 닫기를 제목 옆으로 올리고 녹음하는 동안 설명을 접어, 아래 악보 자리를 남긴다 */
+  @media (max-width: 599px) {
+    .title {
+      flex: 1 1 70%;
+      order: -2;
+    }
+    .close {
+      order: -1;
+    }
+    .recording #record-mode-about {
+      display: none;
+    }
   }
 </style>

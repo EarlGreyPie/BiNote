@@ -253,7 +253,7 @@ export class Playback {
   }
 
   /**
-   * 재생 볼륨: 트랙마다 더할 dB를 바꾼다. 재생 중이면 멈추지 않고 들리는 곡을 다시 넣어 바로 듣게 한다
+   * 트랙별 볼륨: 트랙마다 더할 dB를 바꾼다. 재생 중이면 멈추지 않고 들리는 곡을 다시 넣어 바로 듣게 한다
    * (넣지 못하면 다음 재생부터). 곡·MML·WAV는 바뀌지 않는다
    */
   setListenDb(map: ReadonlyMap<string, number>): void {
@@ -262,7 +262,7 @@ export class Playback {
   }
 
   /**
-   * 듣기 소리: 트랙마다 들려줄 프리셋을 바꾼다. 재생 중이면 멈추지 않고 다시 넣어 바로 듣게 한다 (재생 볼륨과 같은 길).
+   * 듣기 소리: 트랙마다 들려줄 프리셋을 바꾼다. 재생 중이면 멈추지 않고 다시 넣어 바로 듣게 한다 (트랙별 볼륨과 같은 길).
    * 곡·MML은 바뀌지 않는다
    */
   setListenVoice(map: ReadonlyMap<string, ListenVoiceRef>): void {

@@ -69,6 +69,16 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.labSectionOrder": ["짧은 버전", "구간 빼기", "구간 옮기기", "간주 빼기", "드럼 빼기", "곡 줄이기", "연결 지점", "자를 자리 추천", "재배치", "short version", "reorder", "arrangement", "remove section", "短いバージョン", "並べ替え", "短版", "重新排列", "移除區間", "移除区间"],
   "ui.labAccomp": ["반주 모양", "5음 빼기", "놓을 곳", "재즈 반주", "스윙", "보사노바", "텐션", "워킹 베이스", "굿거리", "세마치", "backing", "jazz", "swing", "bossa nova", "walking bass", "tension", "伴奏の形", "ジャズ", "爵士", "伴奏型態", "伴奏型态"],
   "ui.labReharm": ["화음 교체", "대리 화음", "대리코드", "코드 바꾸기", "리하모니제이션", "세컨더리 도미넌트", "트라이톤", "reharmonization", "chord substitution", "secondary dominant", "tritone substitution", "リハーモナイズ", "代理コード", "コードを変える", "重配和聲", "重配和声", "替代和弦"],
+  // 1.1.5-beta.10에서 바꾼 이름 (나머지는 아래 OLD_WORDS의 낱말로 찾는다)
+  "ui.recoverMenu": ["지난 작업 되살리기", "되살리기", "작업 복구"],
+  "ui.deleteBar": ["마디 빼기"],
+  "ui.transpose": ["음정 변환"],
+  "ui.keyMode": ["조성 변환"],
+  "ui.fitTrim": ["글자 수 조정하기", "글자 수 조정"],
+  "ui.midiKeysConnect": ["MIDI 키보드 연결", "미디 키보드"],
+  "ui.mute": ["끄기"],
+  "ui.muteAllTracks": ["모든 트랙 끄기"],
+  "ui.listenMix": ["재생 볼륨", "playback volume", "再生音量", "播放音量"],
   "ui.pickCommand": ["트랙 악기", "사운드팩 선택", "듣기 소리"],
   // 1.1.5-beta.6에서 이름을 바꿨다 (진하게 → 없음, 윤곽만 → 강하게)
   "ui.otherTracks": ["다른 트랙 진하기", "Other tracks", "他のトラックの濃さ", "其他音轨浓淡", "其他音軌濃淡"],
@@ -100,7 +110,19 @@ const OLD_WORDS: readonly (readonly [RegExp, string])[] = [
   [/편집 커서/g, "재생 커서"],
   [/MML(@?) 코드/g, "MML$1 글"],
 ];
-const oldWording = (name: string) => OLD_WORDS.reduce((s, [now, old]) => s.replace(now, old), name);
+/** 1.1.5-beta.10에서 공통 표준 0.7.2-0.7.5에 맞춰 바꾼 낱말의 옛말. 위 목록과 따로 되돌려, 1.1의 이름 그대로도 찾히게 한다 */
+const OLD_WORDS_1_1: readonly (readonly [RegExp, string])[] = [
+  [/채보/g, "받아 적기"],
+  [/추가/g, "더하기"],
+  [/한 번에/g, "한꺼번에"],
+  [/코드 이름/g, "화음 이름"],
+  [/템플릿/g, "서식"],
+  [/파일로 만들기/g, "굽기"],
+  [/트랙별 볼륨/g, "재생 볼륨"],
+  [/트랙의 MML 볼륨/g, "트랙 볼륨"],
+];
+const reword = (name: string, words: typeof OLD_WORDS) => words.reduce((s, [now, old]) => s.replace(now, old), name);
+const oldWording = (name: string) => reword(name, OLD_WORDS);
 
 /**
  * 흔히 쓰는 비슷한 말 (1.1.0). 메뉴 이름과 글자가 겹치지 않아 찾지 못하던 말을 명령에 잇는다.
@@ -111,6 +133,9 @@ const STACCATO = ["스타카토", "staccato", "スタッカート", "斷奏", "�
 const CHOPPY = ["끊김", "choppy", "途切れ", "斷開", "断开"];
 const TAKES = ["테이크", "takes", "テイク"];
 const DELETE = ["삭제", "delete", "remove", "消去", "削除", "刪除", "移除", "删除"];
+const PRINT_BREAK = ["줄바꿈", "쪽바꿈", "페이지 나누기", "인쇄", "system break", "page break", "改ページ", "改行", "換頁", "換行", "换页", "换行"];
+const ENHARMONIC = ["이명동음", "올림표", "내림표", "겹올림표", "겹내림표", "enharmonic", "respell", "sharp", "flat", "異名同音", "等音"];
+const OTTAVA = ["옥타브 올림", "옥타브 내림", "오타바", "ottava", "octave line", "オッターヴァ", "八度"];
 const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.undo": ["되돌리기", "취소", "revert", "go back", "取り消し", "アンドゥ", "撤銷", "還原", "上一步", "回退", "还原"],
   "ui.deleteNotes": [...DELETE, "음 삭제"],
@@ -123,14 +148,27 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.keepPitch": ["느린 재생", "느리게 듣기", "음정 유지", "테이프", "피치", "slow playback", "preserve pitch", "tape", "スロー再生", "ピッチ維持", "テープ", "慢速播放", "变速不变调", "變速不變調"],
   "ui.addTrackMenu": ["트랙 추가", "new track"],
   "ui.addScoreMenu": ["악보 추가", "new score"],
+  "ui.bookTurnHere": ["넘어가는 방법", "박자 지키기", "소리 지키기", "쉬고 넘기기", "악보책 쉼", "끊어 쉬기", "keep in time", "keep the sound", "caesura", "タイミングを保つ", "音を保つ", "保持節拍", "保留聲音", "保持节拍", "保留声音"],
   "ui.cutMarkerHere": ["나눌 자리 마커", "악보책 자르기", "여기서 자르기", "book cut marker", "cut marker", "分割位置マーカー", "分割位置標記", "拆分位置标记"],
   "ui.compact": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
   "ui.menuFitChars": ["최적화", "글자 줄이기", "optimize", "最適化", "最佳化", "优化"],
-  "ui.snapNotes": ["퀀타이즈", "quantize", "クオンタイズ", "量化"],
+  "ui.snapNotes": ["퀀타이즈", "스윙", "셔플", "6-12", "12-24", "quantize", "swing", "shuffle", "クオンタイズ", "スウィング", "スイング", "シャッフル", "量化", "搖擺", "摇摆"],
   "ui.merge": ["화음 줄이기", "reduce chords", "和音を減らす", "減少和弦", "减少和弦"],
   "ui.fitPlan": ["한 번에 맞추기", "트랙 수 맞추기", "합주 트랙 수", "12트랙", "fit in one go", "track count", "一度に合わせる", "トラック数", "一次調整", "音軌數", "一次调整", "音轨数"],
-  "ui.fitTrim": ["음 빼기", "음 줄이기", "한 권으로", "악보책 한 권", "글자 수 초과", "drop notes", "one book", "over the limit", "音を減らす", "1冊", "減少音符", "一本", "减少音符"],
+  "ui.fitTrim": ["음 빼기", "음 줄이기", "한 장으로", "한 권으로", "악보책 한 권", "글자 수 초과", "drop notes", "one book", "over the limit", "音を減らす", "1冊", "減少音符", "一本", "减少音符"],
   "ui.labTranscribe": ["채보"],
+  "ui.labKeyNames": ["조표", "임시표", "올림표", "내림표", "겹올림표", "겹내림표", "제자리표", "accidental", "sharp", "flat", "double sharp", "enharmonic", "key signature", "臨時記号", "シャープ", "フラット", "異名同音", "臨時記號", "升降記號", "临时记号", "升降号"],
+  "cmd.event.printLine": PRINT_BREAK,
+  "cmd.event.printPage": PRINT_BREAK,
+  "cmd.event.printClear": PRINT_BREAK,
+  "cmd.note.nameNext": ENHARMONIC,
+  "cmd.note.namePrev": ENHARMONIC,
+  "cmd.note.nameAuto": ENHARMONIC,
+  "cmd.note.ottavaUp": OTTAVA,
+  "cmd.note.ottavaDown": OTTAVA,
+  "cmd.note.ottavaOff": OTTAVA,
+  "ui.partOneStaff": ["파트보", "한 단", "바이올린", "류트", "기타", "첼로", "one staff", "strings", "パート譜", "1段", "分譜", "同一行", "分谱"],
+  "ui.partSounding": ["실음", "이조", "옥타브", "concert pitch", "transpose", "octave", "実音", "オクターブ", "實音", "八度", "实音"],
   "ui.labDrumStaff": ["드럼 악보", "드럼 보기", "큰북", "심벌즈", "타악기", "drum notation", "drum score", "percussion", "cymbal", "bass drum", "ドラム", "打楽器", "バスドラム", "シンバル", "鼓譜", "打擊樂", "大鼓", "鼓谱", "打击乐"],
   "ui.labEnsemble": ["역할표", "인원", "연주자", "맡을 사람", "role list", "players", "担当表", "人数", "演奏者", "分工表", "人數"],
   "ui.transcribeLoop": ["채보", "구간 채보", "구간 받아 적기", "transcribe section", "区間採譜", "區段採譜", "区段扒谱"],
@@ -152,7 +190,7 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.recordTakesNext": TAKES,
   "ui.recordTakesByBar": [...TAKES, "컴핑", "comping", "コンピング"],
   "ui.loopBars": ["루프", "펀치 인", "loop recording", "punch in", "パンチイン"],
-  "ui.fastRunFix": ["음 씹힘", "dropped notes"],
+  "ui.fastRunFix": ["음 씹힘", "틱밀기", "주선율 먼저 시작", "dropped notes"],
   "ui.tempoChange": ["템포 변경"],
   "ui.pickCommand": ["다른 소리로 듣기", "음색", "악기 변경", "sound pack", "listen with another sound", "サウンドパック", "別の音で聴く", "音色包", "用其他聲音試聽", "用其他声音试听"],
 };
@@ -170,6 +208,7 @@ export function otherNames(label: string, locale: Locale): string[] {
     for (const word of SAME_MEANING[key] ?? []) out.add(word);
   }
   for (const name of [own, ...out]) for (const [now, old] of OLD_BY_TEXT) if (now.test(name)) for (const o of old) out.add(o);
+  for (const name of [own, ...out]) out.add(reword(name, OLD_WORDS_1_1));
   for (const name of [own, ...out]) out.add(oldWording(name));
   out.delete(own);
   return [...out];

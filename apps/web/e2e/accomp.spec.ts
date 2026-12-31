@@ -208,6 +208,27 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     });
 }
 
+for (const view of ["피아노롤", "타브", "오선보"] as const) {
+  test(`16분 스윙 (${view}): 넣으면 16분 자리가 24분으로 들어가고, 실행 취소 한 번에 돌아온다`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+    await openApp(page);
+    await pasteAsNewSong(page, ODE);
+    const before = await exportMml(page);
+    await page.locator(".toolbar .seg").first().getByRole("button", { name: view }).click();
+    await menu(page, "실험실", "주법·꾸밈", /^화음 반주 넣기/);
+    const dialog = accompDialog(page);
+    await rhythm(dialog, "16분 스윙").click();
+    await expect(dialog.locator("[data-accomp-sum]")).toContainText("3트랙 · 혼자 연주할 수 있습니다");
+    await dialog.getByRole("button", { name: "넣기", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const mml = await exportMml(page);
+    expect(channels(mml)).toBe(3);
+    expect(mml).toContain("24");
+    await page.getByRole("button", { name: "실행 취소" }).click();
+    expect(await exportMml(page)).toBe(before);
+  });
+}
+
 test("멜로디와 부딪히는 칸은 바꾸고 이유를 알린다. 그대로 쓰기를 누르면 되돌아온다", async ({ page }) => {
   // 도를 길게 끄는 C장조 멜로디: CM7의 시와 부딪힌다
   const dialog = await openAccomp(page, "MML@t120o5c1g4e4c2c1;");

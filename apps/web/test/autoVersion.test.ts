@@ -13,11 +13,18 @@ function body(name: string): string {
 
 describe("큰 작업 전 자동 버전의 관문", () => {
   // 곡을 크게 바꾸는 도구. 새 도구를 더하면 여기에도 더한다
-  const direct = ["convertAdviceTempo", "applyFewer", "appendPasted", "applyPasteAt", "changeAllTemposKeepTime", "applyTempoLength", "applySongFix", "applyLegato", "applyPedal", "restoreSnapshot", "commitFolded", "applyTimeScale", "commitBarEdit", "applyChordTool", "runIfChanged", "editText"];
+  const direct = ["convertAdviceTempo", "applyFewer", "appendPasted", "applyPasteAt", "changeAllTemposKeepTime", "applyTempoLength", "applySongFix", "applyLegato", "applyPedal", "restoreSnapshot", "commitFolded", "applyTimeScale", "commitBarEdit", "applyChordTool", "runIfChanged", "editText", "applyTranspose", "applyInstrumentKey", "applyKeyFit", "applyKeyMode", "applyVolumeFit", "applyVolume", "applyChordAtt", "commitVoice"];
   it.each(direct)("%s은 commit을 바로 부르지 않고 commitBig을 지난다", (name) => {
     const text = body(name);
     expect(text).toMatch(/commitBig\(|commitBarEdit\([^]*"pasteAt"|commitFolded\([^]*"timeScale"/);
     expect(text).not.toMatch(/[^\w.]commit\(/);
+  });
+
+  it("연주 누락음 고치기 창의 작업은 모두 commitVoice를 지난다", () => {
+    for (const name of ["applyVoiceFix", "applyVoiceShift", "applyVoiceOctave"]) {
+      expect(body(name), name).toContain("commitVoice(");
+      expect(body(name), name).not.toMatch(/[^\w.]commit\(/);
+    }
   });
 
   it("모든 작업 이름을 App이나 화음 창이 실제로 쓴다", () => {

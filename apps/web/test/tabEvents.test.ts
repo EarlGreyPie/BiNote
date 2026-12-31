@@ -319,9 +319,12 @@ describe("나눌 자리 마커", () => {
       ],
       xOf,
       widthOf,
-      15,
+      (e) => (e.pause ? 30 : 15),
     );
     expect([cut!.left, cut!.right]).toEqual([3, 3 + 12 + 15]);
     expect(next!.left).toBe(34);
+    // 소리 지키기면 쉼 아이콘만큼 더 넓다
+    const [pause] = layoutTabEvents([{ kind: "marker", at: rat(0), text: "나눌", id: "m1", cut: true, pause: true }], xOf, widthOf, (e) => (e.pause ? 30 : 15));
+    expect(pause!.right).toBe(3 + 12 + 30);
   });
 });

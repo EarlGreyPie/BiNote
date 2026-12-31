@@ -125,6 +125,13 @@ describe("MML로 내보내기: 다음에 복사할 트랙", () => {
     expect(isCopied({ ...s, tracks: [track("a", "p1", "c4"), s.tracks[1]!] }, copied, "a")).toBe(true);
   });
 
+  it("다른 악보를 늘여 곡 끝이 달라지면 복사됨이 풀린다 (짧은 악보는 곡 끝까지 채워 복사한다)", () => {
+    const s = song([track("a", "p1", "c4"), track("b", "p2", "d2")]);
+    const copied = new Map([["a", trackStamp(s, s.tracks[0]!)]]);
+    expect(isCopied({ ...s, tracks: [s.tracks[0]!, track("b", "p2", "e2")] }, copied, "a")).toBe(true);
+    expect(isCopied({ ...s, tracks: [s.tracks[0]!, track("b", "p2", "d1")] }, copied, "a")).toBe(false);
+  });
+
   it("복사 뒤 곡 템포를 바꾸면 복사됨이 풀린다 (템포를 넣어 복사한 글이 달라진다)", () => {
     const s = song([track("a", "p1", "c4")]);
     const copied = new Map([["a", trackStamp(s, s.tracks[0]!)]]);

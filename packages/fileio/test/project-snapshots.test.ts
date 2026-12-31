@@ -61,7 +61,7 @@ describe("곡 스냅샷: 프로젝트 파일 맨 위 snapshots 칸", () => {
     expect(again.futureTracks).toEqual(snapshotTracks);
   });
 
-  it("서식 표시를 적고 읽는다", () => {
+  it("템플릿 표시를 적고 읽는다", () => {
     const text = writeProject(base(), { template: { kind: "track", name: "베이스" } });
     expect(readProject(text).template).toEqual({ kind: "track", name: "베이스" });
     expect(readProject(writeProject(base())).template).toBeUndefined();

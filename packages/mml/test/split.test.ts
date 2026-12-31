@@ -216,6 +216,8 @@ describe("splitSong", { timeout: 30_000 }, () => {
     expect(second.tempo.map((e) => [e.bpm, e.at])).toEqual([
       [150, rat(0)],
       [90, rat(1, 32)],
+      // 첫 악보와 함께 끝나도록 붙인 쉼표 뒤의 템포 (sheetEnd)
+      [90, rat(1, 16)],
     ]);
     expect(part.moved).toBe(1);
     expect(part.lossy).toEqual([]);

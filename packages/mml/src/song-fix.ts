@@ -14,7 +14,6 @@ import {
   soundingRangeOf,
   sub,
   tempoClock,
-  trackInstrument,
   usesTicks,
   withPromise,
   ZERO,
@@ -25,23 +24,24 @@ import {
   type Song,
   type Track,
 } from "@mmlce/core";
+import { instrumentResolver } from "./chains.js";
 import { compactResult, restoreSong, setTracksNotes } from "./edit.js";
-import { fitFastRunFix } from "./fast-run-fit.js";
 import { gameCharCounts } from "./game-output.js";
 import { planLoose } from "./loose-length.js";
 import { findOffgrid, fixOffgrid, type OffgridFix } from "./offgrid.js";
 import { optimizeMml } from "./optimizer.js";
 import { canWriteExactly } from "./printer.js";
 import { widestLimit } from "./track-limits.js";
-import { fastRunMoments, validateSong, type ValidateSongOptions } from "./validate.js";
+import { validateSong, type ValidateSongOptions } from "./validate.js";
+import { guessMelody, planVoiceFix } from "./voice-fix.js";
 
 /**
  * 곡 교정 (실험실 songFix, 설계_곡_다듬기_창.md). 곡 메뉴·곡 검사에 흩어진 "찾기 + 고치기"를 창 하나에서 차례로 건다.
- * 규칙은 기존 함수(fixOffgrid, breakTimbreTies, fitFastRunFix, compactResult)에 두고 여기서는 범위만 씌워 감싼다.
+ * 규칙은 기존 함수(fixOffgrid, breakTimbreTies, planVoiceFix, compactResult)에 두고 여기서는 범위만 씌워 감싼다.
  * 새 계산은 꼬리 줄이기 둘뿐이고, 꼬리 판정도 곡 검사와 같은 chainTail을 쓴다.
  *
  * 지키는 것:
- * - 음을 빼지 않는다. 같은 높이로 &로 이은 음은 하나로 세어 울리는 음 수·높이·시작 자리가 같다 (꼬리 줄이기는 사슬 뒤 이음만 줄인다).
+ * - 음을 빼지 않는다 (연주 누락음만 예외: 게임에서 소리가 넘치는 자리의 반주 음을 줄이거나 뺀다. 그래서 처음에는 꺼 둔다). 같은 높이로 &로 이은 음은 하나로 세어 울리는 음 수·높이·시작 자리가 같다 (꼬리 줄이기는 사슬 뒤 이음만 줄인다).
  * - 들리는 부분은 자르지 않는다: 자르는 자리는 들리는 끝 이상인 쓸 수 있는 길이 가운데 가장 이른 것 (올림).
  * - 잠근 트랙, 범위 밖 트랙·마디, 만든 기록(Note.made)의 음은 건드리지 않는다 (예외: 어긋난 길이를 고친 자리 뒤 음은 함께 옮겨진다).
  * - 시간은 Rat 그대로. 초는 "어디까지 들리는지"를 판단할 때만 쓴다.
@@ -106,8 +106,6 @@ export interface SongFixOptions extends Pick<ValidateSongOptions, "canonicalOf">
   readonly keepSolo?: boolean;
   /** 악보마다 트랙 수 (연주자 id → 수). 생략하면 연주자 악기의 화음 한도 */
   readonly maxChords?: number | ((playerId: string) => number);
-  /** 연주 누락음: 한도 안에서만 고치기 (기본 true) */
-  readonly fastRunLimit?: boolean;
 }
 
 export interface SongFixPass {
@@ -118,6 +116,8 @@ export interface SongFixPass {
   readonly hits: readonly SongFixHit[];
   /** 건너뛴 자리 수 (까닭마다) */
   readonly skipped: Partial<Record<SongFixSkip, number>>;
+  /** 고친 뒤에도 범위 안에 남는 자리 수 (연주 누락음만) */
+  readonly left?: number;
   /** 이 항목을 걸기 전·뒤 내보내기 글자 수 합 */
   readonly chars: { readonly before: number; readonly after: number };
 }
@@ -152,14 +152,6 @@ function scopeOf(song: Song, options: SongFixOptions) {
   /** 범위 밖 트랙과 잠근 트랙 (기존 함수의 locked 인자로 넘긴다) */
   const outside = new Set(song.tracks.filter((t) => !inTracks(t.id) || locked(t.id)).map((t) => t.id));
   return { inSpans, inTracks, locked, outside };
-}
-
-/** 트랙이 실제로 소리 내는 악기 (곡 검사·재생과 같은 해석) */
-function instrumentResolver(song: Song, options: Pick<SongFixOptions, "canonicalOf">): (track: Track) => string {
-  return (track) => {
-    const ref = trackInstrument(song, track);
-    return options.canonicalOf?.(ref.canonical, ref.program, ref.packId) ?? ref.canonical;
-  };
 }
 
 /** 울리는 음 수: 같은 높이로 &로 이은 음은 하나로 센다 */
@@ -411,35 +403,26 @@ function timbrePass(song: Song, profile: GameProfile, options: SongFixOptions): 
   return { song: fixed.count ? setTracksNotes(fixed.changes).apply(song) : song, hits, skipped };
 }
 
-/** 연주 누락음: 범위 안 순간만, 한도 안에서만 (기존 고치기 창과 같은 계획) */
-function fastRunPass(song: Song, profile: GameProfile, options: SongFixOptions, apply: boolean): Omit<SongFixPass, "chars" | "item"> {
-  const { inSpans, inTracks, outside } = scopeOf(song, options);
-  const skipped: Partial<Record<SongFixSkip, number>> = {};
-  const noteOf = (trackId: string, id: string) => song.tracks.find((t) => t.id === trackId)?.notes.find((n) => n.id === id);
-  const found = fastRunMoments(song, profile, options.canonicalOf ? { canonicalOf: options.canonicalOf } : {}).filter((m) => {
-    const first = m.landings[0];
-    if (!first || !m.landings.some((l) => inTracks(l.trackId)) || !inSpans(first.start)) return false;
-    if (m.landings.some((l) => noteOf(l.trackId, l.noteId)?.made !== undefined)) {
-      bump(skipped, "made");
-      return false;
-    }
-    return true;
-  });
-  const hitOf = (m: (typeof found)[number]): SongFixHit => ({ trackId: m.landings[0]!.trackId, noteId: m.landings[0]!.noteId, at: m.landings[0]!.start });
-  // 끈 항목은 곳 수만 센다 (한도 안에서 고치기 계획은 악보책 나누기까지 돌려 느리다)
-  if (found.length === 0 || !apply) return { song, hits: found.map(hitOf), skipped };
-  const fit = fitFastRunFix(song, profile, {
+/** 연주 누락음: 넘치는 자리를 고친다 (연주 누락음 고치기 창의 1단계 덜 빼기와 같은 계획). 자리마다가 아니라 빼거나 줄일 음마다 센다 */
+function fastRunPass(song: Song, profile: GameProfile, options: SongFixOptions): Omit<SongFixPass, "chars" | "item"> {
+  const { inSpans, inTracks, locked } = scopeOf(song, options);
+  const melody = guessMelody(song, profile, options);
+  const plan = planVoiceFix(song, profile, {
+    ...(melody ? { melody: new Set([melody]) } : {}),
     ...(options.canonicalOf ? { canonicalOf: options.canonicalOf } : {}),
-    locked: outside,
-    found,
-    limit: options.fastRunLimit ?? true,
-    ...(options.maxChords !== undefined ? { maxChords: options.maxChords } : {}),
+    locked: new Set(song.tracks.filter((t) => locked(t.id)).map((t) => t.id)),
+    within: (trackId, at) => inTracks(trackId) && inSpans(at),
   });
-  if (fit.overLimit.length) bump(skipped, "limit", fit.overLimit.length);
-  const sk = fit.plan.skipped;
-  if (sk.locked) bump(skipped, "locked", sk.locked);
-  if (sk.unwritable + sk.noLength + sk.short) bump(skipped, "unwritable", sk.unwritable + sk.noLength + sk.short);
-  return { song: fit.song, hits: fit.fixed.map(hitOf), skipped };
+  const skipped: Partial<Record<SongFixSkip, number>> = {};
+  // 끝 확인에서 어긋난 계획은 쓰지 않고 자리만 남긴다
+  if (plan.faults) return { song, hits: [], skipped, left: plan.targets.length };
+  for (const why of ["locked", "made", "limit"] as const) if (plan.skipped[why]) bump(skipped, why, plan.skipped[why]);
+  return {
+    song: plan.after,
+    hits: [...plan.removed, ...plan.cut].map((n) => ({ trackId: n.trackId, noteId: n.noteId, at: n.start })).sort((a, b) => cmp(a.at, b.at)),
+    skipped,
+    left: plan.left.filter((p) => p.level === "drop" && p.notes.some((n) => inTracks(n.trackId) && inSpans(n.start))).length,
+  };
 }
 
 /** MML 글 정리 (편집기 글만): 범위 안 트랙의 글을 출력기로 다시 쓴다. 마디 범위는 보지 않는다 (트랙 글 전체) */
@@ -514,7 +497,7 @@ export function planSongFix(song: Song, profile: GameProfile, enabled: ReadonlyS
         case "fadedTail":
           return trimTails(s, profile, options, tail("faded"));
         case "fastRun":
-          return fastRunPass(s, profile, options, enabled.has(item));
+          return fastRunPass(s, profile, options);
         case "compact":
           return compactPass(s, profile, options);
       }
@@ -524,7 +507,7 @@ export function planSongFix(song: Song, profile: GameProfile, enabled: ReadonlyS
     // 글자 수는 켠 항목만 센다 (끈 항목은 곳 수만 보인다)
     const before = on ? total(chars(current)) : 0;
     const next = on ? r.song : current;
-    passes.push({ item, song: next, hits: r.hits, skipped: r.skipped, chars: { before, after: on ? total(chars(next)) : 0 } });
+    passes.push({ item, song: next, hits: r.hits, skipped: r.skipped, ...(r.left !== undefined ? { left: r.left } : {}), chars: { before, after: on ? total(chars(next)) : 0 } });
     current = next;
   }
   return {

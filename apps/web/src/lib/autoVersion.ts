@@ -40,10 +40,28 @@ export const AUTO_TASKS = {
   tempoTidy: "ui.autoVersion.tempoTidy",
   /** 악보책 권 수 줄이기 */
   splitFewer: "ui.autoVersion.splitFewer",
-  /** 글자 수 조정하기 (실험실 fitTrim. 함께 한 화음 분산까지 한 버전) */
+  /** 한 장으로 줄이기 (실험실 fitTrim. 함께 한 화음 분산까지 한 버전) */
   fitTrim: "ui.autoVersion.fitTrim",
   /** 곡 전체 계획 (실험실 fitPlan. 병합, 분산, 음 빼기를 한 버전으로) */
   fitPlan: "ui.autoVersion.fitPlan",
+  /** 연주 누락음 고치기 창 (음 빼기·줄이기, 주선율 먼저 시작, 한 옥타브 옮기기). 창에서 이어서 적용하면 처음 것 하나만 */
+  voiceFix: "ui.autoVersion.voiceFix",
+  /** 악기와 조 비교에서 적용 (실험실 instrumentKey) */
+  instrumentKey: "ui.autoVersion.instrumentKey",
+  /** 원곡에 볼륨 맞추기, 모두 맞추기 */
+  volumeFit: "ui.autoVersion.volumeFit",
+  /** 조옮김, 곡 전체 */
+  transpose: "ui.autoVersion.transpose",
+  /** 장조·단조 바꾸기, 곡 전체 */
+  keyMode: "ui.autoVersion.keyMode",
+  /** 조표에 맞추기, 곡 전체 */
+  keyFit: "ui.autoVersion.keyFit",
+  /** 볼륨 일괄 조정, 곡 전체 */
+  volume: "ui.autoVersion.volume",
+  /** 화음 감쇠, 곡 전체 */
+  chordAtt: "ui.autoVersion.chordAtt",
+  /** 잇단음 되살리기, 곡 전체 */
+  tuplets: "ui.autoVersion.tuplets",
 } as const satisfies Record<string, MessageKey>;
 
 export type AutoTask = keyof typeof AUTO_TASKS;

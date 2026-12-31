@@ -45,7 +45,7 @@ BiNote 앱은 `@mmlce/fileio`의 `readProject`가 게임 프로필을 넘겨 읽
 ## 형식 요약
 
 - 파일은 UTF-8 JSON 하나다. 맨 위 `format`은 늘 `"mmlce"`, `version`은 판(지금 1), `minReader`는 이 파일을 열 수 있는 가장 낮은 판이다.
-- 맨 위 칸: `song`(곡), `editor`(BiNote 화면 상태, 다른 프로그램은 무시해도 된다), `snapshots`·`snapshotTracks`(이름 붙여 남긴 곡 판), `template`(서식 파일 표시), `app`·`savedAt`.
+- 맨 위 칸: `song`(곡), `editor`(BiNote 화면 상태, 다른 프로그램은 무시해도 된다), `snapshots`·`snapshotTracks`(이름 붙여 남긴 곡 판), `template`(템플릿 파일 표시), `app`·`savedAt`.
 - 위치·길이는 모두 `{ "n": 분자, "d": 분모 }` 온음표 단위 분수다. 정수 틱으로 바꾸지 않는다.
 - 곡 모양은 `src/types.ts`(`MmeSong`)에 있다. 연주자(`players`) 하나가 게임 악보 하나이고, 트랙(`tracks`) 하나가 MML 채널 하나다. 한 트랙 안의 음은 겹치지 않는다.
 - 새 정보는 필드를 더하는 것으로만 넣는다. 읽는 쪽이 모르는 필드는 `extras`에 담긴다. 다시 저장할 때 `unfoldExtras`와 `MME_FIELDS`로 제자리에 돌려 적으면 더 새 판의 정보를 잃지 않는다.

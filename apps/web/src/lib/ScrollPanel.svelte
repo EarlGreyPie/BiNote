@@ -4,6 +4,8 @@
   import type { MessageKey } from "@mmlce/i18n";
   import { t } from "./i18n.svelte";
   import BlockedNote from "./BlockedNote.svelte";
+  import { pasteTitle } from "./pasteTitle";
+  import TitleCopy from "./TitleCopy.svelte";
 
   /**
    * 파트마다 이어 읽는 악보책 (PC 자브키엘의 악보집, profile.scoreBook.perPart). 글자 수 맞추기 창의 악보책 칸.
@@ -11,6 +13,8 @@
    */
   interface Props {
     song: Song;
+    /** 악보 제목으로 복사할 곡 이름 (songTitle) */
+    title: string;
     profile: GameProfile;
     locked: ReadonlySet<string>;
     /** 고르게 옮기기 적용 (실행 취소 한 칸, 화음 분산 명령) */
@@ -18,7 +22,7 @@
     /** 게임이 못 읽는 길이가 든 자리로 가기 */
     onspot: (trackId: string, spot: UnwritableSpot) => void;
   }
-  let { song, profile, locked, onfewer, onspot }: Props = $props();
+  let { song, title, profile, locked, onfewer, onspot }: Props = $props();
 
   const split = $derived(splitParts(song, profile));
   const choices = $derived(profile.scoreBook.choices ?? [profile.scoreBook.maxScores]);
@@ -87,7 +91,7 @@
     </div>
   {/if}
 
-  {#each split.books as book (`${book.playerId}:${book.index}`)}
+  {#each split.books as book, b (`${book.playerId}:${book.index}`)}
     <section>
       <h3>{playerName(book.playerId)}{book.index > 0 ? ` #${book.index + 1}` : ""}</h3>
       {#if book.stuck.length > 0}<p class="msg-warn">{t("ui.scrollStuck", { names: book.stuck.map(nameOf).join(", ") })}</p>{/if}
@@ -109,7 +113,8 @@
               {#each scroll.parts as part, k (k)}
                 <td class="num" class:full={part.length > book.limits[k]!}>{part.length} <span class="muted">/ {book.limits[k]}</span></td>
               {/each}
-              <td><button class="small" disabled={book.blocked.length > 0} onclick={() => copy(key, scroll.text)}>{copied === key ? t("ui.copied") : t("ui.copy")}</button></td>
+              <td><button class="small" disabled={book.blocked.length > 0} onclick={() => copy(key, scroll.text)}>{copied === key ? t("ui.copied") : t("ui.copy")}</button>
+                <TitleCopy title={pasteTitle(title, { score: b + 1, scores: split.books.length, part: book.scrolls.length > 1 ? t("ui.scrollRow", { n: s + 1 }) : undefined }, t)} name={`${playerName(book.playerId)} ${t("ui.scrollRow", { n: s + 1 })}`} /></td>
             </tr>
           {/each}
         </tbody>

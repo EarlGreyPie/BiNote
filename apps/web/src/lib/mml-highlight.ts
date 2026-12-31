@@ -61,8 +61,9 @@ export const mmlTheme = EditorView.theme({
   ".cm-content": { fontFamily: 'var(--mml-font, "D2Coding", ui-monospace, Consolas, monospace)', padding: "4px 0", caretColor: "var(--text)" },
   ".cm-scroller": { maxHeight: "9.5em", overflow: "auto" },
   "&.cm-focused": { outline: "1px solid var(--accent-focus)" },
-  // 피아노롤에서 고른 음
+  // 재생 중 울리는 음 (CSS Custom Highlight가 없는 브라우저. 있으면 app.css의 ::highlight(mml-playing)로 칠한다)
   ".cm-playing-note": { background: "color-mix(in srgb, #f2b705 40%, transparent)", borderRadius: "2px", outline: "1px solid #f2b705" },
+  // 피아노롤에서 고른 음
   ".cm-picked-note": { background: "color-mix(in srgb, var(--accent) 30%, transparent)", borderRadius: "2px" },
   ".mml-note": { color: "var(--text)" },
   ".mml-rest": { color: "var(--muted)" },

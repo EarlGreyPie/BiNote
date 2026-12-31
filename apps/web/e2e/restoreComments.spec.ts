@@ -24,7 +24,7 @@ for (const { name, saved, up, edited } of [
     }
     const kept = up ?? saved;
     await lines(kept);
-    await menu(page, "파일", "버전·서식", /^버전 목록/);
+    await menu(page, "파일", "버전·템플릿", /^버전 목록/);
     const dlg = page.getByRole("dialog", { name: "버전 목록" });
     await dlg.getByRole("textbox", { name: "버전 이름" }).fill("처음 버전");
     await dlg.getByRole("button", { name: /^지금 (판|버전) 남기기$/ }).click();
@@ -35,10 +35,10 @@ for (const { name, saved, up, edited } of [
     await page.keyboard.insertText(edited);
     await lines(edited);
 
-    await menu(page, "파일", "버전·서식", /^버전 목록/);
+    await menu(page, "파일", "버전·템플릿", /^버전 목록/);
     await dlg.getByRole("option", { name: /처음 버전/ }).click();
-    await dlg.getByRole("button", { name: /^이 (판|버전)으로 되살리기$/ }).click();
-    await expect(dlg.getByRole("option", { name: /되살리기 전/ })).toBeVisible();
+    await dlg.getByRole("button", { name: /^이 버전으로 되돌리기$/ }).click();
+    await expect(dlg.getByRole("option", { name: /되돌리기 전/ })).toBeVisible();
     await dlg.getByRole("button", { name: "닫기" }).click();
     await lines(kept);
 

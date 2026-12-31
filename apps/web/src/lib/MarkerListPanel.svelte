@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookTurnSelect from "./BookTurnSelect.svelte";
   import ListPanel from "@mmlce/ui/ListPanel.svelte";
   import ListRow from "@mmlce/ui/ListRow.svelte";
   import { barBeatAt, barsOfRange, cmp, positionToSeconds, structureMarkers, toFloat, type Marker, type Rat, type Song } from "@mmlce/core";
@@ -8,7 +9,7 @@
   /**
    * 마커 목록 창 (실험실 → 고르기·고치기 ▸, beta.6). 템포 목록처럼 띄운 채로 곡을 보며 쓴다 (오른쪽 아래, 모달 아님).
    * 구조 마커만 보인다 (작업 메모는 메모 목록이 맡는다). 목록은 늘 지금 곡에서 다시 만든다.
-   * 줄을 누르면 그 자리로, 줄 끝 단추로 "여기부터 다음 마커 앞까지"를 반복 구간으로 잡거나 구간 복제 창을 연다. 곡은 바꾸지 않는다
+   * 줄을 누르면 그 자리로, 줄 끝 버튼으로 줄 아래 칸을 펼쳐(한 번에 한 줄) "여기부터 다음 마커 앞까지"를 반복 구간으로 잡거나, 구간 복제 창을 열거나, 마커를 지운다 (실행 취소 한 칸)
    */
   interface Props {
     song: Song;
@@ -23,14 +24,21 @@
     onorder?: (() => void) | undefined;
     /** 실험실 cutMarker: 이 마커에서 악보책 나누기를 켜고 끈다 (없으면 버튼도 없다) */
     oncut?: ((marker: Marker, on: boolean) => void) | undefined;
+    /** 나눌 자리 마커가 넘어가는 방법을 바꾼다 (펼친 칸, 나눌 자리에만) */
+    onpause?: ((marker: Marker, pause: boolean) => void) | undefined;
+    /** 마커를 지운다. 나눌 자리 마커면 그 마커로 정한 나누기도 함께 지워진다 */
+    onremove: (marker: Marker) => void;
     /** 곡 끝 (마지막 마커 구간의 끝) */
     songEnd: Rat;
     onclose: () => void;
   }
 
-  let { song, now, onseek, onloop, oncopy, onorder, oncut, songEnd, onclose }: Props = $props();
+  let { song, now, onseek, onloop, oncopy, onorder, oncut, onpause, onremove, songEnd, onclose }: Props = $props();
 
   let panel: HTMLDialogElement;
+  const panelId = $props.id();
+  /** 아래 칸을 펼친 마커 (한 번에 하나) */
+  let opened = $state<string | undefined>();
   $effect(() => {
     panel.show();
   });
@@ -40,8 +48,8 @@
       .slice()
       .sort((a, b) => cmp(a.at, b.at)),
   );
-  /** 마커 k 구간의 끝: 다음 마커 자리, 없으면 곡 끝 */
-  const spanEnd = (k: number): Rat => rows[k + 1]?.at ?? songEnd;
+  /** 마커 k 구간의 끝: 다음 마커 자리(표시 마커는 구간을 나누지 않는다), 없으면 곡 끝 */
+  const spanEnd = (k: number): Rat => rows.find((m, i) => i > k && !m.check)?.at ?? songEnd;
   const hereIndex = $derived.by(() => {
     if (now === undefined) return -1;
     let found = -1;
@@ -86,10 +94,17 @@
         {#snippet trail()}
           <span class="time">{clock(m.at)}</span>
           {#if oncut}<button class="small cut" class:on={m.cut} aria-pressed={m.cut === true} aria-label={t("ui.cutMarkerCheck")} title={t("ui.cutMarkerCheck")} onclick={(e) => (e.stopPropagation(), oncut(m, !m.cut))}><Icon name="scissors" size={14} /></button>{/if}
-          <button class="small" disabled={!span} title={t("ui.markerListLoopHelp")} onclick={(e) => (e.stopPropagation(), onloop(m.at, spanEnd(k)))}>{t("ui.markerListLoop")}</button>
-          <button class="small" disabled={!span} title={t("ui.markerListCopyHelp")} onclick={(e) => (e.stopPropagation(), span && oncopy(span[0], span[1]))}>{t("ui.markerListCopy")}</button>
+          <button class="small more" aria-label={t("ui.more")} title={t("ui.more")} aria-expanded={opened === m.id} aria-controls={opened === m.id ? `${panelId}-more` : undefined} onclick={(e) => (e.stopPropagation(), (opened = opened === m.id ? undefined : m.id))}><Icon name={opened === m.id ? "chevron-up" : "chevron-down"} size={14} /></button>
         {/snippet}
       </ListRow>
+      {#if opened === m.id}
+        <div class="opened" id="{panelId}-more" role="group" aria-label={m.label || where(m.at)}>
+          {#if m.cut && onpause}<div class="turn"><BookTurnSelect pause={m.pause === true} onchange={(pause) => onpause(m, pause)} /></div>{/if}
+          <button class="small" disabled={!span} title={t("ui.markerListLoopHelp")} onclick={() => onloop(m.at, spanEnd(k))}>{t("ui.markerListLoop")}</button>
+          <button class="small" disabled={!span} title={t("ui.markerListCopyHelp")} onclick={() => span && oncopy(span[0], span[1])}>{t("ui.markerListCopy")}</button>
+          <button class="small" title={m.cut ? t("ui.markerDeleteCutHelp") : t("ui.markerDelete")} onclick={() => onremove(m)}>{t("ui.markerDelete")}</button>
+        </div>
+      {/if}
     {/each}
   </ListPanel>
   <p class="muted small">{t("ui.markerListHelp")}</p>
@@ -138,6 +153,22 @@
   .time {
     min-width: 3.5em;
     text-align: right;
+  }
+  /* 펼친 칸: 버튼을 줄 끝에 맞추고, 좁으면 줄을 바꾼다 */
+  .opened {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 2px 8px 8px;
+  }
+  .turn {
+    flex: 1 1 100%;
+    padding: 2px 0 4px;
+  }
+  .more {
+    display: inline-flex;
+    align-items: center;
   }
   button.small {
     min-width: 0;

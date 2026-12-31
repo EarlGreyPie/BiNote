@@ -41,7 +41,8 @@ describe("타악기 한 높이 출력", () => {
     // 같은 트랙은 같은 바꾼 트랙 (게임 글 캐시)
     expect(pitchlessForOutput(s, MOBILE_PROFILE).tracks[0]).toBe(out.tracks[0]);
     const cy = gameScores(s, 6).find((x) => x.trackIds.includes("cy"))!.texts.find((x) => x.trackId === "cy")!.text;
-    expect(cy).toBe("l8cc");
+    // 짧은 악보라 곡 끝까지 쉼표가 붙는다 (sheetEnd)
+    expect(cy).toMatch(/^l8cc(r|$)/);
     const pn = gameScores(s, 6).find((x) => x.trackIds.includes("pn"))!.texts.find((x) => x.trackId === "pn")!.text;
     expect(parseMml(pn).notes.map((n) => n.pitch)).toEqual([73, 74]);
   });

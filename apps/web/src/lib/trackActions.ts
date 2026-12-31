@@ -1,4 +1,4 @@
-import type { Track } from "@mmlce/core";
+import type { Track, TrackClef } from "@mmlce/core";
 import type { ListenAll } from "./listenAll";
 import type { TrackViewState } from "./projectEditor";
 import type { VolumeStepper } from "./trackVolumeStep";
@@ -55,6 +55,9 @@ export interface TrackActions {
   /** 멜로디 트랙인지 (표시했거나 악보 첫 트랙), 표시 켜고 끄기 (실행 취소에 들어간다) */
   isMelody(trackId: string): boolean;
   setMelody(trackId: string, on: boolean): void;
+  /** 오선보의 음자리표 (실험실). 선택할 수 없는 트랙(큰보표 악기, 타악기)이면 undefined */
+  clefOf?(trackId: string): TrackClef | "auto" | undefined;
+  setClef?(trackId: string, clef: TrackClef | "auto"): void;
   /**
    * 볼륨 일괄 조정 창을 이 트랙("track") 또는 이 트랙이 든 악보("score") 범위, 방식 "올리고 내리기"로 연다.
    * 그 트랙을 고른 트랙으로 삼는다. 없으면 메뉴에 안 보인다

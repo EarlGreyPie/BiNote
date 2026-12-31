@@ -131,12 +131,10 @@ export interface GameProfile {
    */
   readonly tieBendLimit: number;
   /**
-   * 연주 누락음 위험 (실험실): 같은 악보에서 같은 샘플 구간 Z 안에 maxNoteMs보다 짧은 음을 minRun개 이상 쉼 없이(음 사이 틈 gapMs 미만)
-   * 친 트랙이 minTracks개 이상이고, 그 연속이 같은 순간(착지 시각 차 gapMs 이내) gapMs보다 짧은 틈으로 다음 음(착지 음)에 넘어갈 때,
-   * 구간 Z의 그 빠른 음과 그 순간 구간 Z에서 시작하는 음(빠른 음이 없던 트랙 음 포함)을 시각·악보 트랙 순으로 세어 maxStarts개를 넘는 음이
-   * 게임에서 빠진다. 구간은 음색 경계(timbreBoundaries)로 나눈다. 이 규칙이 없는 게임이면 null. 고치기는 빠질 음을 gapMs 이상 늦춘다 (pending fastRunDrop)
+   * 연주 누락음(음 씹힘): 한 악기의 같은 샘플 구간(timbreBoundaries)에서 소리가 동시에 voices개까지 나고, 넘는 음은 게임에서 빠진다.
+   * 재지 않은 게임이면 null이고, 그때는 검사와 고치기를 하지 않는다 (@mmlce/mml voice-limit.ts, pending voiceLimit)
    */
-  readonly fastRunDrop: FastRunDropRule | null;
+  readonly voiceLimit: VoiceLimitRule | null;
   /**
    * 악보 하나에 연주자가 들어가는 방법: 첫 연주자(악보 악기)가 1~firstMax트랙, 그다음 연주자(트랙 악기)는 한 명이 othersEach트랙씩.
    * 합주 안내의 인원 계산이 읽는다 (@mmlce/mml ensemble.ts). 모르는 게임이면 null이고, 그때는 악보 하나를 한 명으로 센다 (pending ensembleSeats).
@@ -150,17 +148,25 @@ export interface GameProfile {
   readonly pending: readonly PendingItem[];
 }
 
-export interface FastRunDropRule {
-  /** 같은 순간 이렇게 움직이는 트랙이 이만큼 이상이어야 한다 (한 트랙 안에서 되풀이하는 음은 빠지지 않았다) */
-  readonly minTracks: number;
-  /** 같은 구간의 빠른 음과 그 순간 시작하는 음을 차례로 세어 이만큼까지는 나고, 넘는 음부터 빠진다 */
-  readonly maxStarts: number;
-  /** 이보다 짧은(ms) 음을 빠른 음으로 본다 */
-  readonly maxNoteMs: number;
-  /** 빠른 음이 이만큼 이상 잇달아야 한다 */
-  readonly minRun: number;
-  /** 음 사이 틈이 이보다 짧으면(ms) 쉼 없이 이어진 것으로 본다. 같은 순간도 착지 시각 차가 이 안이면 같다고 본다 */
-  readonly gapMs: number;
+export interface VoiceLimitRule {
+  /** 악기와 샘플 구간마다 동시에 나는 소리 수 */
+  readonly voices: number;
+  /** 끝난 소리가 자리를 차지하는 시간 (ms) */
+  readonly holdMs: number;
+  /** 직접 고칠 때 권하는 간격 (ms): 앞 음을 다음 음보다 이만큼 먼저 끝낸다. 0.31초를 비운 시험 43번 가운데 한 번은 빠져 holdMs보다 넉넉히 둔다. 계산에는 쓰지 않는다 */
+  readonly clearMs: number;
+  /**
+   * 마지막 이만큼의 자리까지 쓰는 순간은 아슬아슬한 자리로 나눠 알리고, 고치기의 2단계는 이만큼을 비운다.
+   * 합주 녹화(2026-12-31)에서 8개가 꽉 찬 음 325개 가운데 7개가 빠졌고, 7개 이하에서는 빠지지 않았다
+   */
+  readonly spare: number;
+  /** 같은 높이의 두 음을 겹쳐 친 음으로 보는 시작 시각 차 (ms) */
+  readonly nearMs: number;
+  /**
+   * 주선율을 먼저 시작하게 밀 때(틱밀기) 앞서는 시간 (ms). 재서 정한 값이 아니다: 합주 녹화에서 12~18ms 먼저 시작한 주선율은 지켜지지 않았고,
+   * 22~35ms 늦게 시작한 음은 대부분, 47ms 늦게 시작한 음은 모두(20번 가운데 20번) 빠졌다. 그래서 35ms를 갓 넘는 값으로 두었고, 합주에서 시험하지 않았다
+   */
+  readonly leadMs: number;
 }
 
 export interface SampleZone {
@@ -216,7 +222,7 @@ export type PendingKey =
   | "lengthAfterTie"
   | "octaveCrossingAccidental"
   | "nCommand"
-  | "fastRunDrop"
+  | "voiceLimit"
   | "lengthTicks"
   | "borrowedMeasurements"
   | "trackCharLimits"
@@ -440,27 +446,13 @@ export const MOBILE_PROFILE: GameProfile = {
   ornamentRepeatLower: { single: 3, chord: 5 },
   // c&>c(12반음)·c&g까지는 다시 치지 않음을 확인했다(2026-10-14). 24는 재생의 벤드 범위에 맞춘 가정 (pending tieBendLimit)
   tieBendLimit: 24,
-  // 음씹힘 재현 실험(2026-10-31, 모바일, 피아노·류트, 아리아 한 곡에서 잘라 낸 판들. dev docs/NOTE_DROP_RESEARCH.md 6.6절):
-  // t116 24분음표(86ms)·16분음표(129ms) 둘 뒤 화음은 빠지고 t60 24분음표(167ms)는 나옴 → 경계 150ms.
-  // 트랙 3개는 빠지고 2개는 나옴, 짧은 음 하나는 나옴, 착지 음 앞 r64(t116 32ms)는 나옴.
-  // 같은 날 이어진 시험: 꾸밈음(o3e~o4d+ 구간)은 그대로 두고 착지 화음만 다른 구간(o4a+·o5d+·o5f)으로 옮기면 나오고, 같은 구간
-  // (o4c+·o4d+·o3g+)이면 빠짐. 꾸밈음만 한 옥타브 위(o4e~ 구간)로 옮기면 그 구간의 착지 음 E4만 빠지고 C4·G3은 나옴.
-  // 볼륨은 상관없었다 → 빠른 음 연속과 같은 샘플 구간의 착지 음만 빠진다 (pending fastRunDrop)
-  // 이어서 잰 것(같은 날): 트랙 2개 × 빠른 음 3개(합 6)도 빠지고, 트랙 2개 × 2개(합 4)는 나온다 → 트랙 수보다 같은 구간의 빠른 음
-  // 합이 기준이다. 계속 울리던 같은 구간 음을 빼도, 화면 30·60fps에서도 똑같이 빠졌다.
-  // 세 번째 시험(같은 날): 합 5(트랙 2개 × 3·2개, 트랙 3개 × 2·2·1개)도 빠짐 → 기준 5, 빠른 음 하나뿐인 트랙도 합에 든다.
-  // 꾸밈음 없이 쉼표 뒤 같은 순간 친 같은 구간 음(트랙 5의 G3)도 함께 빠짐 → 착지 음만이 아니라 그 순간 그 구간에서 시작하는 음이 모두 빠진다.
-  // 아리아 62마디(o4e~o5d+ 구간 꾸밈음 6개 → 화음 C5·E5·G4)는 예측대로 셋 다 빠짐. 실로폰은 구간(o3e~o4f)대로 피아노에선 살던 E4까지 빠짐,
-  // 바이올린은 구간이 갈려 빠지지 않음(예측대로). 플루트는 한 구간인데도 빠지지 않음(계속 울리는 악기는 다를 수 있어 아직 판단 보류).
-  // 62마디 착지 음을 r64(t114 33ms) 늦추면 C5·E5는 살고 G4는 여전히 빠짐, r48(44ms)·r32(66ms)는 셋 다 남 → 틈 기준을 40ms로 올림
-  // (t116 r64 32ms는 38마디에서 살았지만 아슬아슬해 위험으로 본다).
-  // 네 번째 시험(같은 날): 합 4(트랙 2개 × 2개, 6트랙 판)는 트랙 1의 C4는 살고 트랙 5의 G3은 빠짐 → 빠른 음과 그 순간 시작하는 음을
-  // 트랙 순으로 세어 5개까지 나고 6번째부터 빠진다(합 4 + C4 = 5 남, + G3 = 6 빠짐. 트랙 2개뿐인 판의 합 4 + C4 = 5도 남았다).
-  // 두 옥타브 올린 A판: 바이올린(o5c+ 이상 한 구간)은 셋 다 빠지고, 플루트는 o6e 경계 아래 C6·G5만 빠지고 E6은 남음 → 계속 울리는 악기도 같다.
-  // 낮은 A판과 플루트 경계 판(o3d~o3f+ 꾸밈음 6개 뒤 G3~E4)에서 플루트 o5d 아래는 빠지지 않았다. 그 음역은 샘플 하나(o5d 1.51초가
-  // 샘플 길이 식과 맞음)라 경계 때문은 아니다. 까닭은 아직 모른다 (dev docs/NOTE_DROP_RESEARCH.md 6.6.6절).
-  // 큰북은 트랙 셋 × 빠른 음 2개 뒤 착지도 났다 → 타악기는 세지 않는다 (검사기 fastRunMoments)
-  fastRunDrop: { minTracks: 2, maxStarts: 5, maxNoteMs: 150, minRun: 1, gapMs: 40 },
+  // 동시에 나는 수 시험(2026-12-31, 피아노·바이올린, 혼자 3트랙, 11가지를 네 번씩): 44번 모두 8개까지 나고 9번째부터 빠졌다.
+  // 끝난 소리는 0.25초 뒤에도 자리를 차지했고 0.31초 뒤에는 비어 있었다(연주 시각이 흔들려 실제로는 0.25~0.28초) → 270ms, 여유 40ms.
+  // 쉼표를 두는 것과 앞 음을 늘이는 것은 같았다. 볼륨은 상관없고, 다른 샘플 구간의 음은 빠지지 않는다(2026-10-31 아리아 시험).
+  // 합주 영상(Grand Escape, 바이올린 연주자 셋)에서는 이미 8개 이상 울리던 21번 모두 빠져, 같은 악기의 연주자들이 자리를 함께 쓰는 것으로 본다.
+  // 큰북은 빠지지 않아 타악기는 세지 않는다. nearMs는 재서 정한 값이 아니다: 틱밀기로 민 음(t146의 점64분음표 39ms)까지 겹쳐 친 음으로 본다.
+  // 2026-10-31에 정한 옛 규칙(빠른 음 뒤 6번째부터 빠짐)은 이 규칙에서 긴 음이 차지한 자리를 뺀 것과 같다. 아리아 24판과 견준 것은 voice-drop.test.ts
+  voiceLimit: { voices: 8, holdMs: 270, clearMs: 350, spare: 1, nearMs: 65, leadMs: 36 },
   // 실측으로 확인한 볼륨 곡선·악기별 음역·트레몰로 빠르기는 넣지 않는다 (위 주석에 잰 날과 결과)
   // 되는 나눔 3+1+1+1, 2+1+1+1+1, 1×6 / 안 되는 나눔 2+2+2, 3+3, 4+1+1 (게임에서 확인, 가이드북 "게임 규칙". 4+1+1은 2026-12-24)
   ensembleSeats: { firstMax: 3, othersEach: 1 },
@@ -468,7 +460,7 @@ export const MOBILE_PROFILE: GameProfile = {
     {
       key: "playerChannelSeparation",
       scope: "sound",
-      note: "연주자(악보)마다 소리 채널이 따로인지. 여러 연주자가 같은 악기로 같은 음을 함께 쳐도 서로 끊지 않는다고 본다",
+      note: "여러 연주자가 같은 악기로 같은 음을 함께 쳐도 앞 음이 끊기지 않는다고 본다. 동시에 나는 소리 수는 같은 악기의 연주자들이 함께 쓰는 것으로 보인다 (voiceLimit)",
       since: "2026-10-31",
     },
     {
@@ -541,16 +533,16 @@ export const MOBILE_PROFILE: GameProfile = {
       since: "2026-10-31",
     },
     {
-      key: "fastRunDrop",
+      key: "voiceLimit",
       scope: "sound",
       note:
-        "같은 악보에서 같은 샘플 구간에 150ms보다 짧은 음을 쉼 없이 친 트랙이 2개 이상이고 같은 순간 40ms보다 짧은 틈으로 넘어가면, " +
-        "그 구간의 빠른 음과 그 순간 시작하는 음(다른 트랙 음 포함)을 트랙 순으로 세어 5개를 넘는 음이 빠지는지와 그 기준값. " +
-        "피아노·류트·실로폰·바이올린·플루트로 확인했다. 틈 40ms는 33ms에서 하나가 빠지고 44ms에서 모두 난 데서 잡은 여유값이다. " +
-        "플루트 o5d 아래는 빠른 음 6개 뒤에도 빠지지 않았다(샘플 하나인 음역이라 경계 때문은 아니고 까닭은 모름). 지금은 그대로 알린다. 빠른 음 자체가 빠지는지는 재지 않았다. " +
-        "타악기는 큰북으로 재 보니 빠지지 않아 세지 않는다(심벌즈는 판정 못 함). 같은 높이를 여러 트랙이 잇달아 칠 때는 재지 않았다. " +
-        "구간 경계를 재지 않은 악기(타악기 등)는 전체를 한 구간으로 본다",
-      since: "2026-10-31",
+        "한 악기의 같은 샘플 구간에서 소리가 동시에 8개까지 난다는 것은 PC와 Galaxy S26 Ultra에서 확인했다 (2026-12-31). 끝난 소리는 약 0.27초 동안 자리를 차지한다고 본다. " +
+        "피아노와 바이올린을 혼자 3트랙으로 친 녹음 44번으로 확인했다. 연주자가 여럿이어도 같은 악기면 자리를 함께 쓴다는 것은 바이올린 합주 녹화로만 보았다. 합주에서는 8개로 꽉 찬 자리의 음도 가끔(325개 가운데 7개) 빠졌다. " +
+        "재지 않은 것: 기기마다 빠지는 음이 다른 까닭, 다른 악기의 자리 수와 시간, 여러 연주자의 음이 같은 순간 시작할 때 누구의 음이 빠지는지, 빠진 음이 자리를 차지하지 않는지, " +
+        "샘플이 끝난 긴 음이 계속 자리를 차지하는지, 샘플 구간을 넘어 이은 음이 어느 구간의 자리를 차지하는지, 심벌즈. " +
+        "주선율을 얼마나 먼저 시작해야 지켜지는지(틱밀기, 36ms로 본다). " +
+        "2026-10-31 아리아 시험 24판 가운데 5판은 이 값과 맞지 않는다",
+      since: "2026-12-31",
     },
   ],
 };
@@ -660,10 +652,10 @@ export const PC_PROFILE: GameProfile = {
   pitchlessInstruments: [...MOBILE_PROFILE.pitchlessInstruments, "snare-drum"],
   // 심벌즈 o2d+만 21반음 낮은 징 소리 (음원 파일, 이용자 표도 같다)
   pitchedKeys: { cymbal: [39] },
-  // 모바일에서 샘플 구간으로 잰 규칙이다. PC는 구간 짜임이 다르고 빠지는지도 모른다
-  fastRunDrop: null,
+  // 모바일에서 잰 규칙이다. PC는 재지 않았다
+  voiceLimit: null,
   pending: [
-    ...MOBILE_PROFILE.pending.filter((p) => !["fastRunDrop", "mobileInstrumentPrograms", "newInstrumentValues", "tieBendLimit"].includes(p.key)).map((p) => (p.key === "sampleDecay" ? { ...p, instruments: PC_NO_DECAY } : p)),
+    ...MOBILE_PROFILE.pending.filter((p) => !["voiceLimit", "mobileInstrumentPrograms", "newInstrumentValues", "tieBendLimit"].includes(p.key)).map((p) => (p.key === "sampleDecay" ? { ...p, instruments: PC_NO_DECAY } : p)),
     {
       key: "pcSampleValues",
       scope: "sound",
@@ -699,7 +691,7 @@ export const PC_PROFILE: GameProfile = {
       scope: "sound",
       note:
         "PC에서 잰 값이 없어 화음 수를 뺀 옥타브·템포·볼륨 범위와 볼륨 곡선, 화음 음량을 모바일 값으로 빌려 쓴다. " +
-        "빠른 음 빠짐은 모바일에서 샘플 구간으로 잰 규칙이라 PC 곡에는 대지 않는다",
+        "연주 누락음은 모바일에서 잰 규칙이라 PC 곡에는 대지 않는다",
       since: "2026-11-16",
     },
     {

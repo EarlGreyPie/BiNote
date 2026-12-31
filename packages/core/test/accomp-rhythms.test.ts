@@ -249,6 +249,28 @@ describe("박자와 길이", () => {
     }
   });
 
+  it("16분 스윙: 16분 쌍만 비율대로 나뉘고 8분 자리는 그대로다", () => {
+    const starts = (swing: (typeof SWING_RATIOS)[number]) => [...new Set(plan([ch(2, "m7")], "swing16", { count: 2, swing }).tracks.flat().map((n) => `${n.start.n}/${n.start.d}`))].sort();
+    expect(starts("2:1")).toEqual(["0/1", "1/2", "1/4", "11/24", "23/24", "3/4"]);
+    expect(starts("3:1")).toEqual(["0/1", "1/2", "1/4", "15/32", "3/4", "31/32"]);
+    expect(starts("3:2")).toEqual(["0/1", "1/2", "1/4", "19/20", "3/4", "9/20"]);
+  });
+
+  it("16분 스윙: 어느 비율, 음 수에서도 한 트랙의 음이 겹치지 않는다", () => {
+    for (const swing of SWING_RATIOS)
+      for (const count of [2, 3, 4] as const)
+        for (const track of plan(TWO_FIVE_ONE, "swing16", { count, swing }).tracks)
+          track.forEach((n, i) => i > 0 && expect(cmp(add(track[i - 1]!.start, track[i - 1]!.dur), n.start), `${swing} ${count}`).toBeLessThanOrEqual(0));
+  });
+
+  it("16분 스윙은 PC에서 2:1과 3:1이면 모두 쓸 수 있고, 3:2는 다른 스윙 리듬처럼 쓸 수 없는 길이가 있다", () => {
+    const { length } = getProfile("pc");
+    const lost = (id: AccompPattern, swing: (typeof SWING_RATIOS)[number]) => plan(TWO_FIVE_ONE, id, { count: 3, swing }).tracks.flat().filter((n) => !writable(n.dur, length)).length;
+    expect([lost("swing16", "2:1"), lost("swing16", "3:1")]).toEqual([0, 0]);
+    expect(lost("swing16", "3:2")).toBeGreaterThan(0);
+    expect(lost("charleston", "3:2")).toBeGreaterThan(0);
+  });
+
   it("반 마디 칸에서는 자리가 든 칸의 화음을 쓰고, 넘어가는 근음은 새로 친다", () => {
     const half = (i: number) => ({ start: rat(i, 2), end: rat(i + 1, 2), bar: 1, pickup: false });
     const cells = [{ cell: half(0), choice: ch(0, "major") }, { cell: half(1), choice: ch(5, "major") }];

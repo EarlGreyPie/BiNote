@@ -201,3 +201,20 @@ test("오선보: 같은 마디를 두 악보에 녹음하면 띠가 겹쳐도 �
   await expect(bands.first()).not.toHaveClass(/active/);
   expect(errors).toEqual([]);
 });
+
+test("폰에서는 닫기가 제목 옆에 있고, 녹음하는 동안 녹음 방식 설명을 접는다", async ({ page }) => {
+  await start(page, "피아노롤");
+  const bar = page.locator(".record-bar");
+  const about = bar.getByText("원래 있던 음은 그대로 둡니다.");
+  const middle = async (l: ReturnType<typeof bar.locator>) => l.evaluate((e) => (e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2);
+  await expect(about).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(about).toBeVisible();
+  const title = await middle(bar.locator("strong"));
+  expect(Math.abs(title - (await middle(bar.getByRole("button", { name: "닫기" }))))).toBeLessThan(6);
+  await page.locator('[data-guide="record.start"]').click();
+  await expect(page.locator('[data-guide="record.stop"]')).toBeVisible();
+  await expect(about).toBeHidden();
+  await page.locator('[data-guide="record.stop"]').click();
+  await expect(about).toBeVisible();
+});

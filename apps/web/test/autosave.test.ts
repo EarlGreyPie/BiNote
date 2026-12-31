@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AutosaveQueue, AutosaveTracker, noteSave, SAVE_FAIL_LIMIT, SAVE_HEALTHY, saveTrouble } from "../src/lib/autosave";
+import { AutosaveClock, AutosaveQueue, AutosaveTracker, noteSave, SAVE_FAIL_LIMIT, SAVE_HEALTHY, SAVE_MAX_WAIT_MS, SAVE_REST_MS, saveTrouble } from "../src/lib/autosave";
 
 describe("AutosaveTracker", () => {
   it("연 그대로면 적지 않고, 고친 상태는 적는다", () => {
@@ -230,5 +230,43 @@ describe("자동 보존 상태 (보존 안 됨 배지)", () => {
     expect(saveTrouble(noteSave(SAVE_HEALTHY, "quota"))).toBe("quota");
     // 다음 실패의 까닭이 다르면 그 까닭을 따른다
     expect(saveTrouble(noteSave(noteSave(SAVE_HEALTHY, "quota"), "failed"))).toBe("failed");
+  });
+});
+
+describe("AutosaveClock", () => {
+  it("쉬면 1.5초 뒤, 쉬지 않고 고치면 처음 고친 때부터 10초 안에 적는다", () => {
+    const clock = new AutosaveClock();
+    expect(clock.edited(0)).toBe(SAVE_REST_MS);
+    let due = 0;
+    // 0.5초마다 고친다: 다음 편집 전에 때가 되면 적는다
+    for (let now = 500; now <= 60_000; now += 500) {
+      due = now + clock.edited(now);
+      if (due < now + 500) break;
+    }
+    expect(due).toBe(SAVE_MAX_WAIT_MS);
+    clock.saving();
+    expect(clock.edited(due + 100)).toBe(SAVE_REST_MS);
+  });
+
+  it("기기 시계가 뒤로 가도 멈추지 않는다", () => {
+    const clock = new AutosaveClock();
+    clock.edited(100_000);
+    expect(clock.edited(5)).toBe(SAVE_REST_MS);
+  });
+});
+
+describe("AutosaveQueue.add", () => {
+  it("앞 저장이 끝난 뒤에 하고, 실패해도 다음 저장을 막지 않는다", async () => {
+    const log: string[] = [];
+    const tracker = new AutosaveTracker<string>();
+    tracker.reset("open");
+    const queue = new AutosaveQueue(tracker);
+    const first = queue.flush("a", () => async () => (await Promise.resolve(), log.push("a"), true));
+    const added = queue.add(async () => (log.push("b"), Promise.reject(new Error("막힘"))));
+    const last = queue.flush("c", () => async () => (log.push("c"), true));
+    await Promise.all([first, last]);
+    expect(await added).toBe(false);
+    expect(log).toEqual(["a", "b", "c"]);
+    expect(tracker.dirty("c")).toBe(false);
   });
 });

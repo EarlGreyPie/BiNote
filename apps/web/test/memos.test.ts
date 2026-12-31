@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rat, type Marker } from "@mmlce/core";
+import { layoutMemoRow } from "../src/lib/memoRow";
 import { memoListOf, memoWhere } from "../src/lib/memos";
 import { eventLabels, memoLabelText, type RollView } from "../src/lib/roll";
 import { DEFAULT_SETTINGS, keysOf, PRESET_BINDINGS, resolve } from "../src/lib/keymap";
@@ -17,6 +18,13 @@ describe("작업 메모 목록", () => {
     expect([all.open, all.total]).toEqual([1, 2]);
     expect(all.markers.map((m) => m.id)).toEqual(["m1"]);
     expect(memoListOf({ markers }, true).memos.map((m) => m.id)).toEqual(["m2"]);
+  });
+
+  it("인쇄 줄바꿈은 할 일로 세지 않고, 메모 줄에는 다른 표시로 보인다", () => {
+    const withBreak: Marker[] = [...markers, { id: "m4", at: rat(3), label: "줄 바꿈", kind: "memo", print: "line" }];
+    const all = memoListOf({ markers: withBreak }, false);
+    expect([all.open, all.total, all.memos.length]).toEqual([1, 2, 2]);
+    expect(layoutMemoRow(withBreak, (at) => (at.n / at.d) * 200, (text) => text.length * 6).at(-1)).toMatchObject({ id: "m4", print: "line", shown: "↵ 줄 바꿈" });
   });
 
   it("자리 글: 한 자리는 마디:박, 범위는 시작 - 끝", () => {

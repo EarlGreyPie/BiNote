@@ -16,6 +16,8 @@ export interface TabEventItem {
   readonly memo?: "open" | "done";
   /** 나눌 자리 마커 (피아노롤 EventLabel.cut과 같다): 이름 앞에 가위, 자리에 굵은 선 */
   readonly cut?: true;
+  /** 소리 지키기로 넘어가는 나눌 자리: 가위 옆에 쉼 아이콘 */
+  readonly pause?: true;
 }
 
 /** 변속 줄의 칸: 0 = 위 칸(템포), 1 = 아래 칸(박자·마커·조표). 피아노롤 이벤트 줄과 같은 순서 */
@@ -51,15 +53,15 @@ export function layoutTabEvents(
   items: readonly TabEventItem[],
   xOf: (at: Rat) => number,
   widthOf: (text: string) => number,
-  /** 나눌 자리 마커 이름 앞 가위의 폭 */
-  iconWidth = 0,
+  /** 나눌 자리 마커 이름 앞 아이콘의 폭 */
+  iconWidth: (item: TabEventItem) => number = () => 0,
 ): TabEventSpot[] {
   const spots: TabEventSpot[] = [];
   const lastRight = [-Infinity, -Infinity];
   for (const e of [...items].sort((a, b) => cmp(a.at, b.at))) {
     const row = tabEventRowOf(e.kind);
     const left = Math.max(xOf(e.at) + 3, lastRight[row]! + 4);
-    const right = left + widthOf(e.text) + (e.cut ? iconWidth : 0);
+    const right = left + widthOf(e.text) + (e.cut ? iconWidth(e) : 0);
     spots.push({ ...e, row, left, right });
     lastRight[row] = right;
   }

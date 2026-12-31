@@ -20,6 +20,10 @@ describe("곡 파일의 외부 MIDI 값", () => {
   it("맞는 칸만 읽고, 틀린 칸은 자동이나 보내지 않음으로 둔다", () => {
     expect(parseListenVoice({ out: "midi" })).toEqual({ out: "midi" });
     expect(parseListenVoice({ out: "midi", channel: 16, program: 0, bankMsb: 1, bankLsb: 2, port: "내 신디" })).toEqual({ out: "midi", channel: 16, program: 0, bankMsb: 1, bankLsb: 2 });
+    expect(parseListenVoice({ out: "midi", asWritten: true })).toEqual({ out: "midi", asWritten: true });
+    expect(parseListenVoice({ out: "midi", asWritten: "yes" })).toEqual({ out: "midi" });
+    expect(withMidi({ out: "midi", asWritten: true }, { channel: 10 })).toEqual({ out: "midi", channel: 10, asWritten: true });
+    expect(withMidi({ out: "midi", asWritten: true }, { asWritten: undefined })).toEqual({ out: "midi" });
     expect(parseListenVoice({ out: "midi", channel: 0, program: 128, bankMsb: "1", bankLsb: 1.5 })).toEqual({ out: "midi" });
     expect(parseListenVoice({ out: "usb" })).toBeUndefined();
   });
@@ -80,7 +84,7 @@ describe("장치 함께 쓰기", () => {
 });
 
 describe("되돌아오는 포트", () => {
-  it("같은 이름의 입력에서 시험 신호가 돌아온 뒤에만 그 입력을 무시한다", async () => {
+  it("입력에서 시험 신호가 돌아온 뒤에만 그 입력을 무시한다", async () => {
     const port = (name: string): Input => ({ name, onmidimessage: null });
     const [virtual, keys] = [port("가상 포트"), port("건반")];
     vi.stubGlobal("navigator", { ...LINUX, requestMIDIAccess: async () => ({ inputs: new Map([["v", virtual], ["k", keys]]), outputs: new Map(), onstatechange: null }) });
@@ -116,6 +120,21 @@ describe("되돌아오는 포트", () => {
     await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
     loop([0x90, 60, 80]);
     keys.onmidimessage?.({ data: new Uint8Array([0x90, 64, 80]) });
+    expect(onNoteOn.mock.calls.map(([p]) => p)).toEqual([64]);
+    stop();
+  });
+
+  it("윈도우 MIDI 설정의 한 쌍처럼 A로 보낸 것이 이름이 다른 B로 돌아와도 B를 무시한다", async () => {
+    const [a, b, keys]: Input[] = [{ name: "Loopback (A)", onmidimessage: null }, { name: "Loopback (B)", onmidimessage: null }, { name: "건반", onmidimessage: null }];
+    vi.stubGlobal("navigator", { ...LINUX, requestMIDIAccess: async () => ({ inputs: new Map([["a", a!], ["b", b!], ["k", keys!]]), outputs: new Map(), onstatechange: null }) });
+    const send = (input: Input, bytes: readonly number[]) => input.onmidimessage?.({ data: new Uint8Array(bytes) });
+    const onNoteOn = vi.fn();
+    const probe = vi.fn(() => send(b!, LOOP_PROBE));
+    watchLoop("Loopback (A)", probe);
+    const stop = await connectMidi({ onNoteOn, onNoteOff: () => {}, onDevices: () => {} });
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
+    send(b!, [0x90, 60, 80]);
+    send(keys!, [0x90, 64, 80]);
     expect(onNoteOn.mock.calls.map(([p]) => p)).toEqual([64]);
     stop();
   });

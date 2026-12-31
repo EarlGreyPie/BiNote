@@ -71,6 +71,16 @@ describe("splitSong 고정 자리·다른 자리", { timeout: 30_000 }, () => {
       else expect(p.lost).toBeGreaterThan(0);
     }
   });
+  it("화면에 보일 빠지는 소리는 겹친 음을 한 번만 세어 권 사이 틈보다 길지 않다", () => {
+    // 두 트랙이 끝까지 울리는 곡: 음마다 센 합(lost)은 틈의 두 배쯤이지만 빠지는 시간(gone)은 틈 하나다
+    const r = splitSong(song(["l4" + "cdef".repeat(12), "o3l4" + "cgeg".repeat(12)]), { ...MOBILE_PROFILE, charLimitPerScore: 40 });
+    expect(r.parts.length).toBeGreaterThan(1);
+    for (const p of r.parts.slice(0, -1)) {
+      expect(p.lost).toBeGreaterThan(1.5);
+      expect(p.gone).toBeGreaterThan(0.9);
+      expect(p.gone).toBeLessThan(1.1);
+    }
+  });
   it("어느 권의 다른 자리를 골라 고정해도 권 수가 늘지 않는다 (같은 정확한 계산으로 다시 나눈다)", () => {
     // 고정 없이 4권, 다른 자리는 정확한 최소 권 수로 확인한다. 전에는 고정하면 가장 멀리 넣기로만 다시 나눠
     // 27/16·7/4·15/8·17/8 자리를 고르면 5권이 됐다 (자리마다 글자 수가 들쭉날쭉한 곡)

@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("조표에 맞추기: 조 밖 음만 조표대로, 실행 취소 한 번에 돌아간다", async ({ page }) => {
-  await menu(page, "곡", "한꺼번에 바꾸기", /^조표에 맞추기/);
+  await menu(page, "곡", "한 번에 바꾸기", /^조표에 맞추기/);
   const dialog = page.locator("dialog[open]");
   await dialog.getByLabel("곡 전체").check();
   await expect(dialog).toContainText("음 4개 가운데 조 밖 음 1개를 맞춥니다");

@@ -46,6 +46,7 @@
   const ready = $derived(midiOut.state === "ready");
   const channels = $derived(new Set(rows.flatMap((r) => (r.channel === undefined ? [] : [r.channel]))).size);
   const mac = /Mac/.test(navigator.platform ?? "");
+  const win = /Win/.test(navigator.platform ?? "");
   const problem = $derived(
     midiOut.state === "unsupported" ? t("ui.midiOutUnsupported")
     : midiOut.state === "denied" ? t("ui.midiOutDenied")
@@ -88,10 +89,11 @@
       <p>{t("ui.midiOutHowSynthBody")}</p>
       <h3>{t("ui.midiOutHowVst")}</h3>
       <ol>
-        <li>{t(mac ? "ui.midiOutHowPortMac" : "ui.midiOutHowPort")}</li>
+        <li>{t(mac ? "ui.midiOutHowPortMac" : win ? "ui.midiOutHowPortWin" : "ui.midiOutHowPort")}</li>
         <li>{t("ui.midiOutHowHost")}</li>
         <li>{t("ui.midiOutHowPick")}</li>
       </ol>
+      {#if win}<p>{t("ui.midiOutHowPairWin")}</p>{/if}
       <p class="muted">{t("ui.midiOutHowLoop")}</p>
       <p class="muted">{t("ui.midiOutHowUnplug")}</p>
     </section>

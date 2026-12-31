@@ -206,15 +206,15 @@ describe("설정 가져오기", () => {
     expect((JSON.parse(to.getItem("mmlce.keymaps")!) as KeymapStore).user).toEqual(once.user);
   });
 
-  it("한도를 넘는 키 설정과 서식은 넣지 않고 이름을 알린다. 빠진 것이 고른 키 설정이면 쓰던 것을 그대로 쓴다", () => {
-    const f = fileOf(textOf(new Store({ "mmlce.keymaps": keymaps([keymap("n", "새 키", "F8")], { kind: "user", id: "n" }), "mmlce.templates": JSON.stringify([template("t", "새 서식")]) })));
+  it("한도를 넘는 키 설정과 템플릿은 넣지 않고 이름을 알린다. 빠진 것이 고른 키 설정이면 쓰던 것을 그대로 쓴다", () => {
+    const f = fileOf(textOf(new Store({ "mmlce.keymaps": keymaps([keymap("n", "새 키", "F8")], { kind: "user", id: "n" }), "mmlce.templates": JSON.stringify([template("t", "새 템플릿")]) })));
     const full = keymaps(Array.from({ length: USER_KEYMAP_LIMIT }, (_, i) => keymap(`k${i}`, `키 ${i}`)), { kind: "user", id: "k3" });
-    const to = new Store({ "mmlce.keymaps": full, "mmlce.templates": JSON.stringify(Array.from({ length: TEMPLATE_MAX }, (_, i) => template(`t${i}`, `서식 ${i}`))) });
-    expect(importInto(to, f).dropped).toEqual(["새 키", "새 서식"]);
+    const to = new Store({ "mmlce.keymaps": full, "mmlce.templates": JSON.stringify(Array.from({ length: TEMPLATE_MAX }, (_, i) => template(`t${i}`, `템플릿 ${i}`))) });
+    expect(importInto(to, f).dropped).toEqual(["새 키", "새 템플릿"]);
     expect(JSON.parse(to.getItem("mmlce.keymaps")!)).toEqual(JSON.parse(full));
   });
 
-  it("깨진 서식은 넣지 않고 같은 서식은 한 번만", () => {
+  it("깨진 템플릿은 넣지 않고 같은 템플릿은 한 번만", () => {
     const list = [template("t", "합주"), { ...template("u", "깨짐"), project: "{}" }];
     const f = fileOf(textOf(new Store({ "mmlce.templates": JSON.stringify(list) })));
     const to = new Store();
@@ -240,18 +240,18 @@ describe("설정 가져오기", () => {
 });
 
 describe("이전 설정으로 되돌리기", () => {
-  it("가져오기 전으로 돌아가고, 그 뒤에 새로 만든 키 설정과 서식은 남는다", () => {
-    const f = fileOf(textOf(new Store({ "mmlce.keyLock": "1", "mmlce.keymaps": keymaps([keymap("a", "온 것", "F8")], { kind: "user", id: "a" }), "mmlce.templates": JSON.stringify([template("t", "온 서식")]) })));
+  it("가져오기 전으로 돌아가고, 그 뒤에 새로 만든 키 설정과 템플릿은 남는다", () => {
+    const f = fileOf(textOf(new Store({ "mmlce.keyLock": "1", "mmlce.keymaps": keymaps([keymap("a", "온 것", "F8")], { kind: "user", id: "a" }), "mmlce.templates": JSON.stringify([template("t", "온 템플릿")]) })));
     const to = new Store({ "mmlce.tabPad": "x", "mmlce.keymaps": keymaps([keymap("m", "내 것")], { kind: "user", id: "m" }) });
     importInto(to, f);
     const now = JSON.parse(to.getItem("mmlce.keymaps")!) as KeymapStore;
     to.setItem("mmlce.keymaps", JSON.stringify({ ...now, user: [...now.user, keymap("later", "나중")] }));
-    to.setItem("mmlce.templates", JSON.stringify([...(JSON.parse(to.getItem("mmlce.templates")!) as StoredTemplate[]), template("later", "나중 서식")]));
+    to.setItem("mmlce.templates", JSON.stringify([...(JSON.parse(to.getItem("mmlce.templates")!) as StoredTemplate[]), template("later", "나중 템플릿")]));
     expect(writePlan(planRestore(to.getItem)!, to)).toBe(true);
     expect(to.getItem("mmlce.keyLock")).toBeNull();
     expect(to.getItem("mmlce.tabPad")).toBe("x");
     expect(JSON.parse(to.getItem("mmlce.keymaps")!)).toMatchObject({ active: { kind: "user", id: "m" }, user: [{ name: "내 것" }, { name: "나중" }] });
-    expect((JSON.parse(to.getItem("mmlce.templates")!) as StoredTemplate[]).map((x) => x.name)).toEqual(["나중 서식"]);
+    expect((JSON.parse(to.getItem("mmlce.templates")!) as StoredTemplate[]).map((x) => x.name)).toEqual(["나중 템플릿"]);
     expect(planRestore(to.getItem)).toBeUndefined();
   });
 
@@ -263,7 +263,7 @@ describe("이전 설정으로 되돌리기", () => {
 });
 
 describe("모든 설정을 기본값으로", () => {
-  it("언어·안내 기록·내 키 설정·서식·넣지 않는 칸은 남고 되돌릴 수 있다", () => {
+  it("언어·안내 기록·내 키 설정·템플릿·넣지 않는 칸은 남고 되돌릴 수 있다", () => {
     const keep = { "mmlce.locale": "ja", "mmlce.guide.progress": "{}", "mmlce.templates": JSON.stringify([template("t", "합주")]), "mmlce.basicSound": "on", "mmlce.basicScriptor.port": "8000" };
     const s = new Store({ ...keep, "mmlce.keyLock": "1", "mmlce.syncOffsetMs": "35", "mmlce.labs": "1", "mmlce.keymaps": keymaps([keymap("m", "내 것")], { kind: "user", id: "m" }) });
     const before = s.all;

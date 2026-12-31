@@ -166,12 +166,12 @@ test("원곡이 열려 있으면 조를 옮길 때 알리고, 들어 보기는 �
   expect(await exportMml(page)).toBe(before);
 });
 
-test("음정 변환: 곡 전체를 옮기면 조표도 함께 움직이고, 끄면 그대로다", async ({ page }) => {
+test("조옮김: 곡 전체를 옮기면 조표도 함께 움직이고, 끄면 그대로다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, SONG);
   const dialog = page.locator("dialog[open]");
   const transpose = async (keys: boolean) => {
-    await menu(page, "곡", "한꺼번에 바꾸기", /^음정 변환/);
+    await menu(page, "곡", "한 번에 바꾸기", /^조옮김/);
     await dialog.getByRole("radio", { name: "곡 전체" }).check();
     const box = dialog.getByRole("checkbox", { name: "조표도 함께 이동" });
     await expect(box).toBeChecked();

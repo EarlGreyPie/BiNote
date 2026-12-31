@@ -5,7 +5,7 @@
   import type { DropListen } from "./dropListen.svelte";
   import { t } from "./i18n.svelte";
 
-  /** 음을 빼는 창(화음 병합, 글자 수 조정하기)의 "들어 보기" 줄: 소리 버튼, 빠지는 음이 있는 마디 앞뒤로 가기 */
+  /** 음을 빼는 창(화음 병합, 한 장으로 줄이기)의 "들어 보기" 줄: 소리 버튼, 빠지는 음이 있는 마디 앞뒤로 가기 */
   interface Props {
     ear: DropListen;
     modes: readonly { readonly id: MergeListenMode; readonly label: MessageKey; readonly disabled?: boolean }[];

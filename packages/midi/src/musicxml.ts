@@ -1,4 +1,4 @@
-import { add, clampFifths, cmp, div, INSTRUMENTS, LossCollector, sustainEnd, mul, normalizeTempo, positionToSeconds, rat, sub, toFloat, ZERO, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { add, clampFifths, cmp, div, INSTRUMENTS, LossCollector, sustainEnd, mul, normalizeTempo, positionToSeconds, rat, spellingName, sub, toFloat, ZERO, type StaffAlter, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import { polyphony, type MidiAnalysis, type MidiPart, type RawGrace, type RawNote } from "./analyze.js";
 import { suggestInstrument, suggestInstrumentByName } from "./gm.js";
 import { child, childrenOf, numberAt, parseXml, textAt, type XmlElement } from "./xml.js";
@@ -231,6 +231,8 @@ interface LocalNote {
   readonly tieStart: boolean;
   readonly tieStop: boolean;
   readonly string?: number;
+  /** 적힌 음 이름 (글자와 올림·내림) */
+  readonly name?: string;
   readonly drum: boolean;
   /** 스타카토류: 이 음(붙임줄이면 마지막 토막)에 남길 길이 비율 */
   readonly cut?: Rat;
@@ -388,6 +390,15 @@ function pitchOf(el: XmlElement, counts: Counts): number | undefined {
   const alter = numberAt(p, "alter") ?? 0;
   if (!Number.isInteger(alter)) counts.microtones++;
   return (octave + 1) * 12 + step + Math.round(alter);
+}
+
+/** pitch 요소에 적힌 음 이름 (소문자 글자와 올림·내림, 겹올림표·겹내림표까지). 읽을 수 없으면 undefined */
+function nameOf(el: XmlElement): string | undefined {
+  const p = child(el, "pitch");
+  const letter = (textAt(p, "step") ?? "").toLowerCase();
+  const alter = numberAt(p, "alter") ?? 0;
+  if (!/^[a-g]$/.test(letter) || !Number.isInteger(alter) || Math.abs(alter) > 2) return undefined;
+  return spellingName({ letter, alter: alter as StaffAlter });
 }
 
 /** 꾸밈 기호 요소 이름들 → 갈래 (여럿이면 앞 차례가 이긴다) */
@@ -585,11 +596,13 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
           }
           const staff = numberAt(el, "staff") ?? 1;
           let pitch: number | undefined;
+          let spelled: string | undefined;
           let drum = false;
           const up = child(el, "unpitched");
           if (child(el, "pitch")) {
             pitch = pitchOf(el, counts);
             if (pitch === undefined) break;
+            spelled = nameOf(el);
           } else if (up) {
             drum = true;
             const instrumentId = child(el, "instrument")?.attrs["id"];
@@ -646,6 +659,7 @@ function readPart(id: string, measures: readonly XmlElement[], info: PartInfo | 
             tieStart: kinds.includes("start") || kinds.includes("continue"),
             tieStop: kinds.includes("stop") || kinds.includes("continue"),
             ...(string !== undefined && string >= 1 ? { string: Math.round(string) } : {}),
+            ...(spelled !== undefined ? { name: spelled } : {}),
             drum,
             ...(cut ? { cut } : {}),
             ...(accent ? { accent } : {}),
@@ -1092,6 +1106,7 @@ export function readMusicXml(source: string, options: MusicXmlReadOptions = {}):
           velocity: n.velocity,
           voice: n.voice,
           ...(n.string !== undefined && !drum ? { string: n.string } : {}),
+          ...(n.name !== undefined && !drum ? { name: n.name } : {}),
           ...(n.hand !== undefined ? { hand: n.hand } : {}),
           ...(n.slurTo && !drum ? { slurTo: n.slurTo } : {}),
           ...(n.grace && !drum ? { grace: n.grace } : {}),

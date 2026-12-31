@@ -1,5 +1,5 @@
 import { cutIconWidth } from "./bookMarkDraw";
-import { cmp, DEFAULT_BPM, memoText, keyShort, shownMeters, defaultLengthLimit, isGameLength, mul, normalizeTempo, rat, toFloat, type LengthLimit, type Marker, type Rat, type TempoEvent } from "@mmlce/core";
+import { cmp, printBreakOf, type PrintBreak, DEFAULT_BPM, memoText, keyShort, shownMeters, defaultLengthLimit, isGameLength, mul, normalizeTempo, rat, toFloat, type LengthLimit, type Marker, type Rat, type TempoEvent } from "@mmlce/core";
 import { fitText, layoutMemoRow, memoFlag, textCells, TRACK_DOT, type MemoSpot } from "./memoRow";
 
 /**
@@ -678,8 +678,8 @@ export function stepNoteLength(now: Rat, factor: 2 | 0.5, limit: LengthLimit = d
 }
 
 /** 작업 메모 라벨 글자: 쪽지 표시(끝낸 것은 체크) + 글 */
-export function memoLabelText(text: string, done: boolean): string {
-  return `${memoFlag(done)} ${text}`;
+export function memoLabelText(text: string, done: boolean, print?: PrintBreak): string {
+  return `${memoFlag(done, print)} ${text}`;
 }
 
 /** 이벤트 줄 라벨 종류 */
@@ -699,6 +699,8 @@ export interface EventLabel {
   readonly memo?: "open" | "done";
   /** 나눌 자리 마커 (이름 앞에 가위, 자리에 굵은 선) */
   readonly cut?: true;
+  /** 소리 지키기로 넘어가는 나눌 자리: 가위 옆에 쉼 아이콘 */
+  readonly pause?: true;
   /** 범위 메모의 끝 (곡 위치) */
   readonly end?: Rat;
   readonly x: number;
@@ -793,7 +795,7 @@ export function eventLabels(
   events: {
     readonly tempo: readonly { at: Rat; bpm: number }[];
     readonly timeSig: readonly { at: Rat; beats: number; unit: number; pickup?: boolean }[];
-    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat; trackId?: string; cut?: true }[];
+    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat; trackId?: string; cut?: true; pause?: true }[];
     readonly keys?: readonly { at: Rat; fifths: number }[] | undefined;
   },
 ): EventLabel[] {
@@ -801,10 +803,10 @@ export function eventLabels(
   const size = eventRowSize(v);
   const char = (eventFontSize(v) * 6) / 11;
   const width = (text: string) => Math.max(20, Math.round(text.length * char + 6));
-  const place = (kind: EventKind, at: Rat, text: string, id?: string, implicit?: boolean, memo?: Pick<EventLabel, "memo" | "end" | "cut">): EventLabel => {
+  const place = (kind: EventKind, at: Rat, text: string, id?: string, implicit?: boolean, memo?: Pick<EventLabel, "memo" | "end" | "cut" | "pause">): EventLabel => {
     const p = timeToScreen(v, toFloat(at));
     const row = kind === "tempo" ? 0 : 1;
-    const w = width(text) + (memo?.cut ? cutIconWidth(eventFontSize(v)) : 0);
+    const w = width(text) + (memo?.cut ? cutIconWidth(eventFontSize(v), memo.pause) : 0);
     const extra = { ...(id ? { id } : {}), ...(implicit ? { implicit } : {}), ...memo };
     return v.orientation === "horizontal"
       ? { kind, at, text, x: p, y: barBottom(v) + row * size, w, h: size, ...extra }
@@ -817,8 +819,8 @@ export function eventLabels(
     // 메모 줄이 있으면 작업 메모는 메모 줄에만 (두 번 보이지 않게)
     ...events.markers.filter((e) => !(e.kind === "memo" && memoRowSize(v) > 0)).map((e) =>
       e.kind === "memo"
-        ? place("marker", e.at, memoLabelText(memoText(e), !!e.done), e.id, false, { memo: e.done ? "done" : "open", ...(e.end ? { end: e.end } : {}) })
-        : place("marker", e.at, e.label, e.id, false, e.cut ? { cut: true } : undefined),
+        ? place("marker", e.at, memoLabelText(memoText(e), !!e.done, printBreakOf(e)), e.id, false, { memo: e.done ? "done" : "open", ...(e.end ? { end: e.end } : {}) })
+        : place("marker", e.at, e.label, e.id, false, e.cut ? { cut: true, ...(e.pause ? { pause: true } : {}) } : undefined),
     ),
     ...(events.keys ?? []).map((e) => place("key", e.at, keyShort(e.fifths))),
   ];
@@ -919,7 +921,7 @@ export function memoLabels(v: RollView, markers: readonly Marker[]): MemoLabel[]
   for (const s of spots) {
     let y = s.pos - row;
     for (let hit = out.find((o) => y < o.y + o.h && y + row > o.y); hit; hit = out.find((o) => y < o.y + o.h && y + row > o.y)) y = hit.y - row;
-    const flag = (s.trackId !== undefined ? TRACK_DOT + " " : "") + memoFlag(s.done) + " ";
+    const flag = (s.trackId !== undefined ? TRACK_DOT + " " : "") + memoFlag(s.done, s.print) + " ";
     const fit = fitText(s.text, room - widthOf(flag), widthOf);
     const shown = (flag + fit).trimEnd();
     out.push({ ...s, shown, cut: fit !== s.text, left: y, right: y + row, x: 2, y, w: Math.min(room, widthOf(shown)), h: row });

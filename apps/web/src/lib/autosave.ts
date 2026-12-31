@@ -73,6 +73,13 @@ export class AutosaveQueue<T> {
     await this.queue;
   }
 
+  /** 비교하는 상태와 상관없이 하나를 더 적는다 (열기만 하고 고치지 않은 곡). 앞 저장이 끝난 뒤에 하고, 적혔는지를 돌려준다 */
+  add(save: () => Promise<boolean>): Promise<boolean> {
+    const job = this.queue.then(save).catch(() => false);
+    this.queue = job;
+    return job;
+  }
+
   /**
    * current를 적는다. prepare는 바로 불러 적을 내용을 만들고, 돌려준 함수는 앞 저장이 끝난 뒤 부른다.
    * 적을 것이 없으면(이미 적었거나 적는 중) 그 상태를 적는 저장을 기다린다. 적지 못하면 거부된다
@@ -99,6 +106,34 @@ export class AutosaveQueue<T> {
     this.queue = job.catch(() => {});
     this.last = { state: current, job };
     return job;
+  }
+}
+
+/** 고친 뒤 이만큼 쉬면 적는다 (ms) */
+export const SAVE_REST_MS = 1500;
+/** 쉬지 않고 고쳐도 처음 고친 때부터 이보다 오래 미루지 않는다 (ms) */
+export const SAVE_MAX_WAIT_MS = 10_000;
+/** 음이 이만큼 많은 곡은 오선보로 열기 전에 먼저 적는다 (여는 동안 브라우저가 앱을 닫을 수 있다) */
+export const BIG_SONG_NOTES = 3000;
+/** 오선보로 열기 전 저장을 이만큼만 기다린다 (ms). 저장이 막혀도 오선보는 연다 */
+export const STAFF_SAVE_WAIT_MS = 3000;
+
+/** 자동 보존을 언제 할지. 고칠 때마다 기다리기를 새로 시작하되, 아직 적지 않은 첫 편집부터 SAVE_MAX_WAIT_MS를 넘기지 않는다 */
+export class AutosaveClock {
+  /** 적지 않은 첫 편집 */
+  private since: number | undefined;
+
+  /** 지금 고쳤다. 저장까지 기다릴 시간 (ms) */
+  edited(now: number): number {
+    this.since ??= now;
+    // 기기 시계가 뒤로 가면(음수) 처음부터 다시 센다
+    if (now < this.since) this.since = now;
+    return Math.max(0, Math.min(SAVE_REST_MS, this.since + SAVE_MAX_WAIT_MS - now));
+  }
+
+  /** 적기 시작했다 */
+  saving(): void {
+    this.since = undefined;
   }
 }
 

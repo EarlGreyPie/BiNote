@@ -33,6 +33,36 @@ const LENGTHS = ["1", "2", "2.", "3", "4", "4.", "5", "6", "7", "8", "8.", "9", 
 const DEFAULTS = ["4", "16", "20", "28", "64"];
 const ZOOMS = [40, 220, 900];
 
+describe("모아 둔 음 자리를 다시 쓴다", () => {
+  const setup = (mmls: readonly string[]) => {
+    const tracks = tracksOf(mmls);
+    const links = tieLinks(tracks);
+    const slides = new Map(links.flatMap((l) => (l.kind === "slide" ? [[l.to, l.from] as const] : [])));
+    return { links, events: assignTab(tracks.flatMap((t) => struckNotes(t)), STANDARD_TUNING, new Map(), slides) };
+  };
+  const width = (text: string) => text.length * 7;
+
+  it("확대와 보이는 구간을 바꿔도 처음부터 셈한 것과 같고, 음 자리는 다시 만들지 않는다", () => {
+    const { events, links } = setup(["o4l16cd&e&f8g&g4r8a&b32c", "o3l8c&c2.g&a"]);
+    const first = layoutTabMarks(events, links, (t) => t * 220, width, 18);
+    for (const z of ZOOMS)
+      for (const [from, to] of [[0, 0.5], [0.4, 1], [-Infinity, Infinity]] as const) {
+        const again = layoutTabMarks(events, links, (t) => (t - 0.1) * z, width, 18, from, to);
+        expect(again).toEqual(layoutTabMarks([...events], [...links], (t) => (t - 0.1) * z, width, 18, from, to));
+        expect(again.placed).toBe(first.placed);
+      }
+  });
+
+  it("이음줄이나 숫자 대신 쓸 글자가 바뀌면 다시 모은다", () => {
+    const { events, links } = setup(["o4l16c&d&e&f"]);
+    const at = (l: typeof links, label?: () => string) => layoutTabMarks(events, l, (t) => t * 40, width, 18, -Infinity, Infinity, label).frets.map((f) => f.text);
+    const joined = at(links);
+    expect(at([])).not.toEqual(joined);
+    expect(at([], () => "<12>")).toEqual(["<12>", "<12>", "<12>", "<12>"]);
+    expect(at(links)).toEqual(joined);
+  });
+});
+
 describe("타브에 안 나오는 음이 없다", () => {
   it("16분음표 뒤에 &로 이은 점4분음표(EarlGreyPie 제보: l16 … f+c+&c+4.)도 괄호로 보인다", () => {
     const tracks = tracksOf(["o5l16f+c+&c+4.d8"]);

@@ -116,6 +116,8 @@ export function cutBlock(source: Song, from: Rat, to: Rat, keep: (trackId: strin
   }
   const markers: Marker[] = [];
   for (const m of source.markers) {
+    // 표시 마커는 그 곡에서 찾은 자리라 다른 자리로 가져가지 않는다
+    if (m.check) continue;
     const at = sub(m.at, from);
     if (cmp(at, ZERO) < 0 || cmp(at, take) >= 0) continue;
     const { end: mEnd, ...rest } = m;

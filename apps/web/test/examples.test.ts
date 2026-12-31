@@ -59,7 +59,7 @@ describe("예제 곡 파일", () => {
     }
   });
 
-  it("열면 진단이 없고, 서식 표시 없이 곡 버전 완성본이 함께 있다", () => {
+  it("열면 진단이 없고, 템플릿 표시 없이 곡 버전 완성본이 함께 있다", () => {
     for (const ex of EXAMPLES) {
       const r = read(ex.id);
       expect(r.diagnostics, ex.id).toEqual([]);

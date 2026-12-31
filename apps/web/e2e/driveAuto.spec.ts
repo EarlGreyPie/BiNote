@@ -65,7 +65,7 @@ test("바꾸기 전 곡이 백업에 남고, 되살리기, 새 곡으로 열기,
   const rows = versions.getByRole("option", { name: /다른 기기의 곡으로 바꾸기 전/ });
   const row = rows.first();
   await row.click();
-  await versions.getByRole("button", { name: "이 백업으로 되살리기" }).click();
+  await versions.getByRole("button", { name: "이 백업으로 되돌리기" }).click();
   await versions.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(trackEditor(pc)).toContainText("gggg");
   await expect(trackEditor(pad)).toContainText("gggg", newer);
@@ -173,7 +173,7 @@ test("앱을 닫았다가 다시 열어도 고치지 않은 곡은 올리지 않
   const reopen = async () => {
     await pad.reload();
     await menu(pad, "파일", /지난 작업/);
-    await pad.locator("dialog[open]").getByRole("button", { name: /열기|되살리기/ }).first().click();
+    await pad.locator("dialog[open]").getByRole("button", { name: /열기|되돌리기/ }).first().click();
     await expect(trackEditor(pad)).toBeVisible();
   };
   const writes = fake.writes.length;
@@ -252,7 +252,7 @@ test("로그인이 풀리면 멈추고, 로그인하면 이어서 올린다", as
   net.login = false;
   await pc.reload();
   await menu(pc, "파일", /지난 작업/);
-  await pc.locator("dialog[open]").getByRole("button", { name: /열기|되살리기/ }).first().click();
+  await pc.locator("dialog[open]").getByRole("button", { name: /열기|되돌리기/ }).first().click();
   await expect(status(pc)).toHaveAccessibleName("드라이브 로그인 필요", newer);
   await edit(pc, "l4gggg");
   await status(pc).click();

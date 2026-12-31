@@ -202,7 +202,7 @@ export function headsInSpan(notes: readonly Note[], start: Rat, end: Rat, joins:
 
 /**
  * 마디 범위 안에서 시작하는 & 사슬의 음 id 전부 (사슬 첫 음이 범위 안이면 뒤 마디로 이어진 음까지).
- * 앞 마디에서 이어 들어온 사슬은 넣지 않는다. 음정 변환처럼 사슬을 통째로 바꿔야 하는 편집에 쓴다
+ * 앞 마디에서 이어 들어온 사슬은 넣지 않는다. 조옮김처럼 사슬을 통째로 바꿔야 하는 편집에 쓴다
  */
 export function chainsInBars(notes: readonly Note[], timeSig: readonly TimeSigEvent[], ranges: readonly BarRange[]): Set<string> {
   const out = new Set<string>();

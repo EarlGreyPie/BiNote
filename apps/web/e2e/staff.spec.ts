@@ -96,7 +96,7 @@ test("음을 누르면 = 피아노롤로 가기면 예전처럼 피아노롤로 
 
 test("오선보 보기는 칸 폭에서 악보처럼 줄을 바꿔 세로로 넘기고, 빈 곳을 누르면 그 줄의 그 자리로 커서를 옮긴다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
-  await page.setViewportSize({ width: 1000, height: 860 }); // 둘째 줄까지 보이는 높이 (위에 미니맵 44px, 줄마다 화음 이름 줄 20px)
+  await page.setViewportSize({ width: 1000, height: 860 }); // 둘째 줄까지 보이는 높이 (위에 미니맵 44px, 줄마다 코드 이름 줄 20px)
   await openApp(page);
   // 32마디 (8분음표 8개씩) + 아래 트랙
   await pasteAsNewSong(page, `MML@t120l8${"cdefgab>c<".repeat(32)},o3l1${"c".repeat(32)};`);
@@ -109,9 +109,10 @@ test("오선보 보기는 칸 폭에서 악보처럼 줄을 바꿔 세로로 넘
   expect(size.sw).toBeLessThanOrEqual(size.cw + 1);
   expect(size.sh).toBeGreaterThan(size.ch);
   // 줄마다 음자리표 칸이 있고, 보이는 줄만 그린다 (32마디를 다 그리지 않는다)
-  const drawn = await staff.locator(".system").count();
-  expect(drawn).toBeGreaterThan(1);
-  expect(await staff.locator(".system .system-gutter svg").count()).toBe(drawn);
+  // 틈날 때 아래 줄을 하나씩 더 그리므로 줄과 음자리표 칸을 한순간에 함께 센다
+  await expect.poll(() => staff.locator(".system").count()).toBeGreaterThan(1);
+  const drawn = await staff.evaluate((el) => [...el.querySelectorAll(".system")].map((line) => line.querySelectorAll(".system-gutter svg").length));
+  expect(drawn).toEqual(drawn.map(() => 1));
   const firstLine = await staff.locator(".system").first().evaluate((el) => el.querySelectorAll(".vf-stavenote").length);
   expect(firstLine).toBeGreaterThan(0);
 
@@ -351,7 +352,7 @@ test("& 로 마디를 넘어 이어지는 화음(큰보표)도 줄 끝에서 그
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
   await expect(staff.locator(".system .chunk svg").first()).toBeVisible({ timeout: 20_000 });
-  expect(await staff.locator(".system").count()).toBeGreaterThan(1);
+  await expect.poll(() => staff.locator(".system").count()).toBeGreaterThan(1);
   await expect(staff.getByText("오선보를 그리지 못했습니다")).toHaveCount(0);
   await staff.locator(".scroller").evaluate((el) => (el.scrollTop = el.scrollHeight));
   await expect(staff.locator(".system svg text", { hasText: /^24$/ })).toHaveCount(1);
@@ -614,7 +615,7 @@ test("음 넣기: MIDI 건반으로 넣은 끝이 화면 아래 줄이면 그 �
   // 줄이 여러 개가 되게 긴 곡. 커서가 없으면 곡 끝(맨 아래 줄)에 넣는다
   await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(30)};`);
   await page.getByRole("button", { name: "도구", exact: true }).click();
-  await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
+  await page.getByRole("menuitemcheckbox", { name: "MIDI 건반 연결" }).or(page.getByRole("menuitem", { name: "MIDI 건반 연결" })).first().click();
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
   await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
@@ -670,7 +671,7 @@ test("음 넣기: MIDI 건반(가짜 Web MIDI)은 음 넣기가 켜져 있을 �
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4c;");
   await page.getByRole("button", { name: "도구", exact: true }).click();
-  await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
+  await page.getByRole("menuitemcheckbox", { name: "MIDI 건반 연결" }).or(page.getByRole("menuitem", { name: "MIDI 건반 연결" })).first().click();
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
   await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
@@ -772,4 +773,60 @@ test("화면 입력판: 펜으로 건반을 빠르게 세 번 이어 눌러도 �
   }
   await expect(noteCount(page)).toHaveText("음 4개");
   await expect(key).not.toHaveClass(/held/);
+});
+
+test("한 음을 고치면 그 줄만 다시 그리고, 화면 밖 다음 줄은 미리 그려 둔다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, `MML@t120l8${"cdefgab>c<".repeat(64)},o3l1${"c".repeat(64)};`);
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".system .chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  // 보이는 줄보다 아래까지 그려져 있다 (재생이 다음 줄로 넘어갈 때 그리지 않게)
+  const scroller = staff.locator(".scroller");
+  await expect
+    .poll(() => scroller.evaluate((el) => [...el.querySelectorAll(".system")].some((s) => s.getBoundingClientRect().top >= el.getBoundingClientRect().bottom && !!s.querySelector(".vf-stavenote"))))
+    .toBe(true);
+  await staff.locator(".system").evaluateAll((all) => all.forEach((el, k) => el.setAttribute("data-was", String(k))));
+  const first = staff.locator(".system").first();
+  await first.locator(".chunk svg .vf-stavenote").nth(1).click();
+  await expect(staff.locator(".pick")).toHaveCount(1);
+  await page.keyboard.press("ArrowUp");
+  // 고친 줄은 새로 그렸고(표시가 없다), 나머지 줄은 그대로다
+  await expect(staff.locator('.system[data-was="0"]')).toHaveCount(0);
+  await expect(staff.locator('.system[data-was="1"]')).toHaveCount(1);
+  // 새로 그린 줄에서도 음을 누를 수 있다
+  await expect(staff.locator(".pick")).toHaveCount(1);
+  await staff.locator('.system:not([data-was]) .chunk svg .vf-stavenote').nth(2).click();
+  await expect(staff.locator(".pick")).toHaveCount(1);
+});
+
+test("줄이 화면보다 높으면 보이는 단만 그리고, 넘기면 새로 보이는 단을 그려 누를 수 있다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  const score = `MML@${Array.from({ length: 6 }, (_, k) => `o${3 + (k % 3)}l8${"cdefgab>c<".repeat(8)}`).join(",")};`;
+  await pasteAsNewSong(page, score.repeat(4));
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".system .chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "전체", exact: true }).first().click();
+  const scroller = staff.locator(".scroller");
+  const first = staff.locator(".system").first();
+  // 오선 (단 하나에 마디마다 하나)이 그려진 세로 자리
+  const lines = () => first.locator(".chunk svg").evaluate((svg) => [...new Set([...svg.querySelectorAll(".vf-stave")].map((g) => Math.round((g as SVGGElement).getBBox().y)))].sort((a, b) => a - b));
+  const tall = await first.locator(".chunk svg").evaluate((svg) => Number(svg.getAttribute("height")));
+  const view = await scroller.evaluate((el) => el.clientHeight);
+  expect(tall).toBeGreaterThan(view * 3);
+  await expect.poll(async () => (await lines()).length).toBeGreaterThan(1);
+  // 틈날 때 한 화면 아래까지는 채우지만, 맨 아래 단은 넘기기 전에는 없다
+  await page.waitForTimeout(500);
+  expect((await lines()).at(-1)!).toBeLessThan(view * 2 + 200);
+  // 맨 아래로 넘기면 그 단이 나타나고, 그 음을 눌러 고를 수 있다
+  await scroller.evaluate((el, y) => (el.scrollTop = y), tall - view);
+  await expect.poll(async () => (await lines()).at(-1)!).toBeGreaterThan(tall - 200);
+  const box = (await scroller.boundingBox())!;
+  const notes = first.locator(".chunk svg .vf-stavenote");
+  const at = await notes.evaluateAll((all, bottom) => all.map((n) => n.getBoundingClientRect()).filter((r) => r.bottom < bottom - 10).sort((a, b) => b.top - a.top).map((r) => [r.left + r.width / 2, r.top + r.height / 2])[0]!, box.y + box.height);
+  await page.mouse.click(at[0]!, at[1]!);
+  await expect(staff.locator(".pick")).toHaveCount(1);
 });

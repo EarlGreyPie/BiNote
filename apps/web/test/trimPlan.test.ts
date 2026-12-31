@@ -8,7 +8,7 @@ const song: Song = { ...emptySong({ title: "", author: "", profileId: "mobile" }
 const [c, d, e, f, g] = song.tracks[0]!.notes;
 const level = (extra: Partial<TrimLevelResult> = {}): TrimLevelResult => ({ level: "inner", fits: true, dropped: [], trimmed: [], heavy: [], hits: [], chars: [], left: 0, ...extra });
 
-describe("글자 수 조정하기 칸", () => {
+describe("한 장으로 줄이기 칸", () => {
   it("한도에 들어가는 가장 낮은 단계를 먼저 선택하고, 없으면 가장 깊은 단계", () => {
     const all = (["sound", "double", "inner"] as const).map((id, i) => level({ level: id, fits: i > 0 }));
     expect(firstLevel(all)).toBe("double");

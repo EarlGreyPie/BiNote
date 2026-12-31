@@ -143,7 +143,7 @@ test("채널 볼륨이 다른 악보는 묶지 않고 까닭을 알린다. 실�
   await openSample(page, sample(80));
   let dialog = await openMerge(page);
   await expect(dialog.getByRole("combobox", { name: "트랙 묶음" }).locator("option")).toHaveCount(2);
-  await expect(dialog.getByText("피아노 (2): 끄기, 솔로, 채널 볼륨, 팬이 달라 함께 병합할 수 없습니다.")).toBeVisible();
+  await expect(dialog.getByText("피아노 (2): 음소거, 솔로, 채널 볼륨, 팬이 달라 함께 병합할 수 없습니다.")).toBeVisible();
   await shot(page, "까닭");
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "0"));
   await openSample(page);

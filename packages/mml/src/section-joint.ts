@@ -12,7 +12,7 @@ import {
   pickupOf,
   rat,
   songChordNames,
-  structureMarkers,
+  sectionMarkers,
   sub,
   tempoClock,
   toFloat,
@@ -105,7 +105,7 @@ export interface JointTable {
 export function jointTable(song: Song, chords: readonly NamedChord[] = songChordNames(song)): JointTable {
   const stop = songEndLine(song);
   const source = sourceBars(song.timeSig, stop);
-  const markers = [...structureMarkers(song.markers)].sort((a, b) => cmp(a.at, b.at));
+  const markers = [...sectionMarkers(song.markers)].sort((a, b) => cmp(a.at, b.at));
   const starts = source.map((b) => toFloat(b.start));
   /** 자리가 든 마디 */
   const indexOf = (at: number) => {

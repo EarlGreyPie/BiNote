@@ -1,6 +1,7 @@
 <script lang="ts" module>
   /** 롤에 그릴 트랙: 고른 트랙만 / 고른 트랙의 악보 / 곡 전체 */
-  export type RollLayer = "track" | "score" | "all";
+  /** part = 선택한 트랙이 든 파트 (같은 악보에서 같은 악기, scoreParts). 실험실에서만 */
+  export type RollLayer = "track" | "part" | "score" | "all";
 
   /** 박자표 위 숫자로 고를 수 있는 값 (박자 넣기 창·changeMeter와 같은 1-32) */
   const METER_BEATS = Array.from({ length: 32 }, (_, b) => b + 1);
@@ -92,6 +93,8 @@
     /** 확대·축소 (피아노롤 기본 배치) */
     onzoom: (axis: "time" | "pitch", factor: number) => void;
     layer: RollLayer;
+    /** 레이어 "파트"를 보인다 (실험실) */
+    partLayer?: boolean;
     /** 좁은 화면(세로·1700px 이하): 피아노롤 기본 배치의 높이 확대 단추를 ⋯ 메뉴로 넘긴다 (단추 자리·모양은 바꾸지 않는다) */
     compact: boolean;
     tuningName: TuningChoice;
@@ -151,10 +154,13 @@
     onstafftap?: ((tap: StaffTap) => void) | undefined;
     /** ⋯ 메뉴의 "다른 트랙 진하기 ▸" (지금 보기 값만 바꾼다. 앱이 만들어 넘긴다) */
     otherTracksMenu?: MenuItem | undefined;
+    /** ⋯ 메뉴의 "오선보 표기 ▸" (실험실 staffPolish). 세 보기에서 같다 */
+    notationMenu?: MenuItem | undefined;
   }
 
   let {
     otherTracksMenu,
+    notationMenu,
     lead,
     trail,
     viewMode,
@@ -186,6 +192,7 @@
     onfit,
     onzoom,
     layer,
+    partLayer = false,
     compact,
     tuningName,
     strings,
@@ -249,8 +256,8 @@
 
   /** 단추 풀이 뒤에 붙이는 단축키 (" (Alt+I)"). 키가 없으면 빈 글 */
   const keyNote = (key: string | undefined) => (key ? ` (${key})` : "");
-  const LAYERS: readonly RollLayer[] = ["track", "score", "all"];
-  const layerLabel = (l: RollLayer) => t(l === "track" ? "ui.layerTrack" : l === "score" ? "ui.layerScore" : "ui.layerAll");
+  const LAYERS = $derived<readonly RollLayer[]>(partLayer ? ["track", "part", "score", "all"] : ["track", "score", "all"]);
+  const layerLabel = (l: RollLayer) => t(l === "track" ? "ui.layerTrack" : l === "part" ? "ui.layerPart" : l === "score" ? "ui.layerScore" : "ui.layerAll");
 
   /** 실험실: 아이콘 단추에 올리면 이름표 */
   const names = $derived(buttonNamesOn());
@@ -269,7 +276,7 @@
    * 단추 자리는 접어도 바뀌지 않고 모양만 줄거나 ⋯ 메뉴로 간다 (설계_타브_상단_배치 3장 "자리는 하나"):
    * 1. 마디 넣기·빼기 글 떼기(barIcons) 2. 칸 이름을 떼어 값 안에 넣기(tight, "새 음: 격자대로") 3. 그 선택 칸 폭 줄이기(narrow, 끝나고 자리가 남으면 되돌린다)
    * 4. 가로·세로 전환 → ⋯(dockFolded) 5. 피아노롤·오선보 레이어 / 타브 튜닝 칩 → ⋯(layerFolded / tuningFolded)
-   * 6. 피아노롤 기본 배치 확대 묶음 / 타브 화음·잇기 → ⋯(zoomFolded / tabExtrasFolded)
+   * 6. 피아노롤 기본 배치 확대 묶음(실험실 "파트" 레이어가 있으면 4보다 먼저) / 타브 화음·잇기 → ⋯(zoomFolded / tabExtrasFolded)
    * 7. 조표 맞춤 → ⋯(keyLockFolded) 8. 마디 넣기·빼기 → ⋯(barsFolded) 9. 오선보 더해 선택·입력판 → ⋯(staffExtrasFolded)
    * 10. 볼륨 −/+ → ⋯(volumeStepsFolded) 11. 격자 이름 빼기(gridNameless) 12. 폭 한 번 더 줄이기(slim) 13. 값 안의 이름 모두 빼기(nameless).
    * 7부터는 아이패드 세로처럼 트랙 목록까지 연 좁은 화면에서 버튼이 ⋯ 밑에 깔리지 않게 하는 마지막 단계다.
@@ -329,6 +336,8 @@
       () => (barIcons = true),
       () => (tight = true),
       () => (narrow = true),
+      // 레이어가 넷이면(실험실 "파트") 확대 묶음부터: 같은 버튼이 롤 오른쪽 아래에 늘 있어, 배치 단추를 감추는 것보다 낫다
+      ...(viewMode === "roll" && partLayer ? [() => (zoomFolded = true)] : []),
       () => (dockFolded = true),
       () => {
         if (viewMode === "tab") tuningFolded = true;
@@ -377,7 +386,7 @@
   });
   // 도구줄 내용이 바뀌면 다시 잰다 (보기, 좁은 도구줄, 실험실, 언어, 도구, 조표 맞춤 칸, 폭이 값을 따라가는 격자·새 음·입력 v)
   $effect(() => {
-    void [viewMode, compact, staffTools?.editing, labs.on, canDock, layoutChoice, t("ui.dockSide"), tuningName, capo, newLayout, viewSwitch, tool, keyLock, selectedVolume?.join(), inputVolume, division, noteLength, !!lead, !!trail];
+    void [viewMode, compact, staffTools?.editing, labs.on, canDock, layoutChoice, t("ui.dockSide"), tuningName, capo, newLayout, viewSwitch, tool, keyLock, selectedVolume?.join(), inputVolume, division, noteLength, !!lead, !!trail, partLayer];
     queueMicrotask(fitBar);
   });
 
@@ -507,6 +516,7 @@
       : []),
     ...(viewMode === "staff" && layerFolded ? [...layerItems, { separator: true } as const] : []),
     // 다른 트랙 진하기: 세 보기 같은 자리 (설계_고른트랙_시인성 6장)
+    ...(notationMenu ? [notationMenu, { separator: true } as const] : []),
     ...(otherTracksMenu ? [otherTracksMenu, { separator: true } as const] : []),
     { label: loadingReference ? t("ui.referenceLoading") : t("ui.reference") + "…", title: t("ui.referenceHelp"), run: () => referenceInput.click() },
     ...(viewMode === "roll" ? [{ label: t("ui.video") + "…", run: () => videoInput.click() }] : []),
@@ -628,7 +638,7 @@
     <span class="muted">{t("ui.layer")}</span>
     <span class="seg">
       {#each LAYERS as l (l)}
-        <button class:on={layer === l} onclick={() => onlayer(l)}>{layerLabel(l)}</button>
+        <button class:on={layer === l} title={l === "part" ? t("ui.layerPartHelp") : undefined} onclick={() => onlayer(l)}>{layerLabel(l)}</button>
       {/each}
     </span>
   </span>

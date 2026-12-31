@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { MOBILE_PROFILE } from "@mmlce/core";
+import { MOBILE_PROFILE, trackInstrument } from "@mmlce/core";
 import { ensembleSong } from "../e2e/fitPlanSong";
-import { bestOctave, caseSong, instrumentKey, instrumentSlots, keySaving, soundStats, withInstruments, type SlotAdvice } from "@mmlce/mml";
-import { adviseFit, boundPlan, FIT_PLAN_TARGET, fitInstruments, fitTargets, joinsWith, otherTargets, parseFitTarget, planDropped, planFit, planMarks, widerCuts, type FitPlanRequest } from "../src/lib/fitPlanJob";
+import { bestOctave, caseSong, guessMelody, instrumentKey, instrumentSlots, keySaving, soundStats, withInstruments, type SlotAdvice } from "@mmlce/mml";
+import { adviseFit, boundPlan, FIT_PLAN_TARGET, fitInstruments, fitTargets, heardBy, heardRefs, joinsWith, otherTargets, parseFitTarget, planDropped, planFit, planMarks, widerCuts, type FitPlanRequest } from "../src/lib/fitPlanJob";
 
 const song = ensembleSong(16);
 const request = (extra: Partial<FitPlanRequest> = {}): FitPlanRequest => ({ song, profile: MOBILE_PROFILE, target: 12, cut: "inner", locked: [], keepHits: [], ...extra });
@@ -22,6 +22,23 @@ describe("곡 전체 계획 칸", () => {
 
   it("목표에 못 닿으면 지금보다 음을 더 빼는 단계만 견준다", () => {
     expect([widerCuts("none"), widerCuts("double"), widerCuts("inner")]).toEqual([["double", "inner"], ["inner"], []]);
+  });
+
+  it("번호로만 아는 악기는 실제 악기로 연주 누락음을 센다", () => {
+    const refs = heardRefs(song, { ...Object.fromEntries(song.tracks.map((t) => [t.id, trackInstrument(song, t).canonical])), v0: "piano" });
+    expect(Object.values(refs)).toEqual(["piano"]);
+    const open = (heard: typeof refs) => planFit(structuredClone(request({ target: 24, heard })), () => {}).voices!.open.map((p) => p.instrument);
+    expect(open({})).not.toContain("violin");
+    // 큰북처럼 세지 않는 악기로 들리면 자리가 없다
+    expect(open(heardRefs(song, Object.fromEntries(song.tracks.map((t) => [t.id, "bass-drum"]))))).toEqual([]);
+  });
+
+  it("주선율도 실제 악기로 짐작한다: 이름이 다른 두 트랙이 같은 악기로 들리면 겹쳐 친 큰 쪽", () => {
+    const [v, other] = [song.tracks.find((t) => t.id === "v0")!, song.tracks.find((t) => trackInstrument(song, t).canonical !== trackInstrument(song, song.tracks.find((x) => x.id === "v0")!).canonical)!];
+    const pair = { ...song, tracks: [{ ...v, notes: v.notes.map((n) => ({ ...n, vol: 15 })) }, { ...other, notes: v.notes.map((n) => ({ ...n, id: `q${n.id}`, vol: 8 })) }] };
+    const heard = heardRefs(pair, { [v.id]: "violin", [other.id]: "violin" });
+    expect(guessMelody(pair, MOBILE_PROFILE)).toBeUndefined();
+    expect(guessMelody(pair, MOBILE_PROFILE, { canonicalOf: heardBy(heard) })).toBe(v.id);
   });
 
   it("워커를 거친 결과의 음을 지금 곡의 음으로 되돌리고, 바뀌지 않은 트랙은 객체까지 그대로 둔다", () => {

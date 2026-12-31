@@ -60,10 +60,13 @@ test("오선보: 다른 악보의 큰북과 심벌즈를 한 단에 모으고, �
   const drawn = await heads(page).count();
   await page.screenshot({ path: test.info().outputPath("on.png") });
 
-  // 류트 네 음 다음은 모은 단: 위 성부(심벌즈)부터 그린다. 첫 큰북은 같은 자리의 심벌즈보다 아래에 있다
+  // 류트 단 아래는 모은 단: 위 성부(심벌즈)부터 그린다. 첫 큰북은 같은 자리의 심벌즈보다 아래에 있다
   const spots = await Promise.all(Array.from({ length: drawn }, (_, i) => middle(heads(page).nth(i))));
-  const cymbal = spots[4]!;
-  const drum = spots.slice(5).find((s) => Math.abs(s.x - cymbal.x) < 4 && s.y > cymbal.y + 10)!;
+  const lines = await chunk(page).locator(".vf-stave").evaluateAll((all) => [...new Set(all.map((g) => Math.round(g.getBoundingClientRect().top)))].sort((a, b) => a - b));
+  // 두 단의 경계: 류트 맨 아랫줄(위 줄 + 40)과 모은 단 맨 윗줄 사이
+  const edge = (lines[0]! + 40 + lines[1]!) / 2;
+  const cymbal = spots.find((s) => s.y > edge)!;
+  const drum = spots.find((s) => s !== cymbal && Math.abs(s.x - cymbal.x) < 4 && s.y > cymbal.y + 10)!;
   expect(drum).toBeTruthy();
   await page.mouse.click(drum.x, drum.y);
   await expect(trackTabs(page).filter({ hasText: "북" })).toHaveAttribute("aria-selected", "true");

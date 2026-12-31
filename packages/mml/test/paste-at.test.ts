@@ -319,8 +319,8 @@ describe("다른 곡 이어 붙이기", () => {
     expect(r.song.markers.map((m) => [m.id, f(m.at), m.label])).toEqual([["m1", 1, "B"], ["m2", 2, "C"]]);
     expect(r.song.markers[1]!.extras).toEqual({ x: 1 });
     // 복제된 마커는 나눌 자리 표시를 뗀다
-    const cut = { ...away, markers: away.markers.map((m) => ({ ...m, cut: true as const })) };
-    expect(ok(planPasteAt(home, cut, opts(home, cut, 2, 1, 2))).song.markers.every((m) => m.cut === undefined)).toBe(true);
+    const cut = { ...away, markers: away.markers.map((m) => ({ ...m, cut: true as const, pause: true as const })) };
+    expect(ok(planPasteAt(home, cut, opts(home, cut, 2, 1, 2))).song.markers.every((m) => m.cut === undefined && m.pause === undefined)).toBe(true);
     const none = ok(planPasteAt(home, away, opts(home, away, 2, 1, 2, { markers: false })));
     expect(none.song.markers).toEqual(home.markers);
   });

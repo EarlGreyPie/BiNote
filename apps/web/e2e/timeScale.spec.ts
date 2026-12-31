@@ -137,15 +137,15 @@ test("자동 버전: 구간만 바꿔도 방향이 적힌 이름으로 하나 �
   await expect(box(page)).toContainText("2마디 뒤로");
   await go(page).click();
   await expect(box(page)).toHaveCount(0);
-  await menu(page, "파일", "버전·서식", /^버전 목록/);
+  await menu(page, "파일", "버전·템플릿", /^버전 목록/);
   await expect(page.getByRole("option", { name: /자동/ })).toHaveCount(1);
   await expect(page.getByRole("option", { name: /^박자 두 배로 바꾸기 전/ })).toHaveCount(1);
 });
 
-test("템포 한꺼번에 바꾸기 창에서 넘어온다. 실험실을 끄면 메뉴도 버튼도 없다", async ({ page }) => {
+test("템포 한 번에 바꾸기 창에서 넘어온다. 실험실을 끄면 메뉴도 버튼도 없다", async ({ page }) => {
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdef;");
-  await menu(page, "곡", "템포", /^템포 한꺼번에 바꾸기/);
+  await menu(page, "곡", "템포", /^템포 한 번에 바꾸기/);
   await page.locator("dialog[open]").getByRole("button", { name: NAME }).click();
   await expect(box(page)).toBeVisible();
   await expect(page.locator("dialog[open]")).toHaveCount(1);

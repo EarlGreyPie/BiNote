@@ -73,7 +73,7 @@ function results(song: Song) {
     printed: song.tracks.map((t) => printedTrackText(song, t)),
     source: song.tracks.map((t) => trackSource(song, t)),
     game: gameScores(song, 6).map((s) => s.text),
-    check: analyzeSong(song, profile, { fastRunDrop: true }),
+    check: analyzeSong(song, profile, { voiceDrop: true }),
     schedule: buildSchedule(song, profile),
     peak: peakPolyphony(song),
     sounding: Array.from({ length: 60 }, (_, i) => soundingAt(song, i / 7)),

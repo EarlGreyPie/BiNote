@@ -31,10 +31,11 @@
 
   let { song, diagnostics, ongo, onbreaktimbre, onfoldreview, onfastrun, onloose, ontuplets, onmove, onsongfix }: Props = $props();
 
-  /** 한 트랙이 아니라 악보(연주자)의 여러 트랙에 걸친 진단: 악보 이름으로 묶어 보인다 (짚는 음은 가장 이른 착지 음) */
-  const scoreWide = (d: SongDiagnostic) => d.code === "fast-run-drop";
+  /** 한 트랙이 아니라 악보(연주자)의 여러 트랙에 걸친 진단: 악보 이름으로 묶어 보인다 (짚는 음은 빠질 첫 음. 여러 연주자에 걸치면 이름 없이) */
+  const voiceCode = (code: string) => code === "voice-drop" || code === "voice-near";
+  const scoreWide = (d: SongDiagnostic) => voiceCode(d.code);
   /** 실측 전 기준으로 내는 진단 (실측 전 표시를 단다) */
-  const pendingHelp = (code: string) => (code === "fast-run-drop" ? t("ui.fastRunPendingHelp") : undefined);
+  const pendingHelp = (code: string) => (voiceCode(code) ? t("ui.fastRunPendingHelp", { voices: songProfile(song).voiceLimit?.voices ?? 0, hold: (songProfile(song).voiceLimit?.holdMs ?? 0) / 1000 }) : undefined);
   const timbreCount = $derived(diagnostics.filter((d) => d.code === "tie-across-boundary").length);
 
   function noteOf(d: SongDiagnostic): { track: Track; note: Note } | undefined {
@@ -44,7 +45,7 @@
   }
 
   function whereOf(d: SongDiagnostic): string {
-    if (scoreWide(d) && d.playerId) return song.players.find((p) => p.id === d.playerId)?.name ?? "";
+    if (scoreWide(d)) return song.players.find((p) => p.id === d.playerId)?.name ?? "";
     if (d.trackId) return song.tracks.find((tr) => tr.id === d.trackId)?.name ?? "";
     if (d.playerId) return song.players.find((p) => p.id === d.playerId)?.name ?? "";
     return "";
@@ -54,7 +55,7 @@
     const out = new Map<string, { key: string; level: string; code: string; where: string; text: string; items: { d: SongDiagnostic; label: string }[] }>();
     for (const d of diagnostics) {
       const text = diag(d);
-      const key = `${d.level}|${(scoreWide(d) ? d.playerId : undefined) ?? d.trackId ?? d.playerId ?? ""}|${text}`;
+      const key = `${d.level}|${(scoreWide(d) ? (d.playerId ?? "") : undefined) ?? d.trackId ?? d.playerId ?? ""}|${text}`;
       let g = out.get(key);
       if (!g) out.set(key, (g = { key, level: d.level, code: d.code, where: whereOf(d), text, items: [] }));
       const hit = noteOf(d);
@@ -95,7 +96,7 @@
           {#if g.code === "pitch-fold" && onfoldreview}
             <button class="small" title={t("ui.foldReviewHelp")} onclick={onfoldreview}>{t("ui.foldReview")}…</button>
           {/if}
-          {#if g.code === "fast-run-drop" && onfastrun}
+          {#if voiceCode(g.code) && onfastrun}
             <button class="small" title={t("ui.labNoteDropHelp")} onclick={onfastrun}>{t("ui.fastRunFix")}…</button>
           {/if}
           {#if g.code === "length-unwritable" && onloose && !usesTicks(songProfile(song).length)}

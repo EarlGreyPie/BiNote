@@ -80,7 +80,7 @@ test("고른 게임은 새로 고쳐도 남고, 지난 작업은 저마다 자�
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator(".game-tag")).toHaveText("마비노기");
   await expect(rows.nth(1).locator(".game-tag")).toHaveText("모바일");
-  await rows.nth(1).getByRole("button", { name: "되살리기" }).click();
+  await rows.nth(1).getByRole("button", { name: "열기", exact: true }).click();
   await isGame(page, "마비노기 모바일");
   expect(await accent(page)).toBe("#3b6fd8");
 });

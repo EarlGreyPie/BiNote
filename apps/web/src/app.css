@@ -1473,6 +1473,18 @@ input:where([type="radio"]) {
   flex: 1 1 0;
   min-height: 0;
 }
+/* 큰 곡을 오선보로 열기 전에 저장하는 잠깐 동안. 편집기 위 칸은 오선보의 가장 낮은 높이만큼 자리를 잡는다 */
+.staff-held {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  color: var(--muted);
+}
+.staff-held.pane {
+  flex: none;
+  min-height: 120px;
+}
 /* 소리 지도: 타브·오선보의 안내 줄과 나란히 연 피아노롤 */
 .map-notice {
   display: flex;
@@ -1888,4 +1900,10 @@ input:where([type="radio"]) {
   font-weight: 600;
   line-height: 1.6;
   white-space: nowrap;
+}
+
+/* MML 입력창에서 재생 중 울리는 음 (lib/mmlPlayingMark.ts). ::highlight에는 테두리와 둥근 모서리를 쓸 수 없어 밑줄로 또렷하게 한다 */
+::highlight(mml-playing) {
+  background-color: color-mix(in srgb, #f2b705 40%, transparent);
+  text-decoration: underline 2px #f2b705;
 }

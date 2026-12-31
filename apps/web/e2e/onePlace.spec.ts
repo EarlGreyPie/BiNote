@@ -116,7 +116,7 @@ test("타브: 음 가운데 칸에서 마디 넣기·빼기는 그 마디 마디
   await focusRoll(page);
   await page.keyboard.press("Alt+I");
   expect(await exportMml(page)).toBe("MML@cdefr1gabb+cdefgabb+;");
-  await page.getByRole("button", { name: /마디 빼기/ }).first().click();
+  await page.getByRole("button", { name: /한 마디 지우기/ }).first().click();
   expect(await exportMml(page)).toBe("MML@cdefgabb+cdefgabb+;");
   // 빼기는 그 마디 통째
   await focusRoll(page);

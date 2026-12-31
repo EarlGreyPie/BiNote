@@ -1,4 +1,4 @@
-import { instrumentsOf, isSoloInstrument, type GameProfile, type Note, type Song } from "@mmlce/core";
+import { instrumentsOf, isSoloInstrument, trackInstrument, type GameProfile, type Note, type Song } from "@mmlce/core";
 import { FIT_PLAN_CUTS, fitPlan, fitPlanTable, instrumentSlots, mergeJoinGroups, slotAdvice, type DroppedNote, type FitPlan, type FitPlanCut, type FitPlanKnown, type FitPlanMerge, type FitPlanOptions, type FitPlanProgress, type FitPlanTable, type InstrumentCase, type SlotAdvice } from "@mmlce/mml";
 import { mergeGhosts, mergeMarksOf, pulledUnits, techniqueBands, type MergeShown } from "./mergeTechnique";
 import type { ScoreTuning } from "./tunings";
@@ -9,15 +9,35 @@ import { binder, heavyBands, trimMarks } from "./trimPlan";
 
 // 워커와 화면 쪽이 같이 쓰는 곡 전체 계획 계산 (실험실 fitPlan). jobs.ts는 워커를 만들므로 워커가 불러오면 순환이 된다
 
-export interface FitPlanRequest extends Omit<FitPlanOptions, "locked" | "keepHits"> {
+export interface FitPlanRequest extends Omit<FitPlanOptions, "locked" | "keepHits" | "canonicalOf"> {
   readonly song: Song;
   readonly profile: GameProfile;
   readonly locked: readonly string[];
   readonly keepHits: readonly string[];
+  /** 번호로만 아는 악기의 실제 악기 (heardRefs) */
+  readonly heard?: HeardRefs;
 }
 
-export function planFit({ song, profile, locked, keepHits, ...options }: FitPlanRequest, onProgress: (progress: FitPlanProgress) => void): FitPlan {
-  return fitPlan(song, profile, { ...options, locked: new Set(locked), keepHits: new Set(keepHits) }, onProgress);
+/** 워커에 함수를 넘길 수 없어, 곡에 나오는 악기 표기 가운데 실제 악기가 다른 것만 적는다 */
+export type HeardRefs = Readonly<Record<string, string>>;
+const refKey = (instrument: string, program?: number, pack?: string) => JSON.stringify([instrument, program, pack]);
+
+/** 트랙마다 아는 실제 악기(sounding)를 악기 표기마다로 */
+export function heardRefs(song: Song, sounding: Readonly<Record<string, string>>): HeardRefs {
+  const out: Record<string, string> = {};
+  for (const track of song.tracks) {
+    const ref = trackInstrument(song, track);
+    const heard = sounding[track.id];
+    if (heard !== undefined && heard !== ref.canonical) out[refKey(ref.canonical, ref.program, ref.packId)] = heard;
+  }
+  return out;
+}
+
+/** 적어 둔 실제 악기로 계산하게 하는 함수. 적지 않은 표기는 곡에 적힌 악기 그대로다 */
+export const heardBy = (heard: HeardRefs | undefined) => (instrument: string, program?: number, pack?: string): string | undefined => heard?.[refKey(instrument, program, pack)];
+
+export function planFit({ song, profile, locked, keepHits, heard, ...options }: FitPlanRequest, onProgress: (progress: FitPlanProgress) => void): FitPlan {
+  return fitPlan(song, profile, { ...options, canonicalOf: heardBy(heard), locked: new Set(locked), keepHits: new Set(keepHits) }, onProgress);
 }
 
 /** 직접 고르는 목록을 모두 센다 */
@@ -67,7 +87,7 @@ export const planDropped = (plan: FitPlan): DroppedNote[] => plan.drops.flatMap(
 /** 소리가 달라지는 음 모두: 빠지는 음, 끝이나 시작이 바뀌는 음 */
 export const planTouched = (plan: FitPlan): Note[] => [...planDropped(plan).map((d) => d.note), ...plan.merges.flatMap((m) => [...m.trimmed, ...m.reshaped].flatMap((u) => u.notes)), ...plan.changes.flatMap((c) => c.notes)];
 
-/** 곡 전체 계획 칸이 열려 있는 동안 세 보기에 표시할 것. 화음 병합과 글자 수 조정하기의 표시를 그대로 쓴다 */
+/** 곡 전체 계획 칸이 열려 있는 동안 세 보기에 표시할 것. 화음 병합과 한 장으로 줄이기의 표시를 그대로 쓴다 */
 export interface FitPlanMarks {
   readonly ghosts: readonly GhostNote[];
   readonly marks: MergeMarks | undefined;

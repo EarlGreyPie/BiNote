@@ -1,4 +1,5 @@
 import { barAt, barBounds, chordName, div, flatKey, meterAt, meterGrid, modeKeyName, sub, TENSION_NAMES, toFloat, type AccompCellResult, type ChordKind, type ModeKey, type TimeSigEvent } from "@mmlce/core";
+import type { AccompVoice } from "./accompPlan";
 import { t } from "./i18n.svelte";
 
 /** 화음 반주 넣기 창과 화음 바꾸기 창이 같이 쓰는 글: 음 이름, 조 이름, 멜로디와 부딪힌 이유 */
@@ -31,6 +32,9 @@ export function accompClashText(r: AccompCellResult, timeSig: readonly TimeSigEv
     to: r.chord ? chordName(r.chord, chordFlat) : "",
   });
 }
+
+/** 넣으면 게임에서 음이 빠질 자리와 아슬아슬한 자리 (화음 반주 넣기와 화음으로 시작이 같은 한 줄) */
+export const accompVoiceText = (v: AccompVoice): string => t("ui.accompVoice", { drop: v.drop, near: v.near });
 
 // ── 조 고르기 ──
 export const KEY_OPTIONS: readonly ModeKey[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].flatMap((tonic) => [

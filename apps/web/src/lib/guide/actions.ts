@@ -17,7 +17,7 @@ export const GUIDE_ACTIONS = [
   "finder.open",
   // 설정 → 실험실
   "labs.settings",
-  // MIDI 건반 연결 (파일 → MIDI 키보드 연결)
+  // MIDI 건반 연결 (파일 → MIDI 건반 연결)
   "midi.connect",
   // MIDI 건반 녹음 줄 열기
   "record.open",

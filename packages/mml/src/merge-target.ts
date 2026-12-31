@@ -1,7 +1,5 @@
 import type { GameProfile, Song } from "@mmlce/core";
-import { chordsPerScore } from "./clipboard.js";
-import { gameCharCounts } from "./game-output.js";
-import { limitOf, trackLimits, widestLimit } from "./track-limits.js";
+import { measureTracks } from "./track-measure.js";
 import type { MergeWeight } from "./merge-score.js";
 import { mergeTracksResult, planTrackMerge, type MergeTracksOptions, type MergeTracksPlan, type MergeTracksResult } from "./merge-tracks.js";
 
@@ -131,10 +129,7 @@ function orders(song: Song, free: readonly string[]): readonly (readonly [MergeT
 
 /** 모은 악보에서 글자 수 한도를 넘는 트랙 */
 function overLimit(song: Song, profile: GameProfile, playerId: string): NonNullable<MergeTargetWay["over"]> {
-  const score = { ...song, players: song.players.filter((p) => p.id === playerId), tracks: song.tracks.filter((t) => t.playerId === playerId) };
-  const chars = gameCharCounts(score, chordsPerScore(score, profile), profile.maxChordsPerPlayer, widestLimit(profile));
-  const limits = trackLimits(score, profile);
-  return score.tracks.map((t, i) => ({ n: i + 1, chars: chars.get(t.id) ?? 0, limit: limitOf(limits, t.id, profile) })).filter((x) => x.chars > x.limit);
+  return [...measureTracks(song, profile, new Set([playerId])).values()].map((m, i) => ({ n: i + 1, chars: m.chars, limit: m.limit })).filter((x) => x.chars > x.limit);
 }
 
 /** 조합의 병합 옵션 (비울 트랙과 제외한 트랙이 아니면 모두 남길 트랙) */

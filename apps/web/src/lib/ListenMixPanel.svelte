@@ -7,7 +7,7 @@
   import { LISTEN_DB_MAX, LISTEN_DB_MIN, LISTEN_DB_STEP, listenDbText as dbText } from "./listenMix";
 
   /**
-   * 재생 볼륨 패널 (실험실 → 녹음·녹화 ▸, 1.1.0-beta.6). 띄운 채로 들으며 트랙 균형을 귀로 맞춘다 (모달 아님).
+   * 트랙별 볼륨 패널 (실험실 → 녹음·녹화 ▸, 1.1.0-beta.6). 띄운 채로 들으며 트랙 균형을 귀로 맞춘다 (모달 아님).
    * 손잡이는 듣기 층이라 곡·MML·곡 검사·WAV에 닿지 않는다. 볼륨 v −/+ 와 "v로 옮기기"만 곡을 바꾼다 (실행 취소 한 칸)
    */
   interface Props {
@@ -52,7 +52,7 @@
       {@const db = values[tr.id] ?? 0}
       <div class="row">
         <span class="name" title={trackName(tr.id)}>{trackName(tr.id)}</span>
-        <TrackVolumeStep stepper={volumeStep} trackId={tr.id} name={`${trackName(tr.id)} ${t("ui.inspectorVolume")}`} />
+        <TrackVolumeStep stepper={volumeStep} trackId={tr.id} name={`${trackName(tr.id)} ${t("ui.mmlVolume")}`} />
         <input
           type="range" use:rangeFill
           min={LISTEN_DB_MIN}
@@ -132,7 +132,7 @@
   .col-listen {
     grid-column: 3 / -1;
   }
-  /* 폰: 줄을 둘로. 위는 이름과 볼륨 v, 아래는 재생 볼륨 */
+  /* 폰: 줄을 둘로. 위는 이름과 볼륨 v, 아래는 트랙별 볼륨 */
   @media (max-width: 599px) {
     .rows {
       display: flex;

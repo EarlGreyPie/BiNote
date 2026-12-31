@@ -12,7 +12,7 @@ export type ShellLayout = "classic" | "new";
 /** 옆 칸이 놓이는 모양: 붙어서 열림 · 롤 위에 겹쳐 뜸 · 닫힘 · 이 폭에서는 없음 */
 export type PaneMode = "dock" | "drawer" | "closed" | "none";
 
-/** 아래 칸 탭: MML 편집기 · 음 목록 · 믹서(트랙별 재생 볼륨과 끄기·솔로) */
+/** 아래 칸 탭: MML 편집기 · 음 목록 · 믹서(트랙별 볼륨과 끄기·솔로) */
 export type BottomTab = "mml" | "list" | "mixer";
 
 /** 기기에 남기는 새 배치 값 (localStorage mmlce.shell) */

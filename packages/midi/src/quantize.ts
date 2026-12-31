@@ -12,6 +12,8 @@ export interface GridNote {
   readonly part: string;
   /** 타브 줄 번호 (MusicXML에서 읽었을 때만) */
   readonly string?: number;
+  /** 악보에 적힌 음 이름 (RawNote와 같다) */
+  readonly name?: string;
   /** 악보 성부 (MusicXML). 있으면 tidy가 성부마다 따로 정리한다 */
   readonly voice?: string;
   /** 손으로 친 길이 (dur보다 짧다). 페달로 늘었고 가져오기 페달 설정이 "꼬리부터 줄이기"일 때만. 화음 압축이 꼬리를 먼저 자른다 */

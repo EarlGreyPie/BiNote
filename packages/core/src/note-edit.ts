@@ -203,7 +203,7 @@ export function placeLoss(notes: readonly Note[], changes: ReadonlyMap<string, N
   return { cut, removed };
 }
 
-/** 음 높이를 반음 단위로 옮긴다 (음정 변환). MIDI 범위(0~127)를 벗어나는 음이 하나라도 있으면 undefined */
+/** 음 높이를 반음 단위로 옮긴다 (조옮김). MIDI 범위(0~127)를 벗어나는 음이 하나라도 있으면 undefined */
 export function transposeNotes(notes: readonly Note[], semitones: number): Note[] | undefined {
   const out = notes.map((n) => ({ ...n, pitch: n.pitch + semitones }));
   return out.every((n) => n.pitch >= 0 && n.pitch <= 127) ? out : undefined;

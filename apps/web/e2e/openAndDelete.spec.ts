@@ -25,7 +25,7 @@ test("MusicXML 가져오기도 고친 곡이 있으면 먼저 묻고, 가져온 
   await expect(askDialog(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
   // 고친 뒤에는 묻는다. 그만두면 곡이 그대로다
-  await menu(page, "곡", /^트랙 더하기/);
+  await menu(page, "곡", /^트랙 추가/);
   await expect(page.locator(".track-row")).toHaveCount(2);
   await pickXml(page);
   await expect(askDialog(page)).toContainText("시험.musicxml");
@@ -36,7 +36,7 @@ test("MusicXML 가져오기도 고친 곡이 있으면 먼저 묻고, 가져온 
   await askDialog(page).getByRole("button", { name: "열기" }).click();
   await expect(importer).toBeVisible();
   await importer.getByRole("button", { name: "가져오기", exact: true }).click();
-  await expect(page.getByText("이전 곡은 ‘지난 작업 되살리기’에서 다시 열 수 있습니다").first()).toBeVisible();
+  await expect(page.getByText("이전 곡은 ‘지난 작업 열기’에서 다시 열 수 있습니다").first()).toBeVisible();
   await expect(page.locator(".track-row")).toHaveCount(1);
 });
 

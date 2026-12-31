@@ -45,6 +45,10 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "event.cutMarker",
   // 작업 메모 넣기는 마커처럼 곡 위치에 쪽지를 붙일 뿐 고른 음을 바꾸지 않는다
   "event.memo",
+  // 인쇄 줄바꿈도 메모처럼 곡 위치에 붙는다
+  "event.printLine",
+  "event.printPage",
+  "event.printClear",
   // 마디 넣기·빼기는 템포처럼 곡 단위(모든 트랙을 밀고 당김). 오선보에서는 편집 커서, 없으면 곡 처음
   "bar.insert",
   "bar.delete",
@@ -95,6 +99,17 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "view.noteSymbols",
   // 오선보에만 보이지만 어느 보기에서나 켜 두면 다음에 오선보를 열 때 적용된다
   "view.drumStaff",
+  "view.keyNames",
+  // 임시표 이름과 옥타브 표시는 오선보에 그려지지만 세 보기에서 같은 명령으로 붙인다
+  "note.nameNext",
+  "note.namePrev",
+  "note.nameAuto",
+  "note.ottavaUp",
+  "note.ottavaDown",
+  "note.ottavaOff",
+  "view.layerPart",
+  "view.oneStaff",
+  "view.sounding",
   "help.guide",
   // 오선보 고르기(1단계)
   "edit.selectAll",

@@ -34,21 +34,21 @@ test("옛 칸의 바꾼 키는 '내 키 설정'으로 옮겨 오고, 기본 제�
   await picker(page).selectOption({ label: "내 키 설정" });
   await expect(row(page, "복제")).toContainText("Ctrl+Shift+D");
   // 기본 제공에서 키를 더하면 "… 고침" 사본이 생기고 기본 제공은 그대로
-  await picker(page).selectOption({ label: "BiNote 기본" });
+  await picker(page).selectOption({ label: "바이노트 기본" });
   await addKey(page, "복제", "F9");
-  await expect(dialog(page)).toContainText("‘BiNote 기본 고침’ 이름으로 따로 저장했습니다");
-  await expect(picker(page).locator("option:checked")).toHaveText("BiNote 기본 고침");
+  await expect(dialog(page)).toContainText("‘바이노트 기본 고침’ 이름으로 따로 저장했습니다");
+  await expect(picker(page).locator("option:checked")).toHaveText("바이노트 기본 고침");
   await expect(row(page, "복제")).toContainText("F9");
-  await picker(page).selectOption({ label: "BiNote 기본" });
+  await picker(page).selectOption({ label: "바이노트 기본" });
   await expect(row(page, "복제")).not.toContainText("F9");
   // 고정 키는 걸리지 않는다
   await addKey(page, "복제", "Alt+3");
   await expect(dialog(page)).toContainText("Alt+3는 선택한 음 v 넣기가 쓰는 키라 걸 수 없습니다");
-  await expect(picker(page).locator("option:checked")).toHaveText("BiNote 기본");
+  await expect(picker(page).locator("option:checked")).toHaveText("바이노트 기본");
   // 다시 열어도 그대로 (저장)
   await page.reload();
   await openKeymap(page);
-  await expect(picker(page).locator("option:checked")).toHaveText("BiNote 기본");
+  await expect(picker(page).locator("option:checked")).toHaveText("바이노트 기본");
   await expect(picker(page).locator("optgroup").nth(1).locator("option")).toHaveCount(2);
 });
 
@@ -96,7 +96,7 @@ test("다른 이름으로 저장 → 이름 바꾸기 → 내보내기 → 지�
   await expect(askDialog(page)).toContainText("‘my keys’ 키 설정을 지울까요?");
   await expect(askDialog(page).getByRole("button", { name: "취소" })).toBeFocused();
   await askDialog(page).getByRole("button", { name: "지우기" }).click();
-  await expect(picker(page).locator("option:checked")).toHaveText("BiNote 기본");
+  await expect(picker(page).locator("option:checked")).toHaveText("바이노트 기본");
   await expect(picker(page).locator("option")).toHaveCount(3);
   // 기본 제공 셋: BiNote 기본, 마비꼬 호환, 바이노트 단축키 v2 (beta.9)
   // 가져오기: 새 키 설정으로 더하고 고른다. 파일 안 겹침은 표시

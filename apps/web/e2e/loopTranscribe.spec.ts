@@ -70,8 +70,8 @@ const showView = (page: Page, name: "피아노롤" | "타브" | "오선보") => 
 
 /** 창에서 마디를 적고 받아 적어 MIDI 가져오기까지 */
 async function transcribeBars(page: Page, bars: string): Promise<Locator> {
-  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 받아 적기…");
-  const dialog = heading(page, "음원에서 받아 적기");
+  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 채보…");
+  const dialog = heading(page, "음원에서 채보");
   const code = dialog.locator("input.code");
   await expect(code.or(dialog.locator("#transcribe-engine")).first()).toBeVisible();
   if (await code.isVisible()) {
@@ -82,7 +82,7 @@ async function transcribeBars(page: Page, bars: string): Promise<Locator> {
   const range = dialog.getByTestId("transcribe-range");
   await range.getByRole("radio", { name: "마디 적기" }).check();
   await range.locator('input[type="text"], input:not([type])').fill(bars);
-  await dialog.getByRole("button", { name: "받아 적기", exact: true }).click();
+  await dialog.getByRole("button", { name: "채보", exact: true }).click();
   const midi = heading(page, "MIDI 가져오기");
   await expect(midi).toBeVisible();
   return midi;
@@ -96,14 +96,14 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     const before = await exportMml(page);
     // 3-4마디 = 원곡 4-8초. 앞 여유 2초를 함께 보내므로 시험 서버의 도레미파(0-2초)는 여유라 버려지고, 솔(2초)만 3마디 첫 박에 온다
     const midi = await transcribeBars(page, "3-4");
-    await expect(midi.getByTestId("midi-insert")).toContainText("원곡의 3-4마디만 받아 적은 결과입니다");
+    await expect(midi.getByTestId("midi-insert")).toContainText("원곡의 3-4마디만 채보한 결과입니다");
     await midi.getByRole("button", { name: "구간에 넣기…" }).click();
     const insert = heading(page, "반복 구간에 넣기");
     await expect(insert).toContainText("3-4마디에 넣습니다");
     // 처음 고른 곳은 새 트랙이라 지우는 음이 없다
     await insert.getByRole("button", { name: "넣기", exact: true }).click();
     await expect(insert).toHaveCount(0);
-    await expect(page.getByText("3-4마디에 받아 적은 음 1개를 넣었습니다")).toBeVisible();
+    await expect(page.getByText("3-4마디에 채보한 음 1개를 넣었습니다")).toBeVisible();
     const after = await exportMml(page);
     expect(after).not.toBe(before);
     await page.getByRole("button", { name: "실행 취소" }).click();
@@ -115,13 +115,13 @@ test("브라우저 안 받아 적기: 구간의 음이 원곡과 같은 자리�
   test.setTimeout(120_000);
   await prepare(page);
   await openReference(page);
-  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 받아 적기…");
-  const dialog = heading(page, "음원에서 받아 적기");
+  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 채보…");
+  const dialog = heading(page, "음원에서 채보");
   await dialog.getByRole("radio", { name: /브라우저 안/ }).check();
   const range = dialog.getByTestId("transcribe-range");
   await range.getByRole("radio", { name: "마디 적기" }).check();
   await range.locator('input[type="text"], input:not([type])').fill("3-4");
-  await dialog.getByRole("button", { name: "받아 적기", exact: true }).click();
+  await dialog.getByRole("button", { name: "채보", exact: true }).click();
   const midi = heading(page, "MIDI 가져오기");
   await expect(midi).toBeVisible({ timeout: 90_000 });
   await midi.getByRole("button", { name: "구간에 넣기…" }).click();
@@ -156,7 +156,7 @@ test("있는 트랙을 선택하면 구간 안 음만 바뀌고, 다시 받아 �
 
 test("원곡이나 반복 구간이 없으면 까닭을 알리고 꺼져 있으며, 정하면 그 구간이 선택된 채 열린다", async ({ page }) => {
   await prepare(page);
-  const item = page.getByRole("menuitem", { name: "반복 구간만 받아 적기…" });
+  const item = page.getByRole("menuitem", { name: "반복 구간만 채보…" });
   const open = async () => {
     await page.getByRole("button", { name: "실험실", exact: true }).click();
     await page.getByRole("menuitem", { name: /가져오기·내보내기/ }).click();
@@ -184,7 +184,7 @@ test("원곡이나 반복 구간이 없으면 까닭을 알리고 꺼져 있으�
     await open();
     await expect(item).toBeEnabled();
     await item.click();
-    const dialog = heading(page, "음원에서 받아 적기");
+    const dialog = heading(page, "음원에서 채보");
     const range = dialog.getByTestId("transcribe-range");
     await expect(range.getByRole("radio", { name: "곡 전체" })).not.toBeChecked();
     await expect(dialog.getByTestId("transcribe-range-time")).toContainText(/원곡 \d+:\d\d\.\d부터/);
@@ -196,14 +196,14 @@ test("원곡이나 반복 구간이 없으면 까닭을 알리고 꺼져 있으�
 test("원곡이 없는 마디나 떨어진 마디를 적으면 까닭을 알리고 시작하지 않는다", async ({ page }) => {
   await prepare(page);
   await openReference(page);
-  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 받아 적기…");
-  const dialog = heading(page, "음원에서 받아 적기");
+  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 채보…");
+  const dialog = heading(page, "음원에서 채보");
   const range = dialog.getByTestId("transcribe-range");
   await range.getByRole("radio", { name: "마디 적기" }).check();
   const bars = range.locator('input[type="text"], input:not([type])');
   await bars.fill("40-41");
   await expect(range).toContainText("이 구간에는 원곡이 없습니다");
-  await expect(dialog.getByRole("button", { name: "받아 적기", exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "채보", exact: true })).toBeDisabled();
   await bars.fill("1, 3");
   await expect(range).toContainText("이어진 마디 하나만 적으세요");
 });
@@ -211,9 +211,9 @@ test("원곡이 없는 마디나 떨어진 마디를 적으면 까닭을 알리�
 test("폰 너비에서도 받아 적을 곳이 창을 넘치지 않는다", async ({ page }) => {
   await prepare(page);
   await openReference(page);
-  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 받아 적기…");
+  await menu(page, "실험실", /가져오기·내보내기/, "음원에서 채보…");
   await page.setViewportSize({ width: 390, height: 844 });
-  const dialog = heading(page, "음원에서 받아 적기");
+  const dialog = heading(page, "음원에서 채보");
   const range = dialog.getByTestId("transcribe-range");
   await range.getByRole("radio", { name: "마디 적기" }).check();
   await range.locator('input[type="text"], input:not([type])').fill("3-4");

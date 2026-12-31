@@ -14,7 +14,7 @@
   import { boundLevel, dropCount, droppedNotes, dropsByBar, firstLevel, isShorter, joinCount, trimMarks, type TrimBarGroup, type TrimMarks } from "./trimPlan";
 
   /**
-   * 글자 수 조정하기 칸 (실험실 fitTrim, 글자 수 맞추기 창의 마지막 칸). 화음 분산을 해도 한도를 넘는 곡에서 음을 덜어 한 권에 맞춘다.
+   * 한 장으로 줄이기 칸 (실험실 fitTrim, 글자 수 맞추기 창의 마지막 칸). 화음 분산을 해도 한도를 넘는 곡에서 음을 덜어 한 장에 맞춘다.
    * 계산은 버튼을 눌러야 시작하고 워커에서 한다. 끝난 단계부터 보여 주고, 중요도·옵션·지키기를 바꾸면 다시 계산한다.
    * 지킨 음 목록은 이 칸이 사라지면 함께 사라진다 (곡에 저장하지 않는다). 곡은 적용을 눌러야 바뀐다
    */
@@ -183,6 +183,7 @@
 </script>
 
 <section class="trim" aria-label={t("ui.fitTrim")}>
+  <p class="muted">{t("ui.trimAbout")}</p>
   {#if !chars}
     <p class="muted" role="status">{t("ui.fitCounting")}</p>
   {:else if over.length === 0}
