@@ -4,7 +4,7 @@ import type { SyncHost } from "./driveSync";
 import { guardedWorks, keepUnsentWorks } from "./workStore";
 
 /**
- * 작업마다 드라이브와 어디까지 맞췄는지 (드라이브 자동 이어 쓰기, 실험실 driveAuto). 이 기기에만 둔다.
+ * 작업마다 드라이브와 어디까지 맞췄는지 (드라이브 자동 이어 쓰기). 이 기기에만 둔다.
  * 드라이브 연결 기록(driveLinks.ts)은 수동 저장과 함께 쓰므로 모양을 바꾸지 않고, 여기에 따로 적는다.
  * base가 연결 기록의 base와 다르면(수동 저장만 하는 옛 판이 저장했다) 이 줄은 믿지 않고 드라이브의 곡과 견주어 다시 정한다
  */

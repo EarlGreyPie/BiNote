@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import ListPanel from "@mmlce/ui/ListPanel.svelte";
   import ListRow from "@mmlce/ui/ListRow.svelte";
   import type { ProjectSnapshot } from "@mmlce/fileio";
@@ -130,7 +131,11 @@
 </script>
 
 <dialog bind:this={dialog} {onclose} aria-label={t("ui.versionsTitle")}>
+<DialogFrame>
+{#snippet head()}
   <h3>{t("ui.versionsTitle")}</h3>
+{/snippet}
+  <div class="stack">
   <p class="muted small">{t("ui.versionsIntro")}</p>
   <form
     class="save"
@@ -186,7 +191,6 @@
     </p>
   {/if}
   <div class="tools">
-    <button disabled={!pickedSnap} onclick={() => pickedSnap && onrestore(pickedSnap.id)}>{t("ui.versionRestore")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && startRename(pickedSnap)}>{t("ui.versionRename")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && onremove(pickedSnap.id)}>{t("ui.versionRemove")}</button>
     {#if snapshots.some((s) => s.auto)}<button onclick={onremoveautos}>{t("ui.versionsRemoveAuto")}</button>{/if}
@@ -245,22 +249,23 @@
     {/each}
   </ListPanel>
   <p class="muted small">{t("ui.undoHistoryHelp")}</p>
-  <div class="actions">
-    <span class="grow"></span>
-    <button onclick={() => dialog.close()}>{t("ui.close")}</button>
   </div>
+{#snippet foot()}
+    <button onclick={() => dialog.close()}>{t("ui.close")}</button>
+    <button class="primary" disabled={!pickedSnap} onclick={() => pickedSnap && onrestore(pickedSnap.id)}>{t("ui.versionRestore")}</button>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
-    overflow-y: auto;
+  }
+  .stack {
+    display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  dialog[open] {
-    display: flex;
   }
   h3 {
     margin: 0;
@@ -290,13 +295,5 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .grow {
-    flex: 1;
   }
 </style>

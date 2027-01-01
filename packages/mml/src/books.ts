@@ -1,5 +1,5 @@
 import { add, cmp, eq, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-import { distributeChords, movedToBack, type BookFit } from "./distribute.js";
+import { distributeChords, movedToBack, type BackMoves, type BookFit } from "./distribute.js";
 import { settleMove } from "./settle.js";
 import { fitOneBook } from "./one-book.js";
 import { splitSong, type SplitOptions, type SplitResult } from "./split.js";
@@ -19,8 +19,8 @@ export interface FewerBooks {
   readonly fit: BookFit;
   /** 옮기는 음 수 */
   readonly moved: number;
-  /** 그중 악보의 앞자리에서 4번 이후 자리로 가는 음 수 (movedToBack) */
-  readonly toBack: number;
+  /** 그중 악보의 앞자리에서 혼자 치면 들리지 않는 자리로 가는 음 (movedToBack) */
+  readonly toBack: BackMoves;
 }
 
 /** 권마다 다시 적는 머리(템포·옥타브·길이)와 끝 쉼표 몫을 어림해 한도에서 뺀다 */
@@ -74,8 +74,8 @@ export interface BookSpread {
   /** distributeChords에 준 채널 길이 (곡에도 적용할 때 같은 값으로). 없으면 자리 한도 그대로 (한 권) */
   readonly fit?: BookFit;
   readonly moved: number;
-  /** 악보의 앞자리에서 4번 이후 자리로 간 음 수 (movedToBack). 혼자 치면 들리지 않으므로 결과에 알린다 */
-  readonly toBack: number;
+  /** 악보의 앞자리에서 혼자 치면 들리지 않는 자리로 간 음 (movedToBack). 결과에 알린다 */
+  readonly toBack: BackMoves;
 }
 
 export interface BookPlan {

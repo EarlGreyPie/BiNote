@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { untrack } from "svelte";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { add, cmp, planReverbBatch, rat, REVERB_LEVELS_MAX, type GameProfile, type Note, type Rat, type ReverbResult, type Song } from "@mmlce/core";
@@ -82,7 +83,10 @@
 {/snippet}
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.labReverb")} <small class="lab">{t("ui.labBadge")}</small></h2>
+{/snippet}
   <p class="muted help">{t("ui.labReverbIntro")}</p>
   <h3>{t("ui.labReverbTail")}</h3>
   <div class="grid">
@@ -129,18 +133,17 @@
     <p class="muted">{t("ui.labReverbSkipped", { tied: s.tied, locked: s.locked, unwritable: s.unwritable, silent: s.silent })}</p>
   {/if}
   <p class="muted help">{t("ui.labReverbCredit")}</p>
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={changedCount === 0 || !levelsOk} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(600px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 8px;
@@ -179,9 +182,6 @@
   }
   input.bad {
     border-color: var(--danger);
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

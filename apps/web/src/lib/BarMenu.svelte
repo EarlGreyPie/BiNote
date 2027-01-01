@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { menuTips, tipOf } from "./menuTip.svelte";
 
   /** 롤 마디 번호 줄을 오른쪽 클릭(터치·펜은 길게 누르기)하면 뜨는 작은 메뉴 */
   interface Props {
@@ -43,10 +44,10 @@
 
 <svelte:window onpointerdown={onwindowpointerdown} {onkeydown} onresize={onclose} />
 
-<div class="bar-menu" role="menu" tabindex="-1" bind:this={panel} style:left="{pos.left}px" style:top="{pos.top}px" style:visibility={placed ? "visible" : "hidden"}>
+<div class="bar-menu" role="menu" tabindex="-1" bind:this={panel} use:menuTips style:left="{pos.left}px" style:top="{pos.top}px" style:visibility={placed ? "visible" : "hidden"}>
   <p class="muted">{title}</p>
   {#each items as item (item.label)}
-    <button role="menuitem" title={item.title} onclick={() => (item.run(), onclose())}>{item.label}</button>
+    <button role="menuitem" {...tipOf(item.title)} onclick={() => (item.run(), onclose())}>{item.label}</button>
   {/each}
 </div>
 

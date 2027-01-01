@@ -200,7 +200,7 @@ test("오선보: 편집 도구가 도구 줄에 있고, 입력판 단추는 선�
   // 쌓기 토글: 방금 넣은 d에 f를 빈 트랙(없으면 새 트랙)에 쌓는다
   await pad.getByRole("button", { name: "쌓기", exact: true }).click();
   await pad.locator('[data-pitch="65"]').click();
-  await expect(page.locator("aside.side-pane.left").getByRole("button", { name: /트랙 2/ })).toBeVisible();
+  await expect(page.locator("aside.side-pane.left .track-row").filter({ hasText: "트랙 2" })).toBeVisible();
   // 고르기로 돌아가면 음 넣기가 꺼지고 입력판도 닫힌다 (단추 자리는 그대로)
   await bar.getByRole("button", { name: "선택", exact: true }).click();
   await expect(bar.getByRole("button", { name: "음 넣기", exact: true })).toHaveAttribute("aria-pressed", "false");

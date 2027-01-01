@@ -5,8 +5,8 @@ import { expect, menu, openApp, prepareContext, trackEditor } from "./fixtures";
 // 구글 드라이브 시험이 함께 쓰는 것: 가짜 구글과 로그인 함수를 단 기기
 
 export const drive = (page: Page) => page.locator("dialog.drive-dialog[open]");
-export const saveToDrive = (page: Page) => menu(page, "실험실", /^가져오기·내보내기/, "드라이브에 저장");
-export const openFromDrive = (page: Page) => menu(page, "실험실", /^가져오기·내보내기/, /^드라이브에서 열기/);
+export const saveToDrive = (page: Page) => menu(page, "파일", /^구글 드라이브/, "드라이브에 저장");
+export const openFromDrive = (page: Page) => menu(page, "파일", /^구글 드라이브/, /^드라이브에서 열기/);
 export const flashed = (page: Page, text: string | RegExp) => expect(page.getByText(text).first()).toBeVisible();
 
 /** 기기 하나의 연결. other: 이 계정으로 로그인해 있다 (없으면 처음 계정), failLogout: 로그아웃 요청이 실패한다 */
@@ -22,7 +22,8 @@ export interface Net {
 /** 기기 하나에 가짜 구글을 단다. 로그인하면 그 기기만 출입증을 받는다 */
 export async function connect(context: BrowserContext, fake: FakeDrive, state: Net = { login: false }, stored: Readonly<Record<string, string>> = {}) {
   await context.addInitScript((stored) => {
-    localStorage.setItem("mmlce.labs", "1");
+    // 정식 기능이라 실험실을 끄고 시험한다
+    localStorage.setItem("mmlce.labs", "0");
     localStorage.setItem("mmlce.shell", JSON.stringify({ layout: "new" }));
     // 새로고침해도 고친 설정을 덮지 않게 한 번만 넣는다
     if (localStorage.getItem("test.seeded")) return;

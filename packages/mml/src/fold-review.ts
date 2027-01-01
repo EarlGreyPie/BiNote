@@ -1,4 +1,4 @@
-import { isOutOfRange, add, cmp, crossesTimbre, foldPitch, hasFixedPitch, instrumentsOf, isSilentPitch, rat, soundingRangeOf, soundingShift, sub, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { isOutOfRange, add, cmp, tieCrosses, foldPitch, hasFixedPitch, instrumentsOf, isSilentPitch, rat, soundingRangeOf, soundingShift, sub, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { setTracksNotes } from "./edit.js";
 
 /**
@@ -101,7 +101,7 @@ export function reviewFolds(song: Song, profile: GameProfile, instrumentOf: Fold
         for (const n of phrase) {
           if (n.tie !== "next") continue;
           const next = phrase.find((m) => m !== n && cmp(m.start, end(n)) === 0);
-          if (next && next.pitch !== n.pitch && crossesTimbre(profile, instrument, n.pitch + shift, next.pitch + shift)) timbre++;
+          if (next && next.pitch !== n.pitch && tieCrosses(profile, instrument, n.pitch + shift, next.pitch + shift)) timbre++;
         }
         return { shift, folds: phrase.filter((n) => isOutOfRange(n.pitch + shift, range)).length, breaks, doubled, timbre };
       };

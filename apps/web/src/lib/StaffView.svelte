@@ -10,7 +10,7 @@
   import { scopeCommandOf } from "./activeKeys.svelte";
   import type { CommandId } from "./keymap";
   import { memoFlag } from "./memoRow";
-  import { barBreaks, songJoins, type Marker, structureMarkers, ottavaShift, withMembers, add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, keyAt as keyFifthsAt, stepInKey, staffBars, staffKindOf, staffTempoRuns, toFloat, pedalMarks, songProfile, trackInstrument, type Note, type Rat, type Song, sameStaffBars, type StaffBar } from "@mmlce/core";
+  import { barBreaks, songJoins, type Marker, structureMarkers, ottavaShift, withMembers, add, clipNotes, cmp, rat, splitNote, type NoteClip, type PlaceLoss, followsKey, stepNotesInKey, keptPitches, staffBars, staffKindOf, staffTempoRuns, toFloat, pedalMarks, songProfile, trackInstrument, type Note, type Rat, type Song, sameStaffBars, type StaffBar } from "@mmlce/core";
   import { editPickedNotes, gluePickedNotes, hiddenLoss, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
   import { scalePicked } from "./tabSelect";
   import { notesBeside } from "./editNav";
@@ -22,7 +22,7 @@
   import { coarsePointer } from "./mmlPad.svelte";
   import type { EventKind, EventLabel, NoteLength } from "./roll";
   import { snapDown, snapNearest } from "./roll";
-  import { noteClipboard } from "./noteClipboard.svelte";
+  import { noteClipboard, withGame } from "./noteClipboard.svelte";
   import { boxHits, boxHitsAll, drawnNoteIds, drawnStandIn, hitBoxes, neighborNote, parseStaffTap, restSign, type PlacedHit, type StaffTap, type StaffTools } from "./staffSelect";
   import type { MergeMarks } from "./mergeReport";
   import { staffBrackets } from "./mergeTechnique";
@@ -78,7 +78,7 @@
     trackIds: readonly string[];
     colors: ReadonlyMap<string, string>;
     volume: { readonly min: number; readonly max: number };
-    /** 악기별로 MML 음보다 몇 옥타브 높게 소리 나는지 (GameProfile.soundingOctave). 음자리표 8va 표시 */
+    /** 악기별로 MML 음보다 몇 옥타브 높게 소리 나는지 (GameProfile.soundingOctave). 음자리표 8va·8vb 표시 */
     soundingOctave?: Readonly<Record<string, number>>;
     /** 여러 명·여러 대가 나눠 맡는 악보의 이름표 (duoPlay.ts partTags). 단 이름 위에 적는다 */
     parts?: ReadonlyMap<string, PartTag> | undefined;
@@ -286,12 +286,12 @@
       // 여러 트랙: 트랙 나눔과 트랙 id를 함께 담아, 붙일 때 제 트랙에 들어가게 (피아노 롤과 같다)
       const many = clipTracks(song.tracks, new Set([...selected, ...wide]));
       if (!many) return false;
-      noteClipboard.clip = many;
+      noteClipboard.clip = withGame(many, song, many.trackIds ?? []);
       return true;
     }
     const clip = clipNotes(selectedNotes);
     if (!clip) return false;
-    noteClipboard.clip = clip;
+    noteClipboard.clip = active ? withGame(clip, song, [active.id]) : clip;
     return true;
   }
   /**
@@ -420,7 +420,7 @@
    * at이 소수(화면 커서)면 가까운 칸에 맞춘다
    */
   export function pasteAt(at: Rat | number | undefined, label: string): Rat | undefined {
-    const clip = noteClipboard.clip;
+    const clip = noteClipboard.take(song, (k) => (noteClipboard.clip?.trackIds ? song.tracks.find((tr) => tr.id === noteClipboard.clip?.trackIds?.[k]) : active));
     if (!clip) return undefined;
     const from = at === undefined ? clip.origin : typeof at === "number" ? snapNearest(at, 3840) : at;
     if (clip.trackIds) return placeTracks(clip, from, label);
@@ -503,7 +503,7 @@
     drawn: () => drawn,
     cursor: () => cursor,
     // 오선보가 그 음을 적는 조표 (마디 시작의 조표)
-    fifthsAt: (note) => bars[barIndexAt(bars, toFloat(note.start))]?.fifths ?? 0,
+    fifthsAt: (note) => writtenKeyAt(note.start),
     put: (id, notes, label) => (onnotes ? onnotes(id, notes, label) : false),
     preview: (pitch) => {
       onpreview?.(pitch, true);
@@ -534,6 +534,9 @@
     session.stepped(kind, label, before, after);
   }
 
+  /** 음 이름과 줄로 넣는 음이 따르는 조표: 오선보가 그 마디에 적는 것. 드럼처럼 조표를 따르지 않는 트랙이면 undefined */
+  const keyed = $derived(!active || followsKey(song, active));
+  const writtenKeyAt = (at: Rat) => (keyed ? (bars[barIndexAt(bars, toFloat(at))]?.fifths ?? 0) : undefined);
   const activePercussion = $derived(!!active && staffKindOf(trackInstrument(song, active).canonical) === "percussion");
   export function repitching(): boolean {
     return !!repitch;
@@ -787,8 +790,7 @@
       const at = inputAt();
       // 타악기 단: 높이가 소리를 바꾸지 않으므로 앞 음 높이 그대로
       const near = lastNote?.pitch ?? inputReference(active.notes, at, centerPitch());
-      const fifths = bars[barIndexAt(bars, toFloat(at))]?.fifths ?? 0;
-      const pitch = activePercussion ? near : inputPitch(letter, near, fifths);
+      const pitch = activePercussion ? near : inputPitch(letter, near, writtenKeyAt(at));
       if (pitch !== undefined) putNote(pitch);
       return done();
     }
@@ -829,8 +831,7 @@
     if (!entry || !active || !onstack) return;
     if (!lastNote) return onnotice?.(t("ui.staffStackNoBase"));
     const near = stackedNote?.pitch ?? lastNote.pitch;
-    const fifths = bars[barIndexAt(bars, toFloat(lastNote.start))]?.fifths ?? 0;
-    const pitch = activePercussion ? near : inputPitch(letter, near, fifths);
+    const pitch = activePercussion ? near : inputPitch(letter, near, writtenKeyAt(lastNote.start));
     if (pitch === undefined) return;
     stackPitch(pitch);
   }
@@ -1763,8 +1764,9 @@
       const dir = command === "note.pitchUp" ? 1 : -1;
       const notes = [...selectedNotes, ...wideSelection()];
       // 조표 맞춤 입력이면 한 트랙과 같이 음마다 그 자리 조표의 음계 한 칸 (Codex 지적)
-      const to = new Map(notes.map((n) => [n.id, keyLock ? stepInKey(n.pitch, keyFifthsAt(song.keys, n.start), dir) : n.pitch + dir]));
-      if ([...to.values()].some((p) => p === undefined || p < 0 || p > 127)) return;
+      const held = keptPitches(song, notes);
+      const to = keyLock ? stepNotesInKey(song, notes, dir) : new Map(notes.map((n) => [n.id, held.has(n.id) ? n.pitch : n.pitch + dir]));
+      if (!to || [...to.values()].some((p) => p < 0 || p > 127)) return;
       const done = moveInTracks(song.tracks, new Map(notes.map((n) => [n.id, { ...n, pitch: to.get(n.id)! }])), songJoins(song));
       if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
       return;
@@ -1812,8 +1814,8 @@
   function nudgeSelected(dir: 1 | -1, semitone = false) {
     if (selectedNotes.length === 0) return;
     if (keyLock && !semitone) {
-      const to = new Map(selectedNotes.map((n) => [n.id, stepInKey(n.pitch, keyFifthsAt(song.keys, n.start), dir)]));
-      if ([...to.values()].some((p) => p === undefined)) return;
+      const to = stepNotesInKey(song, selectedNotes, dir);
+      if (!to) return;
       editSelected((n) => ({ ...n, pitch: to.get(n.id) ?? n.pitch }), "음 옮기기");
       return;
     }
@@ -1994,7 +1996,7 @@
     const own = ownsRow(song, rows, line.row, active.id);
     // 꺾쇠 안에 놓으면 그 음도 꺾쇠에 들어가므로 보이는 줄에서 꺾쇠만큼 되돌린다
     const shift = (row.shift ?? writtenShift?.(active.id) ?? 0) + ottavaShift(rowOttava(row, at));
-    return { at, line, pitch: linePitch(line.step, bars[barIndexAt(bars, toFloat(at))]?.fifths ?? 0, shift), own };
+    return { at, line, pitch: linePitch(line.step, writtenKeyAt(at), shift), own };
   }
   /** 음 넣기 동안 빈 오선을 눌렀으면 넣는다. 다른 트랙의 단이면 그 트랙만 선택한다. 할 일이 없으면 false (커서만 옮긴다) */
   function placeByClick(spot: { time: number; y: number }): boolean {

@@ -27,7 +27,7 @@ test("다장조 → 다단조(자연): 추정한 조가 채워지고, 미·라·
 
   const after = await exportMml(page);
   // MML은 반음 올림(+)으로 적는다: E♭ = d+, A♭ = g+, B♭ = a+
-  expect(after).toContain("l8cdd+fgg+a+>c,l2<cd+g;");
+  expect(after).toContain("l8v8cdd+fgg+a+>c,l2<v8cd+g;");
   await page.getByRole("button", { name: "실행 취소" }).click();
   const back = await exportMml(page);
   expect(back).toContain("cdefgab");

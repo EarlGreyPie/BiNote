@@ -14,6 +14,7 @@
   import { onMount, untrack } from "svelte";
   import { PROJECT_EXTENSION } from "@mmlce/fileio";
   import { DriveError, driveFolderMemo, makeDrive, makeToken, type DriveHead } from "./driveApi";
+  import { driveAutoPrefs, driveIntroDue, driveIntroSeen, setDriveAuto } from "./driveAutoPrefs.svelte";
   import { driveLinkOf, keepDriveLink } from "./driveLinks";
   import { driveLogin } from "./driveLogin";
   import { driveCopyName, plainDriveName } from "./driveNames";
@@ -22,15 +23,18 @@
   import { openFromDrive, saveAsNew, saveToDrive, type DriveSaved, type DriveSaveJob } from "./driveSave";
   import { i18n, t } from "./i18n.svelte";
   import { privacyUrl } from "./links";
+  import Switch from "./Switch.svelte";
 
   /**
-   * 구글 드라이브 창 (실험실 drive, 1.1.5): 누를 때만 저장하고 연다. 저장은 창을 열자마자 시작한다.
+   * 구글 드라이브 창 (1.1.5): 누를 때만 저장하고 연다. 저장은 창을 열자마자 시작한다.
    * 곡 파일을 다루는 창이라 피아노롤·타브·오선보에서 같다
    */
   interface Props {
     mode: "save" | "open";
     /** 로그인하고 돌아왔는데 마치지 못한 까닭 */
     loginError?: string | undefined;
+    /** 방금 로그인하고 돌아왔다. 처음이면 자동 이어 쓰기를 알리고 스위치를 둔다 */
+    afterLogin?: boolean | undefined;
     /** 앱 주소 (로그인 함수가 이 아래에 있다) */
     base: string;
     /** 지금 곡 (편집기에 남은 입력까지). 곡이 없으면 undefined */
@@ -46,7 +50,7 @@
     onflash: (message: string) => void;
     onclose: () => void;
   }
-  let { mode, loginError, base, song, onopen, onleave, onopened, onsaved, onflash, onclose }: Props = $props();
+  let { mode, loginError, afterLogin = false, base, song, onopen, onleave, onopened, onsaved, onflash, onclose }: Props = $props();
 
   type Shown =
     | { readonly at: "busy"; readonly text: string }
@@ -57,6 +61,13 @@
     | { readonly at: "gone" }
     | { readonly at: "list"; readonly files: readonly DriveHead[]; readonly problem: string };
   let shown = $state.raw<Shown>({ at: "busy", text: "" });
+
+  /** 자동 이어 쓰기 안내를 이번에 보일지. 저장이나 목록이 끝난 자리에만 덧붙여 하던 일을 막지 않는다 */
+  const intro = untrack(() => afterLogin) && driveIntroDue();
+  const introShown = $derived(intro && (shown.at === "note" || shown.at === "list"));
+  $effect(() => {
+    if (introShown) driveIntroSeen();
+  });
 
   let dialog: HTMLDialogElement;
   /** 창을 닫은 뒤에 끝난 일은 화면에 손대지 않는다 */
@@ -103,7 +114,7 @@
         await now.saved();
         const text = result.copies.length > 0 ? t("ui.driveSplit", { name: result.name, copy: result.copies.join(", ") }) : t(result.unchecked ? "ui.driveUnchecked" : "ui.driveSaved", { name: result.name });
         // 알릴 것이 저장 이름뿐이면 창을 남기지 않는다
-        if (result.copies.length === 0 && !result.unchecked) {
+        if (result.copies.length === 0 && !result.unchecked && (closed || !intro)) {
           onsaved(text);
           if (!closed) dialog.close();
         } else if (closed) onflash(text);
@@ -207,6 +218,13 @@
     {/if}
     <p class="muted">{t("ui.driveListHelp")}</p>
   {/if}
+  {#if introShown}
+    <section class="intro" aria-labelledby="drive-intro-title">
+      <h3 id="drive-intro-title">{t("ui.driveIntroTitle")}</h3>
+      <div class="intro-row"><label for="drive-intro-auto">{t("ui.labDriveAuto")}</label><Switch id="drive-intro-auto" checked={driveAutoPrefs.on} onchange={setDriveAuto} /></div>
+      <p class="muted">{t("ui.driveIntroHelp")}</p>
+    </section>
+  {/if}
   <div class="actions">
     {#if shown.at === "list"}<button class="away" onclick={() => void logout()}>{t("ui.driveLogout")}</button>{/if}
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
@@ -264,6 +282,25 @@
   .info .muted {
     font-size: var(--size-label);
     font-variant-numeric: tabular-nums;
+  }
+  .intro {
+    margin: var(--space-3) 0;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .intro h3 {
+    margin: 0;
+    font-size: inherit;
+  }
+  .intro-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 44px;
+  }
+  .intro p {
+    margin: 0;
   }
   .away {
     margin-right: auto;

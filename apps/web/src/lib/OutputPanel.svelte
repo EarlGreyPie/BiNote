@@ -289,6 +289,9 @@
     return () => media.removeEventListener("change", changed);
   });
   const twoCol = $derived(slotsLab && wide);
+  /** 한 단인 좁은 화면에서는 붙여넣는 순서를 한 줄로 접어 트랙 목록에 자리를 준다. 두 단이면 접지 않는다 */
+  let orderOpen = $state(false);
+  const orderShown = $derived(twoCol || orderOpen);
   type Line = ReturnType<typeof pasteSlots>[number] | { readonly kind: "free" | "tempo" };
   /** 순서 목록 줄. 실험실이면 실제 붙는 칸 모두 (두 단이면 남은 게임 칸도 흐리게), 아니면 고른 트랙만 */
   const lines = $derived.by((): Line[] => {
@@ -405,14 +408,22 @@
   {#if showOrder && fixedOrder}
     <p class="muted note">{t("ui.exportOrderFixed")}</p>
   {:else if showOrder}
-    <div class="paste-order">
+    <div class="paste-order" class:unfolded={!twoCol && orderOpen}>
       <div class="order-head">
-        <span class="muted" title={t("ui.exportOrderHelp")}>{t("ui.exportOrder")}</span>
+        {#if twoCol}
+          <span class="muted" title={t("ui.exportOrderHelp")}>{t("ui.exportOrder")}</span>
+        {:else}
+          <button class="fold order-fold" title={t("ui.exportOrderHelp")} aria-expanded={orderOpen} onclick={() => (orderOpen = !orderOpen)}>
+            <Icon name={orderOpen ? "chevron-down" : "chevron-right"} size={14} />
+            {t("ui.exportOrder")}
+          </button>
+        {/if}
         {#if reordered}
           <span class="badge state-name">{t("ui.exportOrderCustom")}</span>
           <button class="small" onclick={() => (picked = { ids: chosen, custom: false })}>{t("ui.exportOrderReset")}</button>
         {/if}
       </div>
+      {#if orderShown}
       <ol bind:this={orderList} aria-label={t("ui.exportOrder")}>
         {#if !slotsLab}
           <!-- 실험실을 끄면 1.0.1과 같은 목록: 고른 트랙만, 옮긴 줄은 새 칸으로 미끄러져 간다 (flip은 each 바로 아래 한 요소에만 붙는다) -->
@@ -478,6 +489,7 @@
         {/each}
         {/if}
       </ol>
+      {/if}
     </div>
   {/if}
 {/snippet}
@@ -618,7 +630,7 @@
       <p class="muted note">{t("ui.exportTempoKept", { tempo: tempoText(keptTempo) })}</p>
     {/if}
     {#if !twoCol}{@render orderPanel()}{/if}
-    {#if silent.length > 0 && !slotsLab}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
+    {#if silent.length > 0 && (!slotsLab || (!orderShown && !duoSheet))}<p class="muted note" title={t("ui.pasteSilentHint")}>{t("ui.pasteSilent", { count: silent.length })} · {t("ui.pasteSilentHint")}</p>{/if}
     {#if duoSheet && silent.length > 0}<p class="muted note">{t("ui.pasteSilent", { count: silent.length })} · {silentHint}</p>{/if}
     {#if paste?.tempoTrack !== undefined}<p class="muted note tempo-track">{t("ui.tempoTrackAdded", { limit })}</p>{/if}
     {#if silentOver.length > 0}<p class="note msg-warn">{t("ui.outputSilentOver", { names: silentOver.join(", "), limit })}</p>{/if}
@@ -715,6 +727,10 @@
   }
   .paste-order {
     margin: 6px 0 4px;
+  }
+  /* 바닥 줄에서 펼치면 한 줄을 다 쓴다 */
+  .paste-order.unfolded {
+    flex-basis: 100%;
   }
   .output.wide {
     width: min(1080px, calc(100vw - 32px));
@@ -888,6 +904,12 @@
   .fold {
     display: inline-flex;
     padding: 2px;
+  }
+  .order-fold {
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 2px 8px 2px 2px;
   }
   .name:hover,
   .fold:hover {

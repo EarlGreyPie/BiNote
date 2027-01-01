@@ -896,8 +896,8 @@ input:where([type="radio"]) {
    * relative로 되돌리거나 배경을 비치게 하면 위 띠가 다시 흐려진다 (e2e/topEdge.spec.ts). 페이지는 스크롤하지 않아 놓이는 자리는 relative와 같다
    */
   position: sticky;
-  /* 위 띠는 쌓임 맥락을 만든다. 메뉴 판(fixed)이 상태줄 위 패널(30)·도움말보다 위에 오도록 그보다 높게 */
-  z-index: 40;
+  /* 위 띠는 쌓임 맥락을 만든다. 메뉴 판(fixed)이 상태줄 위 패널(30)·도움말과 띄워 둔 창(40-48, lib/floatWindow.ts)보다 위에 오도록 그보다 높게 */
+  z-index: 49;
   flex-wrap: nowrap;
   gap: 6px;
   height: var(--bar-h);
@@ -1119,7 +1119,7 @@ input:where([type="radio"]) {
 .app.shell2 > .side-pane.right {
   grid-column: 3;
 }
-/* 서랍: 위 띠와 상태줄 사이에 겹쳐 뜬다. 위 띠(40)의 메뉴 판보다 아래, 상태줄 패널(30)보다 위 */
+/* 서랍: 위 띠와 상태줄 사이에 겹쳐 뜬다. 위 띠(49)의 메뉴 판보다 아래, 상태줄 패널(30)보다 위 */
 .app.shell2 > .side-pane.drawer {
   position: fixed;
   top: var(--bar-h);
@@ -1376,6 +1376,24 @@ input:where([type="radio"]) {
 }
 .work.with-spans-sheet > .pane-divider,
 .work.with-spans-sheet > .list-pane {
+  display: none;
+}
+/* 드럼 무늬 넣기: 보기 아래에 패널 자리를 비운다. 편집기가 보기 아래에 있는 배치에서는 그동안 편집기를 숨기고 그 자리를 쓴다 */
+.app > .work.with-drums {
+  --drum-h: min(27rem, 50vh);
+  position: relative;
+  padding-bottom: calc(var(--drum-h) + 12px);
+}
+.app > .work.with-drums.drums-folded {
+  --drum-h: 56px;
+}
+.app > .work.with-drums.drums-low {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.work.with-drums.drums-low > .pane-divider,
+.work.with-drums.drums-low > .list-pane {
   display: none;
 }
 /* 패널 아래(3MLE식): 롤 전체 폭, 그 아래 트랙 띠 + 편집기가 전체 폭 */
@@ -1906,4 +1924,9 @@ input:where([type="radio"]) {
 ::highlight(mml-playing) {
   background-color: color-mix(in srgb, #f2b705 40%, transparent);
   text-decoration: underline 2px #f2b705;
+}
+
+/* 띄워 둔 창 (lib/floatWindow.ts): 창의 빈 곳을 눌러 받은 초점에는 테두리를 그리지 않는다 */
+[data-float]:focus {
+  outline: none;
 }

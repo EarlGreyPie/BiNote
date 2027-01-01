@@ -29,6 +29,7 @@
   } from "@mmlce/midi";
   import type { MessageKey } from "@mmlce/i18n";
   import { measureTracks, widestLimit } from "@mmlce/mml";
+  import DialogFrame from "./DialogFrame.svelte";
   import { instrumentName, t } from "./i18n.svelte";
   import { gameChoiceOn, labs } from "./labs.svelte";
   import GameTag from "./GameTag.svelte";
@@ -413,6 +414,8 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <header>
     <h2>{t(gp ? "ui.gpImport" : musicXml ? "ui.musicXmlImport" : "ui.midiImport")}</h2>
     {#if gameChoiceOn()}<GameTag profileId={profile.id} />{/if}
@@ -420,6 +423,7 @@
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
+{/snippet}
   <p class="muted">{t(gp ? "ui.gpHelp" : musicXml ? "ui.musicXmlHelp" : "ui.midiHelp")}</p>
   {#if insert}
     <p class="muted" data-testid="midi-insert">{t("ui.midiInsertHelp", { range: insert.label })}{#if insert.ringing > 0}{" "}{t("ui.midiInsertRinging", { count: insert.ringing })}{/if}</p>
@@ -671,7 +675,7 @@
 
   {#if gp && gpAll.total > 0}<GpTechniques counts={gpAll} left={gpLeft} result={preview?.result.techniques} bind:off={techniquesOff} bind:memos />{/if}
 
-  <footer class="actions">
+{#snippet note()}
     {#if previewFailed}<span class="msg-error">{t("ui.midiBuildFailed")}</span>{/if}
     {#if preview}
       <span class="muted">
@@ -724,9 +728,11 @@
       {#if preview?.result.tempoFixed?.rounded}<span class="muted">{t("ui.musicXmlTempoRounded", { count: preview.result.tempoFixed.rounded })}</span>{/if}
     {/if}
     {#if gpFrets > 0}<span class="muted" data-testid="gp-frets">{t("ui.gpFrets", { count: gpFrets })}</span>{/if}
-    <span class="spacer"></span>
+{/snippet}
+{#snippet foot()}
     <button data-guide="midiImport.import" onclick={finish} disabled={!preview || nothing}>{insert ? t("ui.loopInsertNext") + "…" : t("ui.midiDoImport")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -735,15 +741,11 @@
     max-height: calc(100dvh - 48px);
   }
   header,
-  footer,
   .row {
     display: flex;
     align-items: center;
     gap: 8px 12px;
     flex-wrap: wrap;
-  }
-  footer {
-    margin-top: 10px;
   }
   h2 {
     margin: 0;

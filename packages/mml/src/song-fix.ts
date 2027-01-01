@@ -441,7 +441,7 @@ function compactPass(song: Song, profile: GameProfile, options: SongFixOptions):
   return { song: r.song, hits, skipped };
 }
 
-/** 알리기만 하는 줄: 접히는 음, 같은 음 겹침 (범위 안) */
+/** 알리기만 하는 줄: 접히는 음, 같은 음 겹침 (범위 안. 겹침은 동시에 나는 수를 재지 않은 게임만) */
 function noticesOf(song: Song, profile: GameProfile, options: SongFixOptions): SongFixPlan["notices"] {
   const { inSpans, inTracks } = scopeOf(song, options);
   const folds: SongFixHit[] = [];

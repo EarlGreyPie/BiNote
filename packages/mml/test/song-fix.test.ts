@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { add, maxChordsOf, chainSampleEnd, cmp, emptySong, eq, History, MOBILE_PROFILE, rat, tempoClock, type Player, type Rat, type Song, type Track } from "@mmlce/core";
+import { add, maxChordsOf, chainSampleEnd, cmp, emptySong, eq, History, MOBILE_PROFILE, PC_PROFILE, rat, tempoClock, type Player, type Rat, type Song, type Track } from "@mmlce/core";
 import { widestLimit, canWriteExactly, gameCharCounts, parseTrackText, planSongFix, promiseGuard, scoreEnd, songFixCommand, soundingNoteCount, type SongFixItem, type SongFixOptions } from "../src/index.js";
 
 /** 곡 교정 (설계_곡_다듬기_창.md 6장 "테스트로 둘 약속"). 손으로 쓴 짧은 MML만 쓰고 감쇠는 프로필 값 */
@@ -195,7 +195,9 @@ describe("창 전체", () => {
   it("같은 음 겹침·접히는 음은 알리기만 한다", () => {
     const s = song([track("t1", "t120o4c1"), track("t2", "t120o4c1"), track("t3", "o0c4")]);
     const p = plan(s, []);
-    expect(p.notices.overlaps.length).toBeGreaterThan(0);
+    // 겹침은 동시에 나는 수를 재지 않은 게임에서만 알린다 (모바일은 연주 누락음이 대신한다)
+    expect(p.notices.overlaps).toEqual([]);
+    expect(planSongFix(s, PC_PROFILE, on()).notices.overlaps.length).toBeGreaterThan(0);
     expect(p.notices.folds.map((h) => h.trackId)).toEqual(["t3"]);
     expect(p.after).toBe(s);
   });

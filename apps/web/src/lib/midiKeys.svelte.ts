@@ -10,6 +10,8 @@ export interface MidiKeysHandlers {
   /** 누른 건반을 들려준다 */
   previewOn(pitch: number, velocity: number): void;
   previewOff(pitch: number): void;
+  /** 누른 건반으로 적을 음 (드럼 트랙은 GM 드럼 건반을 부위로 바꾼다). 없으면 건반 번호 그대로. 들려주기, 넣기, 녹음이 모두 이 음을 받는다 */
+  pitchOf?(key: number): number;
   /** 화음 하나(동시에 누른 건반들)를 악보에 넣는다 */
   chord(chord: { pitches: number[]; velocity: number }): void;
   /** MIDI 건반을 못 쓰는 브라우저 */
@@ -46,6 +48,8 @@ export class MidiKeys {
   /** 누른 채인 건반들을 화음 하나로 모은다 (화음 건반 하나를 떼면 넣는다) */
   private chords = new ChordCollector();
   private held = new Set<number>();
+  /** 누르고 있는 건반 → 적을 음 (누른 뒤 트랙을 바꿔도 뗄 때 같은 음을 닫게) */
+  private pressed = new Map<number, number>();
   /** 서스테인 페달(CC64)을 밟았는지. 녹음 중이 아닐 때도 늘 들고 있어, 밟은 채 녹음을 시작해도 맞다 (녹음 줄에 밟음 표시) */
   private pedalDown = $state(false);
   /**
@@ -133,6 +137,7 @@ export class MidiKeys {
     this.dropPending();
     for (const pitch of new Set([...this.held, ...this.sustained])) this.on.previewOff(pitch);
     this.held.clear();
+    this.pressed.clear();
     this.sustained.clear();
     // 끊으면 페달을 뗀 것으로 본다 (음이 끝없이 울리지 않게)
     this.pedalDown = false;
@@ -155,9 +160,14 @@ export class MidiKeys {
       this.status = { devices: [] };
       const disconnect = await connectMidi({
         onNoteOn: (pitch, velocity) => {
-          if (session === this.session) this.keyDown(pitch, velocity);
+          if (session !== this.session) return;
+          const written = this.on.pitchOf?.(pitch) ?? pitch;
+          this.pressed.set(pitch, written);
+          this.keyDown(written, velocity);
         },
-        onNoteOff: (pitch) => {
+        onNoteOff: (key) => {
+          const pitch = this.pressed.get(key) ?? key;
+          this.pressed.delete(key);
           if (session === this.session) return this.keyUp(pitch);
           this.held.delete(pitch);
           this.on.previewOff(pitch);

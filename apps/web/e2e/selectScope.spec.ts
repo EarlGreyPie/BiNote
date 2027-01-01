@@ -9,22 +9,22 @@ const TWO = "MML@l4cdef,l4gab>c;";
 
 /** 단축키로 하는 "all" 명령과 기대하는 내보내기 글 */
 const KEYS: Partial<Record<keyof typeof PICKED_COMMANDS, { keys: string[]; out: RegExp; labs?: boolean }>> = {
-  "note.octaveUp": { keys: ["Shift+ArrowUp"], out: /^MML@>cdef,>gab>c;$/ },
-  "note.octaveDown": { keys: ["Shift+ArrowDown"], out: /^MML@<cdef,<gab>c;$/ },
+  "note.octaveUp": { keys: ["Shift+ArrowUp"], out: /^MML@>v8cdef,>v8gab>c;$/ },
+  "note.octaveDown": { keys: ["Shift+ArrowDown"], out: /^MML@<v8cdef,<v8gab>c;$/ },
   "note.volumeUp": { keys: ["Alt+ArrowUp"], out: /^MML@v9cdef,v9gab>c;$/ },
   "note.volumeDown": { keys: ["Alt+ArrowDown"], out: /^MML@v7cdef,v7gab>c;$/ },
   "note.delete": { keys: ["Delete"], out: /^MML@,;$|^MML@;$/ },
-  "edit.lengthDouble": { keys: ["Control+]"], out: /^MML@l2cdef,l2gab>c;$/ },
-  "edit.lengthHalf": { keys: ["Control+["], out: /^MML@l8cdef,l8gab>c;$/ },
-  "edit.dotToggle": { keys: ["."], out: /^MML@l4\.cdef,l4\.gabb\+;$/ },
-  "edit.duplicate": { keys: ["Control+D"], out: /^MML@cdefcdef,gabb\+gabb\+;$/ },
+  "edit.lengthDouble": { keys: ["Control+]"], out: /^MML@l2v8cdef,l2v8gab>c;$/ },
+  "edit.lengthHalf": { keys: ["Control+["], out: /^MML@l8v8cdef,l8v8gab>c;$/ },
+  "edit.dotToggle": { keys: ["."], out: /^MML@v8l4\.cdef,v8l4\.gabb\+;$/ },
+  "edit.duplicate": { keys: ["Control+D"], out: /^MML@v8cdefcdef,v8gabb\+gabb\+;$/ },
   "note.tie": { keys: ["Alt+L"], out: /&.*,.*&/ },
   "edit.cut": { keys: ["Control+X"], out: /^MML@,;$|^MML@;$/ },
-  "edit.tripletToggle": { keys: ["/"], out: /^MML@l6cdef,l6gab>c;$/, labs: true },
-  "note.pitchUp": { keys: ["ArrowUp"], out: /^MML@c\+d\+ff\+,g\+a\+>cc\+;$/ },
-  "note.pitchDown": { keys: ["ArrowDown"], out: /^MML@c-c\+d\+e,f\+g\+a\+b;$/ },
-  "note.nudgeLeft": { keys: ["ArrowRight", "ArrowLeft"], out: /^MML@cdef,gab>c;$/ },
-  "note.nudgeRight": { keys: ["ArrowRight"], out: /^MML@r\d*\.?c.*,r\d*\.?g/ },
+  "edit.tripletToggle": { keys: ["/"], out: /^MML@l6v8cdef,l6v8gab>c;$/, labs: true },
+  "note.pitchUp": { keys: ["ArrowUp"], out: /^MML@v8c\+d\+ff\+,v8g\+a\+>cc\+;$/ },
+  "note.pitchDown": { keys: ["ArrowDown"], out: /^MML@v8c-c\+d\+e,v8f\+g\+a\+b;$/ },
+  "note.nudgeLeft": { keys: ["ArrowRight", "ArrowLeft"], out: /^MML@v8cdef,v8gab>c;$/ },
+  "note.nudgeRight": { keys: ["ArrowRight"], out: /^MML@r\d*\.?v8c.*,r\d*\.?v8g/ },
 };
 
 test("여러 트랙 고르기에서 음 붙이기는 트랙마다 따로 붙인다", async ({ page }) => {
@@ -34,7 +34,7 @@ test("여러 트랙 고르기에서 음 붙이기는 트랙마다 따로 붙인�
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Alt+G");
-  expect(await exportMml(page)).toBe("MML@c,g;");
+  expect(await exportMml(page)).toBe("MML@v8c,v8g;");
 });
 
 test("여러 트랙 고르기에서 음 자르기는 자리에 걸린 모든 트랙의 고른 음을 자른다", async ({ page }) => {
@@ -48,7 +48,7 @@ test("여러 트랙 고르기에서 음 자르기는 자리에 걸린 모든 트
   await page.keyboard.press("Alt+S");
   const out = await exportMml(page);
   // 자른 두 조각이 두 트랙 모두에 생긴다
-  expect(out).toBe("MML@c1c2,g1g2;");
+  expect(out).toBe("MML@v8c1c2,v8g1g2;");
 });
 
 test("Ctrl+A를 거듭 누르면 지금 트랙 → 이 악보로 넓히고, 상태줄에 범위가 보인다", async ({ page }) => {
@@ -87,7 +87,7 @@ test("여러 트랙 고르기에서 복사·붙여넣기는 두 트랙에 그대
   await page.keyboard.press("Control+C");
   await page.keyboard.press("End");
   await page.keyboard.press("Control+V");
-  expect(await exportMml(page)).toMatch(/^MML@cdefcdef,gabb\+gabb\+;$/);
+  expect(await exportMml(page)).toMatch(/^MML@v8cdefcdef,v8gabb\+gabb\+;$/);
 });
 
 /** 적는 방법만 바꾸는 "all" 명령 (실험실 오선보 표기): MML이 그대로라 저장한 파일의 음으로 본다. 차례대로 이어서 누른다 */

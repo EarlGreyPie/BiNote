@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DRUM_PARTS, drumPartAt, isPending, MOBILE_PROFILE, PC_PROFILE, PROFILES, rat, type GameProfile, type Song } from "@mmlce/core";
+import { DRUM_PARTS, drumPartAt, heardPitch, isPending, MOBILE_PROFILE, PC_PROFILE, PROFILES, rat, type GameProfile, type Song } from "@mmlce/core";
 import { validateSong } from "@mmlce/mml";
-import { analyzeGp, analyzeMidi, drumInstrument, drumKitPitch, gmDrumKey, midiToSong, readSmf, readMusicXml, songToSmf, songToMusicXml, suggestPlan, writeSmf, type GpScore, type Smf } from "../src/index.js";
+import { analyzeGp, analyzeMidi, drumInstrument, drumKitPitch, gmDrumKey, midiToSong, playedKeyPitch, readSmf, readMusicXml, songToSmf, songToMusicXml, suggestPlan, writeSmf, type GpScore, type Smf } from "../src/index.js";
 
 /** 10번 채널 드럼만 있는 MIDI. hits = [16분음표 자리, 건반] */
 const drums = (hits: readonly (readonly [number, number])[], channel = 9): Smf => ({
@@ -129,6 +129,17 @@ describe("PC 드럼: 기타 프로", () => {
   });
 });
 
+describe("PC 드럼: 함께 친 부위가 트랙 수를 넘을 때", () => {
+  for (const preset of [undefined, "outer", "top", "doubled", "score"] as const) {
+    it(`베이스 드럼과 스네어를 남기고 하이햇부터 뺀다 (${preset ?? "처음 값"})`, () => {
+      const analysis = analyzeMidi(drums([[0, 36], [0, 38], [0, 49], [0, 42], [0, 44]]));
+      const plan = suggestPlan(analysis, PC_PROFILE);
+      const { song } = midiToSong(analysis, { ...plan, players: plan.players.map((p) => ({ ...p, ...(preset ? { preset } : {}) })) }, PC_PROFILE);
+      expect(pitches(song).map(drumPartAt)).toEqual(["bass", "snare", "crash"]);
+    });
+  }
+});
+
 describe("PC 드럼: 곡 검사", () => {
   it("표에 없는 음과, 드럼이 없는 게임으로 바꾼 곡을 알린다", () => {
     const { song } = imported(drums(BEAT), PC_PROFILE);
@@ -143,5 +154,19 @@ describe("PC 드럼: 곡 검사", () => {
   it("드럼의 게임 값은 PC에서만 실측 전으로 표시한다", () => {
     expect(isPending(PC_PROFILE, "sampleDecay", "drum")).toBe(true);
     expect(isPending(MOBILE_PROFILE, "sampleDecay", "drum")).toBe(false);
+  });
+});
+
+describe("MIDI 건반·패드로 타악기 트랙에 칠 때", () => {
+  it("드럼은 GM 건반을 부위로 바꾸고, 표에 없는 건반은 누른 음 그대로다", () => {
+    expect([36, 38, 42, 46, 49].map((k) => drumPartAt(playedKeyPitch("drum", k, PC_PROFILE)))).toEqual(["bass", "snare", "closed-hat", "open-hat", "crash"]);
+    expect(playedKeyPitch("drum", 60, PC_PROFILE)).toBe(60);
+  });
+  it("큰북·심벌즈는 소리 나지 않는 건반만 바꾸고, 가락 악기와 모바일은 그대로다", () => {
+    for (let k = 0; k < 128; k++) {
+      expect(playedKeyPitch("piano", k, PC_PROFILE)).toBe(k);
+      expect(playedKeyPitch("bass-drum", k, MOBILE_PROFILE)).toBe(k);
+      expect(heardPitch(PC_PROFILE, "bass-drum", playedKeyPitch("bass-drum", k, PC_PROFILE))).toBeDefined();
+    }
   });
 });

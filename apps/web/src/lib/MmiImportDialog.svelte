@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { trackInstrument, type Song } from "@mmlce/core";
   import { recommendedMmiGroups, type MmiScoreGroup } from "@mmlce/fileio";
   import { findOffgrid } from "@mmlce/mml";
@@ -86,7 +87,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.mmiImportTitle")}</h2>
+{/snippet}
   <p class="muted">{t("ui.mmiImportHelp", { n: chords })}</p>
   <ol class="sources">
     {#each sources as player (player.id)}
@@ -129,10 +133,11 @@
     <input type="checkbox" checked={mmiPrefs.importQuick} onchange={(e) => setMmiImportQuick(e.currentTarget.checked)} />
     {t("ui.mmiQuickNext")}
   </label>
-  <div class="actions">
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={used.length === 0} onclick={open}>{t("ui.mmiImportOpen")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>

@@ -15,6 +15,7 @@ export interface PrintOptions {
   /** 이 채널에 써 넣을 템포. 곡 템포를 어느 채널에 둘지는 호출한 쪽이 정한다 */
   readonly tempo?: readonly TempoEvent[];
   readonly octave?: number;
+  /** 글이 시작할 때 이미 걸려 있는 v (앞 글에 이어 쓸 때). 없으면 첫 음에 v를 늘 적는다: v 없는 글의 크기는 게임마다 다르다 (모바일은 v15, 2027-01-01 실측) */
   readonly volume?: number;
   /** 곡의 게임 프로필. lengths·octaves를 따로 주지 않으면 이 프로필 값을 쓴다. 둘 다 없으면 DEFAULT_PROFILE */
   readonly profile?: GameProfile | undefined;
@@ -94,7 +95,7 @@ const tableCache = new Map<string, Piece[]>();
  * 글자가 짧은 쪽, 그다음 틱이 나머지 없이 나뉘는 쪽(l24)을 먼저 둔다. 정확한 분수 모형에서는 점 수가 같은 두 표기가
  * 같은 값일 수 없어 뒤의 두 기준은 순서를 바꾸지 않는다
  */
-function pieceTable(limit: LengthLimit): Piece[] {
+export function pieceTable(limit: LengthLimit): Piece[] {
   const key = lengthLimitKey(limit);
   const cached = tableCache.get(key);
   if (cached) return cached;
@@ -172,8 +173,10 @@ function splitUncached(dur: Rat, table: readonly Piece[]): { pieces: Piece[]; re
 
   for (const p of table) {
     while (cmp(p.value, left) <= 0 && pieces.length < 64) {
+      const next = subSafe(left, p.value);
+      if (!next) break;
       pieces.push(p);
-      left = sub(left, p.value);
+      left = next;
     }
     if (left.n === 0) break;
   }
@@ -205,14 +208,24 @@ function pairsOf(table: readonly Piece[]) {
   return pairs;
 }
 
+/** a - b. 분모가 아주 큰 길이라 분수로 적을 수 없으면 undefined (그런 길이는 표에 없다) */
+function subSafe(a: Rat, b: Rat): Rat | undefined {
+  try {
+    return sub(a, b);
+  } catch (e) {
+    if (e instanceof RangeError) return undefined;
+    throw e;
+  }
+}
+
 function findExact(target: Rat, table: readonly Piece[]): Piece[] | undefined {
   const { map, list } = pairsOf(table);
   const direct = map.get(`${target.n}/${target.d}`);
   if (direct) return direct;
   for (const [value, ps] of list) {
     if (cmp(value, target) >= 0) continue;
-    const r = sub(target, value);
-    const other = map.get(`${r.n}/${r.d}`);
+    const r = subSafe(target, value);
+    const other = r && map.get(`${r.n}/${r.d}`);
     if (other) return [...ps, ...other];
   }
   return undefined;
@@ -424,7 +437,7 @@ function printWith(
   const out: string[] = [];
 
   let octave = options.octave ?? 4;
-  let volume = options.volume ?? 8;
+  let volume = options.volume;
   const octaves = printOctaves(options);
   const writable = mmlPitchRange(octaves);
   if (defaultLength !== 4) out.push(`l${defaultLength}`);

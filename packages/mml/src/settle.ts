@@ -68,9 +68,10 @@ export function settleMove(before: Song, moved: Song, profile: GameProfile, opti
   if (moved === before) return { song: before };
   const was = new Map(before.tracks.map((t) => [t.id, t]));
   const changed = new Set(moved.tracks.filter((t) => was.get(t.id) !== t).map((t) => t.id));
-  // 음을 옮긴 트랙은 원문이 지워지므로, 옮기기 전 트랙 길이(원문 끝 쉼표 포함)를 지킬 길이로 넘긴다
-  const ends = new Map(before.tracks.map((t) => [t.id, trackEnd(t, profile.length)]));
   const expected = options.expected ?? before;
+  // 음을 옮긴 트랙은 원문이 지워지므로, 옮기기 전 트랙 길이(원문 끝 쉼표 포함)를 지킬 길이로 넘긴다.
+  // 맨 끝 음이 빠졌으면 견줄 곡도 그만큼 짧으므로 견줄 곡의 길이를 쓴다 (옮기기 전 길이면 끝만 달라 소리가 바뀐 것으로 본다)
+  const ends = new Map(expected.tracks.map((t) => [t.id, trackEnd(t, profile.length)]));
   const { joined } = options;
   const together = new Set(joined ? [joined.into, ...joined.from] : []);
   if (joined) {

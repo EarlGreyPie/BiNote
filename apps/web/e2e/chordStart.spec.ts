@@ -102,7 +102,9 @@ test("3/4로 바꾸면 멜로디 후보 없이 반주만 넣는다", async ({ pa
   await d.getByRole("combobox", { name: "박자" }).selectOption("3/4");
   await expect(d.locator("[data-chord-start-meter]")).toContainText("3/4에서는 멜로디 후보를 만들지 않습니다");
   await expect(seeds(d)).toHaveCount(0);
-  await expect(d.locator("[data-chord-start-sum]")).toContainText("첫 트랙이 빈 악보의 게임 소리는 확인하기 전입니다");
+  await expect(d.locator("[data-chord-start-sum]")).toContainText("빈 멜로디 트랙 1개");
+  // 모바일은 첫 트랙이 비어도 나머지가 그대로 들리는 것을 확인했다 (2027-01-01)
+  await expect(d.locator("[data-chord-start-sum]")).not.toContainText("확인하기 전");
   await apply(d).click();
   await expect(page.getByText("비어 있는 첫 트랙에 멜로디를 넣으세요")).toBeVisible();
 });
@@ -186,6 +188,7 @@ test("진행을 누르면 바로 들리고, 템포와 후보를 바꿔도 이어
   await seeds(d).nth(0).click();
   await expect(stop).toBeVisible();
   await page.keyboard.press("Escape");
+  await askDialog(page).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(d).toHaveCount(0);
   await expect(page.getByRole("button", { name: "일시정지" })).toHaveCount(0);
 });

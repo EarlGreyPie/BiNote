@@ -14,6 +14,15 @@ const kinds = (s: Song, profile: GameProfile = MOBILE_PROFILE) => ensembleSummar
 const ids = ["a", "b", "c", "d", "e", "f"];
 
 describe("ensembleSummary: 자리와 인원", () => {
+  it("큰북·심벌즈·실로폰은 혼자 연주하면 첫 트랙만 나서 트랙마다 한 명이다 (2027-01-01 녹음)", () => {
+    const three = ["a", "b", "c"].map((id) => track(id, "c4"));
+    for (const canonical of ["bass-drum", "cymbal", "xylophone"]) {
+      expect(ensembleSummary(song(three, { players: [player("p1", canonical)] }), MOBILE_PROFILE).people).toBe(3);
+      expect(shape(song(three, { players: [player("p1", canonical)] }))).toEqual([1, 2, 3].map((n) => `1:${canonical}:${n}`));
+      expect([1, 3].map((n) => scorePeople(MOBILE_PROFILE, canonical, n))).toEqual([1, 3]);
+    }
+    expect(ensembleSummary(song(three), MOBILE_PROFILE).people).toBe(1);
+  });
   it("모두 악보 악기여도 첫 연주자는 3트랙까지고, 4번 트랙부터는 한 트랙에 한 명", () => {
     const s = song(ids.map((id) => track(id, "c1")));
     expect(shape(s)).toEqual(["1:piano:123", "1:piano:4", "1:piano:5", "1:piano:6"]);
@@ -98,11 +107,15 @@ describe("ensembleSummary: 알림", () => {
     expect(kinds(loose)).toContain("blocked");
   });
 
-  it("악보 길이가 다르면 알리고, 화면에 안 보일 만큼 다르면 알리지 않는다", () => {
+  it("먼저 끝나는 악보는 복사할 때 채우므로 채운 뒤의 길이를 적고, 문제로 알리지 않는다", () => {
     const two = (b: string) => song([track("a", "c1c1"), track("x", b, undefined, "p2")], { players: [player("p1", "piano"), player("p2", "lute")] });
-    expect(ensembleSummary(two("c1"), MOBILE_PROFILE).notices).toEqual([{ kind: "lengths", trackId: "x", scores: [{ number: 1, seconds: 4 }, { number: 2, seconds: 2 }] }]);
-    expect(kinds(two("c1c1"))).toEqual([]);
-    expect(kinds(two("c1c2c4c8c16c32r32"))).toEqual([]);
+    const r = ensembleSummary(two("c1"), MOBILE_PROFILE);
+    expect(r.scores.map((s) => [s.end, s.seconds])).toEqual([[rat(2), 4], [rat(2), 4]]);
+    expect([r.filled, r.notices]).toEqual([[2], []]);
+    // 이미 함께 끝나거나 눈에 안 보일 만큼만 채우면 말하지 않는다
+    for (const same of ["c1c1", "c1c2c4c8c16c32r32"]) expect(ensembleSummary(two(same), MOBILE_PROFILE)).toMatchObject({ filled: [], notices: [] });
+    // 악보가 하나면 채울 것이 없다
+    expect(ensembleSummary(song([track("a", "c1c1"), track("b", "c1")]), MOBILE_PROFILE).filled).toEqual([]);
   });
 
   it("실측 전인 것은 알리지 않는다: 연주자끼리 같은 음 겹침", () => {

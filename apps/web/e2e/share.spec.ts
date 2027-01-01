@@ -4,6 +4,9 @@ import { askDialog, expect, focusRoll, menu, openApp, pasteAsNewSong, SAMPLE_MML
 
 // 붙여넣은 직후 요약과 공유 링크 (실험실 shareLink, 1.1.5). 보내는 창은 세 보기에서 같고, 받는 화면은 실험실을 꺼도 열린다
 
+/** v로 시작하는 곡: v 없이 시작하는 글은 요약 대신 v8로 읽었다는 알림이 뜬다 (noVolume.spec.ts) */
+const VOICED_MML = SAMPLE_MML.replace("t120", "t120v8").replace(",", ",v8");
+
 /** 요약 한 줄과 창에서 함께 보이는 앞부분 */
 const LINE = "연주자 1명 · 3초";
 const share = (page: Page) => page.locator("dialog.share-dialog[open]");
@@ -66,14 +69,14 @@ test.describe("실험실 켬", () => {
       await expect(shared(page2)).toHaveCount(0);
       await expect(summary(page2)).toContainText(LINE);
       expect(new URL(page2.url()).hash).toBe("");
-      await expect(trackEditor(page2)).toContainText("l8cdefgab>c");
+      await expect(trackEditor(page2)).toContainText("l8v8cdefgab>c");
       await other.close();
     });
   }
 
   test("새 곡으로 열기와 더하기 뒤에 요약이 뜨고, 덮어쓰기에는 뜨지 않는다", async ({ page }) => {
     await openApp(page);
-    await pasteAsNewSong(page, SAMPLE_MML);
+    await pasteAsNewSong(page, VOICED_MML);
     await expect(summary(page)).toContainText(LINE);
     await summary(page).getByRole("button", { name: "합주 안내" }).click();
     await expect(guide(page)).toContainText(LINE);
@@ -83,12 +86,12 @@ test.describe("실험실 켬", () => {
     const paste = async (action: RegExp) => {
       await menu(page, "파일", /^MML@ 붙여넣기/);
       const dialog = page.locator("dialog[open]");
-      await dialog.locator("textarea").fill("MML@t120l1cc;");
+      await dialog.locator("textarea").fill("MML@t120v8l1cc;");
       await dialog.getByRole("button", { name: action }).click();
       await expect(dialog).toHaveCount(0);
     };
     await paste(/덮어쓰기/);
-    await expect(trackEditor(page)).toContainText("l1cc");
+    await expect(trackEditor(page)).toContainText("v8l1cc");
     await expect(summary(page)).toHaveCount(0);
     await paste(/^지금 곡에 추가/);
     await expect(summary(page)).toContainText("연주자 2명");
@@ -96,7 +99,7 @@ test.describe("실험실 켬", () => {
 
   test("요약 알림은 소리 안내의 버튼과 다른 창을 가리지 않는다", async ({ page }) => {
     await openApp(page);
-    await pasteAsNewSong(page, SAMPLE_MML);
+    await pasteAsNewSong(page, VOICED_MML);
     await page.locator('[data-guide="play.start"]').first().click();
     const offer = page.getByRole("button", { name: /기본 소리 받기/ });
     await expect(offer).toBeVisible();
@@ -205,7 +208,7 @@ test.describe("실험실 끔", () => {
     await shared(page).getByRole("button", { name: "열기", exact: true }).click();
     await askDialog(page).getByRole("button").last().click();
     await expect(shared(page)).toHaveCount(0);
-    await expect(trackEditor(page)).toContainText("l8cdefgab>c");
+    await expect(trackEditor(page)).toContainText("l8v8cdefgab>c");
     await expect(summary(page)).toHaveCount(0);
   });
 

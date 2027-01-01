@@ -12,9 +12,9 @@ async function pasteAndEdit(page: Page): Promise<string> {
   await focusRoll(page);
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Shift+ArrowUp");
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   const text = await exportMml(page);
-  expect(text).toBe("MML@l8>cdefgab>c,l2<ceg;");
+  expect(text).toBe("MML@l8>v8cdefgab>c,l2<v8ceg;");
   return text;
 }
 
@@ -51,7 +51,7 @@ test(".mme로 저장한 파일을 새 창에서 열면 같은 곡이 된다", as
     await fresh.getByRole("button", { name: "불러오기", exact: true }).click();
     await (await chooser).setFiles({ name: file.suggestedFilename(), mimeType: "application/json", buffer: bytes });
     await expect(trackTabs(fresh)).toHaveCount(2);
-    await expect(trackEditor(fresh)).toHaveText("l8t120>cdefgab>c");
+    await expect(trackEditor(fresh)).toHaveText("l8t120>v8cdefgab>c");
     expect(await exportMml(fresh)).toBe(edited);
     expect(errors).toEqual([]);
   } finally {
@@ -101,7 +101,7 @@ test("새로고침 뒤 지난 작업에서 고치던 곡을 되살린다", async
   await page.getByRole("button", { name: "열기", exact: true }).click();
 
   await expect(trackTabs(page)).toHaveCount(2);
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   expect(await exportMml(page)).toBe(edited);
   // 되살린 곡도 실행 취소 기록은 새로 시작한다
   await expect(page.getByRole("button", { name: "실행 취소" })).toBeDisabled();
@@ -115,7 +115,7 @@ test("고치자마자 새로고침해도 그 편집이 지난 작업에 남는�
   await expect(page.getByRole("heading", { name: "지난 작업" })).toBeVisible();
   await expect(page.getByText(/트랙 2 · 음 11/)).toBeVisible();
   await page.getByRole("button", { name: "열기", exact: true }).click();
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   expect(await exportMml(page)).toBe(edited);
   // 옮긴 뒤에는 급히 적어 둔 자리가 비어 있다
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("mmlce-work-stash:")))).toEqual([]);

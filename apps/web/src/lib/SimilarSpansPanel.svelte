@@ -326,7 +326,7 @@
     border-radius: var(--radius-control);
     font-size: var(--size-body);
     word-break: keep-all;
-    /* 상태줄 위 알림(30)이 옮기기 버튼을 가리지 않게 그 위에 둔다. 위 띠의 메뉴(40)보다는 아래 */
+    /* 상태줄 위 알림(30)이 옮기기 버튼을 가리지 않게 그 위에 둔다. 위 띠의 메뉴(49)보다는 아래 */
     z-index: 31;
   }
   .sheet {

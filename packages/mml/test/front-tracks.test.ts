@@ -185,7 +185,7 @@ describe("화음 분산도 1~3번 안에서 먼저", () => {
     const r = distributeChords(s, p);
     expect(r.over).toEqual([]);
     expect(changed(s, r.song)).toEqual(["t1", "t3"]);
-    expect(movedToBack(s, r.song, p)).toBe(0);
+    expect(movedToBack(s, r.song, p).count).toBe(0);
   });
 
   it("1~3번으로 모자라면 4번 이후를 쓰고, 옮긴 음 수를 센다", () => {
@@ -193,18 +193,23 @@ describe("화음 분산도 1~3번 안에서 먼저", () => {
     const r = distributeChords(s, p);
     expect(r.over).toEqual([]);
     expect(r.moved).toBeGreaterThan(0);
-    expect(movedToBack(s, r.song, p)).toBe(r.moved);
+    expect(movedToBack(s, r.song, p).count).toBe(r.moved);
     // 자리를 가리지 않는 게임은 늘 0
-    expect(movedToBack(s, r.song, PC_PROFILE)).toBe(0);
+    expect(movedToBack(s, r.song, PC_PROFILE).count).toBe(0);
+    expect(movedToBack(s, r.song, p).seat).toBe(4);
+    // 큰북은 혼자 연주하면 첫 트랙만 나므로 2번부터가 뒤 자리다
+    const drum: Song = { ...of([taken, empty]), players: [{ ...piano, instrument: { canonical: "bass-drum" } }] };
+    const swapped: Song = { ...drum, tracks: drum.tracks.map((t, k) => ({ ...t, notes: drum.tracks[1 - k]!.notes })) };
+    expect(movedToBack(drum, swapped, p)).toEqual({ count: 8, seat: 2 });
   });
 
   it("악보책 결과에도 4번 이후로 옮긴 음 수가 있다", () => {
     const s = of([busy, taken, taken, empty]);
     const plan = planBooks(s, p);
     expect(plan.spread?.to).toBe(1);
-    expect(plan.spread!.toBack).toBeGreaterThan(0);
-    expect(plan.spread!.toBack).toBe(movedToBack(s, plan.song, p));
-    expect(planBooks(of([busy, taken, empty, empty]), p).spread?.toBack).toBe(0);
+    expect(plan.spread!.toBack.count).toBeGreaterThan(0);
+    expect(plan.spread!.toBack).toEqual(movedToBack(s, plan.song, p));
+    expect(planBooks(of([busy, taken, empty, empty]), p).spread?.toBack.count).toBe(0);
   });
 
   it("화음 분산 창의 자동 선택도 1~3번으로 가는 구간부터 고른다", () => {

@@ -113,6 +113,15 @@ export const COMMANDS = [
   // 지금 트랙 모든 음의 v를 차이를 지킨 채 ±1 (trackVolumeStep.ts). 고른 음은 note.volumeUp/Down
   "track.volumeUp",
   "track.volumeDown",
+  // 악보·곡 전체의 v ±1과 그 창. 범위가 넓어 잘못 누르면 값이 크므로 기본 키를 주지 않는다 (키 설정에서 정할 수 있다)
+  "score.volumeUp",
+  "score.volumeDown",
+  "song.volumeUp",
+  "song.volumeDown",
+  // 선택한 마디만 (반복 구간이 걸친 마디)
+  "bars.volumeUp",
+  "bars.volumeDown",
+  "song.volumeSheet",
   // 트랙·악보 더하기: 기본 키 없이 명령만 둔다 (Ctrl+Shift+T 같은 자리는 브라우저가 먼저 가져간다). 키 설정에서 정할 수 있다
   "track.add",
   "score.add",
@@ -142,6 +151,8 @@ export const COMMANDS = [
   "view.noteSymbols",
   // 드럼보로 모아 보기 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
   "view.drumStaff",
+  // 드럼 소리 이름 보기 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
+  "view.drumNames",
   // 조표에 맞는 임시표 켜고 끄기 (실험실). 기본 키 없이 명령만 둔다
   "view.keyNames",
   // 오선보 다듬기 (실험실 staffPolish): 임시표 이름 다음·이전·자동, 구간 8va·8vb. 실험실이 꺼져 있으면 키를 그대로 넘긴다

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { rangeFill } from "@mmlce/ui/rangeFill";
   import type { Song } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { t } from "./i18n.svelte";
   import TrackVolumeStep from "./TrackVolumeStep.svelte";
   import type { VolumeStepper } from "./trackVolumeStep";
@@ -31,12 +32,9 @@
   let { song, values, gameLike, trackName, locked, pendingNote, onchange, ongamelike, onmove, onclose, volumeStep }: Props = $props();
 
   let panel: HTMLDialogElement;
-  $effect(() => {
-    panel.show();
-  });
 </script>
 
-<dialog class="panel" bind:this={panel} {onclose} aria-label={t("ui.listenMix")}>
+<dialog class="panel" bind:this={panel} use:floatWindow={{ id: "listenMix" }} {onclose} aria-label={t("ui.listenMix")}>
   <header>
     <strong>{t("ui.listenMix")}</strong>
     <span class="grow"></span>
@@ -78,13 +76,12 @@
   .panel {
     position: fixed;
     inset: auto 16px 40px auto;
-    margin: 0;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(620px, calc(100vw - 32px));
     max-height: min(60vh, calc(100vh - 80px));
     display: flex;
     flex-direction: column;
     gap: 6px;
-    z-index: 40;
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);

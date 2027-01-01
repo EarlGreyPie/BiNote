@@ -28,7 +28,7 @@ describe("타악기 한 높이 출력", () => {
     const notes = parseMml(text).notes;
     expect(notes.every((n) => n.pitch === MOBILE_PROFILE.percussionPitch)).toBe(true);
     // c8 c+8 d+8 f+8 g4&a4 b-8 → 여섯 번 친다 (g4&a4는 이어져 한 음 c2): l8ccccc2c
-    expect(text).toBe("l8ccccc2c");
+    expect(text).toBe("v8l8ccccc2c");
   });
 
   it("편집 중인 곡과 다른 악기(피아노)는 그대로, 심벌즈도 한 높이", () => {
@@ -42,7 +42,7 @@ describe("타악기 한 높이 출력", () => {
     expect(pitchlessForOutput(s, MOBILE_PROFILE).tracks[0]).toBe(out.tracks[0]);
     const cy = gameScores(s, 6).find((x) => x.trackIds.includes("cy"))!.texts.find((x) => x.trackId === "cy")!.text;
     // 짧은 악보라 곡 끝까지 쉼표가 붙는다 (sheetEnd)
-    expect(cy).toMatch(/^l8cc(r|$)/);
+    expect(cy).toMatch(/^l8v8cc(r|$)/);
     const pn = gameScores(s, 6).find((x) => x.trackIds.includes("pn"))!.texts.find((x) => x.trackId === "pn")!.text;
     expect(parseMml(pn).notes.map((n) => n.pitch)).toEqual([73, 74]);
   });

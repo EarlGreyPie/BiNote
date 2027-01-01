@@ -1,7 +1,7 @@
 import {
   add,
   cmp,
-  crossesTimbre,
+  tieCrosses,
   foldPitch,
   holdsTone,
   mul,
@@ -89,7 +89,7 @@ function tieSlurs(song: Song, sources: Sources, profile: GameProfile): { song: S
         cmp(end(n), next.start) === 0 &&
         cmp(next.start, to) === 0 &&
         next.pitch !== n.pitch &&
-        !crossesTimbre(profile, instrument, n.pitch, next.pitch) &&
+        !tieCrosses(profile, instrument, n.pitch, next.pitch) &&
         Math.abs(foldPitch(next.pitch, range) - first) <= profile.tieBendLimit;
       if (!joined) {
         skipped++;

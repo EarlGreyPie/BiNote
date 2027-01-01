@@ -1,6 +1,6 @@
 import { duoPlayBlock, isSoloInstrument, withDuoPlay, type GameProfile, type Rat, type Song, type Track } from "@mmlce/core";
 import { planBooks, type BookPlan, type BookProgress } from "./books.js";
-import { movedToBack } from "./distribute.js";
+import { movedToBack, type BackMoves } from "./distribute.js";
 import { ensembleSummary, type EnsembleSummary } from "./ensemble.js";
 import { BAR_SLACK_SEC } from "./split.js";
 import { addTrack } from "./structure.js";
@@ -31,7 +31,7 @@ export interface BookWay extends BookScore {
   readonly plan: BookPlan;
   readonly added: readonly AddedTrack[];
   /** 첫 연주자가 못 맡는 트랙으로 옮긴 음 수. 혼자 연주하면 들리지 않는다 */
-  readonly toBack: number;
+  readonly toBack: BackMoves;
   readonly people: number;
   /** 둘이 나눠 연주(Player.duoPlay)를 켜서 인원을 줄인 방법 (duoWay) */
   readonly duo: boolean;

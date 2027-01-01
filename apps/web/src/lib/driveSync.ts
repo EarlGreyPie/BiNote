@@ -4,7 +4,7 @@ import { openFromDrive, saveAsNew, saveToDrive, type DriveLink, type DriveSaved,
 import { localPrint, NewerSong, type SyncMatch, type SyncRow, type SyncRows } from "./driveSyncStore";
 
 /**
- * 드라이브 자동 이어 쓰기의 판단과 순서 (실험실 driveAuto, 설계 "드라이브 자동 이어 쓰기"). 화면과 타이머를 모르고, 시각은 밖에서 받는다.
+ * 드라이브 자동 이어 쓰기의 판단과 순서 (설계 "드라이브 자동 이어 쓰기"). 화면과 타이머를 모르고, 시각은 밖에서 받는다.
  * 원칙: 확실하지 않으면 바꾸지도 올리지도 않고, 이 기기의 곡을 남긴 채 알린다.
  *
  * | 이 기기 | 드라이브 | 할 일 |

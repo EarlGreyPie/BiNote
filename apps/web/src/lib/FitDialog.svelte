@@ -13,6 +13,11 @@
   import SlotSwapNote from "./SlotSwapNote.svelte";
   import type { AutoTask } from "./autoVersion";
   import type { FitTab } from "./splitView";
+  import FitPane from "./FitPane.svelte";
+  import FitPart from "./FitPart.svelte";
+  import Icon from "./Icon.svelte";
+  import { bookWayName, changesSong } from "./bookWayName";
+  import { loadStored, saveStored } from "./persist";
   import FitPlanPanel from "./FitPlanPanel.svelte";
   import { fitPlanSession } from "./fitPlanSession";
   import type { FitPlanCompare, FitPlanMarks } from "./fitPlanJob";
@@ -26,6 +31,7 @@
    * 실험실 fitTrim이면 마지막 칸(한 장으로 줄이기)에서 음을 덜어 한 장에 맞춘다.
    * 실험실 fitPlan이면 첫 칸(곡 전체 계획)에서 이 방법들을 악기마다 정해 한 번에 적용한다.
    * 칸마다 적용은 지금처럼 실행 취소 한 칸이고, 적용해도 창은 닫히지 않는다 (곡이 바뀌면 칸을 새로 만든다).
+   * 다섯 칸의 뼈대가 같다: 접힌 요약 한 줄 → 늘 같은 높이의 탭 줄 → 이 안에서만 스크롤하는 본문 → 늘 보이는 바닥 줄 (FitPane).
    * 글자 수 줄이기(최적화)는 넣지 않는다: 게임에 넣기·내보내기·악보책은 늘 가장 짧은 글을 쓰므로 게임 글자 수가 바뀌지 않는다
    */
   interface Props {
@@ -135,7 +141,11 @@
   const ways = $derived(p.ways?.waysOf(p.song));
   const way = $derived(ways && p.ways?.chosen(p.song));
   /** 트랙을 더하거나 둘이 나눠 연주하는 방법을 선택했으면 그 결과, 아니면 지금 곡을 나눈 결과 */
-  const split = $derived(way && (way.added.length > 0 || way.duo) ? way.plan : p.split);
+  const split = $derived(way && changesSong(way) ? way.plan : p.split);
+  /** 나누는 중이 아니고 보일 결과가 있는지 */
+  const ready = $derived(!p.profile.scoreBook.perPart && !p.splitProgress && !!split);
+  /** 선택한 방법이 곡을 바꿔야 하는 것이면 바닥 줄에 실행 버튼을 둔다 */
+  const applyWay = $derived(ready && way && changesSong(way) ? way : undefined);
   const firstMax = $derived(p.profile.ensembleSeats?.firstMax ?? 0);
   const firstSeat = $derived(p.ways?.firstSeat ?? firstMax);
   /** 파트마다 이어 읽는 악보책(PC)이면 장 수, 아니면 나눈 권 수 */
@@ -155,20 +165,34 @@
   ] as const satisfies readonly { id: FitTab; label: string }[];
   const tabs = $derived(TABS.filter((tab) => (tab.id !== "trim" && tab.id !== "plan") || trimOn));
   $effect(() => () => fitPlanSession.close());
+
+  // 요약은 처음에 접혀 있고, 직접 펼치거나 접은 상태를 기억한다
+  const SUMMARY_KEY = "mmlce.fitSummary";
+  let summaryOpen = $state(loadStored(SUMMARY_KEY, (raw) => raw === "1"));
+  function setSummary(open: boolean) {
+    if (open === summaryOpen) return;
+    summaryOpen = open;
+    saveStored(SUMMARY_KEY, open ? "1" : "0");
+  }
+
+  // 폰에서는 탭 줄을 옆으로 밀어 보므로, 고른 탭이 보이게 한다
+  let strip: HTMLElement;
+  $effect(() => {
+    void p.tab;
+    strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
 </script>
 
 <dialog bind:this={dialog} onclose={p.onclose}>
+  <div class="frame">
   <header>
     <h2>{t("ui.menuFitChars")}</h2>
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
-  {#if p.tab !== "plan"}<p class="muted">{t("ui.fitIntro", { limit })}</p>{/if}
-
-  <!-- 요약: 악보마다 트랙 글자 수 막대 (한도를 넘으면 경고 색). 곡 전체 계획은 악기 줄에 글자 수가 있어 접는다 -->
-  {#if p.tab !== "plan"}
-  <section class="summary" aria-label={t("ui.fitSummary")}>
-    <div class="headline">
+  <!-- 요약: 처음에는 한 줄로 접혀 있고, 펼치면 악보마다 트랙 글자 수 막대 (한도를 넘으면 경고 색). 모든 칸에서 같다 -->
+  <details class="summary" bind:open={() => summaryOpen, setSummary}>
+    <summary>
       {#if !p.chars}
         <span class="muted">{t("ui.fitCounting")}</span>
       {:else if over > 0}
@@ -176,14 +200,11 @@
       {:else}
         <span>{t("ui.fitAllIn", { limit })}</span>
       {/if}
-      {#if books !== undefined}<span class="muted">· {t(perPart ? "ui.scrollCount" : "ui.splitCount", { count: books })}</span>{/if}
-    </div>
-    {#if slotFit && slotFit.swaps.length > 0}
-      <div class="slot-fit">
-        <button class="small" title={t("ui.slotFitHelp")} onclick={() => p.onapply(fitSlotsSong(p.profile, p.locked, t("ui.slotFit")))}>{t("ui.slotFit")}</button>
-        <SlotSwapNote profile={p.profile} swaps={slotFit.swaps} name={nameOf} />
-      </div>
-    {/if}
+      <span class="muted">{t("ui.fitPlanTracks", { count: p.song.tracks.length })}{#if books !== undefined}{" · "}{t(perPart ? "ui.scrollCount" : "ui.fitPlanVolumes", { count: books })}{/if}</span>
+      <span class="spacer"></span>
+      <span class="fold">{t("ui.fitSummary")} <Icon name="chevron-down" size={16} /></span>
+    </summary>
+    <p class="muted intro">{t("ui.fitIntro", { limit })}</p>
     <div class="scores">
       {#each scores as score (`${score.playerId}:${score.index}`)}
         <div class="score">
@@ -198,8 +219,19 @@
         </div>
       {/each}
     </div>
-  </section>
-  {/if}
+  </details>
+  {#if slotFit && slotFit.swaps.length > 0}
+      <div class="slot-fit">
+        <button class="small" title={t("ui.slotFitHelp")} onclick={() => p.onapply(fitSlotsSong(p.profile, p.locked, t("ui.slotFit")))}>{t("ui.slotFit")}</button>
+        <SlotSwapNote profile={p.profile} swaps={slotFit.swaps} name={nameOf} />
+      </div>
+    {/if}
+
+  <div class="tabs" role="tablist" bind:this={strip}>
+    {#each tabs as tab (tab.id)}
+      <button role="tab" aria-selected={p.tab === tab.id} class:on={p.tab === tab.id} onclick={() => p.ontab(tab.id)}>{t(tab.label)}</button>
+    {/each}
+  </div>
 
   {#if looseView.total > 0 && p.tab !== "split"}
     <p class="loose msg-warn">
@@ -212,17 +244,6 @@
         }}>{t("ui.looseFitFix")}</button>
     </p>
   {/if}
-
-  <div class="tabs" role="tablist">
-    {#each tabs as tab (tab.id)}
-      <button role="tab" aria-selected={p.tab === tab.id} class:on={p.tab === tab.id} onclick={() => p.ontab(tab.id)}>{t(tab.label)}</button>
-    {/each}
-    <span class="spacer"></span>
-    <label class="preview" title={t("ui.splitPreviewHelp")}>
-      <input type="checkbox" checked={p.previewOn} onchange={(e) => p.onpreview(e.currentTarget.checked)} />
-      {t("ui.splitPreview")}
-    </label>
-  </div>
 
   <div class="pane" role="tabpanel">
     {#if p.tab === "spread"}
@@ -308,16 +329,11 @@
           onapply={(command) => p.onapply(command, "fitTrim")}
         />
       {/key}
-    {:else if perPart}
-      <ScrollPanel song={p.song} title={p.title} profile={p.profile} locked={p.locked} onfewer={p.onfewer} onspot={(id, spot) => {
-        dialog.close();
-        p.onspot(id, spot);
-      }} />
-    {:else if p.splitProgress}
-      <p class="muted" role="status">
-        {p.progressLabel(p.splitProgress)} {Math.round(p.splitProgress.fraction * 100)}%
-      </p>
-    {:else if split}
+    {:else}
+      <FitPane>
+        <p class="muted">{t(perPart ? "ui.scrollHelp" : "ui.fitSplitIntro")}</p>
+        <FitPart kind="choose">
+          {#if ready}
       {#if ways && way && p.ways}
         <BookWayCards
           {ways}
@@ -333,13 +349,33 @@
           }}
           onfirstseat={p.onfirstseat}
           onlisten={(key, ids) => p.onlistenway(way, key, ids)}
-          onapply={p.onapplyway}
           onreduce={scores.some((s) => s.trackIds.length > firstSeat) ? () => p.ontab("merge", firstSeat) : undefined}
         />
       {/if}
-      {#if trimOn && split.result.needed && split.result.parts.length > 1}
-        <p><button class="small" onclick={() => p.ontab("trim")}>{t("ui.trimGo")}</button></p>
-      {/if}
+          {/if}
+          <div class="modes">
+            {#if !perPart}
+              <label title={t("ui.splitSpreadHint")}>
+                <input type="checkbox" checked={p.spreadOn} onchange={(e) => p.onspread(e.currentTarget.checked)} />
+                {t("ui.splitSpread")}
+              </label>
+              <label title={t("ui.splitThoroughHint")}>
+                <input type="checkbox" checked={p.thoroughOn} onchange={(e) => p.onthorough(e.currentTarget.checked)} />
+                {t("ui.splitThorough")}
+              </label>
+            {/if}
+            <label title={t("ui.splitPreviewHelp")}>
+              <input type="checkbox" checked={p.previewOn} onchange={(e) => p.onpreview(e.currentTarget.checked)} />
+              {t("ui.splitPreview")}
+            </label>
+          </div>
+        </FitPart>
+        {#if perPart}
+      <ScrollPanel song={p.song} title={p.title} profile={p.profile} locked={p.locked} onfewer={p.onfewer} onspot={(id, spot) => {
+        dialog.close();
+        p.onspot(id, spot);
+      }} />
+        {:else if ready && split}
       <SplitPanel
         song={split.song}
         title={p.title}
@@ -351,10 +387,6 @@
         pasteLimit={p.profile.maxChordsPerPlayer}
         fewer={split === p.split ? p.fewer : undefined}
         onfewer={p.onfewer}
-        spreadOn={p.spreadOn}
-        thoroughOn={p.thoroughOn}
-        onspread={p.onspread}
-        onthorough={p.onthorough}
         fixed={p.fixed}
         cursor={p.cursor}
         onfix={p.onfix}
@@ -378,27 +410,72 @@
         }}
         onseek={p.onseek}
         maxBooks={p.profile.scoreBook.maxScores}
-      />
-    {:else if p.splitError}
-      <p class="msg-error">{p.splitError}</p>
-    {:else}
-      <p class="muted">{p.progressLabel({ stage: "split", fraction: 0 })}</p>
+      >
+        {#snippet more()}
+          {#if trimOn && split.result.needed && split.result.parts.length > 1}
+            <div><button class="small" onclick={() => p.ontab("trim")}>{t("ui.trimGo")}</button></div>
+          {/if}
+        {/snippet}
+      </SplitPanel>
+        {/if}
+
+        {#snippet note()}
+          {#if perPart}
+            <span>{t("ui.scrollCount", { count: scrolls })}</span>
+            <span class="muted">{t("ui.fitSplitKeeps")}</span>
+          {:else if p.splitProgress}
+            <progress max="100" value={Math.round(p.splitProgress.fraction * 100)} aria-label={t("ui.split")}></progress>
+            <span>{p.progressLabel(p.splitProgress)} {Math.round(p.splitProgress.fraction * 100)}%</span>
+          {:else if split}
+            <span>{t("ui.fitPlanVolumes", { count: split.result.parts.length })}</span>
+            {#if !applyWay}<span class="muted">{t("ui.fitSplitKeeps")}</span>{/if}
+          {:else if p.splitError}
+            <span class="msg-error">{p.splitError}</span>
+          {:else}
+            <span class="muted">{p.progressLabel({ stage: "split", fraction: 0 })}</span>
+          {/if}
+        {/snippet}
+        {#snippet action()}
+          {#if applyWay}
+            <button class="primary" title={t("ui.bookWayApplyHelp")} onclick={() => p.onapplyway(applyWay)}>{t("ui.bookWayApply", { name: bookWayName(applyWay, t) })}</button>
+          {/if}
+        {/snippet}
+      </FitPane>
     {/if}
+  </div>
   </div>
 </dialog>
 
 <style>
   dialog {
     width: min(760px, calc(100vw - 32px));
-    max-height: calc(100dvh - 48px);
+    /* 칸을 바꿔도 창 크기와 탭 줄 자리가 그대로이게 높이를 고정한다 */
+    height: min(750px, calc(100dvh - 48px));
+    max-height: none;
+    overflow: hidden;
+    box-sizing: border-box;
   }
-  header,
-  .tabs,
-  .headline {
+  dialog[open] {
+    display: flex;
+  }
+  /* 탭 줄과 아래 줄이 창 가장자리까지 닿게, 창의 공통 안 여백(controls.css)만큼 밖으로 넓힌다 */
+  .frame {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  }
+  .frame > * {
+    flex: none;
+  }
+  header {
+    /* 창 자체는 스크롤하지 않는다. 공통 header의 sticky를 두면 .frame의 음수 여백만큼 내려와 요약을 덮는다 */
+    position: static;
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
+    padding: 12px 16px 8px;
   }
   h2 {
     margin: 0;
@@ -407,16 +484,49 @@
     flex: 1;
   }
   .summary {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-inner);
-    padding: 6px 10px;
-    margin: 8px 0;
+    border-top: 1px solid var(--line-faint);
+  }
+  summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 36px;
+    padding: 4px 16px;
+    box-sizing: border-box;
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover {
+    background: var(--bg-hover);
+  }
+  .fold {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .fold :global(svg) {
+    transition: rotate 120ms;
+  }
+  .summary[open] .fold :global(svg) {
+    rotate: 180deg;
+  }
+  .intro {
+    margin: 0;
+    padding: 0 16px 4px;
+  }
+  .slot-fit {
+    padding: 4px 16px;
   }
   .scores {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 4px;
+    padding: 4px 16px 8px;
     max-height: 30dvh;
     overflow-y: auto;
   }
@@ -463,8 +573,12 @@
     font-variant-numeric: tabular-nums;
   }
   .tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 12px;
     border-bottom: 1px solid var(--line);
-    margin-top: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .tabs button[role="tab"] {
     border: none;
@@ -473,19 +587,28 @@
     background: none;
     color: inherit;
     padding: 6px 10px;
+    flex: none;
+    white-space: nowrap;
   }
   .tabs button.on {
     border-bottom-color: var(--accent-focus);
     font-weight: 600;
   }
-  .preview {
+  .modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+  .modes label {
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: var(--size-body);
   }
-  .pane {
-    padding-top: 6px;
+  .frame > .pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
   }
   .warn {
     color: var(--danger);
@@ -496,6 +619,6 @@
     }
   }
   .loose {
-    margin: 4px 0;
+    margin: 8px 16px 0;
   }
 </style>

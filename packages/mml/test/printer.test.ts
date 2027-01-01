@@ -28,7 +28,7 @@ describe("printMml", () => {
     const text = roundTrip("c2t90 r2");
     const notes = [{ start: rat(0), dur: rat(1, 2), pitch: 60, vol: 8, tie: "none" as const }];
     const mid = printMml(notes, { tempo: [{ at: rat(1, 4), bpm: 90 }] });
-    expect(mid.text).toBe("ct90&c");
+    expect(mid.text).toBe("v8ct90&c");
     expect(text).toContain("t90");
   });
 
@@ -46,7 +46,7 @@ describe("printMml", () => {
     const notes: PrintableNote[] = [0, 1, 2].map((k) => ({
       start: rat(k, 8), dur: fromLength(8), pitch: 60, vol: 8, tie: "none",
     }));
-    expect(printMml(notes).text).toBe("l8ccc");
+    expect(printMml(notes).text).toBe("l8v8ccc");
   });
 });
 
@@ -78,8 +78,8 @@ describe("옥타브 범위 끝 음 (o-1을 쓰지 않는다)", () => {
       expect(back.diagnostics).toEqual([]);
       expect(back.notes.map((x) => x.pitch)).toEqual(before);
     }
-    expect(printMml(parseMml("o0c-").notes).text).toBe("o0c-");
-    expect(printMml(parseMml("o9b+").notes).text).toBe("o9b+");
+    expect(printMml(parseMml("o0c-").notes).text).toBe("o0v8c-");
+    expect(printMml(parseMml("o9b+").notes).text).toBe("o9v8b+");
   });
 
   it("상대 표기 o0c<b도 그대로 pitch 12·11로 읽고, 다시 써도 같다", () => {
@@ -104,6 +104,6 @@ describe("옥타브 범위 끝 음 (o-1을 쓰지 않는다)", () => {
 
   it("옥타브 범위는 프로필 값을 따른다", () => {
     const notes: PrintableNote[] = [{ start: rat(0), dur: rat(1, 4), pitch: 23, vol: 8, tie: "none" }];
-    expect(printMml(notes, { octaves: { min: 1, max: 9 } }).text).toBe("o1c-");
+    expect(printMml(notes, { octaves: { min: 1, max: 9 } }).text).toBe("o1v8c-");
   });
 });

@@ -30,6 +30,7 @@ import { songJoins,
   type Song,
   type Track,
 } from "@mmlce/core";
+import { carryNotes } from "./game-pitch.js";
 import { pasteSongAt, planPasteAt, type PasteAtOptions, type PasteProblem, type PasteStats, type PasteTarget } from "./paste-at.js";
 
 /**
@@ -212,7 +213,8 @@ export function shiftedPhrase(phrase: Song, o: { readonly semitones: number; rea
       if (vol !== n.vol + o.volume) clamped++;
       return {
         ...rest,
-        pitch: n.pitch + semitones,
+        // 다른 게임에서 온 악구는 받는 악기의 높이로 먼저 옮겨서 0 아래로 내려갈 수 있다. 그때는 한 옥타브 위에 적는다
+        pitch: n.pitch + semitones < 0 ? n.pitch + semitones + 12 : n.pitch + semitones,
         vol,
         ...(tabString !== undefined && o.keepStrings && semitones === 0 ? { tabString } : {}),
         // 표시가 기억하는 원래 높이와 볼륨은 옮긴 음에 맞지 않는다
@@ -272,6 +274,8 @@ export interface PhraseOptions {
   readonly volume: "keep" | "fit";
   /** 받는 악보의 타브 튜닝 (화면이 쓰는 것) */
   readonly tab?: PlayerTab | undefined;
+  /** 악구에서 가져올 구간의 끝 (악구 안 위치). 없으면 마지막 음 끝. 뒤가 비어 있어도 거기까지 덮어쓰게 할 때 준다 (드럼 무늬의 마지막 마디 끝) */
+  readonly end?: Rat | undefined;
 }
 
 export interface PhraseIncoming {
@@ -288,7 +292,7 @@ export type PhrasePlan =
       /** 높이와 볼륨을 옮긴 악구와 이어 붙이기에 준 값 */
       readonly source: Song;
       readonly options: PasteAtOptions;
-      /** 넣은 첫 음 자리와 마지막 음 끝 */
+      /** 넣은 첫 음 자리와 가져온 구간의 끝 (따로 주지 않았으면 마지막 음 끝) */
       readonly from: Rat;
       readonly to: Rat;
       readonly incoming: readonly PhraseIncoming[];
@@ -297,6 +301,8 @@ export type PhrasePlan =
       readonly shortened: ReadonlyMap<string, Rat>;
       /** 게임 볼륨 범위 끝에 맞춘 음 수 */
       readonly clamped: number;
+      /** 다른 게임에서 담은 악구를 받는 악기가 같은 높이로 낼 수 없어 옥타브가 달라지는 음 수 */
+      readonly octaves: number;
       readonly stats: PasteStats;
       readonly command: (label: string) => Command;
     }
@@ -316,31 +322,50 @@ function samePlace(song: Song, phrase: Song, at: Rat): { readonly at: Rat; reado
   return cmp(phraseShape(phrase).first, from) < 0 ? undefined : { at: measureStart(song.timeSig, at), from };
 }
 
+/** 다른 게임에서 담은 악구면 들리던 높이가 받는 트랙(새 트랙은 fresh 악기)에서도 나게 음을 바꾼 사본 (carryNotes) */
+function carryPhrase(phrase: Song, song: Song, map: ReadonlyMap<string, PasteTarget>, fresh: string | undefined): { readonly song: Song; readonly octaves: number } {
+  const from = songProfile(phrase);
+  const to = songProfile(song);
+  if (from.id === to.id) return { song: phrase, octaves: 0 };
+  let octaves = 0;
+  const tracks = phrase.tracks.map((t): Track => {
+    const place = map.get(t.id);
+    const here = place?.kind === "track" ? song.tracks.find((x) => x.id === place.trackId) : undefined;
+    const was = trackInstrument(phrase, t).canonical;
+    const carried = carryNotes(t.notes, from, to, was, here ? trackInstrument(song, here).canonical : (fresh ?? was));
+    if (place && place.kind !== "skip") octaves += carried.octaves;
+    return { ...t, notes: carried.notes };
+  });
+  return { song: { ...phrase, tracks }, octaves };
+}
+
 /** 넣기 계산. 곡을 바꾸지 않는다 */
 export function planPhrase(song: Song, phrase: Song, o: PhraseOptions): PhrasePlan {
   const shape = phraseShape(phrase);
+  const last = o.end && cmp(o.end, shape.end) > 0 ? o.end : shape.end;
   const place = o.sameBar ? samePlace(song, phrase, o.at) : { at: o.at, from: shape.first };
   if (!place) return { ok: false, problem: "no-place" };
   const profile = songProfile(song);
   const lead = [...o.map].find(([, to]) => to.kind === "track");
   const receiver = lead?.[1].kind === "track" ? song.tracks.find((t) => t.id === (lead[1] as { trackId: string }).trackId) : undefined;
-  const heard = o.volume === "fit" ? volumeHere(receiver, add(place.at, sub(shape.first, place.from)), songJoins(song)) : undefined;
-  const loudest = Math.max(...phrase.tracks.flatMap((t) => [...chainVolumes(t.notes, songJoins(phrase)).values()]));
-  const semitones = fixedPitch(phrase, profile) ? 0 : o.semitones;
   const player = song.players.find((p) => p.id === receiver?.playerId);
-  const keepStrings = samePlayerTab(phrase.players[0]?.tab, player?.tab ?? o.tab);
-  const shifted = shiftedPhrase(phrase, { semitones, volume: heard === undefined ? 0 : heard - loudest, keepStrings, profile });
+  const heard = o.volume === "fit" ? volumeHere(receiver, add(place.at, sub(shape.first, place.from)), songJoins(song)) : undefined;
   // 새 트랙은 원래 악기가 아니라 받는 트랙의 악기로 만든다 (한 악보의 화음이 두 악기로 갈라지지 않게)
   const sound = receiver && player ? (isSoloInstrument(profile, player.instrument.canonical) ? player.instrument : trackInstrument(song, receiver)) : undefined;
+  const loudest = Math.max(...phrase.tracks.flatMap((t) => [...chainVolumes(t.notes, songJoins(phrase)).values()]));
+  const semitones = fixedPitch(phrase, profile) ? 0 : o.semitones;
+  const keepStrings = samePlayerTab(phrase.players[0]?.tab, player?.tab ?? o.tab);
+  const carried = carryPhrase(phrase, song, o.map, sound?.canonical);
+  const shifted = shiftedPhrase(carried.song, { semitones, volume: heard === undefined ? 0 : heard - loudest, keepStrings, profile });
   const source: Song = sound
     ? { ...shifted.song, players: shifted.song.players.map((p) => ({ ...p, instrument: sound })), tracks: shifted.song.tracks.map(({ instrument: _i, ...t }) => t) }
     : shifted.song;
-  const options: PasteAtOptions = { at: place.at, from: place.from, to: shape.end, mode: o.mode, map: o.map, tempo: false, markers: false };
+  const options: PasteAtOptions = { at: place.at, from: place.from, to: last, mode: o.mode, map: o.map, tempo: false, markers: false, carried: true };
   const result = planPasteAt(song, source, options);
   if (!result.ok) return result;
   const move = (r: Rat) => add(sub(r, place.from), place.at);
   const from = move(shape.first);
-  const to = move(shape.end);
+  const to = move(last);
   const old = new Map(song.tracks.flatMap((t) => t.notes.map((n) => [n.id, n] as const)));
   const incoming = result.song.tracks.flatMap((t): PhraseIncoming[] => {
     const notes = t.notes.filter((n) => !old.has(n.id) && cmp(n.start, place.at) >= 0 && cmp(n.start, to) < 0);
@@ -365,6 +390,7 @@ export function planPhrase(song: Song, phrase: Song, o: PhraseOptions): PhrasePl
     removed,
     shortened,
     clamped: shifted.clamped + result.stats.clamped,
+    octaves: carried.octaves,
     stats: result.stats,
     command: (label) => pasteSongAt(source, options, label, result.promise),
   };

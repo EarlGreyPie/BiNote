@@ -36,7 +36,6 @@ const done = async (page: Page) => {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("mmlce.labs", "1");
-    localStorage.setItem("mmlce.mergeLevel", "3");
   });
 });
 
@@ -119,13 +118,13 @@ test("누르지 않아도 직접 목록의 모든 트랙 수에 빠지는 음이
   await list.selectOption("apart:7");
   await done(page);
   expect(await texts()).toEqual(full);
-  // 목표와 음 빼기 단계를 바꿨다가 돌아오면 다시 계산하지 않고 바로 보인다
+  // 목표와 빼는 음 제한을 바꿨다가 돌아오면 다시 계산하지 않고 바로 보인다
   await panel(page).getByRole("button", { name: "18", exact: true }).click();
   await done(page);
   expect(await texts()).toEqual(full);
   await panel(page).getByRole("radio", { name: "빼지 않음" }).check();
   await done(page);
-  await panel(page).getByRole("radio", { name: "안쪽 음까지" }).check();
+  await panel(page).getByRole("radiogroup", { name: "빼는 음 제한" }).getByRole("radio", { name: "없음" }).check();
   await expect(panel(page).getByRole("progressbar")).toHaveCount(0, { timeout: 1000 });
   expect(await texts()).toEqual(full);
   // 다른 칸을 보고 와도 직접 정한 값과 센 값이 남는다
@@ -135,27 +134,27 @@ test("누르지 않아도 직접 목록의 모든 트랙 수에 빠지는 음이
   expect(await texts()).toEqual(full);
 });
 
-test("음을 빼지 않아 목표에 못 닿으면 까닭과 단계마다 빠지는 음을 알리고, 누른 때만 단계를 바꾼다", async ({ page }) => {
+test("음을 빼지 않아 목표에 못 닿으면 까닭과 제한을 풀면 빠지는 음을 알리고, 누른 때만 제한을 바꾼다", async ({ page }) => {
   test.setTimeout(240_000);
-  // 화음 병합 단계를 바꾼 적이 없는 사용자
-  await page.addInitScript(() => localStorage.removeItem("mmlce.mergeLevel"));
+  // 화음 병합에서 1단계(빼지 않음)를 골라 둔 사용자
+  await page.addInitScript(() => localStorage.setItem("mmlce.mergeLevel", "1"));
   await openSample(page);
   await openPlan(page);
   await done(page);
-  const cut = panel(page).getByRole("radiogroup", { name: "음 빼기" });
+  const cut = panel(page).getByRole("radiogroup", { name: "빼는 음 제한" });
   await expect(cut.getByRole("radio", { name: "빼지 않음" })).toBeChecked();
   const short = panel(page).getByRole("status", { name: "목표에 못 미친 이유" });
   await expect(short).toContainText(/음을 빼지 않으면 1[3-7]트랙이 가장 적습니다. 목표는 12트랙입니다./);
-  await expect(short).toContainText(/안쪽 음까지 빼기\s*1[0-2]트랙 · 음 \d+개 빠짐/, { timeout: 90_000 });
-  // 닿지 못한 다른 목표를 음이 빠지지 않는다고 말하지 않는다. 계산이 끝나도 단계는 그대로다
+  await expect(short).toContainText(/제한 없이 빼기\s*1[0-2]트랙 · 음 \d+개 빠짐/, { timeout: 90_000 });
+  // 닿지 못한 다른 목표를 음이 빠지지 않는다고 말하지 않는다. 계산이 끝나도 제한은 그대로다
   await expect(cut.getByRole("radio", { name: "빼지 않음" })).toBeChecked();
   await shot(page, "short");
-  await short.getByRole("button", { name: "안쪽 음까지 빼기" }).click();
+  await short.getByRole("button", { name: "제한 없이 빼기" }).click();
   await done(page);
-  await expect(cut.getByRole("radio", { name: "안쪽 음까지" })).toBeChecked();
+  await expect(cut.getByRole("radio", { name: "없음" })).toBeChecked();
   await expect(short).toHaveCount(0);
   await expect(total(page)).toContainText(/→ 1[0-2]트랙/);
-  expect(await page.evaluate(() => localStorage.getItem("mmlce.mergeLevel"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("mmlce.mergeLevel"))).toBe("1");
 });
 
 test("타악기는 1트랙 그대로 맞추고, 음 길이는 고른 때만 늘이고, 다른 트랙으로 나눌 수 있다", async ({ page }) => {
@@ -320,7 +319,7 @@ test("계산을 멈추면 앞의 조건으로 만든 계획은 적용할 수 없
   await openSample(page);
   await openPlan(page);
   await done(page);
-  const apply = panel(page).locator("footer").getByRole("button");
+  const apply = panel(page).locator("footer button.primary");
   await expect(apply).toBeEnabled();
   await panel(page).getByRole("group", { name: "전체 트랙 수" }).getByRole("button", { name: "18", exact: true }).click();
   await panel(page).getByRole("button", { name: "멈추기", exact: true }).click();

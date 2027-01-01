@@ -6,7 +6,7 @@ for (const { name, saved, up, edited } of [
   { name: "주석 없던 버전(뒤에 줄바꿈)", saved: "cde", up: undefined, edited: "c\ndf" },
   { name: "주석 있던 버전", saved: "c/* old */de", up: undefined, edited: "cd/* new */f" },
   // 롤에서 고친 버전은 원문 글이 없고 주석을 따로 담아 둔다
-  { name: "주석 있던 버전(롤에서 고침)", saved: "c/* old */de", up: "c+/* old */d+f", edited: "cd/* new */f" },
+  { name: "주석 있던 버전(롤에서 고침)", saved: "c/* old */de", up: "v8c+/* old */d+f", edited: "cd/* new */f" },
 ]) {
   test(`버전: ${name}을 되살리면 남긴 글 그대로다`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));

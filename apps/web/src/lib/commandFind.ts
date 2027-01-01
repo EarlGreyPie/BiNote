@@ -65,6 +65,7 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.labReferenceCut": ["이음매", "이음매 듣기"],
   "ui.labSimilarSpans": ["함께 고치기", "같은 구간", "반복되는 구간", "비슷한 마디", "구간 옮기기", "다른 곳에도 적용", "패턴", "similar", "repeat", "same passage", "pattern", "似た小節", "同じ区間", "繰り返し", "相同區間", "相同区间", "重複", "重复"],
   "ui.labPhraseBank": ["조각 모음", "프레이즈", "자주 쓰는 대목", "패턴", "phrase", "clip", "snippet", "library", "フレーズ", "樂句", "乐句", "片段"],
+  "ui.labDrumPattern": ["드럼 찍기", "스텝", "스텝 시퀀서", "시퀀서", "비트", "리듬", "하이햇", "드럼 패턴", "drum", "beat", "step sequencer", "drum pattern", "drum machine", "ドラム", "ステップ", "シーケンサー", "打ち込み", "鼓", "步進", "音序器", "節奏型", "步进", "节奏型"],
   "ui.labPhraseSave": ["조각 모음", "프레이즈", "보관함에 담기", "phrase", "snippet", "フレーズ", "樂句", "乐句", "片段"],
   "ui.labSectionOrder": ["짧은 버전", "구간 빼기", "구간 옮기기", "간주 빼기", "드럼 빼기", "곡 줄이기", "연결 지점", "자를 자리 추천", "재배치", "short version", "reorder", "arrangement", "remove section", "短いバージョン", "並べ替え", "短版", "重新排列", "移除區間", "移除区间"],
   "ui.labAccomp": ["반주 모양", "5음 빼기", "놓을 곳", "재즈 반주", "스윙", "보사노바", "텐션", "워킹 베이스", "굿거리", "세마치", "backing", "jazz", "swing", "bossa nova", "walking bass", "tension", "伴奏の形", "ジャズ", "爵士", "伴奏型態", "伴奏型态"],
@@ -136,6 +137,7 @@ const DELETE = ["삭제", "delete", "remove", "消去", "削除", "刪除", "移
 const PRINT_BREAK = ["줄바꿈", "쪽바꿈", "페이지 나누기", "인쇄", "system break", "page break", "改ページ", "改行", "換頁", "換行", "换页", "换行"];
 const ENHARMONIC = ["이명동음", "올림표", "내림표", "겹올림표", "겹내림표", "enharmonic", "respell", "sharp", "flat", "異名同音", "等音"];
 const OTTAVA = ["옥타브 올림", "옥타브 내림", "오타바", "ottava", "octave line", "オッターヴァ", "八度"];
+const TOGETHER = ["함께 선택", "볼륨 레인에 같이 그리기", "여러 트랙 볼륨", "select together", "also draw volume on this track", "several tracks", "一緒に選択", "音量レーンに一緒に描く", "一起選取", "在音量欄一起繪製", "一起选中", "在音量栏中一起绘制"];
 const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.undo": ["되돌리기", "취소", "revert", "go back", "取り消し", "アンドゥ", "撤銷", "還原", "上一步", "回退", "还原"],
   "ui.deleteNotes": [...DELETE, "음 삭제"],
@@ -147,6 +149,10 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.soundMap": ["스펙트로그램", "스펙트럼", "주파수", "원곡 음 보기", "채보", "spectrogram", "spectrum", "スペクトログラム", "頻譜", "频谱"],
   "ui.keepPitch": ["느린 재생", "느리게 듣기", "음정 유지", "테이프", "피치", "slow playback", "preserve pitch", "tape", "スロー再生", "ピッチ維持", "テープ", "慢速播放", "变速不变调", "變速不變調"],
   "ui.addTrackMenu": ["트랙 추가", "new track"],
+  "ui.volumeSheet": ["악기별 볼륨", "악기마다", "악보 볼륨", "곡 볼륨", "전체 볼륨", "세기", "음량", "밸런스", "instrument volume", "score volume", "song volume", "balance", "楽器別", "バランス", "樂器", "平衡", "乐器"],
+  // 여러 트랙은 "함께 선택"(1.1.5 전 이름 "볼륨 레인에 같이 그리기")으로 고르고 이 명령으로 바꾼다
+  "cmd.track.volumeUp": TOGETHER,
+  "cmd.track.volumeDown": TOGETHER,
   "ui.addScoreMenu": ["악보 추가", "new score"],
   "ui.bookTurnHere": ["넘어가는 방법", "박자 지키기", "소리 지키기", "쉬고 넘기기", "악보책 쉼", "끊어 쉬기", "keep in time", "keep the sound", "caesura", "タイミングを保つ", "音を保つ", "保持節拍", "保留聲音", "保持节拍", "保留声音"],
   "ui.cutMarkerHere": ["나눌 자리 마커", "악보책 자르기", "여기서 자르기", "book cut marker", "cut marker", "分割位置マーカー", "分割位置標記", "拆分位置标记"],
@@ -170,6 +176,8 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.partOneStaff": ["파트보", "한 단", "바이올린", "류트", "기타", "첼로", "one staff", "strings", "パート譜", "1段", "分譜", "同一行", "分谱"],
   "ui.partSounding": ["실음", "이조", "옥타브", "concert pitch", "transpose", "octave", "実音", "オクターブ", "實音", "八度", "实音"],
   "ui.labDrumStaff": ["드럼 악보", "드럼 보기", "큰북", "심벌즈", "타악기", "drum notation", "drum score", "percussion", "cymbal", "bass drum", "ドラム", "打楽器", "バスドラム", "シンバル", "鼓譜", "打擊樂", "大鼓", "鼓谱", "打击乐"],
+  "ui.labDrumNames": ["드럼", "소리 이름", "건반 이름", "킥", "스네어", "하이햇", "drum", "drum names", "kick", "snare", "hi-hat", "ドラム", "音の名前", "スネア", "ハイハット", "爵士鼓", "鼓", "架子鼓", "军鼓", "踩镲"],
+  "ui.labDrumNamesShort": ["드럼", "약어", "BD", "SD", "drum", "abbreviation", "ドラム", "略号", "爵士鼓", "縮寫", "架子鼓", "缩写"],
   "ui.labEnsemble": ["역할표", "인원", "연주자", "맡을 사람", "role list", "players", "担当表", "人数", "演奏者", "分工表", "人數"],
   "ui.transcribeLoop": ["채보", "구간 채보", "구간 받아 적기", "transcribe section", "区間採譜", "區段採譜", "区段扒谱"],
   "ui.share": ["공유 링크", "링크", "보내기", "주소", "share link", "send", "url", "リンク", "送る", "链接", "連結", "发送", "傳送"],

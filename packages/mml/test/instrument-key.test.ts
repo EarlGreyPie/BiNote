@@ -110,7 +110,7 @@ describe("값", () => {
       const issues = validateSong(next, P);
       const stats = caseStats(next, P);
       const count = (code: string) => issues.filter((x) => x.code === code).length;
-      expect([stats.cut, stats.tied]).toEqual([count("sample-cut"), count("tie-across-boundary")]);
+      expect([stats.cut, stats.tied]).toEqual([count("sample-cut"), count("tie-across-boundary") + count("tie-wrong-pitch") + count("tie-high-pitch")]);
     }
     const plain = one("flute", "o1cdefgab>c");
     expect(caseStats(plain, P).folded).toBe(validateSong(plain, P).filter((x) => x.code === "pitch-fold").length);

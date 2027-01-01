@@ -448,7 +448,7 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
       "if (!commitBig(task, setTrackText(trackId, text), { unchecked: true })) return;",
       "const next = commitBig(\"paste\", appendSong(other), { unchecked: true });",
     ]);
-    expect(app).toContain('if (!commit(setSongProfile(profileId, t("ui.labGameProfile")))) return;');
+    expect(app).toMatch(/const command = setSongProfile\(profileId, t\("ui\.labGameProfile"\)\);\n\s*const switched = commit\(command\);\n\s*if \(!switched\) return;/);
   });
 
   it("오선보 탭은 피아노 롤과 같은 한 길(editNotes: 잠긴 트랙·고르기 중 검사 → commit)로만 곡을 바꾼다", () => {

@@ -220,6 +220,14 @@
     if (section === "packs") void checkSpace();
   });
 
+  /** 분류마다 내용 맨 위부터 보인다. 옆으로 미는 분류 줄(세로 화면)에서는 누른 이름이 다 보이게 한다 */
+  let content: HTMLElement;
+  function pickSection(s: Section, button: HTMLElement) {
+    section = s;
+    content.scrollTop = 0;
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   const SECTIONS: readonly Section[] = ["packs", "playback", "display", "input", "chords", "save", "labs", "language", "keys"];
   /** 언어 칸은 글자를 못 읽는 언어로 바뀌어도 찾을 수 있게 영어 "Language"를 늘 같이 적는다 */
   const sectionLabel = (s: Section) =>
@@ -256,10 +264,10 @@
   <div class="body">
     <nav>
       {#each SECTIONS as s (s)}
-        <button class:on={section === s} onclick={() => (section = s)}>{sectionLabel(s)}</button>
+        <button class:on={section === s} onclick={(e) => pickSection(s, e.currentTarget)}>{sectionLabel(s)}</button>
       {/each}
     </nav>
-    <div class="content">
+    <div class="content" bind:this={content}>
       {#if HAS_HELP.has(section)}
         <div class="tools">
           <button class="link" onclick={() => (help.all = !help.all)}>{t(help.all ? "ui.settingHelpHideAll" : "ui.settingHelpShowAll")}</button>
@@ -760,7 +768,10 @@
 <style>
   dialog {
     width: min(720px, calc(100vw - 32px));
-    max-height: calc(100dvh - 48px);
+    /* 분류를 바꿔도 창이 움직이지 않게 높이를 내용과 상관없이 둔다 */
+    height: min(680px, calc(100dvh - 48px));
+    max-height: none;
+    box-sizing: border-box;
   }
   dialog[open] {
     display: flex;
@@ -816,18 +827,24 @@
   h2 {
     margin: 0;
   }
+  /* 분류와 내용이 따로 스크롤한다: 내용을 내려도 분류는 제자리에 있다 */
   .body {
     display: grid;
-    grid-template-columns: 140px minmax(0, 1fr);
-    gap: 16px;
+    flex: 1;
+    grid-template-columns: 144px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 12px;
     margin-top: 8px;
-    min-height: 240px;
-    overflow: auto;
+    min-height: 0;
   }
   nav {
     display: grid;
     align-content: start;
     gap: 4px;
+    min-height: 0;
+    overflow-y: auto;
+    /* 초점 테두리가 스크롤 칸 가장자리에서 잘리지 않게 */
+    padding: 2px;
   }
   nav button {
     text-align: left;
@@ -844,6 +861,10 @@
     align-content: start;
     gap: 14px;
     min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding: 2px 4px;
   }
   .packs-list {
     display: grid;
@@ -917,6 +938,7 @@
     cursor: pointer;
   }
   .about {
+    flex: none;
     margin: 12px 0 0;
     padding-top: 8px;
     border-top: 1px solid var(--line);
@@ -929,8 +951,8 @@
   @media (max-aspect-ratio: 1/1) {
     .body {
       grid-template-columns: minmax(0, 1fr);
-      /* 칸 줄(nav)은 옆으로 미는 스크롤 칸이라 최소 높이가 0이다. 내용이 길면(큰 화면 배율) 줄이 눌려 잘리지 않게 내용 높이로 둔다 */
-      grid-auto-rows: max-content;
+      /* 분류 줄(nav)은 옆으로 미는 스크롤 칸이라 최소 높이가 0이다. 큰 화면 배율에서도 눌려 잘리지 않게 내용 높이로 두고, 남는 높이는 모두 내용 칸에 준다 */
+      grid-template-rows: max-content minmax(0, 1fr);
       gap: 8px;
     }
     /* 칸 이름이 길어도(언어 · Language) 글자가 꺾이지 않게 한 줄로 두고, 넘치면 옆으로 민다 */
@@ -938,6 +960,7 @@
       grid-auto-flow: column;
       grid-auto-columns: max-content;
       overflow-x: auto;
+      overflow-y: hidden;
     }
     nav button {
       white-space: nowrap;

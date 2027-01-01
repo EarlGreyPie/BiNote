@@ -27,10 +27,10 @@ async function pickTracks(page: import("@playwright/test").Page) {
 test("여러 트랙 고르기: 옥타브 올리기와 실행 취소", async ({ page }) => {
   await pickTracks(page);
   await page.keyboard.press("Shift+ArrowUp");
-  expect(await exportMml(page)).toBe("MML@>cdef,l2ce;");
+  expect(await exportMml(page)).toBe("MML@>v8cdef,l2v8ce;");
   await focusBody(page);
   await page.keyboard.press("Control+Z");
-  expect(await exportMml(page)).toBe("MML@cdef,l2<ce;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,l2<v8ce;");
 });
 
 test("여러 트랙 고르기: 볼륨·복제·이음줄", async ({ page }) => {
@@ -40,14 +40,14 @@ test("여러 트랙 고르기: 볼륨·복제·이음줄", async ({ page }) => {
   await focusBody(page);
   await page.keyboard.press("Control+Z");
   await page.keyboard.press("Control+D");
-  expect(await exportMml(page)).toBe("MML@cdefcdef,l2<cece;");
+  expect(await exportMml(page)).toBe("MML@v8cdefcdef,l2<v8cece;");
   await focusBody(page);
   await page.keyboard.press("Control+Z");
   // 복제를 되돌리면 고른 음(새로 놓은 음)도 사라지므로 다시 고른다
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Alt+A");
   await page.keyboard.press("Alt+L");
-  expect(await exportMml(page)).toBe("MML@c&d&e&f,l2<c&e;");
+  expect(await exportMml(page)).toBe("MML@v8c&d&e&f,l2<v8c&e;");
 });
 
 // 고스트 노트·하모닉스는 여러 트랙을 함께 골라도 지금 트랙 음만 바꾸고 알리지도 않았다 (타브는 고른 음을 모두 바꾼다)
@@ -63,7 +63,7 @@ test("여러 트랙 고르기: 고스트 노트와 하모닉스", async ({ page 
   await focusBody(page);
   await menu(page, "편집", "주법·꾸밈", /^고스트 노트/);
   await dialog.getByRole("button", { name: /\(6\)$/ }).click();
-  expect(await exportMml(page)).toBe("MML@cdef,l2<ce;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,l2<v8ce;");
   await focusBody(page);
   await menu(page, "편집", "주법·꾸밈", /^하모닉스/);
   await expect(dialog).toContainText("음 6개를 바꿉니다");
@@ -72,5 +72,5 @@ test("여러 트랙 고르기: 고스트 노트와 하모닉스", async ({ page 
   expect(await exportMml(page)).toBe("MML@>v6cdef,l2v6ce;");
   await focusBody(page);
   await page.keyboard.press("Control+Z");
-  expect(await exportMml(page)).toBe("MML@cdef,l2<ce;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,l2<v8ce;");
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { CHORD_KIND_IDS, cmp, planArpeggio, toFloat, type ArpResult, type ArpSource, type GameProfile, type Note, type PitchRange, type Rat, type Song } from "@mmlce/core";
+  import DialogFrame from "./DialogFrame.svelte";
+  import { CHORD_KIND_IDS, cmp, arpTracks, planArpeggio, toFloat, type ArpResult, type ArpSource, type GameProfile, type Note, type PitchRange, type Rat, type Song } from "@mmlce/core";
   import { setNotesAndAddTracks } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
@@ -69,11 +70,8 @@
 
   /** 실제로 쓰는 화음 음 가져오기: 굴려 치기는 원래 음을 늦추기만 해서 코드 이름이면 같은 시간 음 */
   const src = $derived<ArpSource>(choice.style === "roll" && choice.source === "chord" ? "together" : choice.source);
-  /** 같은 악보 트랙 (미리 보기 줄 순서와 같다) */
-  const sameTracks = $derived.by(() => {
-    const player = song.tracks.find((tr) => tr.id === trackId)?.playerId;
-    return song.tracks.filter((tr) => tr.playerId === player);
-  });
+  /** 같은 악보에서 화음에 쓸 수 있는 트랙 (미리 보기 줄 순서와 같다) */
+  const sameTracks = $derived(arpTracks(song, trackId));
   /** 화음에서 뺀 트랙 (창을 열 때마다 비운다: 기본은 모두 넣기). 고른 트랙은 뺄 수 없다 */
   // svelte-ignore state_referenced_locally
   let excluded = $state<ReadonlySet<string>>(new Set(initial?.excluded ?? []));
@@ -171,7 +169,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{title ?? t("ui.arpeggio")}</h2>
+{/snippet}
   <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.arpSource")}</span>
@@ -289,8 +290,7 @@
   {#if result.cutCells && choice.style === "spread"}<p class="msg-warn">{t("ui.arpSpreadBlocked", { n: result.cutCells })}</p>
   {:else if result.cutCells && result.cutCells > (result.sequential ?? 0)}<p class="msg-warn">{t("ui.arpCutCells", { n: result.cutCells - (result.sequential ?? 0) })}</p>{/if}
   {#if !ok && !result.cutCells}<p class="msg-warn">{t("ui.arpNothing")}</p><p class="hint">{t("ui.arpNothingAdopt")}</p>{/if}
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     {#if onrestore}
       <button
         title={t("ui.madeRestoreHelp")}
@@ -302,7 +302,8 @@
     {/if}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ok} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -349,9 +350,6 @@
     height: 8px;
     border-radius: 50%;
     margin-right: 4px;
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

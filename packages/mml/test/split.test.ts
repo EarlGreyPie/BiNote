@@ -158,7 +158,8 @@ describe("splitSong", { timeout: 30_000 }, () => {
     let kept = 0;
     for (const limit of [30, 34, 38, 40, 42, 46, 50]) {
       const r = splitSong(s, { ...MOBILE_PROFILE, charLimitPerScore: limit }, { gapMs: null, window: 0 });
-      for (const p of r.parts.slice(1)) {
+      // 마지막 권은 짧은 나머지도 버리지 않는다 (아래 시험)
+      for (const p of r.parts.slice(1, -1)) {
         const carried = s.tracks[1]!.notes.find((n) => cmp(n.start, p.start) < 0 && cmp(add(n.start, n.dur), p.start) > 0);
         if (!carried) continue;
         const left = sub(add(carried.start, carried.dur), p.start);
@@ -193,7 +194,7 @@ describe("splitSong", { timeout: 30_000 }, () => {
     const last = r.parts[r.parts.length - 1]!;
     expect(r.parts.length).toBeGreaterThan(1);
     // 남은 것은 둘째 채널의 넘어온 c16뿐: 버리면 ["t240", ""]가 됐다
-    expect(last.texts.map((t) => t.text)).toEqual(["t240", "c16"]);
+    expect(last.texts.map((t) => t.text)).toEqual(["t240", "v8c16"]);
   });
 
   it("모두 쉬는 자리를 먼저 고른다", () => {

@@ -4,7 +4,7 @@ import type { TrimmedUnit } from "./merge-score.js";
 import { mainPitchNote, noteAt } from "./note-unit.js";
 
 /**
- * 화음 병합에서 주법 살리기 (실험실 mergeScore의 "주법으로 만든 음은 묶음으로 다루기"). 병합하는 동안 음이 옮겨지고 줄어도
+ * 화음 병합에서 주법 살리기 ("주법으로 만든 음은 묶음으로 다루기"). 병합하는 동안 음이 옮겨지고 줄어도
  * 그 음이 어느 주법 묶음인지 알려 준다. 무엇을 할지는 merge-score가, 옮기고 적는 일은 merge-tracks가 한다.
  * 설계: 설계_병합_주법_살리기.md 3장
  */

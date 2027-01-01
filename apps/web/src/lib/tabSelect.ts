@@ -137,6 +137,8 @@ export interface LayerPlacing {
  * 층 k는 k번째 트랙에 먼저 넣고, 그 트랙에 겹치는 음이 있으면 placeTabNote처럼 다른 빈 트랙을 찾는다(잠근 트랙은 빼고).
  * 없으면 새 트랙을 room개까지 더한다 (added: 새 트랙마다 음). 하나라도 못 넣으면 아무것도 붙이지 않는다(undefined).
  * 있던 음은 지우거나 자르지 않는다. 순서대로 놓지 못한 층은 moved·avoidedLocked로 알린다 (트랙을 더한 것은 added 길이)
+ * fit: 들어갈 트랙이 정해진 층 k의 음을 그 트랙에 맞춘다 (새 트랙이면 undefined. 다른 게임에서 복사한 음은 악기마다 적는 높이가 다르다).
+ * 시각은 바꾸지 않는다
  */
 export function placeLayers(
   tracks: readonly TabTrack[],
@@ -144,6 +146,7 @@ export function placeLayers(
   room: number,
   locked: ReadonlySet<string> | undefined,
   joins: boolean,
+  fit: (notes: readonly Note[], layer: number, trackId: string | undefined) => readonly Note[] = (notes) => notes,
 ): ({ changes: TrackChanges; added: Note[][] } & LayerPlacing) | undefined {
   const current = new Map(tracks.map((t) => [t.id, [...t.notes]]));
   const touched = new Set<string>();
@@ -157,14 +160,14 @@ export function placeLayers(
     const order = [...(first ? [first] : []), ...tracks.filter((t) => t !== first)].filter((t) => !locked?.has(t.id));
     const target = order.find((t) => !overlaps(current.get(t.id)!, layer));
     if (target) {
-      current.set(target.id, [...current.get(target.id)!, ...layer]);
+      current.set(target.id, [...current.get(target.id)!, ...fit(layer, k, target.id)]);
       touched.add(target.id);
       if (target !== first) moved++;
       continue;
     }
     const fresh = added.find((notes) => !overlaps(notes, layer));
-    if (fresh) fresh.push(...layer);
-    else if (added.length < room) added.push([...layer]);
+    if (fresh) fresh.push(...fit(layer, k, undefined));
+    else if (added.length < room) added.push([...fit(layer, k, undefined)]);
     else return undefined;
   }
   const changes: TrackChanges = tracks

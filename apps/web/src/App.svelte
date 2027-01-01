@@ -1,6 +1,6 @@
 <script lang="ts">
   import { rangeFill } from "@mmlce/ui/rangeFill";
-  import { allocateMidiChannels, audibleTrackIds, isBasicSoundBank, programForPack, type InstrumentGains, type MidiRoute, type SoundPackInfo } from "@mmlce/audio/browser";
+  import { allocateMidiChannels, audibleTrackIds, isBasicSoundBank, programForPack, velocityForVolume, type InstrumentGains, type MidiRoute, type SoundPackInfo } from "@mmlce/audio/browser";
   import { scoreParts, staffKindOf, joinsPitches,
   velocityToVolume,
   bpmAt,
@@ -53,6 +53,9 @@
     keyAt,
     keyStartAt,
     fitNotesToKey,
+    followsKey,
+    keptPitches,
+    inputKeyAt,
     barAt,
     chordTones,
     tempoClock,
@@ -318,7 +321,7 @@
     clearPrintBreaks,
     setPrintBreak,
   } from "@mmlce/mml";
-  import { copyToSpansCommand, planCopyToSpans, type PhrasePlan, type SpanSource } from "@mmlce/mml";
+  import { copyToSpansCommand, planCopyToSpans, type DrumGroup, type DrumLoop, type PhrasePlan, type SpanSource } from "@mmlce/mml";
   import { barBeat, mergeBars, mergeBarsResult, shiftBarLine, shiftBarLineResult, type BarLineResult } from "@mmlce/mml";
   import type { GhostNote } from "./lib/rollDraw";
   import type { MergeMarks } from "./lib/mergeReport";
@@ -451,7 +454,10 @@
   import ViewGuard from "./lib/ViewGuard.svelte";
   import NoteList from "./lib/NoteList.svelte";
   import Inspector from "./lib/Inspector.svelte";
+  import InspectorScope from "./lib/InspectorScope.svelte";
   import InspectorSong from "./lib/InspectorSong.svelte";
+  import { sameInstrumentIds, scopeGroup, scoreScope, SONG_SCOPE, type PaneScope } from "./lib/paneScope";
+  import VolumeScopeSheet from "./lib/VolumeScopeSheet.svelte";
   import { songSummary } from "./lib/songSummary";
   import { keyOptionLabel } from "./lib/keyLabel";
   import SidePane from "./lib/SidePane.svelte";
@@ -461,6 +467,7 @@
   import { minimapOn, toggleMinimap } from "./lib/minimapPrefs.svelte";
   import { chordPick, chordRowOn, createChordRow, setChordRow } from "./lib/chordRow.svelte";
   import { noteSymbolsOn, setNoteSymbols } from "./lib/noteSymbols.svelte";
+  import { drumNamesOn, drumNamesPref, setDrumNames, setDrumNamesShort } from "./lib/drumNames.svelte";
   import { drumStaffOn, setDrumStaff } from "./lib/drumStaff.svelte";
   import { planOttava, planRename, type NoteMarkChange } from "./lib/staffMarks";
   import { partPrefs, setPartPref, type PartPref, keyNamesOn, setKeyNames, staffStyle } from "./lib/staffStyle.svelte";
@@ -470,6 +477,7 @@
   import ReharmPopup from "./lib/ReharmPopup.svelte";
   import ChordRowPopups from "./lib/ChordRowPopups.svelte";
   import VoiceTip from "./lib/VoiceTip.svelte";
+  import MenuTip from "./lib/MenuTip.svelte";
   import { voiceMarksOf, type VoiceEdits } from "./lib/voiceMarks";
   import { barBeatCell, bottomFoldChange, bottomFoldedOf, clampPaneWidth, FOLD_STEPS, foldedSteps, isLowShell, LEFT_WIDTH, loadShellPrefs, RIGHT_WIDTH, saveShellPrefs, shellPlan, type BottomTab, type ShellPrefs } from "./lib/shellLayout";
   import { adoptStashedWorks, forgetWork, listWorks, loadWork, newWorkId, saveWork, stashWork, type WorkRecord, type WorkSaveResult, type WorkSummary } from "./lib/workStore";
@@ -579,6 +587,7 @@
   import FoldReviewDialog from "./lib/FoldReviewDialog.svelte";
   import FastRunDialog, { type VoiceFixChoice, type VoiceShiftChoice, type VoiceShiftPick } from "./lib/FastRunDialog.svelte";
   import SongFixDialog from "./lib/SongFixDialog.svelte";
+  import { raiseFloat } from "./lib/floatWindow";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import SettingsFile, { hasSettingsBackup } from "./lib/SettingsFile.svelte";
   import { levelClass } from "./lib/levelClass";
@@ -594,7 +603,7 @@
   import AskDialog from "./lib/AskDialog.svelte";
   import ToastHost from "./lib/ToastHost.svelte";
   import { ask, asks, askText, type AskOptions } from "./lib/ask.svelte";
-  import { dismissToast, toast, type Toast } from "./lib/toast.svelte";
+  import { dismissToast, toast, toasts, type Toast } from "./lib/toast.svelte";
   import { parseTabPad, TAB_PAD_KEY } from "./lib/tabPad";
   import { FOLLOW_CURSOR_KEY, parseFollowCursor } from "./lib/tabFollow";
   import InstrumentPicker from "./lib/InstrumentPicker.svelte";
@@ -612,6 +621,7 @@
   import ChordStartDialog from "./lib/ChordStartDialog.svelte";
   import SimilarSpansPanel from "./lib/SimilarSpansPanel.svelte";
   import PhrasePanel from "./lib/PhrasePanel.svelte";
+  import DrumPatternPanel from "./lib/DrumPatternPanel.svelte";
   import PhraseSaveDialog from "./lib/PhraseSaveDialog.svelte";
   import { addPhrase, loadPhrases, looksLikePhrase, mergePhrases, phraseFileName, readPhraseFile, type StoredPhrase } from "./lib/phrases";
   import { phraseShelf } from "./lib/phrases.svelte";
@@ -626,6 +636,7 @@
   import { planSnap, type SnapOptions } from "./lib/snapGrid";
   import PickNotesDialog, { type PickScope } from "./lib/PickNotesDialog.svelte";
   import { candidatesOf, pickNotes, type PickRule } from "./lib/notePick";
+  import BarSelection, { barsText, type BarTarget } from "./lib/BarSelection.svelte";
   import VolumeDialog, { isVolumeSpan, type VolumeCheck, type VolumeSpan, type VolumeWhere } from "./lib/VolumeDialog.svelte";
   import { typedAccidental } from "./lib/keyTyping";
   import KeyFitDialog, { type KeyFitCheck } from "./lib/KeyFitDialog.svelte";
@@ -675,7 +686,7 @@
   import { modalOpen } from "./lib/modalOpen";
   import type { ReferencePower } from "./lib/loudnessCompare";
   import { fitGuide, guideOnsets } from "./lib/loudnessGuide";
-  import { volumeLane } from "./lib/volumeLane.svelte";
+  import { holdVolumeLane, volumeLane } from "./lib/volumeLane.svelte";
   import { HOP_SECONDS, type AlignFeatures } from "./lib/tempoAlign";
   import { reverbPrefs, stampTail } from "./lib/reverbPrefs.svelte";
   import { FADE_DB, fadeOn, gameChoiceOn, LAB_FEATURES, labs, liveEditOn, newSongProfile, DRIVE_ON, PASTE_AT_ON, PC_GAME_ON, setImportGame, tempoFoldOn } from "./lib/labs.svelte";
@@ -711,6 +722,7 @@
   import LooseNotice, { type LoosePlace } from "./lib/LooseNotice.svelte";
   import type { ExportResume } from "./lib/output";
   import { editLimit, looseCounts, sumOf, type LooseResume } from "./lib/looseLength";
+  import { appendedIds, noVolumePlan, replacedIds } from "./lib/noVolume";
   import { looseView } from "./lib/looseView.svelte";
   import { duoBlockText, partTags } from "./lib/duoPlay";
   import OutputPanel from "./lib/OutputPanel.svelte";
@@ -731,7 +743,7 @@
   import type { AccompChord, InstrumentRef, LossItem, MadeRecord, Tension } from "@mmlce/core";
   import TranscribeDialog from "./lib/TranscribeDialog.svelte";
   import { BASIC_SCRIPTOR_ON, pcEnvironmentNow, type ScriptorNotice } from "./lib/basicScriptor";
-  import { analyzeMidi, decodeXml, isZip, looksLikeMusicXml, readMusicXml, readMxl, readSmf, SmfError, songToMusicXml, songToSmfReport, writeSmf, type BsClip, type GpReport, type MidiAnalysis, type MusicXmlReport } from "@mmlce/midi";
+  import { analyzeMidi, decodeXml, isZip, looksLikeMusicXml, playedKeyPitch, readMusicXml, readMxl, readSmf, SmfError, songToMusicXml, songToSmfReport, writeSmf, type BsClip, type GpReport, type MidiAnalysis, type MusicXmlReport } from "@mmlce/midi";
   import {
     allowedWhileTyping,
     commandFor,
@@ -749,7 +761,7 @@
     type KeyScope,
   } from "./lib/keymap";
   import { stepInstrument } from "./lib/instrumentStep";
-  import { planVolumeStep, tracksVolumeSpan, volumeSpanText, type VolumeStepOutcome, type VolumeStepper, type VolumeStepScope } from "./lib/trackVolumeStep";
+  import { barSounds, planVolumeStep, tracksBarSounds, tracksVolumeSpan, volumeSpanText, type BarVolumeStepper, type VolumeStepOutcome, type VolumeStepper, type VolumeStepScope } from "./lib/trackVolumeStep";
   import { activeKeys } from "./lib/activeKeys.svelte";
   import { penMode } from "./lib/penMode.svelte";
   import { neighborNote } from "./lib/staffSelect";
@@ -824,6 +836,16 @@
     if (id === undefined) return;
     recentTrackIds = [...recentTrackIds.filter((r) => r !== id).slice(-31), id];
   });
+  /**
+   * 왼쪽 목록에서 곡 전체나 악보를 골랐으면 그것과, 그때 편집하던 트랙 (paneScope.ts). 살펴보기 칸만 바뀌고 편집기는 그대로다.
+   * 편집하는 트랙이 바뀌면(어느 길로든) 다시 고른 트랙을 보인다
+   */
+  let paneScope = $state.raw<{ scope: PaneScope; at: string | undefined } | undefined>(undefined);
+  $effect(() => {
+    if (paneScope && paneScope.at !== activeTrackId) paneScope = undefined;
+  });
+  /** 곡·악보 MML 볼륨(v) 창이 보이는 범위. 닫혀 있으면 undefined */
+  let volumeSheet = $state.raw<PaneScope | undefined>(undefined);
   let orientation = $state<Orientation>("horizontal");
   let division = $state(16);
   /** 새 음 길이 (격자대로 또는 l4·l8. 같은 MML 길이) */
@@ -1877,12 +1899,18 @@
   });
   /** 멜로디 트랙 (음량 레인 여러 트랙 그리기) */
   const melodyIds = $derived(song ? melodyTrackIds(song, groups) : new Set<string>());
-  /** 음량 레인에 고른 트랙과 같이 그리는 트랙 (트랙 목록 Ctrl+클릭) */
+  /** 편집 중인 트랙과 함께 선택한 트랙 (트랙 목록 Ctrl+클릭, 트랙 메뉴). MML 볼륨(v) −/+가 함께 바꾸고 볼륨 레인에 함께 그린다 */
   let laneExtra = $state<readonly string[]>([]);
   function toggleLaneTrack(id: string) {
     if (id === activeTrackId) return;
     laneExtra = laneExtra.includes(id) ? laneExtra.filter((x) => x !== id) : [...laneExtra, id];
   }
+  /** 함께 선택한 트랙 id (편집 중인 트랙 포함, 곡 순서). 함께 선택한 것이 없으면 undefined */
+  const togetherIds = $derived.by(() => {
+    if (!song || !activeTrackId) return undefined;
+    const ids = song.tracks.filter((tr) => tr.id === activeTrackId || laneExtra.includes(tr.id)).map((tr) => tr.id);
+    return ids.length > 1 ? ids : undefined;
+  });
   /** 음량 레인 한 획이 여러 트랙을 바꿀 때 (잠근 트랙은 뺀다) */
   function editVolumes(changes: { trackId: string; notes: Note[] }[], label: string) {
     const open = changes.filter((c) => editable(c.trackId));
@@ -1991,7 +2019,7 @@
   let recordAt = $state<number | undefined>(undefined);
   const songSeconds = $derived(recordAt ?? playback.seconds);
   // 구간 순서 바꾸기 창에서 듣는 곡은 지금 곡과 순서가 달라 따라갈 자리가 없다. 재생 자리는 그 창이 보인다
-  const playhead = $derived.by(() => (recordAt !== undefined && song ? secondsToWhole(song.tempo, recordAt) : sectionOrder ? undefined : playback.playhead(song)));
+  const playhead = $derived.by(() => (recordAt !== undefined && song ? secondsToWhole(song.tempo, recordAt) : sectionOrder || (playback.playing && drumLooping) ? undefined : playback.playhead(song)));
   /** 화면 위치(소수) → 분수. 지금 격자 칸에 있으면 그 칸 그대로(1/28 등), 아니면 1/960 칸 */
   const asRat = (time: number) => exactTime(time, division);
   // 동시발음 모니터: 재생 중이면 재생선, 아니면 커서 자리. 곡 전체 최대도 함께
@@ -2199,6 +2227,7 @@
     if (!song) return;
     statusPanel = undefined;
     loose = { trackIds: trackIds && new Set(trackIds), resume };
+    raiseFloat("loose");
   }
   looseView.open = () => openLoose();
   function applyLoose(command: Command) {
@@ -2388,14 +2417,42 @@
    * 창으로 막지 않고 포커스도 가져가지 않는다. 놓치면 상태줄과 살펴보기 칸에서 다시 볼 수 있다
    */
   let summaryToast: Toast | undefined;
+  /** v 없는 글 알림(noteNoVolume)이 떠 있으면 그 알림을 덮지 않고 상태줄에만 적는다 (알림 자리는 하나다) */
   function noteSummary() {
     if (!labs.on || !history) return;
     const summary = ensembleSummary(history.song);
     if (summary.seats.length === 0) return;
     const text = ensembleLine(summary, { say: t, instrument: instrumentName }, false);
-    summaryToast = toast({ text, action: t("ui.labEnsemble"), run: () => (ensembleOpen = true), behind: true });
+    const taken = volumeToast !== undefined && toasts.now === volumeToast;
+    if (!taken) summaryToast = toast({ text, action: t("ui.labEnsemble"), run: () => (ensembleOpen = true), behind: true });
     // 폰의 상태줄 알림은 바로 아래 한 줄로 떠서 같은 글이 겹친다
-    if (!window.matchMedia("(max-width: 599px)").matches) flash(text);
+    if (taken || !window.matchMedia("(max-width: 599px)").matches) flash(text);
+  }
+
+  /**
+   * v 없이 시작하는 글을 연 뒤 한 번 알린다 (noVolume.ts). 읽은 크기는 그대로 두고, 버튼을 누르면 v가 나오기 전의 음만
+   * 게임에서 나던 크기로 바꾼다 (실행 취소 한 칸). 보기와 상관없이 같다
+   */
+  let volumeToast: Toast | undefined;
+  function noteNoVolume(ids: readonly string[]) {
+    const plan = history && noVolumePlan(history.song, ids);
+    if (!plan) return;
+    const { read, game } = plan;
+    volumeToast = toast({
+      text: t("ui.noVolumeRead", { count: plan.changes.length, read, game }),
+      action: t("ui.noVolumeRaise", { game }),
+      run: () => void raiseNoVolume(ids),
+      behind: true,
+    });
+  }
+  async function raiseNoVolume(ids: readonly string[]) {
+    // 알림이 떠 있는 동안 고쳤을 수 있으므로 지금 곡으로 다시 센다
+    const plan = history && noVolumePlan(history.song, ids);
+    if (!plan) return;
+    const locked = lockedNames(plan.changes.map((c) => c.trackId));
+    if (locked && !(await askLocked(locked))) return;
+    const text = t("ui.noVolumeRaised", { count: plan.changes.length, game: plan.game });
+    if (commit(setTracksNotes(plan.changes, t("ui.noVolumeRaise", { game: plan.game })))) toastUndo(text);
   }
   function dropSummary() {
     if (summaryToast) dismissToast(summaryToast);
@@ -2427,8 +2484,8 @@
       : undefined,
   );
 
-  /** 실험실 구글 드라이브 (1.1.5): 누를 때만 저장하고 연다. 곡 파일을 다뤄 세 보기에서 같다 */
-  let driveOpen = $state.raw<{ readonly mode: "save" | "open"; readonly loginError?: string | undefined } | undefined>(undefined);
+  /** 구글 드라이브 (1.1.5): 누를 때만 저장하고 연다. 곡 파일을 다뤄 세 보기에서 같다 */
+  let driveOpen = $state.raw<{ readonly mode: "save" | "open"; readonly loginError?: string | undefined; readonly afterLogin?: boolean } | undefined>(undefined);
   /** 드라이브에 저장할 지금 곡 (프로젝트 저장과 같은 내용) */
   function driveSong(): DriveSong | undefined {
     if (!song) return undefined;
@@ -2475,7 +2532,7 @@
     else flash(text);
   }
 
-  // ---- 드라이브 자동 이어 쓰기 (실험실 driveAuto, 설계 "드라이브 자동 이어 쓰기") ----
+  // ---- 드라이브 자동 이어 쓰기 (설계 "드라이브 자동 이어 쓰기") ----
   // 판단은 lib/driveSync.ts, 시계와 저장소는 lib/driveSyncRun.svelte.ts. 여기는 지금 곡을 보여 주고 바꾸는 일만 한다.
   // 곡 파일 전체를 다뤄 세 보기에서 같다. 켠 기기에서만 코드를 불러온다
   let driveAuto = $state.raw<DriveAuto | undefined>(undefined);
@@ -2967,6 +3024,12 @@
     flashTimer = text ? setTimeout(() => (compactNote = ""), 5000) : undefined;
   }
 
+  /** 다른 게임 곡에서 복사한 음을 붙이면서 옥타브가 달라진 음이 있으면 알린다. 붙이기가 방금 띄운 알림이 있으면 그 뒤에 잇는다 */
+  function notePastedOctaves() {
+    const count = noteClipboard.octaves;
+    if (count > 0) flash([compactNote, t("ui.pasteOctaves", { count })].filter(Boolean).join(" · "));
+  }
+
   function totalChars(s: Song): number {
     return analyzeSong(s, profile).tracks.reduce((sum, tr) => sum + tr.text.length, 0);
   }
@@ -3210,6 +3273,7 @@
     if (command) takes.afterUndo(command, step.song);
     stepCuts(command, "undo");
     stepSpot(command, "undo");
+    noteClipboard.stepped(command, "undo");
     moveReference(step.referenceShiftMs, step.referenceName);
     moveVideo(step.videoShiftMs, step.videoName);
     if (command) guideCount("edit.undo");
@@ -3227,6 +3291,7 @@
     if (command) takes.afterRun(command, step.song);
     stepCuts(command, "redo");
     stepSpot(command, "redo");
+    noteClipboard.stepped(command, "redo");
     moveReference(step.referenceShiftMs, step.referenceName);
     moveVideo(step.videoShiftMs, step.videoName);
   }
@@ -3298,8 +3363,8 @@
       const result = await openScore(file);
       // 마비꼬 .mmi: 마비꼬 트랙마다 넣을 악보를 고르는 창을 먼저 연다 (권장 설정으로 바로 열게 해 두었으면 창 없이 모은다)
       if (!result.editor && /\.mmi$/i.test(file.name)) {
-        if (mmiPrefs.importQuick) openMmi(groupMmiPlayers(result.song, recommendedMmiGroups(result.song, mmiChordsOf(result.song))), file.name, handle);
-        else mmiImport = { song: result.song, name: file.name, handle };
+        if (mmiPrefs.importQuick) openMmi(groupMmiPlayers(result.song, recommendedMmiGroups(result.song, mmiChordsOf(result.song))), result.noVolume ?? [], file.name, handle);
+        else mmiImport = { song: result.song, noVolume: result.noVolume ?? [], name: file.name, handle };
         return;
       }
       // 템플릿 파일은 늘 이름 없는 새 곡으로 연다 (저장이 템플릿 파일을 덮어쓰지 않게 파일도 이름도 묶지 않는다)
@@ -3322,7 +3387,10 @@
         applyEditor(state);
         notices = [...result.diagnostics, ...fitNotices()];
         losses = undefined;
-      } else offerOffgrid(result.song);
+      } else {
+        noteNoVolume(result.noVolume ?? []);
+        offerOffgrid(result.song);
+      }
     } catch (e) {
       error = e instanceof ProjectError ? `${file.name}: ${diag(e)}` : t("ui.openFailed", { name: file.name });
     }
@@ -3330,15 +3398,16 @@
 
   /** 마비꼬 가져오기 창에 띄운 곡 (readMmi로 읽은 그대로, 마비꼬 트랙 하나 = 연주자 하나) */
   // 통째로만 바꾼다($state.raw): 속까지 반응형이면 연 곡 전체가 Proxy가 된다
-  let mmiImport = $state.raw<{ song: Song; name: string; handle?: FileSystemFileHandle | undefined } | undefined>();
+  let mmiImport = $state.raw<{ song: Song; noVolume: readonly string[]; name: string; handle?: FileSystemFileHandle | undefined } | undefined>();
   /** 곡 프로필의 악기별 악보 화음 수 */
   function mmiChordsOf(opened: Song): (instrument: string) => number {
     const p = songProfile(opened);
     return (instrument) => maxChordsOf(p, instrument);
   }
   /** 마비꼬 트랙을 악보로 모은 곡을 연다 (3MLE처럼 어긋난 길이 찾기를 이어서 띄운다) */
-  function openMmi(grouped: Song, name: string, handle?: FileSystemFileHandle) {
+  function openMmi(grouped: Song, noVolume: readonly string[], name: string, handle?: FileSystemFileHandle) {
     openSong(importColors(grouped), name, handle);
+    noteNoVolume(noVolume);
     offerOffgrid(grouped);
   }
 
@@ -3940,13 +4009,13 @@
     void worksReady.then(async () => {
       if (back.workId) await restoreWork(back.workId);
       // 곡을 다시 열지 못했으면 저장할 것이 없다 (까닭은 상태줄에 있다)
-      if (!labs.on || !DRIVE_ON) return;
+      if (!DRIVE_ON) return;
       // 자동 이어 쓰기 상태에서 로그인했으면 창을 열지 않고 이어서 맞춘다
       if (back.mode === "sync") {
         if (back.error) error = t("ui.driveLoginFailed", { code: back.error });
         return;
       }
-      if (back.mode === "open" || song) driveOpen = { mode: back.mode, loginError: back.error };
+      if (back.mode === "open" || song) driveOpen = { mode: back.mode, loginError: back.error, afterLogin: !back.error };
     });
   }
   // 홈 화면에 설치해 쓰면 묻지 않고도 지속 공간을 주는 브라우저가 많다 (iPad 홈 화면 앱 등)
@@ -4407,8 +4476,10 @@
     activeTrackId = next.tracks[0]?.id;
     fileName = name;
     flash("");
-    // 앞 곡의 요약 알림은 치운다
+    // 앞 곡의 요약 알림과 v 없는 글 알림은 치운다
     dropSummary();
+    if (volumeToast) dismissToast(volumeToast);
+    volumeToast = undefined;
     if (linked.failed.length) noteMemoLinkFailed(linked.failed);
     resetSongView();
     midiKeys.dropPending();
@@ -4433,6 +4504,8 @@
     memoEdit = fresh.memoEdit;
     reveal = fresh.reveal;
     laneExtra = fresh.laneExtra;
+    paneScope = undefined;
+    volumeSheet = undefined;
     extraChosen = [...fresh.extraChosen];
     extraStamps = [...fresh.extraStamps];
     arpeggio = fresh.arpeggio;
@@ -4941,8 +5014,7 @@
 
   function appendPasted(pasted: Song) {
     if (!history) return openSong(pasted, "");
-    // 다른 게임으로 읽은 글이면 열린 곡의 게임 이름표로 맞춘다 (원문은 자기 셈을 그대로 갖는다)
-    const other = songProfileChange(pasted, songProfile(history.song).id).song;
+    const other = asThisGame(pasted);
     // 붙여 넣은 MML 글을 새 악보로 더한다: 글 그대로 출력되는 것은 새로 열기와 같아서 검사하지 않는다
     const next = commitBig("paste", appendSong(other), { unchecked: true });
     if (!next) return;
@@ -4977,7 +5049,12 @@
   function readPasteText(text: string): Song | undefined {
     if (!looksLikeMmlAt(text)) return undefined;
     const read = readMmlAt(text, { playerName: t("ui.pastePlayer"), profileId: newSongProfile().id });
-    return read.song.tracks.length > 0 ? read.song : undefined;
+    return read.song.tracks.length > 0 ? asThisGame(read.song) : undefined;
+  }
+
+  /** MML 글은 어느 게임의 글인지 적혀 있지 않아 적은 높이 그대로 넣는다: 게임 이름표만 열린 곡에 맞춘다 (원문은 자기 셈을 그대로 갖는다) */
+  function asThisGame(read: Song): Song {
+    return history ? songProfileChange(read, songProfile(history.song).id).song : read;
   }
 
   const PASTE_AT_PROBLEMS = {
@@ -5449,6 +5526,10 @@
       });
     },
     previewOff: (pitch) => engine.previewOff(pitch),
+    pitchOf: (key) => {
+      const track = song?.tracks.find((tr) => tr.id === activeTrackId);
+      return song && track ? playedKeyPitch(trackInstrument(song, track).canonical, key, profile) : key;
+    },
     chord: (chord) => placeMidiChord(chord),
     unsupported: () => (error = t("ui.midiKeysUnsupported")),
     askVelocity: () => ask({ title: t("ui.askVelocity"), body: t("ui.askVelocityBody"), action: t("ui.askVelocityUse"), other: t("ui.askVelocityKeep") }),
@@ -6040,7 +6121,10 @@
     track: () => song?.tracks.find((tr) => tr.id === activeTrackId),
     drawn: () => new Set(activeNotes?.map((n) => n.id)),
     cursor: () => cursor,
-    fifthsAt: (note) => (song ? keyAt(song.keys, measureStart(song.timeSig, note.start)) : 0),
+    fifthsAt: (note) => {
+      const track = song?.tracks.find((tr) => tr.id === activeTrackId);
+      return song && track ? inputKeyAt(song, track, measureStart(song.timeSig, note.start)) : undefined;
+    },
     put: editNotes,
     preview: (pitch) => {
       rollPreview(pitch, true);
@@ -6139,6 +6223,12 @@
     if (!letter) return false;
     repitchHere.letter(letter);
     return done();
+  }
+  /** 고른 음을 한 옥타브 옮긴다 (0~127을 넘는 음과, 가락과 함께 고른 드럼은 그대로) */
+  function shiftOctave(semitones: number, label: string): boolean {
+    if (!song || !editor) return false;
+    const held = keptPitches(song, pickedNotes());
+    return editor.editSelected((n) => (held.has(n.id) || n.pitch + semitones < 0 || n.pitch + semitones > 127 ? n : { ...n, pitch: n.pitch + semitones }), label);
   }
   function rollBlip(pitch: number) {
     rollPreview(pitch, true);
@@ -7531,6 +7621,7 @@
   function openTempoListAt(at: Rat) {
     setCursor(at);
     tempoListOpen = true;
+    raiseFloat("tempoList");
   }
   function removeListedTempos(ats: readonly Rat[]) {
     if (ats.length === 0) return;
@@ -7941,6 +8032,21 @@
    * 3MLE·마비꼬·MML@ 글을 열거나 붙여 넣었을 때 그 글에 찾은 곳이 있으면 저절로 연다 (고치는 것은 사용자가 고른 것만)
    */
   let offgridOpen = $state(false);
+  // 여는 곳이 여럿인 창: 이미 열려 다른 창 뒤에 있으면 앞으로 가져온다 (floatWindow.ts)
+  function openOffgrid() {
+    offgridOpen = true;
+    raiseFloat("offgrid");
+  }
+  function openFoldReview() {
+    statusPanel = undefined;
+    foldOpen = true;
+    raiseFloat("foldReview");
+  }
+  function openFastRun() {
+    statusPanel = undefined;
+    fastRunOpen = true;
+    raiseFloat("fastRun");
+  }
   const offgrid = $derived(offgridOpen && song ? findOffgrid(song) : []);
   function offerOffgrid(opened: Song) {
     if (findOffgrid(opened).length > 0) offgridOpen = true;
@@ -7983,6 +8089,7 @@
    * 메트로놈·예비박·원곡 소리는 내지 않는다. range가 있으면 그 마디 구간만 되풀이하고(앱 반복 구간은 쓰지 않는다),
    * 없으면 커서 자리(from을 주면 거기)부터, 앱 반복 구간이 켜져 있으면 그 구간을 되풀이한다.
    * noLoop: 앱 반복 구간을 쓰지 않는다 (지금 곡과 상관없는 공유받은 곡).
+   * ownSound: 트랙에 정한 듣기 소리로 (드럼 무늬 넣기).
    * keep: 미리 듣는 중이면 지금 들리던 자리에서 그 소리로 이어 간다 (단추 바꾸기)
    */
   let previewRun = $state<number | undefined>(undefined);
@@ -7990,10 +8097,10 @@
   let previewPending: Song | undefined;
   const previewing = $derived(playback.playing && previewRun !== undefined && previewRun === playback.runs);
   /** 미리 듣기를 시작한 곳. 듣는 버튼은 자기가 시작한 재생일 때만 눌린 모습이다 (앞서 누른 자리 이름이 남아 있어도 다른 곳의 미리 듣기를 제 것으로 보지 않는다) */
-  type PreviewOwner = "ensemble" | "turn" | "order" | "spans" | "phrase";
+  type PreviewOwner = "ensemble" | "turn" | "order" | "spans" | "phrase" | "drumLoop" | "drumAfter";
   let previewOwner = $state<PreviewOwner | undefined>(undefined);
   const previewingOf = $derived(previewing ? previewOwner : undefined);
-  async function listenPreview(target: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean; noLoop?: boolean; owner?: PreviewOwner }) {
+  async function listenPreview(target: Song, opts: { from?: Rat | undefined; range?: readonly [Rat, Rat] | undefined; keep?: boolean; noLoop?: boolean; owner?: PreviewOwner; ownSound?: boolean }) {
     // MIDI 건반 녹음 중에는 듣지 않는다 (녹음을 끝내 버리므로)
     if (recordStatus || tapEntry.active) return false;
     clearTimeout(offgridTimer);
@@ -8005,7 +8112,7 @@
     previewOwner = opts.owner;
     previewPending = target;
     // 글자 수 맞추기(내보내기 전 맞추기) 창의 미리 듣기는 늘 게임 악기 소리 (듣기 소리를 쓰지 않는다)
-    const ok = await playback.play(target, start, range, playRate, range ? seconds : undefined, { noClicks: true, noReference: true, gameSound: true });
+    const ok = await playback.play(target, start, range, playRate, range ? seconds : undefined, { noClicks: true, noReference: true, gameSound: !opts.ownSound });
     // 준비하는 사이 멈추거나 다른 재생을 시작했으면 playback.play가 false를 돌려주므로 previewRun을 되살리지 않는다
     if (ok) previewRun = playback.runs;
     return ok;
@@ -8240,6 +8347,7 @@
     if (!song) return;
     statusPanel = undefined;
     songFixOpen = true;
+    raiseFloat("songFix");
   }
   function goToSongFix(hit: SongFixHit) {
     const track = song?.tracks.find((tr) => tr.id === hit.trackId);
@@ -8383,6 +8491,12 @@
   function switchDrumStaff(): boolean {
     if (!labs.on || rollRecording) return false;
     setDrumStaff(!drumStaffOn());
+    return true;
+  }
+  /** 드럼 소리 이름 보기 (실험실 drumNames): 드럼 트랙을 선택하면 피아노롤 건반에 소리 이름을 적는다 */
+  function switchDrumNames(): boolean {
+    if (!labs.on || rollRecording) return false;
+    setDrumNames(!drumNamesOn());
     return true;
   }
   /** 조표에 맞는 임시표 (실험실 keyNames): 오선보에서 조 밖 음의 이름을 조표와 다음 음에 맞춘다 */
@@ -8653,7 +8767,8 @@
   /** 조표 맞춤 글 입력: 편집기 커서 앞 글로 곡 위치를 재어 그 자리 조표의 올림·내림 (트랙 원문 시작 자리를 더한다) */
   function typedKeyAccidental(trackId: string, before: string, letter: string): string {
     const track = song?.tracks.find((tr) => tr.id === trackId);
-    return song ? typedAccidental(before, letter, track?.mml?.offset, song.keys, profile.length) : "";
+    const s = song;
+    return s && track ? typedAccidental(before, letter, track.mml?.offset, (at) => inputKeyAt(s, track, at), profile.length) : "";
   }
   // 재생 중 피아노롤 건반에 불 켜기 (기억)
   const LIGHT_KEYS_KEY = "mmlce.lightKeys";
@@ -9631,6 +9746,7 @@
     const source = spanSourceNow();
     if (!source) return;
     closePhraseBank();
+    closeDrumPattern();
     spansAfter = false;
     // 이미 열려 있으면 지금 선택한 음으로 다시 연다
     similarSpans = source;
@@ -9690,14 +9806,118 @@
   const phraseListening = $derived(previewingOf === "phrase" ? phraseHeard : undefined);
   const phraseOpen = $derived(phraseBankOn && !!song && labs.on);
   const phrasePicks = $derived(pickInput ? pickedNow(pickInput, TOOL_RULES["lab.phraseSave"]) : NO_PICK);
+  /**
+   * 드럼 무늬 넣기 (실험실 drumPattern). 패널(DrumPatternPanel)이 칸과 계산을 들고, 여기는 커서와 트랙, 세 보기의 표시(악구 보관함과 같은 표시), 듣기,
+   * 이어 붙이기 길로 넣기만 잇는다. 보기 아래에 뜨고, 비슷한 구간 찾기나 악구 보관함과는 한 번에 하나만 연다
+   */
+  let drumPatternOn = $state(false);
+  let drumFolded = $state(false);
+  let drumShown = $state.raw<{ readonly marks: SpanMarks; readonly text: string } | undefined>(undefined);
+  /** 무늬 듣기가 지금 들려주는 곡 */
+  let drumHeard = $state.raw<DrumLoop | undefined>(undefined);
+  const drumOpen = $derived(drumPatternOn && !!song && labs.on);
+  const drumLooping = $derived(previewingOf === "drumLoop");
+  /** 폰: 좁거나 낮아서(가로로 든 폰) 보기 아래에 나눠 둘 수 없으면 화면 전체를 쓴다 */
+  const drumSheet = $derived(drumOpen && (viewportWidth / remPx < 40 || viewportHeight / remPx < 32));
+  /** 줄 이름: 드럼은 부위, 큰북·심벌즈처럼 소리가 하나인 악기는 악기 이름 (같은 악기의 악보가 더 있으면 번호를 붙인다) */
+  function drumLaneName(_group: DrumGroup, id: string): string {
+    if (!song || !songProfile(song).pitchlessInstruments.includes(id.split("#")[0]!)) return t(`drum.${id}` as MessageKey);
+    const [canonical, k] = id.split("#");
+    return `${instrumentName(canonical!)}${k ? ` ${k}` : ""}`;
+  }
+  function openDrumPattern() {
+    if (!labs.on || !song) return;
+    closeSimilarSpans();
+    closePhraseBank();
+    flushAllEditors();
+    drumFolded = false;
+    drumPatternOn = true;
+  }
+  /** 처음 표시할 때 피아노롤을 들어올 음의 높이로 옮긴다 (드럼은 음이 낮아 보이는 범위 밖이기 쉽다). 그 뒤로는 사용자가 옮긴 자리를 지킨다 */
+  function showDrums(shown: typeof drumShown) {
+    if (shown && !drumShown && viewMode === "roll") {
+      const pitches = [...new Set(shown.marks.incoming.map((n) => n.pitch))].sort((a, b) => a - b);
+      const pitch = pitches[Math.floor(pitches.length / 2)];
+      // 표시 줄이 생기며 보기가 낮아진 뒤에 옮긴다
+      if (pitch !== undefined) void tick().then(() => requestAnimationFrame(() => requestAnimationFrame(() => roll?.reveal(toFloat(shown.marks.from), pitch))));
+    }
+    drumShown = shown;
+  }
+  function stopDrums() {
+    drumFollow.next = undefined;
+    clearTimeout(drumFollow.timer);
+    // 곡의 재생이나 다른 곳의 미리 듣기는 건드리지 않는다
+    if (previewingOf === "drumLoop" || previewingOf === "drumAfter" || (previewPending !== undefined && playback.pending?.song === previewPending && (previewOwner === "drumLoop" || previewOwner === "drumAfter"))) stopPreview();
+    drumHeard = undefined;
+  }
+  function closeDrumPattern() {
+    stopDrums();
+    drumPatternOn = false;
+    drumShown = undefined;
+  }
+  $effect(() => {
+    // 롤 녹화에는 표시가 찍히지 않게 닫는다
+    if ((!labs.on || !song || rollRecording) && drumPatternOn) untrack(closeDrumPattern);
+  });
+  // 볼륨은 칸마다 정하므로, 패널이 떠 있는 동안 음량 레인을 접어 보기에 자리를 준다. 닫으면 열기 전 상태로 돌아온다
+  $effect(() => (drumOpen ? untrack(holdVolumeLane) : undefined));
+  /** 칸을 켤 때의 소리. 드럼은 짧게 눌러도 끝까지 울린다 */
+  function soundDrum(trackId: string, pitch: number, vol: number) {
+    if (recordStatus || tapEntry.active || drumLooping) return;
+    const track = song?.tracks.find((tr) => tr.id === trackId);
+    if (!song || !track) return;
+    const inst = trackInstrument(song, track);
+    engine.previewOn(inst.canonical, inst.program, pitch, velocityForVolume(profile, vol), profile, inst.packId, previewListenVoice(track.id), track.id).then(
+      () => setTimeout(() => engine.previewOff(pitch), 150),
+      () => {
+        // 오디오를 못 켜도 편집은 이어 간다
+      },
+    );
+  }
+  async function loopDrums(loop: DrumLoop) {
+    stopPreview();
+    drumHeard = loop;
+    await listenPreview(loop.song, { range: [ZERO, loop.to], noLoop: true, owner: "drumLoop", ownSound: true });
+  }
+  const drumFollow: { timer: ReturnType<typeof setTimeout> | undefined; busy: boolean; next: DrumLoop | undefined } = { timer: undefined, busy: false, next: undefined };
+  /** 듣는 중에 칸을 바꾸면 멈추지 않고 갈아 끼운다. 길이나 빠르기가 바뀌었으면 들리던 자리부터 다시 재생한다. 잇달아 바꾸면 마지막 것만 */
+  function followDrums(loop: DrumLoop) {
+    drumFollow.next = loop;
+    clearTimeout(drumFollow.timer);
+    drumFollow.timer = setTimeout(() => void swapDrums(), 60);
+  }
+  async function swapDrums() {
+    if (drumFollow.busy) return;
+    drumFollow.busy = true;
+    try {
+      while (drumFollow.next && drumLooping && drumHeard) {
+        const loop = drumFollow.next;
+        const was = drumHeard;
+        drumFollow.next = undefined;
+        const same = cmp(was.to, loop.to) === 0 && was.song.tempo[0]!.bpm === loop.song.tempo[0]!.bpm;
+        if (!same || (await playback.swap(loop.song)) === "restart") {
+          if (!drumLooping) return;
+          await listenPreview(loop.song, { range: [ZERO, loop.to], noLoop: true, keep: same, owner: "drumLoop", ownSound: true });
+        }
+        if (drumHeard === was) drumHeard = loop;
+      }
+    } finally {
+      drumFollow.busy = false;
+    }
+  }
+  async function listenDrumSong(target: Song, from: Rat, to: Rat) {
+    stopPreview();
+    if (await listenPreview(target, { from, noLoop: true, owner: "drumAfter", ownSound: true })) stopExcerptAt(target, from, to);
+  }
   const sidePanel = $derived(spansOpen || phraseOpen);
   /** 폰: 패널이 아래 시트가 되고 아래 칸을 잠시 숨긴다 */
   const sideSheet = $derived(sidePanel && viewportWidth / remPx < 40);
-  const shownMarks = $derived(phraseOpen ? phraseShown?.marks : spansShown?.marks);
+  const shownMarks = $derived(drumOpen ? drumShown?.marks : phraseOpen ? phraseShown?.marks : spansShown?.marks);
   const tabOfPlayer = (playerId: string | undefined) => scoreTuningOf(song?.players.find((p) => p.id === playerId)?.tab) ?? { tuning: tuningName, capo };
   function openPhraseBank(focus?: string) {
     if (!labs.on || !song) return;
     closeSimilarSpans();
+    closeDrumPattern();
     flushAllEditors();
     phraseShelf.reload();
     phraseFocus = focus;
@@ -9778,18 +9998,21 @@
     ].filter(Boolean).join(" ");
   }
   /** 악구를 커서 자리에 넣는다 (실행 취소 한 칸). make: 입력창에 남은 입력을 넣은 뒤의 곡으로 다시 세운다 */
-  async function insertPhrase(make: (target: Song) => PhrasePlan | undefined): Promise<boolean> {
+  async function insertPhrase(
+    make: (target: Song) => PhrasePlan | undefined,
+    texts: { readonly label: MessageKey; readonly done: MessageKey; readonly failed: MessageKey } = { label: "ui.labPhraseBank", done: "ui.phraseDone", failed: "ui.phraseNotDone" },
+  ): Promise<boolean> {
     if (!history || picking) return false;
     flushAllEditors();
     const before = history.song;
     const plan = make(before);
     if (!plan?.ok) {
-      refuse(t("ui.phraseNotDone"));
+      refuse(t(texts.failed));
       return false;
     }
     let done = false;
     const problem = await applyPasteAt(plan.source, plan.options, {
-      label: t("ui.labPhraseBank"),
+      label: t(texts.label),
       finish: (notice) => {
         done = true;
         const now = history!.song;
@@ -9801,7 +10024,7 @@
         roll?.reveal(toFloat(plan.from));
         staff?.revealPlace(plan.from);
         void tick().then(() => selectNoteIds(ids));
-        toastUndo(t("ui.phraseDone", { count: plan.stats.incoming }));
+        toastUndo(t(texts.done, { count: plan.stats.incoming }));
         if (notice) flash(notice);
       },
     });
@@ -10012,6 +10235,7 @@
     referencePower ??= engine.referencePower();
     referenceAlign ??= engine.referenceAlignFeatures();
     if (referencePower) loudnessOpen = true;
+    raiseFloat("loudness");
     // 셈여림은 모든 트랙을 함께 센다: 듣기 소리 트랙이 끼면 알린다
     if (loudnessOpen) warnVoiced(song.tracks.map((tr) => tr.id));
   }
@@ -10132,7 +10356,7 @@
   });
   const tempoLengthItem: MenuItem = $derived({ label: t("ui.tempoLength") + "…", title: t("ui.tempoLengthHelp"), disabled: !song, run: () => (tempoLengthOpen = true) });
   // 연주 누락음 고치기 창 (실험실 → 고르기·고치기 ▸, 곡 검사 줄. 위험 자리가 없으면 창이 "없습니다"를 알린다)
-  const fastRunItem: MenuItem = $derived({ label: t("ui.fastRunFix") + "…", title: t("ui.labNoteDropHelp"), disabled: !song, run: () => ((statusPanel = undefined), (fastRunOpen = true)) });
+  const fastRunItem: MenuItem = $derived({ label: t("ui.fastRunFix") + "…", title: t("ui.labNoteDropHelp"), disabled: !song, run: openFastRun });
   // 조건으로 음 고르기 (실험실 → 고르기·고치기 ▸)
   const pickNotesItem: MenuItem = $derived({ label: t("ui.pickNotes") + "…", title: t("ui.labPickNotesHelp"), disabled: !song, run: openPickNotes });
   // 고른 음을 격자에 맞추기 (실험실 → 고르기·고치기 ▸)
@@ -10150,7 +10374,10 @@
     const from = songProfile(before);
     const preview = songProfileChange(song, profileId);
     if (preview.song === song) return;
-    if (!commit(setSongProfile(profileId, t("ui.labGameProfile")))) return;
+    const command = setSongProfile(profileId, t("ui.labGameProfile"));
+    const switched = commit(command);
+    if (!switched) return;
+    noteClipboard.switched(command, from.id, songProfile(switched).id);
     // 음을 고치지 않고 게임을 잇달아 바꾸면 처음 게임과 견준다: 음은 그 게임에서 들리던 그대로다
     const origin = gameNotice && gameNotice.to === from.id && gameNotice.tracks === before.tracks ? gameNotice.from : from.id;
     gameNotice = { from: origin, to: songProfile(preview.song).id, tracks: before.tracks, shut: false };
@@ -10597,7 +10824,9 @@
     if (locked && !(await askLocked(locked))) return;
     if (scope === "selection" && !locked && !pickingAcross()) {
       // 타브는 높이가 바뀌어 적어 둔 줄에서 못 치면 줄을 다시 고른다 (옥타브 올리기·내리기와 같은 길)
-      editor?.editSelected((n) => ({ ...n, pitch: n.pitch + semitones }), label);
+      // 타브는 한 악보의 여러 트랙을 함께 고르므로, 뺀 드럼·타악기 음은 여기서도 그대로 둔다
+      const moving = new Set(targets.flatMap((x) => x.notes.map((n) => n.id)));
+      editor?.editSelected((n) => (moving.has(n.id) ? { ...n, pitch: n.pitch + semitones } : n), label);
       return;
     }
     const changes = targets.flatMap(({ track, notes }) => {
@@ -10774,13 +11003,14 @@
    * 트랙 메뉴에서는 그 트랙(악보)을 고른 트랙으로 삼고 범위 "이 트랙"·"이 악보", 방식 "올리고 내리기"로 연다 (셈여림을 지키게).
    * 고른 음의 v가 섞여 있어도 "올리고 내리기"로 시작한다 (한 값으로 맞추면 차이가 사라진다)
    */
-  function openVolume(from?: { scope: "track" | "score"; trackId: string }) {
+  function openVolume(from?: { scope: "track" | "score"; trackId: string } | { scope: "song" }) {
     if (!song) return;
-    if (from) activeTrackId = from.trackId;
+    if (from && from.scope !== "song") activeTrackId = from.trackId;
     const picked = from ? 0 : pickedNotes().length;
     const scope: TransposeScope = from ? from.scope : picked > 0 ? "selection" : firstDialogScope();
-    // 처음 보이는 한 값: 범위 안 소리들의 가운데 v
-    const heads = volumeTargets(scope).flatMap(({ notes, picked }) => tieChains(notes, joinsPitches(profile)).filter((c) => !picked || picked.has(c[0]!.id)).map((c) => c[0]!.vol));
+    // 처음 보이는 한 값: 범위 안 소리들의 가운데 v. 고른 음 없이 반복 구간이 있으면 창이 그 마디로 시작하므로 그 마디만 센다
+    const loopBars = loop && pickedNotes().length === 0 ? barsOfRange(song.timeSig, ...loopRat()!) : undefined;
+    const heads = volumeTargets(scope, loopBars && [loopBars]).flatMap(({ notes, picked }) => tieChains(notes, joinsPitches(profile)).filter((c) => !picked || picked.has(c[0]!.id)).map((c) => c[0]!.vol));
     heads.sort((a, b) => a - b);
     const mixed = heads.length > 0 && heads[0] !== heads[heads.length - 1];
     const shift = !!from || (scope === "selection" && mixed);
@@ -10788,19 +11018,26 @@
     warnVoiced(volumeTargets(scope).map(({ track }) => track.id));
   }
 
+  /** 살펴보기 칸과 곡·악보 볼륨 창의 "볼륨 일괄 조정…". 악보면 편집하던 트랙이 그 악보에 있을 때 트랙을 바꾸지 않고, 고른 줄도 그대로 둔다 */
+  function openVolumeOf(group: ReturnType<typeof scopeGroup>) {
+    const kept = paneScope;
+    const id = group && (activeTrackId && group.trackIds.includes(activeTrackId) ? activeTrackId : group.trackIds[0]);
+    openVolume(id ? { scope: "score", trackId: id } : { scope: "song" });
+    if (kept) paneScope = { scope: kept.scope, at: activeTrackId };
+  }
+
+  /** 마디 범위(또는 한 칸) 안에서 시작하는 소리만. 범위에 소리가 없는 트랙은 빼서 잠금 확인에도 끼지 않게 한다 */
+  function volumeTargetsIn(tracks: readonly Track[], where: VolumeWhere): { track: Track; notes: readonly Note[]; picked: ReadonlySet<string> }[] {
+    const timeSig = song?.timeSig ?? [];
+    const heads = (notes: readonly Note[]) => (isVolumeSpan(where) ? headsInSpan(notes, where.start, where.end, joinsPitches(profile)) : headsInBars(notes, timeSig, where, joinsPitches(profile)));
+    return tracks.map((track) => ({ track, notes: track.notes, picked: heads(track.notes) })).filter((x) => x.picked.size > 0);
+  }
+
   /** 범위에 드는 트랙과 그 안에서 바꿀 음 id (없으면 트랙 전체) */
   function volumeTargets(scope: TransposeScope, bars?: VolumeWhere): { track: Track; notes: readonly Note[]; picked?: ReadonlySet<string> }[] {
     if (!song) return [];
     if (scope !== "selection" && !bars) return transposeTargets(scope).map(({ track }) => ({ track, notes: track.notes }));
-    if (scope !== "selection") {
-      // 마디 범위(또는 한 칸): 범위 안에서 시작하는 소리만. 범위에 소리가 없는 트랙은 빼서 잠금 확인에도 끼지 않게 한다
-      const timeSig = song.timeSig;
-      const where = bars!;
-      const heads = (notes: readonly Note[]) => (isVolumeSpan(where) ? headsInSpan(notes, where.start, where.end, joinsPitches(profile)) : headsInBars(notes, timeSig, where, joinsPitches(profile)));
-      return transposeTargets(scope)
-        .map(({ track }) => ({ track, notes: track.notes, picked: heads(track.notes) }))
-        .filter((x) => x.picked.size > 0);
-    }
+    if (scope !== "selection") return volumeTargetsIn(transposeTargets(scope).map(({ track }) => track), bars!);
     // 타브는 한 연주자의 여러 트랙에서 고른다. 고른 음은 곡 트랙의 음 그대로라 객체로 찾는다
     const chosen = new Set(pickedNotes());
     return song.tracks
@@ -10901,7 +11138,8 @@
       const picked = new Map<string, ReadonlySet<string> | undefined>();
       for (const x of targets) if (g.trackIds.includes(x.track.id)) picked.set(x.track.id, x.picked);
       if (picked.size === 0) continue;
-      const tracks = song.tracks.filter((tr) => g.trackIds.includes(tr.id));
+      const s = song;
+      const tracks = s.tracks.filter((tr) => g.trackIds.includes(tr.id)).map((tr) => ({ ...tr, percussion: !followsKey(s, tr) }));
       results.push(attenuateChordVolumes(tracks, picked, options, profile));
     }
     return { targets, results };
@@ -11320,6 +11558,13 @@
     "song.volume": () => ({ label: t("ui.volumeBulk") + "…", title: t("ui.volumeBulkHelp"), hint: keyOf("edit.volume"), disabled: !song || !viewAllows(viewMode, "edit.volume"), run: () => run("edit.volume") }),
     "song.trackVolumeUp": () => ({ label: t("cmd.track.volumeUp"), title: t("ui.trackVolumeStepHelp"), hint: keyOf("track.volumeUp"), disabled: !song || !activeTrackId, run: () => run("track.volumeUp") }),
     "song.trackVolumeDown": () => ({ label: t("cmd.track.volumeDown"), title: t("ui.trackVolumeStepHelp"), hint: keyOf("track.volumeDown"), disabled: !song || !activeTrackId, run: () => run("track.volumeDown") }),
+    "song.volumeSheet": () => ({ label: t("ui.volumeSheet") + "…", title: t("ui.volumeSheetHelp"), hint: keyOf("song.volumeSheet"), disabled: !song || song.tracks.length === 0, run: () => run("song.volumeSheet") }),
+    "song.scoreVolumeUp": () => ({ label: t("cmd.score.volumeUp"), title: t("ui.scoreVolumeStepHelp"), hint: keyOf("score.volumeUp"), disabled: !shownGroup, run: () => run("score.volumeUp") }),
+    "song.scoreVolumeDown": () => ({ label: t("cmd.score.volumeDown"), title: t("ui.scoreVolumeStepHelp"), hint: keyOf("score.volumeDown"), disabled: !shownGroup, run: () => run("score.volumeDown") }),
+    "song.songVolumeUp": () => ({ label: t("cmd.song.volumeUp"), title: t("ui.songVolumeStepHelp"), hint: keyOf("song.volumeUp"), disabled: !song || song.tracks.length === 0, run: () => run("song.volumeUp") }),
+    "song.songVolumeDown": () => ({ label: t("cmd.song.volumeDown"), title: t("ui.songVolumeStepHelp"), hint: keyOf("song.volumeDown"), disabled: !song || song.tracks.length === 0, run: () => run("song.volumeDown") }),
+    "song.barsVolumeUp": () => ({ label: t("cmd.bars.volumeUp"), title: t("ui.barsVolumeStepHelp"), hint: keyOf("bars.volumeUp"), disabled: !barTarget || !selectedBars, run: () => run("bars.volumeUp") }),
+    "song.barsVolumeDown": () => ({ label: t("cmd.bars.volumeDown"), title: t("ui.barsVolumeStepHelp"), hint: keyOf("bars.volumeDown"), disabled: !barTarget || !selectedBars, run: () => run("bars.volumeDown") }),
     "song.chordAtt": () => ({ label: t("ui.chordAtt") + "…", title: t("ui.chordAttHelp"), disabled: !song, run: openChordAtt }),
     "song.meter": () => ({
       label: t("ui.meterChange"),
@@ -11358,8 +11603,8 @@
       disabled: !song || (analysis?.song.length ?? 0) === 0,
       run: () => (statusPanel = "checks"),
     }),
-    "song.offgrid": () => ({ label: t("ui.offgrid") + "…", title: t("ui.offgridHelp"), disabled: !song, run: () => (offgridOpen = true) }),
-    "song.foldReview": () => ({ label: t("ui.foldReview") + "…", title: t("ui.foldReviewHelp"), disabled: !song, run: () => (foldOpen = true) }),
+    "song.offgrid": () => ({ label: t("ui.offgrid") + "…", title: t("ui.offgridHelp"), disabled: !song, run: openOffgrid }),
+    "song.foldReview": () => ({ label: t("ui.foldReview") + "…", title: t("ui.foldReviewHelp"), disabled: !song, run: openFoldReview }),
     "song.restoreTuplets": () => ({ label: t("ui.menuRestoreTuplets"), title: t("ui.restoreTupletsHelp"), disabled: !song || usesTicks(songProfile(song).length), run: () => (tupletRestore = { offer: false }) }),
     // 분산·병합·나누기는 글자 수 맞추기 창의 그 칸을 연다. MML 글 정리는 게임 글자 수를 바꾸지 않아 창 밖에 둔다
     "song.distribute": () => ({ label: t("ui.distribute") + "…", title: t("ui.distributeHelp"), disabled: !song, run: () => openFit("spread") }),
@@ -11415,6 +11660,7 @@
     "lab.phraseBank": () => ({ label: t("ui.labPhraseBank") + "…", title: t("ui.labPhraseBankHelp"), disabled: !song, run: () => openPhraseBank() }),
     "lab.sectionOrder": () => ({ label: t("ui.labSectionOrder") + "…", title: t("ui.labSectionOrderHelp"), disabled: !canSectionOrder, run: openSectionOrder }),
     "lab.chordStart": () => ({ label: t("ui.labChordStart") + "…", title: t("ui.labChordStartHelp"), disabled: !canChordStart, run: () => void openChordStart() }),
+    "lab.drumPattern": () => ({ label: t("ui.labDrumPattern") + "…", title: t("ui.labDrumPatternHelp"), disabled: !song, run: openDrumPattern }),
     "lab.accomp": () => ({ label: t(accompMadeHere ? "ui.accompReedit" : "ui.labAccomp") + "…", title: t("ui.labAccompHelp"), disabled: !song, run: openAccomp }),
     "lab.reharm": () => ({ label: t("ui.labReharm") + "…", title: t("ui.labReharmHelp"), disabled: !canReharm, run: () => openReharm() }),
     "lab.pedal": () => ({ label: t(viewMode === "tab" ? "ui.labLetRing" : "ui.labPedal") + "…", title: t("ui.labPedalHelp"), disabled: !song, run: openPedal }),
@@ -11474,10 +11720,10 @@
     "lab.recordDone": () => ({ label: t("ui.recordTakesClose"), title: t("ui.recordTakesCloseHelp"), hint: keyOf("record.takesDone"), disabled: !takeGroup, run: () => run("record.takesDone") }),
     "lab.loopBars": () => ({ label: t("ui.loopBars"), title: t("ui.loopBarsHelp"), hint: keyOf("play.loopBars"), disabled: !song, run: () => run("play.loopBars") }),
     "lab.share": () => ({ label: t("ui.share") + "…", title: t("ui.shareHelp"), disabled: !song, run: openShare }),
-    "lab.driveSave": () => (labs.on && DRIVE_ON ? { label: t("ui.driveSave"), title: t("ui.labDriveHelp"), disabled: !song, run: () => (driveOpen = { mode: "save" }) } : undefined),
-    "lab.driveOpen": () => (labs.on && DRIVE_ON ? { label: t("ui.driveOpen") + "…", title: t("ui.labDriveHelp"), disabled: picking, run: () => (driveOpen = { mode: "open" }) } : undefined),
-    "lab.driveAuto": () => (driveAutoShown() ? { label: t("ui.labDriveAuto"), title: t("ui.driveAutoHelp"), checked: driveAutoPrefs.on, run: () => switchDriveAuto(!driveAutoPrefs.on) } : undefined),
-    "lab.driveSync": () => (driveAuto && driveAuto.state.at !== "none" ? { label: t("ui.driveSyncNow"), title: t("ui.labDriveAutoHelp"), run: () => driveAuto?.now() } : undefined),
+    "file.driveSave": () => (DRIVE_ON ? { label: t("ui.driveSave"), title: t("ui.labDriveHelp"), disabled: !song, run: () => (driveOpen = { mode: "save" }) } : undefined),
+    "file.driveOpen": () => (DRIVE_ON ? { label: t("ui.driveOpen") + "…", title: t("ui.labDriveHelp"), disabled: picking, run: () => (driveOpen = { mode: "open" }) } : undefined),
+    "file.driveAuto": () => (driveAutoShown() ? { label: t("ui.labDriveAuto"), title: t("ui.driveAutoHelp"), checked: driveAutoPrefs.on, run: () => switchDriveAuto(!driveAutoPrefs.on) } : undefined),
+    "file.driveSync": () => (driveAuto && driveAuto.state.at !== "none" ? { label: t("ui.driveSyncNow"), title: t("ui.labDriveAutoHelp"), run: () => driveAuto?.now() } : undefined),
     "file.saveStems": () => ({ label: t("ui.labStemWav") + "…", title: stemsBlocked() ?? t("ui.labStemWavHelp"), hint: keyOf("file.saveStems"), disabled: !song || stemsBlocked() !== undefined, run: () => void openStems() }),
     // 곡 스냅샷·템플릿 (정식으로 올리면 파일 메뉴로 옮긴다)
     "file.versionSave": () => ({ label: t("ui.versionSaveMenu") + "…", title: t("ui.labVersionsHelp"), disabled: !song, run: () => (versionsOpen = true) }),
@@ -11506,6 +11752,8 @@
     "lab.chordRow": () => ({ label: t("ui.labChordRow"), title: t("ui.labChordRowHelp"), hint: keyOf("view.chordRow"), checked: chordRowOn(), disabled: rollRecording, run: switchChordRow }),
     "lab.noteSymbols": () => ({ label: t("ui.labNoteSymbols"), title: t("ui.labNoteSymbolsHelp"), hint: keyOf("view.noteSymbols"), checked: noteSymbolsOn(), disabled: rollRecording, run: switchNoteSymbols }),
     "lab.drumStaff": () => ({ label: t("ui.labDrumStaff"), title: t("ui.labDrumStaffHelp"), hint: keyOf("view.drumStaff"), checked: drumStaffOn(), disabled: rollRecording, run: switchDrumStaff }),
+    "lab.drumNames": () => ({ label: t("ui.labDrumNames"), title: t("ui.labDrumNamesHelp"), hint: keyOf("view.drumNames"), checked: drumNamesOn(), disabled: rollRecording, run: switchDrumNames }),
+    "lab.drumNamesShort": () => ({ label: t("ui.labDrumNamesShort"), title: t("ui.labDrumNamesShortHelp"), checked: drumNamesPref.short, disabled: rollRecording || !drumNamesOn(), run: () => setDrumNamesShort(!drumNamesPref.short) }),
     "lab.printLine": () => printBreakItem("printLine"),
     "lab.printPage": () => printBreakItem("printPage"),
     "lab.printClear": () => printBreakItem("printClear"),
@@ -12425,35 +12673,84 @@
   }
 
   function volumeStepTracks(scope: VolumeStepScope, trackId: string): readonly Track[] {
-    const ids = scope === "score" ? (groups.find((g) => g.trackIds.includes(trackId))?.trackIds ?? [trackId]) : [trackId];
-    return song?.tracks.filter((tr) => ids.includes(tr.id)) ?? [];
+    if (!song) return [];
+    if (scope === "song") return song.tracks;
+    const ids = scope === "score" ? (groups.find((g) => g.trackIds.includes(trackId))?.trackIds ?? [trackId]) : scope === "instrument" ? sameInstrumentIds(song, trackId) : scope === "together" ? (togetherIds ?? [trackId]) : [trackId];
+    return song.tracks.filter((tr) => ids.includes(tr.id));
   }
-  /** 트랙(또는 악보) 모든 음의 v를 ±by. 고른 음과 상관없고 고른 음을 풀지 않는다. 잠근 트랙이 끼면 바꾸지 않고 알린다 */
-  function stepTrackVolume(scope: VolumeStepScope, trackId: string, by: number): VolumeStepOutcome | undefined {
-    const tracks = volumeStepTracks(scope, trackId);
-    if (tracks.length === 0 || !tracks.every((tr) => editable(tr.id))) return undefined;
-    const { changes, clamped, edge } = planVolumeStep(tracks, by, profile);
-    if (changes.length > 0 && !commit(setTracksNotes(changes, t(scope === "score" ? "ui.scoreVolumeStep" : "ui.trackVolumeStep")))) return undefined;
-    if (clamped > 0) flash(t(by > 0 ? "ui.volumeShiftClampedUp" : "ui.volumeShiftClampedDown", { count: clamped, edge }));
+  /** 마지막 끝값 알림. 상태줄에 떠 있는 동안 곡·악보 볼륨 창에도 보인다 */
+  let volumeNote = $state("");
+  const VOLUME_STEP_LABEL = { track: "ui.trackVolumeStep", score: "ui.scoreVolumeStep", instrument: "ui.instrumentVolumeStep", song: "ui.songVolumeStep", together: "ui.togetherVolumeStep" } as const;
+  /**
+   * 범위(트랙, 악보, 같은 악기, 곡 전체) 모든 음의 v를 ±by. 고른 음과 상관없고 고른 음을 풀지 않는다. 잠근 트랙이 끼면 바꾸지 않고 알린다.
+   * bars가 있으면 그 마디에서 시작하는 소리만 (볼륨 일괄 조정의 "선택 마디만"과 같은 volumeTargetsIn)
+   */
+  function stepTrackVolume(scope: VolumeStepScope, trackId: string, by: number, bars?: BarRange): VolumeStepOutcome | undefined {
+    const inBars = bars && volumeTargetsIn(volumeStepTracks(scope, trackId), [bars]);
+    const tracks = inBars ? inBars.map((x) => x.track) : volumeStepTracks(scope, trackId);
+    if (tracks.length === 0) return undefined;
+    const locked = lockedNames(tracks.map((tr) => tr.id));
+    if (locked) {
+      flash(scope === "track" ? t("ui.trackLockedFlash") : t("ui.volumeStepLocked", { names: locked }));
+      return undefined;
+    }
+    const { changes, clamped, edge } = planVolumeStep(tracks, by, profile, inBars && new Map(inBars.map((x) => [x.track.id, x.picked])));
+    if (changes.length > 0 && !commit(setTracksNotes(changes, t(bars ? "ui.barsVolumeStep" : VOLUME_STEP_LABEL[scope])))) return undefined;
+    if (clamped > 0) flash((volumeNote = t(by > 0 ? "ui.volumeShiftClampedUp" : "ui.volumeShiftClampedDown", { count: clamped, edge })));
+    else if (compactNote === volumeNote) flash("");
     return { clamped, edge };
   }
   const volumeStepper: VolumeStepper = {
     tracks: volumeStepTracks,
-    locked: (scope, trackId) => volumeStepTracks(scope, trackId).some((tr) => lockedIds.has(tr.id)),
+    lockedNames: (scope, trackId) => lockedNames(volumeStepTracks(scope, trackId).map((tr) => tr.id)),
     quietest: () => quietestVolume(profile),
-    joins: () => joinsPitches(profile),
-    step: stepTrackVolume,
+    span: (scope, trackId) => tracksVolumeSpan(volumeStepTracks(scope, trackId), joinsPitches(profile)),
+    step: (scope, trackId, by) => stepTrackVolume(scope, trackId, by),
   };
-  /** 단축키·메뉴로 지금 트랙을 ±1: 범위 글이 화면에 없을 수 있어 바뀐 범위를 짧게 알린다 */
-  function nudgeTrackVolume(by: number) {
-    if (!activeTrackId) return;
-    const before = tracksVolumeSpan(volumeStepTracks("track", activeTrackId), joinsPitches(profile));
-    if (!before || before[1] < quietestVolume(profile)) {
-      if (editable(activeTrackId)) flash(t("ui.trackVolumeNone"));
+  // 선택한 마디 = 반복 구간이 걸친 마디. 숫자 둘로 나눠 두어, 구간이 같은 마디 안에서만 바뀌면 다시 세지 않는다
+  const loopFirstBar = $derived(song && loop ? barsOfRange(song.timeSig, ...loopRat()!)[0] : undefined);
+  const loopLastBar = $derived(song && loop ? barsOfRange(song.timeSig, ...loopRat()!)[1] : undefined);
+  const selectedBars = $derived<BarRange | undefined>(loopFirstBar === undefined || loopLastBar === undefined ? undefined : [loopFirstBar, loopLastBar]);
+  /** 선택한 마디의 −/+. 화면에 있을 때만 세고, 재생 중에는 다시 세지 않는다 */
+  const barVolumeStepper: BarVolumeStepper = {
+    tracks: barStepTracks,
+    lockedNames: (scope, trackId) => lockedNames(barStepTracks(scope, trackId).map((tr) => tr.id)),
+    quietest: () => quietestVolume(profile),
+    span: (scope, trackId) => barStepSounds(scope, trackId).span,
+    count: (scope, trackId) => barStepSounds(scope, trackId).count,
+    step: (scope, trackId, by) => (selectedBars ? stepTrackVolume(scope, trackId, by, selectedBars) : undefined),
+  };
+  function barStepSounds(scope: VolumeStepScope, trackId: string) {
+    return tracksBarSounds(volumeStepTracks(scope, trackId), song?.timeSig ?? [], selectedBars ?? [0, -1], joinsPitches(profile));
+  }
+  function barStepTracks(scope: VolumeStepScope, trackId: string): readonly Track[] {
+    const range = selectedBars;
+    if (!song || !range) return [];
+    const timeSig = song.timeSig;
+    return volumeStepTracks(scope, trackId).filter((tr) => barSounds(tr.notes, timeSig, range, joinsPitches(profile)).count > 0);
+  }
+  /** 단축키·메뉴로 ±1: 범위 글이 화면에 없을 수 있어 바뀐 범위를 짧게 알린다 */
+  function nudgeScopeVolume(scope: VolumeStepScope, trackId: string, name: string, by: number, stepper: VolumeStepper = volumeStepper) {
+    const spanNow = () => stepper.span(scope, trackId);
+    const before = spanNow();
+    if (!stepper.lockedNames(scope, trackId) && (!before || before[1] < quietestVolume(profile))) {
+      flash(t(scope === "track" && stepper === volumeStepper ? "ui.trackVolumeNone" : "ui.volumeStepNone"));
       return;
     }
-    const r = stepTrackVolume("track", activeTrackId, by);
-    if (r && r.clamped === 0) flash(`${trackLabel(activeTrackId)}: ${volumeSpanText(before)} → ${volumeSpanText(tracksVolumeSpan(volumeStepTracks("track", activeTrackId), joinsPitches(profile)))}`);
+    const r = stepper.step(scope, trackId, by);
+    if (r && r.clamped === 0) flash(`${name}: ${volumeSpanText(before)} → ${volumeSpanText(spanNow())}`);
+  }
+  /** 악보 명령이 바꿀 악보: 왼쪽 목록에서 고른 악보, 없으면 편집 중인 트랙이 든 악보 */
+  const shownGroup = $derived(scopeGroup(groups, paneScope?.scope) ?? groups.find((g) => activeTrackId !== undefined && g.trackIds.includes(activeTrackId)));
+  /** 선택한 마디의 −/+ 가 바꿀 트랙: 왼쪽 목록에서 고른 곡 전체나 악보, 없으면 편집 중인 트랙 */
+  const barTarget = $derived.by((): BarTarget | undefined => (shownScope ? barTargetOf(scopeGroup(groups, shownScope)) : activeTrackId ? trackTarget(activeTrackId) : undefined));
+  /** 편집 중인 트랙, 함께 선택한 트랙이 있으면 그것까지 */
+  function trackTarget(id: string): BarTarget {
+    return togetherIds ? { scope: "together", trackId: id, name: t("ui.laneTracks", { n: togetherIds.length }) } : { scope: "track", trackId: id, name: trackLabel(id) };
+  }
+  function barTargetOf(group: ReturnType<typeof scopeGroup>): BarTarget | undefined {
+    const trackId = group?.trackIds[0] ?? song?.tracks[0]?.id;
+    return trackId === undefined ? undefined : group ? { scope: "score", trackId, name: t("ui.scoreN", { n: group.number }) } : { scope: "song", trackId, name: t("ui.scopeSong") };
   }
 
   function selectTrack(step: number) {
@@ -12601,9 +12898,9 @@
         if (wideEditor()?.deleteTracks(t("ui.deleteNotes"))) return true;
         return editor?.editSelected(() => null, "음 지우기") ?? false;
       case "note.octaveUp":
-        return editor?.editSelected((n) => (n.pitch + 12 <= 127 ? { ...n, pitch: n.pitch + 12 } : n), "옥타브 올리기") ?? false;
+        return shiftOctave(12, "옥타브 올리기");
       case "note.octaveDown":
-        return editor?.editSelected((n) => (n.pitch - 12 >= 0 ? { ...n, pitch: n.pitch - 12 } : n), "옥타브 내리기") ?? false;
+        return shiftOctave(-12, "옥타브 내리기");
       case "note.volumeUp":
         nudgeVolume(1);
         return true;
@@ -12684,7 +12981,26 @@
       case "track.volumeUp":
       case "track.volumeDown":
         if (!song || !activeTrackId) return false;
-        nudgeTrackVolume(command === "track.volumeUp" ? 1 : -1);
+        nudgeScopeVolume(trackTarget(activeTrackId).scope, activeTrackId, trackTarget(activeTrackId).name, command === "track.volumeUp" ? 1 : -1);
+        return true;
+      case "score.volumeUp":
+      case "score.volumeDown":
+        if (!shownGroup?.trackIds[0]) return false;
+        nudgeScopeVolume("score", shownGroup.trackIds[0], t("ui.scoreN", { n: shownGroup.number }), command === "score.volumeUp" ? 1 : -1);
+        return true;
+      case "song.volumeUp":
+      case "song.volumeDown":
+        if (!song?.tracks[0]) return false;
+        nudgeScopeVolume("song", song.tracks[0].id, t("ui.scopeSong"), command === "song.volumeUp" ? 1 : -1);
+        return true;
+      case "bars.volumeUp":
+      case "bars.volumeDown":
+        if (!barTarget || !selectedBars) return false;
+        nudgeScopeVolume(barTarget.scope, barTarget.trackId, `${barTarget.name} · ${barsText(selectedBars)}`, command === "bars.volumeUp" ? 1 : -1, barVolumeStepper);
+        return true;
+      case "song.volumeSheet":
+        if (!song?.tracks[0]) return false;
+        openVolumeSheet(SONG_SCOPE);
         return true;
       case "track.moveUp":
       case "track.moveDown": {
@@ -12727,6 +13043,8 @@
         return switchNoteSymbols();
       case "view.drumStaff":
         return switchDrumStaff();
+      case "view.drumNames":
+        return switchDrumNames();
       case "view.keyNames":
         return switchKeyNames();
       case "note.nameNext":
@@ -12779,7 +13097,10 @@
           if (!noteClipboard.clip) return false;
           const before = history?.song;
           const end = inPlace ? tab?.pasteInPlace(label) : tab?.pasteAt(placeForCommand(), label);
-          if (end !== undefined && history?.song !== before) setCursor(end);
+          if (end !== undefined && history?.song !== before) {
+            setCursor(end);
+            notePastedOctaves();
+          }
           return true;
         }
         // 여러 트랙에서 복사한 화음은 피아노롤·오선보의 트랙 하나에 겹쳐 붙일 수 없다 (음을 버리지 않게 붙이지 않는다)
@@ -12793,7 +13114,10 @@
         const end = (viewMode === "staff" ? staff : roll)?.pasteAt(inPlace ? undefined : editCursor(), label);
         // 붙이지 못했으면(검사가 거절, 잠근 트랙) 커서·고른 음을 옮기지 않는다 (붙여 보려 한 것은 처리한 것으로)
         if (end === undefined) return !!noteClipboard.clip;
-        if (history?.song !== before) setCursor(end);
+        if (history?.song !== before) {
+          setCursor(end);
+          notePastedOctaves();
+        }
         return true;
       }
       case "edit.duplicate":
@@ -13146,6 +13470,13 @@
   /** 새 배치 왼쪽 트랙 목록의 글자 수·검사 수 (TrackPane과 같은 셈) */
   const sideChars = $derived(new Map((analysis?.tracks ?? []).map((a) => [a.track.id, exportChars?.get(a.track.id) ?? a.text.length])));
   const sideChecks = $derived(trackChecks(analysis?.tracks ?? []));
+  /** 왼쪽 목록에서 고른 곡 전체나 악보. 고른 악보가 없어졌으면 고른 트랙으로 본다 */
+  const shownScope = $derived(paneScope && (paneScope.scope.kind === "song" || scopeGroup(groups, paneScope.scope)) ? paneScope.scope : undefined);
+  const pickScope = (scope: PaneScope) => (paneScope = { scope, at: activeTrackId });
+  function openVolumeSheet(scope: PaneScope) {
+    volumeSheet = scope;
+    raiseFloat("volumeSheet");
+  }
   /** 살펴보기 칸의 "악보1 · 2" */
   const activePlace = $derived.by(() => {
     if (!activeTrack) return "";
@@ -13260,7 +13591,10 @@
   });
 
   const trackActions: TrackActions = {
-    select: (id) => (activeTrackId = id),
+    select: (id) => {
+      paneScope = undefined;
+      activeTrackId = id;
+    },
     renameTrack: (id, name) => commit(renameTrack(id, name, t("ui.rename"))),
     colorOf: (id) => colors.get(id) ?? song?.tracks.find((tr) => tr.id === id)?.color ?? "",
     isColorPinned: (id) => song?.tracks.find((tr) => tr.id === id)?.colorPinned === true,
@@ -13345,10 +13679,19 @@
     },
     setClef: (id, clef) => runIfChanged(setTrackClef(id, clef === "auto" ? undefined : clef, t("ui.trackClef"))),
     openVolume: (scope, trackId) => openVolume({ scope, trackId }),
+    openVolumeSheet: (trackId) => {
+      const g = groups.find((x) => x.trackIds.includes(trackId));
+      openVolumeSheet((g && scoreScope(groups, g.number)) ?? SONG_SCOPE);
+    },
     volumeStep: volumeStepper,
     isActive: (id) => id === activeTrackId,
     inLane: (id) => laneExtra.includes(id),
-    toggleLane: toggleLaneTrack,
+    toggleLane: (id) => {
+      // 곡 전체나 악보를 보고 있었으면 함께 선택한 트랙을 보인다
+      if (id !== activeTrackId) paneScope = undefined;
+      toggleLaneTrack(id);
+    },
+    togetherCount: (id) => (togetherIds?.includes(id) ? togetherIds.length : 1),
     openSecond,
     get saveStem() {
       return { run: saveStemTrack, blocked: stemTrackBlocked };
@@ -13418,6 +13761,12 @@
   }
 
 </script>
+
+{#snippet barSelection(target: BarTarget | undefined)}
+  {#if song && selectedBars && target}<BarSelection {song} bars={selectedBars} stepper={barVolumeStepper} {target} />{/if}
+{/snippet}
+{#snippet barsOfScope(group: ReturnType<typeof scopeGroup>)}{@render barSelection(barTargetOf(group))}{/snippet}
+{#snippet paneBars()}{@render barSelection(barTarget)}{/snippet}
 
 <svelte:window onkeydowncapture={tapKey} onkeyup={tapKeyUp} onblur={tapBlur} onkeydown={onKeydown} onpaste={onPaste} ondragenter={onDragEnter} ondragover={onDragOver} ondragleave={onDragLeave} ondropcapture={onDrop} />
 <!-- 창 하나가 그리다 예외를 던져도 화면 전체가 멈추지 않게 창들을 오류 경계로 감싼다 -->
@@ -13510,20 +13859,26 @@
     gapMs={newSongProfile().scoreBookGapMs}
     replaceTarget={song && activeTrackId && !lockedIds.has(activeTrackId) ? trackLabel(activeTrackId) : undefined}
     mayopen={() => askReplaceSong("song")}
-    onopen={(next) => {
+    onopen={(next, noVolume) => {
       openSong(importColors(next), "");
+      noteNoVolume(noVolume);
       noteSummary();
       offerOffgrid(next);
     }}
-    onappend={(next) => {
+    onappend={(next, noVolume) => {
       const before = history?.song;
       appendPasted(next);
-      if (history?.song !== before) noteSummary();
+      if (history && history.song !== before) {
+        noteNoVolume(appendedIds(next, noVolume, history.song));
+        noteSummary();
+      }
       offerOffgrid(next);
     }}
-    onpasteat={song && labs.on && PASTE_AT_ON ? (next) => openPasteAt(undefined, { song: next, name: "MML@" }) : undefined}
+    onpasteat={song && labs.on && PASTE_AT_ON ? (next) => openPasteAt(undefined, { song: asThisGame(next), name: "MML@" }) : undefined}
     onreplace={(text) => {
+      const before = history?.song;
       if (activeTrackId) editText(activeTrackId, text, "paste");
+      if (activeTrackId && history && history.song !== before) noteNoVolume(replacedIds(history.song, activeTrackId, text));
     }}
     onclose={() => (paste = undefined)}
   />
@@ -13844,6 +14199,22 @@
     volumeStep={volumeStepper}
   />
 {/if}
+{#if volumeSheet && song && song.tracks.length > 0}
+  <VolumeScopeSheet
+    {song}
+    {groups}
+    scope={volumeSheet}
+    {colors}
+    trackName={trackLabel}
+    volumeStep={volumeStepper}
+    onscope={(scope) => (volumeSheet = scope)}
+    onpicktrack={(id) => trackActions.select(id)}
+    onbulk={() => volumeSheet && openVolumeOf(scopeGroup(groups, volumeSheet))}
+    onclose={() => (volumeSheet = undefined)}
+    notice={volumeNote && volumeNote === compactNote ? volumeNote : undefined}
+    bars={selectedBars ? barsOfScope : undefined}
+  />
+{/if}
 {#if volumeOpen}
   <VolumeDialog
     scopes={[
@@ -13865,6 +14236,7 @@
   />
 {/if}
 <VoiceTip />
+<MenuTip />
 <ChordRowPopups onaccomp={song && labs.on ? openAccomp : undefined} onreharm={canReharm ? reharmLabel : undefined} locked={rollRecording} />
 {#if barMenu && song && labs.on && PASTE_AT_ON}
   {@const bar = barMenu.bar}
@@ -14526,7 +14898,7 @@
     ongo={goToSongFix}
     onlisten={listenSongFix}
     onapply={applySongFix}
-    onopen={(kind) => (kind === "offgrid" ? (offgridOpen = true) : kind === "loose" ? openLoose() : kind === "fold" ? (foldOpen = true) : (fastRunOpen = true))}
+    onopen={(kind) => (kind === "offgrid" ? openOffgrid() : kind === "loose" ? openLoose() : kind === "fold" ? openFoldReview() : openFastRun())}
     onclose={() => (songFixOpen = false)}
   />
 {/if}
@@ -14557,7 +14929,7 @@
     onlisten={listenExcerpt}
     onfix={applyLoose}
     onresume={resumeExport}
-    onopen={(kind) => (kind === "offgrid" ? (offgridOpen = true) : (tupletRestore = { offer: false, scope: "song" }))}
+    onopen={(kind) => (kind === "offgrid" ? openOffgrid() : (tupletRestore = { offer: false, scope: "song" }))}
     onclose={() => (loose = undefined)}
   />
 {/if}
@@ -14608,7 +14980,7 @@
     song={pending.song}
     chords={songProfile(pending.song).maxChordsPerPlayer}
     chordsOf={mmiChordsOf(pending.song)}
-    onopen={(groups) => openMmi(groupMmiPlayers(pending.song, groups), pending.name, pending.handle)}
+    onopen={(groups) => openMmi(groupMmiPlayers(pending.song, groups), pending.noVolume, pending.name, pending.handle)}
     onclose={() => (mmiImport = undefined)}
   />
 {/if}
@@ -14635,12 +15007,12 @@
     />
     {@render commandFindButton()}
   {:else}
-    <Menu label={t("ui.menuFile")} items={fileMenu} guide="menu.file" />
-    <Menu label={t("ui.menuEdit")} items={editMenu} guide="menu.edit" />
-    <Menu label={t("ui.menuSong")} items={songMenu} guide="menu.song" />
-    <Menu label={t("ui.menuView")} items={viewMenu} guide="menu.view" />
-    <Menu label={t("ui.menuTools")} items={toolsMenu} guide="menu.tools" />
-    {#if labs.on}<Menu label={t("ui.menuLabs")} items={labsMenu} guide="menu.labs" />{/if}
+    <Menu label={t("ui.menuFile")} items={fileMenu} guide="menu.file" bar />
+    <Menu label={t("ui.menuEdit")} items={editMenu} guide="menu.edit" bar />
+    <Menu label={t("ui.menuSong")} items={songMenu} guide="menu.song" bar />
+    <Menu label={t("ui.menuView")} items={viewMenu} guide="menu.view" bar />
+    <Menu label={t("ui.menuTools")} items={toolsMenu} guide="menu.tools" bar />
+    {#if labs.on}<Menu label={t("ui.menuLabs")} items={labsMenu} guide="menu.labs" bar />{/if}
   {/if}
   <input type="file" accept={fileAccept(`${SCORE_FILES},.zip`)} onchange={onOpen} hidden bind:this={openInput} />
   <input type="file" accept={fileAccept(".musicxml,.mxl,.xml")} onchange={onMusicXmlPicked} hidden bind:this={musicXmlInput} />
@@ -15144,7 +15516,7 @@
         <!-- 트랙·악보 더하기: 목록이 길어 굴려도 늘 보이는 자리 -->
         <Menu icon="plus" title={t("ui.addMenuTitle")} align="right" items={addMenu} />
       {/snippet}
-      <StructureList side {song} {groups} chars={sideChars} checks={sideChecks} {colors} {activeTrackId} charLimit={charLimitOf} trackInstrument={ownInstrument} actions={trackActions} {parts} />
+      <StructureList side {song} {groups} chars={sideChars} checks={sideChecks} {colors} {activeTrackId} charLimit={charLimitOf} trackInstrument={ownInstrument} actions={trackActions} {parts} scope={shownScope} onscope={pickScope} onvolume={plan.right === "dock" || plan.right === "drawer" ? undefined : openVolumeSheet} />
     </SidePane>
   {/if}
   {#if plan.right === "dock" || plan.right === "drawer"}
@@ -15158,42 +15530,61 @@
       onresize={(w) => setShell({ rightWidth: clampPaneWidth("right", w) })}
       onreset={() => setShell({ rightWidth: RIGHT_WIDTH.start })}
     >
-      <Inspector
-        track={activeTrack}
-        place={activePlace}
-        color={activeTrack ? (colors.get(activeTrack.id) ?? activeTrack.color) : undefined}
-        polyphony={{ song: peak.count, tracks: song.tracks.filter((tr) => !tr.mute).length }}
-        chars={statusChars}
-        charsTrack={activeTrackId}
-        checkCount={analysis.song.length}
-        checkLevel={songCheckLevel}
-        locked={!!activeTrack && lockedIds.has(activeTrack.id)}
-        notes={pickedNotes()}
-        volumeRange={selectedVolume}
-        timeSig={song.timeSig}
-        {division}
-        volumeMin={profile.volume.min}
-        volumeMax={profile.volume.max}
-        onrename={(name) => activeTrack && trackActions.renameTrack(activeTrack.id, name)}
-        onchecks={() => (statusPanel = "checks")}
-        onvolume={setSelectedVolume}
-        onvolumestep={nudgeVolume}
-        volumeStep={volumeStepper}
-      />
+      {#if shownScope}
+        {@const group = scopeGroup(groups, shownScope)}
+        <InspectorScope
+          {song}
+          {groups}
+          {group}
+          summary={songSummary(song)}
+          keyLabel={keyOptionLabel(keyAt(song.keys, rat(0)))}
+          overTracks={song.tracks.filter((tr) => (sideChars.get(tr.id) ?? 0) > charLimitOf(tr.id))}
+          chars={sideChars}
+          {colors}
+          trackName={trackLabel}
+          volumeStep={volumeStepper}
+          onrename={(id, name) => trackActions.renamePlayer(id, name)}
+          onsonginfo={() => (songInfoOpen = true)}
+          onensemble={labs.on ? () => (ensembleOpen = true) : undefined}
+          onscope={pickScope}
+          onpicktrack={(id) => trackActions.select(id)}
+          onbulk={() => openVolumeOf(group)}
+        />
+      {/if}
+      {#if !shownScope || selectedBars || pickedNotes().length > 0}
+        <Inspector
+          trackShown={!shownScope}
+          track={activeTrack}
+          place={activePlace}
+          color={activeTrack ? (colors.get(activeTrack.id) ?? activeTrack.color) : undefined}
+          polyphony={{ song: peak.count, tracks: song.tracks.filter((tr) => !tr.mute).length }}
+          chars={statusChars}
+          charsTrack={activeTrackId}
+          checkCount={analysis.song.length}
+          checkLevel={songCheckLevel}
+          locked={!!activeTrack && lockedIds.has(activeTrack.id)}
+          notes={pickedNotes()}
+          volumeRange={selectedVolume}
+          timeSig={song.timeSig}
+          {division}
+          volumeMin={profile.volume.min}
+          volumeMax={profile.volume.max}
+          onrename={(name) => activeTrack && trackActions.renameTrack(activeTrack.id, name)}
+          onchecks={() => (statusPanel = "checks")}
+          onvolume={setSelectedVolume}
+          onvolumestep={nudgeVolume}
+          volumeStep={volumeStepper}
+          together={togetherIds ? { names: togetherIds.map(trackLabel), onclear: () => (laneExtra = []) } : undefined}
+          bars={selectedBars ? paneBars : undefined}
+        />
+      {/if}
       <InspectorSong
         {song}
-        summary={songSummary(song)}
-        showSong={pickedNotes().length === 0}
-        keyLabel={keyOptionLabel(keyAt(song.keys, rat(0)))}
-        overTracks={song.tracks.filter((tr) => (sideChars.get(tr.id) ?? 0) > charLimitOf(tr.id))}
         diagnostics={analysis.song}
         tracks={analysis.tracks}
         {exportChars}
         memos
         {colors}
-        onsonginfo={() => (songInfoOpen = true)}
-        onensemble={labs.on ? () => (ensembleOpen = true) : undefined}
-        onpicktrack={(id) => (activeTrackId = id)}
         ongo={goToCheck}
         ontextgo={(trackId, from, to) => {
           // 그 트랙 편집기가 열려 있지 않으면(고른 트랙도 아래 편집기도 아니면) 그 트랙을 골라 편집기를 연 뒤 글을 보인다
@@ -15207,7 +15598,7 @@
   {/if}
 {/if}
 
-<main class="work" class:no-pane={!sideBySide && !portrait && !bottom} class:dock-bottom={bottom} class:bottom-folded={shell2 && bottomFolded} class:with-spans={sidePanel && !sideSheet} class:with-spans-sheet={sideSheet} class:empty={!song} style:--editor-h="{editorHeight}px" style:--pane-w="{paneWidth}px" style:--roll-n={rollShareV}>
+<main class="work" class:no-pane={!sideBySide && !portrait && !bottom} class:dock-bottom={bottom} class:bottom-folded={shell2 && bottomFolded} class:with-spans={sidePanel && !sideSheet} class:with-spans-sheet={sideSheet} class:with-drums={drumOpen && !(drumSheet && !drumFolded)} class:drums-low={bottom || portrait || drumSheet} class:drums-folded={drumSheet && drumFolded} class:empty={!song} style:--editor-h="{editorHeight}px" style:--pane-w="{paneWidth}px" style:--roll-n={rollShareV}>
   {#if !song}
     <div class="empty-start start-screen">
         <!-- 시작 화면(대문). 1.1.0에 실험실에서 정식으로 -->
@@ -15241,7 +15632,7 @@
         <!-- 튜토리얼(예제 곡·기능 따라 하기)은 시작 단추 줄의 튜토리얼 칸으로 창을 띄운다 (EarlGreyPie 2026-12-08 1번 자리) -->
     </div>
   {:else}
-    <div class="roll-pane" class:with-staff={staffShown} class:with-band={modelBandShown} class:with-beside={besideShown} class:beside-wide={besideShown && besideWide} class:with-minimap={minimapNow !== "hidden"} class:with-strip={(spansOpen && !!spansShown) || (phraseOpen && !!phraseShown)} bind:clientWidth={viewPaneWidth} bind:clientHeight={viewPaneHeight}>
+    <div class="roll-pane" class:with-staff={staffShown} class:with-band={modelBandShown} class:with-beside={besideShown} class:beside-wide={besideShown && besideWide} class:with-minimap={minimapNow !== "hidden"} class:with-strip={(spansOpen && !!spansShown) || (phraseOpen && !!phraseShown) || (drumOpen && !!drumShown)} bind:clientWidth={viewPaneWidth} bind:clientHeight={viewPaneHeight}>
       {#if spansOpen && spansShown}
         <SimilarSpansStrip label={t("ui.labSimilarSpans")} text={t("ui.spansStrip", { source: spansShown.source, place: spansShown.place })} after={spansAfter} waiting={spansAfter && !spansShown.after} volumes={spansShown.marks.volumes.size > 0} onafter={(on) => {
           // 입력창에 남은 입력이 "옮긴 모습"을 보는 동안 늦게 들어오지 않게 먼저 넣는다
@@ -15249,6 +15640,7 @@
           spansAfter = on;
         }} />
       {/if}
+      {#if drumOpen && drumShown}<SimilarSpansStrip label={t("ui.labDrumPattern")} text={drumShown.text} />{/if}
       {#if phraseOpen && phraseShown}<SimilarSpansStrip label={t("ui.labPhraseBank")} text={phraseShown.text} />{/if}
       {#if minimapNow !== "hidden"}
         <SongMinimap
@@ -15714,6 +16106,30 @@
         onclose={closePhraseBank}
       />
     {/if}
+    {#if drumOpen}
+      <DrumPatternPanel
+        {song}
+        sheet={drumSheet}
+        bind:folded={drumFolded}
+        cursor={editCursor() ?? ZERO}
+        {activeTrackId}
+        locked={lockedIds}
+        trackName={(id) => song?.tracks.find((x) => x.id === id)?.name ?? id}
+        laneName={drumLaneName}
+        listening={drumLooping ? "loop" : previewingOf === "drumAfter" ? "after" : undefined}
+        playAt={drumLooping ? playback.playhead(drumHeard?.song) : undefined}
+        problemText={(problem) => t(PASTE_AT_PROBLEMS[problem])}
+        onshow={showDrums}
+        onsound={soundDrum}
+        onloop={(loop) => void loopDrums(loop)}
+        onfollow={followDrums}
+        onlisten={(target, from, to) => void listenDrumSong(target, from, to)}
+        onstop={stopDrums}
+        oninsert={(make) => insertPhrase(make, { label: "ui.labDrumPattern", done: "ui.drumDone", failed: "ui.drumNotDone" })}
+        onpick={(id) => (activeTrackId = id)}
+        onclose={closeDrumPattern}
+      />
+    {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="pane-divider"
@@ -15970,6 +16386,7 @@
   <DriveDialog
     mode={driveOpen.mode}
     loginError={driveOpen.loginError}
+    afterLogin={driveOpen.afterLogin}
     base={shareBase(location.href)}
     song={driveSong}
     onopen={openFromDriveFile}
@@ -16176,7 +16593,7 @@
         ongamelike={(on) => (listenGame = on)}
         onmove={moveListenToV}
         onlisten={updateTrack}
-        onpick={(id) => (activeTrackId = id)}
+        onpick={(id) => trackActions.select(id)}
         volumeStep={volumeStepper}
         stems={{ open: openStems, blocked: stemsBlocked() }}
       />
@@ -16203,8 +16620,8 @@
       diagnostics={analysis.song}
       ongo={goToCheck}
       onbreaktimbre={breakTimbre}
-      onfoldreview={() => ((statusPanel = undefined), (foldOpen = true))}
-      onfastrun={() => ((statusPanel = undefined), (fastRunOpen = true))}
+      onfoldreview={openFoldReview}
+      onfastrun={openFastRun}
       onloose={() => openLoose()}
       ontuplets={() => ((statusPanel = undefined), (tupletRestore = { offer: false, scope: "song" }))}
       onmove={openGameMove && (() => openGameMoveHere(true))}

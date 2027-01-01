@@ -181,7 +181,7 @@ describe("편집을 따라가기", () => {
     h.run(insertTime(rat(1), rat(1)));
     const m = trackMemos(h.song, "t1")[0]!;
     expect(m.at).toEqual(rat(2));
-    expect(text(h.song)).toBe("l1cr/* a */d");
+    expect(text(h.song)).toBe("l1v8cr/* a */d");
   });
 
   it(".mme에 트랙 메모와 옮김 표시가 저장된다", () => {

@@ -32,11 +32,11 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     if (view === "피아노롤") await focusRoll(page);
     await page.keyboard.press("Control+Shift+ArrowDown");
     await expect(page.getByText("v0-v11 → v0-v10")).toBeVisible();
-    expect(await exportMml(page)).toBe("MML@cv0dv10e,<v14cv15d;");
+    expect(await exportMml(page)).toBe("MML@v8cv0dv10e,<v14cv15d;");
     // 누름 한 번 = 실행 취소 한 칸
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
-    expect(await exportMml(page)).toBe("MML@cv0dv10e,<v14cv15d;");
+    expect(await exportMml(page)).toBe("MML@v8cv0dv10e,<v14cv15d;");
   });
 }
 

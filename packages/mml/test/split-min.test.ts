@@ -74,9 +74,9 @@ function mixedTrack(seed: number, notes: number): string {
 describe("splitSong 꼼꼼히 나누기 (큰 곡 방식)", { timeout: 120_000 }, () => {
   it("가장 멀리 넣기보다 권이 적은 길을 찾고, 정확한 최소와 같다", () => {
     // exactBudget 0: 작은 곡이라도 큰 곡처럼 정확한 계산 없이 나눈다
-    const s = song(["t120 l8 " + mixedTrack(27, 60), mixedTrack(527, 35)]);
+    const s = song(["t120 l8 " + mixedTrack(83, 60), mixedTrack(583, 35)]);
     // 자리를 모르는 게임으로 본다: 템포 트랙이 t120을 덜어 주면 가장 멀리 넣기도 3권이 되어 이 사례가 성립하지 않는다
-    const profile = { ...MOBILE_PROFILE, charLimitPerScore: 50, ensembleSeats: null };
+    const profile = { ...MOBILE_PROFILE, charLimitPerScore: 48, ensembleSeats: null };
     // 짧게 넘어가는 음 버리기를 끈다: 버리면 글이 짧아져 가장 멀리 넣기도 3권이 되어 이 사례가 성립하지 않는다
     const greedy = splitSong(s, profile, { exactBudget: 0, minCarrySec: 0 }).parts.length;
     const thorough = splitSong(s, profile, { exactBudget: 0, thorough: true, minCarrySec: 0 });
@@ -84,7 +84,7 @@ describe("splitSong 꼼꼼히 나누기 (큰 곡 방식)", { timeout: 120_000 },
     expect(greedy).toBe(4);
     expect(thorough.parts.length).toBe(exact);
     expect(exact).toBe(3);
-    for (const p of thorough.parts) for (const t of p.texts) expect(t.text.length).toBeLessThanOrEqual(50);
+    for (const p of thorough.parts) for (const t of p.texts) expect(t.text.length).toBeLessThanOrEqual(48);
     // 권이 빈틈없이 이어진다
     thorough.parts.slice(1).forEach((p, k) => expect(p.start).toEqual(thorough.parts[k]!.end));
   });

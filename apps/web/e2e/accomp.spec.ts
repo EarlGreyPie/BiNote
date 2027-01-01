@@ -76,6 +76,29 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
   });
 }
 
+test("화음 반주 넣기: 실로폰은 한 사람이 1번 트랙만 들려주므로 반주 트랙마다 사람이 더 필요하다고 알린다 (1.1.5)", async ({ page }) => {
+  const F = (n: number, d = 1) => ({ n, d });
+  const notes = [64, 64, 65, 67, 67, 65, 64, 62].map((pitch, i) => ({ id: `n${i}`, start: F(i, 4), dur: F(1, 4), pitch, vol: 12, tie: "none" }));
+  const song = {
+    meta: { title: "실로폰", author: "", profileId: "mobile" },
+    tempo: [{ at: F(0), bpm: 120 }],
+    timeSig: [{ at: F(0), beats: 4, unit: 4 }],
+    markers: [],
+    players: [{ id: "p1", name: "", instrument: { canonical: "xylophone" } }],
+    tracks: [{ id: "a", playerId: "p1", name: "멜로디", color: "", role: "free", mute: false, solo: false, notes, spelling: {} }],
+    sources: [],
+  };
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await page.locator("input[type=file]").first().setInputFiles({ name: "실로폰.mme", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "mmlce", version: 1, song })) });
+  await focusRoll(page);
+  await menu(page, "실험실", "주법·꾸밈", /^화음 반주 넣기/);
+  const dialog = accompDialog(page);
+  await rhythm(dialog, "베이스 + 화음").click();
+  await expect(dialog.locator("[data-accomp-sum]")).toContainText("3트랙 · 3명이 필요합니다");
+  await expect(dialog.locator("[data-accomp-sum]")).toContainText("이 악기는 한 사람이 1번 트랙만 들려줍니다. 2번 트랙부터는 사람이 더 필요합니다.");
+});
+
 test("화음 반주 넣기: 새 악보에 넣고, 반주 음을 골라 다시 열면 다시 고치기 창이고 원래대로로 악보째 없어진다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await acceptAsks(page);
@@ -156,7 +179,8 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     await expect(cellNames(dialog)).toHaveText(["Dm9", "G13", "CM9", "CM9"]);
     const sum = dialog.locator("[data-accomp-sum]");
     await expect(sum).toContainText("반주 3트랙 · 한 사람이 연주할 수 있습니다");
-    await expect(sum).toContainText("게임에서 확인하기 전");
+    // 베이스와 화음을 한 트랙에 넣은 소리는 모바일에서 확인했다 (2027-01-01)
+    await expect(sum).not.toContainText("게임에서 확인하기 전");
     // 화음 음 수를 4로 올리면 막지 않고 필요한 사람 수를 알린다
     await dialog.getByRole("group", { name: "화음 음 수" }).getByRole("button", { name: "4" }).click();
     await expect(sum).toContainText("반주 4트랙 · 반주에 2명이 필요합니다");

@@ -196,6 +196,7 @@ export function readMmlAt(text: string, options: MmlAtOptions = {}): MmlAtRead {
   const tempo: ChannelTempo[] = [];
   /** 권으로 이은 트랙과 마지막 권이 끝나는 자리 (끝 쉼표 포함) */
   const bookEnds: { trackIds: string[]; end: Rat }[] = [];
+  const noVolume: string[] = [];
   const nextNoteId = idMaker("n");
   const playerBlocks: Record<string, number[]> = {};
 
@@ -215,13 +216,13 @@ export function readMmlAt(text: string, options: MmlAtOptions = {}): MmlAtRead {
     // 다시 적지 않고(splitParts) 게임도 앞 장에 이어 읽으므로, 이은 글 하나를 한 트랙으로 읽는다 (모바일처럼 권마다 시간으로 잇지 않는다)
     if (group.length > 1 && game.scoreBook.perPart) {
       joinParts(group.map((b) => blocks[b]!.parts)).forEach((part, i) => {
-        tracks.push(channelToTrack({ name: `${player.name}-${i + 1}`, text: part, player, parse }, tracks.length, nextNoteId, tempo, diagnostics));
+        tracks.push(channelToTrack({ name: `${player.name}-${i + 1}`, text: part, player, parse }, tracks.length, nextNoteId, tempo, diagnostics, noVolume));
       });
       return;
     }
     if (group.length === 1) {
       first.parts.forEach((part, i) => {
-        tracks.push(channelToTrack({ name: `${player.name}-${i + 1}`, text: part, player, parse }, tracks.length, nextNoteId, tempo, diagnostics));
+        tracks.push(channelToTrack({ name: `${player.name}-${i + 1}`, text: part, player, parse }, tracks.length, nextNoteId, tempo, diagnostics, noVolume));
       });
       return;
     }
@@ -235,7 +236,7 @@ export function readMmlAt(text: string, options: MmlAtOptions = {}): MmlAtRead {
     group.forEach((b, v) => {
       let own: ChannelTempo[] = [];
       const parts = blocks[b]!.parts.map((part, i) =>
-        channelToTrack({ name: `${player.name}-${i + 1} [${v + 1}]`, text: part, player, offset, parse }, base + i, nextNoteId, own, diagnostics),
+        channelToTrack({ name: `${player.name}-${i + 1} [${v + 1}]`, text: part, player, offset, parse }, base + i, nextNoteId, own, diagnostics, noVolume),
       );
       parts.forEach((p, i) => (channels[i] ??= []).push(...p.notes));
       // 게임은 권마다 빠르기를 기본값(t120)부터 읽으므로, 첫머리에 t가 없는 권은 그 자리에 기본 빠르기를 둔다
@@ -286,7 +287,7 @@ export function readMmlAt(text: string, options: MmlAtOptions = {}): MmlAtRead {
     const longest = joined.reduce<Track | undefined>((best, t) => (!best || cmp(lastEnd(t), lastEnd(best)) > 0 ? t : best), undefined);
     if (longest && cmp(end, scoreEnd(joined, undefined, game.length)) > 0) song = padTrackEnd(song, longest.id, end);
   }
-  return { song, diagnostics, blocks, playerBlocks };
+  return { song, diagnostics, noVolume, blocks, playerBlocks };
 }
 
 /** 트랙의 마지막 음이 끝나는 자리 (음이 없으면 0) */

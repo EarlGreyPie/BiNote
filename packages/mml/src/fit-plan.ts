@@ -1,4 +1,4 @@
-import { barAt, cmp, duoPlayBlock, duoPlays, maxChordsOf, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Song, type Track } from "@mmlce/core";
+import { barAt, cmp, duoPlayBlock, duoPlays, firstSeatMax, maxChordsOf, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Song, type Track } from "@mmlce/core";
 import { planBooks } from "./books.js";
 import { chordsPerScore } from "./clipboard.js";
 import { frontTracks, soundGroups } from "./distribute.js";
@@ -36,7 +36,7 @@ import type { VoiceDropOptions, VoicePlace } from "./voice-limit.js";
  * 설계: 설계_곡전체_계획_한번에_맞추기.md
  */
 
-/** 음 빼기를 어디까지 허용하는지. 화음 병합의 1·2·3단계와 한 장으로 줄이기의 단계를 함께 정한다 */
+/** 빼는 음 제한: none = 빼지 않음, double = 겹친 음만, inner = 제한 없음. 화음 병합의 제한과 한 장으로 줄이기의 단계를 함께 정한다 */
 export type FitPlanCut = "none" | "double" | "inner";
 export const FIT_PLAN_CUTS: readonly FitPlanCut[] = ["none", "double", "inner"];
 const MERGE_LEVEL_OF: Readonly<Record<FitPlanCut, MergeLevel>> = { none: 1, double: 2, inner: 3 };
@@ -690,7 +690,8 @@ function makePlan(song: Song, profile: GameProfile, options: FitPlanOptions, voi
   tell();
 
   const failed = (problem: FitPlanProblem): FitPlan => ({ problem, rows: [], song, changed: false, before: { tracks: now, people }, tracks: now, people, books: 1, dropped: 0, trimmed: 0, drops: [], changes: [], heavy: [], merges: [], rough: false, known: counts.known });
-  const alone = profile.ensembleSeats?.firstMax ?? 0;
+  // 혼자 연주하면 들리는 트랙 수. 악기가 하나뿐이면 그 악기의 것 (큰북·심벌즈·실로폰 1)
+  const alone = firstSeatMax(profile, rows.every((r) => r.instrument === rows[0]!.instrument) ? rows[0]?.instrument : undefined) ?? 0;
   const solo = target <= alone;
   if (solo && new Set(rows.map((r) => r.instrument)).size > 1) return failed({ kind: "solo", instruments: new Set(rows.map((r) => r.instrument)).size });
   const least = sum(rows.map((r) => (fixOf(r).keep ? r.now : fixOf(r).tracks ?? (r.join ? 1 : leastOf(r)))));

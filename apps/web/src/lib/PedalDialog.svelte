@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { measureChanges } from "@mmlce/mml";
   import { planPedal, songChordNames, type GameProfile, type PedalKeep, type PedalLimit, type PedalRelease, type PedalResult, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
@@ -95,7 +96,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{title ?? t(tab ? "ui.labLetRing" : "ui.labPedal")}</h2>
+{/snippet}
   <p class="muted">{t(tab ? "ui.letRingIntro" : "ui.pedalIntro")}</p>
   {#if onlegato}
     <p class="hint">
@@ -163,8 +167,7 @@
     <button class="small" disabled={!ok} onclick={() => result && onlisten(choice.scope, result, false)}>{t("ui.offgridListenBefore")}</button>
     <button class="small" disabled={!ok} onclick={() => result && onlisten(choice.scope, result, true)}>{t("ui.pedalListenAfter")}</button>
   </div>
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     {#if onrestore}
       <button
         title={t("ui.madeRestoreHelp")}
@@ -176,7 +179,8 @@
     {/if}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ok} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -207,9 +211,6 @@
   }
   .listen {
     margin: 8px 0;
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

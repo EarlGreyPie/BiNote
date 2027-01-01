@@ -8,7 +8,7 @@ import { loadStored, saveStored } from "./persist";
  * 끄면 실험실 메뉴가 숨고 곡은 그대로다: 실험실 입력이 곡에 남기는 것은 음 표시(Note.lab)뿐이고, 그것도 프로젝트 파일(.mme)에만 저장된다.
  * 새 실험실 기능은 LAB_FEATURES에 하나 더하고, 메뉴 항목과 창을 App에 붙인다
  */
-export const LABS_KEY = "mmlce.labs";
+const LABS_KEY = "mmlce.labs";
 const BUTTON_NAMES_KEY = "mmlce.labs.buttonNames";
 const FADE_KEY = "mmlce.labs.fade";
 const LIVE_EDIT_KEY = "mmlce.labs.liveEdit";
@@ -31,14 +31,14 @@ export const PC_GAME_ON: boolean = currentIsBeta();
 export const PASTE_AT_ON = true;
 
 /**
- * 구글 드라이브에 저장·열기를 보일지 (실험실 안에서만). 배포하는 곳에 로그인 함수(server/driveAuth.ts)와 비밀 값이 있어야 쓸 수 있으니,
- * 준비되지 않은 채 공개할 때는 끈다. 끄면 실험실 목록·메뉴·명령 찾기에서 모두 숨는다
+ * 구글 드라이브에 저장·열기를 보일지 (1.1.5에 정식). 배포하는 곳에 로그인 함수(server/driveAuth.ts)와 비밀 값이 있어야 쓸 수 있으니,
+ * 준비되지 않은 채 공개할 때는 끈다. 끄면 메뉴·명령 찾기에서 모두 숨는다
  */
 export const DRIVE_ON = true;
 
 /**
- * 드라이브 자동 이어 쓰기를 보일지 (실험실 안에서만, DRIVE_ON도 켜야 한다). 1.1.5-beta.8부터 베타에서 써 본다. 정식에 넣을지는 써 보고 정한다.
- * 끄면 실험실 목록·설정·상태줄·명령 찾기에서 모두 숨고 코드도 불러오지 않는다. 1.1.x 정식으로 낼 때는 끈다
+ * 드라이브 자동 이어 쓰기를 보일지 (1.1.5에 정식, DRIVE_ON도 켜야 한다). 기기마다 설정 → 저장에서 켜며 처음 값은 끔이다 (EarlGreyPie 2027-01-01).
+ * 끄면 메뉴·설정·상태줄·명령 찾기에서 모두 숨고 코드도 불러오지 않는다
  */
 export const DRIVE_AUTO_ON = true;
 
@@ -46,15 +46,15 @@ export const DRIVE_AUTO_ON = true;
  * 1.1.0에서도 실험실에 남는 기능 (EarlGreyPie 2026-12-22 확정, 설계 "1.1.0 실험실 정식 승급 목록").
  * 나머지 39개(고스트 노트·오선보·명령 찾기·곡 버전 …)는 1.1.0에 정식이 되어 이 목록과 labs.on 막음에서 빠졌다.
  * 실측값·실기 확인이 남았거나 더 써 봐야 하는 것만 여기 남긴다. gameProfile은 1.1.5-beta.9부터 베타 판에서만 보인다 (PC_GAME_ON)
- * 1.1.5에는 전체 백업, 설정 내보내기·가져오기, 트랙별 WAV로 저장, 곡 전체 미니맵이 정식이 되었다 (EarlGreyPie 2026-12-26)
+ * 1.1.5에는 전체 백업, 설정 내보내기·가져오기, 트랙별 WAV로 저장, 곡 전체 미니맵(EarlGreyPie 2026-12-26), 구글 드라이브 저장과 자동 이어 쓰기(EarlGreyPie 2027-01-01)가 정식이 되었다
  */
-export type LabFeatureId = "midiOut" | "pedal" | "chordStart" | "accomp" | "reharm" | "midiBudget" | "mergeScore" | "mergeTarget" | "mergeJoin" | "bookPeople" | "fitTrim" | "fitPlan" | "instrumentKey" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "scorePrint" | "tempoFit" | "tempoFold" | "volumeFit" | "loudnessGuide" | "gameProfile" | "gameMove" | "pasteAt" | "syncTap" | "referenceCut" | "sectionOrder" | "similarSpans" | "phraseBank" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "drumStaff" | "keyNames" | "scoreParts" | "staffClef" | "staffPolish" | "staffClick" | "ensembleCard" | "duoPlay" | "recordTakes" | "tapEntry" | "shareLink" | "keepPitch" | "soundMap" | "drive" | "driveAuto" | "gpImport" | "cutMarker";
+export type LabFeatureId = "midiOut" | "pedal" | "chordStart" | "accomp" | "reharm" | "midiBudget" | "mergeTarget" | "mergeJoin" | "bookPeople" | "fitTrim" | "fitPlan" | "instrumentKey" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "scorePrint" | "tempoFit" | "tempoFold" | "volumeFit" | "loudnessGuide" | "gameProfile" | "gameMove" | "pasteAt" | "syncTap" | "referenceCut" | "sectionOrder" | "similarSpans" | "phraseBank" | "drumPattern" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "drumStaff" | "drumNames" | "keyNames" | "scoreParts" | "staffClef" | "staffPolish" | "staffClick" | "ensembleCard" | "duoPlay" | "recordTakes" | "tapEntry" | "shareLink" | "keepPitch" | "soundMap" | "gpImport" | "cutMarker";
 
 export interface LabFeature {
   readonly id: LabFeatureId;
   /** 메뉴·설정에 쓰는 이름과 설명 문구 키 */
-  readonly label: "ui.trackClef" | "ui.midiOut" | "ui.labPedal" | "ui.labChordStart" | "ui.labAccomp" | "ui.labReharm" | "ui.labMidiBudget" | "ui.labMergeScore" | "ui.labMergeTarget" | "ui.labMergeJoin" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labFitPlan" | "ui.instrumentKey" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.print" | "ui.tempoFit" | "ui.volumeFit" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.gameMove" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labSectionOrder" | "ui.labSimilarSpans" | "ui.labPhraseBank" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labDrumStaff" | "ui.labKeyNames" | "ui.labScoreParts" | "ui.labStaffPolish" | "ui.labStaffClick" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.tapEntry" | "ui.labShare" | "ui.keepPitch" | "ui.soundMap" | "ui.labDrive" | "ui.labDriveAuto" | "ui.labGpImport" | "ui.labCutMarker";
-  readonly help: "ui.labStaffClefHelp" | "ui.labMidiOutHelp" | "ui.labPedalHelp" | "ui.labChordStartHelp" | "ui.labAccompHelp" | "ui.labReharmHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeScoreHelp" | "ui.labMergeTargetHelp" | "ui.labMergeJoinHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labFitPlanHelp" | "ui.labInstrumentKeyHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labPrintHelp" | "ui.labTempoFitHelp" | "ui.labVolumeFitHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labGameMoveHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labSectionOrderHelp" | "ui.labSimilarSpansHelp" | "ui.labPhraseBankHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labDrumStaffHelp" | "ui.labKeyNamesHelp" | "ui.labScorePartsHelp" | "ui.labStaffPolishHelp" | "ui.labStaffClickHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.tapEntryHelp" | "ui.shareHelp" | "ui.labKeepPitchHelp" | "ui.labSoundMapHelp" | "ui.labDriveHelp" | "ui.labDriveAutoHelp" | "ui.labGpImportHelp" | "ui.labCutMarkerHelp";
+  readonly label: "ui.trackClef" | "ui.midiOut" | "ui.labPedal" | "ui.labChordStart" | "ui.labAccomp" | "ui.labReharm" | "ui.labMidiBudget" | "ui.labMergeTarget" | "ui.labMergeJoin" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labFitPlan" | "ui.instrumentKey" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.print" | "ui.tempoFit" | "ui.volumeFit" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.gameMove" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labSectionOrder" | "ui.labSimilarSpans" | "ui.labPhraseBank" | "ui.labDrumPattern" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labDrumStaff" | "ui.labDrumNames" | "ui.labKeyNames" | "ui.labScoreParts" | "ui.labStaffPolish" | "ui.labStaffClick" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.tapEntry" | "ui.labShare" | "ui.keepPitch" | "ui.soundMap" | "ui.labGpImport" | "ui.labCutMarker";
+  readonly help: "ui.labStaffClefHelp" | "ui.labMidiOutHelp" | "ui.labPedalHelp" | "ui.labChordStartHelp" | "ui.labAccompHelp" | "ui.labReharmHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeTargetHelp" | "ui.labMergeJoinHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labFitPlanHelp" | "ui.labInstrumentKeyHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labPrintHelp" | "ui.labTempoFitHelp" | "ui.labVolumeFitHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labGameMoveHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labSectionOrderHelp" | "ui.labSimilarSpansHelp" | "ui.labPhraseBankHelp" | "ui.labDrumPatternHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labDrumStaffHelp" | "ui.labDrumNamesHelp" | "ui.labKeyNamesHelp" | "ui.labScorePartsHelp" | "ui.labStaffPolishHelp" | "ui.labStaffClickHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.tapEntryHelp" | "ui.shareHelp" | "ui.labKeepPitchHelp" | "ui.labSoundMapHelp" | "ui.labGpImportHelp" | "ui.labCutMarkerHelp";
 }
 
 /** 실험실 기능 목록 (메뉴와 설정 설명이 이 순서를 따른다) */
@@ -70,8 +70,6 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   // 메뉴 항목 없이 MIDI 가져오기 창에 템포 받는 방식(오차 묶기)과 격자 "박마다 고르기"가 생긴다. Basic Scriptor 마디별 템포 파일(kind=variable, bars=beats)은
   // 처음부터 둘 다 켜고 연다. 실험실 메뉴에 연주 시각·마디선 고치기 항목. 끄면 가져오기는 전과 한 글자도 다르지 않다 (beta.13, 설계_마디별템포_격자맞추기.md)
   { id: "beatGrid", label: "ui.labBeatGrid", help: "ui.labBeatGridHelp" },
-  // 메뉴 항목 없이 글자 수 맞추기 → 화음 병합 칸에 트랙 중요도, 빼는 음 고르기(중요한 음 남기기·예전 방식), 끝 줄여 넣기가 생긴다 (beta.13)
-  { id: "mergeScore", label: "ui.labMergeScore", help: "ui.labMergeScoreHelp" },
   // 메뉴 항목 없이 글자 수 맞추기 → 화음 병합 칸 위쪽에 목표 트랙 수가 생긴다. 수를 선택하면 비울 트랙 조합을 찾아 역할 표를 채운다 (1.1.5, 설계 "악보책 인원 고르기와 병합 목표 트랙 수")
   { id: "mergeTarget", label: "ui.labMergeTarget", help: "ui.labMergeTargetHelp" },
   // 메뉴 항목 없이 글자 수 맞추기 → 화음 병합 칸의 트랙 묶음에 "악보 2개, 12트랙" 묶음이 생긴다. 모든 트랙을 함께 줄여 첫 악보 하나로 만들고, 조합 목록은 "병합 계획"이 된다
@@ -126,6 +124,9 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   // 실험실 → 선택·고치기 ▸ "악구로 담기…", "악구 보관함…"과 명령 찾기. 자주 쓰는 대목을 이름을 붙여 담아 두고 다른 곡의 커서 자리에 넣는다. 세 보기에서 같은 패널, 같은 표시다
   // (승급하면 편집 메뉴의 붙여넣기 묶음 아래로 옮긴다, 1.1.5, 설계_악구_보관함.md)
   { id: "phraseBank", label: "ui.labPhraseBank", help: "ui.labPhraseBankHelp" },
+  // 실험실 → 주법·꾸밈 ▸ "드럼 무늬 넣기…"와 명령 찾기. 줄마다 칸을 켜서 만든 1마디나 2마디 무늬를 커서의 마디부터 되풀이해 넣는다. 세 보기에서 같은 패널, 같은 표시다
+  // (승급하면 도구 메뉴의 화음 반주 넣기 아래로 옮긴다, 1.1.5, 설계_드럼_무늬_넣기.md)
+  { id: "drumPattern", label: "ui.labDrumPattern", help: "ui.labDrumPatternHelp" },
   // 메뉴 항목 없이 펜이 닿으면 펜 모드: 롤·타브에서 손가락은 화면 옮기기·확대만, 손바닥 터치 버림, 띄운 펜으로 미리 보기 (penMode.svelte.ts)
   { id: "penInput", label: "ui.labPenInput", help: "ui.labPenInputHelp" },
   // 보기만: 실험실 메뉴에서 켜고 끈다. 세 보기의 음 바로 위(오선보는 보표 위)에 지금 울리는 화음 이름을 적는다 (1.1.5, 설계_화음이름_줄.md)
@@ -134,6 +135,8 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "noteSymbols", label: "ui.labNoteSymbols", help: "ui.labNoteSymbolsHelp" },
   // 보기만: 실험실 메뉴에서 켜고 끈다. 오선보(와 인쇄, MusicXML)에서 큰북·심벌즈 트랙을 한 단에 모아 드럼 악보 자리와 머리로 그린다. 악보 표기라 피아노롤과 타브는 그대로다 (설계_오선보_드럼보_보기.md)
   { id: "drumStaff", label: "ui.labDrumStaff", help: "ui.labDrumStaffHelp" },
+  // 보기만: 실험실 메뉴에서 켜고 끈다. 마비노기의 드럼 트랙을 선택하면 피아노롤 건반에 소리 이름을 적고 소리 없는 줄을 흐리게 한다. 타브에는 건반이 없고 오선보는 드럼보가 구분하므로 피아노롤에만 뜻이 있다
+  { id: "drumNames", label: "ui.labDrumNames", help: "ui.labDrumNamesHelp" },
   // 보기만: 실험실 메뉴에서 켜고 끈다. 오선보(와 인쇄, MusicXML)에서 조 밖 음의 이름과 임시표를 조표와 다음 음에 맞춘다. 피아노롤과 타브에는 임시표가 없어 오선보에만 뜻이 있다
   { id: "keyNames", label: "ui.labKeyNames", help: "ui.labKeyNamesHelp" },
   // 실험실 → 오선보 표기 ▸, 도구 줄 ⋯, 명령 찾기 (이름 바꾸기는 Alt+J). 임시표 이름을 직접 바꾸고 구간에 8va·8vb를 붙인다. 음에 적어 .mme에 남고 소리와 MML은 그대로다.
@@ -167,12 +170,6 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   // 메뉴 항목 없이 악보 열기, 시작 화면, 끌어다 놓기, 설치한 앱의 파일 열기가 기타 프로 파일(.gp3·.gp4·.gp5·.gpx·.gp)을 받는다. 실험실을 끄면 열지 않고 알린다
   // (읽는 기능은 처음 열 때 받는다. 1.1.5, 설계_기타프로_파일_가져오기.md)
   { id: "gpImport", label: "ui.labGpImport", help: "ui.labGpImportHelp" },
-  // 실험실 → 가져오기·내보내기 ▸ 드라이브에 저장, 드라이브에서 열기…, 명령 찾기. 누를 때만 저장하고, 다른 기기에서 바뀐 파일은 덮어쓰지 않는다. 곡 파일을 다뤄 세 보기에서 같다
-  // (승급하면 파일 메뉴로 옮긴다, 1.1.5, 설계 "아이패드와 PC 이어 쓰기" 1단계)
-  { id: "drive", label: "ui.labDrive", help: "ui.labDriveHelp" },
-  // 설정 → 저장에서 켠 기기에서만 (처음 값 끔). 상태줄 표시, 명령 찾기, 버전 목록 창의 이어 쓰기 백업. 곡 파일을 다뤄 세 보기에서 같다
-  // (설계 "드라이브 자동 이어 쓰기")
-  { id: "driveAuto", label: "ui.labDriveAuto", help: "ui.labDriveAutoHelp" },
   // 메뉴 항목 없이 재생 버튼 옆 메뉴에 "원곡 음높이 지키기"가, 원곡 줄에 음높이(반음·센트)가 생긴다. 듣기만 바뀌고 곡은 그대로다. 탭 템포 줄이 열려 있으면 쉰다
   // (1.1.5, 설계_느린재생_소리지도.md 4장)
   { id: "keepPitch", label: "ui.keepPitch", help: "ui.labKeepPitchHelp" },
@@ -185,12 +182,10 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   // 템포·박자·마커 창의 "여기서 악보책 나누기", 곡 → 글자 수 맞추기 ▸ 커서 자리에서 악보책 나누기(Alt+Shift+M), 마커 목록의 가위 버튼, 악보책 나누기 창의 고정.
   // 세 보기에서 같고 곡에 저장된다. 실험실을 꺼도 곡에 있는 나눌 자리 마커는 지킨다 (1.1.5, 설계_악보책_나눌자리_마커.md)
   { id: "cutMarker", label: "ui.labCutMarker", help: "ui.labCutMarkerHelp" },
-] satisfies LabFeature[]).filter((f) => (PC_GAME_ON || (f.id !== "gameProfile" && f.id !== "gameMove")) && (PASTE_AT_ON || f.id !== "pasteAt") && (DRIVE_ON || f.id !== "drive") && ((DRIVE_ON && DRIVE_AUTO_ON) || f.id !== "driveAuto"));
+] satisfies LabFeature[]).filter((f) => (PC_GAME_ON || (f.id !== "gameProfile" && f.id !== "gameMove")) && (PASTE_AT_ON || f.id !== "pasteAt"));
 
 export const labs = $state({
   on: loadStored(LABS_KEY, (raw) => labsStart(raw, currentIsBeta())),
-  /** 다른 탭에서 실험실을 껐다. 이 탭의 화면은 그대로 두고, 혼자 도는 일(드라이브 자동 이어 쓰기)만 멈춘다 */
-  offElsewhere: false,
   /** 단추 이름 펼치기 (실험실을 켰을 때만 쓴다). 곡에는 아무것도 남기지 않는 화면 설정 */
   buttonNames: loadStored(BUTTON_NAMES_KEY, (raw) => raw === "1"),
   /** 소리 줄어듦 알림 (실험실을 켰을 때만 쓴다). 곡은 바꾸지 않고 검사 안내만 더한다 */
@@ -258,5 +253,4 @@ export function setImportGame(profileId: string): void {
 export function setLabs(on: boolean): void {
   labs.on = on;
   saveStored(LABS_KEY, on ? "1" : "0");
-  labs.offElsewhere = false;
 }

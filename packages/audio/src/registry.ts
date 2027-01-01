@@ -71,6 +71,8 @@ export interface ResolvedPatch {
   readonly name: string;
   /** 찾은 프리셋을 이름으로 알아본 공통 ID. `mabi:번호`로 찾았어도 음역·샘플 길이를 이걸로 정한다 */
   readonly canonical?: string;
+  /** 기본 소리에 없는 PC 악기를 대신 내는 악기 (INSTRUMENTS의 basicAs). 샘플이 몇 옥타브 옮겨 나는지는 이 악기로 정한다 */
+  readonly soundOf?: string;
   /** PC 게임 음원의 악기 */
   readonly pc?: true;
 }
@@ -270,7 +272,7 @@ export class SoundPackRegistry {
         // PC에만 있는 악기는 기본 소리에 없다. 소리가 없는 것보다 낫게 가까운 악기로 들려준다 (음역·길이는 원래 악기로 정한다)
         const as = INSTRUMENTS.find((i) => i.id === instrument)?.basicAs;
         const like = as === undefined ? undefined : pack.instruments.find((i) => i.canonical === as);
-        if (like) return { packId: pack.id, bank: pack.bank, program: like.program, name: like.name, canonical: instrument };
+        if (like) return { packId: pack.id, bank: pack.bank, program: like.program, name: like.name, canonical: instrument, ...(as ? { soundOf: as } : {}) };
       }
       if (found) {
         const patch = { packId: pack.id, bank: pack.bank, program: found.program, name: found.name };

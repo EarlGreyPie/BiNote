@@ -93,6 +93,16 @@ describe("들리는 높이와 적을 음", () => {
   });
 });
 
+describe("모바일 샬루모는 한 옥타브 낮게 난다", () => {
+  it("마비노기로 옮기면 한 옥타브 내려 적고, 돌아오면 처음 그대로다", () => {
+    expect(heardPitch(MOBILE_PROFILE, "chalumeau", 60)).toBe(48);
+    const start = song("mobile", "chalumeau", [track("t", line([60, 64, 67]))]);
+    const there = move(start, PC_PROFILE).song;
+    expect(there.tracks[0]!.notes.map((n) => n.pitch)).toEqual([48, 52, 55]);
+    expect(move(there, MOBILE_PROFILE).song.tracks[0]!.notes.map((n) => n.pitch)).toEqual([60, 64, 67]);
+  });
+});
+
 describe("악기마다 다른 게임으로", () => {
   const both = instrumentsOf(MOBILE_PROFILE).map((i) => i.id).filter((id) => instrumentInGame(PC_PROFILE, id));
 

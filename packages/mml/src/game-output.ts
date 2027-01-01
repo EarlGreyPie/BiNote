@@ -7,7 +7,7 @@ import { parseMml } from "./parser.js";
 import { type PrintableNote } from "./printer.js";
 import { placeTempo, placeTempoByScore, tempoInNotes, tempoSeats, tempoTrackKey, worthScattering, type TempoMove } from "./tempo-placement.js";
 import { canAddTempoTrack, tempoTrackHelps, tempoTrackText } from "./tempo-track.js";
-import { filledEnd, padScore, scoreEnd, sheetEnd, tempoBefore } from "./score-end.js";
+import { filledEnd, padScore, scoreEnd, sheetEnd, tempoBefore, writtenEnd } from "./score-end.js";
 import { blockedTracks, lengthsInRange, type BlockedTrack } from "./unwritable.js";
 import { songForOutput } from "./pitchless.js";
 import { audibleTempo, gameReadyText, gameSource, sameTempo, shortestWriting, spliceText, surgicalSource, tempoTokens } from "./tempo-text.js";
@@ -364,7 +364,7 @@ export function gamePaste(
   const outside = new Set(ids.filter((id) => !lengthsInRange(written.get(id)!, lengths)));
   const asIs = ids.filter((id, k) => out.asIs[k]);
   // 바라던 자리가 아니라 다 쓴 글이 정말 끝나는 자리로 알린다 (트랙마다의 끝 쉼표와 템포까지 든 글)
-  const reached = out.texts.some((text) => cmp(parseMml(text, { lengths }).gameEnd, end) >= 0);
+  const reached = cmp(writtenEnd(out.texts, lengths), end) >= 0;
   return {
     trackIds,
     texts: trackIds.map((trackId) => ({ trackId, text: written.get(trackId)! })),

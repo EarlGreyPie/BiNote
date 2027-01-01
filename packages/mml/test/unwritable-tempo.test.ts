@@ -47,7 +47,7 @@ describe("다시 쓸 수 없는 트랙에 맡긴 템포", () => {
     const text = "o0<c2 >>>>c2 /* 메모 */ c2 c2";
     const s = song([long, { id: "b", notes: notesOf("b", text), mml: { text } }], tempo);
     expectTempo(s);
-    expect(gameScores(s, 6, 6)[0]!.texts[1]!.text).toBe("l2o0co3cct200c");
+    expect(gameScores(s, 6, 6)[0]!.texts[1]!.text).toBe("l2o0v8co3cct200c");
   });
 
   it("음 가운데 템포도 음을 나눠 적는다", () => {
@@ -60,7 +60,7 @@ describe("다시 쓸 수 없는 트랙에 맡긴 템포", () => {
 
   it("맡긴 템포가 없는 글에는 템포가 없다", () => {
     const s = song([{ id: "b", notes: notesOf("b", "o0<c4d4"), mml: { text: "o0<c4d4" } }], []);
-    expect(gameScores(s, 6, 6)[0]!.texts[0]!.text).toBe("o0cd");
+    expect(gameScores(s, 6, 6)[0]!.texts[0]!.text).toBe("o0v8cd");
   });
 
   it("무작위 곡 200개", () => {

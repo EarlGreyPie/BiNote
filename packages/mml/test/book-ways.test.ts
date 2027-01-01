@@ -48,8 +48,8 @@ describe("bookWays: 악보책 연주 방법", () => {
     checkWays(s, p, now, ways);
     expect(ways[0]!.added[0]).toMatchObject({ number: 4 });
     expect(ways[0]!.people).toBe(1 + ways[0]!.added.length);
-    expect(ways[0]!.toBack).toBe(ways[0]!.added.reduce((n, x) => n + x.notes, 0));
-    expect(now.toBack).toBe(0);
+    expect(ways[0]!.toBack.count).toBe(ways[0]!.added.reduce((n, x) => n + x.notes, 0));
+    expect(now.toBack.count).toBe(0);
     const last = ways.at(-1)!;
     expect(last.books).toBeLessThan(now.books);
     expect(s).toEqual(copy);
@@ -68,11 +68,11 @@ describe("bookWays: 악보책 연주 방법", () => {
     const s = song([track("a", LINE.repeat(6))]);
     const { now, ways } = waysOf(s, p);
     checkWays(s, p, now, ways);
-    expect(ways[0]!).toMatchObject({ people: 1, toBack: 0 });
+    expect(ways[0]!).toMatchObject({ people: 1, toBack: { count: 0, seat: 0 } });
     expect(ways[0]!.added[0]).toMatchObject({ number: 2 });
     // 첫 연주자가 한 트랙만 맡는 악기면 같은 방법도 둘이 친다
     const one = withFirstSeat(p, 1);
-    expect(bookWay(s, ways[0]!.plan, one, ways[0]!.added.map((x) => x.id))).toMatchObject({ people: 1 + ways[0]!.added.length, toBack: ways[0]!.added.reduce((n, x) => n + x.notes, 0) });
+    expect(bookWay(s, ways[0]!.plan, one, ways[0]!.added.map((x) => x.id))).toMatchObject({ people: 1 + ways[0]!.added.length, toBack: { count: ways[0]!.added.reduce((n, x) => n + x.notes, 0), seat: 2 } });
     expect(withFirstSeat(p, 5)).toBe(p);
   });
 

@@ -11,6 +11,7 @@ import { drawWaveStrip, noteStarts } from "./waveDraw";
 import { drawSoundMap, type MapLayer } from "./soundMapDraw";
 import { trackSoundingInstrument, type CanonicalOf } from "./instrumentRange";
 import { foldAreas, foldShift, trackFoldRange } from "./foldView";
+import { KEY_NAME_FONT, KEY_NAME_PAD, KIT_NAME_MIN_ROW } from "./kitStrip";
 import { zoneRows } from "./timbreZones";
 import { isDarkColor, rimColor } from "./staffColor";
 import { labelFits, volumeLabelNotes, type VolumeLabelMode } from "./volumeLabels";
@@ -19,7 +20,8 @@ import {
   playedOf,
   playedStart,
   cmp,
-  crossesTimbre,
+  tieCrosses,
+  tieOffset,
   joinsPitches,
   gridLines,
   inKey,
@@ -90,6 +92,10 @@ export type LandingNote = Pick<GhostNote, "start" | "dur" | "pitch" | "color"> &
 
 /** 피아노롤 한 장을 그릴 때 필요한 것 (PianoRoll.svelte가 넘긴다) */
 export interface RollDrawOptions {
+  /** 드럼 트랙을 선택했을 때 건반에 옥타브 이름 대신 적을 소리 이름 (음 → 글, 실험실 drumNames) */
+  readonly keyNames?: ReadonlyMap<number, string> | undefined;
+  /** 드럼 트랙을 선택했을 때 소리가 나는 음. 나머지 줄을 흐리게 한다. 없으면 흐리게 하지 않는다 */
+  readonly kitPitches?: ReadonlyMap<number, unknown> | undefined;
   readonly view: RollView;
   readonly song: Song;
   readonly activeId: string | undefined;
@@ -383,6 +389,16 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     }
   }
 
+  // 드럼: 소리가 나지 않는 음의 줄을 흐리게 (음은 그대로 넣을 수 있고 곡 검사가 알린다)
+  if (o.kitPitches) {
+    g.fillStyle = o.css("--roll-off-key");
+    for (let p = low; p <= high; p++) {
+      if (o.kitPitches.has(p)) continue;
+      const r = noteRect(v, from, to - from, p);
+      g.fillRect(r.x, r.y, r.w, r.h);
+    }
+  }
+
   // 조표 맞춤: 조표 구간마다 조 밖 줄을 어둡게 (곡 중간 조바꿈은 그 자리부터)
   if (o.keyLock) {
     const marks = [...o.keyLock].sort((a, b) => cmp(a.at, b.at));
@@ -649,19 +665,24 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     }
     g.globalAlpha = isActive ? 0.95 : track.mute ? 0.3 : 0.5;
     // &로 이은 음: 앞 음 끝 가운데에서 뒤 음 시작 가운데로 선을 긋는다 (다른 음이면 비스듬히 = 슬라이딩)
-    // 음색 경계 표시를 켜면 경계를 넘는 &(게임에서 음색이 튄다)는 경고 색으로, 이음 자리에 작은 점을 찍는다
+    // 음색 경계 표시를 켜면 경계를 넘는 &(게임에서 높이가 어긋난다)는 경고 색으로, 이음 자리에 작은 점을 찍는다
     const sorted = [...notes].sort((a, b) => cmp(a.start, b.start));
     const tieColor = o.css("--text");
     const warnColor = o.css("--danger");
+    /** &로 이어 온 사슬에서 마지막으로 새로 친 높이 (경계를 넘었다가 돌아온 자리는 맞게 나므로 경고하지 않는다) */
+    let struck: number | undefined;
     sorted.forEach((n, i) => {
       const next = sorted[i + 1];
+      const head = struck ?? n.pitch;
+      struck = undefined;
       if (n.tie !== "next" || !next || cmp(add(n.start, n.dur), next.start) !== 0) return;
+      struck = head;
       const at = toFloat(next.start);
       if (at < from || at > to) return;
       const a = noteRect(v, toFloat(n.start), toFloat(n.dur), n.pitch);
       const b = noteRect(v, at, toFloat(next.dur), next.pitch);
       const half = Math.min(6, (horizontal ? a.w : a.h) / 2);
-      const warn = instrument !== undefined && n.pitch !== next.pitch && joinsPitches(profile) && crossesTimbre(profile, instrument, n.pitch, next.pitch);
+      const warn = instrument !== undefined && n.pitch !== next.pitch && joinsPitches(profile) && tieCrosses(profile, instrument, n.pitch, next.pitch) && tieOffset(profile, instrument, head, next.pitch) !== 0;
       g.strokeStyle = warn ? warnColor : tieColor;
       g.lineWidth = isActive ? 2 : 1;
       g.beginPath();
@@ -1086,13 +1107,32 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   g.fillStyle = line;
   if (horizontal) g.fillRect(v.keyboard - 1, 0, 1, v.height);
   else g.fillRect(0, strip.y, v.width, 1);
+  g.font = KEY_NAME_FONT;
+  // 드럼 소리 이름: 줄 가운데에 맞춘다. 소리가 나는 음은 모두 흰건반이라 검은건반과 겹치지 않는다. 세로 롤은 이름을 세워 적는다
+  if (o.keyNames && k >= KIT_NAME_MIN_ROW) {
+    g.textBaseline = "middle";
+    for (const [p, name] of o.keyNames) {
+      if (p < low || p > high) continue;
+      const mid = along(p + 0.5) + 0.5;
+      const on = lit.get(p);
+      g.fillStyle = on && isDarkColor(on) ? "#fff" : "#333";
+      if (horizontal) g.fillText(name, outside ? v.keyboard - g.measureText(name).width - KEY_NAME_PAD : KEY_NAME_PAD, mid);
+      else {
+        g.save();
+        g.translate(mid, v.height - KEY_NAME_PAD);
+        g.rotate(-Math.PI / 2);
+        g.fillText(name, 0, 0);
+        g.restore();
+      }
+    }
+    g.textBaseline = "alphabetic";
+  }
   g.fillStyle = "#555";
-  g.font = '10px "Pretendard GOV", system-ui, sans-serif';
-  for (let p = low; p <= high; p++) {
+  for (let p = low; p <= high && !o.kitPitches && !o.keyNames; p++) {
     if (p % 12 !== 0) continue;
     const name = `o${octaveOf(p)}c`;
     // 이름은 흰건반이 넓게 보이는 쪽에 쓴다
-    if (horizontal) g.fillText(name, outside ? v.keyboard - g.measureText(name).width - 4 : 4, along(p) - 2);
+    if (horizontal) g.fillText(name, outside ? v.keyboard - g.measureText(name).width - KEY_NAME_PAD : KEY_NAME_PAD, along(p) - 2);
     else g.fillText(`o${octaveOf(p)}`, along(p) + 1, v.height - 4);
   }
 

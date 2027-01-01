@@ -3,6 +3,7 @@
   import { fewerScrolls, splitParts, type BookFit, type FewerScrolls, type UnwritableSpot } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
   import { t } from "./i18n.svelte";
+  import FitPart from "./FitPart.svelte";
   import BlockedNote from "./BlockedNote.svelte";
   import { pasteTitle } from "./pasteTitle";
   import TitleCopy from "./TitleCopy.svelte";
@@ -61,7 +62,7 @@
 </script>
 
 <div class="scrolls">
-  <p class="muted help">{t("ui.scrollHelp")}</p>
+  <FitPart kind="result">
   {#if profile.exportNotice}<p class="note msg-warn">{t(profile.exportNotice as MessageKey)}</p>{/if}
   <div class="headline">
     <strong>{t("ui.scrollCount", { count: split.scrolls })}</strong>
@@ -91,6 +92,8 @@
     </div>
   {/if}
 
+  </FitPart>
+  <FitPart kind="detail">
   {#each split.books as book, b (`${book.playerId}:${book.index}`)}
     <section>
       <h3>{playerName(book.playerId)}{book.index > 0 ? ` #${book.index + 1}` : ""}</h3>
@@ -121,9 +124,15 @@
       </table>
     </section>
   {/each}
+  </FitPart>
 </div>
 
 <style>
+  .scrolls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
   .headline,
   .fewer {
     display: flex;

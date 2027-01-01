@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** 악보1 = 류트 3트랙 + 플루트 1트랙 + 바이올린 1트랙, 악보2 = 피아노 1트랙 (짧다). 5명 가운데 하나는 이름이 있다 */
-function project(): string {
+function project(crowded = false): string {
   const F = (n: number, d = 1) => ({ n, d });
   const track = (id: string, playerId: string, bars: number, own?: string) => ({
     id,
@@ -40,15 +40,15 @@ function project(): string {
         { id: "p1", name: "", instrument: { canonical: "lute" } },
         { id: "p2", name: "", instrument: { canonical: "piano" } },
       ],
-      tracks: [track("a", "p1", 8), track("b", "p1", 8), track("c", "p1", 8), track("d", "p1", 8, "flute"), track("e", "p1", 8, "violin"), track("f", "p2", 4)],
+      tracks: [track("a", "p1", 8), track("b", "p1", 8), track("c", "p1", 8), track("d", "p1", 8, "flute"), track("e", "p1", 8, "violin"), track("f", "p2", 4), ...(crowded ? ["g", "h", "i", "j", "k", "l"].map((id) => track(id, "p2", 4)) : [])],
       sources: [],
       roles: [{ seat: "p1", who: "얼그레이" }],
     },
   });
 }
-async function openProject(page: Page) {
+async function openProject(page: Page, crowded = false) {
   await openApp(page);
-  await page.locator("input[type=file]").first().setInputFiles({ name: "밤 산책.mme", mimeType: "application/json", buffer: Buffer.from(project()) });
+  await page.locator("input[type=file]").first().setInputFiles({ name: "밤 산책.mme", mimeType: "application/json", buffer: Buffer.from(project(crowded)) });
   await expect(page.getByRole("button", { name: "실험실", exact: true })).toBeVisible();
   await focusRoll(page);
 }
@@ -65,7 +65,10 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     await page.locator(".topbar, .toolbar").getByRole("button", { name: view, exact: true }).first().click();
     await openCard(page);
     await expect(card(page)).toContainText("연주자 4명 · 16초 · 8마디 · t120 · 트랙 6개");
-    await expect(card(page)).toContainText("악보마다 길이가 다릅니다 (악보1 0:16, 악보2 0:08)");
+    // 먼저 끝나는 악보2(8초)도 복사하면 곡 끝까지 채우므로 같은 길이로 적고, 문제로 알리지 않는다
+    for (const score of ["악보1", "악보2"]) await expect(card(page).getByRole("heading", { name: `${score} 16초` })).toBeVisible();
+    await expect(card(page)).toContainText("모든 악보가 함께 끝납니다. 먼저 끝나는 악보(악보2)는 복사할 때 끝을 쉼표로 채웁니다");
+    await expect(card(page).getByRole("region", { name: "알림" })).toHaveCount(0);
     // 이름 칸과 복사는 "역할표 만들기"를 눌러야 나온다. 적어 둔 이름은 접혀 있어도 보인다
     await expect(card(page).getByRole("textbox")).toHaveCount(0);
     await expect(card(page).getByRole("button", { name: "역할표 복사" })).toHaveCount(0);
@@ -79,10 +82,11 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
 }
 
 test("맡을 사람은 실행 취소 한 칸이고, 알림의 버튼은 그 악보 트랙으로 간다", async ({ page }) => {
-  await openProject(page);
+  // 악보2에 7트랙이 있어 한도를 넘는다고 알린다
+  await openProject(page, true);
   await openCard(page);
   await makeRoles(card(page));
-  const who = card(page).getByRole("textbox", { name: "악보2 트랙 1 맡을 사람" });
+  const who = card(page).getByRole("textbox", { name: "악보2 트랙 1-3 맡을 사람" });
   await who.fill("  홍차 ");
   await who.press("Tab");
   await expect(who).toHaveValue("홍차");
@@ -171,6 +175,7 @@ test("내보내기 창: 혼자 치는 곡은 접힌 한 줄", async ({ page }) =
 test("살펴보기 칸의 버튼과 명령 찾기(역할표)로도 연다", async ({ page }) => {
   await openProject(page);
   await page.keyboard.press("Alt+]");
+  await page.locator("aside.side-pane.left").getByRole("button", { name: /^♪? ?곡 전체/ }).click();
   await page.getByRole("button", { name: "합주 안내…" }).click();
   await expect(card(page)).toBeVisible();
   await card(page).getByRole("button", { name: "닫기" }).click();

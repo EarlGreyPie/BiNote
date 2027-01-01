@@ -93,7 +93,7 @@ describe("MML@ 글 머리줄과 권 잇기", () => {
     // 마지막 권 d4r4t120은 끝 쉼표까지 길이가 1/2이다. 이은 트랙은 원문이 없어 쉼표를 잃고 곡이 1/2에서 끝났다
     const { song } = readMmlAt("MML@c4;\nMML@d4r4t120;", { mode: "book", gapMs: null });
     expect(scoreEnd(song.tracks)).toEqual({ n: 3, d: 4 });
-    expect(gameScores(song, songChordsPerScore(song))[0]!.text).toBe("MML@cdr4t120;");
+    expect(gameScores(song, songChordsPerScore(song))[0]!.text).toBe("MML@v8cdr4t120;");
   });
 
   it("틈이 없을 때 앞 권 끝에 붙은 t가 다음 권 빠르기를 덮지 않는다", () => {

@@ -1,5 +1,5 @@
 /**
- * 구글 로그인만 맡는 서버 함수 (실험실 drive). Cloudflare Workers와 Pages Functions에서 돈다. 앱 묶음에는 들어가지 않는다.
+ * 구글 로그인만 맡는 서버 함수. Cloudflare Workers와 Pages Functions에서 돈다. 앱 묶음에는 들어가지 않는다.
  * 곡은 이 함수를 지나지 않는다. 오래 쓰는 로그인 정보(refresh token)는 암호화해 그 기기의 HttpOnly 쿠키에만 두고, 서버에는 남기지 않는다.
  * 비밀 값(GOOGLE_CLIENT_SECRET)은 배포하는 곳의 비밀 칸에만 넣는다
  */

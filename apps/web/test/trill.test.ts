@@ -92,9 +92,9 @@ describe("트릴", () => {
   });
 
   it("상대 음이 악기 음역 밖이라 접히면 간격이 달라지므로 건너뛴다", () => {
-    const r = run(songOf([n("a", rat(0), rat(1, 4), 70)]), ["a"], { offset: -2, instrumentOf: () => "cat-harmonica" });
+    const r = run(songOf([n("a", rat(0), rat(1, 4), 68)]), ["a"], { offset: -2, instrumentOf: () => "cat-harmonica" });
     expect(r.skipped.range).toBe(1);
-    expect(run(songOf([n("a", rat(0), rat(1, 4), 70)]), ["a"], { offset: 2, instrumentOf: () => "cat-harmonica" }).made).toBe(1);
+    expect(run(songOf([n("a", rat(0), rat(1, 4), 68)]), ["a"], { offset: 2, instrumentOf: () => "cat-harmonica" }).made).toBe(1);
   });
 
   it("화음을 함께 고르면 같은 연주자 두 트랙에도 저마다 건다 (다른 연주자도 따로)", () => {

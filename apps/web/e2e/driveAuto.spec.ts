@@ -3,7 +3,7 @@ import { FakeDrive } from "../test/fakeDrive";
 import { device, drive, edit, type Net, flashed, open, openFromDrive, saveToDrive } from "./driveFixtures";
 import { askDialog, expect, menu, openApp, pasteAsNewSong, SAMPLE_MML, test, trackEditor } from "./fixtures";
 
-// 드라이브 자동 이어 쓰기 (실험실 driveAuto). 브라우저 두 개를 두 기기로 쓴다. 구글과 로그인 함수는 가짜로 답한다
+// 드라이브 자동 이어 쓰기. 브라우저 두 개를 두 기기로 쓴다. 구글과 로그인 함수는 가짜로 답한다
 test.describe.configure({ timeout: 120_000 });
 
 const status = (page: Page) => page.locator(".status-btn.drive");
@@ -441,8 +441,8 @@ test("한 탭에서 자동 이어 쓰기를 끄면 다른 탭도 멈춘다", asy
   await synced(pc);
   const second = await pc.context().newPage();
   await openApp(second);
-  await second.getByRole("button", { name: "실험실", exact: true }).click();
-  await second.getByRole("menuitem", { name: /^가져오기·내보내기/ }).click();
+  await second.getByRole("button", { name: "파일", exact: true }).click();
+  await second.getByRole("menuitem", { name: /^구글 드라이브/ }).click();
   await second.getByRole("menuitem", { name: /드라이브 자동 이어 쓰기/ }).click();
   await expect(status(pc)).toHaveCount(0);
   await edit(pc, "l4gggg");

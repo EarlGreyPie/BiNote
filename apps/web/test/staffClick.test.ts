@@ -27,6 +27,7 @@ describe("오선 눌러 넣기: 누른 자리의 높이", () => {
     const c5 = 5 * 7;
     expect(linePitch(c5, 0, 0)).toBe(72);
     expect(linePitch(c5 + 3, 1, 0)).toBe(78); // 사장조의 파는 파♯
+    expect(linePitch(c5 + 3, undefined, 0)).toBe(77); // 조표를 따르지 않는 트랙(드럼)
     expect(linePitch(c5 + 6, -1, 0)).toBe(82); // 바장조의 시는 시♭
     expect(linePitch(c5, 0, 12)).toBe(60);
     expect(linePitch(-20, 0, 0)).toBeUndefined();

@@ -30,6 +30,18 @@ describe("v 음량 곡선 (실측)", () => {
   });
 });
 
+describe("칸으로 찍는 타악기의 약·중·강", () => {
+  it.each([MOBILE_PROFILE, PC_PROFILE])("$label: 볼륨 범위 안이고 단계마다 5~6.5dB로 고르다", (profile) => {
+    const { soft, medium, strong } = profile.hitVolumes;
+    const db = (v: number) => profile.volumeCurve[v - profile.volume.min]!;
+    expect(strong).toBeLessThanOrEqual(profile.volume.max);
+    for (const step of [db(strong) - db(medium), db(medium) - db(soft)]) {
+      expect(step).toBeGreaterThan(5);
+      expect(step).toBeLessThan(6.5);
+    }
+  });
+});
+
 describe("축음기 (2026-10-16 실측)", () => {
   it("프리셋 이름 Gramophone을 알아보고 악보 하나에 3트랙", () => {
     expect(instrumentByName("Gramophone")?.id).toBe("gramophone");
@@ -127,29 +139,42 @@ describe("실측 전 항목 (pending)", () => {
     }
   });
 
+  it("낮은 음역은 반음씩 잰 값이다: 플루트·샬루모 o2e, 고양이 하모니카 o4g (2027-01-01 녹음)", () => {
+    expect(["flute", "chalumeau", "cat-harmonica"].map((id) => soundingRangeOf(MOBILE_PROFILE, id).low)).toEqual([40, 40, 67]);
+    expect([foldPitch(40, soundingRangeOf(MOBILE_PROFILE, "flute")), foldPitch(39, soundingRangeOf(MOBILE_PROFILE, "flute"))]).toEqual([40, 51]);
+    // 고양이 하모니카 맨 아래 구간은 o4g부터 하나다 (o4a 녹음 0.70초)
+    expect(sampleSecondsAt(MOBILE_PROFILE, "cat-harmonica", 69)).toBeCloseTo(0.7, 1);
+  });
+
   it("이미 실측한 볼륨 곡선·악기별 음역·트레몰로 빠르기는 실측 전이 아니다", () => {
     for (const measured of ["volumeCurve", "soundingRangeInstruments", "ornamentFastRate", "fourthTrackSound"]) expect(keys).not.toContain(measured);
   });
 
   it("주석에만 있던 실측 전 항목이 목록에 있다", () => {
-    for (const key of ["mobileInstrumentPrograms", "trillVolumePattern", "tieBendLimit", "lengthAfterTie", "octaveCrossingAccidental"] as const)
+    for (const key of ["mobileInstrumentPrograms", "trillVolumePattern", "tempoChannelScope"] as const)
       expect(isPending(MOBILE_PROFILE, key)).toBe(true);
   });
 
+  it("모바일에서 2027-01-01에 확인한 것은 PC에서만 실측 전이다", () => {
+    for (const key of ["accompFold", "emptyFirstTrack", "tieBendLimit", "lengthAfterTie", "octaveCrossingAccidental", "nCommand"] as const)
+      expect([key, isPending(MOBILE_PROFILE, key), isPending(PC_PROFILE, key)]).toEqual([key, false, true]);
+    expect(new Set(PC_PROFILE.pending.map((p) => p.key)).size).toBe(PC_PROFILE.pending.length);
+  });
+
   it("악기를 주면 그 악기에 걸린 항목만 실측 전으로 본다", () => {
-    expect(isPending(MOBILE_PROFILE, "sampleDecay", "cat-harmonica")).toBe(true);
+    expect(isPending(MOBILE_PROFILE, "sampleDecay", "bass-drum")).toBe(true);
     expect(isPending(MOBILE_PROFILE, "sampleDecay", "piano")).toBe(false);
     // 악기 목록이 없는 항목은 어느 악기든 실측 전
-    expect(isPending(MOBILE_PROFILE, "tieBendLimit", "piano")).toBe(true);
+    expect(isPending(MOBILE_PROFILE, "trillVolumePattern", "piano")).toBe(true);
     expect(pendingItem(MOBILE_PROFILE, "sampleDecay", "cymbal")?.scope).toBe("sound");
     // 목록에서 지우면(실측하면) 더는 실측 전이 아니다
-    const measured: GameProfile = { ...MOBILE_PROFILE, pending: MOBILE_PROFILE.pending.filter((p) => p.key !== "tieBendLimit") };
-    expect(isPending(measured, "tieBendLimit")).toBe(false);
+    const measured: GameProfile = { ...MOBILE_PROFILE, pending: MOBILE_PROFILE.pending.filter((p) => p.key !== "trillVolumePattern") };
+    expect(isPending(measured, "trillVolumePattern")).toBe(false);
   });
 
   it("곳(scope)마다 고를 수 있다", () => {
     const syntax = pendingIn(MOBILE_PROFILE, "syntax").map((p) => p.key);
-    expect(syntax).toContain("lengthAfterTie");
+    expect(syntax).toContain("tempoChannelScope");
     expect(syntax).not.toContain("sampleDecay");
   });
 

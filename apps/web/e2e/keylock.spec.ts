@@ -17,9 +17,9 @@ test("조표에 맞추기: 조 밖 음만 조표대로, 실행 취소 한 번에
   await expect(dialog).toContainText("음 4개 가운데 조 밖 음 1개를 맞춥니다");
   await dialog.getByRole("button", { name: "맞추기", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(await exportMml(page)).toBe("MML@cf+gb;");
+  expect(await exportMml(page)).toBe("MML@v8cf+gb;");
   await page.getByRole("button", { name: "실행 취소" }).click();
-  expect(await exportMml(page)).toBe("MML@cfgb;");
+  expect(await exportMml(page)).toBe("MML@v8cfgb;");
 });
 
 test("조표 맞춤: ↑는 조 안 음계 한 칸씩, 연필로 찍은 음은 조 안 음", async ({ page }) => {
@@ -29,7 +29,7 @@ test("조표 맞춤: ↑는 조 안 음계 한 칸씩, 연필로 찍은 음은 �
   await page.locator("div.roll[role=application]").focus();
   await page.keyboard.press("ArrowUp");
   // G장조: c→d, f(조 밖)→f+로 맞춘 뒤 g, g→a, b→>c
-  expect(await exportMml(page)).toBe("MML@dga>c;");
+  expect(await exportMml(page)).toBe("MML@v8dga>c;");
 
   const roll = page.getByTestId("piano-roll");
   const box = (await roll.boundingBox())!;

@@ -11,7 +11,7 @@ export interface RepitchHost {
   /** 편집 커서 (온음표) */
   cursor(): number | undefined;
   /** 그 음을 적는 조표 */
-  fifthsAt(note: Note): number;
+  fifthsAt(note: Note): number | undefined;
   /** 바꾼 음 목록을 넣는다. 거절하면 false */
   put(trackId: string, notes: Note[], label: string): boolean | void;
   /** 미리 듣기 */

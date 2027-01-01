@@ -80,20 +80,43 @@ function withoutBlanks(text: string): string {
   return out.toLowerCase();
 }
 
+/** 글에 v가 나오기 전의 음 수 (v가 아예 없으면 모든 음). 이 음들의 크기는 글에 없고 읽는 쪽의 처음 값이다 */
+export function notesBeforeVolume(parsed: Pick<ParseResult, "notes" | "values">): number {
+  const at = parsed.values.find((v) => v.kind === "volume")?.span[0] ?? Infinity;
+  const count = parsed.notes.findIndex((n) => n.span[0] > at);
+  return count < 0 ? parsed.notes.length : count;
+}
+
+/**
+ * 첫 음 앞에 v가 없는 글이면 끼울 v (편집기가 읽은 크기). 게임은 v 없는 트랙을 v15로 치므로(모바일 2027-01-01 실측)
+ * 원문을 게임에 그대로 넣을 때도 출력기(PrintOptions.volume)처럼 첫 음의 v를 적어야 화면에서 듣던 크기로 난다
+ */
+function firstVolume(parsed: ParseResult): { readonly at: number; readonly text: string } | undefined {
+  const first = parsed.notes[0];
+  if (!first || notesBeforeVolume(parsed) === 0) return undefined;
+  return { at: first.span[0], text: `v${first.vol}` };
+}
+
 /**
  * 화면 글을 그대로 게임에 넣을 때(출력기로 쓸 수 없는 트랙) 게임이 막는 것을 벗긴다: 주석·빈칸·줄바꿈과
  * 파서가 건너뛴 모르는 글자. 게임은 `c 4`처럼 빈칸이 든 글을 "사용할 수 없는 악보"로 막는다 (실측 2026-11-02).
- * 모르는 글자는 빈칸을 벗기면 앞 명령에 붙어 뜻이 바뀌므로(`f 4` → `f4`) 편집기가 읽은 대로 함께 지운다
+ * 모르는 글자는 빈칸을 벗기면 앞 명령에 붙어 뜻이 바뀌므로(`f 4` → `f4`) 편집기가 읽은 대로 함께 지운다.
+ * 첫 음에 v가 없으면 적는다 (firstVolume)
  */
 export function gameReadyText(text: string): string {
-  const skipped = parseMml(text).diagnostics.filter((d) => d.code === "unknown-char").map((d) => d.span);
-  const edits = skipped.map(([from, to]) => ({ span: [from, to] as const, text: "" }));
+  const parsed = parseMml(text);
+  const skipped = parsed.diagnostics.filter((d) => d.code === "unknown-char").map((d) => d.span);
+  const vol = firstVolume(parsed);
+  const edits = [
+    ...skipped.map(([from, to]) => ({ span: [from, to] as const, text: "" })),
+    ...(vol ? [{ span: [vol.at, vol.at] as const, text: vol.text }] : []),
+  ];
   return withoutBlanks(edits.length > 0 ? spliceText(text, edits) : text);
 }
 
 /**
  * 원문을 게임에 넣을 글로 줄인다: 원문의 t를 모두 지우고 tempo(곡 위치)를 그 자리 음·쉼표 앞에 다시 적은 뒤,
- * 주석·빈칸·줄바꿈을 벗긴다. 사용자가 쓴 표기는 그대로라 출력기 글보다 짧을 때가 있다.
+ * 주석·빈칸·줄바꿈을 벗기고, 첫 음에 v가 없으면 적는다 (firstVolume). 사용자가 쓴 표기는 그대로라 출력기 글보다 짧을 때가 있다.
  * 원문에 offset이 있거나, 경고·오류가 있거나, 프로필 범위 밖 값(길이·점·옥타브·볼륨)이 있거나,
  * 템포를 끼울 음 경계가 없으면 undefined. 소리가 같은지는 고르는 쪽(shortestWriting)이 다시 읽어 본다
  */
@@ -117,6 +140,8 @@ export function gameSource(source: TrackText, tempo: readonly TempoEvent[], prof
     if (at === undefined) return undefined;
     inserts.set(at, (inserts.get(at) ?? "") + `t${e.bpm}`);
   }
+  const vol = firstVolume(parsed);
+  if (vol) inserts.set(vol.at, (inserts.get(vol.at) ?? "") + vol.text);
   const edits = [
     ...tempoTokens(source, parsed).map((t) => ({ span: t.span, text: "" })),
     ...[...inserts].map(([at, text]) => ({ span: [at, at] as const, text })),

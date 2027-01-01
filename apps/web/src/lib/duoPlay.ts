@@ -46,6 +46,8 @@ export function duoBlockText(block: DuoPlayBlock | undefined, profile: GameProfi
   switch (block) {
     case "solo":
       return say("ui.duoBlockSolo");
+    case "one":
+      return say("ui.duoBlockOne");
     case "instrument":
       return say("ui.duoBlockInstrument");
     case "few":

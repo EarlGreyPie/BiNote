@@ -71,10 +71,12 @@ test("같은 악기 악보 둘을 병합 계획대로 악보 하나로 줄이고
     await expect(targets.getByRole("button", { name: "6트랙으로 줄이기" })).toHaveAttribute("aria-pressed", "true");
     await expect(targets.getByRole("button", { name: "7트랙으로 줄이기" })).toHaveCount(0);
     if (view === "타브") {
-      // 1단계로는 한 악보에 다 못 넣는다
-      await expect(dialog.getByText(/1단계에서 \d+트랙까지만 줄어 악보 하나\(6트랙\)에 넣을 수 없습니다/)).toBeVisible();
+      // 음을 빼지 않으면 한 악보에 다 못 넣는다
+      const limit = dialog.getByRole("radiogroup", { name: "빼는 음 제한" });
+      await limit.getByRole("radio", { name: "빼지 않음" }).check();
+      await expect(dialog.getByText(/지금 빼는 음 제한으로는 확인한 계획이 \d+트랙까지만 줄어 악보 하나\(6트랙\)에 넣을 수 없습니다/)).toBeVisible();
       await expect(dialog.getByRole("button", { name: /적용$/ })).toBeDisabled();
-      await dialog.getByRole("button", { name: "3단계로 찾기" }).click();
+      await limit.getByRole("radio", { name: "없음" }).check();
     }
     await expect(dialog.getByText(/조합 462개 가운데 \d+개를 확인했습니다/)).toBeVisible({ timeout: 90_000 });
     const plans = dialog.getByRole("radiogroup", { name: "병합 계획" });
@@ -122,7 +124,6 @@ test("직접 고치면 직접 만든 계획이 되고, 한도보다 많이 남�
   await openSample(page);
   const dialog = await openMerge(page);
   await dialog.getByRole("combobox", { name: "트랙 묶음" }).selectOption({ label: JOIN });
-  await dialog.getByText("3단계", { exact: true }).click();
   // 찾기가 끝나 추천 계획이 표에 채워진 다음에 고친다 (그 전에 고치면 처음 역할에서 시작한다)
   await expect(dialog.getByText(/조합 462개 가운데 \d+개를 확인했습니다/)).toBeVisible({ timeout: 90_000 });
   await expect(dialog.getByRole("radiogroup", { name: "병합 계획" }).getByRole("radio").first()).toBeChecked();
@@ -157,7 +158,6 @@ test("폰(390 × 844): 병합할 악보와 계획이 화면 안에 든다", asyn
   const dialog = await openMerge(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await dialog.getByRole("combobox", { name: "트랙 묶음" }).selectOption({ label: JOIN });
-  await dialog.getByText("3단계", { exact: true }).click();
   await expect(dialog.getByRole("radiogroup", { name: "병합 계획" }).getByRole("radio")).toHaveCount(3);
   await expect.poll(() => dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
   for (const part of [dialog.getByRole("region", { name: "병합할 악보" }), dialog.getByRole("radiogroup", { name: "병합 계획" })]) {

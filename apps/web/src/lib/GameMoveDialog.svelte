@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { PROFILES, songProfile, usesTicks, type GameProfile, type Song } from "@mmlce/core";
   import { gameMovePlan, KEEP_INSTRUMENT, type GameMoveChoices, type GameMoveOptions, type GameMovePlan, type MoveSlot, type TupletChoices } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
@@ -123,7 +124,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose} aria-labelledby="game-move-title">
+<DialogFrame>
+{#snippet head()}
   <h2 id="game-move-title">{t("ui.gameMoveTo", { game: gameLabel })}</h2>
+{/snippet}
   <p class="muted">{t("ui.gameMoveHelp")}</p>
   <div class="games">
     <label title={t("ui.gameMoveFromHelp")}>
@@ -248,14 +252,15 @@
     </label>
   </fieldset>
 
-  <div class="actions">
+{#snippet foot()}
     <button aria-pressed={listening} disabled={!listening && !plan.song} title={t("ui.gameMoveListenHelp", { game: gameShort(gameKind(toId)) })} onclick={() => (listening ? onstoplisten() : plan.song && onlisten(plan.song))}>
       {listening ? `■ ${t("ui.mergeListenStop")}` : `▶ ${t("ui.mergeListen")}`}
     </button>
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!plan.ready || busy} onclick={apply}>{t("ui.gameMoveApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>

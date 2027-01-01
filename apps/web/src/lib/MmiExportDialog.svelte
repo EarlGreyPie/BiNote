@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { songProfile, trackInstrument, usesTicks, type Song } from "@mmlce/core";
   import { mmiLayout, type MmiLayoutEntry, type WriteMmiOptions } from "@mmlce/fileio";
   import { ask } from "./ask.svelte";
@@ -131,7 +132,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.mmiExportTitle")}</h2>
+{/snippet}
   <div class="modes" role="radiogroup">
     <label><input type="radio" name="mmi-mode" checked={!manual} onchange={() => (manual = false)} />{t("ui.mmiExportAuto")}</label>
     <label><input type="radio" name="mmi-mode" checked={manual} onchange={startManual} />{t("ui.mmiExportManual")}</label>
@@ -229,10 +233,11 @@
     <input type="checkbox" checked={mmiPrefs.exportQuick} onchange={(e) => setMmiExportQuick(e.currentTarget.checked)} />
     {t("ui.mmiQuickNext")}
   </label>
-  <div class="actions">
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={manual ? filled.length === 0 : ordered.length === 0} onclick={save}>{t("ui.saveMmi")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>

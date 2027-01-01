@@ -65,7 +65,7 @@ test.describe("실험실 켬", () => {
       // 피아노는 마비노기에서 한 옥타브 위로 나므로 한 옥타브 아래에 적는다
       const moved = await exportScores(page);
       expect(moved).toHaveLength(2);
-      expect(moved[0]).toBe("MML@<v13cdef,<efga,<gab>c;");
+      expect(moved[0]).toBe("MML@<v13cdef,<v8efga,<v8gab>c;");
       await undo(page);
       await charLimit(page, 2400);
       expect(await exportMml(page)).toBe(before);

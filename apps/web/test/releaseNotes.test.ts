@@ -43,6 +43,17 @@ describe("renderNotes", () => {
   });
 });
 
+describe("renderNotes 표", () => {
+  it("머리와 줄을 표로 그리고, 앞뒤 문단은 따로 둔다", () => {
+    expect(renderNotes("앞\r\n\r\n| 이전 | 새 |\r\n| --- | :-: |\r\n| 서식 | **템플릿** |\r\n| <b> |\r\n\r\n뒤")).toBe(
+      "<p>앞</p><table><thead><tr><th>이전</th><th>새</th></tr></thead><tbody><tr><td>서식</td><td><strong>템플릿</strong></td></tr><tr><td>&lt;b&gt;</td><td></td></tr></tbody></table><p>뒤</p>",
+    );
+  });
+  it("구분 줄이 없으면 표로 보지 않는다", () => {
+    expect(renderNotes("| 가 | 나 |")).toBe("<p>| 가 | 나 |</p>");
+  });
+});
+
 describe("renderNotes 특수 입력", () => {
   it("$ 기호가 든 이어진 목록 줄을 그대로 둔다", () => {
     expect(renderNotes("- a\n  $` $' $&")).toBe("<ul><li>a $` $' $&amp;</li></ul>");

@@ -17,5 +17,5 @@ test("MML로 내보내기: 짧은 악보를 복사하면 곡 끝까지 쉼표가
   await expect(note).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await dialog.getByRole("button", { name: /^선택한 트랙 복사/ }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("MML@l1t100cdr1r1t100;");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("MML@l1t100v8cdr1r1t100;");
 });

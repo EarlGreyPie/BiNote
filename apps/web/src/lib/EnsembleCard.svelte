@@ -1,7 +1,7 @@
 <script lang="ts">
   import { roleOf, type GameProfile, type Song } from "@mmlce/core";
   import { cutPlaces, type EnsembleNotice, type EnsembleSeat, type EnsembleSummary } from "@mmlce/mml";
-  import { clocks, ensembleLine, lengthText, ROLE_TABLE_LIMIT, roleTable, seatName } from "./ensembleText";
+  import { ensembleLine, lengthText, ROLE_TABLE_LIMIT, roleTable, seatName } from "./ensembleText";
   import { instrumentName, t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
 
@@ -40,8 +40,9 @@
   const nameOf = (id: string) => song.tracks.find((tr) => tr.id === id)?.name ?? id;
   const names = (seat: EnsembleSeat) => seat.tracks.map((x) => nameOf(x.id)).join(", ");
 
+  const scoreNames = (numbers: readonly number[]) => numbers.map((n) => t("ui.scoreN", { n })).join(", ");
+
   function noticeText(n: EnsembleNotice): string {
-    const score = (number: number) => t("ui.scoreN", { n: number });
     switch (n.kind) {
       case "blocked":
         return t("ui.ensembleBlocked", { count: n.trackIds.length });
@@ -53,10 +54,8 @@
         return t("ui.ensembleTooMany", { count: n.count, limit: n.limit });
       case "solo":
         return t("ui.ensembleSolo", { count: n.trackIds.length });
-      case "lengths": {
-        const at = clocks(n.scores.map((s) => s.seconds));
-        return t("ui.ensembleLengths", { list: n.scores.map((s, i) => `${score(s.number)} ${at[i]}`).join(", ") });
-      }
+      case "short":
+        return t("ui.ensembleShort", { list: scoreNames(n.scores) });
     }
   }
   /** 알림마다 버튼: 고치는 창이 있으면 그 창, 없으면 그 트랙·악보로 */
@@ -161,6 +160,7 @@
       </section>
     {/each}
 
+    {#if summary.filled.length > 0 && !rows}<p class="note muted">{t("ui.ensembleFilled", { list: scoreNames(summary.filled) })}</p>{/if}
     {#if notices.length > 0 && !rows}
       <section aria-label={t("ui.ensembleNotices")}>
         <h3>{t("ui.ensembleNotices")}</h3>

@@ -345,6 +345,8 @@ export interface NoteClip {
    * 있으면 피아노롤은 층을 제 트랙에 붙인다. 타브는 보지 않고 층 순서대로 붙인다
    */
   readonly trackIds?: readonly string[];
+  /** 복사한 곡의 게임과 층마다의 악기 (다른 게임 곡에 붙일 때 들리던 높이를 지키는 데 쓴다). 없으면 적은 높이 그대로 붙인다 */
+  readonly game?: { readonly profileId: string; readonly instruments: readonly string[] };
 }
 
 /**

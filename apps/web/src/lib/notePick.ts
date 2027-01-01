@@ -1,4 +1,4 @@
-import { add, cmp, div, meterGrid, rat, sub, ZERO, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
+import { add, cmp, div, followsKey, meterGrid, rat, sub, ZERO, type Note, type Rat, type Song, type TimeSigEvent } from "@mmlce/core";
 
 /**
  * 조건으로 음 고르기 (실험실). 곡을 바꾸지 않고 조건에 맞는 음 id만 돌려준다.
@@ -38,9 +38,9 @@ export interface PickTrack {
  * 후보 음(candidates: 트랙 id → 고를 수 있는 음 id) 가운데 rule을 모두 만족하는 음 id. 화음 위치는 후보가 아닌 음까지
  * 같은 연주자의 모든 트랙 음으로 센다 (범위를 한 트랙으로 좁혀도 "가장 높은 음"이 악보에서의 뜻을 지키게)
  */
-export function pickNotes(song: Pick<Song, "tracks" | "timeSig">, candidates: ReadonlyMap<string, ReadonlySet<string> | "all">, rule: PickRule): string[] {
+export function pickNotes(song: Song, candidates: ReadonlyMap<string, ReadonlySet<string> | "all">, rule: PickRule): string[] {
   const out: string[] = [];
-  const places = rule.chord ? chordPlaces(song.tracks) : undefined;
+  const places = rule.chord ? chordPlaces(song.tracks, (t) => !followsKey(song, t)) : undefined;
   const beatOf = rule.beat ? beatTester(song.timeSig) : undefined;
   for (const track of song.tracks) {
     const allowed = candidates.get(track.id);
@@ -75,12 +75,13 @@ export function tiedIds(notes: readonly Note[]): Set<string> {
   return out;
 }
 
-/** 음 id → 그 음의 화음 위치들 (혼자면 top과 bottom 둘 다). 같은 연주자의 트랙끼리, 같은 시작끼리 센다. v0 음도 센다 */
-export function chordPlaces(tracks: readonly PickTrack[]): Map<string, Set<ChordPlace>> {
+/** 음 id → 그 음의 화음 위치들 (혼자면 top과 bottom 둘 다). 같은 연주자의 트랙끼리, 같은 시작끼리 센다. v0 음도 센다. 타악기는 가락과 따로 센다 */
+export function chordPlaces<T extends PickTrack>(tracks: readonly T[], percussion: (track: T) => boolean = () => false): Map<string, Set<ChordPlace>> {
   const groups = new Map<string, Note[]>();
   for (const t of tracks) {
+    const kind = percussion(t) ? "drum" : "";
     for (const n of t.notes) {
-      const key = `${t.playerId}@${n.start.n}/${n.start.d}`;
+      const key = `${kind}${t.playerId}@${n.start.n}/${n.start.d}`;
       const list = groups.get(key);
       if (list) list.push(n);
       else groups.set(key, [n]);

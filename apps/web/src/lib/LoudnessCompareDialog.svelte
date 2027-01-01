@@ -1,5 +1,6 @@
 <script lang="ts">
   import { toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { t } from "./i18n.svelte";
   import { compareLoudness, SUGGEST_DB, type BarLoudness, type ReferencePower } from "./loudnessCompare";
   import { loadStored, parseJson, saveStored } from "./persist";
@@ -72,10 +73,6 @@
 
   let panel: HTMLDialogElement;
   let inLoop = $state(false);
-  $effect(() => {
-    // 모달이 아니라서 뒤의 피아노롤·타브·MML 편집기를 그대로 쓸 수 있다
-    panel.show();
-  });
 
   // 곡 모양은 템포·음 높이·자리가 바뀔 때만 다시 만든다 (v만 고치면 맞춤도 그대로)
   let featureCache: { key: string; features: AlignFeatures } | undefined;
@@ -241,6 +238,7 @@
 
 <dialog
   bind:this={panel}
+  use:floatWindow={{ id: "loudness" }}
   class="panel"
   class:big={prefs.mode === "big"}
   class:moved={prefs.mode === "panel" && !!prefs.at}
@@ -400,11 +398,10 @@
   .panel {
     position: fixed;
     inset: auto 16px 40px auto;
-    margin: 0;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(460px, calc(100vw - 32px));
     max-height: calc(100dvh - 80px);
     overflow: auto;
-    z-index: 40;
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
@@ -414,6 +411,7 @@
   }
   .panel.moved {
     inset: auto;
+    margin: 0;
   }
   .panel.big {
     inset: 0;

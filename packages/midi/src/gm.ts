@@ -1,4 +1,4 @@
-import { drumPitchOf, GM_GONG, instrumentInGame, type DrumPart, type GameProfile } from "@mmlce/core";
+import { drumPitchOf, GM_GONG, heardPitch, instrumentInGame, isKit, type DrumPart, type GameProfile } from "@mmlce/core";
 
 /**
  * GM 악기 번호 → 마비노기 악기 추천. 게임에 없는 악기가 많아서 가까운 악기를 고르고
@@ -128,6 +128,17 @@ export function drumInstrument(pitch: number): "bass-drum" | "cymbal" | undefine
 export function drumKeyPitch(canonical: string, key: number, profile: Pick<GameProfile, "percussionPitch" | "pitchedKeys">): number | undefined {
   if (canonical === "snare-drum" ? !isSnareKey(key) : drumInstrument(key) !== canonical) return undefined;
   return (key === GM_GONG ? profile.pitchedKeys?.[canonical]?.[0] : undefined) ?? profile.percussionPitch;
+}
+
+/**
+ * MIDI 건반이나 패드로 이 악기의 트랙에 칠 때 적을 음. 드럼은 GM 드럼 건반(36 = 베이스 드럼)으로 보고 파일을 가져올 때와 같은 부위로 바꾼다.
+ * 표에 없는 건반은 누른 음 그대로다. 높이가 없는 타악기는 누른 음이 이 게임에서 소리 나지 않을 때만 소리 나는 음으로 바꾼다 (징 건반은 징)
+ */
+export function playedKeyPitch(canonical: string, key: number, profile: GameProfile): number {
+  if (isKit(canonical)) return drumKitPitch(key) ?? key;
+  if (!profile.pitchlessInstruments.includes(canonical)) return key;
+  if (key === GM_GONG) return drumKeyPitch(canonical, key, profile) ?? key;
+  return heardPitch(profile, canonical, key) === undefined ? profile.percussionPitch : key;
 }
 
 /** 작은북으로 칠 GM 드럼 건반인지 (어쿠스틱·일렉트릭 스네어). 작은북은 PC에만 있다 */

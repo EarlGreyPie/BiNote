@@ -169,11 +169,11 @@ describe("묶음 2: 정해진 사례", () => {
     const shaped = gameNotes(q, PC).notes;
     expect(shaped.map((n) => ticksOf(n.dur))).toEqual([19, 19, 20, 19, 19]);
     const text = optimizeMml(q, { profile: PC_PROFILE }).text;
-    expect(text).toBe("l20ccc19cc");
+    expect(text).toBe("l20v8ccc19cc");
     expect(parseMml(text, { lengths: PC }).end).toEqual(rat(1, 4));
     expect(q[1]!.dur).toEqual(rat(1, 20));
     // 모바일은 그대로
-    expect(optimizeMml(q, { profile: MOBILE_PROFILE }).text).toBe("l20ccccc");
+    expect(optimizeMml(q, { profile: MOBILE_PROFILE }).text).toBe("l20v8ccccc");
   });
 
   it("2-2 8분 3잇단·2분 5잇단·4분 7잇단은 묶음이 박에서 끝난다", () => {
@@ -347,7 +347,7 @@ describe("묶음 2: 정해진 사례", () => {
     const s = song([textTrack("a", "l4cdef", "mobile"), textTrack("b", "l20ccccc", "mobile")], "mobile");
     const r = songProfileChange(s, "pc");
     r.song.tracks.forEach((t, k) => expect(t).toBe(s.tracks[k]));
-    expect(firstText({ ...r.song, tracks: [r.song.tracks[1]!] })).toBe("l20ccc19cc");
+    expect(firstText({ ...r.song, tracks: [r.song.tracks[1]!] })).toBe("l20v8ccc19cc");
   });
 
   it("gameAt: 한가운데는 뒤쪽, 틱 없는 한도는 그대로", () => {

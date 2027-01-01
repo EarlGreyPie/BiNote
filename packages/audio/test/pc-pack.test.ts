@@ -67,6 +67,18 @@ describe("PC 게임 음원 불러오기", () => {
   });
 });
 
+describe("모바일 샬루모는 한 옥타브 낮게 난다", () => {
+  it("그 소리를 빌려 쓰는 PC 곡은 적은 높이로 들리게 한 옥타브 올려 보낸다", () => {
+    const r = new SoundPackRegistry();
+    r.add("basic", "basic", { presets: [...MOBILE, preset(6, "Chalumeau")] }, { basic: true });
+    const shiftOf = (profileId: string, id: string) =>
+      assignPatches(buildSchedule(song(profileId, id, [60]), profileId === "pc" ? PC_PROFILE : MOBILE_PROFILE), r).patches[0]!.shift;
+    // 론카도라와 튜바는 기본 소리에 없어 샬루모 소리로 대신한다
+    for (const id of ["chalumeau", "roncadora", "tuba"]) expect(shiftOf("pc", id), id).toBe(12);
+    expect(shiftOf("mobile", "chalumeau")).toBeUndefined();
+  });
+});
+
 describe("PC 악기의 소리 나는 음", () => {
   const notes = (canonical: string, pitches: readonly number[]) =>
     buildSchedule(song("pc", canonical, pitches), PC_PROFILE).events.filter((e) => e.type === "on").map((e) => e.note);

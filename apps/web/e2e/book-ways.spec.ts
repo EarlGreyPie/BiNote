@@ -54,7 +54,7 @@ test("혼자 2권과 둘이 1권을 견줘 선택하고, 적용은 실행 취소
   await expect(two).toBeVisible({ timeout: 60_000 });
   await expect(ways(page).getByText(/보다 나아지지 않아 표시하지 않습니다/)).toBeVisible();
   // 지금 곡 그대로인 방법에는 적용 버튼이 없다
-  await expect(ways(page).getByRole("button", { name: /곡 바꾸기/ })).toHaveCount(0);
+  await expect(dialog(page).getByRole("button", { name: /곡 바꾸기/ })).toHaveCount(0);
   if (process.env.BOOK_WAYS_SHOT) await page.screenshot({ path: `${process.env.BOOK_WAYS_SHOT}/solo.png` });
   await two.check();
   await expect(ways(page).getByText(/혼자 연주하면 4번 트랙부터 들리지 않습니다/)).toBeVisible();
@@ -67,7 +67,7 @@ test("혼자 2권과 둘이 1권을 견줘 선택하고, 적용은 실행 취소
   await ways(page).getByRole("combobox", { name: "첫 연주자 트랙 수" }).selectOption("2");
   await expect(ways(page).getByRole("radio", { name: /둘이 2권/ })).toBeVisible({ timeout: 60_000 });
   await expect(ways(page).getByRole("radio", { name: /셋이 1권/ })).toBeChecked({ timeout: 60_000 });
-  await ways(page).getByRole("button", { name: "‘셋이 1권’ 방법으로 곡 바꾸기" }).click();
+  await dialog(page).getByRole("button", { name: "‘셋이 1권’ 방법으로 곡 바꾸기" }).click();
   await expect(ways(page)).toHaveCount(0);
   await expect(dialog(page).locator(".bar-row")).toHaveCount(4);
   await dialog(page).getByRole("button", { name: "닫기" }).first().click();

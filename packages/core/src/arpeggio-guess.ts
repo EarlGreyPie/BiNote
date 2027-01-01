@@ -2,6 +2,7 @@ import { add, cmp, eq, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
 import type { ArpOrder, ArpStyle } from "./arpeggio.js";
 import type { MadeNotes } from "./made.js";
+import { followsKey } from "./key.js";
 
 /**
  * 기록 없는 아르페지오 알아보기: 만든 기록이 없는 음(전 판에서 만들었거나 .mml로 다시 연 곡)을 사용자가 골라 부르면,
@@ -187,6 +188,11 @@ export type ScoreTrackIds = readonly (readonly string[])[];
 
 /** 이 트랙들이 한 악보에 있으면 그 악보 트랙 (곡 순서대로), 여러 악보에 걸치면 undefined */
 function scoreTracksOf(song: Song, trackIds: ReadonlySet<string>, scores?: ScoreTrackIds): Song["tracks"] | undefined {
+  // 고르지 않은 타악기 트랙은 원래 화음을 짐작하거나 놓는 데 쓰지 않는다
+  return allScoreTracksOf(song, trackIds, scores)?.filter((t) => trackIds.has(t.id) || followsKey(song, t));
+}
+
+function allScoreTracksOf(song: Song, trackIds: ReadonlySet<string>, scores?: ScoreTrackIds): Song["tracks"] | undefined {
   if (!scores) {
     const players = new Set(song.tracks.filter((t) => trackIds.has(t.id)).map((t) => t.playerId));
     if (players.size !== 1) return undefined;

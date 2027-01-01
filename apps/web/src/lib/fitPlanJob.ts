@@ -79,7 +79,7 @@ export function boundPlan(song: Song, plan: FitPlan, base = song): FitPlan {
   };
 }
 
-/** 목표에 못 닿았을 때 미리 계산해 견줄, 지금보다 음을 더 빼는 단계 */
+/** 목표에 못 닿았을 때 미리 계산해 견줄, 빼는 음 제한을 지금보다 푼 값 */
 export const widerCuts = (cut: FitPlanCut): readonly FitPlanCut[] => FIT_PLAN_CUTS.slice(FIT_PLAN_CUTS.indexOf(cut) + 1);
 
 export const planDropped = (plan: FitPlan): DroppedNote[] => plan.drops.flatMap((d) => d.notes.map((note) => ({ trackId: d.trackId, note })));

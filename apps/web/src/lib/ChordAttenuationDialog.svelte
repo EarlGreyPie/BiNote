@@ -21,7 +21,10 @@
 </script>
 
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { parseBarList, type GameProfile } from "@mmlce/core";
+  import ApplyScope from "./ApplyScope.svelte";
+  import { initialLoopMode } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
 
   interface Props {
@@ -45,13 +48,16 @@
   let p = $state<ChordAttPrefs>({ ...initial });
   const min = $derived(profile.volume.min);
   const max = $derived(profile.volume.max);
-  let barMode = $state<"all" | "loop" | "typed">("all");
+  // svelte-ignore state_referenced_locally
+  let barMode = $state<"all" | "loop" | "typed">(initialLoopMode(loopBars, scopes));
   let barText = $state("");
   const typedBars = $derived(parseBarList(barText));
   const bars = $derived<readonly BarRange[] | undefined>(
     scope === "selection" || barMode === "all" ? undefined : barMode === "loop" ? (loopBars ? [loopBars] : []) : (typedBars ?? []),
   );
   const barSpan = (b: BarRange) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
+  /** 적용 버튼 옆에 적을 마디 */
+  const barsLabel = $derived(scope === "selection" ? undefined : barMode === "all" ? "all" : barMode === "loop" ? (loopBars ? barSpan(loopBars) : "") : typedBars ? barText.trim() : "");
   const result = $derived(check(scope, p, bars));
   const span = (s: readonly [number, number] | undefined) => (!s ? "—" : s[0] === s[1] ? `v${s[0]}` : `v${s[0]}-v${s[1]}`);
   /** 1음·2음·3음·4음 이상으로 묶어 보여 준다 */
@@ -91,7 +97,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.chordAtt")}</h2>
+{/snippet}
   <p class="muted small">{t("ui.chordAttHelp")}</p>
   <div class="row">
     {#each scopes as s (s.id)}
@@ -212,18 +221,18 @@
   {#if !p.useBase}
     <p class="muted small">{t("ui.chordAttAgain")}</p>
   {/if}
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
+    <ApplyScope scope={scopes.find((s) => s.id === scope)?.label} bars={barsLabel} />
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={result.changed === 0} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(520px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 8px;
@@ -249,9 +258,6 @@
   }
   input.bars {
     width: 9em;
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

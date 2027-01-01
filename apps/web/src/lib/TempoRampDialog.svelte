@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { bpmAt, rat, toFloat, type BarRange } from "@mmlce/core";
   import type { TempoCurve, TempoRamp } from "@mmlce/mml";
   import BarTargetRow, { initialRampMode, rampTarget, type BarMode, type RampTarget } from "./BarTargetRow.svelte";
@@ -187,7 +188,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.tempoRamp")}</h2>
+{/snippet}
   <BarTargetRow name="tempo-ramp-bars" ramp {loopBars} {loopRange} {notesRange} bind:mode={barMode} bind:text={barText} />
   <div class="seg">
     <button class:on={direction < 0} onclick={() => preset(true)}>{t("ui.tempoRampRit")}</button>
@@ -281,11 +285,11 @@
       </p>
     {/if}
   {/if}
-  <div class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!view || view.steps.length === 0} onclick={apply}>{t("ui.eventApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -362,8 +366,5 @@
   }
   .muted {
     margin: 6px 0 0;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

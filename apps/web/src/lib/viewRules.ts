@@ -74,6 +74,13 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "track.instrumentNext",
   "track.volumeUp",
   "track.volumeDown",
+  "score.volumeUp",
+  "score.volumeDown",
+  "song.volumeUp",
+  "song.volumeDown",
+  "bars.volumeUp",
+  "bars.volumeDown",
+  "song.volumeSheet",
   // 트랙·악보 더하기는 곡 구성만 바꾼다 (음의 자리·길이와 상관없음)
   "track.add",
   "score.add",
@@ -99,6 +106,8 @@ const STAFF_ALLOWED: ReadonlySet<string> = new Set([
   "view.noteSymbols",
   // 오선보에만 보이지만 어느 보기에서나 켜 두면 다음에 오선보를 열 때 적용된다
   "view.drumStaff",
+  // 피아노롤에만 보이지만 어느 보기에서나 켜 두면 다음에 피아노롤을 열 때 적용된다
+  "view.drumNames",
   "view.keyNames",
   // 임시표 이름과 옥타브 표시는 오선보에 그려지지만 세 보기에서 같은 명령으로 붙인다
   "note.nameNext",

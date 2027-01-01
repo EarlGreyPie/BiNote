@@ -224,18 +224,18 @@ test("높이만 다시 넣기: Alt+E로 켜고 끄며, 가까운 옥타브로 �
   await expect(staff.locator(".repitch-on")).toBeVisible();
   await page.keyboard.press("f");
   // c4 둘레 가까운 f = f4 (조표는 core 시험에서 본다)
-  await expect(page.locator(".cm-content").first()).toContainText("t120fdef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8fdef");
   await page.keyboard.press("Alt+e");
   await expect(staff.locator(".repitch-on")).toHaveCount(0);
   // 넣은 뒤 ↓↓로 원래 높이까지 고쳐도 실행 취소가 아니므로 바꿀 음은 다음 음 그대로
   await page.keyboard.press("Alt+e");
   await page.keyboard.press("d");
-  await expect(page.locator(".cm-content").first()).toContainText("t120ddef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8ddef");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  await expect(page.locator(".cm-content").first()).toContainText("t120cdef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8cdef");
   await page.keyboard.press("e");
-  await expect(page.locator(".cm-content").first()).toContainText("t120ceef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8ceef");
 });
 
 test("높이만 다시 넣기: 넣다가 이웃과 높이가 같아져도 켤 때 따로였던 음은 따로 넣고, ↑ 고침을 되돌려도 바꿀 음은 그대로", async ({ page }) => {
@@ -286,19 +286,19 @@ test("높이만 다시 넣기: 실행 취소·다시 실행을 오가도 바꿀 
   await page.keyboard.press("Alt+e");
   await page.keyboard.press("d");
   await page.keyboard.press("e");
-  await expect(text).toContainText("t120deef");
+  await expect(text).toContainText("t120v8deef");
   // 실행 취소 → 다시 실행 → 실행 취소: 바꿀 음은 둘째 음
   await page.keyboard.press("Control+z");
-  await expect(text).toContainText("t120ddef");
+  await expect(text).toContainText("t120v8ddef");
   await page.keyboard.press("Control+y");
-  await expect(text).toContainText("t120deef");
+  await expect(text).toContainText("t120v8deef");
   await page.keyboard.press("Control+z");
-  await expect(text).toContainText("t120ddef");
+  await expect(text).toContainText("t120v8ddef");
   await page.keyboard.press("f");
-  await expect(text).toContainText("t120dfef");
+  await expect(text).toContainText("t120v8dfef");
   // 조표 맞춤 입력이 켜져 있어도 방금 넣은 음 ↑ = 반음 (f → f+)
   await page.keyboard.press("ArrowUp");
-  await expect(text).toContainText("t120df+ef");
+  await expect(text).toContainText("t120v8df+ef");
 });
 
 test("높이만 다시 넣기: 실행 취소하면 옥타브 기준도 앞 음 높이로 돌아간다", async ({ page }) => {
@@ -314,12 +314,12 @@ test("높이만 다시 넣기: 실행 취소하면 옥타브 기준도 앞 음 �
   // G(c4 둘레 → g3), D(g3 둘레 → d3)
   await page.keyboard.press("g");
   await page.keyboard.press("d");
-  await expect(text).toContainText("t120<gd>ef");
+  await expect(text).toContainText("t120<v8gd>ef");
   // D를 되돌리고 C: 앞 음 g3에 가까운 c4 (되돌린 d3 기준이면 c3)
   await page.keyboard.press("Control+z");
-  await expect(text).toContainText("t120<g>def");
+  await expect(text).toContainText("t120<v8g>def");
   await page.keyboard.press("c");
-  await expect(text).toContainText("t120<g>cef");
+  await expect(text).toContainText("t120<v8g>cef");
 });
 
 test("높이만 다시 넣기: 넣은 음을 Shift+↑로 옥타브 고치면 다음 음은 고친 높이에 가까운 옥타브", async ({ page }) => {
@@ -333,12 +333,12 @@ test("높이만 다시 넣기: 넣은 음을 Shift+↑로 옥타브 고치면 �
   await staff.locator("header strong").click();
   await page.keyboard.press("Alt+e");
   await page.keyboard.press("g");
-  await expect(text).toContainText("t120<g>def");
+  await expect(text).toContainText("t120<v8g>def");
   // g3 → g4로 고친 뒤 D: g4에 가까운 d4 (고치기 전 g3 기준이면 d3)
   await page.keyboard.press("Shift+ArrowUp");
-  await expect(text).toContainText("t120gdef");
+  await expect(text).toContainText("t120v8gdef");
   await page.keyboard.press("d");
-  await expect(text).toContainText("t120gdef");
+  await expect(text).toContainText("t120v8gdef");
   await expect(staff.locator(".repitch-on")).toBeVisible();
 });
 
@@ -730,7 +730,7 @@ test("화면 입력판(4단계): 음 넣기·높이만 다시 넣기 동안 길�
   await pad.locator('[data-pitch="64"]').click();
   await expect(text).toContainText(/cd(l8)?e8?/);
   await pad.getByRole("button", { name: "방금 넣은 음을 지금 길이만큼 늘리기" }).click();
-  await expect(text).toContainText(/t120cde$/);
+  await expect(text).toContainText(/t120v8cde$/);
   await pad.getByRole("button", { name: "한 걸음 되돌리기" }).click();
   await expect(text).toContainText(/cd(l8)?e8?$/);
   await pad.getByRole("button", { name: "쉼표" }).click();

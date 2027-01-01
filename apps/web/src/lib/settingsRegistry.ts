@@ -48,7 +48,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("display", "minimap", "chordRow", "chordRow.sevenths", "chordRow.weak"),
   ...portable("display", "soundMapOpacity", "rollLayer", "rollFlow", "rollKeySide", "rollWheel"),
   ...portable("display", "tabTrackTint", "tabEventFont", "tabFollowCursor", "tabAlign"),
-  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "drumStaff", "keyNames", "oneStaff", "staffSounding", "staffTidy", "print"),
+  ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "drumStaff", "drumNames", "drumNames.short", "keyNames", "oneStaff", "staffSounding", "staffTidy", "print"),
 
   // ── 입력 ──
   ...portable("input", "selectMove", "keyLock", "barDragMode", "pickBackground", "referenceLock"),
@@ -57,9 +57,9 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("input", "tapUnit", "tapMerge", "tapFlag", "tapSnap", "tapSpeed", "tapClose"),
 
   // ── 도구 창에서 마지막에 고른 값 ──
-  ...portable("tools", "arpeggio", "trill", "slide", "grace", "labBend", "labGate", "labReverb", "labChoice", "pedal", "pedal.tab", "accomp"),
+  ...portable("tools", "arpeggio", "trill", "slide", "grace", "labBend", "labGate", "labReverb", "labChoice", "pedal", "pedal.tab", "accomp", "drumPattern"),
   ...portable("tools", "chordAtt", "voice", "notePick", "noteSnap", "lengthSet.mode", "legato.scope", "legato.gap", "songFix", "similarSpans.volumes", "phrase.mode", "phrase.volume", "autoVersion"),
-  ...portable("tools", "fitPlanTarget", "mergeChoose", "mergeGroups", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
+  ...portable("tools", "fitPlanTarget", "fitSummary", "mergeChoose", "mergeGroups", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
   ...portable("tools", "mmiExportQuick", "mmiExportTicks", "mmiImportQuick"),
   ...portable("tools", "tempoSnap.window", "tempoSnap.snapTolerance", "tempoSnap.tidyTolerance", "tempoFit.unit"),
   ...portable("tools", "tempoLength.unit", "tempoLength.grid", "tempoLength.tolerance", "tempoLength.lockScale"),
@@ -99,7 +99,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   // 이 브라우저에서 마지막으로 백업한 날. 옮기면 백업한 적 없는 기기에 날짜가 보인다
   ...never("backup.last"),
   // 이 기기에서만 켜는 자동 올리기라, 남이 준 설정 파일이나 다른 기기의 설정이 켜면 안 된다. 기기 이름과 권한 적 있는지도 이 기기의 것이다
-  ...never("driveAuto", "deviceName", "driveAuto.offered", "driveLogin"),
+  ...never("driveAuto", "deviceName", "driveAuto.offered", "driveAuto.intro", "driveLogin"),
   // 드라이브 맞추기 기록 (진단 정보)
   ...never("driveLog"),
   // 가져오기 전 설정 한 벌

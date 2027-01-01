@@ -4,12 +4,13 @@
   import EnsembleCard from "./EnsembleCard.svelte";
   import { numberRanges } from "./ensembleText";
   import { t } from "./i18n.svelte";
+  import { bookWayName, changesSong } from "./bookWayName";
   import { lostText } from "./splitView";
   import { wayKey } from "./bookWaysView.svelte";
 
   /**
    * 연주 방법 선택 (실험실 bookPeople, 글자 수 맞추기 → 악보책 나누기 맨 위): "혼자 2권", "둘이 1권" 카드를 인원이 적은 것부터 나란히 둔다.
-   * 선택한 방법의 자리는 합주 안내 카드와 같은 줄로 보이고, 아래 권 목록도 그 방법의 결과로 바뀐다. 곡은 적용 버튼을 눌러야 바뀐다
+   * 선택한 방법의 자리는 합주 안내 카드와 같은 줄로 보이고, 아래 권 목록도 그 방법의 결과로 바뀐다. 곡은 창 바닥 줄의 곡 바꾸기 버튼을 눌러야 바뀐다
    */
   interface Props {
     ways: readonly BookWay[];
@@ -24,17 +25,12 @@
     onpick: (way: BookWay) => void;
     onfirstseat: (count: number) => void;
     onlisten: (key: string, trackIds: readonly string[] | undefined) => void;
-    onapply: (way: BookWay) => void;
     /** 화음 병합 칸으로 (목표 트랙 수를 채운 채). 줄일 트랙이 없으면 주지 않는다 */
     onreduce?: (() => void) | undefined;
   }
-  let { ways, chosen, profile, firstSeat, firstMax, adding, listening, onpick, onfirstseat, onlisten, onapply, onreduce }: Props = $props();
+  let { ways, chosen, profile, firstSeat, firstMax, adding, listening, onpick, onfirstseat, onlisten, onreduce }: Props = $props();
 
-  const PEOPLE = ["ui.bookWaySolo", "ui.bookWayTwo", "ui.bookWayThree", "ui.bookWayFour"] as const;
-  const nameOf = (way: BookWay) => {
-    const key = PEOPLE[way.people - 1];
-    return key ? t(key, { books: way.books }) : t("ui.bookWayMany", { people: way.people, books: way.books });
-  };
+  const nameOf = (way: BookWay) => bookWayName(way, t);
   const cutText = (way: BookWay) =>
     way.lost === Infinity ? t("ui.splitNoGap") : way.cut === 0 ? t("ui.bookWayNoCut") : t("ui.bookWayCut", { count: way.cut, seconds: lostText(way.lost) });
   const movedOf = (way: BookWay) => way.plan.spread?.moved ?? 0;
@@ -88,12 +84,9 @@
 
   <EnsembleCard song={chosen.plan.song} summary={chosen.summary} {profile} rows {listening} {onlisten} />
 
-  {#if chosen.added.length > 0 || chosen.duo}
-    {#if chosen.toBack > 0}<p class="msg-warn">{t("ui.bookWaySilent", { first: firstSeat + 1, count: chosen.toBack })}</p>{/if}
-    <div class="apply">
-      <button class="primary" onclick={() => onapply(chosen)}>{t("ui.bookWayApply", { name: nameOf(chosen) })}</button>
-      <span class="muted">{t("ui.bookWayApplyHelp")}</span>
-    </div>
+  {#if changesSong(chosen)}
+    {#if chosen.toBack.count > 0}<p class="msg-warn">{t("ui.bookWaySilent", { first: chosen.toBack.seat, count: chosen.toBack.count })}</p>{/if}
+    <p class="muted">{t("ui.bookWayApplyHelp")}</p>
   {/if}
   {#if onreduce}<button class="small reduce" onclick={onreduce}>{t("ui.bookWayReduce")}…</button>{/if}
 </section>
@@ -105,8 +98,7 @@
     gap: var(--space-2);
     margin: 8px 0;
   }
-  .head,
-  .apply {
+  .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

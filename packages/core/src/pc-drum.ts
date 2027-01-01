@@ -34,6 +34,17 @@ export function drumPartAt(pitch: number): DrumPart | undefined {
   return PART_OF.get(pitch);
 }
 
+/** 함께 칠 수 있는 수가 모자랄 때 남기는 차례 (앞이 먼저). 박을 세우는 베이스 드럼과 스네어, 그다음 한 번 치는 심벌즈와 톰, 되풀이되는 하이햇과 라이드가 뒤다 */
+const PART_KEEP_ORDER: readonly DrumPart[] = [
+  "bass", "snare", "rim-shot", "side-stick", "crash", "crash-choke", "low-tom", "middle-tom", "high-tom", "open-hat", "ride", "closed-hat", "ride-cup", "ghost", "foot-hat",
+];
+
+/** 드럼 음을 남길 차례의 점수 (클수록 먼저 남긴다). 부위가 없는 음은 0 */
+export function drumKeepScore(pitch: number): number {
+  const part = drumPartAt(pitch);
+  return part === undefined ? 0 : PART_KEEP_ORDER.length - PART_KEEP_ORDER.indexOf(part);
+}
+
 /** 이 부위를 치는 음 */
 export function drumPitchOf(part: DrumPart): number {
   return DRUM_PARTS.find((x) => x.part === part)!.pitch;

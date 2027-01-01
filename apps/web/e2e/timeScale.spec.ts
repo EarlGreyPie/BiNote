@@ -34,7 +34,7 @@ for (const view of VIEWS) {
     await expect(box(page)).toHaveCount(0);
     await expect(page.getByText("박자를 두 배로 바꿨습니다. 템포 t120 → t240, 2 → 4마디")).toBeVisible();
     const after = await exportMml(page);
-    expect(after).toBe("MML@c2>d3e3f3gab2>c2.d,l1t240<c&ce&e;");
+    expect(after).toBe("MML@v8c2>d3e3f3gab2>c2.d,l1t240<v8c&ce&e;");
     await page.screenshot({ path: test.info().outputPath("after.png") });
     await undo(page);
     await expect.poll(() => exportMml(page)).toBe(before);
@@ -110,7 +110,7 @@ for (const view of VIEWS) {
     // 두 트랙의 세 음이 선택되어 지우기가 셋만 지운다
     await focusRoll(page);
     await page.keyboard.press("Delete");
-    await expect.poll(() => exportMml(page)).toBe("MML@l32ref4,r64<d32.g;");
+    await expect.poll(() => exportMml(page)).toBe("MML@l32rv8ef4,r64<v8d32.g;");
     await undo(page);
     await expect.poll(() => exportMml(page)).toBe(before);
 

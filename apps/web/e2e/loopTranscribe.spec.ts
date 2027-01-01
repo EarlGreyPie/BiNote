@@ -147,7 +147,7 @@ test("있는 트랙을 선택하면 구간 안 음만 바뀌고, 다시 받아 �
   await expect(insert).toHaveCount(0);
   // 1-2마디와 5-8마디는 그대로, 3-4마디는 솔 하나
   const out = (await exportMml(page)).toLowerCase();
-  expect(out).toMatch(/^mml@cdefgabb\+v9gr1\.rv8efgab>c/);
+  expect(out).toMatch(/^mml@v8cdefgabb\+v9gr1\.rv8efgab>c/);
   expect(out.endsWith("gab>cdc<bagfedcc;")).toBe(true);
   const again = await transcribeBars(page, "3-4");
   await again.getByRole("button", { name: "구간에 넣기…" }).click();
@@ -168,7 +168,7 @@ test("원곡이나 반복 구간이 없으면 까닭을 알리고 꺼져 있으�
   await openReference(page);
   await open();
   await expect(item).toBeDisabled();
-  await expect(item).toHaveAttribute("title", /반복 구간을 먼저 정하세요/);
+  await expect(item).toHaveAttribute("aria-description", /반복 구간을 먼저 정하세요/);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await showView(page, "타브");

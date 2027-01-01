@@ -51,7 +51,7 @@ test("고른 음 둘의 끝을 같이 끌면 둘 다 같은 만큼 늘고, 실�
   await page.mouse.up();
   const out = (await exportMml(page)).replace(/\s/g, "");
   // 4분음표 둘 (기본 길이 l4라 숫자 없이 cc)
-  expect(out).toMatch(/MML@(l4)?c4?c4?;/i);
+  expect(out).toMatch(/MML@(l4)?v8c4?c4?;/i);
   await page.getByRole("button", { name: "실행 취소" }).click();
   expect((await exportMml(page)).replace(/\s/g, "")).toMatch(/r/i);
 });

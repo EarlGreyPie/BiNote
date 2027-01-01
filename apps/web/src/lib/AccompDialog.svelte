@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import ListPanel from "@mmlce/ui/ListPanel.svelte";
   import ListRow from "@mmlce/ui/ListRow.svelte";
   import {
@@ -10,6 +11,7 @@
     cmp,
     flatKey,
     instrumentsOf,
+    firstSeatMax,
     isPending,
     maxChordsOf,
     meterAt,
@@ -35,6 +37,7 @@
     type Song,
   } from "@mmlce/core";
   import { addAccompTracks, measureTracks, scorePeople, type AccompTrackSpec, type VoiceDropOptions } from "@mmlce/mml";
+  import { closeGuard } from "./closeGuard";
   import AccompCellEditor from "./AccompCellEditor.svelte";
   import { instrumentName, t } from "./i18n.svelte";
   import { accompInputs, accompNamed, accompPlan, accompSetting, accompSuggestion, accompVoice } from "./accompPlan";
@@ -105,6 +108,16 @@
     dialog.showModal();
   });
 
+  // 창 설정은 이 브라우저에 기억하므로 새로 넣을 때는 직접 고른 화음만 사라진다. 다시 고치기는 설정도 기억하지 않는다
+  const edits = () => JSON.stringify([[...pinned], [...halves], initial ? [choice, trackId] : 0]);
+  const opened = edits();
+  const guard = closeGuard({
+    dialog: () => dialog,
+    unsaved: () =>
+      edits() === opened ? undefined : { title: t("ui.askDropEdits"), body: t(initial ? "ui.askDropEditsBody" : "ui.askDropChordsBody"), action: t("ui.askDropEditsAction"), danger: true },
+    onclose: () => onclose(),
+  });
+
   const melodyTracks = $derived(song.tracks.filter((tr) => tr.notes.length > 0));
   const melodyTrack = $derived(song.tracks.find((tr) => tr.id === trackId));
   const melody = $derived(melodyTrack?.notes ?? []);
@@ -142,8 +155,9 @@
   /** 같은 악보에 이미 있는 트랙 수 */
   const usedTracks = $derived(place === "same" ? Math.max(1, maxChordsOf(profile, scoreInstrument) - sameRoom) : 0);
   const peopleFor = (tracks: number) => scorePeople(profile, place === "same" ? scoreInstrument : newInstrument, usedTracks + tracks);
-  const firstMax = $derived(profile.ensembleSeats?.firstMax);
-  const soloRoom = $derived(firstMax === undefined ? sameRoom : Math.max(0, Math.min(sameRoom, firstMax - Math.max(1, maxChordsOf(profile, scoreInstrument) - sameRoom))));
+  const firstMax = $derived(firstSeatMax(profile, place === "same" ? scoreInstrument : newInstrument));
+  const soloMax = $derived(firstSeatMax(profile, scoreInstrument));
+  const soloRoom = $derived(soloMax === undefined ? sameRoom : Math.max(0, Math.min(sameRoom, soloMax - Math.max(1, maxChordsOf(profile, scoreInstrument) - sameRoom))));
 
   const row = $derived(rhythmOf(choice.rhythm));
   const cells = $derived(accompInputs(suggestion));
@@ -207,7 +221,14 @@
   }
   let listBox: HTMLElement | undefined = $state();
   $effect(() => {
-    listBox?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    // 고른 리듬을 목록 안에서만 보이게 한다 (scrollIntoView는 창의 본문까지 밀어 창이 아래로 내려간 채 열린다)
+    const row = listBox?.querySelector<HTMLElement>('[aria-selected="true"]');
+    let list = row?.parentElement;
+    while (list && list !== listBox && list.scrollHeight <= list.clientHeight) list = list.parentElement;
+    if (!row || !list) return;
+    const [at, view] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+    if (at.top < view.top) list.scrollTop -= view.top - at.top;
+    else if (at.bottom > view.bottom) list.scrollTop += at.bottom - view.bottom;
   });
 
   // 들어 보는 중에 반주가 바뀌면 이어서 들려준다. 소리를 준비하는 사이 바꾼 것은 재생이 시작될 때 넣도록,
@@ -227,7 +248,7 @@
     const [from, to] = range;
     const picked = melody.filter((n) => cmp(n.start, to) < 0 && cmp(add(n.start, n.dur), from) > 0).map((n) => n.id);
     onapply({ command, made, trackId, picked, tracks: specs.length });
-    dialog.close();
+    guard.leave();
   }
   function listen() {
     if (!preview || !range) return;
@@ -251,8 +272,12 @@
   const WIDTHS = [["easy", "ui.accompWidthEasy"], ["full", "ui.accompWidthFull"], ["jazz", "ui.accompWidthJazz"]] as const;
 </script>
 
-<dialog bind:this={dialog} {onclose}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={dialog} oncancel={guard.oncancel} onclose={guard.onclose} onkeydown={guard.onkeydown}>
+<DialogFrame>
+{#snippet head()}
   <h2>{title ?? t("ui.labAccomp")}</h2>
+{/snippet}
   <p class="muted">{t("ui.accompIntro")}</p>
   <div class="grid">
     <span>{t("ui.accompMelody")}</span>
@@ -429,7 +454,7 @@
             {:else}{t(people > 1 ? "ui.accompSumNewMore" : "ui.accompSumNew", { n: specs.length, people })}{/if}
           </strong>
           {#if people > 1 && firstMax !== undefined}
-            <p class="muted fine">{t("ui.accompSumLimit", { max: firstMax })}{#if fewer !== undefined}{" "}{t("ui.accompSumFewer", { n: fewer })}{/if}</p>
+            <p class="muted fine">{firstMax === 1 ? t("ui.accompSumLimitOne") : t("ui.accompSumLimit", { max: firstMax })}{#if fewer !== undefined}{" "}{t("ui.accompSumFewer", { n: fewer })}{/if}</p>
           {:else if place === "new"}
             <p class="muted fine">{t("ui.accompSumNewNote", { instrument: instrumentName(newInstrument) })}</p>
           {:else if count === 2 && choice.tension === "auto" && usesCount(choice.rhythm)}
@@ -454,7 +479,7 @@
     </div>
   </div>
 
-  <footer class="actions">
+{#snippet foot()}
     <button disabled={!ok && !listening} onclick={() => (listening ? onstop() : listen())}>{t(listening ? "ui.accompListenStop" : "ui.accompListen")}</button>
     <span class="muted fine listen-help">{t("ui.accompListenHelp")}</span>
     <span class="spacer"></span>
@@ -463,18 +488,20 @@
         title={t("ui.madeRestoreHelp")}
         onclick={() => {
           onrestore?.();
-          dialog.close();
+          guard.leave();
         }}>{t("ui.madeRestoreButton")}</button
       >
     {/if}
-    <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
+    <button onclick={() => void guard.request()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ok} onclick={apply}>{t("ui.accompApply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(800px, calc(100vw - 32px));
+    max-height: calc(100dvh - 48px);
   }
   h2 {
     margin: 0 0 8px;

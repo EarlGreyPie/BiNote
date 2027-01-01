@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barAt, barBeatAt, barBounds, barsOfRange, chainsInBars, changeVolumes, firstBarNumber, gridLines, headsInBars, inBars, MOBILE_PROFILE, parseBarList, pickupOf, rat, shownMeters, staffBars, volumeSpan, type Note } from "../src/index.js";
+import { barAt, barBeatAt, barBounds, barsOfRange, chainsInBars, changeVolumes, firstBarNumber, gridLines, headBars, headsInBars, inBars, MOBILE_PROFILE, parseBarList, pickupOf, rat, shownMeters, staffBars, volumeSpan, type Note } from "../src/index.js";
 
 describe("마디 번호 (분수로 정확히)", () => {
   it("박자표가 없으면 4/4, 마디선 위는 그 마디", () => {
@@ -83,6 +83,25 @@ describe("마디만 볼륨 바꾸기", () => {
   it("여러 범위와 끝까지", () => {
     const picked = headsInBars(notes, [], parseBarList("1, 3-")!, true);
     expect([...picked].sort()).toEqual(["a", "b", "c", "d", "i"]);
+  });
+});
+
+describe("소리마다 시작하는 마디", () => {
+  it("박자표가 중간에 바뀌고 못갖춘마디가 있어도 barAt과 같다", () => {
+    const sigs = [
+      { at: rat(0), beats: 3, unit: 8, pickup: true },
+      { at: rat(3, 8), beats: 4, unit: 4 },
+      // 마디 가운데서 박자가 바뀐다 (덜 찬 마디)
+      { at: rat(25, 8), beats: 5, unit: 8 },
+      { at: rat(6), beats: 3, unit: 4 },
+    ];
+    for (const timeSig of [[], sigs, sigs.slice(2)]) {
+      const notes = Array.from({ length: 90 }, (_, i): Note => ({ id: `n${i}`, start: rat(i * (i % 3 === 0 ? 7 : 5), 48), dur: rat(1, 48), pitch: 60, vol: i % 16, tie: "none" }));
+      const byId = new Map(notes.map((x) => [x.id, x]));
+      const heads = headBars(notes, timeSig, true);
+      expect(heads).toHaveLength(90);
+      for (const h of heads) expect(h.bar).toBe(barAt(timeSig, byId.get(h.id)!.start));
+    }
   });
 });
 

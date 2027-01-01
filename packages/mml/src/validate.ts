@@ -1,5 +1,5 @@
 import { isSilentPitch,
-  joinsPitches, drumPartAt, duoPlays, instrumentInGame, isKit, staffGrandSides, staffKindOf, add, barAt, chainTail, cmp, crossesTimbre, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, normalizeTempo, soundingRangeOf, trackInstrument, volumeForDb, type PitchRange, type GameProfile, type Note, type Rat, type Song, type Track, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
+  joinsPitches, drumPartAt, duoPlays, instrumentInGame, isKit, staffGrandSides, staffKindOf, add, barAt, chainTail, cmp, dbOfVolume, decayDbAt, eq, foldPitch, isSoloInstrument, isTieTrouble, normalizeTempo, soundingRangeOf, timbreCrossings, trackInstrument, volumeForDb, type PitchRange, type GameProfile, type Note, type Rat, type Song, type Track, type LengthLimit, gameNotes, usesTicks } from "@mmlce/core";
 import { chainsOf, instrumentResolver } from "./chains.js";
 import { type Diagnostic, type ParseResult } from "./parser.js";
 import { canWriteExactly, mmlPitchRange } from "./printer.js";
@@ -120,19 +120,6 @@ function silentSpan(pitch: number, range: PitchRange): { readonly low: number; r
   return { low, high };
 }
 
-/** 쉼표 없이 이어진 두 음이 음색 경계를 사이에 둔 자리. tied면 &로 이은 자리다(곡 검사가 경고하는 자리). 음은 시작 순이어야 한다 */
-export function timbreCrossings(profile: GameProfile, instrument: string, sorted: readonly Note[], tiedOnly = false): { readonly from: Note; readonly to: Note; readonly tied: boolean }[] {
-  const out: { from: Note; to: Note; tied: boolean }[] = [];
-  for (let i = 0; i + 1 < sorted.length; i++) {
-    const from = sorted[i]!;
-    const to = sorted[i + 1]!;
-    const tied = from.tie === "next";
-    if ((tiedOnly && !tied) || from.pitch === to.pitch || cmp(end(from), to.start) !== 0) continue;
-    if (crossesTimbre(profile, instrument, from.pitch, to.pitch)) out.push({ from, to, tied });
-  }
-  return out;
-}
-
 /** 샘플이 음보다 먼저 끝나 뒷부분이 들리지 않는 음(붙임 사슬)의 수. 곡 검사의 sample-cut과 같은 수다 */
 export function sampleCuts(song: Song, track: Track, profile: GameProfile, instrument: string): number {
   return chainsOf(song, track, soundingRangeOf(profile, instrument), profile.tieBendLimit).filter((c) => chainTail(profile, instrument, c.steps, c.startAt, c.length)?.kind === "cut").length;
@@ -224,6 +211,8 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
     const instrumentOf = instrumentResolver(song, options);
     const rangeOf = (track: Track) => soundingRangeOf(profile, instrumentOf(track));
     for (const track of tracks) {
+      // 높이를 바꿔도 같은 소리인 타악기는 접혀도 다르게 들리지 않는다 (세 보기의 접힘 표시와 같은 규칙)
+      if (profile.pitchlessInstruments.includes(instrumentOf(track))) continue;
       const range = rangeOf(track);
       for (const { note: n, sounds } of foldedNotes(track.notes, range)) {
         out.push({
@@ -311,19 +300,23 @@ export function validateSong(song: Song, profile: GameProfile, options: Validate
         }
         continue;
       }
-      for (const { from, to } of timbreCrossings(profile, instrumentOf(track), notes, true)) {
+      for (const c of timbreCrossings(profile, instrumentOf(track), notes)) {
+        if (!isTieTrouble(c)) continue;
+        const { from, to, offset } = c;
+        // 틀린 높이로 난다고 잰 자리와 재지 않은 자리를 나눠 알린다
         out.push({
           level: "warning",
-          code: "tie-across-boundary",
-          params: { from: from.pitch, to: to.pitch },
+          code: offset === undefined ? "tie-across-boundary" : offset < 0 ? "tie-wrong-pitch" : "tie-high-pitch",
+          params: { from: from.pitch, to: to.pitch, ...(offset === undefined ? {} : offset < 0 ? { low: -offset } : { high: offset }) },
           trackId: track.id,
           noteId: from.id,
         });
       }
     }
 
-    // 같은 음을 두 채널이 동시에 내면 게임에서 한쪽이 묻히거나 끊길 수 있다
-    for (let i = 0; i < tracks.length; i++) {
+    // 같은 음을 두 채널이 동시에 내면 게임에서 한쪽이 묻히거나 끊길 수 있다.
+    // 동시에 나는 수를 잰 게임(voiceLimit)에서는 자리가 찰 때만 빠지므로 세지 않는다: 아래 연주 누락음(voiceDrops)만 알린다
+    for (let i = 0; !profile.voiceLimit && i < tracks.length; i++) {
       for (let j = i + 1; j < tracks.length; j++) {
         const other = tracks[j]!;
         for (const a of sameNoteOverlaps(tracks[i]!.notes, other.notes)) {

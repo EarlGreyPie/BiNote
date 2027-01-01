@@ -821,3 +821,25 @@ describe("타브 줄 순서 (타브 보기에서 열었을 때)", () => {
     expect(arpSequence(cell, { order: "up", octaves: 2, range: { low: 0, high: 127 }, tabStrings: strings }).pitches).toEqual([55, 67, 64, 67, 79, 76]);
   });
 });
+
+describe("드럼 트랙이 있는 악보", () => {
+  const mixed = () => {
+    const s = songOf({ t1: [n("c", 0, 2, 60)], t2: [n("e", 0, 2, 64)], d: [n("kick", 0, 2, 41)] });
+    return { ...s, meta: { ...s.meta, profileId: "pc" }, tracks: s.tracks.map((t) => (t.id === "d" ? { ...t, instrument: { canonical: "drum" } } : t)) } as Song;
+  };
+  it("가락을 고르면 드럼은 화음에 넣지도, 만든 음을 드럼 트랙에 놓지도 않는다", () => {
+    const s = mixed();
+    const notes = s.tracks[0]!.notes;
+    expect(arpCells(s, "t1", notes, base).cells[0]!.pitches).toEqual([60, 64]);
+    for (const source of ["together", "selected", "chord"] as const)
+      for (const style of ["spread", "strum", "roll"] as const) {
+        const r = planArpeggio(s, "t1", s.tracks.flatMap((t) => t.notes), { ...base, source, style, maxTracks: 3 }, newId);
+        expect(r.changes.length, `${source} ${style}`).toBeGreaterThan(0);
+        expect(r.changes.some((c) => c.trackId === "d"), `${source} ${style}`).toBe(false);
+      }
+  });
+  it("드럼을 고르면 전처럼 모든 트랙을 본다", () => {
+    const s = mixed();
+    expect(arpCells(s, "d", s.tracks[2]!.notes, base).cells[0]!.pitches).toEqual([41, 60, 64]);
+  });
+});

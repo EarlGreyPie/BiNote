@@ -1,6 +1,6 @@
 import { joinsPitches } from "./profile.js";
 import type { Note, TimeSigEvent } from "./model.js";
-import { barAt, inBars, type BarRange } from "./meter.js";
+import { barAt, barBounds, inBars, type BarRange } from "./meter.js";
 import type { GameProfile } from "./profile.js";
 import { applyVolumes, tieChains } from "./note-edit.js";
 import { cmp, type Rat } from "./rat.js";
@@ -173,18 +173,34 @@ export function volumeSpan(notes: readonly Note[], picked: ReadonlySet<string> |
   return lo === Infinity ? undefined : [lo, hi];
 }
 
+/** 소리(& 사슬은 첫 음) 하나와 그것이 시작하는 마디 번호 */
+export interface HeadBar {
+  readonly id: string;
+  readonly vol: number;
+  readonly bar: number;
+}
+
+/** 소리마다 시작하는 마디 (시작 순). 마디 번호는 barAt과 같고, 같은 마디의 소리는 한 번만 센다 (박자표가 많은 큰 곡에서도 빠르게) */
+export function headBars(notes: readonly Note[], timeSig: readonly TimeSigEvent[], joins: boolean): HeadBar[] {
+  let bar = 0;
+  let end: Rat | undefined;
+  return tieChains(notes, joins).map((chain) => {
+    const head = chain[0]!;
+    if (!end || cmp(head.start, end) >= 0) {
+      bar = barAt(timeSig, head.start);
+      end = barBounds(timeSig, bar)[1];
+    }
+    return { id: head.id, vol: head.vol, bar };
+  });
+}
+
 /**
  * 마디 범위 안에서 시작하는 소리(& 사슬은 첫 음)의 id. changeVolumes·volumeSpan의 picked로 쓴다.
  * 게임은 사슬 첫 음 v만 읽으므로, 범위 앞에서 시작해 범위로 이어지는 사슬은 넣지 않고
  * 범위 안에서 시작해 밖으로 이어지는 사슬은 넣는다
  */
 export function headsInBars(notes: readonly Note[], timeSig: readonly TimeSigEvent[], ranges: readonly BarRange[], joins: boolean): Set<string> {
-  const out = new Set<string>();
-  for (const chain of tieChains(notes, joins)) {
-    const head = chain[0]!;
-    if (inBars(ranges, barAt(timeSig, head.start))) out.add(head.id);
-  }
-  return out;
+  return new Set(headBars(notes, timeSig, joins).filter((h) => inBars(ranges, h.bar)).map((h) => h.id));
 }
 
 /**

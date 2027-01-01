@@ -1,6 +1,7 @@
 <script lang="ts">
   import { barBeatAt, cmp, toFloat, type Rat, type Song } from "@mmlce/core";
   import { tempoRows, type TempoChange, type TempoRow } from "@mmlce/mml";
+  import { floatWindow } from "./floatWindow";
   import { t } from "./i18n.svelte";
 
   /**
@@ -30,11 +31,6 @@
   }
 
   let { song, tempoRange, loop, now, missing, onseek, onset, onremove, onchange, onremovesame, oninsert, onfill, onclose }: Props = $props();
-
-  let panel: HTMLDialogElement;
-  $effect(() => {
-    panel.show();
-  });
 
   const key = (at: Rat) => `${at.n}/${at.d}`;
   let onlyLoop = $state(false);
@@ -110,9 +106,11 @@
   const first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 5));
   const last = $derived(Math.min(rows.length, Math.ceil((scrollTop + viewHeight) / ROW) + 5));
   const shown = $derived(rows.slice(first, last));
+
+  let panel: HTMLDialogElement;
 </script>
 
-<dialog class="panel" bind:this={panel} {onclose} aria-label={t("ui.tempoList")}>
+<dialog class="panel" bind:this={panel} use:floatWindow={{ id: "tempoList" }} {onclose} aria-label={t("ui.tempoList")}>
   <header>
     <strong>{t("ui.tempoList")}</strong>
     <span class="muted small">{t("ui.tempoListCount", { n: rows.length })}</span>
@@ -171,6 +169,8 @@
               onchange={(e) => commitValue(r, e.currentTarget)}
               onkeydown={(e) => {
                 if (e.key === "Enter" && !e.isComposing) e.currentTarget.blur();
+                // Esc로 창을 닫을 때 적던 값이 곡에 들어가지 않게 앞 값으로 되돌린다
+                if (e.key === "Escape") e.currentTarget.value = String(r.bpm);
               }}
             />
             <span class="chg">{changeText(r)}</span>
@@ -194,12 +194,11 @@
   .panel {
     position: fixed;
     inset: auto 16px 40px auto;
-    margin: 0;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(460px, calc(100vw - 32px));
     max-height: min(65vh, calc(100vh - 80px));
     display: flex;
     flex-direction: column;
-    z-index: 40;
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);

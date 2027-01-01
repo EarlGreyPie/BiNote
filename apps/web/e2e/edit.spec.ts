@@ -3,7 +3,7 @@ import { expect, exportMml, focusRoll, menu, noteCount, openApp, pasteAsNewSong,
 // MML@ 붙여넣기 → 트랙 생김 → 내보내기 글, 음 편집 → 실행 취소
 
 /** SAMPLE_MML을 연 곡을 내보낸 글. 기본 템포(t120)는 게임도 그렇게 치므로 빠지고, 트랙마다 o4에서 시작하므로 o3은 <로 줄여 적는다 */
-const SAMPLE_EXPORT = "MML@l8cdefgab>c,l2<ceg;";
+const SAMPLE_EXPORT = "MML@l8v8cdefgab>c,l2<v8ceg;";
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
@@ -29,10 +29,10 @@ test("단축키로 음을 한 옥타브 올리고 실행 취소·다시 실행�
   // 지금 트랙의 음을 모두 골라 한 옥타브 올린다
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Shift+ArrowUp");
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   // 고른 트랙(첫 트랙)만 올라가고 둘째 트랙은 그대로다
   const raised = await exportMml(page);
-  expect(raised).toBe("MML@l8>cdefgab>c,l2<ceg;");
+  expect(raised).toBe("MML@l8>v8cdefgab>c,l2<v8ceg;");
 
   // 위 띠의 실행 취소 단추로 되돌린다
   const undo = page.getByRole("button", { name: "실행 취소" });
@@ -43,7 +43,7 @@ test("단축키로 음을 한 옥타브 올리고 실행 취소·다시 실행�
   // 다시 실행(Ctrl+Y)으로 올린 상태로 돌아간다
   await focusRoll(page);
   await page.keyboard.press("Control+Y");
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   expect(await exportMml(page)).toBe(raised);
 });
 
@@ -89,7 +89,7 @@ test("제자리에 붙여넣기(Ctrl+Shift+V)는 재생 커서가 아니라 복�
   await expect(page.getByText(/^음 9개$/).first()).toBeVisible();
   // 둘째 트랙의 앞 두 음(c2 e2)은 붙인 음과 겹쳐 지워지고 g2만 남는다
   await expect(noteCount(page)).toHaveText("음 9개");
-  expect(await exportMml(page)).toBe("MML@l8cdefgab>c,l8cdefgabb+<g2;");
+  expect(await exportMml(page)).toBe("MML@l8v8cdefgab>c,v8l8cdefgabb+<g2;");
 });
 
 test("피아노롤에서 여러 트랙을 함께 골라 잘라 내고 원래 자리·커서 자리에 트랙마다 붙인다", async ({ page }) => {
@@ -136,9 +136,9 @@ test("고친 트랙만 미리 체크된 내보내기 창에서 악보를 체크�
   await focusRoll(page);
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Shift+ArrowUp");
-  await expect(trackEditor(page)).toHaveText("l2ceg");
+  await expect(trackEditor(page)).toHaveText("l2v8ceg");
   // 악보 체크로 나머지를 더해도 고친 둘째 트랙이 첫 채널로 오지 않는다
-  expect(await exportMml(page)).toBe("MML@l8cdefgab>c,l2ceg;");
+  expect(await exportMml(page)).toBe("MML@l8v8cdefgab>c,l2v8ceg;");
 });
 
 test("타브에서 두 자리 프렛(12)을 치면 실행 취소 한 번에 지워지고 다시 실행 한 번에 돌아온다", async ({ page }) => {
@@ -148,7 +148,7 @@ test("타브에서 두 자리 프렛(12)을 치면 실행 취소 한 번에 지�
   await page.keyboard.type("12", { delay: 120 });
   await expect(noteCount(page)).toHaveText("음 9개");
   // 12프렛(o5e)이 들어갔다. 첫 숫자로 넣은 1프렛(f)이 아니다
-  await expect(trackEditor(page)).toHaveText("l8t120cdefgab>cr1e16");
+  await expect(trackEditor(page)).toHaveText("l8t120v8cdefgab>cr1e16");
 
   // 전에는 한 번 누르면 친 적 없는 1프렛 음이 남고, 두 번 눌러야 지워졌다
   await page.keyboard.press("Control+Z");
@@ -158,6 +158,6 @@ test("타브에서 두 자리 프렛(12)을 치면 실행 취소 한 번에 지�
 
   await page.keyboard.press("Control+Y");
   await expect(noteCount(page)).toHaveText("음 9개");
-  await expect(trackEditor(page)).toHaveText("l8t120cdefgab>cr1e16");
+  await expect(trackEditor(page)).toHaveText("l8t120v8cdefgab>cr1e16");
   await expect(page.getByRole("button", { name: "다시 실행" })).toBeDisabled();
 });

@@ -202,9 +202,13 @@ export function mergeTargets(
   const check = (way: MergeTargetWay): MergeTargetWay => {
     if (way.checked) return way;
     const key = way.remove.join();
-    const { kept, song: merged } = mergeTracksResult(song, profile, targetMerge(group, way.remove, options), locked, true, plans.get(key));
+    const result = mergeTracksResult(song, profile, targetMerge(group, way.remove, options), locked, true, plans.get(key));
+    const { kept, song: merged } = result;
+    // 센 계획이 받아들여지지 않아 다른 계획으로 병합했을 수 있으므로 확인한 결과의 수로 바꾼다
+    const found = kept ? undefined : counted(result);
+    if (found) tried.set(key, found);
     const over = join && !kept ? overLimit(merged, profile, join.into) : [];
-    const done = { ...way, checked: true, ...(kept ? { kept } : {}), ...(over.length > 0 ? { over } : {}) };
+    const done = { ...way, ...found, checked: true, ...(kept ? { kept } : {}), ...(over.length > 0 ? { over } : {}) };
     ways.set(key, done);
     return done;
   };

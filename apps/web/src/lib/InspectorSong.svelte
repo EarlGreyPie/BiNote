@@ -6,25 +6,17 @@
   import Icon from "./Icon.svelte";
   import { memoWhere } from "./memos";
   import { loadStored, saveStored } from "./persist";
-  import { checkKinds, type SongSummary } from "./songSummary";
-  import { clock } from "./time";
+  import { checkKinds } from "./songSummary";
 
   /**
-   * 새 배치 살펴보기 칸의 아래쪽 (설계 16장): 곡 요약(고른 음이 없을 때) · 검사 종류 · 작업 메모.
+   * 새 배치 살펴보기 칸의 아래쪽 (설계 16장): 검사 종류 · 작업 메모. 왼쪽 목록에서 무엇을 골라도 늘 보인다 (곡 요약은 InspectorScope).
    * 새 편집 길을 만들지 않는다. 줄을 누르면 그 자리로 가거나 있는 창을 연다.
    * 검사·메모 묶음은 접힌 채로 시작하고 편 상태는 기기에 기억한다 (설계 16-9). 검사는 펴면 종류마다 한 줄("연주 누락음 12 ⌄")이고,
    * 그 줄을 펴면 그 종류의 자리들이 나온다
    */
   interface Props {
     song: Song;
-    summary: SongSummary;
-    /** 곡 묶음을 보일지 (고른 음이 없을 때) */
-    showSong: boolean;
-    /** 곡 처음 조 이름 */
-    keyLabel: string;
-    /** 글자 수 한도를 넘친 트랙 (악보 순) */
-    overTracks: readonly Track[];
-    /** 곡 검사 (상태줄 검사 판과 같은 것) */
+      /** 곡 검사 (상태줄 검사 판과 같은 것) */
     diagnostics: readonly SongDiagnostic[];
     /** 트랙마다 글을 짚는 검사 (편집기 머리의 "검사 n"과 같은 것) */
     tracks: readonly TrackAnalysis[];
@@ -34,10 +26,6 @@
     memos: boolean;
     /** 트랙 id → 화면 트랙 색 */
     colors: ReadonlyMap<string, string>;
-    onsonginfo: () => void;
-    /** 합주 안내 창 열기 (실험실 ensembleCard). 없으면 버튼을 두지 않는다 */
-    onensemble?: (() => void) | undefined;
-    onpicktrack: (id: string) => void;
     ongo: (track: Track, note: Note) => void;
     /** 트랙 글의 [from, to)로 가기 (MML 편집기에서 보인다) */
     ontextgo: (trackId: string, from: number, to: number) => void;
@@ -45,7 +33,7 @@
     oneditmemo: (id: string) => void;
   }
 
-  let { song, summary, showSong, keyLabel, overTracks, diagnostics, tracks, exportChars, memos, colors, onsonginfo, onensemble, onpicktrack, ongo, ontextgo, onseek, oneditmemo }: Props = $props();
+  let { song, diagnostics, tracks, exportChars, memos, colors, ongo, ontextgo, onseek, oneditmemo }: Props = $props();
 
   /** 검사 한 항목: 단계·코드·글, 어느 트랙의 어디인지, 누르면 갈 곳 */
   interface Entry {
@@ -115,48 +103,7 @@
     memoOpen = !memoOpen;
     saveStored(MEMO_KEY, memoOpen ? "1" : "0");
   }
-
-  const tempoText = $derived(summary.tempoMin === summary.tempoMax ? `t${summary.tempoMin}` : `t${summary.tempoMin} - t${summary.tempoMax}`);
-  const changes = $derived(summary.meterChanges + summary.keyChanges);
 </script>
-
-{#if showSong}
-  <section class="block" aria-label={t("ui.inspectorSong")}>
-    <h3>{t("ui.inspectorSong")}</h3>
-    <button class="row link" title={t("ui.songInfoHelp")} onclick={onsonginfo}>
-      <span class="name-cell">{t("ui.inspectorSongTitle")}</span>
-      <span class="value ellipsis">{song.meta.title || t("ui.recoverUntitled")}</span>
-    </button>
-    <div class="row">
-      <span class="name-cell">{t("ui.inspectorSongLength")}</span>
-      <span class="value digits">{t("ui.inspectorSongLengthValue", { time: clock(summary.seconds), bars: summary.bars })}</span>
-    </div>
-    <div class="row">
-      <span class="name-cell">{t("ui.numTempo")}</span>
-      <span class="value digits">{tempoText}</span>
-    </div>
-    <div class="row">
-      <span class="name-cell">{t("ui.inspectorSongMeterKey")}</span>
-      <span class="value">{summary.meter.beats}/{summary.meter.unit} · {keyLabel}{#if changes > 0}<span class="muted">&nbsp;{t("ui.inspectorSongChanges", { count: changes })}</span>{/if}</span>
-    </div>
-    <div class="row">
-      <span class="name-cell">{t("ui.inspectorSongMakeup")}</span>
-      <span class="value digits">{t("ui.inspectorSongMakeupValue", { scores: summary.scores, tracks: summary.tracks, notes: summary.notes.toLocaleString() })}</span>
-    </div>
-    {#if overTracks.length > 0}
-      <button class="row link" title={t("ui.inspectorSongOverHelp")} onclick={() => onpicktrack(overTracks[0]!.id)}>
-        <span class="name-cell">{t("ui.inspectorChars")}</span>
-        <span class="value over">{t("ui.inspectorSongOver", { count: overTracks.length })}</span>
-      </button>
-    {:else}
-      <div class="row">
-        <span class="name-cell">{t("ui.inspectorChars")}</span>
-        <span class="value muted">{t("ui.inspectorSongCharsOk")}</span>
-      </div>
-    {/if}
-    {#if onensemble}<button class="small ensemble" title={t("ui.labEnsembleHelp")} onclick={onensemble}>{t("ui.labEnsemble")}…</button>{/if}
-  </section>
-{/if}
 
 <section class="block" aria-label={t("ui.songChecks")}>
   <!-- 검사 묶음은 접힌 채로 시작한다. 접혀 있어도 머리에 개수와 가장 무거운 단계의 점이 보인다 -->
@@ -252,7 +199,6 @@
     gap: var(--space-3);
     min-height: var(--row-dense);
   }
-  button.row,
   .kind,
   .place,
   .fold {
@@ -269,10 +215,6 @@
     min-height: var(--row-dense);
     height: auto;
   }
-  button.row {
-    padding: 0;
-  }
-  button.row:hover,
   .kind:hover,
   .place:hover {
     background: var(--bg-hover);

@@ -16,6 +16,7 @@
 </script>
 
 <script lang="ts">
+  import { floatWindow } from "./floatWindow";
   import { barBeatAt, type GameProfile, type Rat, type Song } from "@mmlce/core";
   import { barSpans, basisKey, guessMelody, octaveShifts, scopeTest, voiceSpot, type OctaveShift, type VoiceFixPlan, type VoiceFixWay, type VoiceNote, type VoicePlace, type VoiceShiftPlan, type VoiceShiftUnit, type VoiceSpotChoice } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
@@ -188,9 +189,6 @@
   const shifts = $derived(octaveKey !== undefined && octaves?.key === octaveKey ? octaves.list.slice(0, OCTAVES) : undefined);
 
   let dialog: HTMLDialogElement;
-  $effect(() => {
-    dialog.show();
-  });
 
   const names = $derived(new Map(song.tracks.map((tr) => [tr.id, tr.name])));
   const noteText = (n: VoiceNote) => `${names.get(n.trackId) ?? ""} ${pitchText(n.pitch)} v${n.vol}`;
@@ -268,19 +266,13 @@
     onlisten(fixed ? plan(song, onlyOf(p)).after : song, p);
   }
 
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      dialog.close();
-    }
-  }
   const seconds = (ms: number) => Number((ms / 1000).toFixed(2));
   const rule = $derived(profile.voiceLimit);
   const numbers = $derived({ voices: rule?.voices ?? 0, hold: seconds(rule?.holdMs ?? 0), clear: seconds(rule?.clearMs ?? 0), left: rule ? rule.voices - rule.spare : 0 });
   const pendingHelp = $derived(t("ui.fastRunPendingHelp", numbers));
 </script>
 
-<dialog bind:this={dialog} {onclose} {onkeydown} aria-labelledby="voice-fix-title">
+<dialog bind:this={dialog} use:floatWindow={{ id: "fastRun" }} {onclose} aria-labelledby="voice-fix-title">
   <h2 id="voice-fix-title">{t("ui.fastRunFix")} <span class="pending" title={pendingHelp}>{t("ui.pendingTag")}</span></h2>
   {#if !rule || places.length === 0}
     <p>{t("ui.voiceFixNone")}</p>
@@ -434,8 +426,7 @@
   dialog {
     position: fixed;
     inset: auto 16px 16px auto;
-    margin: 0;
-    z-index: 50;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(620px, calc(100vw - 32px));
     max-height: min(70vh, 640px);
     overflow: auto;

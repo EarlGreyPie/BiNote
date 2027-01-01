@@ -3,6 +3,7 @@
   import type { MessageKey } from "@mmlce/i18n";
   import type { GpCounts } from "./gpImport";
   import { t } from "./i18n.svelte";
+  import TieCrossNote from "./TieCrossNote.svelte";
 
   /** 가져오기 창의 주법 표: 주법마다 개수와 옮기는 방법, 옮기지 못한 수 */
   interface Props {
@@ -72,12 +73,12 @@
   </table>
   <p class="foot">
     {#if result && result.placed.size > 0}<span class="muted">{t("ui.gpTechniqueRecords")}</span>{/if}
-    {#if result && result.zoneCrossings > 0}<span class="msg-warn">{t("ui.gpZoneCrossings", { count: result.zoneCrossings })}</span>{/if}
     {#if result && result.sampleCut > 0}<span class="msg-warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</span>{/if}
     {#if left.total > 0}
       <label data-testid="gp-left"><input type="checkbox" bind:checked={memos} data-testid="gp-memos" /> {t("ui.gpMemos", { count: left.total })}</label>
     {/if}
   </p>
+  {#if result}<TieCrossNote {result} />{/if}
 </section>
 
 <style>

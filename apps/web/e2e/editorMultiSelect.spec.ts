@@ -48,7 +48,7 @@ test("MML 칸의 Ctrl+D: 같은 코드를 하나씩 더 선택해 한꺼번에 �
   expect(await ctrlD(page)).toEqual([true, true]);
   await focusRoll(page);
   // 내보내기가 l 자리만 다르게 정리한다. 음과 길이는 그대로
-  expect(await exportMml(page)).toBe("MML@cl8def4gab4c;");
+  expect(await exportMml(page)).toBe("MML@v8cl8def4gab4c;");
 });
 
 test("MML 칸의 Ctrl+D: Esc는 여러 곳 선택을 하나로 줄이고, 더 선택할 곳이 없거나 선택이 없어도 브라우저로 넘어가지 않는다", async ({ page }) => {

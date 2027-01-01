@@ -19,6 +19,12 @@ test("체크를 껐다 켜도 곡 순서이고, ▼로 옮기면 직접 정한 �
   expect(names).toHaveLength(2);
   const order = dialog.getByRole("list", { name: "붙여넣는 순서" }).getByRole("listitem");
 
+  // 좁은 화면에서는 한 줄로 접혀 있고, 누르면 펼친다
+  const fold = dialog.getByRole("button", { name: "붙여넣는 순서", exact: true });
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(order).toHaveCount(0);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
   // 처음엔 둘 다 미리 체크, 곡 순서. 고르는 목록에도 칸 번호가 붙는다
   await expect(order).toHaveCount(2);
   await expect(order.nth(0)).toContainText(names[0]!);
@@ -49,7 +55,7 @@ test("체크를 껐다 켜도 곡 순서이고, ▼로 옮기면 직접 정한 �
   const before = await page.evaluate(() => window.__copied.length);
   await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
   await expect.poll(() => page.evaluate(() => window.__copied.length)).toBe(before + 1);
-  expect(await page.evaluate(() => window.__copied.at(-1))).toBe("MML@l2<ceg,l8cdefgab>c;");
+  expect(await page.evaluate(() => window.__copied.at(-1))).toBe("MML@l2<v8ceg,l8v8cdefgab>c;");
 });
 
 test("곡 순서로를 누르면 곡 순서로 돌아간다", async ({ page }) => {
@@ -64,7 +70,7 @@ test("곡 순서로를 누르면 곡 순서로 돌아간다", async ({ page }) =
   await expect(order.nth(0)).toHaveText(first);
   await expect(order.nth(0)).not.toHaveClass(/moved/);
   await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
-  await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toBe("MML@l8cdefgab>c,l2<ceg;");
+  await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toBe("MML@l8v8cdefgab>c,l2<v8ceg;");
 });
 
 test("실험실: 넓은 화면에서 게임 칸 1-6이 오른쪽에 나란히 보이고, 손잡이를 끌어 칸을 바꾼다", async ({ page }) => {
@@ -94,7 +100,7 @@ test("실험실: 넓은 화면에서 게임 칸 1-6이 오른쪽에 나란히 �
   await expect(dialog.locator(".track").nth(0).locator(".slot")).toHaveText("2");
 
   await dialog.getByRole("button", { name: "선택한 트랙 복사" }).click();
-  await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toBe("MML@l2<ceg,l8cdefgab>c;");
+  await expect.poll(() => page.evaluate(() => window.__copied.at(-1))).toBe("MML@l2<v8ceg,l8v8cdefgab>c;");
 });
 
 test("실험실: 오르골 악보를 통째로 고르면 같이 붙는 소리 없는 트랙이 회색 줄로 보이고, 소리 나는 칸 뒤에 선이 있다", async ({ page }) => {
@@ -117,3 +123,33 @@ test("실험실: 오르골 악보를 통째로 고르면 같이 붙는 소리 �
   // 소리 없는 줄에는 옮기는 단추가 없다
   await expect(list.getByRole("button", { name: /칸으로/ })).toHaveCount(6);
 });
+
+for (const size of [
+  { name: "좁은 창", width: 500, height: 750 },
+  { name: "폰", width: 390, height: 844 },
+  { name: "낮은 창", width: 900, height: 650 },
+]) {
+  test(`${size.name}: 6트랙에서 순서를 접으면 바닥 줄이 낮고, 펼쳐도 복사 버튼이 화면 안에 있다`, async ({ page }) => {
+    await page.reload();
+    await pasteAsNewSong(page, "MML@cdef,efga,gab>c,c1,e1,g1;");
+    await page.setViewportSize(size);
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("MML로 내보내기");
+    await page.getByRole("option", { name: /^MML로 내보내기/ }).first().click();
+    const dialog = page.locator("dialog[open]");
+    const copy = dialog.getByRole("button", { name: "선택한 트랙 복사" });
+    const foot = dialog.locator("footer");
+    await expect(dialog.locator(".track")).toHaveCount(6);
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    // 바닥 줄은 창의 1/3보다 낮고, 트랙은 바닥 줄에 가려지지 않은 채 네 줄 넘게 보인다
+    const [frame, low] = [(await dialog.boundingBox())!, (await foot.boundingBox())!];
+    expect(low.height).toBeLessThan(frame.height / 3);
+    const shown = await dialog.locator(".track").evaluateAll((rows, y) => rows.filter((r) => r.getBoundingClientRect().bottom <= y).length, low.y);
+    expect(shown).toBeGreaterThanOrEqual(4);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/export-${size.width}.png` });
+    await dialog.getByRole("button", { name: "붙여넣는 순서", exact: true }).click();
+    await expect(dialog.getByRole("list", { name: "붙여넣는 순서" }).getByRole("listitem")).toHaveCount(6);
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/export-${size.width}-open.png` });
+  });
+}

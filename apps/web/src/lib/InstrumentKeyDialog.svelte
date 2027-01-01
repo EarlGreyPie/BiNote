@@ -15,6 +15,7 @@
     type InstrumentSlot,
   } from "@mmlce/mml";
   import { onDestroy, untrack } from "svelte";
+  import DialogFrame from "./DialogFrame.svelte";
   import { instrumentName, t } from "./i18n.svelte";
   import { caseKey, signedCount as signed, slotInstrument, slotOctave, withSlot, type CountedRow, type CountItem } from "./instrumentKeyJob";
   import { instrumentKeyJob } from "./jobs";
@@ -301,7 +302,10 @@
 {/snippet}
 
 <dialog bind:this={dialog} class="instrument-key" {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.instrumentKey")}</h2>
+{/snippet}
   {#if empty}
     <p class="muted">{t("ui.instrumentKeyEmpty")}</p>
   {:else}
@@ -436,7 +440,7 @@
       </section>
     </div>
   {/if}
-  <div class="actions">
+{#snippet foot()}
     {#if !empty}
       <button aria-pressed={listening} disabled={!listening && !canListen} title={t("ui.instrumentKeyListenHelp")} onclick={() => (listening ? onstoplisten() : onlisten(choice))}>
         {listening ? `■ ${t("ui.mergeListenStop")}` : `▶ ${t("ui.mergeListen")}`}
@@ -446,12 +450,14 @@
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
     <button class="primary" disabled={!ready} onclick={apply}>{t(onput ? "ui.instrumentKeyPut" : "ui.apply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(1240px, calc(100vw - 32px));
+    max-height: calc(100dvh - 48px);
   }
   h2 {
     margin: 0 0 10px;
@@ -676,14 +682,6 @@
     .octave button {
       min-width: 32px;
       min-height: 32px;
-    }
-    /* 목록이 길어 창 안을 넘기므로, 적용과 들어 보기는 늘 보이게 */
-    .actions {
-      position: sticky;
-      bottom: -16px;
-      margin-bottom: -16px;
-      padding: 8px 0 16px;
-      background: var(--bg-panel);
     }
   }
 </style>

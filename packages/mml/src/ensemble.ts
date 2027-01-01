@@ -7,6 +7,7 @@ import {
   eq,
   firstBarNumber,
   firstSeatId,
+  firstSeatMax,
   isSoloInstrument,
   maxChordsOf,
   measureStart,
@@ -22,7 +23,7 @@ import {
   type Track,
 } from "@mmlce/core";
 import { gameScores } from "./game-output.js";
-import { scoreEnd, trackEnd } from "./score-end.js";
+import { filledEnd, scoreEnd, sheetEnd, trackEnd, writtenEnd } from "./score-end.js";
 import { widestLimit } from "./track-limits.js";
 
 /**
@@ -75,6 +76,7 @@ export interface EnsembleTrack {
 export interface EnsembleScore {
   readonly number: number;
   readonly instrument: string;
+  /** 복사한 글이 게임에서 끝나는 자리. 먼저 끝나는 악보는 다른 악보와 함께 끝나도록 채운 뒤의 길이다 (sheetEnd) */
   readonly end: Rat;
   readonly seconds: number;
   readonly seats: readonly EnsembleSeat[];
@@ -93,8 +95,8 @@ export type EnsembleNotice =
   | { readonly kind: "solo"; readonly trackIds: readonly string[] }
   /** 게임 길이로 쓸 수 없는 음이 있어 복사할 수 없는 트랙 */
   | { readonly kind: "blocked"; readonly trackIds: readonly string[] }
-  /** 악보마다 길이가 다르다. trackId는 가장 짧은 악보의 첫 트랙 */
-  | { readonly kind: "lengths"; readonly trackId: string; readonly scores: readonly { readonly number: number; readonly seconds: number }[] };
+  /** 끝을 쉼표로 정확히 채울 수 없어, 복사해도 다른 악보보다 먼저 끝나는 악보. trackId는 그 가운데 첫 악보의 첫 트랙 */
+  | { readonly kind: "short"; readonly trackId: string; readonly scores: readonly number[] };
 
 export interface EnsembleSummary extends SongSpan {
   /** 음이 있는 악보만 */
@@ -108,10 +110,12 @@ export interface EnsembleSummary extends SongSpan {
   readonly tracks: number;
   /** 글자 수 한도를 넘는 트랙 */
   readonly over: readonly string[];
+  /** 먼저 끝나서 복사할 때 끝을 쉼표로 채우는 악보 번호. 모든 악보가 정확히 함께 끝날 때만 적는다 (아니면 알림 "short") */
+  readonly filled: readonly number[];
   readonly notices: readonly EnsembleNotice[];
 }
 
-/** 악보 길이가 이보다(초) 덜 다르면 같다고 본다 (화면에 보이는 가장 작은 단위) */
+/** 채운 길이가 이보다(초) 짧으면 채웠다고 말하지 않는다 (화면에 보이는 가장 작은 단위) */
 const LENGTH_SLACK = 0.1;
 
 /** 게임 범위 밖 템포들 */
@@ -162,11 +166,11 @@ export function songSpan(song: Song, profile: GameProfile = songProfile(song)): 
 export function scorePeople(profile: GameProfile, instrument: string, count: number): number {
   const shape = profile.ensembleSeats;
   if (!shape || isSoloInstrument(profile, instrument)) return 1;
-  return 1 + Math.ceil(Math.max(0, count - shape.firstMax) / shape.othersEach);
+  return 1 + Math.ceil(Math.max(0, count - firstSeatMax(profile, instrument)!) / shape.othersEach);
 }
 
 /**
- * 한 악보의 자리들. 첫 연주자는 악보 앞쪽 firstMax개 트랙 가운데 악보 악기를 쓰는 것을 맡고, 그 뒤 트랙과 악기를 따로 정한
+ * 한 악보의 자리들. 첫 연주자는 악보 앞쪽 firstMax개(큰북·심벌즈·실로폰은 1개, firstSeatMax) 트랙 가운데 악보 악기를 쓰는 것을 맡고, 그 뒤 트랙과 악기를 따로 정한
  * 트랙은 othersEach개마다 한 명이다. 혼자 치면 firstMax 뒤 트랙은 소리 나지 않으므로(profile.ts 실측) 같은 악기여도 사람이 더 필요하다
  */
 function seatsOf(tracks: readonly { readonly track: Track; readonly shown: EnsembleTrack }[], first: { readonly id: string; readonly instrument: string }, score: number, profile: GameProfile): EnsembleSeat[] {
@@ -176,7 +180,7 @@ function seatsOf(tracks: readonly { readonly track: Track; readonly shown: Ensem
   const whole = solo || !shape;
   const own = tracks.filter(({ track }) => whole || !track.instrument);
   // 앞쪽 트랙이 모두 비었거나 다른 악기면 악보 악기를 쓰는 첫 트랙이 첫 연주자 자리가 된다
-  const front = own.filter(({ shown }) => whole || shown.number <= shape.firstMax);
+  const front = own.filter(({ shown }) => whole || shown.number <= firstSeatMax(profile, first.instrument)!);
   const mine = front.length > 0 ? front : own.slice(0, 1);
   const others = tracks.filter((x) => !mine.includes(x));
   const seats: EnsembleSeat[] = [];
@@ -201,6 +205,9 @@ export function ensembleSummary(song: Song, profile: GameProfile = songProfile(s
   const over = new Set<string>();
   const blocked = new Set<string>();
   const scores: EnsembleScore[] = [];
+  const filled: number[] = [];
+  const short: EnsembleScore[] = [];
+  const sheet = sheetEnd(song);
   written.forEach((score, k) => {
     score.pasted.forEach((id, slot) => {
       if (id !== null && (lengthOf.get(id) ?? 0) > charLimitAt(profile, slot)) over.add(id);
@@ -212,7 +219,11 @@ export function ensembleSummary(song: Song, profile: GameProfile = songProfile(s
     if (tracks.length === 0) return;
     const instrument = instrumentOf(score.playerId) ?? "piano";
     // 악보 길이는 붙여넣는 모든 채널로 정해진다 (오르골 악보에 붙는 소리 없는 트랙도 센다)
-    const end = endOfAll(score.pasted.flatMap((id) => (id === null ? [] : [trackOf.get(id)!])), profile.length);
+    const own = endOfAll(score.pasted.flatMap((id) => (id === null ? [] : [trackOf.get(id)!])), profile.length);
+    // 먼저 끝나는 악보는 gameScores가 끝을 채운다. 채운 글이 정말 어디서 끝나는지는 그 글로 잰다 (gamePaste의 filled, short와 같다)
+    const until = filledEnd(tracks.map((x) => x.track), sheet, profile.length);
+    const end = cmp(own, until) < 0 ? writtenEnd(score.texts.map((x) => x.text), profile.length) : own;
+    if (positionToSeconds(song.tempo, end) - positionToSeconds(song.tempo, own) >= LENGTH_SLACK) filled.push(k + 1);
     const duo = duoPlays(song, score.playerId, profile);
     const shape = profile.ensembleSeats;
     scores.push({
@@ -231,6 +242,7 @@ export function ensembleSummary(song: Song, profile: GameProfile = songProfile(s
           }))
         : seatsOf(tracks, { id: firstSeatId(score.playerId, score.index), instrument }, k + 1, profile),
     });
+    if (cmp(end, until) < 0) short.push(scores.at(-1)!);
   });
   const seats = scores.flatMap((s) => s.seats);
   return {
@@ -241,11 +253,12 @@ export function ensembleSummary(song: Song, profile: GameProfile = songProfile(s
     props: seats.filter((s) => s.prop).length,
     tracks: seats.reduce((n, s) => n + s.tracks.length, 0),
     over: [...over],
-    notices: noticesOf(song, profile, span, scores, [...over], [...blocked]),
+    filled: short.length > 0 ? [] : filled,
+    notices: noticesOf(song, profile, span, short, [...over], [...blocked]),
   };
 }
 
-function noticesOf(song: Song, profile: GameProfile, span: SongSpan, scores: readonly EnsembleScore[], over: readonly string[], blocked: readonly string[]): EnsembleNotice[] {
+function noticesOf(song: Song, profile: GameProfile, span: SongSpan, short: readonly EnsembleScore[], over: readonly string[], blocked: readonly string[]): EnsembleNotice[] {
   const out: EnsembleNotice[] = [];
   if (blocked.length > 0) out.push({ kind: "blocked", trackIds: blocked });
   if (over.length > 0) out.push({ kind: "chars", trackIds: over });
@@ -262,10 +275,6 @@ function noticesOf(song: Song, profile: GameProfile, span: SongSpan, scores: rea
     }
   }
   if (mixed.length > 0) out.push({ kind: "solo", trackIds: mixed });
-  const lengths = scores.map((s) => s.seconds);
-  if (scores.length > 1 && Math.max(...lengths) - Math.min(...lengths) >= LENGTH_SLACK) {
-    const shortest = scores.reduce((a, b) => (b.seconds < a.seconds ? b : a));
-    out.push({ kind: "lengths", trackId: shortest.seats[0]!.tracks[0]!.id, scores: scores.map((s) => ({ number: s.number, seconds: s.seconds })) });
-  }
+  if (short.length > 0) out.push({ kind: "short", trackId: short[0]!.seats[0]!.tracks[0]!.id, scores: short.map((s) => s.number) });
   return out;
 }

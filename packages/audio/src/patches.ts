@@ -27,11 +27,12 @@ export interface SlotPatch {
 
 /**
  * PC 곡의 음을 이 패치에 보낼 때 옮길 반음 수. PC 게임 음원은 피아노가 한 옥타브, 바이올린이 두 옥타브 위로 나게 만들어져 있어 그대로 보내고,
- * 그렇지 않은 팩(기본 소리, 모바일 팩)은 그만큼 옮겨 같은 높이로 들려준다. shift는 게임에서 적은 음보다 위로 나는 반음 수
+ * 그렇지 않은 팩(기본 소리, 모바일 팩)은 그만큼 옮겨 같은 높이로 들려준다. shift는 게임에서 적은 음보다 위로 나는 반음 수.
+ * 대신 내는 소리(soundOf)면 그 악기의 샘플이 나는 높이로 센다 (론카도라·튜바는 한 옥타브 낮게 나는 샬루모 소리를 쓴다)
  */
-export function patchShift(shift: number | undefined, patch: Pick<ResolvedPatch, "canonical" | "pc">): number {
+export function patchShift(shift: number | undefined, patch: Pick<ResolvedPatch, "canonical" | "pc" | "soundOf">): number {
   if (shift === undefined) return 0;
-  const id = patch.canonical ?? "";
+  const id = patch.soundOf ?? patch.canonical ?? "";
   return shift - (patch.pc ? soundingShift(PC_PROFILE, id) : 12 * (DEFAULT_PROFILE.soundingOctave[id] ?? 0));
 }
 

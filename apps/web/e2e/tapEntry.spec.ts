@@ -153,7 +153,7 @@ test.describe("터치 기기", () => {
 
 /** 원곡의 리듬 (초, 120bpm): 4분 · 8분 8분 · 4분 · 4분 · 다음 마디 첫 박 */
 const RHYTHM = [0, 0.5, 0.75, 1, 1.5, 2];
-const RHYTHM_MML = /^t120cc8c8ccc\d+\.?$/;
+const RHYTHM_MML = /^t120v8cc8c8ccc\d+\.?$/;
 /** 그 리듬으로 짧게 울리는 소리 (합성, 16비트 모노) */
 function rhythmWav(): Buffer {
   const rate = 22050;

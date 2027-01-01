@@ -1,9 +1,10 @@
-import { songJoins, joinsPitches, volumeForDb, dbOfVolume, add, cmp, sub, handSplit, maxChordsOf, songProfile, tieChains, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
+import { doublesPitch, hasFixedPitch, songJoins, joinsPitches, volumeForDb, dbOfVolume, add, cmp, sub, handSplit, maxChordsOf, songProfile, tieChains, trackInstrument, withDuoPlay, type Command, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { keepTextEnd, restoreSong } from "./edit.js";
+import { mergeCost } from "./merge-loss.js";
 import { brokenByMerge, keepMadeTracks } from "./merge-made.js";
 import { MergeGroups, type MergeTechniques, type ReshapeKind } from "./merge-groups.js";
-import { mergeChooser, type MergeAction, type MergeWeight, type TrimmedUnit } from "./merge-score.js";
-import { noteAt, unitEnd } from "./note-unit.js";
+import { mergeChooser, type MergeAction, type MergeChooser, type MergeWeight, type TrimmedUnit } from "./merge-score.js";
+import { cutUnit, noteAt, unitEnd } from "./note-unit.js";
 import { settleMove, type JoinedScores } from "./settle.js";
 import { dropEmptyPlayer, sameInstrument, withoutInstrument } from "./structure.js";
 import { type SlotSwap } from "./slot-fit.js";
@@ -11,18 +12,22 @@ import { mergeFit, noteChains } from "./merge.js";
 
 /**
  * 화음 병합 창 (곡 메뉴). 고른 트랙(비울 트랙)의 음을 같은 소리 묶음의 다른 트랙(남길 트랙)이 쉬는 자리로 옮기고,
- * 다 옮기면 그 트랙을 지운다. 자리가 없는 음은 단계에 따라 다루고, 뺀 음은 하나하나 돌려줘 미리 보여 준다.
+ * 다 옮기면 그 트랙을 지운다. 자리가 없는 음은 level에 따라 다루고, 뺀 음은 하나하나 돌려줘 미리 보여 준다.
+ * 창에는 단계가 없다: 늘 3으로 계산하고(필요한 만큼만 뺀다), 1과 2는 "빼는 음 제한"(빼지 않음, 겹친 음만)으로만 남아 있다.
  *
  * - 1단계: 음을 빼지 않는다. 자리가 모자라면 그 트랙은 그대로 둔다 (지금까지의 화음 병합과 같은 결과를 바란다).
  * - 2단계: 겹친 음만 뺀다. 그 음이 나는 순간 같은 음 이름(같은 음·옥타브)이 다른 트랙에서 울리고 있으면 뺀다.
+ *   드럼은 옥타브가 다르면 다른 부위라 같은 음만 겹친 음으로 본다 (core doublesPitch).
  * - 3단계: 자리가 없는 음은 뺀다. 다만 그 순간 가장 높은 음·가장 낮은 음(바깥 음)이면 남길 트랙의 가운데 음을 대신 빼고 넣는다
  *   (EarlGreyPie 손 규칙: 가운데 음부터 빼고 오른손 맨 위·왼손 맨 아래는 지킨다).
+ *   score일 때는 겹친 음만 빼고도(2단계) 같은 트랙을 다 비울 수 있으면 두 계획을 견줘 덜 잃는 쪽을 쓴다 (planTrackMerge).
  * - 우선 트랙: 이 트랙 음은 어느 단계에서도 빼지 않는다. 비울 트랙이면 남길 트랙의 (단계가 허락하는) 음을 대신 빼고 넣는다.
- * - 고르는 법(choose): legacy는 위 규칙 그대로. score(실험실 mergeScore)는 자리가 없을 때 할 수 있는 일마다 잃는 점수를 견줘 가장 덜 아까운 것을
+ * - 고르는 법(choose): legacy는 위 규칙 그대로. score(중요한 음 남기기)는 자리가 없을 때 할 수 있는 일마다 잃는 점수를 견줘 가장 덜 아까운 것을
  *   한다 (merge-score.ts). 단계의 약속은 같다: 2단계는 겹친 음만 빼고, 3단계는 자리가 없으면 뺀다. 1단계는 어느 쪽이든 같다.
  * - 끝 줄여 넣기(trim, score일 때만): 빼기 전에 울리던 음이나 넣을 음의 끝을 줄여 시작음을 살린다. 줄인 음은 뺀 음으로 세지 않는다.
  * - 주법 묶음(groups, score일 때만): 굴린 화음은 화음 전체로 점수를 매기고 그 안에서 접어 넣으며, 꾸밈음과 트릴은 통째로 옮기거나 빼고,
  *   페달로 늘인 음은 원래 끝까지 되돌린다 (merge-groups.ts). 끄면 음 하나하나로 다룬다.
+ * - 되살리기: 다 옮긴 뒤 빈자리가 생겼으면 뺀 음을 다시 넣고, 줄인 끝을 되돌린다 (reseat, regrow). 빈자리가 있는데 음이 빠진 채로 남지 않는다.
  * - 옮기는 단위는 음 하나 또는 &로 이은 묶음 전체. 겹치거나 &가 새로 이어지는 자리에는 넣지 않는다.
  *
  * - 화음 감쇠 다시 맞추기: 2·3단계로 화음 음이 빠지면, 같은 자리에서 함께 시작하던 같은 손의 남은 음 v를 올려
@@ -90,6 +95,8 @@ export interface MergeTracksPlan {
   readonly stuck: readonly { readonly trackId: string; readonly left: number }[];
   /** partial로 음 일부만 옮기고 남긴 비울 트랙 (지우지 않는다) */
   readonly partial: readonly string[];
+  /** 3단계인데 겹친 음만 빼는 계획(2단계)이 덜 잃어 그것을 썼는지 */
+  readonly narrow?: true;
 }
 
 const endOf = (n: Note) => add(n.start, n.dur);
@@ -99,9 +106,25 @@ const sorted = (notes: readonly Note[]) => [...notes].sort((a, b) => cmp(a.start
 const overlaps = (a0: Rat, a1: Rat, b0: Rat, b1: Rat) => cmp(a0, b1) < 0 && cmp(b0, a1) < 0;
 
 /**
- * 음을 옮기고 뺄 계획. keepEmpty면 다 비운 트랙도 빈 트랙으로 남긴다 (지우면 악보 나뉨이 바뀔 때)
+ * 음을 옮기고 뺄 계획. keepEmpty면 다 비운 트랙도 빈 트랙으로 남긴다 (지우면 악보 나뉨이 바뀔 때).
+ * 3단계(score)가 아까운 음까지 뺐으면 겹친 음만 빼는 계획도 세어, 비울 트랙을 다 비우면서 덜 잃으면 그것을 쓴다.
+ * 덜 잃는 차례: 아까운 음(mergeCost: 음 이름째 사라지거나 맨 위·맨 아래이던 음), 뺀 음, 끝을 줄인 음
  */
 export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpty = false): MergeTracksPlan {
+  const wide = movePlan(song, options, keepEmpty)!;
+  if (options.level !== 3 || options.choose !== "score" || wide.dropped.length === 0 || wide.stuck.length > 0) return wide;
+  const ids = [...options.keep, ...options.remove];
+  const cost = mergeCost(song, wide, ids);
+  if (cost.dear === 0) return wide;
+  const narrow = movePlan(song, { ...options, level: 2 }, keepEmpty, true);
+  if (!narrow) return wide;
+  const other = mergeCost(song, narrow, ids);
+  const less = other.dear - cost.dear || other.dropped - cost.dropped || other.trimmed - cost.trimmed;
+  return less < 0 ? { ...narrow, narrow: true } : wide;
+}
+
+/** 한 단계의 계획. whole이면 비울 트랙을 하나라도 다 못 비우는 것이 드러난 때 그만두고 undefined를 준다 */
+function movePlan(song: Song, options: MergeTracksOptions, keepEmpty: boolean, whole = false): MergeTracksPlan | undefined {
   const keep = options.keep.filter((id) => song.tracks.some((t) => t.id === id));
   const state = new Map(song.tracks.map((t) => [t.id, sorted(t.notes)]));
   const origin = new Map<Note, string>();
@@ -127,11 +150,15 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
 
   /** 그 순간 묶음 트랙들에서 울리는 음 (옮긴 음은 받은 트랙에만, 뺀 음은 어디에도 없다) */
   const sounding = (at: Rat) => scored ? group.flatMap((id) => noteAt(state.get(id) ?? [], at) ?? []) : group.flatMap((id) => state.get(id) ?? []).filter((n) => cmp(n.start, at) <= 0 && cmp(at, endOf(n)) < 0);
+  const profile = songProfile(song);
+  const instruments = new Map(song.tracks.map((t) => [t.id, trackInstrument(song, t).canonical]));
   /** 묶음의 모든 음이, 그 음이 나는 순간 다른 음이 같은 음 이름(같은 음·옥타브)으로 울리고 있는지 (2단계) */
   const doubled = (unit: readonly Note[]) => {
     // 굴린 화음은 화음 전체로 본다
     const mates = grouped?.mates(unit, { original, gone: (n) => gone.has(n) }) ?? [];
-    return unit.every((n) => sounding(n.start).some((m) => !unit.includes(m) && (m.pitch - n.pitch) % 12 === 0) || mates.some((p) => (p - n.pitch) % 12 === 0));
+    const instrument = instruments.get(own(unit)) ?? "";
+    const same = (a: number, b: number) => doublesPitch(profile, instrument, a, b);
+    return unit.every((n) => sounding(n.start).some((m) => !unit.includes(m) && same(m.pitch, n.pitch)) || mates.some((p) => same(p, n.pitch)));
   };
   /** 묶음 어느 음이든 그 순간 가장 높거나 가장 낮은 음인지 (바깥 음) */
   const outer = (unit: readonly Note[]) =>
@@ -156,7 +183,7 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
   const chooser = scored
     ? mergeChooser({
         song,
-        profile: songProfile(song),
+        profile,
         group,
         keep,
         weights,
@@ -183,6 +210,21 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
       trims.set(n, record);
       origin.set(n, record.trackId);
     }
+  };
+
+  /** 묶음을 그대로 넣을 쉬는 자리: 앞뒤 음 높이가 가장 가까운 트랙 */
+  const seatFor = (unit: readonly Note[], ids: readonly string[]): string | undefined => {
+    if (chooser) return chooser.seat(unit, ids);
+    let best: string | undefined;
+    let bestCost = Infinity;
+    for (const to of ids) {
+      const cost = mergeFit(state.get(to)!, unit, Infinity);
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = to;
+      }
+    }
+    return best;
   };
 
   const order = options.remove
@@ -260,24 +302,15 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
       if (!unit.includes(folded[0]!)) trimTo(folded, folded, { shape });
     };
     for (const unit of unitsOf(state.get(from)!)) {
+      if (whole && left > 0) return undefined;
       const start = unit[0]!.start;
       const end = endOf(unit[unit.length - 1]!);
       // 쉬는 자리가 있으면 앞뒤 음 높이가 가장 가까운 트랙으로 (음을 빼는 것보다는 선율이 튀는 편이 낫다)
-      let best = chooser?.seat(unit);
-      if (!chooser) {
-        let bestCost = Infinity;
-        for (const to of keep) {
-          const cost = mergeFit(state.get(to)!, unit, Infinity);
-          if (cost < bestCost) {
-            bestCost = cost;
-            best = to;
-          }
-        }
-      }
+      const best = seatFor(unit, keep);
       if (best !== undefined) {
         without(from, unit);
         state.set(best, sorted([...state.get(best)!, ...unit]));
-        went.push(...unit.map((note) => ({ from, to: best!, note })));
+        went.push(...unit.map((note) => ({ from, to: best, note })));
         continue;
       }
       if (options.level === 1) {
@@ -328,6 +361,7 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
       left += unit.length;
     }
     if (left > 0) {
+      if (whole) return undefined;
       stuck.push({ trackId: from, left });
       if (!options.partial || (went.length === 0 && lost.length === 0)) {
         for (const [k, v] of before) state.set(k, v);
@@ -349,6 +383,9 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
       else moves.push({ from: was, to, note });
     }
   }
+
+  reseat();
+  if (chooser) regrow(chooser);
 
   const techniques = (): Pick<MergeTracksPlan, "techniques"> => {
     if (!groups) return {};
@@ -387,6 +424,60 @@ export function planTrackMerge(song: Song, options: MergeTracksOptions, keepEmpt
     partial,
     ...techniques(),
   };
+
+  /**
+   * 뺀 음 되살리기: 음을 뺀 뒤에 그 자리를 막던 음이 다른 음에 밀려 빠지거나 줄면, 빈자리가 있는데도 음이 빠진 채로 남는다.
+   * 다 옮긴 뒤 뺀 묶음을 아까운 것부터 다시 보고, 그대로 (score의 끝 줄여 넣기면 줄여서라도) 들어가는 자리가 있으면 넣는다.
+   * 일부만 비워 남는 트랙(partial)의 자리도 쓴다. 다른 음은 빼거나 줄이지 않으므로 단계의 약속은 그대로다
+   */
+  function reseat() {
+    if (dropped.length === 0) return;
+    const lost = new Set(dropped.map((d) => d.note));
+    // 꾸밈음만 떼고 본음이 남은 묶음처럼 일부만 빠진 묶음은 되살리지 않는다
+    const units = song.tracks.flatMap((t) => (group.includes(t.id) ? unitsOf(sorted(t.notes)).filter((u) => u.every((n) => lost.has(n))) : []));
+    const worth = new Map(units.map((u) => [u, chooser ? chooser.weigh(u) : Number(outer(u))]));
+    units.sort((a, b) => worth.get(b)! - worth.get(a)! || cmp(a[0]!.start, b[0]!.start));
+    const back = new Set<Note>();
+    for (const unit of units) {
+      const whole = seatFor(unit, keep) ?? seatFor(unit, partial);
+      const squeezed = whole === undefined ? chooser?.squeeze(unit) : undefined;
+      const to = whole ?? squeezed?.to;
+      if (to === undefined) continue;
+      for (const n of unit) {
+        gone.delete(n);
+        back.add(n);
+      }
+      if (squeezed) trimTo(unit, squeezed.kept);
+      state.set(to, sorted([...state.get(to)!, ...(squeezed?.kept ?? unit)]));
+      const from = own(unit);
+      if (from !== to) moves.push(...unit.map((note) => ({ from, to, note })));
+      const rest = stuck.findIndex((x) => x.trackId === to);
+      if (rest >= 0) stuck[rest] = { trackId: to, left: stuck[rest]!.left + unit.length };
+    }
+    if (back.size > 0) dropped.splice(0, dropped.length, ...dropped.filter((d) => !back.has(d.note)));
+  }
+
+  /** 끝을 줄인 음 뒤가 다시 비었으면 (줄이게 한 음이 나중에 빠지면) 빈 만큼 원래 끝까지 되돌린다. 굴림 안에서 접거나 모양을 바꾼 음은 그대로 둔다 */
+  function regrow(found: MergeChooser) {
+    for (const id of group) {
+      for (const unit of unitsOf(state.get(id)!)) {
+        const record = trims.get(unit[0]!);
+        if (!record || record.tucked || record.shape) continue;
+        const track = state.get(id)!;
+        const next = track[track.indexOf(unit[unit.length - 1]!) + 1];
+        const end = next && cmp(next.start, record.end) < 0 ? next.start : record.end;
+        if (cmp(end, record.at) <= 0) continue;
+        const full = cmp(end, record.end) === 0;
+        const kept = full ? record.notes : cutUnit(record.notes, end);
+        const rest = track.filter((n) => !unit.includes(n));
+        const after = sorted([...rest, ...kept]);
+        if (mergeFit(rest, kept, Infinity) === Infinity || found.breaks(track, after, end)) continue;
+        if (full) for (const n of unit) trims.delete(n);
+        else trimTo(unit, kept);
+        state.set(id, after);
+      }
+    }
+  }
 
   /**
    * 굴린 화음에서 음이 빠졌으면 뒤 음들의 시작을 한 칸씩 당겨 같은 간격으로 이어지게 한다 (끝은 그대로). 하나만 남으면 첫 음 자리에서 시작하는
@@ -456,6 +547,7 @@ export function chordVolumeAfterDrop(vol: number, count: number, left: number, p
 /**
  * 뺀 음과 같은 자리에서 시작하던 같은 손의 남은 음(& 사슬 첫 음) v를 올린다. 화음은 같은 악보 묶음 트랙에서 같은 자리에 시작하는
  * 소리 나는 음으로 본다. 원래 곡 음 객체 → 새 v.
+ * 드럼과 타악기는 손 대신 겹친 음(doublesPitch)끼리 묶는다: 빠진 스네어 때문에 하이햇을 키우지 않는다.
  * ghosts: 고스트 노트의 v는 그대로 둔다 (주법 묶음으로 다룰 때)
  */
 function louderAfterDrop(song: Song, group: readonly string[], dropped: readonly DroppedNote[], profile: GameProfile, ghosts = false): Map<Note, number> {
@@ -463,7 +555,16 @@ function louderAfterDrop(song: Song, group: readonly string[], dropped: readonly
   if (dropped.length === 0) return out;
   const gone = new Set(dropped.map((d) => d.note));
   const heads: Note[] = [];
-  for (const t of song.tracks) if (group.includes(t.id)) for (const c of tieChains(t.notes, joinsPitches(profile))) if (c[0]!.vol > 0) heads.push(c[0]!);
+  const instruments = new Map<Note, string>();
+  for (const t of song.tracks) {
+    if (!group.includes(t.id)) continue;
+    const { canonical } = trackInstrument(song, t);
+    for (const c of tieChains(t.notes, joinsPitches(profile))) {
+      if (c[0]!.vol <= 0) continue;
+      heads.push(c[0]!);
+      instruments.set(c[0]!, canonical);
+    }
+  }
   const byStart = new Map<string, Note[]>();
   for (const n of heads) {
     const key = `${n.start.n}/${n.start.d}`;
@@ -471,9 +572,12 @@ function louderAfterDrop(song: Song, group: readonly string[], dropped: readonly
   }
   for (const chord of byStart.values()) {
     if (!chord.some((n) => gone.has(n)) || chord.length < 2) continue;
+    const instrument = instruments.get(chord[0]!)!;
     const split = handSplit(chord.map((n) => n.pitch));
-    for (const right of [true, false]) {
-      const hand = chord.filter((n) => n.pitch >= split === right);
+    const hands = hasFixedPitch(profile, instrument)
+      ? chord.filter((n, i) => chord.findIndex((m) => doublesPitch(profile, instrument, m.pitch, n.pitch)) === i).map((n) => chord.filter((m) => doublesPitch(profile, instrument, m.pitch, n.pitch)))
+      : [chord.filter((n) => n.pitch >= split), chord.filter((n) => n.pitch < split)];
+    for (const hand of hands) {
       const left = hand.filter((n) => !gone.has(n));
       for (const n of left) {
         // 고스트 노트는 일부러 작게 친 음이라 올리지 않는다
@@ -556,9 +660,22 @@ function gathers(plan: MergeTracksPlan, { into, from }: JoinedScores, profile: G
  * 게임 출력이 "원래 곡에서 뺀 음만 지우고 줄인 음만 줄인 곡"과 다르면, 비운 트랙을 빈 트랙으로 남겨 다시 보고, 그래도 다르면 곡을 그대로 둔다.
  * slots면 받아들인 뒤 자리를 맞춘다 (fitSlots: 트랙이 빠져 뒤 트랙 자리가 바뀌므로).
  * join이면 빈 트랙을 남겨 다시 보지 않는다 (빈 트랙도 악보 한도에 든다).
+ * 3단계에서 겹친 음만 빼는 계획을 골랐는데(narrow) 받아들여지지 않으면 3단계 계획으로 다시 한다: 견주기 때문에 되던 병합이 안 되지 않게.
  * planned: 같은 곡과 옵션으로 이미 센 계획 (planTrackMerge). 있으면 처음 계획을 다시 세지 않는다. options에 잠근 트랙이 없을 때만 넘긴다
  */
 export function mergeTracksResult(song: Song, profile: GameProfile, options: MergeTracksOptions, locked?: ReadonlySet<string>, slots = true, planned?: MergeTracksPlan): MergeTracksResult {
+  const result = settlePlan(song, profile, options, locked, slots, (safe, keepEmpty) => (planned && !keepEmpty ? planned : planTrackMerge(song, safe, keepEmpty)));
+  return result.kept && result.narrow ? settlePlan(song, profile, options, locked, slots, (safe, keepEmpty) => movePlan(song, safe, keepEmpty)!) : result;
+}
+
+function settlePlan(
+  song: Song,
+  profile: GameProfile,
+  options: MergeTracksOptions,
+  locked: ReadonlySet<string> | undefined,
+  slots: boolean,
+  planOf: (safe: MergeTracksOptions, keepEmpty: boolean) => MergeTracksPlan,
+): MergeTracksResult {
   const safe: MergeTracksOptions = {
     ...options,
     keep: options.keep.filter((id) => !locked?.has(id)),
@@ -567,7 +684,7 @@ export function mergeTracksResult(song: Song, profile: GameProfile, options: Mer
   const { join } = safe;
   let last: MergeTracksResult | undefined;
   for (const keepEmpty of join ? [false] : [false, true]) {
-    const plan = planned && !keepEmpty ? planned : planTrackMerge(song, safe, keepEmpty);
+    const plan = planOf(safe, keepEmpty);
     const untouched = (kept: NonNullable<MergeTracksResult["kept"]>): MergeTracksResult => ({ ...plan, song, moved: 0, dropped: [], trimmed: [], ...(plan.reshaped ? { reshaped: [] } : {}), moves: [], emptied: [], partial: [], kept });
     if (join) {
       if (!gathers(plan, join, profile)) return untouched("count");

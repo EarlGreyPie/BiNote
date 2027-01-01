@@ -44,6 +44,8 @@ describe("MusicXML 음자리표", () => {
   it("오선보와 같은 규칙: 음역 가운데값, 기타 8vb", () => {
     expect(clef(songToMusicXml(song([57, 57, 57, 57], 0)))).toBe("<sign>F</sign><line>4</line>");
     expect(clef(songToMusicXml(song([60, 60, 60, 60], 0)))).toBe("<sign>G</sign><line>2</line>");
+    // 모바일 샬루모는 실로폰처럼 MML 높이 그대로 쓴다 (오선보의 8vb는 적지 않는다)
+    expect(clef(songToMusicXml(song([60], 0, "chalumeau")))).not.toContain("clef-octave-change");
     expect(clef(songToMusicXml(song([50, 50], 0, "folk-guitar")))).toBe("<sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change>");
   });
 

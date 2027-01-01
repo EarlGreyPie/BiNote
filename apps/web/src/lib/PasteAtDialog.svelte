@@ -1,6 +1,7 @@
 <script lang="ts">
   import { add, barAt, cmp, isSoloInstrument, maxChordsOf, songProfile, trackInstrument, type GameProfile, type Song, type Track } from "@mmlce/core";
   import { autoMapTracks, barsSpan, gameCharCounts, limitOf, pasteDefaults, planPasteAt, trackLimits as slotLimits, widestLimit, type PasteAtOptions, type PasteProblem, type PasteResult, type PasteTarget } from "@mmlce/mml";
+  import DialogFrame from "./DialogFrame.svelte";
   import { instrumentName, t } from "./i18n.svelte";
   import type { LoopSpan } from "./loopTranscribe";
 
@@ -227,7 +228,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t(preset ? "ui.loopInsertTitle" : "ui.labPasteAt")}</h2>
+{/snippet}
   {#if preset}
     <p class="muted">{t("ui.loopInsertHelp", { range: preset.label })}</p>
   {:else}
@@ -323,6 +327,7 @@
       {#if s.straddle > 0 && !preset}<p class="muted">{t("ui.pasteAtStraddle", { count: s.straddle })}</p>{/if}
       {#if s.skipped > 0}<p class="msg-warn">{t("ui.pasteAtSkipped", { count: s.skipped })}</p>{/if}
       {#if s.clamped > 0}<p class="muted">{t("ui.pasteAtClamped", { count: s.clamped })}</p>{/if}
+      {#if s.octaves > 0}<p class="msg-warn">{t("ui.pasteOctaves", { count: s.octaves })}</p>{/if}
       {#if !tempo && s.bpm.source !== undefined && s.bpm.source !== s.bpm.here}<p class="msg-warn">{t("ui.pasteAtTempoOff", { source: s.bpm.source, here: s.bpm.here })}</p>{/if}
       {#if s.offBar && !preset}<p class="msg-warn">{t("ui.pasteAtOffBar")}</p>{/if}
       {#if s.tempoOutside > 0}<p class="msg-warn">{t("ui.pasteAtTempoRange", { count: s.tempoOutside, min: songProfile(song).tempo.min, max: songProfile(song).tempo.max })}</p>{/if}
@@ -336,8 +341,7 @@
     {/if}
   {/if}
   {#if applyError}<p class="msg-error">{applyError}</p>{/if}
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class:primary={deleting === 0} class:danger={deleting > 0} disabled={!result?.ok} onclick={apply}>
       {#if preset}
@@ -346,14 +350,14 @@
         {deleting > 0 ? t("ui.pasteAtApplyDelete", { count: deleting }) : t("ui.pasteAtApply")}
       {/if}
     </button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(620px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    overflow: auto;
+    max-height: calc(100dvh - 32px);
   }
   h2 {
     margin: 0 0 8px;
@@ -391,9 +395,6 @@
   ul {
     margin: 4px 0;
     padding-left: 1.2em;
-  }
-  .spacer {
-    flex: 1;
   }
   p {
     margin: 4px 0;

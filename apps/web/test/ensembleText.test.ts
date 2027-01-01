@@ -3,7 +3,7 @@ import { emptySong, MOBILE_PROFILE, rat, type Player, type Song, type Track } fr
 import { LOCALES, translate, type Locale } from "@mmlce/i18n";
 import { ensembleSummary, parseTrackText } from "@mmlce/mml";
 import { instrumentNameIn } from "../src/lib/instrumentLabel";
-import { clocks, ensembleLine, heardSong, numberRanges, ROLE_TABLE_LIMIT, roleTable, tempoText, type EnsembleWords } from "../src/lib/ensembleText";
+import { ensembleLine, heardSong, numberRanges, ROLE_TABLE_LIMIT, roleTable, tempoText, type EnsembleWords } from "../src/lib/ensembleText";
 
 const words = (locale: Locale): EnsembleWords => ({ say: (key, params) => translate(locale, key, params), instrument: (canonical) => instrumentNameIn(locale, canonical) });
 const track = (id: string, playerId: string, own?: string): Track => ({
@@ -35,8 +35,6 @@ describe("합주 안내 글", () => {
     expect(numberRanges([5, 1, 2, 3])).toBe("1-3, 5");
     expect(tempoText({ min: 96, max: 96 })).toBe("t96");
     expect(tempoText({ min: 90, max: 140 })).toBe("t90-140");
-    expect(clocks([65, 130])).toEqual(["1:05", "2:10"]);
-    expect(clocks([65.21, 65.9])).toEqual(["1:05.2", "1:05.9"]);
   });
 
   it("역할표: 정한 사람은 이름으로, 안 정한 자리는 (미정)", () => {

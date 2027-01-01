@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { barBeatAt, songProfile, usesTicks, type Note, type Song, type Track } from "@mmlce/core";
+  import { barBeatAt, songProfile, timbreTies, trackInstrument, usesTicks, type Note, type Song, type Track } from "@mmlce/core";
   import type { SongDiagnostic } from "@mmlce/mml";
   import { diag, t } from "./i18n.svelte";
   import { levelClass } from "./levelClass";
@@ -35,8 +35,16 @@
   const voiceCode = (code: string) => code === "voice-drop" || code === "voice-near";
   const scoreWide = (d: SongDiagnostic) => voiceCode(d.code);
   /** 실측 전 기준으로 내는 진단 (실측 전 표시를 단다) */
-  const pendingHelp = (code: string) => (voiceCode(code) ? t("ui.fastRunPendingHelp", { voices: songProfile(song).voiceLimit?.voices ?? 0, hold: (songProfile(song).voiceLimit?.holdMs ?? 0) / 1000 }) : undefined);
-  const timbreCount = $derived(diagnostics.filter((d) => d.code === "tie-across-boundary").length);
+  const pendingHelp = (code: string) =>
+    code === "tie-across-boundary" ? t("ui.tieCrossPendingHelp") : voiceCode(code) ? t("ui.fastRunPendingHelp", { voices: songProfile(song).voiceLimit?.voices ?? 0, hold: (songProfile(song).voiceLimit?.holdMs ?? 0) / 1000 }) : undefined;
+  /** &가 음색 경계를 넘는 자리: 낮게 나는 자리, 높게 나는 자리, 실측 전 자리. "모두 끊기"는 함께 끊는다 */
+  const crossCode = (code: string) => code === "tie-wrong-pitch" || code === "tie-high-pitch" || code === "tie-across-boundary";
+  /** "모두 끊기"가 끊는 수. 경계를 넘었다가 돌아오는 &는 알리지 않지만 함께 끊으므로 진단 수와 다를 수 있다 (timbreTies) */
+  const timbreCount = $derived.by(() => {
+    if (!diagnostics.some((d) => crossCode(d.code))) return 0;
+    const canonical = new Map(song.tracks.map((tr) => [tr.id, trackInstrument(song, tr).canonical]));
+    return timbreTies(song, songProfile(song), (id) => canonical.get(id)).length;
+  });
 
   function noteOf(d: SongDiagnostic): { track: Track; note: Note } | undefined {
     const track = song.tracks.find((tr) => tr.id === d.trackId);
@@ -108,7 +116,7 @@
           {#if (g.code === "instrument-not-in-game" || g.code === "silent-pitch") && onmove}
             <button class="small" title={t("ui.labGameMoveHelp")} onclick={onmove}>{t("ui.gameMove")}…</button>
           {/if}
-          {#if g.code === "tie-across-boundary" && onbreaktimbre}
+          {#if crossCode(g.code) && onbreaktimbre}
             <button class="small" title={t("ui.breakTimbreTiesHelp")} onclick={onbreaktimbre}>{t("ui.breakTimbreTiesAll", { n: timbreCount })}</button>
           {/if}
         </li>

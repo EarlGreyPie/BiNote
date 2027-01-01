@@ -13,7 +13,7 @@ const song = (profile: GameProfile, notes: Note[]): Song => ({
 
 const codes = (profile: GameProfile, notes: Note[]) =>
   validateSong(song(profile, notes), profile)
-    .filter((d) => d.code === "slur-restrike" || d.code === "tie-across-boundary")
+    .filter((d) => d.code === "slur-restrike" || d.code === "tie-wrong-pitch")
     .map((d) => [d.code, d.noteId]);
 
 describe("PC 마비노기: 높이가 다른 음의 &(슬러)", () => {
@@ -32,7 +32,7 @@ describe("PC 마비노기: 높이가 다른 음의 &(슬러)", () => {
 
   it("PC에서는 음색 경계 경고 대신 이 알림만 낸다", () => {
     const notes = [note("a", 0, 59, true), note("b", 1, 74)];
-    expect(codes(MOBILE_PROFILE, notes)).toEqual([["tie-across-boundary", "a"]]);
+    expect(codes(MOBILE_PROFILE, notes)).toEqual([["tie-wrong-pitch", "a"]]);
     expect(codes(PC_PROFILE, notes)).toEqual([["slur-restrike", "a"]]);
   });
 

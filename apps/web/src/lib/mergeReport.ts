@@ -1,9 +1,9 @@
-import { add, cmp, sub, toFloat, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, hasFixedPitch, songProfile, sub, toFloat, trackInstrument, type Note, type Rat, type Song } from "@mmlce/core";
 import type { TechniqueBand } from "./mergeTechnique";
-import { noteAt, noteChains, type MergeTracksPlan, type MergeWeight, type TrimmedUnit } from "@mmlce/mml";
+import { dropPlaces, noteAt, noteChains, type DropPlace, type MergeTracksPlan, type MergeWeight, type TrimmedUnit } from "@mmlce/mml";
 
 /**
- * 화음 병합 칸이 보여 주는 셈 (실험실 mergeScore): 무엇이 빠지고 줄었는지, 어느 트랙이 선율·베이스로 보이는지. 곡은 바꾸지 않는다
+ * 화음 병합 칸이 보여 주는 셈 (중요한 음 남기기): 무엇이 빠지고 줄었는지, 어느 트랙이 선율·베이스로 보이는지. 곡은 바꾸지 않는다
  */
 
 /** 자리가 없을 때 뺄 음 고르는 법 기억 (처음 값 score) */
@@ -23,7 +23,7 @@ export function parseMergeTrim(raw: string | null): boolean {
 
 export const MERGE_WEIGHTS: readonly MergeWeight[] = ["guard", "high", "normal", "low"];
 
-/** 처음 중요도: 지금까지의 우선 트랙(첫 멜로디 트랙)은 지킴, 다른 멜로디 트랙과 베이스 트랙은 높게, 나머지는 보통 */
+/** 처음 중요도: 첫 멜로디 트랙은 지킴, 다른 멜로디 트랙과 베이스 트랙은 높게, 나머지는 보통 */
 export function defaultMergeWeights(song: Song, ids: readonly string[]): Record<string, MergeWeight> {
   const role = (id: string) => song.tracks.find((t) => t.id === id)?.role;
   const melody = ids.find((id) => role(id) === "melody");
@@ -53,47 +53,43 @@ export interface MergeMarks {
   readonly groups?: readonly TechniqueBand[];
 }
 
-/** 빠진 까닭: 겹친 음(같은 음 이름이 함께 울림), 가운데 음, 바깥 음이지만 자리가 없음 */
+/** 묶음의 악기 (한 묶음은 모두 같은 소리다) */
+const groupInstrument = (song: Song, ids: readonly string[]): string => {
+  const track = song.tracks.find((t) => ids.includes(t.id));
+  return track ? trackInstrument(song, track).canonical : "";
+};
+
+/** 빠진 까닭: 겹친 음(병합 뒤에도 같은 음 이름이 울림. 드럼은 같은 부위), 가운데 음, 바깥 음이지만 자리가 없음 */
 export type DropReason = "doubled" | "middle" | "room";
 
 export interface MergeLoss {
   /** 빠지는 음 가운데 그 순간 혼자 가장 높던·낮던 음 */
   readonly top: number;
   readonly bottom: number;
-  /** 병합 뒤 그 순간 같은 음 이름이 하나도 남지 않는 음 */
-  readonly names: number;
+  /** 겹친 음: 병합 뒤에도 그 순간 같은 음 이름이 다른 트랙에서 울린다 */
+  readonly doubled: number;
+  /** 그 밖의 음: 그 순간 음 이름째 사라진다 */
+  readonly other: number;
   readonly reasons: ReadonlyMap<Note, DropReason>;
 }
 
 export function mergeLoss(song: Song, result: Pick<MergeTracksPlan, "song" | "dropped" | "techniques">, ids: readonly string[]): MergeLoss {
-  const before = groupNotes(song, ids);
-  const after = groupNotes(result.song, ids);
-  const reasons = new Map<Note, DropReason>();
-  let top = 0;
-  let bottom = 0;
-  let names = 0;
-  for (const { note } of result.dropped) {
-    // 굴린 화음의 음은 화음 전체와 견준다 (나는 순간에는 나머지 음이 아직 울리지 않는다)
-    const mates = result.techniques?.tags.get(note)?.mates ?? [];
-    const others = [...othersAt(before, note.start, note), ...mates];
-    const highest = others.length > 0 && others.every((p) => p < note.pitch);
-    const lowest = others.length > 0 && others.every((p) => p > note.pitch);
-    if (highest) top++;
-    if (lowest) bottom++;
-    const same = (p: number) => (p - note.pitch) % 12 === 0;
-    if (![...othersAt(after, note.start, note), ...mates].some(same)) names++;
-    reasons.set(note, others.some(same) ? "doubled" : highest || lowest || others.length === 0 ? "room" : "middle");
-  }
-  return { top, bottom, names, reasons };
+  const places = dropPlaces(song, result, ids);
+  const count = (test: (p: DropPlace) => boolean) => [...places.values()].filter(test).length;
+  // 드럼과 타악기는 높이가 가락이 아니라 가운데 음도 없다
+  const melodic = !hasFixedPitch(songProfile(song), groupInstrument(song, ids));
+  const reasons = new Map([...places].map(([note, p]): [Note, DropReason] => [note, p.doubled ? "doubled" : !melodic || p.highest || p.lowest || !p.together ? "room" : "middle"]));
+  const doubled = count((p) => p.doubled);
+  return { top: count((p) => p.highest), bottom: count((p) => p.lowest), doubled, other: places.size - doubled, reasons };
 }
 
 /**
  * 어느 트랙이 선율·베이스로 보이는지 (맨 위·맨 아래 음을 가장 자주 맡는 트랙). 어림이라 알려 주기만 하고 중요도를 바꾸지 않는다.
- * 시작음의 절반을 넘게 맡을 때만 말하고, 한 트랙이 둘 다면 더 자주 맡는 쪽만 말한다
+ * 드럼과 타악기 묶음에는 선율·베이스가 없다. 시작음의 절반을 넘게 맡을 때만 말하고, 한 트랙이 둘 다면 더 자주 맡는 쪽만 말한다
  */
 export function guessParts(song: Song, ids: readonly string[]): { readonly melody?: string; readonly bass?: string } {
   const notes = groupNotes(song, ids);
-  if (notes.length < 2) return {};
+  if (notes.length < 2 || hasFixedPitch(songProfile(song), groupInstrument(song, ids))) return {};
   const shares = ids.map((id, i) => {
     let top = 0;
     let bottom = 0;

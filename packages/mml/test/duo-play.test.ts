@@ -26,6 +26,9 @@ describe("둘이 나눠 연주", () => {
     expect(block(song(PARTS.slice(0, 3)))).toBe("few");
     expect(block(song(PARTS, "music-box"))).toBe("solo");
     expect(block(song(PARTS), PC_PROFILE)).toBe("game");
+    // 혼자 연주하면 첫 트랙만 나는 악기는 나눠도 들리지 않는 트랙이 남는다. 켜 둔 곡도 나누지 않는다
+    expect([block(song(PARTS, "bass-drum")), block(song(PARTS, "cymbal")), block(song(PARTS, "xylophone"))]).toEqual(["one", "one", "one"]);
+    expect(duoPlays(on(song(PARTS, "cymbal")), "p1", M)).toBe(false);
     const own = song(PARTS);
     expect(block({ ...own, tracks: own.tracks.map((t, i) => (i === 4 ? { ...t, instrument: { canonical: "flute" } } : t)) })).toBe("instrument");
     const many = song(PARTS);
@@ -118,7 +121,7 @@ describe("둘이 나눠 연주", () => {
   it("4번 이후로 옮긴 음도 둘째 사람이 소리 내므로 들리지 않는 음으로 세지 않는다", () => {
     const s = song(["c", "d", "e", "f", "g"]);
     const moved = { ...s, tracks: s.tracks.map((t, i) => (i === 0 ? { ...t, notes: [] } : i === 4 ? { ...t, notes: [...t.notes, ...s.tracks[0]!.notes] } : t)) };
-    expect(movedToBack(s, moved, M)).toBe(1);
-    expect(movedToBack(on(s), on(moved), M)).toBe(0);
+    expect(movedToBack(s, moved, M).count).toBe(1);
+    expect(movedToBack(on(s), on(moved), M).count).toBe(0);
   });
 });

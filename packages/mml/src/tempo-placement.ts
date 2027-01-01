@@ -1,4 +1,4 @@
-import { type GameSong, textLimit, add, charLimitAt, cmp, defaultLengthLimit, eq, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { type GameSong, textLimit, add, charLimitAt, cmp, defaultLengthLimit, eq, firstSeatMax, gameAt, gameNotes, gameTempo, normalizeTempo, songProfile, sub, usesTicks, type GameProfile, type LengthLimit, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { scoreChunks } from "./clipboard.js";
 import { parseMml } from "./parser.js";
 import { canWriteExactly, nearCut, type PrintableNote } from "./printer.js";
@@ -197,10 +197,11 @@ export function tempoInNotes(text: string, lengths: LengthLimit): TempoEvent[] {
 
 /**
  * 악보에서 첫 연주자가 맡는 앞자리 수 (모바일 3: 1~3번 트랙). 혼자 치거나 나눠 맡을 때 첫 연주자가 늘 치는 자리라 옮긴 음을 먼저 둔다 (템포는 반대로 tempoSeats).
- * 자리를 나누는 방법을 모르는 게임(PC)은 Infinity: 자리를 가리지 않는다
+ * 자리를 나누는 방법을 모르는 게임(PC)은 Infinity: 자리를 가리지 않는다. 음을 옮길 때는 악보 악기(instrument)를 준다: 큰북·심벌즈는 1이다.
+ * 템포 자리는 악기를 가리지 않는다
  */
-export function frontSeats(profile: GameProfile): number {
-  return profile.ensembleSeats?.firstMax ?? Infinity;
+export function frontSeats(profile: GameProfile, instrument?: string): number {
+  return firstSeatMax(profile, instrument) ?? Infinity;
 }
 
 /** 악보 안 자리(0부터)마다 템포를 먼저 쓸 자리인지: 앞자리(frontSeats) 뒤, 모바일이면 4번 이후. 앞자리뿐인 악보와 PC는 모두 false라 자리를 가리지 않는다 */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptySong, INSTRUMENTS, MOBILE_PROFILE, soundingRangeOf, timbreBoundaries, type Player, type Song, type Track } from "@mmlce/core";
+import { emptySong, INSTRUMENTS, MOBILE_PROFILE, PC_PROFILE, soundingRangeOf, timbreBoundaries, type GameProfile, type Player, type Song, type Track } from "@mmlce/core";
 import { parseMml, parseTrackText, validateChannel, validateSong } from "../src/index.js";
 
 const codes = (text: string) => validateChannel(text, parseMml(text), MOBILE_PROFILE).map((d) => d.code);
@@ -96,9 +96,19 @@ describe("곡 검사", () => {
   });
 
   it("음색 경계(e)를 넘는 &", () => {
-    // o4d+(63) → o4e(64): 경계 64를 넘는다. o4e → o4f는 넘지 않는다
-    const out = validateSong(song([track("t1", "d+&e e&f")]), MOBILE_PROFILE);
-    expect(out.map((d) => [d.code, d.noteId])).toEqual([["tie-across-boundary", "t1.1"]]);
+    // 피아노 o5e(76) → o5f(77): 경계 77을 넘는다. o5f → o5g는 넘지 않는다
+    const out = validateSong(song([track("t1", "o5e&f f&g")]), MOBILE_PROFILE);
+    expect(out.map((d) => [d.code, d.noteId])).toEqual([["tie-wrong-pitch", "t1.1"]]);
+  });
+
+  it("올라가며 넘으면 낮게, 내려가며 넘으면 높게 난다고 알린다 (이어 넘으면 더한 값, 돌아오면 알리지 않음)", () => {
+    const of = (canonical: string, text: string) => validateSong(song([{ ...track("t1", text), instrument: { canonical } }]), MOBILE_PROFILE).map((d) => [d.code, d.params?.low ?? d.params?.high]);
+    expect(of("folk-guitar", "o5e&f")).toEqual([["tie-wrong-pitch", 12]]);
+    expect(of("piano", "d+&e e&f")).toEqual([["tie-wrong-pitch", 12]]);
+    expect(of("folk-guitar", "o5f&e")).toEqual([["tie-high-pitch", 12]]);
+    expect(of("folk-guitar", "o5e&f&e")).toEqual([["tie-wrong-pitch", 12]]);
+    expect(of("folk-guitar", "o5ef")).toEqual([]);
+    expect(of("violin", "l64o4f&f+&g&g+&a&a+&b&>c&c+")).toEqual([["tie-wrong-pitch", 7], ["tie-wrong-pitch", 14]]);
   });
 
   it("2026-10-31 재확인한 경계: 경계 바로 아래 음 → 경계 음의 &만 경고", () => {
@@ -110,7 +120,7 @@ describe("곡 검사", () => {
     ];
     for (const [canonical, b] of cases) {
       const ties = (text: string) =>
-        validateSong(song([{ ...track("t1", text), instrument: { canonical } }]), MOBILE_PROFILE).filter((d) => d.code === "tie-across-boundary").length;
+        validateSong(song([{ ...track("t1", text), instrument: { canonical } }]), MOBILE_PROFILE).filter((d) => d.code === "tie-wrong-pitch").length;
       expect(ties(`${mml(b - 1)}&${mml(b)}`), `${canonical} ${b}`).toBe(1);
       expect(ties(`${mml(b)}&${mml(b + 1)}`), `${canonical} ${b}`).toBe(0);
       expect(ties(`${mml(b - 2)}&${mml(b - 1)}`), `${canonical} ${b}`).toBe(0);
@@ -128,7 +138,7 @@ describe("곡 검사", () => {
       for (const b of cuts) {
         if (b - 2 < range.low || b + 1 > range.high) continue;
         const ties = (text: string) =>
-          validateSong(song([{ ...track("t1", text), instrument: { canonical } }]), MOBILE_PROFILE).filter((d) => d.code === "tie-across-boundary").length;
+          validateSong(song([{ ...track("t1", text), instrument: { canonical } }]), MOBILE_PROFILE).filter((d) => d.code === "tie-across-boundary" || d.code === "tie-wrong-pitch").length;
         expect(ties(`${mml(b - 1)}&${mml(b)}`), `${canonical} ${b}`).toBe(1);
         if (!cuts.includes(b + 1)) expect(ties(`${mml(b)}&${mml(b + 1)}`), `${canonical} ${b}`).toBe(0);
         if (!cuts.includes(b - 1)) expect(ties(`${mml(b - 2)}&${mml(b - 1)}`), `${canonical} ${b}`).toBe(0);
@@ -136,6 +146,11 @@ describe("곡 검사", () => {
       }
     }
     expect(checked).toBeGreaterThan(20);
+  });
+
+  it("높이를 바꿔도 같은 소리인 큰북·심벌즈는 접혀 난다고 알리지 않는다", () => {
+    for (const canonical of ["bass-drum", "cymbal"])
+      expect(validateSong(song([track("t1", "o0c4o8c4")], [{ id: "p1", name: "타악기", instrument: { canonical } }]), MOBILE_PROFILE).map((d) => d.code)).toEqual([]);
   });
 
   it("악기 범위 밖 음은 접혀 나는 높이를 알려 준다 (정보)", () => {
@@ -265,9 +280,12 @@ describe("곡 검사", () => {
     expect(validateSong(song([track("t1", "d+&e", "p2")], [flute]), MOBILE_PROFILE)).toEqual([]);
   });
 
-  it("같은 연주자 두 채널의 같은 음 겹침은 정보", () => {
-    const out = validateSong(song([track("t1", "c2"), track("t2", "r4c4")]), MOBILE_PROFILE);
-    expect(out).toEqual([expect.objectContaining({ level: "info", code: "same-note-overlap", trackId: "t1" })]);
-    expect(validateSong(song([track("t1", "c4"), track("t2", "r4c4")]), MOBILE_PROFILE)).toEqual([]);
+  it("같은 연주자 두 채널의 같은 음 겹침은 동시에 나는 수를 재지 않은 게임에서만 정보", () => {
+    const overlaps = (profile: GameProfile, first: string) =>
+      validateSong(song([track("t1", first), track("t2", "r4c4")]), profile, { voiceDrop: true }).filter((d) => d.code === "same-note-overlap" || d.code.startsWith("voice-"));
+    expect(overlaps(PC_PROFILE, "c2")).toEqual([expect.objectContaining({ level: "info", code: "same-note-overlap", trackId: "t1" })]);
+    expect(overlaps(PC_PROFILE, "c4")).toEqual([]);
+    // 모바일은 연주 누락음(voiceDrops)만 알린다. 소리 두 개로는 자리가 차지 않는다
+    expect(overlaps(MOBILE_PROFILE, "c2")).toEqual([]);
   });
 });

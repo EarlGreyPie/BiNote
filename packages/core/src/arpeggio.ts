@@ -3,6 +3,7 @@ import { add, cmp, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
 import { isPlayablePitch, type PitchRange } from "./profile.js";
 import { replaceNotes } from "./note-edit.js";
+import { followsKey } from "./key.js";
 
 /**
  * 아르페지오 자동 만들기. 고른 음(한 트랙)에서 화음 칸을 모으고, 화음 음을 순서대로 펼쳐
@@ -132,6 +133,17 @@ const end = (n: { start: Rat; dur: Rat }) => add(n.start, n.dur);
 /** 칸의 음이 모두 칸 시작에 함께 시작하는 화음인지 (고른 음만으로 차례로 놓인 음은 아니다) */
 const together = (cell: Pick<ArpCell, "start" | "sources">) => cell.sources.every((x) => cmp(x.note.start, cell.start) === 0);
 
+/**
+ * 화음에 쓸 수 있는 같은 악보 트랙 (트랙 순서). 고른 트랙이 가락이면 타악기 트랙은 뺀다: 드럼 음은 화음 음이 아니고, 만든 음을 드럼 트랙에 넣으면 다른 부위가 난다.
+ * 고른 트랙이 타악기면 모든 트랙
+ */
+export function arpTracks(song: Song, trackId: string): Song["tracks"] {
+  const track = song.tracks.find((t) => t.id === trackId);
+  if (!track) return [];
+  const melodic = followsKey(song, track);
+  return song.tracks.filter((t) => t.playerId === track.playerId && (!melodic || followsKey(song, t)));
+}
+
 /** 화음에 넣는 트랙인지: 고른 트랙은 늘, 나머지는 tracks가 없거나 tracks에 있으면 */
 const included = (options: Pick<ArpOptions, "tracks">, trackId: string, id: string) => id === trackId || !options.tracks || options.tracks.has(id);
 
@@ -153,10 +165,14 @@ export function arpCells(
 ): { cells: ArpCell[]; single: number } {
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track || picked.length === 0) return { cells: [], single: 0 };
-  const sorted = [...picked].sort((a, b) => cmp(a.start, b.start));
+  // 가락과 함께 고른 타악기 음은 화음에 넣지 않는다
+  const usable = arpTracks(song, trackId);
+  const skipped = new Set(song.tracks.filter((t) => t.playerId === track.playerId && !usable.includes(t)).flatMap((t) => t.notes.map((n) => n.id)));
+  const sorted = picked.filter((n) => !skipped.has(n.id)).sort((a, b) => cmp(a.start, b.start));
+  if (sorted.length === 0) return { cells: [], single: 0 };
   const uniq = (ps: readonly number[]) => [...new Set(ps)].sort((a, b) => a - b);
   // 고른 음의 트랙: 고른 트랙 먼저, 없으면 같은 악보 다른 트랙 (못 찾으면 고른 트랙 음으로 본다)
-  const scoreTracks = [track, ...song.tracks.filter((t) => t.playerId === track.playerId && t.id !== trackId)];
+  const scoreTracks = [track, ...usable.filter((t) => t.id !== trackId)];
   const owner = new Map<string, string>();
   for (const t of scoreTracks) for (const o of t.notes) if (!owner.has(o.id)) owner.set(o.id, t.id);
   const entry = (note: Note) => ({ trackId: owner.get(note.id) ?? trackId, note });
@@ -418,7 +434,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
 
   // 되풀이(깔기): 같은 악보 트랙을 고른 트랙부터 돌아가며 쓴다 (잠근 트랙은 건너뛴다).
   // 같은 시간 음에서 화음에 넣지 않은 트랙은 읽지도 쓰지도 않는다
-  const same = song.tracks.filter((t) => t.playerId === track.playerId && (options.source !== "together" || included(options, trackId, t.id)));
+  const same = arpTracks(song, trackId).filter((t) => options.source !== "together" || included(options, trackId, t.id));
   const from = same.findIndex((t) => t.id === trackId);
   const rotated = [...same.slice(from), ...same.slice(0, from)];
   for (const t of rotated) if (locked.has(t.id)) lockedTracks.add(t.id);
@@ -549,8 +565,7 @@ function rollChord(song: Song, trackId: string, cells: readonly ArpCell[], singl
   const moved = new Map<string, Map<string, Note | null>>();
   const put = (id: string, noteId: string, note: Note | null) => moved.set(id, (moved.get(id) ?? new Map<string, Note | null>()).set(noteId, note));
   const lockedTracks = new Set<string>();
-  const playerId = song.tracks.find((t) => t.id === trackId)?.playerId;
-  const score = song.tracks.filter((t) => t.playerId === playerId);
+  const score = arpTracks(song, trackId);
   const fold = options.fold !== undefined && options.fold >= 1 && options.fold < score.length ? options.fold : undefined;
   const kept = new Set(score.slice(0, fold ?? score.length).map((t) => t.id));
   let count = 0;

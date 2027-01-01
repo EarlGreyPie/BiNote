@@ -58,7 +58,15 @@ describe("연주 누락음 찾기", () => {
     expect(count(with9("violin", "o3f"))).toBe(0);
   });
 
-  it("끝난 소리도 270ms 동안 자리를 차지한다", () => {
+  it("플루트는 음색이 같은 o4c(60)의 위와 아래도 따로 센다: 한쪽에 9음이면 하나가 빠지고, 6음과 3음이면 빠지지 않는다 (2027-01-01 녹음)", () => {
+    const low = ["o3d", "o3e", "o3f", "o3g", "o3a", "o3b"];
+    const high = ["o4c", "o4d", "o4e"];
+    const nine = (pitches: string[]) => song(pitches.map((p, k) => track(`f${k}`, `p${1 + Math.floor(k / 3)}`, `${p}2`)), ["p1", "p2", "p3"].map((id) => player(id, "flute")));
+    expect(count(nine([...low, ...high]))).toBe(0);
+    expect(count(nine([...low, "o2b", "o3c", "o3c+"]))).toBe(1);
+  });
+
+  it("끝난 소리도 280ms 동안 자리를 차지한다", () => {
     // t120: 온음표 2초. 긴 음 8개가 끝난 뒤 쉬었다가 새 음 하나 (r8 = 250ms, r8r64 = 281ms)
     const after = (rest: string) => song([...held(8, (k) => (k < 6 ? "p1" : "p2"), "2"), track("x", "p2", `o5r2${rest}b4`)], [player("p1"), player("p2")]);
     expect(count(after("r8"))).toBe(1);

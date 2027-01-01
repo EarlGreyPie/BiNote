@@ -145,6 +145,11 @@ export function filledEnd(tracks: readonly Track[], sheet: Rat, lengths?: Length
   return cmp(own, sheet) < 0 && tracks.some((t) => t.notes.length > 0) ? sheet : own;
 }
 
+/** 붙여넣는 글들이 게임에서 정말 끝나는 자리: 가장 긴 글의 게임 길이 (채우려던 자리가 아니라 다 쓴 글로 잰다) */
+export function writtenEnd(texts: readonly string[], lengths: LengthLimit): Rat {
+  return texts.map((text) => parseMml(text, { lengths }).gameEnd).reduce((a, b) => (cmp(b, a) > 0 ? b : a), ZERO);
+}
+
 /** 악보 길이 앞의 템포만 (그 악보가 끝난 뒤 템포는 쓰지 않는다) */
 export function tempoBefore(tempo: readonly TempoEvent[], end: Rat): TempoEvent[] {
   return tempo.filter((e) => cmp(e.at, end) < 0);

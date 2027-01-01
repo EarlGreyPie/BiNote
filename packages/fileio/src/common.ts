@@ -1,5 +1,5 @@
 import { add, cmp, textIn, sameCount, DEFAULT_PROFILE, instrumentByProgram, normalizeTempo, PROFILES, songProfile, type GameProfile, type Note, type Song, type Player, type Rat, type TempoEvent, type Track } from "@mmlce/core";
-import { audibleTempo, blockedTracks, lengthsInRange, parseMml, sameTempo, scoresMissingTempo, type Diagnostic, type ParseOptions } from "@mmlce/mml";
+import { audibleTempo, blockedTracks, lengthsInRange, notesBeforeVolume, parseMml, sameTempo, scoresMissingTempo, type Diagnostic, type ParseOptions } from "@mmlce/mml";
 
 /** 파일을 읽다 생긴 문제. 어느 채널(트랙)에서 났는지 함께 남긴다 */
 export interface FileDiagnostic extends Diagnostic {
@@ -64,13 +64,14 @@ export interface ChannelTempo extends TempoEvent {
   readonly atEnd?: boolean;
 }
 
-/** MML 채널 하나를 트랙으로. 채널 안의 템포는 곡 템포 지도로 모은다 */
+/** MML 채널 하나를 트랙으로. 채널 안의 템포는 곡 템포 지도로 모으고, 글에 v가 나오기 전의 음 id는 noVolume에 모은다 */
 export function channelToTrack(
   input: ChannelInput,
   index: number,
   nextNoteId: () => string,
   tempoOut: ChannelTempo[],
   diagnostics: FileDiagnostic[],
+  noVolume: string[],
 ): Track {
   const parsed = parseMml(input.text, input.parse);
   for (const d of parsed.diagnostics) diagnostics.push({ ...d, where: input.name });
@@ -84,6 +85,7 @@ export function channelToTrack(
     vol: n.vol,
     tie: n.tie,
   }));
+  for (const n of notes.slice(0, notesBeforeVolume(parsed))) noVolume.push(n.id);
   return {
     id: `t${index + 1}`,
     playerId: input.player.id,

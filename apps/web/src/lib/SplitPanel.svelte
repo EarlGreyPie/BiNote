@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { cmp, duoPlays, barBeatAt, positionToSeconds, sectionMarkers, toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { cutPlaces, frontSeats, playerScores, scoreChunks, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
+  import { cutPlaces, playerScores, scoreChunks, type BookSpread, type FewerBooks, type SplitChoice, type SplitResult, type BookFit, type UnwritableSpot } from "@mmlce/mml";
   import BlockedNote from "./BlockedNote.svelte";
+  import FitPart from "./FitPart.svelte";
   import Icon from "./Icon.svelte";
   import { t } from "./i18n.svelte";
   import { duoPlayerText } from "./duoPlay";
@@ -20,11 +21,6 @@
     profile: GameProfile;
     /** 나누기 전에 화음을 고르게 나눠 권이 줄었으면 그 내용 */
     spread?: BookSpread | undefined;
-    /** 나누기 방식: 화음 고르게 나눈 뒤 나누기, 꼼꼼히 나누기. 바꾸면 다시 나눈다 */
-    spreadOn: boolean;
-    thoroughOn: boolean;
-    onspread: (on: boolean) => void;
-    onthorough: (on: boolean) => void;
     limit: number;
     /** 악보 하나에 넣을 수 있는 트랙 수 (profile.maxChordsPerPlayer) */
     maxChords: number | ((playerId: string) => number);
@@ -35,8 +31,8 @@
     /** 고르게 옮기고 다시 나누기·편집 중인 곡에도 적용 (distributeChords에 줄 채널 글자 수) */
     /** 음을 옮겨 적용 (fit: 악보책 몇 권에 맞출 채널 길이, 없으면 한 권) */
     onfewer: (fit: BookFit | undefined) => void;
-    /** 닫기 단추 (글자 수 맞추기 창 안이면 없다) */
-    onclose?: (() => void) | undefined;
+    /** 결과 아래에 더할 것 */
+    more?: Snippet | undefined;
     /** 고정한 자르는 자리 */
     fixed?: readonly Rat[];
     /** 지금 커서 자리 (여기서 자르기) */
@@ -71,7 +67,7 @@
     onshowncut?: (() => void) | undefined;
   }
 
-  let { song, title, result, profile, spread, spreadOn, thoroughOn, onspread, onthorough, limit, maxChords, pasteLimit, fewer, onfewer, onclose, fixed = [], cursor, onfix, onunfixall, saved = false, onmove, onpause, onturn, turning, against = false, onseek, maxLength, onspot, onfixlengths, maxBooks, showCut, onshowncut }: Props = $props();
+  let { song, title, result, profile, spread, limit, maxChords, pasteLimit, fewer, onfewer, more, fixed = [], cursor, onfix, onunfixall, saved = false, onmove, onpause, onturn, turning, against = false, onseek, maxLength, onspot, onfixlengths, maxBooks, showCut, onshowncut }: Props = $props();
 
   /** 마디·박 자리 글 */
   const place = (at: Rat) => {
@@ -162,32 +158,15 @@
 </script>
 
 <section class="split" bind:this={section}>
-  <header>
-    <!-- 글자 수 맞추기 창 안에서는 칸 이름이 제목이다 -->
-    {#if onclose}<h2>{t("ui.split")}</h2>{/if}
-    <span class="muted">
-      {result.needed && result.parts.length === 1 && result.stuck.length > 0 ? t("ui.splitStuckOver") : result.needed ? t("ui.splitCount", { count: result.parts.length }) : result.forced ? t("ui.splitForced", { markers: result.parts.length - 1, count: result.parts.length }) : spread ? t("ui.splitNotNeededSpread") : t("ui.splitNotNeeded")}
-    </span>
-    <span class="spacer"></span>
-    {#if onclose}<button class="small" onclick={onclose}>{t("ui.close")}</button>{/if}
-  </header>
+  <FitPart kind="result">
+  <strong class="count">{result.needed && result.parts.length === 1 && result.stuck.length > 0 ? t("ui.splitStuckOver") : result.needed ? t("ui.splitCount", { count: result.parts.length }) : result.forced ? t("ui.splitForced", { markers: result.parts.length - 1, count: result.parts.length }) : spread ? t("ui.splitNotNeededSpread") : t("ui.splitNotNeeded")}</strong>
   {#if stuckNames("length")}<p class="msg-warn" role="alert">{t("ui.splitStuckLength", { list: stuckNames("length") })}</p>{/if}
   {#if stuckNames("other")}<p class="msg-warn" role="alert">{t("ui.splitStuckOther", { list: stuckNames("other") })}</p>{/if}
-  <div class="modes">
-    <label title={t("ui.splitSpreadHint")}>
-      <input type="checkbox" checked={spreadOn} onchange={(e) => onspread(e.currentTarget.checked)} />
-      {t("ui.splitSpread")}
-    </label>
-    <label title={t("ui.splitThoroughHint")}>
-      <input type="checkbox" checked={thoroughOn} onchange={(e) => onthorough(e.currentTarget.checked)} />
-      {t("ui.splitThorough")}
-    </label>
-  </div>
   {#if maxBooks !== undefined && result.parts.length > maxBooks}<p class="msg-warn">{t("ui.splitOverMax", { max: maxBooks, count: result.parts.length })}</p>{/if}
   {#if spread}
     <p class="fewer">
       {spread.from === undefined ? t("ui.splitSpreadOne", { moved: spread.moved }) : t("ui.splitSpreadDone", { from: spread.from, to: spread.to, moved: spread.moved })}
-      {#if spread.toBack > 0}<span class="to-back msg-warn">{t("ui.spreadToBack", { count: spread.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
+      {#if spread.toBack.count > 0}<span class="to-back msg-warn">{t("ui.spreadToBack", { ...spread.toBack })}</span>{/if}
       <button class="small" onclick={() => onfewer(spread.fit)}>{t("ui.splitSpreadApply")}</button>
     </p>
   {/if}
@@ -196,11 +175,10 @@
   {:else if fewer}
     <p class="fewer">
       {t("ui.splitFewer", { from: fewer.from, to: fewer.to, moved: fewer.moved })}
-      {#if fewer.toBack > 0}<span class="to-back msg-warn">{t("ui.spreadToBack", { count: fewer.toBack, seat: frontSeats(profile) + 1 })}</span>{/if}
+      {#if fewer.toBack.count > 0}<span class="to-back msg-warn">{t("ui.spreadToBack", { ...fewer.toBack })}</span>{/if}
       <button class="small" onclick={() => onfewer(fewer.fit)}>{t("ui.splitFewerApply")}</button>
     </p>
   {/if}
-  <p class="muted help">{t("ui.splitHelp")}</p>
   {#if pauses.length > 0}
     <p class={against ? "msg-warn" : "muted"}>{t("ui.splitPauseTotal", { count: pauses.length, seconds: waitText(pauses.reduce((s, x) => s + x.wait, 0)) })}</p>
   {/if}
@@ -236,6 +214,11 @@
       {#if pauses.length > 0}<span><Icon name="pause" size={12} />{t("ui.splitLegendPause")}</span>{/if}
     </p>
   {/if}
+  {@render more?.()}
+  </FitPart>
+
+  <FitPart kind="detail">
+  <p class="muted help">{t("ui.splitHelp")}</p>
   {#if divided || saved}
     <div class="row">
       {#if onfix}
@@ -325,6 +308,7 @@
       </ul>
     </div>
   {/each}
+  </FitPart>
 </section>
 
 <style>
@@ -415,18 +399,6 @@
     background: color-mix(in srgb, var(--accent) 25%, transparent);
     font-size: var(--size-label);
   }
-  .modes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    margin: 4px 0;
-    font-size: var(--size-body);
-  }
-  .modes label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
   .to-back {
     display: block;
   }
@@ -443,24 +415,18 @@
     font-size: var(--size-body);
   }
   .split {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-inner);
-    padding: 8px 12px;
-    margin: 8px 0;
-    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
-  header,
   .part-head {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
   }
-  h2 {
-    margin: 0;
-  }
-  .spacer {
-    flex: 1;
+  .count {
+    font-size: var(--size-title);
   }
   .part + .part {
     border-top: 1px solid var(--line);

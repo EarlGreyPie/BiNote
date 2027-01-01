@@ -348,6 +348,7 @@
             {#if good.stats.meterDiffers}<p class="msg-warn">{t("ui.phraseMeter", { from: meterText(meterAt(phrase.song.timeSig, ZERO)), to: meterText(meterAt(song.timeSig, good.from)) })}</p>{/if}
             {#if pushed > 0}<p class="msg-warn">{t("ui.phrasePushed", { count: pushed })}{#if hasReference}{" "}{t("ui.phrasePushedReference")}{/if}</p>{/if}
             {#if good.clamped > 0}<p>{t("ui.phraseClamped", { count: good.clamped })}</p>{/if}
+            {#if good.octaves > 0}<p class="msg-warn">{t("ui.pasteOctaves", { count: good.octaves })}</p>{/if}
             {#if good.stats.made > 0}<p>{t("ui.spansMade", { count: good.stats.made })}</p>{/if}
             {#if lead && trackInstrument(song, lead).canonical !== phrase.item.info.instrument}<p class="muted">{t("ui.phraseOrigin", { name: instrumentName(phrase.item.info.instrument) })}</p>{/if}
           {:else if plan && !plan.ok}
@@ -377,7 +378,7 @@
     border-radius: var(--radius-control);
     font-size: var(--size-body);
     word-break: keep-all;
-    /* 상태줄 위 알림(30)이 넣기 버튼을 가리지 않게 그 위에 둔다. 위 띠의 메뉴(40)보다는 아래 */
+    /* 상태줄 위 알림(30)이 넣기 버튼을 가리지 않게 그 위에 둔다. 위 띠의 메뉴(49)보다는 아래 */
     z-index: 31;
   }
   .sheet {

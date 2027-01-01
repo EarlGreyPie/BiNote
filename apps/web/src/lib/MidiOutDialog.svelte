@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { onMount } from "svelte";
   import { gmText } from "./gmNames";
   import { i18n, t } from "./i18n.svelte";
@@ -77,12 +78,15 @@
 </script>
 
 <dialog bind:this={dialog} class="midi-out" aria-labelledby="midi-out-title" {onclose}>
+<DialogFrame>
+{#snippet head()}
   <header>
     {#if how}<button type="button" class="icon" title={t("ui.menuBack")} aria-label={t("ui.menuBack")} onclick={() => (how = false)}><Icon name="chevron-left" /></button>{/if}
     <h2 id="midi-out-title">{how ? t("ui.midiOutHow") : t("ui.midiOut")}</h2>
     {#if !how}<span class="badge">{t("ui.labBadge")}</span>{/if}
     <button type="button" class="icon close" title={t("ui.close")} aria-label={t("ui.close")} onclick={() => dialog.close()}><Icon name="x" /></button>
   </header>
+{/snippet}
   {#if how}
     <section class="how">
       <h3>{t("ui.midiOutHowSynth")}</h3>
@@ -97,9 +101,6 @@
       <p class="muted">{t("ui.midiOutHowLoop")}</p>
       <p class="muted">{t("ui.midiOutHowUnplug")}</p>
     </section>
-    <div class="actions">
-      <button type="button" onclick={() => window.open(guideUrl(i18n.locale), "_blank", "noopener")}>{t("ui.midiOutHowGuide")}</button>
-    </div>
   {:else}
     <div class="line">
       <label class="use"><Switch label={t("ui.midiOutUse")} checked={midiOut.prefs.on && midiOut.state !== "off" && midiOut.state !== "unsupported"} disabled={midiOut.state === "unsupported" || midiOut.state === "connecting"} onchange={(on) => (on ? void midiOut.connect() : midiOut.disconnect())} /><span>{t("ui.midiOutUse")}</span></label>
@@ -174,18 +175,22 @@
       {/if}
     </section>
     <p class="muted">{t("ui.midiOutFiles")}</p>
-    <div class="actions">
+  {/if}
+{#snippet foot()}
+  {#if how}
+      <button type="button" onclick={() => window.open(guideUrl(i18n.locale), "_blank", "noopener")}>{t("ui.midiOutHowGuide")}</button>
+  {:else}
       <button type="button" class="away" disabled={!ready} title={t("ui.midiOutPanicHelp")} onclick={onpanic}>{t("ui.midiOutPanic")}</button>
       <button type="button" onclick={() => (stopSync(), (how = true))}>{t("ui.midiOutHowOpen")}</button>
-    </div>
   {/if}
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
-    overflow-y: auto;
   }
   header {
     display: flex;

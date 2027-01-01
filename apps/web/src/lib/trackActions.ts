@@ -63,11 +63,15 @@ export interface TrackActions {
    * 그 트랙을 고른 트랙으로 삼는다. 없으면 메뉴에 안 보인다
    */
   openVolume?: ((scope: "track" | "score", trackId: string) => void) | undefined;
+  /** 곡·악보 MML 볼륨(v) 창을 이 트랙이 든 악보로 연다 (악보 줄 메뉴). 없으면 메뉴에 안 보인다 */
+  openVolumeSheet?: ((trackId: string) => void) | undefined;
   /** 메뉴 맨 위 "트랙 볼륨 v" −/+ (악보 줄은 "악보 볼륨 v"). 없으면 메뉴에 안 보인다 */
   volumeStep?: VolumeStepper | undefined;
+  /** 이 트랙과 함께 선택한 트랙 수 (자기 포함). 혼자거나 함께 선택한 트랙이 아니면 1. 2 이상이면 메뉴 맨 위 −/+가 모두 바꾼다 */
+  togetherCount?: ((trackId: string) => number) | undefined;
   /** 지금 편집 중인(고른) 트랙인지. 음량 레인 메뉴 항목을 고른 트랙에는 안 띄운다 */
   isActive?: ((trackId: string) => boolean) | undefined;
-  /** 음량 레인에 고른 트랙과 같이 그리는 트랙인지, 넣고 빼기 (트랙 목록 Ctrl+클릭, 터치는 길게 눌러 메뉴) */
+  /** 편집 중인 트랙과 함께 선택한 트랙인지, 넣고 빼기 (트랙 목록 Ctrl+클릭, 터치는 길게 눌러 메뉴). MML 볼륨(v)과 볼륨 레인이 함께 바뀐다 */
   inLane?: ((trackId: string) => boolean) | undefined;
   toggleLane?: ((trackId: string) => void) | undefined;
   /** 이 트랙만 WAV로 저장. blocked: 지금 할 수 없는 까닭. 없으면 메뉴에 안 보인다 */

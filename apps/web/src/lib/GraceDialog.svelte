@@ -3,6 +3,7 @@
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { cmp, graceMax, joinsPitches, planGrace, toFloat, type GameProfile, type GraceResult, type Note, type Rat, type Song } from "@mmlce/core";
   import { t } from "./i18n.svelte";
+  import TieCrossNote from "./TieCrossNote.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf } from "./roll";
   import { formatGraceInput, GRACE_KEY, GRACE_LENGTHS, parseGraceChoice, parseGraceInput, type GraceChoice, type GraceLength } from "./graceOptions";
@@ -207,6 +208,7 @@
       <p class="muted">{t("ui.graceSkipped", { tied: s.tied, short: s.short + s.unwritable, locked: s.locked, range: s.range })}</p>
     {/if}
     {#if s.bend > 0}<p class="msg-warn">{joinsPitches(profile) ? t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit }) : t("ui.slurNotInGame", { n: s.bend })}</p>{/if}
+    <TieCrossNote {result} />
   {/if}
   <footer class="actions">
     <span class="spacer"></span>

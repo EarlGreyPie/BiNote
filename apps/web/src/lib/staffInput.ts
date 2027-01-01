@@ -33,7 +33,7 @@ export function inputReference(notes: readonly Note[], at: Rat, fallback: number
 }
 
 /** 음 이름 글쇠 → 넣을 높이 (가까운 옥타브, 조표 따름). 0-127 밖이면 undefined */
-export function inputPitch(letter: string, near: number, fifths: number): number | undefined {
+export function inputPitch(letter: string, near: number, fifths: number | undefined): number | undefined {
   return pitchForLetter(letter, near, fifths);
 }
 

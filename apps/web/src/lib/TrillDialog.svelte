@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { untrack } from "svelte";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { add, cmp, joinsPitches, planTrill, positionToSeconds, TIE_END_PARTS, TIE_RESTRIKES, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TieEndPart, type TieRestrike, type TieShape, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
@@ -222,7 +223,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{title ?? t("ui.trill")}</h2>
+{/snippet}
   <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.trillKind")}</span>
@@ -348,8 +352,7 @@
     {#if s.bend > 0}<p class="msg-warn">{joinsPitches(profile) ? t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit }) : t("ui.slurNotInGame", { n: s.bend })}</p>{/if}
     {#if s.timbre > 0}<p class="msg-warn">{t("ui.trillTimbre", { n: s.timbre })}</p>{/if}
   {/if}
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     {#if onrestore}
       <button
         title={t("ui.madeRestoreHelp")}
@@ -361,7 +364,8 @@
     {/if}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ok} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -406,9 +410,6 @@
   }
   .preview rect.on {
     fill: var(--accent);
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

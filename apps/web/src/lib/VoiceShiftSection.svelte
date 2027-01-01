@@ -7,7 +7,7 @@
 
   /**
    * 연주 누락음 고치기 창의 “주선율 먼저 시작” (틱밀기, voice-shift.ts). 처음에는 꺼져 있고, 켜면 무엇이 얼마나 밀리는지와 셈으로 달라지는 것만 보인다.
-   * 얼마나 먼저 시작해야 하는지는 실측 전이라 효과가 있다고 적지 않는다
+   * 게임에서 늘 지켜지지는 않았으므로(profile.voiceLimit.leadMs) 안내에 그대로 적는다
    */
   interface Props {
     song: Song;
@@ -37,7 +37,7 @@
 </script>
 
 <details>
-  <summary>{t("ui.voiceShift")} <span class="pending" title={t("ui.voiceShiftPending")}>{t("ui.pendingTag")}</span></summary>
+  <summary>{t("ui.voiceShift")}</summary>
   <p class="muted">{t("ui.voiceShiftHelp")}</p>
   <label><input type="checkbox" bind:checked={on} disabled={noMelody} /> {t("ui.voiceShiftOn")}</label>
   {#if on && !noMelody}
@@ -95,15 +95,6 @@
   p {
     margin: 4px 0;
     font-size: var(--size-label);
-  }
-  .pending {
-    margin-left: 6px;
-    padding: 0 5px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-check);
-    font-size: var(--size-label);
-    color: var(--muted);
-    cursor: help;
   }
   label,
   .row,

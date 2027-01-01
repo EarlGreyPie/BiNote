@@ -1,6 +1,6 @@
 import { add, cmp, div, mul, rat, sub, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { joinsPitches, crossesTimbre, fallsSilent, foldPitch, soundingRangeOf, volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
+import { joinsPitches, tieCrosses, fallsSilent, foldPitch, soundingRangeOf, volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
 import { shortestLength } from "./note-length.js";
 import { isCleanTrack, replaceNotes, trackIndex, type TrackIndex } from "./note-edit.js";
 
@@ -380,9 +380,9 @@ export function planTrill(song: Song, picked: readonly Note[], options: TrillOpt
         skipped.bend++;
         continue;
       }
-      // 음색 경계를 &로 넘으면 게임이 새 구간 샘플로 바꿔 타서 소리가 튄다
+      // 음색 경계를 &로 넘으면 게임에서 뒤 음의 높이나 음색이 달라진다 (tie-crossing.ts)
       const instrument = options.instrumentOf?.(tg.trackId);
-      if (options.skipTimbre && chains.some((c) => c.some((p, j) => j > 0 && p !== c[j - 1] && crossesTimbre(profile, instrument, c[j - 1]!, p)))) {
+      if (options.skipTimbre && chains.some((c) => c.some((p, j) => j > 0 && p !== c[j - 1] && tieCrosses(profile, instrument, c[j - 1]!, p)))) {
         skipped.timbre++;
         continue;
       }

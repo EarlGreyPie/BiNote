@@ -32,6 +32,8 @@
 
 <script lang="ts">
   import { dbOfVolume, parseBarList, SCATTER_MAX, volumeForDb, type GameProfile } from "@mmlce/core";
+  import ApplyScope from "./ApplyScope.svelte";
+  import { initialLoopMode } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
 
   interface Props {
@@ -87,7 +89,7 @@
   );
   // 마디: 모든 마디 / 선택 마디(반복 구간) / 적은 마디 / 원곡 대조 셈여림에서 연 한 칸
   // svelte-ignore state_referenced_locally
-  let barMode = $state<"all" | "loop" | "typed" | "cell">(cell ? "cell" : "all");
+  let barMode = $state<"all" | "loop" | "typed" | "cell">(cell ? "cell" : initialLoopMode(loopBars, scopes));
   let barText = $state("");
   const typedBars = $derived(parseBarList(barText));
   const bars = $derived<VolumeWhere | undefined>(
@@ -102,6 +104,8 @@
           : (typedBars ?? []),
   );
   const barSpan = (b: BarRange) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
+  /** 적용 버튼 옆에 적을 마디 */
+  const barsLabel = $derived(scope === "selection" ? undefined : barMode === "all" ? "all" : barMode === "loop" ? (loopBars ? barSpan(loopBars) : "") : barMode === "cell" ? (cell?.label ?? "") : typedBars ? barText.trim() : "");
   const result = $derived(check(scope, change, bars));
   const span = (s: readonly [number, number] | undefined) => (!s ? "—" : s[0] === s[1] ? `v${s[0]}` : `v${s[0]}-v${s[1]}`);
   const dbText = (d: number) => (d === -Infinity ? t("ui.volumeSilent") : d === 0 ? "0 dB" : `−${Math.abs(d).toFixed(1)} dB`);
@@ -266,7 +270,7 @@
     <p class="muted small">{t("ui.volumeTiedOnly", { count: result.viaTie })}</p>
   {/if}
   <footer class="actions">
-    <span class="spacer"></span>
+    <ApplyScope scope={scopes.find((s) => s.id === scope)?.label} bars={barsLabel} />
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={result.changed === 0} onclick={apply}>{t("ui.apply")}</button>
   </footer>
@@ -291,9 +295,6 @@
   }
   input.bars {
     width: 9em;
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

@@ -94,7 +94,7 @@ test("높이만 다시 넣기를 켜면 C·D·E는 음 이름이 먼저다", asy
   await focusRoll(page);
   await page.keyboard.press("e");
   await expect(tool(page, "선택")).toHaveAttribute("aria-pressed", "true");
-  expect(await exportMml(page)).toBe("MML@>cde<g;");
+  expect(await exportMml(page)).toBe("MML@>v8cde<g;");
 });
 
 test("Ctrl+Shift+C: 롤, MML 칸, 버튼 어디서든 내보내기 창이 열리고 브라우저로 넘어가지 않는다", async ({ page }) => {
@@ -171,7 +171,7 @@ test("마비꼬 호환의 F3은 곡 처음으로 간다. Shift+F3은 이전 찾�
   await page.keyboard.press("F3");
   // 편집 커서가 곡 처음에 있으면 마디 넣기가 곡 처음에 한다
   await page.keyboard.press("Alt+I");
-  expect(await exportMml(page)).toBe("MML@l1rcdef;");
+  expect(await exportMml(page)).toBe("MML@l1rv8cdef;");
 });
 
 test("전에 만든 내 키 설정의 Ctrl+Shift+S는 마비꼬 저장 그대로다", async ({ page }) => {

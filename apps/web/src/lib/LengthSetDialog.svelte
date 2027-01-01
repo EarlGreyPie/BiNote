@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { cmp, type LengthLimit, type LengthSetMode, type LengthSetResult, type Rat } from "@mmlce/core";
   import { canWriteExactly } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
@@ -119,7 +120,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose} {onkeydown}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.lengthSet")}</h2>
+{/snippet}
   <p class="muted">{t("ui.lengthSetIntro", { count })}</p>
   {#each rows as row, i (i)}
     <div class="row" role="group">
@@ -149,11 +153,11 @@
     <p class="muted help">{t("ui.lengthSetPackHelp")}</p>
   </fieldset>
   <p class="muted">{t("ui.lengthSetKeys")}</p>
-  <footer>
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!canApply} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>

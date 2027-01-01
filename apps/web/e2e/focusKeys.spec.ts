@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 test("도구 단추를 누른 뒤 Shift+↑와 Delete", async ({ page }) => {
   await page.locator(".toolbar button[aria-label*='넣기'], .toolbar button[title*='넣기']").first().click();
   await page.keyboard.press("Shift+ArrowUp");
-  expect(await exportMml(page)).toBe("MML@>cdefg;");
+  expect(await exportMml(page)).toBe("MML@>v8cdefg;");
   await focusRoll(page);
   await page.keyboard.press("Control+A");
   await page.locator(".toolbar button[aria-label*='넣기'], .toolbar button[title*='넣기']").first().click();
@@ -34,7 +34,7 @@ test("격자 드롭다운에 초점이 있을 때 Alt+↓는 목록을 여는 �
   await grid.focus();
   await page.keyboard.press("Alt+ArrowDown");
   await page.keyboard.press("Escape");
-  expect(await exportMml(page)).toBe("MML@cdefg;");
+  expect(await exportMml(page)).toBe("MML@v8cdefg;");
 });
 
 const insertTool = (page: import("@playwright/test").Page) => page.locator(".toolbar button[aria-label*='넣기'], .toolbar button[title*='넣기']").first();
@@ -65,7 +65,7 @@ test("MML 칸에서는 Alt+숫자가 선택한 음의 볼륨을 바꾸지 않는
   await page.locator(".cm-content").first().click();
   await page.keyboard.press("Alt+2");
   await focusRoll(page);
-  expect(await exportMml(page)).toBe("MML@cdefg;");
+  expect(await exportMml(page)).toBe("MML@v8cdefg;");
 });
 
 test("메뉴가 열려 있으면 Alt+숫자가 뒤의 음을 바꾸지 않는다", async ({ page }) => {
@@ -74,7 +74,7 @@ test("메뉴가 열려 있으면 Alt+숫자가 뒤의 음을 바꾸지 않는다
   await page.keyboard.press("Alt+2");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitem")).toHaveCount(0);
-  expect(await exportMml(page)).toBe("MML@cdefg;");
+  expect(await exportMml(page)).toBe("MML@v8cdefg;");
   // 메뉴를 닫으면 다시 받는다
   await page.keyboard.press("Alt+2");
   expect(await exportMml(page)).toBe("MML@v12cdefg;");

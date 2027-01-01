@@ -271,6 +271,17 @@ describe("기본 소리 2판: 게임처럼 구간마다 샘플 하나", () => {
     }
   });
 
+  it("샬루모는 적은 높이보다 한 옥타브 아래로 소리 난다 (프로필 soundingOctave)", async () => {
+    await BasicSoundBank.isSF3DecoderReady;
+    expect(P.soundingOctave["chalumeau"]).toBe(-1);
+    for (const z of zonesOf("chalumeau")) {
+      const s = z.sample;
+      const written = 440 * 2 ** ((s.originalKey - 69) / 12);
+      const data = s.getAudioData();
+      expect(energyAt(data, s.sampleRate, written / 2), s.name).toBeGreaterThan(20 * energyAt(data, s.sampleRate, written));
+    }
+  });
+
   // 기타 원본(HD28)은 높은 음일수록 녹음이 짧아 프로필 길이보다 일찍 끝날 수 있다. 나머지(피아노·합성음)는 프로필 길이 그대로 만든다
   const SHORT_SOURCE = new Set(["folk-guitar", "lute", "mandolin", "harp"]);
 

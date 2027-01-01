@@ -17,6 +17,8 @@
 
 <script lang="ts">
   import { parseBarList, type BarRange } from "@mmlce/core";
+  import ApplyScope from "./ApplyScope.svelte";
+  import { initialLoopMode } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
 
   interface Props {
@@ -41,13 +43,16 @@
   let semitones = $state(0);
   let withKeys = $state(true);
   // 마디: 모든 마디 / 선택 마디(반복 구간) / 적은 마디 (볼륨 일괄 조정과 같다)
-  let barMode = $state<"all" | "loop" | "typed">("all");
+  // svelte-ignore state_referenced_locally
+  let barMode = $state<"all" | "loop" | "typed">(initialLoopMode(loopBars, scopes));
   let barText = $state("");
   const typedBars = $derived(parseBarList(barText));
   const bars = $derived<readonly BarRange[] | undefined>(
     scope === "selection" || barMode === "all" ? undefined : barMode === "loop" ? (loopBars ? [loopBars] : []) : (typedBars ?? []),
   );
   const barSpan = (b: BarRange) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
+  /** 적용 버튼 옆에 적을 마디 */
+  const barsLabel = $derived(scope === "selection" ? undefined : barMode === "all" ? "all" : barMode === "loop" ? (loopBars ? barSpan(loopBars) : "") : typedBars ? barText.trim() : "");
   const result = $derived(check(scope, semitones, bars));
 
   $effect(() => {
@@ -121,7 +126,7 @@
     <p class="msg-warn">{t("ui.transposeFolded", { count: result.folded })}</p>
   {/if}
   <footer class="actions">
-    <span class="spacer"></span>
+    <ApplyScope scope={scopes.find((s) => s.id === scope)?.label} bars={barsLabel} />
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={semitones === 0 || result.invalid || result.count === 0} onclick={apply}>{t("ui.apply")}</button>
   </footer>
@@ -146,9 +151,6 @@
   }
   .bars {
     width: 9em;
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

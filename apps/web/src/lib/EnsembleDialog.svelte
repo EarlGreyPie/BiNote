@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import type { ComponentProps } from "svelte";
   import type { EnsembleNotice } from "@mmlce/mml";
   import EnsembleCard from "./EnsembleCard.svelte";
@@ -25,19 +26,22 @@
 </script>
 
 <dialog class="ensemble-dialog" bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.labEnsemble")}</h2>
+{/snippet}
   <EnsembleCard {...card} ontrack={(id) => closeThen(() => ontrack(id))} onfix={(n) => closeThen(() => onfix(n))} />
-  <div class="actions">
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
     <button class="primary" onclick={() => closeThen(onexport)}>{t("ui.exportMml")}…</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(640px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
-    overflow-y: auto;
   }
   h2 {
     margin: 0 0 var(--space-3);
@@ -48,9 +52,7 @@
       width: 100vw;
       max-width: 100vw;
       margin: auto 0 0;
-    }
-    .actions {
-      padding-bottom: env(safe-area-inset-bottom);
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
     }
   }
 </style>

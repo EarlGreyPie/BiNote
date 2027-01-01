@@ -1,4 +1,4 @@
-import { add, hasFixedPitch, songJoins, soundingRangeOf, sub, timbreBoundaries, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, hasFixedPitch, songJoins, soundingRangeOf, sub, voiceBoundaries, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
 import { chainsOf, instrumentResolver, type Chain } from "./chains.js";
 import { chordsPerScore } from "./clipboard.js";
 import { scoreTrackIds } from "./tempo-placement.js";
@@ -102,7 +102,7 @@ export function zonesFrom(tracks: readonly TrackSounds[], profile: GameProfile):
   const zones = new Map<string, { instrument: string; range: Zone["range"]; sounds: Sound[] }>();
   for (const { instrument, sounds } of tracks) {
     const range = soundingRangeOf(profile, instrument);
-    const bounds = timbreBoundaries(profile, instrument);
+    const bounds = voiceBoundaries(profile, instrument);
     for (const s of sounds) {
       let z = 0;
       while (z < bounds.length && bounds[z]! <= s.note.pitch) z++;

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { autoSpreadSpans, brokenByMerge, findSpreadSpans, frontSeats, movedToBack, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadRoom, spreadSong, withSpreadTrack, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
+  import { autoSpreadSpans, brokenByMerge, findSpreadSpans, movedToBack, limitOf, trackLimits, widestLimit, spansOverlap, spreadCandidates, spreadResult, spreadRoom, spreadSong, withSpreadTrack, type SpreadResult, type SpreadSpan } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { t } from "./i18n.svelte";
   import { previewRows } from "./output";
   import { nextTrackName } from "./trackName";
+  import FitPane from "./FitPane.svelte";
+  import FitPart from "./FitPart.svelte";
   import SlotSwapNote from "./SlotSwapNote.svelte";
   import { defaultSpreadSource, gameCharsOf, songEnd, spanX } from "./chordTools";
 
@@ -120,8 +122,8 @@
   });
   const rows = $derived(result && result.moved > 0 ? previewRows(work, result.song, profile, (s) => (s === work ? chars : gameCharsOf(s, profile))) : []);
   const sourceChars = $derived(source ? chars(source) : 0);
-  /** 앞자리에서 4번 이후 트랙으로 간 음 수 (혼자 치면 들리지 않는다) */
-  const toBack = $derived(result && result.moved > 0 ? movedToBack(work, result.song, profile) : 0);
+  /** 앞자리에서 혼자 치면 들리지 않는 트랙으로 간 음 수 */
+  const toBack = $derived(result && result.moved > 0 ? movedToBack(work, result.song, profile) : { count: 0, seat: 0 });
   /** 옮기면 원래대로 되돌리기와 다시 고치기를 못 하게 되는 만든 기록 수 */
   const broken = $derived(result && result.moved > 0 ? brokenByMerge(work, result.song) : 0);
   /** 고른 구간을 옮긴 뒤 보내는 트랙이 아직 넘치나 */
@@ -198,6 +200,8 @@
     autoNone = false;
     picked = on ? [...picked, span.id] : picked.filter((id) => id !== span.id);
   }
+  /** 옮겨도 넘치는 트랙이 남아 악보책 나누기를 권할 때 */
+  const showOver = $derived(!busy && !picking && stillOver > 0 && (!room || blankShort));
   /** 이미 고른 다른 구간과 시간이 겹치면 고를 수 없다 */
   const clash = (span: SpreadSpan) => pickedSpans.some((p) => p.id !== span.id && spansOverlap(p, span));
 
@@ -217,9 +221,11 @@
 </script>
 
 <svelte:element this={embedded ? "div" : "dialog"} bind:this={dialog} class:embedded {...embedded ? {} : { onclose }}>
+<FitPane framed={embedded}>
   {#if !embedded}<h2>{t("ui.distribute")}</h2>{/if}
   <p class="muted">{t("ui.spreadIntro")}</p>
 
+  <FitPart kind="choose">
   <label class="row">
     {t("ui.spreadSource")}
     <select bind:value={source} onchange={changeSource}>
@@ -233,7 +239,7 @@
   {#if offerBlank}
     <div class="blank-offer">
       <p>{t("ui.spreadBlankOffer")}</p>
-      <button class="primary" disabled={picking} onclick={spreadToBlank}>{picking ? t("ui.spreadPicking") : t("ui.spreadToBlank")}</button>
+      <button disabled={picking} onclick={spreadToBlank}>{picking ? t("ui.spreadPicking") : t("ui.spreadToBlank")}</button>
     </div>
   {/if}
 
@@ -308,15 +314,31 @@
   </fieldset>
   {/if}
 
+  </FitPart>
+
+  {#if busy || result?.kept || (result && result.moved > 0) || showOver}
+  <FitPart kind="result">
   {#if busy}
     <p class="muted">{t("ui.spreadCounting")}</p>
   {:else if result?.kept}
     <p class="msg-warn">{t(result.kept === "sound" ? "ui.spreadKeptSound" : result.kept === "tempo" ? "ui.compactKeptTempo" : "ui.compactKept")}</p>
   {:else if result && result.moved > 0}
     <p>{t("ui.spreadSummary", { moved: result.moved })}</p>
-    {#if toBack > 0}<p class="msg-warn small" role="status">{t("ui.spreadToBack", { count: toBack, seat: frontSeats(profile) + 1 })}</p>{/if}
+    {#if toBack.count > 0}<p class="msg-warn small" role="status">{t("ui.spreadToBack", { ...toBack })}</p>{/if}
     {#if broken > 0}<p class="msg-warn small" role="status">{t("ui.spreadBrokenMade", { count: broken })}</p>{/if}
     <SlotSwapNote {profile} swaps={result.swaps} name={(id) => name(id) || id} bind:on={slots} />
+  {/if}
+  {#if showOver}
+    <p class="msg-warn">
+      {t("ui.previewStillOver", { count: stillOver, limit: source ? limitFor(source) : widestLimit(profile) })}
+      <button class="small" onclick={onsplit}>{t("ui.split")}…</button>
+      {#if ontrim}<button class="small" onclick={ontrim}>{t("ui.trimGo")}</button>{/if}
+    </p>
+  {/if}
+  </FitPart>
+  {/if}
+  {#if !busy && result && result.moved > 0}
+  <FitPart kind="detail">
     <table>
       <thead>
         <tr><th>{t("ui.previewTrack")}</th><th>{t("ui.previewBefore")}</th><th>{t("ui.previewAfter")}</th></tr>
@@ -331,24 +353,32 @@
         {/each}
       </tbody>
     </table>
-  {/if}
-  {#if !busy && !picking && stillOver > 0 && (!room || blankShort)}
-    <p class="msg-warn">
-      {t("ui.previewStillOver", { count: stillOver, limit: source ? limitFor(source) : widestLimit(profile) })}
-      <button class="small" onclick={onsplit}>{t("ui.split")}…</button>
-      {#if ontrim}<button class="small" onclick={ontrim}>{t("ui.trimGo")}</button>{/if}
-    </p>
+  </FitPart>
   {/if}
 
-  <footer>
+  {#snippet note()}
+    {#if busy}
+      <span class="muted">{t("ui.spreadCounting")}</span>
+    {:else if result && result.moved > 0}
+      <span>{t("ui.fitSpreadNote", { moved: result.moved })}</span>
+      <span>{t("ui.mergeTargetNoDrop")}</span>
+    {:else}
+      <span class="muted">{t("ui.fitNothing")}</span>
+    {/if}
+  {/snippet}
+  {#snippet action()}
     {#if !embedded}<button onclick={() => (dialog as HTMLDialogElement).close()}>{t("ui.cancel")}</button>{/if}
     <button class="primary" disabled={busy || !result || result.moved === 0} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+  {/snippet}
+</FitPane>
 </svelte:element>
 
 <style>
   .embedded {
-    display: block;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
   }
   dialog {
     width: min(600px, calc(100vw - 32px));
@@ -446,17 +476,5 @@
   }
   .small {
     font-size: var(--size-label);
-  }
-  /* 구간이 많아도 적용이 늘 보이게 창 아래에 붙여 둔다. 창 안쪽 여백까지 덮어 밑으로 글이 비치지 않게 한다 */
-  footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin: 12px -16px -16px;
-    position: sticky;
-    bottom: -16px;
-    padding: 8px 16px 16px;
-    background: var(--panel);
-    border-top: 1px solid var(--line);
   }
 </style>

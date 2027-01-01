@@ -52,14 +52,17 @@ test("살펴보기 칸: 고른 음 세기를 바꾸면 되돌리기 한 번에 �
   await pasteAsNewSong(page, SAMPLE_MML);
   const right = page.locator("aside.side-pane.right");
   await expect(right).toBeVisible();
-  // 고른 음이 없으면 그 자리에 곡 요약, 아래에 접힌 검사 묶음
-  const song = right.getByRole("region", { name: "곡", exact: true });
+  // 곡 요약은 왼쪽 목록에서 곡 전체를 골랐을 때만, 접힌 검사 묶음은 늘 아래에
+  const song = right.getByRole("region", { name: "곡 전체" });
+  await expect(song).toHaveCount(0);
+  await page.locator("aside.side-pane.left").getByRole("button", { name: /곡 전체/ }).click();
   await expect(song).toContainText("t120");
   await expect(song).toContainText("모두 한도 안");
   const checks = right.getByRole("region", { name: "곡 검사" });
   await expect(checks.getByRole("button", { name: /곡 검사/ })).toHaveAttribute("aria-expanded", "false");
   await checks.getByRole("button", { name: /곡 검사/ }).click();
   await expect(checks).toContainText("걸리는 것이 없습니다");
+  await page.locator("aside.side-pane.left").getByRole("button", { name: /연주자 1-1/ }).click();
   await focusRoll(page);
   await page.keyboard.press("Control+a");
   await expect(right).toContainText("음 8개");

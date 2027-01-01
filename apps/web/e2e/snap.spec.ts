@@ -20,7 +20,7 @@ test("고른 음 격자에 맞추기: 밀린 음을 16분 격자로 옮기고 �
 
   const after = await exportMml(page);
   expect(after).not.toContain("r64");
-  expect(after).toBe("MML@l8cd;");
+  expect(after).toBe("MML@l8v8cd;");
 
   await menu(page, "편집", /^실행 취소/);
   expect(await exportMml(page)).toContain("r64");
@@ -50,7 +50,7 @@ for (const view of ["피아노롤", "타브", "오선보"] as const) {
     await expect(dialog.getByTestId("snap-kept")).toHaveCount(0);
     await dialog.getByRole("button", { name: "적용" }).click();
     await expect(dialog).toHaveCount(0);
-    expect(await exportMml(page)).toBe("MML@l12c6de6fg6ab6b+;");
+    expect(await exportMml(page)).toBe("MML@v8l12c6de6fg6ab6b+;");
     await menu(page, "편집", /^실행 취소/);
     expect(await exportMml(page)).toBe(before);
   });
@@ -77,5 +77,5 @@ test("스윙 (폰): 뭉치는 박은 그대로 두고 수를 알리며, 통째�
   await dialog.getByRole("button", { name: "적용" }).click();
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 720 });
-  expect(await exportMml(page)).toBe("MML@l16c6d12efgab6>c12;");
+  expect(await exportMml(page)).toBe("MML@l16v8c6d12efgab6>c12;");
 });

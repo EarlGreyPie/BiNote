@@ -10,6 +10,8 @@ import {
   maxChordsOf,
   shiftFifths,
   soundingRangeOf,
+  isTieTrouble,
+  timbreCrossings,
   trackInstrument,
   transposeNotes,
   valuesUnknown,
@@ -28,7 +30,7 @@ import { restoreSong } from "./edit.js";
 import { noteChains } from "./merge.js";
 import { setNotesAndKeys, setPlayerInstrument, setTrackInstrument, type ProgramForPack } from "./structure.js";
 import { measureTracks } from "./track-measure.js";
-import { foldedNotes, sampleCuts, timbreCrossings } from "./validate.js";
+import { foldedNotes, sampleCuts } from "./validate.js";
 
 /**
  * 악기와 조 비교 (실험실 instrumentKey). 경우 하나(곡 전체의 반음 수, 악보마다의 악기와 옥타브)를 곡에 적용한 사본을 만들고 값을 센다.
@@ -207,7 +209,7 @@ export function soundStats(song: Song, profile: GameProfile, tracks: readonly Tr
     folded = (folded ?? 0) + foldedChains(sorted, soundingRangeOf(profile, instrument));
     const crossings = timbreCrossings(profile, instrument, sorted);
     crossed = (crossed ?? 0) + crossings.length;
-    tied += crossings.filter((x) => x.tied).length;
+    tied += crossings.filter(isTieTrouble).length;
     if (profile.sampleSeconds[instrument]) cut = (cut ?? 0) + sampleCuts(song, track, profile, instrument);
     else partial = true;
   }
@@ -246,7 +248,7 @@ function keptSounding(song: Song, c: InstrumentCase, sounding: StatsScope["sound
   );
 }
 
-/** 악기를 to로, 옥타브를 octave만큼 옮겼을 때 실제로 들리는 높이가 지금보다 몇 옥타브 높은지 (오르골·실로폰은 적은 음보다 높게 난다) */
+/** 악기를 to로, 옥타브를 octave만큼 옮겼을 때 실제로 들리는 높이가 지금보다 몇 옥타브 높은지 (오르골·실로폰은 적은 음보다 높게, 모바일 샬루모는 낮게 난다) */
 export function heardOctave(profile: GameProfile, from: string, to: string, octave: number): number {
   return octave + (profile.soundingOctave[to] ?? 0) - (profile.soundingOctave[from] ?? 0);
 }

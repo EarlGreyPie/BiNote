@@ -23,18 +23,6 @@ export function lengthText(seconds: number, { say }: Pick<EnsembleWords, "say">)
   return min > 0 ? say("ui.ensembleMinSec", { min, sec: whole % 60 }) : say("ui.ensembleSec", { sec: whole });
 }
 
-/** 1:05 꼴. 견줄 악보들이 초까지 같으면 소수 한 자리까지 적어 다른 것이 보이게 한다 */
-export function clocks(list: readonly number[]): string[] {
-  const at = (seconds: number, digits: number) => {
-    const unit = 10 ** digits;
-    const n = Math.floor(seconds * unit + 1e-6);
-    const sec = (n % (60 * unit)) / unit;
-    return `${Math.floor(n / (60 * unit))}:${sec.toFixed(digits).padStart(digits ? 3 + digits : 2, "0")}`;
-  };
-  const plain = list.map((s) => at(s, 0));
-  return new Set(plain).size > 1 ? plain : list.map((s) => at(s, 1));
-}
-
 export function tempoText({ min, max }: { readonly min: number; readonly max: number }): string {
   return min === max ? `t${min}` : `t${min}-${max}`;
 }

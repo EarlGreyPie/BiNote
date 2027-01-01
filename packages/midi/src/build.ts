@@ -39,7 +39,7 @@ import {
   type TimeSigEvent,
   type Track,
 } from "@mmlce/core";
-import { DRUM_KIT, INSTRUMENTS, instrumentInGame, isKit, pitchNameOf, staffBars, staffNoteNames } from "@mmlce/core";
+import { DRUM_KIT, drumKeepScore, INSTRUMENTS, instrumentInGame, isKit, pitchNameOf, staffBars, staffNoteNames } from "@mmlce/core";
 import { trackColor } from "@mmlce/fileio";
 import type { MidiAnalysis, MidiPart } from "./analyze.js";
 import { fitGridNotes } from "./writable.js";
@@ -823,6 +823,9 @@ function compressOptions(
     ...(pp.dropFirst ? { dropFirst: pp.dropFirst } : {}),
     ...(pp.protect ? { protect: new Set(pp.protect) } : {}),
     ...(hands ? { hands } : {}),
+    // 드럼은 높이가 부위라 위아래로 고르면 스네어가 먼저 빠진다. 센 음·긴 음부터 남기기를 고른 것이 아니면 부위 차례로 남긴다.
+    // 앞에서 친 부위의 남은 길이는 소리에 뜻이 없으므로 새로 치는 부위를 먼저 남긴다
+    ...(isKit(pp.instrument.canonical) && pp.preset !== "strong" && pp.preset !== "long" ? { preset: "score" as const, order: "fresh" as const, weigh: (n: GridNote) => drumKeepScore(n.pitch) } : {}),
   };
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { rangeFill } from "@mmlce/ui/rangeFill";
   import InstrumentButton from "./InstrumentButton.svelte";
   import { cmp, eq, type Note, type TimeSigEvent, type Track } from "@mmlce/core";
@@ -16,6 +17,8 @@
    * 같은 함수를 부른다 (손을 뗄 때 한 번, 되돌리기 한 칸). 잠긴 트랙이면 고치는 줄은 모두 막는다
    */
   interface Props {
+    /** 트랙 묶음을 보일지. 곡 전체나 악보를 골랐으면 그 자리는 InspectorScope가 그리고 여기서는 고른 음만 보인다 */
+    trackShown?: boolean;
     track: Track | undefined;
     /** "악보1 · 2" */
     place: string;
@@ -43,9 +46,13 @@
     onvolumestep?: ((by: number) => void) | undefined;
     /** 트랙 묶음의 "트랙 볼륨 v" −/+ (고른 음과 상관없이 트랙 전체) */
     volumeStep: VolumeStepper;
+    /** 함께 선택한 트랙 (편집 중인 트랙 포함, 이름은 도움말에). 둘 이상이면 MML 볼륨(v)이 모두 바뀐다. 이름·악기·글자 수는 편집 중인 트랙 것이다 */
+    together?: { readonly names: readonly string[]; readonly onclear: () => void } | undefined;
+    /** 선택한 마디 묶음 (BarSelection). 트랙 묶음과 선택한 음 묶음 사이에 둔다 */
+    bars?: Snippet | undefined;
   }
 
-  let { track, place, color, polyphony, chars, charsTrack, checkCount, checkLevel, locked, volumeLocked = false, notes, volumeRange, timeSig, division, volumeMin, volumeMax, onrename, onchecks, onvolume, onvolumestep, volumeStep }: Props = $props();
+  let { trackShown = true, track, place, color, polyphony, chars, charsTrack, checkCount, checkLevel, locked, volumeLocked = false, notes, volumeRange, timeSig, division, volumeMin, volumeMax, onrename, onchecks, onvolume, onvolumestep, volumeStep, together, bars }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
 
@@ -66,8 +73,13 @@
 </script>
 
 <div class="inspector">
+  {#if trackShown}
   <section aria-label={t("ui.inspectorTrack")}>
-    <h3>{t("ui.inspectorTrack")}</h3>
+    <h3 title={together?.names.join("\n")}>
+      {#if together}
+        {t("ui.inspectorTracks", { count: together.names.length })}<button class="small clear" title={t("ui.laneClear")} aria-label={t("ui.laneClear")} onclick={together.onclear}>{t("ui.laneClearShort")}</button>
+      {:else}{t("ui.inspectorTrack")}{/if}
+    </h3>
     {#if track}
       <div class="row">
         <span class="name-cell">{t("ui.inspectorName")}</span>
@@ -83,7 +95,7 @@
       </div>
       <div class="row">
         <span class="name-cell">{t("ui.mmlVolume")}</span>
-        <span class="value"><TrackVolumeStep stepper={volumeStep} trackId={track.id} name={t("ui.mmlVolume")} /></span>
+        <span class="value"><TrackVolumeStep stepper={volumeStep} scope={together ? "together" : "track"} trackId={track.id} name={t("ui.mmlVolume")} /></span>
       </div>
       <div class="row" title={t("ui.polyphonyHelp")}>
         <span class="name-cell">{t("ui.inspectorPoly")}</span>
@@ -104,8 +116,10 @@
       {#if locked}<p class="muted note">{t("ui.inspectorLocked")}</p>{/if}
     {/if}
   </section>
+  {/if}
 
-  <!-- 고른 음이 없으면 이 자리에 곡 요약이 온다 (InspectorSong) -->
+  {@render bars?.()}
+
   {#if notes.length > 0}
   <section aria-label={t("ui.inspectorNotes")}>
     <h3>{t("ui.inspectorNotes")}{#if notes.length > 1}<span class="muted count">{t("ui.inspectorNoteCount", { count: notes.length })}</span>{/if}</h3>
@@ -247,6 +261,9 @@
   }
   .note {
     margin: 0;
+  }
+  .clear {
+    margin-left: auto;
   }
   .count {
     font-weight: 400;

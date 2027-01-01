@@ -97,7 +97,7 @@ test("피아노 롤: 초점이 도구줄 단추에 있어도 방향키가 고른
   // 보기 단추를 눌러 초점을 단추로 옮긴다 (롤 보기는 그대로)
   await page.getByRole("button", { name: "피아노롤", exact: true }).first().focus();
   await page.keyboard.press("ArrowUp");
-  expect(await exportMml(page)).toBe("MML@c+d+ff+;");
+  expect(await exportMml(page)).toBe("MML@v8c+d+ff+;");
 });
 
 // 마디 넣기·빼기는 자리가 든 마디의 마디선에서 한다 (EarlGreyPie 결정 2026-12-08). 전에는 타브 칸을 음 가운데에 누르면
@@ -115,11 +115,11 @@ test("타브: 음 가운데 칸에서 마디 넣기·빼기는 그 마디 마디
   await tab.click({ position: { x: 300, y: Math.round(box.height / 2) } });
   await focusRoll(page);
   await page.keyboard.press("Alt+I");
-  expect(await exportMml(page)).toBe("MML@cdefr1gabb+cdefgabb+;");
+  expect(await exportMml(page)).toBe("MML@v8cdefr1gabb+cdefgabb+;");
   await page.getByRole("button", { name: /한 마디 지우기/ }).first().click();
-  expect(await exportMml(page)).toBe("MML@cdefgabb+cdefgabb+;");
+  expect(await exportMml(page)).toBe("MML@v8cdefgabb+cdefgabb+;");
   // 빼기는 그 마디 통째
   await focusRoll(page);
   await page.keyboard.press("Alt+Shift+I");
-  expect(await exportMml(page)).toBe("MML@cdefcdefgab>c;");
+  expect(await exportMml(page)).toBe("MML@v8cdefcdefgab>c;");
 });

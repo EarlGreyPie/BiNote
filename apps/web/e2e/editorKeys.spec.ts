@@ -14,6 +14,6 @@ for (const key of ["Alt+Shift+ArrowDown", "Alt+Shift+ArrowUp", "Control+Shift+K"
     await page.keyboard.press(key);
     await expect(trackEditor(page)).toHaveText(before);
     await focusRoll(page);
-    expect(await exportMml(page)).toBe("MML@cdefg,<efg;");
+    expect(await exportMml(page)).toBe("MML@v8cdefg,<v8efg;");
   });
 }

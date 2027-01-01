@@ -78,7 +78,7 @@ export function staffMates(song: Song, track: Track, shown: ShownStaff, bars: re
  * - 나머지: 트랙마다 한 단 (음역에 따라 높은/낮은음자리표)
  * 단 순서는 트랙 순서를 따르고, 큰보표는 그 악보의 첫 트랙 자리에 놓는다.
  * 구간 8va·8vb(style.noteMarks): 단을 소리 나는 높이로 정한 뒤, 그 단에서 적는 높이만 옮긴다 (staffOttava).
- * 옥타브 표시(staffOctaveOf): 기타는 한 옥타브 높여 적고 8vb, 한 옥타브 높게 소리 나는 악기(soundingOctave)는 8va, 두 옥타브면 15ma.
+ * 옥타브 표시(staffOctaveOf): 기타는 한 옥타브 높여 적고 8vb, 한 옥타브 높게 소리 나는 악기(soundingOctave)는 8va, 두 옥타브면 15ma, 한 옥타브 낮으면 8vb.
  * &로 이은 음(붙임줄·이음줄)은 트랙마다 따로 찾는다 (큰보표에서 다른 트랙 음과 잇지 않게).
  * 기호(symbols, madeSymbols): 있으면 song은 기호로 묶은 곡이고, 음에 붙은 기호를 조각에 붙인다.
  * 이름표(parts): 여러 명·여러 대가 나눠 맡는 악보면 단 이름 위에 누구 몫인지 적는다. 큰보표 한 단에 두 몫이 섞이면 몫끼리 모아 적는다.

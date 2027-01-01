@@ -77,6 +77,10 @@ export const MENU_SLOTS = [
   "file.saveWav",
   "file.saveStems",
   "file.musicXmlExport",
+  "file.driveSave",
+  "file.driveOpen",
+  "file.driveAuto",
+  "file.driveSync",
   "file.versionSave",
   "file.versionList",
   "file.versionOverlayOff",
@@ -132,9 +136,16 @@ export const MENU_SLOTS = [
   "song.transpose",
   "song.keyFit",
   "song.keyMode",
+  "song.volumeSheet",
   "song.volume",
   "song.trackVolumeUp",
   "song.trackVolumeDown",
+  "song.scoreVolumeUp",
+  "song.scoreVolumeDown",
+  "song.songVolumeUp",
+  "song.songVolumeDown",
+  "song.barsVolumeUp",
+  "song.barsVolumeDown",
   "song.chordAtt",
   "song.meter",
   "song.insertBar",
@@ -208,6 +219,7 @@ export const MENU_SLOTS = [
   "lab.pedal",
   "lab.chordStart",
   "lab.accomp",
+  "lab.drumPattern",
   "lab.reharm",
   "lab.reverb",
   "lab.reverbStamp",
@@ -228,10 +240,6 @@ export const MENU_SLOTS = [
   "lab.pasteAt",
   "lab.referenceCut",
   "lab.share",
-  "lab.driveSave",
-  "lab.driveOpen",
-  "lab.driveAuto",
-  "lab.driveSync",
   "lab.midiOut",
   "lab.tapEntry",
   "lab.recordAgain",
@@ -252,6 +260,8 @@ export const MENU_SLOTS = [
   "lab.chordRow",
   "lab.noteSymbols",
   "lab.drumStaff",
+  "lab.drumNames",
+  "lab.drumNamesShort",
   "lab.keyNames",
   "lab.printLine",
   "lab.printPage",
@@ -275,6 +285,7 @@ export type MenuSlot = (typeof MENU_SLOTS)[number];
 export type MenuGroupId =
   | "file.import"
   | "file.saveOther"
+  | "file.drive"
   | "file.versions"
   | "edit.select"
   | "edit.noteEdit"
@@ -305,6 +316,7 @@ export type MenuGroupId =
 export const GROUP_LABELS = {
   "file.import": "ui.menuImport",
   "file.saveOther": "ui.menuSaveOther",
+  "file.drive": "ui.driveAutoGroup",
   "file.versions": "ui.menuVersions",
   "edit.select": "ui.menuSelect",
   "edit.noteEdit": "ui.menuNoteEdit",
@@ -355,6 +367,8 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "file.saveAs",
     // 프로젝트(.mme) 말고는 하위 메뉴로 (단축키는 그대로 쓴다)
     { group: "file.saveOther", items: ["file.save3mle", "file.saveMmi", "file.saveMidi", "file.saveWav", "file.saveStems", "-", "file.musicXmlExport"] },
+    // 구글 드라이브 (1.1.5에 실험실에서 정식으로). 저장·열기와 자동 이어 쓰기를 한곳에 둔다
+    { group: "file.drive", items: ["file.driveSave", "file.driveOpen", "-", "file.driveAuto", "file.driveSync"] },
     // 곡 버전(스냅샷)과 템플릿 (1.1.0에 실험실에서 정식으로)
     { group: "file.versions", items: ["file.versionSave", "file.versionList", "file.versionOverlayOff", "-", "file.templateNew", "file.templateTrack"] },
     "-",
@@ -408,8 +422,10 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     // 트랙·악보 더하기는 자주 쓰므로 하위 메뉴 밖 맨 위 단계에 둔다 (1.1.0-beta.5, 쓰기 쉬움 재검토 4-A)
     "song.addTrack",
     "song.addScore",
+    // 폰에는 살펴보기 칸이 없어 두 번 눌러 닿는 맨 위 단계에 둔다 (1.1.5)
+    "song.volumeSheet",
     "-",
-    { group: "song.bulk", items: ["song.transpose", "song.keyFit", "song.keyMode", "song.volume", "song.chordAtt", "-", "song.trackVolumeUp", "song.trackVolumeDown"] },
+    { group: "song.bulk", items: ["song.transpose", "song.keyFit", "song.keyMode", "song.volume", "song.chordAtt", "-", "song.trackVolumeUp", "song.trackVolumeDown", "song.scoreVolumeUp", "song.scoreVolumeDown", "song.songVolumeUp", "song.songVolumeDown", "song.barsVolumeUp", "song.barsVolumeDown"] },
     { group: "song.bars", items: ["song.meter", "-", "song.insertBar", "song.deleteBar", "song.deleteBars", "-", "song.sectionCopy", "song.goToBar", "-", "song.memoAdd"] },
     { group: "song.tempo", items: ["song.tapTempo", "song.tempoClear", "song.tempoChange", "song.tempoRamp", "song.tempoFillScores", "-", "song.fermata", "song.tempoSnap", "song.tempoTidy"] },
     { group: "song.tracks", items: ["song.voice", "-", "song.paintScoreColors", "song.paintSixColors"] },
@@ -439,13 +455,13 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
   tools: ["tools.midiKeys", "tools.midiRecord", "-", "tools.rollRecord", "-", "tools.loudness", "-", "tools.addPack"],
   // 1.1.0에도 실험실에 남는 기능만 (실측·실기 확인이 남았거나 더 써 볼 것)
   labs: [
-    { group: "lab.technique", items: ["lab.pedal", "-", "lab.chordStart", "lab.accomp", "lab.reharm", "-", "lab.reverb", "lab.reverbStamp"] },
+    { group: "lab.technique", items: ["lab.pedal", "-", "lab.chordStart", "lab.accomp", "lab.drumPattern", "lab.reharm", "-", "lab.reverb", "lab.reverbStamp"] },
     { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength", "lab.timeScale", "lab.tempoFit"] },
     { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix", "lab.similarSpans", "-", "lab.phraseSave", "lab.phraseBank"] },
     // 승급하면 곡 메뉴로 옮긴다 (악기와 조 비교는 조옮김 아래)
     { group: "lab.wholeSong", items: ["lab.ensemble", "-", "lab.sectionOrder", "lab.instrumentKey", "-", "lab.fitPlan", "lab.fitTrim"] },
     { group: "lab.recordTakes", items: ["lab.loopBars", "-", "lab.recordAgain", "lab.recordPrev", "lab.recordNext", "lab.recordBase", "lab.recordBars", "-", "lab.recordDone"] },
-    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols", "-", "lab.driveSave", "lab.driveOpen", "lab.driveAuto", "lab.driveSync", "-", "lab.midiOut"] },
+    { group: "lab.importExport", items: ["lab.pasteAt", "lab.referenceCut", "-", "lab.transcribe", "lab.transcribeLoop", "-", "lab.duoPlay", "lab.share", "lab.musicXmlSymbols", "-", "lab.midiOut"] },
     "-",
     // 승급하면 도구 메뉴의 MIDI 건반 녹음 아래로 옮긴다
     "lab.tapEntry",
@@ -454,7 +470,7 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
     "lab.print",
     "-",
     // 승급하면 보기 → 표시 ▸ 로 옮긴다
-    { group: "lab.show", items: ["lab.chordRow", "lab.noteSymbols", "lab.drumStaff", "lab.keyNames", "lab.oneStaff", "lab.sounding"] },
+    { group: "lab.show", items: ["lab.chordRow", "lab.noteSymbols", "lab.drumStaff", "lab.keyNames", "lab.oneStaff", "lab.sounding", "-", "lab.drumNames", "lab.drumNamesShort"] },
     // 승급하면 편집 메뉴로 옮긴다. 도구 줄 ⋯에도 같은 묶음이 있다
     { group: "lab.notation", items: ["lab.nameNext", "lab.namePrev", "lab.nameAuto", "-", "lab.ottavaUp", "lab.ottavaDown", "lab.ottavaOff", "-", "lab.printLine", "lab.printPage", "lab.printClear"] },
     "-",

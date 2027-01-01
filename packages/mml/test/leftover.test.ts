@@ -90,7 +90,7 @@ describe("게임 길이로 쓸 수 없는 조각을 버리지 않는다", () => 
       }
     }
     // 게임에서 같은 높이로 나는 가장 가까운 옥타브로 적어 줄인다
-    expect(gameScores(songOf("o0<c4>d4"), 6)[0]!.texts[0]!.text).toBe("o0cd");
+    expect(gameScores(songOf("o0<c4>d4"), 6)[0]!.texts[0]!.text).toBe("o0v8cd");
     // 정말 못 쓰는 길이면 막는다
     expect(gameScores(songOf("o0<c128r64.d4"), 6)[0]!.blocked).toHaveLength(1);
   });

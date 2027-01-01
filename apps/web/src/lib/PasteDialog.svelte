@@ -24,8 +24,9 @@
     replaceTarget?: string | undefined;
     /** 새 곡으로 열기 전에 묻는다. 그만두면 이 창은 열린 채 둔다 (붙인 글을 잃지 않게) */
     mayopen: () => Promise<boolean>;
-    onopen: (song: Song) => void;
-    onappend: (song: Song) => void;
+    /** noVolume: 글에 v가 나오기 전의 음 id */
+    onopen: (song: Song, noVolume: readonly string[]) => void;
+    onappend: (song: Song, noVolume: readonly string[]) => void;
     /** 실험실 다른 곡 이어 붙이기 창으로 넘긴다 (실험실을 켜고 곡이 열려 있을 때만 준다) */
     onpasteat?: ((song: Song) => void) | undefined;
     /** 지금 트랙의 MML 원문을 이 글로 바꾼다 */
@@ -71,8 +72,8 @@
   const sources = $derived(replaceSources(read.blocks));
 
   /** 넘기고 바로 닫는다: 넘긴 쪽이 창을 이어 열어도(어긋난 길이 창) 이 창이 먼저 닫히도록 기다리지 않는다 */
-  function finish(action: (song: Song) => void) {
-    action(result.song);
+  function finish(action: (song: Song, noVolume: readonly string[]) => void) {
+    action(result.song, result.noVolume);
     dialog.close();
   }
   async function open() {

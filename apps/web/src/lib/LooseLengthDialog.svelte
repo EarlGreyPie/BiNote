@@ -1,5 +1,7 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { add, cmp, rat, sub, tempoClock, type Command, type Rat, type Song } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { looseFixCommand, planLoose, type LooseFixKind, type LoosePick, type LooseRow, type UnwritableSpot } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
@@ -30,9 +32,6 @@
   let { song, trackIds, locked, resume, ongo, onlisten, onfix, onresume, onopen, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
-  $effect(() => {
-    dialog.show();
-  });
 
   /** 한 묶음에 한 번에 보이는 줄 수. 고치면 뒤 줄이 올라온다 */
   const SHOWN = 100;
@@ -98,12 +97,6 @@
     return (clock(add(spot.at, spot.len)) - clock(spot.at)).toFixed(3);
   }
 
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      dialog.close();
-    }
-  }
 </script>
 
 {#snippet line(row: LooseRow)}
@@ -161,8 +154,11 @@
   {/if}
 {/snippet}
 
-<dialog class="loose-dialog" bind:this={dialog} {onclose} {onkeydown} aria-labelledby="loose-title">
+<dialog class="loose-dialog" bind:this={dialog} use:floatWindow={{ id: "loose" }} {onclose} aria-labelledby="loose-title">
+<DialogFrame>
+{#snippet head()}
   <h2 id="loose-title"><Icon name="alert-triangle" size={16} /> {t("ui.looseLength")}</h2>
+{/snippet}
   {#if plan.rows.length === 0}
     <p>{t("ui.looseNone")}</p>
   {:else}
@@ -177,7 +173,7 @@
     {@render group(ends, t("ui.looseGroupEnd", { n: ends.length }), t("ui.looseGroupEndHelp"), t("ui.looseEndAll", { n: usable(ends) }))}
     {@render group(starts, t("ui.looseGroupStart", { n: starts.length }), t("ui.looseGroupStartHelp"), t("ui.looseStartAll", { n: usable(starts) }))}
   {/if}
-  <div class="actions">
+{#snippet foot()}
     {#if resume?.kind === "file" && plan.rows.length > 0}
       <button title={t("ui.looseSaveAsIsHelp")} onclick={() => {
         const { save } = resume;
@@ -188,18 +184,17 @@
     <span class="spacer"></span>
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
     {#if resume && plan.rows.length === 0}<button class="primary" onclick={onresume}>{t("ui.looseResume")}</button>{/if}
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     position: fixed;
     inset: auto 16px 16px auto;
-    margin: 0;
-    z-index: 50;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(560px, calc(100vw - 32px));
     max-height: min(70vh, 680px);
-    overflow: auto;
   }
   h2 {
     display: flex;

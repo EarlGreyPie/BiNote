@@ -64,32 +64,45 @@ export function distributeChords(song: Song, profile: GameProfile, options: Dist
 
 /** 악보마다 앞자리(frontSeats) 트랙 id. 자리를 가리지 않는 게임이면 모든 트랙. 둘이 나눠 연주하는 악보는 뒤 트랙도 둘째 사람의 앞자리라 모두 든다 */
 export function frontTracks(song: Song, profile: GameProfile): Set<string> {
-  const seats = frontSeats(profile);
+  const seatsOf = (playerId: string) => frontSeats(profile, song.players.find((p) => p.id === playerId)?.instrument.canonical);
   const playerOf = new Map(song.tracks.map((t) => [t.id, t.playerId]));
-  return new Set(scoreTrackIds(song, chordsPerScore(song, profile)).flatMap((ids) => (duoPlays(song, playerOf.get(ids[0]!)!, profile) ? ids : ids.slice(0, seats))));
+  return new Set(scoreTrackIds(song, chordsPerScore(song, profile)).flatMap((ids) => (duoPlays(song, playerOf.get(ids[0]!)!, profile) ? ids : ids.slice(0, seatsOf(playerOf.get(ids[0]!)!)))));
+}
+
+/** 앞자리에서 뒤 자리로 간 음: 수와, 그 악보에서 혼자 연주하면 들리지 않는 첫 자리 (1부터. 옮긴 악보가 여럿이면 가장 앞. 간 음이 없으면 0) */
+export interface BackMoves {
+  readonly count: number;
+  readonly seat: number;
 }
 
 /**
- * 음을 옮긴 뒤 악보의 앞자리(혼자 쳐도 소리 나는 트랙)에서 뒤 자리로 간 음 수. 글을 다시 쓰면 음 id가 달라질 수 있어 자리·길이·높이·세기로 견준다.
+ * 음을 옮긴 뒤 악보의 앞자리(혼자 쳐도 소리 나는 트랙)에서 뒤 자리로 간 음. 글을 다시 쓰면 음 id가 달라질 수 있어 자리·길이·높이·세기로 견준다.
  * 자리를 가리지 않는 게임(PC)은 늘 0
  */
-export function movedToBack(before: Song, after: Song, profile: GameProfile): number {
-  const count = (song: Song) => {
-    const front = frontTracks(song, profile);
+export function movedToBack(before: Song, after: Song, profile: GameProfile): BackMoves {
+  const count = (song: Song, playerId: string, front: ReadonlySet<string>) => {
     const out = new Map<string, number>();
     for (const t of song.tracks) {
-      if (!front.has(t.id)) continue;
+      if (t.playerId !== playerId || !front.has(t.id)) continue;
       for (const n of mergeTies(t.notes, profile.length)) {
-        const key = `${t.playerId}|${n.start.n}/${n.start.d}|${n.dur.n}/${n.dur.d}|${n.pitch}|${n.vol}`;
+        const key = `${n.start.n}/${n.start.d}|${n.dur.n}/${n.dur.d}|${n.pitch}|${n.vol}`;
         out.set(key, (out.get(key) ?? 0) + 1);
       }
     }
     return out;
   };
-  const now = count(after);
+  const was = frontTracks(before, profile);
+  const now = frontTracks(after, profile);
   let gone = 0;
-  for (const [key, n] of count(before)) gone += Math.max(0, n - (now.get(key) ?? 0));
-  return gone;
+  let seat = Infinity;
+  for (const player of before.players) {
+    const left = count(after, player.id, now);
+    let mine = 0;
+    for (const [key, n] of count(before, player.id, was)) mine += Math.max(0, n - (left.get(key) ?? 0));
+    if (mine > 0) seat = Math.min(seat, frontSeats(profile, player.instrument.canonical) + 1);
+    gone += mine;
+  }
+  return { count: gone, seat: gone > 0 ? seat : 0 };
 }
 
 /** front를 주면 앞자리 트랙의 음은 앞자리끼리 먼저 옮기고, 모자랄 때만 뒤 자리로 옮긴다 */

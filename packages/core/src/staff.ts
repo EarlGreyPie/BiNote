@@ -939,7 +939,7 @@ export interface StaffWriting {
   readonly clefs?: boolean;
   /** 이 트랙에서 고른 음자리표 (Track.staffClef) */
   readonly clef?: TrackClef | undefined;
-  /** 소리 나는 높이로 적는다: 옥타브 높게 나는 악기를 그만큼 올려 적고 8va·15ma를 떼며, 기타 종류와 베이스는 관례대로 한 옥타브 더 올려 8vb로 적는다 */
+  /** 소리 나는 높이로 적는다: 옥타브 높게 나는 악기를 그만큼 올려 적고 8va·15ma를 떼며(낮게 나는 악기는 내려 적고 8vb를 뗀다), 기타 종류와 베이스는 관례대로 한 옥타브 더 올려 8vb로 적는다 */
   readonly sounding?: boolean;
 }
 
@@ -960,7 +960,8 @@ export const baseInstrument = (canonical: string) => canonical.replace(/^(festiv
 /**
  * 악기의 음자리표 옥타브 표시. 기타는 한 옥타브 높여 적고 8vb, 게임에서 한 옥타브 높게 소리 나는 악기
  * (soundingOctave = GameProfile.soundingOctave, 실로폰·오르골)는 MML 높이 그대로 적고 8va, 두 옥타브면 15ma (PC 바이올린).
- * MML 높이로 적을 때 8vb는 MML 높이 그대로 나는 기타와 류트에만 쓴다 (PC 일렉트릭 기타·베이스는 이미 8va·15ma라 소리 나는 높이로 적을 때만)
+ * 한 옥타브 낮게 나는 악기(모바일 샬루모)도 MML 높이 그대로 적고 8vb를 붙인다. 기타의 8vb와 달리 shift가 0이다.
+ * MML 높이로 적을 때 한 옥타브 올려 적는 8vb는 MML 높이 그대로 나는 기타와 류트에만 쓴다 (PC 일렉트릭 기타·베이스는 이미 8va·15ma라 소리 나는 높이로 적을 때만)
  */
 export function staffOctaveOf(canonical: string, soundingOctave: Readonly<Record<string, number>>, writing: StaffWriting = {}): StaffOctave {
   const up = soundingOctave[canonical] ?? 0;
@@ -973,6 +974,7 @@ export function staffOctaveOf(canonical: string, soundingOctave: Readonly<Record
   if (octaveUp) return { mark: "8vb", shift: 12, ...fixed };
   if (up === 1) return { mark: "8va", shift: 0, ...fixed };
   if (up === 2) return { mark: "15ma", shift: 0, ...fixed };
+  if (up === -1) return { mark: "8vb", shift: 0, ...fixed };
   return { shift: 0, ...fixed };
 }
 

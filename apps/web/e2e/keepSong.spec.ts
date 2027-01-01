@@ -125,7 +125,7 @@ test("갑자기 닫히면 다음에 이어서 열지 묻고, 그냥 닫으면 �
     await expect(card(second)).toBeVisible();
     await card(second).getByRole("button", { name: "이어서 열기" }).click();
     await expect(trackTabs(second)).toHaveCount(2);
-    await expect(trackEditor(second)).toHaveText("l8t120>cdefgab>c");
+    await expect(trackEditor(second)).toHaveText("l8t120>v8cdefgab>c");
     // 같은 작업을 이어 쓴다
     await focusRoll(second);
     await second.keyboard.press("Control+A");

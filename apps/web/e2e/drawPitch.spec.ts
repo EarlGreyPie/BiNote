@@ -62,7 +62,7 @@ test("옆으로 끌면 손이 조금 흔들려도 높이는 그대로 길이만,
   await page.mouse.move(x + quarter, y + 1, { steps: 5 });
   await page.mouse.move(x + quarter * 2, y - 10, { steps: 5 });
   await page.mouse.up();
-  expect(await bare(page)).toMatch(/^MML@(t120)?(l4)?crc2/);
+  expect(await bare(page)).toMatch(/^MML@(t120)?(l4)?v8crc2/);
   await page.getByRole("button", { name: "실행 취소" }).click();
   await focusRoll(page);
   await page.mouse.move(x, y);
@@ -70,7 +70,7 @@ test("옆으로 끌면 손이 조금 흔들려도 높이는 그대로 길이만,
   await page.mouse.move(x + quarter * 2, y, { steps: 8 });
   await page.mouse.move(x + quarter * 2, y - row * 4, { steps: 8 });
   await page.mouse.up();
-  expect(await bare(page)).toMatch(/^MML@(t120)?(l4)?cre2/);
+  expect(await bare(page)).toMatch(/^MML@(t120)?(l4)?v8cre2/);
 });
 
 test("조표 맞춤을 켜면 끄는 높이도 조 안 음만", async ({ page }) => {

@@ -9,7 +9,7 @@
 //   - 구간 경계·샘플 길이·줄어드는 모양은 @mmlce/core 프로필(DEFAULT_PROFILE)의 sampleSeconds·sampleBoundaries·sampleDecay·
 //     instrumentRanges에서 읽는다. 이 파일에 경계 숫자를 적지 않는다. 프로필이 바뀌면 다시 만들기만 하면 따라온다
 //   - 반복 없이 한 번만 울린다(샘플이 끝나면 소리도 끝). 릴리스는 모든 악기 0.12초
-//   - 실로폰·오르골은 적은 높이보다 한 옥타브 위로 소리 난다(프로필 soundingOctave)
+//   - 실로폰·오르골은 적은 높이보다 한 옥타브 위로, 샬루모는 한 옥타브 아래로 소리 난다(프로필 soundingOctave)
 //   - 음역 밖 음은 게임처럼 옥타브로 접혀 음역 안에서 난다(foldPitch). 앱은 먼저 접어 보내므로 음역 안 영역만 쓰고,
 //     3MLE 등 다른 프로그램을 위해 음역 밖 건반마다 "접힌 높이의 영역과 같은 샘플 + 옥타브 단위 조율(coarseTune ±12·m)" 영역을 둔다(3판부터)
 // 게임·DLS·제3자 팩의 소리는 쓰지 않는다. 숫자(경계 자리, 길이, 줄어드는 빠르기)만 본뜬다.
@@ -42,9 +42,9 @@ const RATE = 32000;
 const RELEASE = 0.12;
 const P = DEFAULT_PROFILE;
 /** 바꾸면 apps/web/src/lib/basicSound.ts의 판 번호도 올린다 */
-const VERSION = 5;
+const VERSION = 7;
 /** 파일에 적는 만든 날짜 (판 번호와 함께 바꾼다) */
-const BUILT = "2026-12-30T00:00:00Z";
+const BUILT = "2027-01-01T00:00:00Z";
 
 const args = process.argv.slice(2);
 const sf2Out = args.includes("--sf2") ? resolve(args[args.indexOf("--sf2") + 1]) : undefined;

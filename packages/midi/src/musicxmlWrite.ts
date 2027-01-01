@@ -439,13 +439,14 @@ export function songToMusicXml(source: Song, options: MusicXmlExportOptions = {}
   units.forEach((u, k) => {
     const id = `P${k + 1}`;
     w(`  <part id="${id}">`);
-    // 음자리표는 오선보와 같은 규칙으로. 파트에 트랙이 여럿이면 앞 트랙에서 고른 것을 쓴다. 음 높이는 소리 그대로 적고 아래 8은 clef-octave-change로
+    // 음자리표는 오선보와 같은 규칙으로. 파트에 트랙이 여럿이면 앞 트랙에서 고른 것을 쓴다. 음 높이는 소리 그대로 적고 아래 8은 clef-octave-change로.
+    // 한 옥타브 올려 적는 8vb(기타, shift 12)만 적는다. 적은 음과 다르게 나는 모바일 악기(실로폰·오르골·샬루모)는 MIDI 내보내기처럼 MML 높이 그대로 쓴다
     const pickedClefs = u.trackIds.map((t) => song.tracks.find((x) => x.id === t)?.staffClef);
     const writingOf = (clef: TrackClef | undefined) => staffOctaveOf(u.canonical, songProfile(song).soundingOctave, { ...(options.clefs ? { clefs: true } : {}), clef });
     const clefXml = (v: number | undefined, notes: readonly Note[]) => {
       if (u.drumKey !== undefined) return "<sign>percussion</sign>";
       const writing = writingOf(v === undefined ? pickedClefs.find((c) => c !== undefined) : pickedClefs[v]);
-      return CLEF_XML[writing.clef ?? clefOf(notes)] + (writing.mark === "8vb" ? "<clef-octave-change>-1</clef-octave-change>" : "");
+      return CLEF_XML[writing.clef ?? clefOf(notes)] + (writing.mark === "8vb" && writing.shift > 0 ? "<clef-octave-change>-1</clef-octave-change>" : "");
     };
     const grand = staffKindOf(u.canonical) === "grand";
     const { staves, staffOf } = partStaves(u.voices, grand, grand ? writingOf(undefined).shift : 0, options.noteMarks === true && u.drumKey === undefined, clefXml);

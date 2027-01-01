@@ -1,6 +1,6 @@
 import { add, cmp, gameLengths, lengthLimitKey, sub, usesTicks, ZERO, type LengthLimit, type Rat } from "@mmlce/core";
 import { sustains, mergeTies, textMatches } from "./compare.js";
-import { parseMml } from "./parser.js";
+import { parseMml, READ_VOLUME } from "./parser.js";
 import { fullPieces, gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, tailStops, tempoSegments, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
 
 /**
@@ -25,7 +25,7 @@ export function optimizeMml(input: readonly PrintableNote[], given: OptimizeOpti
   const fallback = plain.diagnostics.some((d) => d.code === "unrepresentable-length") ? printMml(mergeTies(notes, lengths), options) : plain;
   const optimized = optimizeText(notes, options, lengths);
   if (optimized === undefined || optimized.length >= fallback.text.length) return fallback;
-  const check = parseMml(optimized, { octave: options.octave ?? 4, volume: options.volume ?? 8, lengths });
+  const check = parseMml(optimized, { octave: options.octave ?? 4, volume: options.volume ?? READ_VOLUME, lengths });
   if (!textMatches(check.notes, mergeTies(notes, lengths), lengths)) return fallback;
   return { text: optimized, diagnostics: fallback.diagnostics };
 }
@@ -78,7 +78,8 @@ function optimizeText(
   const table = pieces(lengths);
   const elements: Element[] = [];
 
-  let volume = options.volume ?? 8;
+  // 처음 값을 모르면 첫 음에 v를 늘 적는다 (PrintOptions.volume)
+  let volume = options.volume;
   let pos: Rat = ZERO;
   let tempoIndex = 0;
   let pending = "";

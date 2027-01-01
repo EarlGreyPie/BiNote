@@ -126,21 +126,21 @@ describe("gameScores 원문과 출력기 글 가운데 짧은 쪽 (점검 S12)",
     // 출력기는 n을 쓰지 않아 원문보다 길다
     expect(optimizeMml(a.notes).text.length).toBeGreaterThan(a.mml!.text.length);
     const text = gameScores(song([a], [{ at: rat(0), bpm: 120 }]), 6)[0]!.texts[0]!.text;
-    expect(text).toBe("l8cn24cn24cn24cn24");
+    expect(text).toBe("l8v8cn24cn24cn24cn24");
   });
 
   it("원문의 주석·빈칸은 벗기고 t는 곡 템포로 다시 적는다", () => {
     // 원문 t90은 곡 템포(150, 4분 뒤 90)와 다르다: 지도가 진짜 값
     const a = withText("a", "t90 l8 /* 앞 */ cn24cn24\ncn24cn24");
     const text = gameScores(song([a], [{ at: rat(0), bpm: 150 }, { at: rat(1, 4), bpm: 90 }]), 6)[0]!.texts[0]!.text;
-    expect(text).toBe("l8t150cn24t90cn24cn24cn24");
+    expect(text).toBe("l8t150v8cn24t90cn24cn24cn24");
     expect(tempoOf([text])).toEqual(["0/1:150", "1/4:90"]);
   });
 
   it("템포를 넣지 않는 붙여넣기는 원문 t를 지운 글을 쓴다", () => {
     const a = withText("a", "t90l8cn24cn24cn24cn24");
     const r = gamePaste(song([a], [{ at: rat(0), bpm: 90 }]), ["a"], 6, 6, { tempo: false });
-    expect(r.text).toBe("MML@l8cn24cn24cn24cn24;");
+    expect(r.text).toBe("MML@l8v8cn24cn24cn24cn24;");
     expect(r.asIs).toEqual([]);
   });
 
@@ -356,7 +356,7 @@ describe("gameScores와 gamePaste 글자 수", () => {
 
 describe("화면 글을 그대로 쓸 때(출력기로 못 쓰는 트랙) 게임이 막는 빈칸을 벗긴다", () => {
   it("주석·빈칸·줄바꿈과 건너뛴 모르는 글자를 지운다 (게임은 `c 4`를 사용할 수 없는 악보로 막는다)", () => {
-    expect(gameReadyText("c4 d4\n/* 메모 */e8 f 4 g")).toBe("c4d4e8fg");
+    expect(gameReadyText("c4 d4\n/* 메모 */e8 f 4 g")).toBe("v8c4d4e8fg");
   });
 
   it("게임 길이로 쓸 수 없는 음이 든 트랙은 blocked로 자리를 알린다. 글에는 음이 모두 있고 빈칸이 없다", () => {

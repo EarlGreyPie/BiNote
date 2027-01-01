@@ -36,7 +36,10 @@ async function openTrim(page: Page) {
   await page.getByRole("option", { name: /^한 장으로 줄이기/ }).first().click();
   await expect(panel(page)).toBeVisible();
 }
-const done = async (page: Page) => expect(panel(page).getByRole("progressbar")).toHaveCount(0, { timeout: 90_000 });
+const done = async (page: Page) => {
+  await expect(level(page, "빼지 않음")).toBeVisible({ timeout: 30_000 });
+  await expect(panel(page).getByRole("progressbar")).toHaveCount(0, { timeout: 90_000 });
+};
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
@@ -47,11 +50,10 @@ test("계산해서 단계를 선택하고, 음을 지키고, 적용은 실행 �
   await openApp(page);
   await pasteAsNewSong(page, denseSong(160));
   await openTrim(page);
-  // 누르기 전에는 계산하지 않는다
-  await panel(page).getByRole("button", { name: "덜어 낼 음 찾기" }).click();
+  // 칸을 열면 바로 계산한다
   await expect(panel(page).getByRole("progressbar")).toBeVisible();
   await done(page);
-  for (const name of ["소리만 다듬기", "겹친 음까지", "안쪽 음까지"]) await expect(level(page, name)).toBeEnabled();
+  for (const name of ["빼지 않음", "겹친 음까지", "안쪽 음까지"]) await expect(level(page, name)).toBeEnabled();
   await level(page, "안쪽 음까지").check();
   const apply = panel(page).getByRole("button", { name: /빼고 적용$/ });
   await expect(apply).toBeEnabled();
@@ -80,7 +82,7 @@ test("계산해서 단계를 선택하고, 음을 지키고, 적용은 실행 �
   await focusRoll(page);
   await page.keyboard.press("Control+z");
   await openTrim(page);
-  await expect(panel(page).getByRole("button", { name: "덜어 낼 음 찾기" })).toBeVisible({ timeout: 30_000 });
+  await expect(panel(page).getByRole("progressbar")).toBeVisible({ timeout: 30_000 });
 });
 
 test("멈추면 끝난 단계만 남고, 다른 칸의 링크로도 열린다", async ({ page }) => {
@@ -91,10 +93,9 @@ test("멈추면 끝난 단계만 남고, 다른 칸의 링크로도 열린다", 
   await page.keyboard.type("악보책 나누기");
   await page.getByRole("option", { name: /^악보책 나누기/ }).first().click();
   await dialog(page).getByRole("button", { name: "한 장으로 줄이기" }).click({ timeout: 60_000 });
-  await panel(page).getByRole("button", { name: "덜어 낼 음 찾기" }).click();
   await panel(page).getByRole("button", { name: "멈추기" }).click();
   await expect(panel(page).getByText("계산을 멈췄습니다. 끝난 단계만 표시합니다.")).toBeVisible();
-  await expect(panel(page).getByRole("button", { name: "덜어 낼 음 찾기" })).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "다시 계산" })).toBeVisible();
   await expect(panel(page).getByRole("button", { name: "적용", exact: true })).toBeDisabled();
 });
 
@@ -103,7 +104,6 @@ test("한 장에 안 들어가면 적용할 수 없고 악보책 나누기를 �
   await openApp(page);
   await pasteAsNewSong(page, denseSong(240));
   await openTrim(page);
-  await panel(page).getByRole("button", { name: "덜어 낼 음 찾기" }).click();
   await done(page);
   await expect(panel(page).getByText("한 장에 들어가지 않습니다")).toBeVisible();
   await expect(panel(page).getByText(/^.*켜면 가장 높은 음/)).toBeVisible();
@@ -129,7 +129,6 @@ test("세 보기에서 같은 창이 열리고, 빠지는 음과 많이 빠지�
     await page.keyboard.press("Control+k");
     await page.keyboard.type("한 장으로");
     await page.getByRole("option", { name: /^한 장으로 줄이기/ }).first().click();
-    await panel(page).getByRole("button", { name: "덜어 낼 음 찾기" }).click();
     await done(page);
     await level(page, "안쪽 음까지").check();
     if (view === "오선보") await expect(page.locator(".record-band").first()).toHaveText(/^−\d+$/);

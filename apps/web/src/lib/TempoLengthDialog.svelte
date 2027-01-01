@@ -46,6 +46,7 @@
 </script>
 
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import type { BarRange } from "@mmlce/core";
   import BarTargetRow, { barTarget, initialBarMode, type BarMode, type TempoTarget } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
@@ -130,7 +131,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.tempoLength")}</h2>
+{/snippet}
   <p class="muted">{t("ui.tempoLengthHelp")}</p>
   <BarTargetRow name="tempo-length-bars" {loopBars} {loopRange} bind:mode={barMode} bind:text={barText} onpick={() => ((jumped = false), (error = ""))} />
   {#if barMode === "all"}<p class="msg-warn small">{t("ui.tempoLengthWholeSong")}</p>{/if}
@@ -216,18 +220,17 @@
       </ul>
     {/if}
   </details>
-  <div class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ready} onclick={apply}>{t("ui.eventApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 8px;
@@ -274,8 +277,5 @@
   }
   details {
     margin-top: 10px;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

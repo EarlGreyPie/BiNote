@@ -1,6 +1,6 @@
 <script lang="ts">
   import { barAt, barBeatAt, cmp, isPending, isSoloInstrument, toFloat, trackInstrument, type Command, type GameProfile, type Rat, type Song } from "@mmlce/core";
-  import { basisKey, fitPlanSong, trackLimits, limitOf, widestLimit, type FitPlan, type FitPlanChoice, type FitPlanCut, type FitPlanDrop, type FitPlanFix, type FitPlanKnown, type FitPlanOption, type FitPlanProgress, type FitPlanRow, type FitPlanStep, type FitPlanWay, instrumentKey, instrumentSlots, keySaving, KEY_SHIFTS, soundStats, bestOctave, type InstrumentCase, type SlotAdvice, guessMelody, type VoiceFixWay, type VoicePlace, type FitPlanVoiceFix } from "@mmlce/mml";
+  import { basisKey, FIT_PLAN_CUTS, fitPlanSong, trackLimits, limitOf, widestLimit, type FitPlan, type FitPlanChoice, type FitPlanCut, type FitPlanDrop, type FitPlanFix, type FitPlanKnown, type FitPlanOption, type FitPlanProgress, type FitPlanRow, type FitPlanStep, type FitPlanWay, instrumentKey, instrumentSlots, keySaving, KEY_SHIFTS, soundStats, bestOctave, type InstrumentCase, type SlotAdvice, guessMelody, type VoiceFixWay, type VoicePlace, type FitPlanVoiceFix } from "@mmlce/mml";
   import { untrack } from "svelte";
   import { barViewNotes, listenBarOf, MERGE_LEVEL_KEY, mergeListenSong, parseMergeLevel, pitchLabel, type MergeListenMode } from "./chordTools";
   import { DropListen } from "./dropListen.svelte";
@@ -10,6 +10,8 @@
   import LinePicker from "./LinePicker.svelte";
   import VoiceFixMore from "./VoiceFixMore.svelte";
   import { moreOptions, VOICE_FIX_MORE } from "./voiceFixOptions";
+  import FitPane from "./FitPane.svelte";
+  import FitPart from "./FitPart.svelte";
   import HitFit from "./HitFit.svelte";
   import PlanFaults from "./PlanFaults.svelte";
   import { instrumentName, t } from "./i18n.svelte";
@@ -50,9 +52,9 @@
   let { song, profile, colors, locked, activeTrackId, where, compare, cursor, listening, listenAt, onlisten, onstoplisten, onmarks, ontrack, onseek, ontab, onapply, marked }: Props = $props();
 
   const CUTS = [
+    { id: "inner", label: "ui.mergeLimitNone" },
+    { id: "double", label: "ui.mergeLimitDouble" },
     { id: "none", label: "ui.fitPlanCutNone" },
-    { id: "double", label: "ui.trimLevelDouble" },
-    { id: "inner", label: "ui.trimLevelInner" },
   ] as const satisfies readonly { id: FitPlanCut; label: string }[];
   const SHORT_LABEL = { none: "ui.fitPlanShortNone", double: "ui.fitPlanShortDouble", inner: "ui.fitPlanShortInner" } as const satisfies Record<FitPlanCut, string>;
   const WHY_LABEL = { double: "ui.mergeReasonDoubled", inner: "ui.mergeReasonMiddle", high: "ui.trimReasonHigh", low: "ui.trimReasonLow", join: "ui.trimReasonJoin", hit: "ui.trimReasonHit", room: "ui.mergeReasonRoom", voice: "ui.fitPlanVoice" } as const satisfies Record<FitPlanDrop["why"], string>;
@@ -60,10 +62,10 @@
 
   const targets = $derived(fitTargets(profile));
   let target = $state(loadStored(FIT_PLAN_TARGET_KEY, parseFitTarget));
-  // 음 빼기 처음 값은 화음 병합 칸에서 기억한 단계. 여기서 바꿔도 그 칸의 기억은 바꾸지 않는다
+  // 빼는 음 제한의 처음 값은 화음 병합 칸에서 기억한 값. 여기서 바꿔도 그 칸의 기억은 바꾸지 않는다
   const session = fitPlanSession;
   const was = untrack(() => session.resume(song));
-  let cut = $state<FitPlanCut>(was?.cut ?? loadStored(MERGE_LEVEL_KEY, (raw) => CUTS[parseMergeLevel(raw) - 1]!.id));
+  let cut = $state<FitPlanCut>(was?.cut ?? loadStored(MERGE_LEVEL_KEY, (raw) => FIT_PLAN_CUTS[parseMergeLevel(raw) - 1]!));
   let books = $state(was?.books ?? false);
   let moreRest = $state(was?.moreRest ?? false);
   let fixed = $state.raw<Readonly<Record<string, FitPlanFix>>>(was?.fixed ?? {});
@@ -567,7 +569,9 @@
 </script>
 
 <section class="plan" aria-label={t("ui.fitPlan")}>
-  <p class="muted">{t("ui.fitPlanIntro", { limit: widestLimit(profile) })}</p>
+<FitPane>
+  <p class="muted">{t("ui.fitPlanIntro", { limit: widestLimit(profile) })} {t("ui.fitPlanBefore")}</p>
+  <FitPart kind="choose">
   <div class="row">
     <strong id="fit-plan-target">{t("ui.fitPlanTarget")}</strong>
     <span class="pick" role="group" aria-labelledby="fit-plan-target">
@@ -577,8 +581,8 @@
     {#if plan}<span class="muted">{t("ui.fitPlanNow", plan.before)}</span>{/if}
   </div>
   <div class="row">
-    <span class="row" role="radiogroup" aria-label={t("ui.fitPlanTrim")}>
-      <strong>{t("ui.fitPlanTrim")}</strong>
+    <span class="row" role="radiogroup" aria-label={t("ui.mergeLimit")}>
+      <strong>{t("ui.mergeLimit")}</strong>
       {#each CUTS as c (c.id)}<label><input type="radio" name="fit-plan-cut" checked={cut === c.id} onchange={() => (cut = c.id)} /> {t(c.label)}</label>{/each}
     </span>
     <label><input type="checkbox" bind:checked={books} /> {t("ui.fitPlanBooks")}</label>
@@ -610,19 +614,11 @@
     {/if}
   {/if}
 
-  {#if busy}
-    <div class="row" role="status">
-      <progress max="100" value={percent} aria-label={t("ui.fitPlan")}></progress>
-      <span>{t(progress?.stage === "fit" ? "ui.fitPlanBusyFit" : "ui.fitPlanBusy", { percent })}</span>
-      <button class="small" onclick={stop}>{t("ui.mergeTargetStop")}</button>
-    </div>
-  {:else if ended}
-    <div class="row" role="status">
-      <span class:msg-error={ended === "failed"}>{t(ended === "failed" ? "ui.fitPlanFailed" : "ui.fitPlanStopped")}</span>
-      <button class="small" onclick={() => again++}>{t("ui.fitPlanAgain")}</button>
-    </div>
-  {/if}
+  </FitPart>
 
+  {#if plan?.problem || good || busy}
+  <FitPart kind="result">
+  {#if !plan}<p class="muted">{t("ui.trimWaiting")}</p>{/if}
   {#if plan?.problem}
     <p class="msg-warn" role="status">
       {plan.problem.kind === "solo" ? t("ui.fitPlanSolo", { count: plan.problem.instruments, target }) : t("ui.fitPlanTooFew", { count: plan.problem.least, target })}
@@ -635,21 +631,90 @@
       <span class="msg-warn">{t(SHORT_LABEL[cut], { tracks: good.tracks, target })}{#if good.rows.some((r) => fixOf(r.key).keep || byHand(r))}{" "}{t("ui.fitPlanShortFixed")}{/if}</span>
       {#each wider as w (w.cut)}
         <span class="row">
-          <button class="small" disabled={busy} onclick={() => (cut = w.cut)}>{t("ui.fitPlanShortUse", { level: t(CUTS.find((c) => c.id === w.cut)!.label) })}</button>
+          <button class="small" disabled={busy} onclick={() => (cut = w.cut)}>{t(w.cut === "double" ? "ui.fitPlanUseDouble" : "ui.fitPlanUseNone")}</button>
           <span class="small" class:muted={w.tracks === undefined}>{w.tracks === undefined ? t("ui.trimWaiting") : `${t("ui.fitPlanTracks", { count: w.tracks })} · ${lossText({ dropped: w.dropped ?? 0 })}`}</span>
         </span>
       {/each}
     </div>
   {/if}
 
+  {#if good}
+    <div class="total" class:old={busy || !fresh} role="status" aria-label={t("ui.fitPlanSum")}>
+      <div class="row">
+        <strong class="big">{t("ui.fitPlanFromTo", { from: good.before.tracks, to: good.tracks })}</strong>
+        {#if good.dropped > 0}<span class="lost">{t("ui.mergeTargetDrop", { count: good.dropped })}</span>{:else}<span>{t("ui.mergeTargetNoDrop")}</span>{/if}
+        {#if good.trimmed > 0}<span>{t("ui.fitPlanShorter", { count: good.trimmed })}</span>{/if}
+        <span>{t("ui.fitPlanVolumes", { count: good.books })}</span>
+        <span>{t("ui.fitPlanPeople", { count: good.people })}</span>
+      </div>
+      {#if good.voices}
+        {@const v = good.voices}
+        {#if voices}
+          <span>{t("ui.fitPlanVoiceSum", { cut: v.cut, removed: v.removed, left: v.open.length })}{#if v.revived > 0}{" · "}{t("ui.fitPlanVoiceRevived", { n: v.revived })}{/if}</span>
+          {#if v.melodyLost.length > 0}
+            <details class="small">
+              <summary class="msg-warn">{t("ui.fitPlanMelodyLost", { n: v.melodyLost.length })}</summary>
+              <p class="muted">{t("ui.fitPlanMelodyLostHelp")}</p>
+              <ul class="drops">
+                {#each v.melodyLost.slice(0, more.melody ?? PAGE) as p (p.key)}
+                  <li><button class="small" onclick={() => onseek(p.at)}>{place(p.at)}</button> <span>{instrumentName(p.instrument)} <span class="muted">{p.notes.map((n) => `${trackName(n.trackId)} ${pitchLabel(n.pitch)}`).join(", ")}</span></span></li>
+                {/each}
+              </ul>
+              {#if v.melodyLost.length > (more.melody ?? PAGE)}<button class="small" onclick={() => (more = { ...more, melody: (more.melody ?? PAGE) + PAGE })}>{t("ui.fitPlanMore", { count: Math.min(PAGE, v.melodyLost.length - (more.melody ?? PAGE)) })}</button>{/if}
+            </details>
+          {/if}
+        {:else if v.open.length > 0}
+          <span class="muted small">{t("ui.fitPlanVoiceLeft", { n: v.open.length })}</span>
+        {/if}
+      {/if}
+      {#if good.tracks < target}<span class="muted small">{t("ui.fitPlanSpare", { count: target - good.tracks })}</span>{/if}
+      {#each others as o (o.target)}
+        <span class="muted small">{o.dropped === undefined ? `${t("ui.fitPlanTracks", { count: o.target })} · ${t("ui.trimWaiting")}` : o.dropped > 0 ? t("ui.fitPlanOther", { target: o.target, dropped: o.dropped }) : t("ui.fitPlanOtherNone", { target: o.target })}</span>
+      {/each}
+      {#if digging}
+        <span class="row small">
+          <span class="muted">{digging.kind === "plan" ? t("ui.fitPlanDig", { count: digging.count }) : t("ui.fitPlanDigList", { count: digging.count })}</span>
+          <button class="small" onclick={pauseDig}>{t("ui.fitPlanDigStop")}</button>
+        </span>
+      {:else if paused && undug && !busy && !tabling}
+        <span class="row small">
+          <span class="muted">{t("ui.fitPlanDigPaused")}</span>
+          <button class="small" onclick={resumeDig}>{t("ui.fitPlanDigMore")}</button>
+        </span>
+      {/if}
+      {#if dugFrom !== undefined && !busy}<span class="small">{good.dropped < dugFrom ? t("ui.fitPlanDug", { from: dugFrom, to: good.dropped }) : t("ui.fitPlanDugNone")}</span>{/if}
+      {#if blockedRows.length > 0}<span class="msg-warn small">{t("ui.fitPlanLeft", { list: blockedRows.map(rowName).join(", ") })}</span>{/if}
+    </div>
+    {#if good.heavy.length > 0}<p class="small msg-warn">{t("ui.fitPlanHeavy", { list: [...new Set(good.heavy.map((h) => h.bar))].slice(0, 12).join(", "), count: new Set(good.heavy.map((h) => h.bar)).size })}</p>{/if}
+    <PlanFaults faults={good.faults} />
+  {/if}
   {#if saving}
     <p class="row small" role="status" aria-label={t("ui.fitPlanKeyNote")}>
       {t("ui.fitPlanKeySaving", { n: signedCount(saving.semitones), count: saving.saved.toLocaleString() })}
       <button class="small" onclick={() => compare.open({ case: { ...choice, semitones: saving!.semitones } })}>{t("ui.instrumentKey")}…</button>
     </p>
   {/if}
+  </FitPart>
+  {/if}
 
   {#if good}
+    {#if canListen}
+      <DropListenRow
+        {ear}
+        modes={[
+          { id: "before", label: "ui.trimBefore" },
+          { id: "after", label: "ui.trimAfter" },
+          { id: "dropped", label: "ui.mergeListenDropped", disabled: gone.length === 0 },
+        ]}
+        {listening}
+        {silent}
+      >
+        {#if barView && ear.shownBar !== undefined}
+          <MergeBarView view={barView} title={t("ui.mergeListenBar", { bar: ear.barLabel(ear.shownBar), n: ear.shownBar + 1, count: ear.bars.length })} mode={ear.mode} head={barHead} {color} onpick={(note) => onseek(note.start)} />
+        {/if}
+      </DropListenRow>
+    {/if}
+    <FitPart kind="detail">
     <ul class="rows" class:old={busy || !fresh} aria-label={t("ui.fitPlanRows")}>
       {#each good.rows as row (row.key)}
         {@const fix = fixOf(row.key)}
@@ -784,71 +849,6 @@
         </li>
       {/each}
     </ul>
-
-    <div class="total" class:old={busy || !fresh} role="status" aria-label={t("ui.fitPlanSum")}>
-      <div class="row">
-        <strong class="big">{t("ui.fitPlanFromTo", { from: good.before.tracks, to: good.tracks })}</strong>
-        {#if good.dropped > 0}<span class="lost">{t("ui.mergeTargetDrop", { count: good.dropped })}</span>{:else}<span>{t("ui.mergeTargetNoDrop")}</span>{/if}
-        {#if good.trimmed > 0}<span>{t("ui.fitPlanShorter", { count: good.trimmed })}</span>{/if}
-        <span>{t("ui.fitPlanVolumes", { count: good.books })}</span>
-        <span>{t("ui.fitPlanPeople", { count: good.people })}</span>
-      </div>
-      {#if good.voices}
-        {@const v = good.voices}
-        {#if voices}
-          <span>{t("ui.fitPlanVoiceSum", { cut: v.cut, removed: v.removed, left: v.open.length })}{#if v.revived > 0}{" · "}{t("ui.fitPlanVoiceRevived", { n: v.revived })}{/if}</span>
-          {#if v.melodyLost.length > 0}
-            <details class="small">
-              <summary class="msg-warn">{t("ui.fitPlanMelodyLost", { n: v.melodyLost.length })}</summary>
-              <p class="muted">{t("ui.fitPlanMelodyLostHelp")}</p>
-              <ul class="drops">
-                {#each v.melodyLost.slice(0, more.melody ?? PAGE) as p (p.key)}
-                  <li><button class="small" onclick={() => onseek(p.at)}>{place(p.at)}</button> <span>{instrumentName(p.instrument)} <span class="muted">{p.notes.map((n) => `${trackName(n.trackId)} ${pitchLabel(n.pitch)}`).join(", ")}</span></span></li>
-                {/each}
-              </ul>
-              {#if v.melodyLost.length > (more.melody ?? PAGE)}<button class="small" onclick={() => (more = { ...more, melody: (more.melody ?? PAGE) + PAGE })}>{t("ui.fitPlanMore", { count: Math.min(PAGE, v.melodyLost.length - (more.melody ?? PAGE)) })}</button>{/if}
-            </details>
-          {/if}
-        {:else if v.open.length > 0}
-          <span class="muted small">{t("ui.fitPlanVoiceLeft", { n: v.open.length })}</span>
-        {/if}
-      {/if}
-      {#if good.tracks < target}<span class="muted small">{t("ui.fitPlanSpare", { count: target - good.tracks })}</span>{/if}
-      {#each others as o (o.target)}
-        <span class="muted small">{o.dropped === undefined ? `${t("ui.fitPlanTracks", { count: o.target })} · ${t("ui.trimWaiting")}` : o.dropped > 0 ? t("ui.fitPlanOther", { target: o.target, dropped: o.dropped }) : t("ui.fitPlanOtherNone", { target: o.target })}</span>
-      {/each}
-      {#if digging}
-        <span class="row small">
-          <span class="muted">{digging.kind === "plan" ? t("ui.fitPlanDig", { count: digging.count }) : t("ui.fitPlanDigList", { count: digging.count })}</span>
-          <button class="small" onclick={pauseDig}>{t("ui.fitPlanDigStop")}</button>
-        </span>
-      {:else if paused && undug && !busy && !tabling}
-        <span class="row small">
-          <span class="muted">{t("ui.fitPlanDigPaused")}</span>
-          <button class="small" onclick={resumeDig}>{t("ui.fitPlanDigMore")}</button>
-        </span>
-      {/if}
-      {#if dugFrom !== undefined && !busy}<span class="small">{good.dropped < dugFrom ? t("ui.fitPlanDug", { from: dugFrom, to: good.dropped }) : t("ui.fitPlanDugNone")}</span>{/if}
-      {#if blockedRows.length > 0}<span class="msg-warn small">{t("ui.fitPlanLeft", { list: blockedRows.map(rowName).join(", ") })}</span>{/if}
-    </div>
-
-    {#if canListen}
-      <DropListenRow
-        {ear}
-        modes={[
-          { id: "before", label: "ui.trimBefore" },
-          { id: "after", label: "ui.trimAfter" },
-          { id: "dropped", label: "ui.mergeListenDropped", disabled: gone.length === 0 },
-        ]}
-        {listening}
-        {silent}
-      >
-        {#if barView && ear.shownBar !== undefined}
-          <MergeBarView view={barView} title={t("ui.mergeListenBar", { bar: ear.barLabel(ear.shownBar), n: ear.shownBar + 1, count: ear.bars.length })} mode={ear.mode} head={barHead} {color} onpick={(note) => onseek(note.start)} />
-        {/if}
-      </DropListenRow>
-    {/if}
-    {#if good.heavy.length > 0}<p class="small msg-warn">{t("ui.fitPlanHeavy", { list: [...new Set(good.heavy.map((h) => h.bar))].slice(0, 12).join(", "), count: new Set(good.heavy.map((h) => h.bar)).size })}</p>{/if}
     {#each lists as { row, drops } (row.key)}
       {@const shown = more[row.key] ?? PAGE}
       <details>
@@ -867,19 +867,36 @@
         {#if drops.length > shown}<button class="small" onclick={() => (more = { ...more, [row.key]: shown + PAGE })}>{t("ui.fitPlanMore", { count: Math.min(PAGE, drops.length - shown) })}</button>{/if}
       </details>
     {/each}
-    <PlanFaults faults={good.faults} />
-    <footer>
-      <span class="muted small">{changed ? t("ui.fitPlanBefore") : t("ui.fitPlanSame")}</span>
-      <button class="primary" disabled={busy || !fresh || !changed || !!good.faults} onclick={apply}>{good.dropped > 0 ? t("ui.trimApply", { count: good.dropped }) : t("ui.apply")}</button>
-    </footer>
+    </FitPart>
   {/if}
+
+  {#snippet note()}
+    {#if busy}
+      <progress max="100" value={percent} aria-label={t("ui.fitPlan")}></progress>
+      <span>{t(progress?.stage === "fit" ? "ui.fitPlanBusyFit" : "ui.fitPlanBusy", { percent })}</span>
+      <button class="small" onclick={stop}>{t("ui.mergeTargetStop")}</button>
+    {:else if ended}
+      <span class:msg-error={ended === "failed"}>{t(ended === "failed" ? "ui.fitPlanFailed" : "ui.fitPlanStopped")}</span>
+      <button class="small" onclick={() => again++}>{t("ui.fitPlanAgain")}</button>
+    {:else if good && !changed}
+      <span class="muted">{t("ui.fitPlanSame")}</span>
+    {:else if good}
+      <span>{t("ui.fitPlanFromTo", { from: good.before.tracks, to: good.tracks })}</span>
+      <span class:lost={good.dropped > 0}>{lossText(good)}</span>
+    {/if}
+  {/snippet}
+  {#snippet action()}
+    <button class="primary" disabled={!good || busy || !fresh || !changed || !!good.faults} onclick={apply}>{good && good.dropped > 0 ? t("ui.trimApply", { count: good.dropped }) : t("ui.apply")}</button>
+  {/snippet}
+</FitPane>
 </section>
 
 <style>
   .plan {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: var(--space-2);
+    min-height: 0;
   }
   p,
   ul {
@@ -985,9 +1002,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-inner);
     font-variant-numeric: tabular-nums;
   }
   .big {
@@ -1031,13 +1045,6 @@
     align-items: center;
     gap: 6px;
     padding: 1px 0;
-  }
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
   }
   @media (max-width: 640px) {
     .rows > li {

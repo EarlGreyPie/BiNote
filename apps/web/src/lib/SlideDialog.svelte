@@ -1,7 +1,9 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { cmp, joinsPitches, planSlides, toFloat, type GameProfile, type Note, type Rat, type SlidesResult, type Song } from "@mmlce/core";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
+  import TieCrossNote from "./TieCrossNote.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf, type NoteLength } from "./roll";
   import { parseSlideChoice, SLIDE_KEY, type SlideChoice } from "./slideOptions";
@@ -115,7 +117,7 @@
   });
 
   // 미리 보기: 고른 음 구간(박 앞 들어가기는 앞으로 늘어난 자리까지)의 결과 음을 작은 롤로. 만든 사슬은 강조,
-  // 음색 경계 자리(끊었으면 다시 치는 음, 아니면 음색이 튀는 음)는 세로줄로 표시
+  // 음색 경계 자리(끊었으면 다시 치는 음, 아니면 높이나 음색이 달라지는 음)는 세로줄로 표시
   const W = 400;
   const H = 110;
   const preview = $derived.by(() => {
@@ -157,7 +159,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{title ?? t("ui.slide")}</h2>
+{/snippet}
   <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.slideKind")}</span>
@@ -251,12 +256,11 @@
   {#if s.bend > 0}<p class="msg-warn">{joinsPitches(profile) ? t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit }) : t("ui.slurNotInGame", { n: s.bend })}</p>{/if}
   {#if s.zone > 0}<p class="muted">{t("ui.slideZoneSkipped", { n: s.zone })}</p>{/if}
   {#if result.zoneBreaks > 0}<p class="muted"><span class="zone-key"></span>{t("ui.slideZoneBreaks", { n: result.zoneBreaks })}</p>{/if}
-  {#if result.zoneCrossings > 0}<p class="msg-warn"><span class="zone-key"></span>{t("ui.slideZoneCrossings", { n: result.zoneCrossings })}</p>{/if}
+  <TieCrossNote {result} dashed />
   {#if result.shortened > 0}<p class="muted">{t("ui.slideShortened", { n: result.shortened })}</p>{/if}
   {#if result.skippedSemitones > 0}<p class="muted">{t("ui.slideSkippedSemitones", { n: result.skippedSemitones })}</p>{/if}
   {#if result.sampleCut > 0}<p class="msg-warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</p>{/if}
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     {#if onrestore}
       <button
         title={t("ui.madeRestoreHelp")}
@@ -268,7 +272,8 @@
     {/if}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ok} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -326,9 +331,6 @@
     align-items: center;
     gap: 6px;
     margin-top: 8px;
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

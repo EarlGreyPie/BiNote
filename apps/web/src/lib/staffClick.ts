@@ -36,8 +36,8 @@ export function staffLine(rows: readonly StaffRow[], geom: Pick<StaffGeom, "stav
 const LETTERS = ["c", "d", "e", "f", "g", "a", "b"] as const;
 const NATURAL = [0, 2, 4, 5, 7, 9, 11] as const;
 
-/** 그 줄에 적는 음의 실제 높이: 조표를 따르고(글쇠 A-G와 같은 pitchForLetter), 올려 적은 만큼(shift) 되돌린다. 0-127 밖이면 undefined */
-export function linePitch(step: number, fifths: number, shift: number): number | undefined {
+/** 그 줄에 적는 음의 실제 높이: 조표를 따르고(글쇠 A-G와 같은 pitchForLetter. 드럼처럼 조표를 따르지 않는 트랙은 undefined), 올려 적은 만큼(shift) 되돌린다. 0-127 밖이면 undefined */
+export function linePitch(step: number, fifths: number | undefined, shift: number): number | undefined {
   const letter = ((step % 7) + 7) % 7;
   const written = pitchForLetter(LETTERS[letter]!, 12 * (Math.floor(step / 7) + 1) + NATURAL[letter]!, fifths);
   if (written === undefined) return undefined;

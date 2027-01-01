@@ -1,7 +1,9 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { cmp, joinsPitches, planBends, toFloat, type BendResult, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
+  import TieCrossNote from "./TieCrossNote.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor } from "./roll";
   import { BEND_HOLDS, BEND_KEY, BEND_STEPS, bendPlanOptions, parseBendChoice, type BendChoice, type BendHoldLength, type BendStepLength } from "./bendOptions";
@@ -80,7 +82,7 @@
     return { delta: Math.max(...tracks.map((c) => c.after - c.before)), over, limit };
   });
 
-  // 미리 보기: 고른 음 구간의 결과 음. 만든 사슬은 강조, 음색이 튀는 자리는 세로 점선
+  // 미리 보기: 고른 음 구간의 결과 음. 만든 사슬은 강조, 음색 경계를 넘는 자리는 세로 점선
   const W = 400;
   const H = 110;
   const preview = $derived.by(() => {
@@ -125,7 +127,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{title ?? t("ui.labBend")}</h2>
+{/snippet}
   <ToolTarget lines={target} />
   <p class="muted">{t("ui.bendIntro")}</p>
   <div class="grid">
@@ -215,12 +220,11 @@
     <p class="muted">{t("ui.bendSkipped", { tied: s.tied, short: s.short, unsplittable: s.unsplittable, range: s.range })}</p>
   {/if}
   {#if s.zone > 0}<p class="muted">{t("ui.bendZoneSkipped", { n: s.zone })}</p>{/if}
-  {#if result.zoneCrossings > 0}<p class="msg-warn"><span class="zone-key"></span>{t("ui.slideZoneCrossings", { n: result.zoneCrossings })}</p>{/if}
+  <TieCrossNote {result} dashed />
   {#if result.atFloor > 0}<p class="muted">{t("ui.bendAtFloor", { n: result.atFloor })}</p>{/if}
   {#if result.slow > 0}<p class="muted">{t("ui.bendSlow", { n: result.slow })}</p>{/if}
   {#if result.sampleCut > 0}<p class="msg-warn">{t("ui.slideSampleCut", { n: result.sampleCut })}</p>{/if}
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     {#if onrestore}
       <button
         title={t("ui.madeRestoreHelp")}
@@ -232,7 +236,8 @@
     {/if}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ok} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -273,17 +278,6 @@
     stroke: var(--danger);
     stroke-width: 1.5;
     stroke-dasharray: 3 2;
-  }
-  .zone-key {
-    display: inline-block;
-    width: 0;
-    height: 0.9em;
-    margin-right: 6px;
-    vertical-align: -0.1em;
-    border-left: 2px dashed var(--danger);
-  }
-  .spacer {
-    flex: 1;
   }
   .muted {
     color: var(--muted);

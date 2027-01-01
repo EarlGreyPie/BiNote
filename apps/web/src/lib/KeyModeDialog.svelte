@@ -27,6 +27,8 @@
 
 <script lang="ts">
   import { fifthsOf, otherMode, parseBarList, type BarRange, type KeyMode, type MinorKind } from "@mmlce/core";
+  import ApplyScope from "./ApplyScope.svelte";
+  import { initialLoopMode } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
   import { LOW_SHARE } from "./keyMode";
   import type { TransposeScope } from "./TransposeDialog.svelte";
@@ -52,13 +54,16 @@
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
   let scope = $state<TransposeScope>(initialScope);
-  let barMode = $state<"all" | "loop" | "typed">("all");
+  // svelte-ignore state_referenced_locally
+  let barMode = $state<"all" | "loop" | "typed">(initialLoopMode(loopBars, scopes));
   let barText = $state("");
   const typedBars = $derived(parseBarList(barText));
   const bars = $derived<readonly BarRange[] | undefined>(
     scope === "selection" || barMode === "all" ? undefined : barMode === "loop" ? (loopBars ? [loopBars] : []) : (typedBars ?? []),
   );
   const barSpan = (b: readonly [number, number]) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
+  /** 적용 버튼 옆에 적을 마디 */
+  const barsLabel = $derived(scope === "selection" ? undefined : barMode === "all" ? "all" : barMode === "loop" ? (loopBars ? barSpan(loopBars) : "") : typedBars ? barText.trim() : "");
 
   const segments = $derived(segmentsFor(scope, bars));
   /** 사용자가 고친 으뜸음 (구간 시작 자리 → 음 번호 % 12). 고치지 않은 구간은 추정 그대로 */
@@ -192,7 +197,7 @@
     {#if result.invalid > 0}<li class="msg-warn msg-row">{t("ui.keyModeInvalid", { count: result.invalid })}</li>{/if}
   </ul>
   <div class="actions">
-    <span class="spacer"></span>
+    <ApplyScope scope={scopes.find((s) => s.id === scope)?.label} bars={barsLabel} />
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!canApply} onclick={apply}>{t("ui.keyModeApply")}</button>
   </div>
@@ -234,8 +239,5 @@
   ul {
     margin: 6px 0 0;
     padding-left: 1.2em;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

@@ -1,5 +1,5 @@
 import type { Player, Song } from "./model.js";
-import { isSoloInstrument, type GameProfile } from "./profile.js";
+import { firstSeatMax, isSoloInstrument, type GameProfile } from "./profile.js";
 
 /**
  * 둘이 나눠 연주 (Player.duoPlay, 설계 "둘이 나눠 연주 (3+3)"). 악보 하나를 두 사람이 한 장씩 붙여넣고 동시에 시작한다.
@@ -11,6 +11,8 @@ export type DuoPlayBlock =
   | "game"
   /** 오르골·축음기: 늘 두 대로 나눠 내므로 따로 켜지 않는다 */
   | "solo"
+  /** 큰북·심벌즈·실로폰: 한 사람이 firstMax보다 적은 트랙만 내서, 나눠도 들리지 않는 트랙이 남는다 */
+  | "one"
   /** 악기를 따로 정한 트랙이 있다 */
   | "instrument"
   /** 음이 있는 트랙을 한 사람이 다 맡을 수 있다 */
@@ -24,6 +26,7 @@ export function duoPlayBlock(song: Song, playerId: string, profile: GameProfile)
   if (!seats) return "game";
   const player = song.players.find((p) => p.id === playerId);
   if (isSoloInstrument(profile, player?.instrument.canonical)) return "solo";
+  if (firstSeatMax(profile, player?.instrument.canonical)! < seats.firstMax) return "one";
   const mine = song.tracks.filter((t) => t.playerId === playerId);
   if (mine.length > Math.min(profile.maxChordsPerPlayer, 2 * seats.firstMax)) return "many";
   if (mine.filter((t) => t.notes.length > 0).length <= seats.firstMax) return "few";

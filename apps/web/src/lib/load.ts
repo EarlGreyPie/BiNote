@@ -18,7 +18,8 @@ import { t } from "./i18n.svelte";
 import { newSongProfile } from "./labs.svelte";
 
 /** 프로젝트 파일이면 편집 화면 상태와 모르는 맨 위 필드도 함께 */
-export type OpenResult = ReadResult & {
+/** noVolume: 3MLE·마비꼬·MML@ 글만 (프로젝트는 앱이 들려주던 크기가 곧 곡이다) */
+export type OpenResult = Omit<ReadResult, "noVolume"> & Partial<Pick<ReadResult, "noVolume">> & {
   readonly editor?: ProjectEditor;
   readonly extras?: Extras;
   /** 곡 스냅샷 (프로젝트 파일만) */

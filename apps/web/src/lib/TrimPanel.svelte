@@ -5,6 +5,8 @@
   import { barViewNotes, listenBarOf, mergeListenSong, pitchLabel, type MergeListenMode } from "./chordTools";
   import { DropListen } from "./dropListen.svelte";
   import DropListenRow from "./DropListenRow.svelte";
+  import FitPane from "./FitPane.svelte";
+  import FitPart from "./FitPart.svelte";
   import HitFit from "./HitFit.svelte";
   import { t } from "./i18n.svelte";
   import { trimJob } from "./jobs";
@@ -15,7 +17,7 @@
 
   /**
    * 한 장으로 줄이기 칸 (실험실 fitTrim, 글자 수 맞추기 창의 마지막 칸). 화음 분산을 해도 한도를 넘는 곡에서 음을 덜어 한 장에 맞춘다.
-   * 계산은 버튼을 눌러야 시작하고 워커에서 한다. 끝난 단계부터 보여 주고, 중요도·옵션·지키기를 바꾸면 다시 계산한다.
+   * 넘친 트랙이 있으면 칸을 열 때 바로 워커에서 계산한다. 끝난 단계부터 보여 주고, 중요도·옵션·지키기를 바꾸면 다시 계산한다.
    * 지킨 음 목록은 이 칸이 사라지면 함께 사라진다 (곡에 저장하지 않는다). 곡은 적용을 눌러야 바뀐다
    */
   interface Props {
@@ -66,7 +68,8 @@
 
   // ── 계산 ──
   const job = trimJob();
-  let started = $state(false);
+  /** 넘친 트랙이 있어 계산할 것이 있는지 */
+  const needed = $derived(over.length > 0);
   let progress = $state.raw<TrimProgress | undefined>(undefined);
   let busy = $state(false);
   let ended = $state<"stopped" | "failed" | undefined>(undefined);
@@ -82,7 +85,7 @@
     if (!byHand || !levels.some((l) => l.level === picked)) picked = firstLevel(levels) ?? picked;
   }
   $effect(() => {
-    if (!started) return;
+    if (!needed) return;
     const request = { song, profile, locked: [...locked], weights: $state.snapshot(weights), keep: [...keep], outer, moreRest, longer, keepHits: [...keepHits] };
     let live = true;
     untrack(() => {
@@ -183,6 +186,7 @@
 </script>
 
 <section class="trim" aria-label={t("ui.fitTrim")}>
+<FitPane>
   <p class="muted">{t("ui.trimAbout")}</p>
   {#if !chars}
     <p class="muted" role="status">{t("ui.fitCounting")}</p>
@@ -190,58 +194,8 @@
     <p>{t("ui.trimAllIn", { limit: widestLimit(profile) })}</p>
   {:else}
     <p class="muted">{t("ui.trimIntro", { limit: widestLimit(profile) })}</p>
-    {#if !started}
-      <div><button class="primary" onclick={() => (started = true)}>{t("ui.trimStart")}</button></div>
-    {:else}
-      {#if busy}
-        <div class="row" role="status">
-          <progress max="100" value={percent ?? 0} aria-label={t("ui.fitTrim")}></progress>
-          <span>{percent === undefined ? t("ui.trimBusyFirst") : t("ui.trimBusy", { percent })}</span>
-          <button class="small" onclick={stop}>{t("ui.mergeTargetStop")}</button>
-        </div>
-      {:else if ended}
-        <div class="row" role="status">
-          <span class:msg-error={ended === "failed"}>{t(ended === "failed" ? "ui.trimFailed" : "ui.trimStopped")}</span>
-          <button
-            class="small"
-            onclick={() => {
-              // 같은 조건으로 다시 계산한다
-              keep = new Set(keep);
-            }}>{t("ui.trimStart")}</button>
-        </div>
-      {/if}
-
-      {#if result?.status === "spread"}
-        <p>{t("ui.trimSpreadOnly")} <button class="small" onclick={() => ontab("spread")}>{t("ui.distribute")}</button></p>
-      {:else if result?.status === "stuck"}
-        {@const guarded = result.stuck.filter((id) => locked.has(id) || weights[id] === "guard")}
-        {@const text = result.stuck.filter((id) => !guarded.includes(id))}
-        {#if guarded.length > 0}<p class="msg-warn">{t("ui.trimStuckGuard", { list: listNames(guarded) })}</p>{/if}
-        {#if text.length > 0}<p class="msg-warn">{t("ui.trimStuckText", { list: listNames(text) })}</p>{/if}
-      {/if}
-
-      {#if level}
-        <div class="cards">
-          <div class="card">
-            <strong>{books !== undefined && books > 1 ? t("ui.trimKeepAll", { books }) : t("ui.trimKeepAllMany")}</strong>
-            <span class="muted">{t("ui.trimKeepAllHelp")}</span>
-            <button class="small" onclick={() => ontab("split")}>{t("ui.split")}</button>
-          </div>
-          <div class="card" class:on={level.fits}>
-            {#if level.fits}
-              <strong>{drops > 0 ? t("ui.trimOne", { count: drops }) : t("ui.trimOneNone")}</strong>
-            {:else}
-              <strong class="msg-warn">{t("ui.trimNoFit")}</strong>
-              <span class="muted">{level.level === "inner" ? t("ui.trimNoFitHelp", { left: level.left }) : t("ui.trimLeft", { left: level.left })}</span>
-            {/if}
-            {#if joinCount(level) > 0}<span class="muted">{t("ui.trimJoined", { count: joinCount(level) })}</span>{/if}
-            {#if level.trimmed.length > 0}<span class="muted">{t("ui.trimTouched", { count: level.trimmed.length })}</span>{/if}
-            {#if result && result.spread > 0}<span class="muted">{t("ui.trimSpread", { count: result.spread })}</span>{/if}
-          </div>
-        </div>
-      {/if}
-
-      {#if levels.length > 0 || (busy && percent !== undefined)}
+      <FitPart kind="choose">
+      {#if levels.length > 0 || busy}
         <div class="levels" role="radiogroup" aria-label={t("ui.trimLevel")}>
           {#each LEVELS as l (l.id)}
             {@const done = levels.find((x) => x.level === l.id)}
@@ -331,6 +285,39 @@
         <p class="small">{t("ui.trimKept", { count: keep.size })} <button class="small" onclick={() => (keep = new Set())}>{t("ui.trimKeptClear")}</button></p>
       {/if}
 
+      </FitPart>
+      <FitPart kind="result">
+      {#if result?.status === "spread"}
+        <p>{t("ui.trimSpreadOnly")} <button class="small" onclick={() => ontab("spread")}>{t("ui.distribute")}</button></p>
+      {:else if result?.status === "stuck"}
+        {@const guarded = result.stuck.filter((id) => locked.has(id) || weights[id] === "guard")}
+        {@const text = result.stuck.filter((id) => !guarded.includes(id))}
+        {#if guarded.length > 0}<p class="msg-warn">{t("ui.trimStuckGuard", { list: listNames(guarded) })}</p>{/if}
+        {#if text.length > 0}<p class="msg-warn">{t("ui.trimStuckText", { list: listNames(text) })}</p>{/if}
+      {/if}
+      {#if level}
+        <div class="cards">
+          <div class="card">
+            <strong>{books !== undefined && books > 1 ? t("ui.trimKeepAll", { books }) : t("ui.trimKeepAllMany")}</strong>
+            <span class="muted">{t("ui.trimKeepAllHelp")}</span>
+            <button class="small" onclick={() => ontab("split")}>{t("ui.split")}</button>
+          </div>
+          <div class="card" class:on={level.fits}>
+            {#if level.fits}
+              <strong>{drops > 0 ? t("ui.trimOne", { count: drops }) : t("ui.trimOneNone")}</strong>
+            {:else}
+              <strong class="msg-warn">{t("ui.trimNoFit")}</strong>
+              <span class="muted">{level.level === "inner" ? t("ui.trimNoFitHelp", { left: level.left }) : t("ui.trimLeft", { left: level.left })}</span>
+            {/if}
+            {#if joinCount(level) > 0}<span class="muted">{t("ui.trimJoined", { count: joinCount(level) })}</span>{/if}
+            {#if level.trimmed.length > 0}<span class="muted">{t("ui.trimTouched", { count: level.trimmed.length })}</span>{/if}
+            {#if result && result.spread > 0}<span class="muted">{t("ui.trimSpread", { count: result.spread })}</span>{/if}
+          </div>
+        </div>
+      {/if}
+      {#if !level && (!result || result.status === "fits")}<p class="muted">{t(busy ? "ui.trimWaiting" : "ui.trimNotDone")}</p>{/if}
+      </FitPart>
+
       {#if level}
         {#if canListen}
           <DropListenRow
@@ -349,6 +336,8 @@
           </DropListenRow>
         {/if}
 
+        {#if groups.length > 0 || level.trimmed.length > 0}
+        <FitPart kind="detail">
         {#if groups.length > 0}
           <h3>{t("ui.trimList")}</h3>
           <ul class="bars">
@@ -402,25 +391,51 @@
             </ul>
           </details>
         {/if}
+        </FitPart>
+        {/if}
       {/if}
-      <footer>
-        <button class="primary" disabled={busy || !after} onclick={apply}>{drops > 0 && after ? t("ui.trimApply", { count: drops }) : t("ui.apply")}</button>
-      </footer>
-    {/if}
   {/if}
+
+  {#snippet note()}
+    {#if needed}
+      {#if busy}
+        <progress max="100" value={percent ?? 0} aria-label={t("ui.fitTrim")}></progress>
+        <span>{percent === undefined ? t("ui.trimBusyFirst") : t("ui.trimBusy", { percent })}</span>
+        <button class="small" onclick={stop}>{t("ui.mergeTargetStop")}</button>
+      {:else if ended}
+        <span class:msg-error={ended === "failed"}>{t(ended === "failed" ? "ui.trimFailed" : "ui.trimStopped")}</span>
+        <button
+          class="small"
+          onclick={() => {
+            // 같은 조건으로 다시 계산한다
+            keep = new Set(keep);
+          }}>{t("ui.fitPlanAgain")}</button>
+      {:else if level?.fits}
+        <span class:lost={drops > 0}>{drops > 0 ? t("ui.trimOne", { count: drops }) : t("ui.trimOneNone")}</span>
+      {:else}
+        <span class="muted">{t("ui.fitNothing")}</span>
+      {/if}
+    {:else if chars}
+      <span class="muted">{t("ui.fitPlanSame")}</span>
+    {/if}
+  {/snippet}
+  {#snippet action()}
+    <button class="primary" disabled={busy || !after} onclick={apply}>{drops > 0 && after ? t("ui.trimApply", { count: drops }) : t("ui.apply")}</button>
+  {/snippet}
+</FitPane>
 </section>
 
 <style>
   .trim {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: var(--space-2);
+    min-height: 0;
   }
   p,
   h3 {
     margin: 0;
   }
-  .row,
   .bar-head,
   .name,
   .drop {
@@ -545,10 +560,8 @@
     overflow-y: auto;
     font-variant-numeric: tabular-nums;
   }
-  footer {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 4px;
+  .lost {
+    font-weight: 600;
   }
   @media (max-width: 520px) {
     .cards,

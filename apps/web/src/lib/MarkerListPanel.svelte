@@ -3,6 +3,7 @@
   import ListPanel from "@mmlce/ui/ListPanel.svelte";
   import ListRow from "@mmlce/ui/ListRow.svelte";
   import { barBeatAt, barsOfRange, cmp, positionToSeconds, structureMarkers, toFloat, type Marker, type Rat, type Song } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
 
@@ -35,13 +36,9 @@
 
   let { song, now, onseek, onloop, oncopy, onorder, oncut, onpause, onremove, songEnd, onclose }: Props = $props();
 
-  let panel: HTMLDialogElement;
   const panelId = $props.id();
   /** 아래 칸을 펼친 마커 (한 번에 하나) */
   let opened = $state<string | undefined>();
-  $effect(() => {
-    panel.show();
-  });
 
   const rows = $derived(
     structureMarkers(song.markers)
@@ -75,9 +72,11 @@
     // 끝이 마디 가운데면 그 마디까지 넣는다 (barsOfRange가 마디선일 때만 앞 마디로 줄인다)
     return barsOfRange(song.timeSig, m.at, end);
   }
+
+  let panel: HTMLDialogElement;
 </script>
 
-<dialog class="panel" bind:this={panel} {onclose} aria-label={t("ui.markerList")}>
+<dialog class="panel" bind:this={panel} use:floatWindow={{ id: "markerList" }} {onclose} aria-label={t("ui.markerList")}>
   <header>
     <strong>{t("ui.markerList")}</strong>
     <span class="muted small">{t("ui.markerListCount", { n: rows.length })}</span>
@@ -114,13 +113,12 @@
   .panel {
     position: fixed;
     inset: auto 16px 40px auto;
-    margin: 0;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(460px, calc(100vw - 32px));
     max-height: min(60vh, calc(100vh - 80px));
     display: flex;
     flex-direction: column;
     gap: 6px;
-    z-index: 40;
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);

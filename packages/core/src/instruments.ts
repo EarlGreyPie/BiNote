@@ -95,7 +95,7 @@ export function hasFixedPitch(profile: Pick<GameProfile, "pitchlessInstruments">
 
 /**
  * 이 악기로 적은 음이 게임에서 실제로 들리는 높이. 소리가 나지 않으면 undefined.
- * 옥타브째 접은 높이에 악기가 옮겨 내는 옥타브(soundingOctave)를 더한다. 옮겨 적기에 쓰는 soundingShift와 달리 모바일의 실로폰·오르골도 한 옥타브 위로 센다.
+ * 옥타브째 접은 높이에 악기가 옮겨 내는 옥타브(soundingOctave)를 더한다. 옮겨 적기에 쓰는 soundingShift와 달리 모바일의 실로폰·오르골은 한 옥타브 위로, 샬루모는 한 옥타브 아래로 센다.
  * 높이가 없는 타악기와 드럼은 접지 않는다: 타악기는 어느 음이든 같은 소리라 percussionPitch 하나이고(pitchedKeys의 음만 따로),
  * 드럼은 부위가 있는 음만 적은 그대로다
  */
@@ -105,6 +105,27 @@ export function heardPitch(profile: GameProfile, instrument: string, pitch: numb
   if (isSilentPitch(pitch, range)) return undefined;
   if (profile.pitchlessInstruments.includes(instrument)) return profile.pitchedKeys?.[instrument]?.includes(pitch) ? pitch : profile.percussionPitch;
   return foldPitch(pitch, range) + 12 * (profile.soundingOctave[instrument] ?? 0);
+}
+
+/**
+ * 이 악기의 두 음이 겹친 음인지 (한쪽을 빼도 같은 소리나 같은 음 이름이 남는다). 가락 악기는 옥타브가 달라도 겹친 음이다.
+ * 드럼은 옥타브가 다르면 다른 부위라(o2a 스네어와 o3a 하이햇) 같은 음만, 높이가 없는 타악기는 들리는 소리가 같으면 겹친 음이다
+ */
+export function doublesPitch(profile: GameProfile, instrument: string, a: number, b: number): boolean {
+  if (a === b) return true;
+  if (!hasFixedPitch(profile, instrument)) return (a - b) % 12 === 0;
+  if (isKit(instrument)) return false;
+  const heard = heardPitch(profile, instrument, a);
+  return heard !== undefined && heard === heardPitch(profile, instrument, b);
+}
+
+/**
+ * 음 점수(noteWeight)에 줄, 함께 울리는 음의 높이. 높이가 가락이 아닌 악기는 맨 위·맨 아래 음이 없고 옥타브 겹침도 없으므로,
+ * 화음 가운데 음처럼 위아래로 하나씩 두고 겹친 음(doublesPitch)이 있을 때만 같은 높이를 더한다
+ */
+export function weighedOthers(profile: GameProfile, instrument: string, pitch: number, others: readonly number[]): readonly number[] {
+  if (others.length === 0 || !hasFixedPitch(profile, instrument)) return others;
+  return [pitch - 1, pitch + 1, ...(others.some((p) => doublesPitch(profile, instrument, p, pitch)) ? [pitch] : [])];
 }
 
 /**

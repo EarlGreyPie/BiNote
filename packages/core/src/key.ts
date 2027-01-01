@@ -1,5 +1,7 @@
 import { cmp, ZERO, type Rat } from "./rat.js";
-import type { KeyEvent, Note } from "./model.js";
+import { hasFixedPitch } from "./instruments.js";
+import { trackInstrument, type KeyEvent, type Note, type Song, type Track } from "./model.js";
+import { songProfile } from "./profile.js";
 
 /**
  * 조표. fifths = 올림표 개수(양수)·내림표 개수(음수), -7~7. 0 = 다장조(가단조).
@@ -50,9 +52,10 @@ export function inKey(pitch: number, fifths: number): boolean {
  * - 조에 없는 흰 건반: 조표가 그 글자에 붙인 올림·내림을 붙인다 (G장조에서 F → F#, F장조에서 B → B♭)
  * - 조에 없는 검은 건반: 제자리음으로 (올림표 조·다장조는 아래 글자, 내림표 조는 위 글자. G장조 C# → C, F장조 E♭ → E)
  * 장음계는 반음 사이가 둘인 칸이 조 밖 음이라 양쪽이 모두 조 안 음이므로, 어느 쪽으로 가도 조 안 음이 된다
+ * fifths가 undefined면(조표를 따르지 않는 트랙, inputKeyAt) 그대로
  */
-export function snapToKey(pitch: number, fifths: number): number {
-  if (inKey(pitch, fifths)) return pitch;
+export function snapToKey(pitch: number, fifths: number | undefined): number {
+  if (fifths === undefined || inKey(pitch, fifths)) return pitch;
   const f = clampFifths(fifths);
   const white = WHITE.has(((pitch % 12) + 12) % 12);
   const up = white ? f > 0 : f < 0;
@@ -62,9 +65,10 @@ export function snapToKey(pitch: number, fifths: number): number {
 
 /**
  * 조 안에서 steps칸(음계 한 칸씩) 옮긴다. 조 밖 음은 먼저 조표대로 맞춘 뒤 옮긴다.
- * 0~127을 넘으면 undefined
+ * fifths가 undefined면(조표를 따르지 않는 트랙, inputKeyAt) 한 칸이 반음이다. 0~127을 넘으면 undefined
  */
-export function stepInKey(pitch: number, fifths: number, steps: number): number | undefined {
+export function stepInKey(pitch: number, fifths: number | undefined, steps: number): number | undefined {
+  if (fifths === undefined) return inRange(pitch + steps);
   let p = snapToKey(pitch, fifths);
   const dir = Math.sign(steps);
   for (let i = 0; i < Math.abs(steps); i++) {
@@ -74,6 +78,8 @@ export function stepInKey(pitch: number, fifths: number, steps: number): number 
   }
   return p;
 }
+
+const inRange = (pitch: number): number | undefined => (pitch >= 0 && pitch <= 127 ? pitch : undefined);
 
 /** from에서 to까지 조 안 음계로 몇 칸인지 (둘 다 조표대로 맞춘 뒤 센다. 위로 양수) */
 export function keySteps(from: number, to: number, fifths: number): number {
@@ -104,10 +110,7 @@ export function keyMove(grab: number, grabTo: number, fifths: number): KeyMove {
  * 칸 수는 잡은 음의 조로 센 값을 그대로 써서, 조바꿈을 걸친 선택에서도 모든 음이 같은 칸 수만큼 움직인다
  */
 export function applyKeyMove(pitch: number, move: KeyMove, fifths: number): number | undefined {
-  if (!inKey(pitch, fifths)) {
-    const out = pitch + move.semitones;
-    return out >= 0 && out <= 127 ? out : undefined;
-  }
+  if (!inKey(pitch, fifths)) return inRange(pitch + move.semitones);
   return stepInKey(pitch, fifths, move.steps);
 }
 
@@ -119,19 +122,20 @@ export function moveInKey(pitch: number, grab: number, grabTo: number, fifths: n
 /**
  * 조표 맞춤 끌기: 잡은 음(grab)을 반음 dp만큼 끌 때 함께 옮기는 음마다의 새 높이 (notes와 같은 차례).
  * 잡은 음은 조표대로 맞춘 줄로 가고, 음계 칸 수는 잡은 음 자리의 조로 한 번만 센다.
- * 음마다 옮긴 뒤 자리(at)의 조에서 그 칸 수만큼 옮긴다 (임시표는 같은 반음 수만큼). 건반 밖으로 나가는 음이 있으면 undefined
+ * 음마다 옮긴 뒤 자리(at)의 조에서 그 칸 수만큼 옮긴다 (임시표는 같은 반음 수만큼). 건반 밖으로 나가는 음이 있으면 undefined.
+ * keyless = 조표를 따르지 않는 트랙의 음(keylessNotes): 잡았으면 끈 줄 그대로 가고, 함께 옮길 때는 잡은 음과 같은 반음 수만큼
  */
 export function dragInKey(
-  notes: readonly { readonly pitch: number; readonly at: Rat }[],
-  grab: { readonly pitch: number; readonly at: Rat },
+  notes: readonly { readonly pitch: number; readonly at: Rat; readonly keyless?: boolean }[],
+  grab: { readonly pitch: number; readonly at: Rat; readonly keyless?: boolean },
   dp: number,
   keys: readonly KeyEvent[] | undefined,
 ): number[] | undefined {
   const grabKey = keyAt(keys, grab.at);
-  const move = keyMove(grab.pitch, snapToKey(grab.pitch + dp, grabKey), grabKey);
+  const move = keyMove(grab.pitch, snapToKey(grab.pitch + dp, grab.keyless ? undefined : grabKey), grabKey);
   const out: number[] = [];
   for (const n of notes) {
-    const p = applyKeyMove(n.pitch, move, keyAt(keys, n.at));
+    const p = n.keyless ? inRange(n.pitch + move.semitones) : applyKeyMove(n.pitch, move, keyAt(keys, n.at));
     if (p === undefined) return undefined;
     out.push(p);
   }
@@ -143,6 +147,59 @@ export function keyAt(keys: readonly KeyEvent[] | undefined, at: Rat): number {
   let found = 0;
   for (const k of [...(keys ?? [])].sort((a, b) => cmp(a.at, b.at))) if (cmp(k.at, at) <= 0) found = k.fifths;
   return clampFifths(found);
+}
+
+/**
+ * 조표를 따르는 트랙인지. 음높이가 소리 종류를 뜻하는 타악기(hasFixedPitch: 큰북·작은북·심벌즈·PC 드럼)는 따르지 않는다:
+ * 조표대로 반음을 바꾸면 다른 소리가 되거나(심벌즈의 징) 소리가 나지 않는다(PC 드럼 o2f+)
+ */
+export function followsKey(song: Song, track: Pick<Track, "playerId" | "instrument">): boolean {
+  return !hasFixedPitch(songProfile(song), trackInstrument(song, track).canonical);
+}
+
+/**
+ * 이 트랙의 이 자리에 넣거나 옮기는 음이 따를 조표. 조표를 따르지 않는 트랙이면 undefined (snapToKey·stepInKey·pitchForLetter가 제자리음으로 읽는다).
+ * 음을 넣고 옮기는 곳은 keyAt 대신 이것을 쓴다
+ */
+export function inputKeyAt(song: Song, track: Pick<Track, "playerId" | "instrument">, at: Rat): number | undefined {
+  return followsKey(song, track) ? keyAt(song.keys, at) : undefined;
+}
+
+/** 조표를 따르지 않는 트랙의 음 id. 여러 트랙의 음을 함께 옮길 때 쓴다 */
+export function keylessNotes(song: Song): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const tr of song.tracks) if (!followsKey(song, tr)) for (const n of tr.notes) out.add(n.id);
+  return out;
+}
+
+/**
+ * 높이를 함께 옮길 때 제자리에 두는 음: 가락과 타악기(드럼은 높이가 곧 부위)를 함께 골랐으면 타악기 음. 타악기만 골랐으면 없다(부위를 바꾸려는 것이다).
+ * 고른 음의 높이를 한 번에 옮기는 곳(↑↓, 옥타브, 끌기)은 모두 이것을 뺀다
+ */
+export function keptPitches(song: Song, notes: readonly Note[]): ReadonlySet<string> {
+  const keyless = keylessNotes(song);
+  const held = notes.filter((n) => keyless.has(n.id));
+  return new Set(held.length === notes.length ? [] : held.map((n) => n.id));
+}
+
+/**
+ * 조표 맞춤에서 ↑↓: 음마다 그 자리 조표의 음계 한 칸(조표를 따르지 않는 트랙의 음은 반음) 옮긴 높이. 여러 트랙의 음을 함께 줘도 된다.
+ * 가락과 함께 고른 타악기 음은 그대로 둔다 (keptPitches). 0~127을 넘는 음이 있으면 undefined
+ */
+export function stepNotesInKey(song: Song, notes: readonly Note[], dir: 1 | -1): Map<string, number> | undefined {
+  const keyless = keylessNotes(song);
+  const held = keptPitches(song, notes);
+  const out = new Map<string, number>();
+  for (const n of notes) {
+    if (held.has(n.id)) {
+      out.set(n.id, n.pitch);
+      continue;
+    }
+    const p = stepInKey(n.pitch, keyless.has(n.id) ? undefined : keyAt(song.keys, n.start), dir);
+    if (p === undefined) return undefined;
+    out.set(n.id, p);
+  }
+  return out;
 }
 
 /** 이 위치의 조표가 시작한 자리 (조표가 없으면 곡 처음) */

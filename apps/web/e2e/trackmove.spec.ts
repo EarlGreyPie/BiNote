@@ -42,15 +42,15 @@ test("여러 트랙을 함께 고른 음을 끌면 모든 트랙이 같이 옮�
   // 고르는 트랙(첫 트랙)의 d를 잡고 한 마디 오른쪽으로
   const d = noteAt(1, 2);
   await dragMouse(page, d, { x: d.x + 160, y: d.y });
-  expect(await exportMml(page)).toBe("MML@r1cdef,r1gab>c;");
+  expect(await exportMml(page)).toBe("MML@r1v8cdef,r1v8gab>c;");
   // 옮긴 뒤에도 여러 트랙 고르기가 남아 있어 이어서 끌 수 있다: 반 마디 왼쪽으로
   const moved = { x: d.x + 160, y: d.y };
   await dragMouse(page, moved, { x: moved.x - 80, y: moved.y });
-  expect(await exportMml(page)).toBe("MML@r2cdef,r2gab>c;");
+  expect(await exportMml(page)).toBe("MML@r2v8cdef,r2v8gab>c;");
   await undo(page);
   // 실행 취소가 화면에 반영된 뒤에 내보낸다 (편집기 글로 확인)
-  await expect(trackEditor(page)).toHaveText("r1cdef");
-  expect(await exportMml(page)).toBe("MML@r1cdef,r1gab>c;");
+  await expect(trackEditor(page)).toHaveText("r1v8cdef");
+  expect(await exportMml(page)).toBe("MML@r1v8cdef,r1v8gab>c;");
   await undo(page);
   await expect(trackEditor(page)).toHaveText("l4cdef");
   expect(await exportMml(page)).toBe(before);
@@ -65,12 +65,12 @@ test("함께 고른 다른 트랙의 음을 잡아 끌어도 모든 트랙이 �
   // 둘째 트랙의 g를 잡고 한 마디 오른쪽, 반음 둘 위로
   const g = noteAt(0, 7);
   await dragMouse(page, g, { x: g.x + 160, y: g.y - 24 });
-  expect(await exportMml(page)).toBe("MML@r1def+g,r1ab>c+d;");
+  expect(await exportMml(page)).toBe("MML@r1v8def+g,r1v8ab>c+d;");
   // 고르는 트랙은 그대로 첫 트랙이다
   await expect(trackTabs(page).first()).toHaveAttribute("aria-selected", "true");
   await undo(page);
   await expect(trackEditor(page)).toHaveText("l4cdef");
-  expect(await exportMml(page)).toBe("MML@cdef,gab>c;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,v8gab>c;");
 });
 
 test("함께 고른 다른 트랙의 음을 끌지 않고 누르기만 하면 전처럼 그 트랙을 고른다", async ({ page }) => {
@@ -81,7 +81,7 @@ test("함께 고른 다른 트랙의 음을 끌지 않고 누르기만 하면 �
   const g = noteAt(0, 7);
   await page.mouse.click(g.x, g.y);
   await expect(trackTabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  expect(await exportMml(page)).toBe("MML@cdef,gab>c;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,v8gab>c;");
   await expect(page.getByRole("button", { name: "실행 취소" })).toBeDisabled();
 });
 
@@ -93,10 +93,10 @@ test("여러 트랙을 함께 고르고 방향키를 누르면 모든 트랙이 
   await page.locator(".roll").first().focus();
   // 격자 1/16 네 칸 = 4분음표 하나
   for (let k = 0; k < 4; k++) await page.keyboard.press("ArrowRight");
-  expect(await exportMml(page)).toBe("MML@rcdef,rgab>c;");
+  expect(await exportMml(page)).toBe("MML@rv8cdef,rv8gab>c;");
   await page.locator(".roll").first().focus();
   await page.keyboard.press("ArrowUp");
-  expect(await exportMml(page)).toBe("MML@rc+d+ff+,rg+a+>cc+;");
+  expect(await exportMml(page)).toBe("MML@rv8c+d+ff+,rv8g+a+>cc+;");
 });
 
 test("여러 트랙 끌기에서 옮긴 자리에 있던 고르지 않은 음은 다른 트랙의 음이어도 지워진 것을 알린다", async ({ page }) => {
@@ -110,10 +110,10 @@ test("여러 트랙 끌기에서 옮긴 자리에 있던 고르지 않은 음은
   // 둘째 트랙에서 옮겨 온 g가 그 자리에 있던 d를 먹는다. 첫 트랙에는 먹힐 음이 없다
   await expect(page.getByText("겹친 음 1개가 지워졌습니다")).toBeVisible();
   await expect(noteCount(page)).toHaveText("음 4개");
-  expect(await exportMml(page)).toBe("MML@r1cdef,r1gab>c;");
+  expect(await exportMml(page)).toBe("MML@r1v8cdef,r1v8gab>c;");
   await undo(page);
   await expect(trackEditor(page)).toHaveText("l4cdef");
-  expect(await exportMml(page)).toBe("MML@cdef,gab>cd;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,v8gab>cd;");
 });
 
 test("잠근 트랙이 끼면 여러 트랙 끌기를 통째로 하지 않는다", async ({ page }) => {
@@ -126,7 +126,7 @@ test("잠근 트랙이 끼면 여러 트랙 끌기를 통째로 하지 않는다
   const d = noteAt(1, 2);
   await dragMouse(page, d, { x: d.x + 160, y: d.y });
   await expect(page.getByText("잠근 트랙이라 고치지 않았습니다")).toBeVisible();
-  expect(await exportMml(page)).toBe("MML@cdef,gab>c;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,v8gab>c;");
   await expect(page.getByRole("button", { name: "실행 취소" })).toBeDisabled();
 });
 
@@ -138,7 +138,7 @@ test("트랙 띠의 트랙 단추를 마우스로 끌어 순서를 바꾸고 실
   await dragMouse(page, await center(trackTabs(page).first()), await center(trackTabs(page).nth(1), 0.8));
   await expect(trackTabs(page).first()).toContainText("연주자 1-2");
   await expect(trackTabs(page).nth(1)).toContainText("연주자 1-1");
-  expect(await exportMml(page)).toBe("MML@l2<ceg,l8cdefgab>c;");
+  expect(await exportMml(page)).toBe("MML@l2<v8ceg,l8v8cdefgab>c;");
   // 끌기는 누르기가 아니다: 끌어 온 단추의 트랙을 새로 고르지 않는다 (처음 고른 첫 트랙 그대로)
   await expect(trackTabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
   await undo(page);
@@ -198,5 +198,5 @@ test("구조 목록의 트랙 줄을 마우스로 끌어 순서를 바꾼다 (�
   await expect(rows.nth(1).getByRole("button", { name: "M", exact: true })).toHaveClass(/lit/);
   await expect(rows.first().getByRole("button", { name: "M", exact: true })).not.toHaveClass(/lit/);
   await page.keyboard.press("Escape");
-  expect(await exportMml(page)).toBe("MML@l2<ceg,l8cdefgab>c;");
+  expect(await exportMml(page)).toBe("MML@l2<v8ceg,l8v8cdefgab>c;");
 });

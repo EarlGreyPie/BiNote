@@ -46,6 +46,8 @@ export interface GpTechniqueResult {
   readonly narrowBends: number;
   /** 음색 경계를 &로 넘는 곳 수와 샘플 끝에 닿아 일찍 끊길 수 있는 사슬 수 (벤딩·슬라이드 창과 같은 알림) */
   readonly zoneCrossings: number;
+  /** 그 가운데 게임에서 틀린 높이로 난다고 잰 곳 수 (tie-crossing.ts) */
+  readonly zoneWrong: number;
   readonly sampleCut: number;
 }
 
@@ -147,6 +149,7 @@ class Applier {
   readonly placed = new Set<string>();
   narrowBends = 0;
   zoneCrossings = 0;
+  zoneWrong = 0;
   sampleCut = 0;
   private ids = 0;
   private readonly lines: Map<string, Note[]>;
@@ -309,6 +312,7 @@ function bends(a: Applier): void {
           }, a.profile, a.newId);
           if (r.made === 0) return undefined;
           a.zoneCrossings += r.zoneCrossings;
+          a.zoneWrong += r.zoneWrong;
           a.sampleCut += r.sampleCut;
           return { changes: r.changes, tool: "bend", options: { choice, strings: stringsOf(notes), excluded: [] } };
         });
@@ -493,5 +497,5 @@ export function applyTechniques(song: Song, sources: Sources, techniques: readon
     out = g.song;
     for (const id of g.placed) placed.add(id);
   }
-  return { song: out, result: { placed, narrowBends: a.narrowBends, zoneCrossings: a.zoneCrossings, sampleCut: a.sampleCut } };
+  return { song: out, result: { placed, narrowBends: a.narrowBends, zoneCrossings: a.zoneCrossings, zoneWrong: a.zoneWrong, sampleCut: a.sampleCut } };
 }

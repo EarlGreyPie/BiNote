@@ -121,6 +121,8 @@ describe("아리아 24판", () => {
     ["EX62", read(EX62), EX],
     ["A, 실로폰", as(read(A), "xylophone"), CHORD],
     ["A, 바이올린", as(read(A), "violin"), []],
+    // o4c 위와 아래를 따로 세면서 게임과 맞게 되었다 (2027-01-01)
+    ["A, 플루트(낮은 음역)", as(read(A), "flute"), []],
     ["두 옥타브 올림, 바이올린", as(read(AUP2), "violin"), [[1, 84], [3, 88], [5, 79]]],
     ["두 옥타브 올림, 플루트", as(read(AUP2), "flute"), [[1, 84], [5, 79]]],
   ])("맞음: %s", (_name, song, game) => {
@@ -133,7 +135,6 @@ describe("아리아 24판", () => {
     ["R64", read(R64), { game: [], computed: C4G3 }],
     ["EX62 r64", read(EX62FIX), { game: [[5, 67]], computed: EX }],
     ["EX62 r48", read(EX62R48), { game: [], computed: EX }],
-    ["A, 플루트(낮은 음역)", as(read(A), "flute"), { game: [], computed: CHORD }],
     ["Z3(꾸밈음만 한 옥타브 위)", read(Z3), { game: [[3, 64]], computed: [] }],
   ])("알려진 차이: %s", (_name, song, { game, computed }) => {
     expect(landed(song)).toEqual(computed);

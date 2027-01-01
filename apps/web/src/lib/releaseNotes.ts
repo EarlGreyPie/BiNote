@@ -69,11 +69,21 @@ function inline(text: string): string {
   return out + escapeHtml(text.slice(last));
 }
 
+/** 표의 한 줄("| 가 | 나 |")을 칸으로 나눈다. 표의 줄이 아니면 null */
+function tableRow(line: string): string[] | null {
+  const text = line.trim();
+  if (text.length < 3 || !text.startsWith("|") || !text.endsWith("|")) return null;
+  return text.slice(1, -1).split("|").map((cell) => cell.trim());
+}
+
+/** 표 머리 아래의 구분 줄("| --- | --- |")인지 */
+const isTableRule = (line: string) => tableRow(line)?.every((cell) => /^:?-+:?$/.test(cell)) ?? false;
+
 /** 그릴 본문의 최대 글자 수 */
 const MAX_NOTES = 50_000;
 
 /**
- * 바뀐 내용에 쓰는 만큼만 Markdown을 HTML로 바꾼다: 제목(#~####), 목록(- *), 문단, 줄 안 꾸밈.
+ * 바뀐 내용에 쓰는 만큼만 Markdown을 HTML로 바꾼다: 제목(#~####), 목록(- *), 표, 문단, 줄 안 꾸밈.
  * 본문은 밖(GitHub)에서 오므로 HTML 태그는 쓰지 않고 모두 글자로 보인다. 링크는 https만 건다
  */
 export function renderNotes(markdown: string): string {
@@ -90,8 +100,25 @@ export function renderNotes(markdown: string): string {
     if (list) out.push("</ul>");
     list = false;
   };
-  for (const raw of markdown.split(/\r?\n/)) {
+  const lines = markdown.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]!;
     const line = raw.trimEnd();
+    const head = isTableRule(lines[i + 1] ?? "") ? tableRow(line) : null;
+    if (head) {
+      flush();
+      closeList();
+      const rows: string[] = [];
+      let next = i + 2;
+      for (let row = tableRow(lines[next] ?? ""); row; row = tableRow(lines[++next] ?? "")) {
+        const cells = row;
+        // 칸 수는 머리에 맞춘다: 모자라면 빈칸, 남으면 버린다 (GitHub와 같다)
+        rows.push(`<tr>${head.map((_, c) => `<td>${inline(cells[c] ?? "")}</td>`).join("")}</tr>`);
+      }
+      out.push(`<table><thead><tr>${head.map((cell) => `<th>${inline(cell)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`);
+      i = next - 1;
+      continue;
+    }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     const item = /^\s*[-*]\s+(.*)$/.exec(line);
     if (!line.trim()) {

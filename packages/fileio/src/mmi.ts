@@ -135,6 +135,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
 
   const players: Player[] = [];
   const tracks: Track[] = [];
+  const noVolume: string[] = [];
   const nextNoteId = idMaker("n");
 
   raws.forEach((raw, k) => {
@@ -185,6 +186,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
         nextNoteId,
         tempo,
         diagnostics,
+        noVolume,
       );
       tempo.push(...withoutDrifted(tempo.splice(before), tempoLine, partText, game.length, tickToRat(delta)));
       tracks.push({ ...track, ...(Object.keys(mix).length > 0 ? { mix } : {}), ...(isSong ? { mmiSong: true } : {}), mmlDialect: "mabiicco" });
@@ -200,7 +202,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
     players,
     tracks,
   };
-  return { song, diagnostics };
+  return { song, diagnostics, noVolume };
 }
 
 /**

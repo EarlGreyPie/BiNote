@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { t } from "./i18n.svelte";
   import { parseSectionBars, SECTION_COPY_MAX_TIMES, type SectionCopyOptions } from "./sectionCopy";
 
@@ -63,7 +64,11 @@
 </script>
 
 <dialog bind:this={dialog} {onclose} aria-label={t("ui.sectionCopy")}>
+<DialogFrame>
+{#snippet head()}
   <h3>{t("ui.sectionCopy")}</h3>
+{/snippet}
+  <div class="stack">
   <p class="muted small">{t("ui.sectionCopyIntro")}</p>
   <div class="grid">
     <label for="sc-bars">{t("ui.sectionCopyBars")}</label>
@@ -107,23 +112,23 @@
       {/if}
     {/if}
   </div>
-  <div class="actions">
-    <span class="grow"></span>
+  </div>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!plan?.ok} onclick={apply}>{t("ui.sectionCopyApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
-    overflow-y: auto;
+  }
+  .stack {
+    display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  dialog[open] {
-    display: flex;
   }
   h3,
   p {
@@ -131,7 +136,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 8px 12px;
     align-items: center;
   }
@@ -162,12 +167,5 @@
   }
   tr.over td {
     color: var(--danger);
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-  }
-  .grow {
-    flex: 1;
   }
 </style>

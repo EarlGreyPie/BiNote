@@ -127,6 +127,14 @@ describe("층 붙이기", () => {
     expect(placeLayers([{ id: "a", notes: [note("old", 0, 4)] }], [[note("x", 0, 2)]], 0, undefined, true)).toBeUndefined();
   });
 
+  it("음을 맞추는 일(fit)은 실제로 들어간 트랙으로 한다: 옮겨 간 트랙, 새 트랙", () => {
+    const busy = [{ id: "a", notes: [note("old", 0, 4)] }, { id: "b", notes: [] as Note[] }];
+    const fit = (notes: readonly Note[], k: number, to: string | undefined) => notes.map((n) => ({ ...n, pitch: n.pitch + (to === "b" ? 12 : to === undefined ? 24 : 0) + k }));
+    const placed = placeLayers(busy, [[note("x", 0, 2)], [note("y", 0, 2)]], 1, undefined, true, fit)!;
+    expect(placed.changes.map((c) => [c.trackId, c.notes.map((n) => n.pitch)])).toEqual([["b", [72]]]);
+    expect(placed.added.map((l) => l.map((n) => n.pitch))).toEqual([[85]]);
+  });
+
   it("잠근 트랙에는 넣지 않는다", () => {
     const placed = placeLayers(empty(), [[note("x", 0, 2)]], 0, new Set(["a"]), true)!;
     expect(placed.changes.map((c) => c.trackId)).toEqual(["b"]);

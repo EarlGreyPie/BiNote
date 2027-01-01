@@ -4,7 +4,7 @@
   import BookLabels from "./BookLabels.svelte";
   import { drawRecordBands, type RecordBand } from "./record/bands";
   import { scopeCommandOf } from "./activeKeys.svelte";
-  import { printBreakOf, songJoins, withMembers, add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, songProfile, splitNote, sub, toFloat, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
+  import { printBreakOf, songJoins, withMembers, add, assignTab, bendMarks, pedalMarks, bendTabText, clipLayers, cmp, gridLines, harmonicLabel, isGhost, keyShort, memoText, mul, pasteClip, rat, shownMeters, songProfile, splitNote, sub, toFloat, trackInstrument, type LengthLimit, type Note, type NoteClip, type Rat, type Song, type TabPosition, type TabTuning } from "@mmlce/core";
   import { foldedNotes, strokeFoldArrow } from "./foldView";
   import type { CanonicalOf } from "./instrumentRange";
   import { t } from "./i18n.svelte";
@@ -65,7 +65,7 @@
   import { memoLabelText, shownTempo, snapNearest, visibleTime, type EventKind, type EventLabel } from "./roll";
   import { firstVisibleCell, followPlayhead, followStart, PLAYHEAD_FOLLOW_HOLD_MS, revealRowScroll, revealStart } from "./tabFollow";
   import { arrowGoesToApp, editPicked, gluePicked, notesInRange, placeLayers, pruneSelection, scalePicked, selectionRange, tiePicked, type TrackChanges } from "./tabSelect";
-  import { noteClipboard } from "./noteClipboard.svelte";
+  import { carryLayer, noteClipboard, withGame } from "./noteClipboard.svelte";
   import type { MergeMarks } from "./mergeReport";
   import { drawTabBands } from "./mergeTechnique";
   import { rulerTicks, tabCellAt } from "./tabGrid";
@@ -1240,7 +1240,7 @@
   export function copySelection(): boolean {
     const clip = clipTracks(tracks, selected);
     if (!clip) return false;
-    noteClipboard.clip = (clip.layers?.length ?? 1) > 1 ? clip : { notes: clip.notes, origin: clip.origin, length: clip.length };
+    noteClipboard.clip = withGame((clip.layers?.length ?? 1) > 1 ? clip : { notes: clip.notes, origin: clip.origin, length: clip.length }, song, clip.trackIds ?? []);
     return true;
   }
 
@@ -1281,8 +1281,12 @@
     return true;
   }
 
-  /** 음 묶음을 from에 놓는다 (붙여넣기·복제). 놓은 끝 위치, 못 놓았으면 undefined */
+  /**
+   * 음 묶음을 from에 놓는다 (붙여넣기·복제). 놓은 끝 위치, 못 놓았으면 undefined.
+   * 다른 게임에서 복사한 음은 실제로 들어갈 트랙의 악기에 맞춘다 (자리에 음이 있거나 잠겼으면 k번째가 아닌 트랙에 들어간다)
+   */
   function placeClip(clip: NoteClip, from: Rat, label: string): Rat | undefined {
+    noteClipboard.octaves = 0;
     if (!player) return undefined;
     const stamp = `${player}.tp${Date.now().toString(36)}${(pasteCount++).toString(36)}`;
     let k = 0;
@@ -1290,12 +1294,21 @@
     const layers = (clip.layers ?? [clip.notes]).map((l) => pasteClip({ ...clip, notes: l }, from, newId));
     // 트랙 수 한도는 음소거한 트랙도 센다 (타브에는 안 보여도 악보 자리는 차지한다)
     const scoreTracks = song.tracks.filter((t) => t.playerId === player).length;
-    const placed = placeLayers(tracks, layers, Math.max(0, maxTracks - scoreTracks), locked, songJoins(song));
+    // 새 트랙의 악기는 앱의 pasteLayers와 같다: 지금 트랙에 따로 정한 악기, 없으면 악보 악기
+    const instrument = song.tracks.find((t) => t.id === activeTrackId && t.playerId === player)?.instrument;
+    const fresh = { playerId: player, ...(instrument ? { instrument } : {}) };
+    let octaves = 0;
+    const placed = placeLayers(tracks, layers, Math.max(0, maxTracks - scoreTracks), locked, songJoins(song), (notes, layer, trackId) => {
+      const carried = carryLayer(clip, song, notes, layer, trackInstrument(song, song.tracks.find((t) => t.id === trackId) ?? fresh).canonical);
+      octaves += carried.octaves;
+      return carried.notes;
+    });
     if (!placed) {
       onpastefull?.(maxTracks);
       return undefined;
     }
     if (!onlayers?.(placed.changes, placed.added, player, label)) return undefined;
+    noteClipboard.octaves = octaves;
     // 층을 순서대로 놓지 못했으면(음이 있는 자리·잠근 트랙·트랙 더하기) 알린다 (설계 약속 5)
     if (placed.moved > 0 || placed.added.length > 0 || placed.avoidedLocked) onpastenotice?.({ moved: placed.moved, added: placed.added.length, avoidedLocked: placed.avoidedLocked });
     selected = new Set(layers.flat().map((n) => n.id));

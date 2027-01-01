@@ -41,6 +41,7 @@
   } from "@mmlce/core";
   import { measureTracks, scorePeople, type MadeStep, type VoiceDropOptions } from "@mmlce/mml";
   import { onMount } from "svelte";
+  import { closeGuard } from "./closeGuard";
   import AccompCellEditor from "./AccompCellEditor.svelte";
   import { accompVoice } from "./accompPlan";
   import { accompClashText, accompVoiceText, KEY_OPTIONS, keyLabel, keyValue, parseKey } from "./accompText";
@@ -99,6 +100,15 @@
   let keep = $state(kept || melodyLocked);
   /** 조가 저절로 바뀌었다는 알림 */
   let notice = $state("");
+
+  // 여기서 고른 것은 어디에도 기억하지 않으므로, 연 뒤에 바꾼 것이 있으면 닫기 전에 묻는다
+  const edits = () => JSON.stringify([choice, keep], (_, v: unknown) => (v instanceof Map ? [...v] : v));
+  const opened = edits();
+  const guard = closeGuard({
+    dialog: () => dialog,
+    unsaved: () => (edits() === opened ? undefined : { title: t("ui.askDropEdits"), body: t("ui.askDropEditsBody"), action: t("ui.askDropEditsAction"), danger: true }),
+    onclose: () => onclose(),
+  });
 
   const state0 = $derived(choice.state);
   const flat = $derived(flatKey(state0.key));
@@ -265,13 +275,14 @@
   function apply() {
     if (!result.steps) return;
     onapply({ steps: result.steps, melody: keep ? "keep" : seed ? "seed" : "none", tracks: result.specs.length });
-    dialog.close();
+    guard.leave();
   }
 
   // ── 단축키 (창이 열려 있을 때만) ──
   /** 마우스나 손가락으로 눌러 초점이 남은 버튼. 여기서는 Enter와 Space가 그 버튼이 아니라 창의 단축키다 */
   let pointed: EventTarget | null = null;
   function keydown(e: KeyboardEvent) {
+    guard.onkeydown(e);
     if (e.key === "Tab") pointed = null;
     if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement;
@@ -323,7 +334,7 @@
 {#snippet playMark(on: boolean)}<span class="play" class:on aria-hidden="true"><Icon name={on ? "stop" : "play"} size={12} /></span>{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-<dialog bind:this={dialog} class="chord-start" class:sheet class:narrow tabindex="-1" aria-labelledby="chord-start-title" onkeydown={keydown} onclick={(e) => { if (e.detail > 0) pointed = document.activeElement; }} {onclose}>
+<dialog bind:this={dialog} class="chord-start" class:sheet class:narrow tabindex="-1" aria-labelledby="chord-start-title" onkeydown={keydown} onclick={(e) => { if (e.detail > 0) pointed = document.activeElement; }} oncancel={guard.oncancel} onclose={guard.onclose}>
   <header>
     <h2 id="chord-start-title">{title ?? t("ui.labChordStart")} <small class="lab">{t("ui.labBadge")}</small></h2>
   </header>
@@ -550,15 +561,15 @@
         {#if melody.length === 0 && isPending(profile, "emptyFirstTrack")}<p class="muted fine">{t("ui.chordStartPending")}</p>{/if}
       </div>
     {/if}
-    {#if onaccomp}<button type="button" class="small to-accomp" title={t("ui.chordStartAccompHelp")} onclick={() => (onaccomp(), dialog.close())}>{t("ui.chordStartAccomp")}</button>{/if}
+    {#if onaccomp}<button type="button" class="small to-accomp" title={t("ui.chordStartAccompHelp")} onclick={() => void guard.request(onaccomp)}>{t("ui.chordStartAccomp")}</button>{/if}
   </div>
 
   <footer>
     <button type="button" disabled={!result.steps && !listening} onclick={() => (listening ? onstop() : listen())}><Icon name={listening ? "stop" : "play"} size={12} /> {t(listening ? "ui.accompListenStop" : "ui.accompListen")}</button>
     <span class="muted fine wide">{t("ui.chordStartListenHelp")}</span>
     <span class="spacer"></span>
-    {#if onrestore}<button type="button" title={t("ui.madeRestoreHelp")} onclick={() => (onrestore(), dialog.close())}>{t("ui.madeRestoreButton")}</button>{/if}
-    <button type="button" onclick={() => dialog.close()}>{t("ui.cancel")}</button>
+    {#if onrestore}<button type="button" title={t("ui.madeRestoreHelp")} onclick={() => (onrestore(), guard.leave())}>{t("ui.madeRestoreButton")}</button>{/if}
+    <button type="button" onclick={() => void guard.request()}>{t("ui.cancel")}</button>
     <button type="button" class="primary" disabled={!result.steps} onclick={apply}>{t("ui.accompApply")}</button>
   </footer>
 </dialog>

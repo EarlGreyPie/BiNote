@@ -1,10 +1,11 @@
-import { beatPlace, cmp, holdsTone, noteWeight, sub, toFloat, trackInstrument, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, beatPlace, cmp, hasFixedPitch, holdsTone, noteWeight, sub, toFloat, trackInstrument, weighedOthers, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
 import type { MergeGroups, MergeSight, ReshapeKind } from "./merge-groups.js";
 import { mergeFit, noteChains } from "./merge.js";
 import { cutUnit, lastPitchStart, mainPitchNote, nearLength, noteAt, noteEnd, unitEnd, unitLength } from "./note-unit.js";
+import { pieceTable } from "./printer.js";
 
 /**
- * 화음 병합에서 중요한 음 남기기 (실험실 mergeScore). 자리가 없는 음 묶음마다 할 수 있는 일을 모두 만들고 잃는 점수가 가장 작은 것을 고른다.
+ * 화음 병합에서 중요한 음 남기기. 자리가 없는 음 묶음마다 할 수 있는 일을 모두 만들고 잃는 점수가 가장 작은 것을 고른다.
  * 어디에 넣을지(쉬는 자리 찾기)와 단계의 약속(무엇을 빼도 되는지)은 merge-tracks가 정하고, 여기서는 "허락된 것 가운데 무엇"만 고른다.
  * 설계: 설계_병합_중요한음_남기기.md 2장
  */
@@ -86,8 +87,14 @@ export interface MergeChooserInput {
 export interface MergeChooser {
   /** 자리가 없는 묶음에 할 일. 할 수 있는 일이 없으면 undefined */
   readonly choose: (unit: readonly Note[]) => MergeAction | undefined;
-  /** 묶음을 그대로 넣을 트랙. 없으면 undefined */
-  readonly seat: (unit: readonly Note[]) => string | undefined;
+  /** 묶음을 그대로 넣을 트랙 (ids 없으면 남길 트랙에서). 없으면 undefined */
+  readonly seat: (unit: readonly Note[], ids?: readonly string[]) => string | undefined;
+  /**
+   * 다른 음은 건드리지 않고 묶음의 끝만 줄여 넣을 트랙과 줄인 모습. 자리는 비었는데 그 길이로는 게임이 쓸 수 없을 때도 쓸 수 있는 길이로 줄여 본다. 줄일 수 없거나 끝 줄여 넣기를 끄면 undefined
+   */
+  readonly squeeze: (unit: readonly Note[]) => { readonly to: string; readonly kept: readonly Note[] } | undefined;
+  /** 묶음을 빼면 잃는 점수 */
+  readonly weigh: (unit: readonly Note[]) => number;
   /** 이 트랙을 next로 바꾸면 at 둘레에 게임이 못 쓰는 길이가 새로 생기는지 */
   readonly breaks: (track: readonly Note[], next: readonly Note[], at: Rat) => boolean;
 }
@@ -97,11 +104,14 @@ export function mergeChooser(input: MergeChooserInput): MergeChooser {
   /** 원래 묶음 첫 음 → 같은 트랙 바로 앞 묶음 첫 음 */
   const previous = new Map<Note, Note>();
   const holds = new Map<string, boolean>();
+  const instruments = new Map<string, string>();
   const vols: number[] = [];
   for (const id of group) {
     const track = song.tracks.find((t) => t.id === id);
     if (!track) continue;
-    holds.set(id, holdsTone(profile, trackInstrument(song, track).canonical));
+    const { canonical } = trackInstrument(song, track);
+    instruments.set(id, canonical);
+    holds.set(id, holdsTone(profile, canonical));
     let before: Note | undefined;
     for (const [head] of noteChains([...track.notes].sort((a, b) => cmp(a.start, b.start)))) {
       if (before) previous.set(head!, before);
@@ -125,9 +135,12 @@ export function mergeChooser(input: MergeChooserInput): MergeChooser {
       if (n && !unit.includes(n)) others.push(n.pitch);
     }
     const before = previous.get(original(unit)[0]!);
+    const instrument = instruments.get(own(unit)) ?? "";
+    // 드럼과 타악기는 앞 타격이 빠져도 가락에 구멍이 나지 않는다 (겹친 타격을 지키려고 다른 타격을 빼지 않게)
+    const hole = !hasFixedPitch(profile, instrument) && before !== undefined && input.gone(before);
     const score = noteWeight(
       { pitch: view.pitch, length: unitLength(unit), vol: view.vol },
-      { others, place: beatPlace(song.timeSig, view.beat), refVol, hole: before !== undefined && input.gone(before), tail: view.tail },
+      { others: weighedOthers(profile, instrument, view.pitch, others), place: beatPlace(song.timeSig, view.beat), refVol, hole, tail: view.tail },
     );
     return score * TRACK_WEIGHT[weights.get(own(unit)) ?? "normal"];
   };
@@ -168,10 +181,10 @@ export function mergeChooser(input: MergeChooserInput): MergeChooser {
   const put = (track: readonly Note[], unit: readonly Note[]) => [...track, ...unit].sort((a, b) => cmp(a.start, b.start));
 
   /** 묶음을 넣을 쉬는 자리: 앞뒤 음 높이가 가장 가까운 트랙. 넣으면 게임이 못 쓰는 길이가 생기는 자리는 자리로 보지 않는다 */
-  const seat = (unit: readonly Note[]): string | undefined => {
+  const seat = (unit: readonly Note[], ids: readonly string[] = keep): string | undefined => {
     let best: string | undefined;
     let least = Infinity;
-    for (const to of keep) {
+    for (const to of ids) {
       const track = notesOf(to);
       const cost = mergeFit(track, unit, Infinity);
       if (cost < least && !breaks(track, put(track, unit), unit[0]!.start)) {
@@ -259,5 +272,39 @@ export function mergeChooser(input: MergeChooserInput): MergeChooser {
     }
     return best && { action: best, cost: least };
   };
-  return { choose: (unit) => cheapest(unit)?.action, seat, breaks };
+  const lengths = pieceTable(profile.length).map((p) => p.value).sort((a, b) => cmp(b, a));
+  /** 마지막 음을 끊어 볼 자리: 뒤 음의 시작, 그다음 게임이 숫자 하나로 쓰는 길이를 긴 것부터 */
+  function* cuts(unit: readonly Note[], next: Note | undefined): Generator<Rat> {
+    const end = unitEnd(unit);
+    const last = unit[unit.length - 1]!;
+    const limit = next && cmp(next.start, end) < 0 ? next.start : end;
+    if (cmp(limit, end) < 0) yield limit;
+    for (const length of lengths) {
+      const at = add(last.start, length);
+      if (cmp(at, limit) < 0) yield at;
+    }
+  }
+  const squeeze = (unit: readonly Note[]) => {
+    if (!input.trim || guarded(unit)) return undefined;
+    const start = unit[0]!.start;
+    let best: { to: string; kept: readonly Note[] } | undefined;
+    let least = Infinity;
+    for (const to of keep) {
+      const track = notesOf(to);
+      const next = track.find((n) => cmp(noteEnd(n), start) > 0);
+      if (next && cmp(next.start, start) <= 0) continue;
+      for (const at of cuts(unit, next)) {
+        const cost = trimCost(unit, at);
+        // 짧게 끊을수록 더 잃으므로, 너무 짧거나 이미 찾은 것보다 못하면 이 트랙은 그만 본다
+        if (cost === undefined || cost >= least) break;
+        const kept = cutUnit(unit, at);
+        if (mergeFit(track, kept, Infinity) === Infinity || breaks(track, put(track, kept), start)) continue;
+        least = cost;
+        best = { to, kept };
+        break;
+      }
+    }
+    return best;
+  };
+  return { choose: (unit) => cheapest(unit)?.action, seat, squeeze, weigh, breaks };
 }

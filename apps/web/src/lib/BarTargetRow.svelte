@@ -37,6 +37,14 @@
     return loopRange ? "loop" : loopBars ? "loopBars" : "all";
   }
 
+  /**
+   * 반복 구간이 걸친 마디까지만 고르는 창(조옮김, 볼륨 일괄 조정, 화음 감쇠, 장조·단조 바꾸기)을 열 때 고를 칸.
+   * 고른 음이 있으면(범위 목록에 선택한 음이 있으면) 그 음이 먼저이므로 모든 마디로 둔다
+   */
+  export function initialLoopMode(loopBars: BarRange | undefined, scopes: readonly { readonly id: string }[]): "all" | "loop" {
+    return initialBarMode(loopBars, undefined) === "loopBars" && !scopes.some((s) => s.id === "selection") ? "loop" : "all";
+  }
+
   /** 고른 칸과 적은 마디를 바꿀 자리로. 적은 마디를 읽을 수 없으면 undefined */
   export function barTarget(mode: BarMode, text: string): TempoTarget | undefined {
     if (mode === "typed") {

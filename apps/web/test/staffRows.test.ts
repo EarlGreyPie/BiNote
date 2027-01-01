@@ -35,6 +35,14 @@ describe("오선보 단의 옥타브 표시", () => {
     expect(writtenPitches(rows)).toEqual([[40, 52]]);
   });
 
+  it("샬루모: MML 높이 그대로, 8vb. 소리 나는 높이로 적으면 한 옥타브 내려 적고 8vb를 뗀다", () => {
+    const rowsOf = (style = {}) => staffRows(songWith("chalumeau", notes), ["t"], bars, new Map(), VOL, MOBILE_PROFILE.soundingOctave, [], undefined, undefined, undefined, style);
+    expect(rowsOf().map((r) => r.octave)).toEqual(["8vb"]);
+    expect(writtenPitches(rowsOf())).toEqual([[40, 52]]);
+    expect(rowsOf({ sounding: true }).map((r) => r.octave)).toEqual([undefined]);
+    expect(writtenPitches(rowsOf({ sounding: true }))).toEqual([[28, 40]]);
+  });
+
   it("오르골: 큰보표 두 단 모두 8va", () => {
     const rows = staffRows(songWith("music-box", [note("a", 0, 72), note("b", 0.25, 48)]), ["t"], bars, new Map(), VOL, MOBILE_PROFILE.soundingOctave);
     expect(rows.map((r) => [r.clef, r.octave])).toEqual([

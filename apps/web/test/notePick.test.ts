@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rat, type Note, type TimeSigEvent } from "@mmlce/core";
+import { emptySong, rat, type Note, type TimeSigEvent } from "@mmlce/core";
 import { beatTester, candidatesOf, chordPlaces, DEFAULT_PICK_FORM, parsePickForm, pickNotes, ruleOf, tiedIds, type PickTrack } from "../src/lib/notePick";
 
 let seq = 0;
@@ -23,7 +23,7 @@ describe("조건으로 음 고르기", () => {
     { id: "t2", playerId: "A", notes: chord },
     { id: "t3", playerId: "B", notes: bass },
   ];
-  const song = { tracks: tracks as never, timeSig: [sig([0, 1], 4, 4)] };
+  const song = { ...emptySong({ title: "", author: "", profileId: "mobile" }), tracks: tracks as never, timeSig: [sig([0, 1], 4, 4)] };
   const all = candidatesOf(tracks, new Set());
   const pitches = (ids: string[]) => ids.map((id) => tracks.flatMap((t) => t.notes).find((n) => n.id === id)!.pitch);
 
@@ -117,5 +117,15 @@ describe("도움 함수", () => {
     expect(ruleOf(parsePickForm(undefined, 15))).toEqual({});
     expect(parsePickForm({}, 13).volHigh).toBe(13);
     expect(DEFAULT_PICK_FORM.tie).toBe("any");
+  });
+});
+
+describe("타악기가 섞인 악보", () => {
+  it("가장 높은 음·가장 낮은 음은 가락끼리 정한다. 드럼은 드럼끼리", () => {
+    const track = (id: string, canonical: string, pitch: number) => ({ id, playerId: "p", instrument: { canonical }, notes: [{ ...note([0, 1], [1, 4], pitch), id }] });
+    const song = { ...emptySong({ title: "", author: "", profileId: "pc" }), tracks: [track("top", "piano", 72), track("low", "piano", 60), track("kick", "drum", 41)] as never };
+    const all = new Map(["top", "low", "kick"].map((id) => [id, "all" as const]));
+    expect(pickNotes(song, all, { chord: "bottom" })).toEqual(["low", "kick"]);
+    expect(pickNotes(song, all, { chord: "middle" })).toEqual([]);
   });
 });

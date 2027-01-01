@@ -140,7 +140,7 @@ describe("템포 편집 (원문 수술)", () => {
     expect(tempoMismatch(s)).toBe(false);
     const compact = compactSong(MOBILE_PROFILE).apply(s);
     const text = trackSource(compact, compact.tracks[0]!).text;
-    expect(text).toBe("t100c1r1t100");
+    expect(text).toBe("t100v8c1r1t100");
     expect(parseMml(text).gameEnd).toEqual(rat(2));
     expect(tempoMismatch(compact)).toBe(false);
     // 원문 없는 트랙이 섞여도 같다

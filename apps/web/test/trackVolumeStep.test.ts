@@ -1,7 +1,7 @@
-import { MOBILE_PROFILE, rat, type Note, type Track } from "@mmlce/core";
+import { headsInBars, MOBILE_PROFILE, PC_PROFILE, rat, volumeSpan, type Note, type Track } from "@mmlce/core";
 import { describe, expect, it } from "vitest";
 import { commandFor, PRESET_BINDINGS } from "../src/lib/keymap";
-import { planVolumeStep, tracksVolumeSpan, volumeSpanText } from "../src/lib/trackVolumeStep";
+import { barSounds, planVolumeStep, tracksBarSounds, tracksVolumeSpan, volumeSpanText } from "../src/lib/trackVolumeStep";
 import { viewAllows } from "../src/lib/viewRules";
 
 const note = (id: string, start: number, vol: number, tie: Note["tie"] = "none"): Note => ({ id, start: rat(start, 4), dur: rat(1, 4), pitch: 60, vol, tie });
@@ -30,5 +30,36 @@ describe("트랙 볼륨 −/+", () => {
       expect(commandFor(b, "Ctrl+Shift+Down")).toBe("track.volumeDown");
     }
     for (const v of ["roll", "tab", "staff"] as const) expect(viewAllows(v, "track.volumeUp")).toBe(true);
+  });
+});
+
+describe("선택한 마디의 볼륨 −/+", () => {
+  // 1마디: 1 2(v0) 3(&), 2마디: 4 5(&, 높이가 다르다), 3마디: 6 7
+  const other = { ...note("6", 8, 5), pitch: 62 };
+  const notes = [note("1", 0, 7), note("2", 1, 0), note("3", 3, 9, "next"), note("4", 4, 3), note("5", 7, 12, "next"), other, note("7", 9, 15)];
+
+  it("볼륨 일괄 조정의 선택 마디만과 같은 소리를 세고 그 소리만 바꾼다", () => {
+    for (const profile of [MOBILE_PROFILE, PC_PROFILE]) {
+      const joins = profile === MOBILE_PROFILE;
+      for (const range of [[1, 1], [2, 2], [2, 3], [1, 3], [4, 9]] as const) {
+        const picked = headsInBars(notes, [], [range], joins);
+        const got = barSounds(notes, [], range, joins);
+        expect(got.count).toBe(picked.size);
+        expect(got.span).toEqual(volumeSpan(notes, picked, joins));
+      }
+    }
+    // 2마디에서 시작하는 소리는 5뿐이다. 4는 1마디에서 &로 이어졌고, 5에 이어진 6은 함께 바뀐다
+    const { changes } = planVolumeStep([track("a", notes), track("b", notes)], -1, MOBILE_PROFILE, new Map([["a", headsInBars(notes, [], [[2, 2]], true)]]));
+    expect(changes.map((c) => [c.trackId, c.notes.map((n) => n.vol)])).toEqual([["a", [7, 0, 9, 3, 11, 11, 15]]]);
+  });
+
+  it("큰 곡(음 10만 개)에서 마디 범위가 바뀔 때마다 다시 세어도 빠르다", () => {
+    const tracks = Array.from({ length: 20 }, (_, k) => track(`t${k}`, Array.from({ length: 5000 }, (_, i) => note(`${k}-${i}`, i, i % 16))));
+    const timeSig: never[] = [];
+    tracksBarSounds(tracks, timeSig, [1, 1], true);
+    const start = performance.now();
+    for (let last = 1; last <= 100; last++) expect(tracksBarSounds(tracks, timeSig, [1, last], true).count).toBe(20 * 4 * last);
+    // 마디 줄을 끌며 100번 바뀐 것과 같다. 여유를 크게 둔 값이다 (한 번에 20 ms)
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });
