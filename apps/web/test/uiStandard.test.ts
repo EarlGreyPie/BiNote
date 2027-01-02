@@ -1,10 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { contrastWithWhite } from "@mmlce/ui/onAccent";
+import { accentFill, contrast, deriveAccent, onAccent } from "@mmlce/ui/onAccent";
 import { describe, expect, it } from "vitest";
-import { accentOnGray, ACCENTS, applyAppearance, DARKER_PANELS, DEFAULT_APPEARANCE, densityOf, LIGHT_BACKGROUNDS, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
-
-/** 밝은 판 위 어두운 색의 대비 */
-const contrast = (ink: string, panel: string) => contrastWithWhite(ink) / contrastWithWhite(panel);
+import { ACCENT_SURFACES, accentOnGray, ACCENTS, applyAppearance, CLASSIC_DARK_TEXT_CONTRAST, DEFAULT_APPEARANCE, densityOf, LIGHT_BACKGROUNDS, paletteThemeOf, parseAppearance, parsePalette, themeAttrOf, themeKeyOf } from "../src/lib/appearance";
 
 /** 공통 UI 규격 2판 1걸음 (설계_UI표준_바이노트_맞추기.md A1·A2·지킴이) */
 const src = new URL("../src/", import.meta.url);
@@ -69,9 +66,11 @@ describe("색 묶음 (모던 미니멀, 1.1.0에 정식·처음 값)", () => {
     expect(themeKeyOf(DEFAULT_APPEARANCE, false)).toBe(themeKeyOf({ ...DEFAULT_APPEARANCE }, false));
   });
 
-  it("밀도는 입력 방식으로: 마우스 촘촘하게, 손가락 넉넉하게", () => {
-    expect(densityOf(false)).toBe("compact");
-    expect(densityOf(true)).toBe("roomy");
+  it("화면 간격: 자동은 입력 방식을 따르고(마우스 좁게, 터치 넓게), 직접 고르면 그 값", () => {
+    expect(densityOf("auto", false)).toBe("compact");
+    expect(densityOf("auto", true)).toBe("roomy");
+    expect(densityOf("compact", true)).toBe("compact");
+    expect(densityOf("roomy", false)).toBe("roomy");
   });
 });
 
@@ -137,7 +136,7 @@ describe("토큰 들이기 (옛 변수 → 역할 이름)", () => {
 // 기존 창과 같은 배경 막(rgb 0 0 0 / 0.4)·그림자·제목 글자 크기를 그대로 적었다. var(--…, #색) 뒤 값은 지웠다. 창 공통 변수가 생기면 함께 줄인다
 // 1.1.0-beta.5 (UI 규격 2걸음): 대화 창 공통 모양(@mmlce/ui controls.css)과 글자 7단계 변수(--size-*)로 54·1까지 줄였다.
 // 남은 글자 크기 하나는 화면 배율의 html 글자 크기(calc(16Px * --ui-scale))다
-// 1.1.0-beta.5 통합: 함께 합친 창(트랙 더하기, 버전, 서식, 벤딩)도 공통 창 모양으로 바꿔 50·1
+// 1.1.0-beta.5 통합: 함께 합친 창(트랙 더하기, 버전, 템플릿, 벤딩)도 공통 창 모양으로 바꿔 50·1
 const BASELINE = { colors: 46, fontSizes: 1 } as const;
 
 function styleSources(): { file: string; css: string }[] {
@@ -224,8 +223,11 @@ describe("컨트롤 통일 (2걸음)", () => {
     expect(body).not.toContain("--accent");
   });
 
-  it("아이콘 선 굵기는 1.5", () => {
-    expect(readFileSync(new URL("lib/Icon.svelte", src), "utf8")).toContain('stroke-width="1.5"');
+  it("아이콘 선은 화면에 보이는 굵기로 1, 상태 아이콘은 1.5 (공통 표준 5.1절)", () => {
+    const icon = readFileSync(new URL("lib/Icon.svelte", src), "utf8");
+    expect(icon).toContain("((status ? 1.5 : 1) * 24) / size");
+    expect(icon).toContain("stroke-width={stroke}");
+    expect(tokensCss).toContain("--icon-status-stroke:1.5");
   });
 
   it("본문 글자는 밀도를 따른다 (마우스 13, 손가락 14)", () => {
@@ -331,12 +333,12 @@ describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
   it("회색·짙은 회색: 글자와 표시 색이 판에서 읽히고, 고르지 않은 트랙은 바탕이 어두울수록 진하다", () => {
     const value = (body: string, name: string) => new RegExp(`${name}: ([^;]+);`).exec(body)?.[1] ?? "";
     const num = (bg: string, tail: string, name: string) => Number(value(block(`:root[data-light-bg="${bg}"]${tail}`), name));
-    for (const bg of ["midgray", "darkgray"] as const) {
+    for (const bg of ["midgray", "darkgray"]) {
       const body = block(`:root[data-theme="modern-minimal-light"][data-light-bg="${bg}"]`);
       const panel = value(body, "--bg-panel");
       for (const n of ["--text-primary", "--text-secondary", "--text-tertiary", "--state-live", "--state-stale", "--state-error", "--mml-octave", "--mml-length", "--mml-volume", "--mml-tie"]) expect(contrast(value(body, n), panel), `${bg} ${n}`).toBeGreaterThanOrEqual(4.5);
       for (const n of ["--event-tempo", "--event-meter", "--event-key", "--event-marker", "--event-memo", "--staff-line", "--state-idle", ...[1, 2, 3, 5, 6, 7, 8].map((k) => `--track-${k}`)]) expect(contrast(value(body, n), panel), `${bg} ${n}`).toBeGreaterThanOrEqual(3);
-      expect(DARKER_PANELS[bg]).toBe(panel);
+      for (const n of ["--bg-canvas", "--bg-panel", "--bg-raised"]) expect(contrast(value(body, "--line-control-strong"), value(body, n)), `${bg} ${n}`).toBeGreaterThanOrEqual(3);
     }
     for (const tail of ["", '[data-other-roll="outline"]', "[data-calm]", '[data-calm][data-other-roll="strong"]', '[data-calm][data-other-roll="outline"]', '[data-other-roll="strong"]']) {
       for (const n of tail === '[data-other-roll="strong"]' ? ["--roll-other-edge"] : ["--roll-other-fill", "--roll-other-edge"]) {
@@ -357,8 +359,8 @@ describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
     for (const a of ACCENTS) {
       expect(accentOnGray(a.light, undefined)).toBe(a.light);
       expect(accentOnGray(a.light, "gray")).toBe(a.light);
-      expect(contrast(accentOnGray(a.light, "midgray"), DARKER_PANELS.midgray), a.id).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(accentOnGray(a.light, "darkgray"), DARKER_PANELS.darkgray), a.id).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(accentOnGray(a.light, "midgray"), ACCENT_SURFACES.modernMidgray.bgPanel), a.id).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(accentOnGray(a.light, "darkgray"), ACCENT_SURFACES.modernDarkgray.bgPanel), a.id).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -368,7 +370,10 @@ describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
 
   it("확정한 바탕 값이고, 피아노 롤의 고르지 않은 트랙은 흰 바탕보다 진하고 고른 트랙보다 옅다", () => {
     const body = block(':root[data-theme="modern-minimal-light"][data-light-bg="gray"]');
-    for (const v of ["--bg-panel: #f2f3f5", "--bg-canvas: #e3e5e9", "--bg-sidebar: #dadce1"]) expect(body).toContain(v);
+    // 바탕 값은 공통 표준(tokens.css)이 정하고 app.css는 덮지 않는다
+    expect(body).not.toMatch(/--(?:bg|line|text|state)-/);
+    const tokensGray = tokensCss.slice(tokensCss.indexOf("[data-light-bg='gray']:not([data-surface='read']){"));
+    for (const v of ["--bg-panel:#F2F3F5", "--bg-canvas:#E3E5E9", "--bg-sidebar:#DADCE1"]) expect(tokensGray.slice(0, tokensGray.indexOf("}"))).toContain(v);
     const num = (sel: string, name: string) => Number(new RegExp(`${name}: ([\\d.]+);`).exec(block(sel))?.[1]);
     // [연회색 블록, 견줄 흰 바탕 블록]. 흰 바탕의 윤곽만은 차분하게 보기와 한 블록이다
     for (const [tail, white] of [
@@ -384,5 +389,168 @@ describe("밝은 화면 바탕 (1.1.0-rc.2)", () => {
         expect(on, tail + name).toBeLessThan(1);
       }
     }
+  });
+});
+
+describe("공통 표준 0.6.0 (1.1.5-beta.1)", () => {
+  /** applyAppearance가 단 속성과 변수 */
+  const applied = (change: Partial<typeof DEFAULT_APPEARANCE>, ctx: { systemDark: boolean; coarse?: boolean }) => {
+    const vars: Record<string, string> = {};
+    const root = { dataset: { controlLine: "strong" } as Record<string, string>, style: { setProperty: (k: string, v: string) => (vars[k] = v) } };
+    applyAppearance({ ...DEFAULT_APPEARANCE, ...change }, root as unknown as HTMLElement, ctx);
+    return { data: root.dataset, vars };
+  };
+
+  it("화면 간격과 입력란 테두리: 처음 값은 자동이고 모르는 값은 자동으로 읽는다", () => {
+    expect(parseAppearance(null)).toMatchObject({ density: "auto", controlLine: "auto" });
+    expect(parseAppearance(JSON.stringify({ density: "wide", controlLine: 3 }))).toMatchObject({ density: "auto", controlLine: "auto" });
+    expect(parseAppearance(JSON.stringify({ density: "roomy", controlLine: "strong" }))).toMatchObject({ density: "roomy", controlLine: "strong" });
+  });
+
+  it("문서에 단다: 자동 간격은 입력 방식을 따르고, 자동 테두리는 속성을 지워 시스템 요청을 따른다", () => {
+    expect(applied({}, { systemDark: false, coarse: true }).data.density).toBe("roomy");
+    expect(applied({ density: "compact" }, { systemDark: false, coarse: true }).data.density).toBe("compact");
+    expect(applied({}, { systemDark: false }).data.controlLine).toBeUndefined();
+    expect(applied({ controlLine: "base" }, { systemDark: false }).data.controlLine).toBe("base");
+    expect(applied({ controlLine: "strong" }, { systemDark: false }).data.controlLine).toBe("strong");
+  });
+
+  it("강조색을 계산하는 표면 색은 화면이 실제로 쓰는 값과 같다", () => {
+    const css = (body: string) => Object.fromEntries(["bgCanvas", "bgSidebar", "bgPanel", "bgRaised", "bgHover"].map((k) => [k, new RegExp(`--${kebab(k)}:\\s*(#\\w{6})`).exec(body)?.[1]?.toUpperCase()]));
+    const from = (selector: string) => {
+      const at = tokensCss.indexOf(selector);
+      expect(at, selector).toBeGreaterThanOrEqual(0);
+      return css(tokensCss.slice(at, tokensCss.indexOf("}", at)));
+    };
+    expect(ACCENT_SURFACES.modernLight).toEqual(from("[data-theme='modern-minimal-light']{"));
+    expect(ACCENT_SURFACES.modernDark).toEqual(from("[data-theme='modern-minimal-dark']{"));
+    expect(ACCENT_SURFACES.modernGray).toEqual(from("[data-light-bg='gray']:not([data-surface='read']){"));
+    for (const [bg, surface] of [["midgray", ACCENT_SURFACES.modernMidgray], ["darkgray", ACCENT_SURFACES.modernDarkgray]] as const) {
+      expect(surface).toEqual(css(block(`:root[data-theme="modern-minimal-light"][data-light-bg="${bg}"]`)));
+    }
+    expect(ACCENT_SURFACES.classicLight).toEqual(css(block(':root:not([data-theme^="modern-minimal"])')));
+    expect(ACCENT_SURFACES.classicDark).toEqual(css(block(':root[data-theme="dark"]')));
+  });
+
+  it("강조색 여섯 가지 모두 어느 바탕에서나 글자 4.5 : 1, 포커스 3 : 1을 넘는다", () => {
+    for (const a of ACCENTS) {
+      for (const [name, surface] of Object.entries(ACCENT_SURFACES)) {
+        const d = deriveAccent(name.endsWith("Dark") ? a.dark : a.light, surface);
+        for (const behind of [...Object.values(surface), d.soft]) {
+          expect(contrast(d.text, behind), `${a.id} ${name} text`).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(d.focus, behind), `${a.id} ${name} focus`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+    // 연회색 바탕을 고르면 글자 색도 그 바탕에 맞춘다
+    expect(applied({ lightBackground: "gray" }, { systemDark: false }).vars["--accent-text-light"]).not.toBe(applied({}, { systemDark: false }).vars["--accent-text-light"]);
+  });
+
+  it("바이노트 색의 진한 입력란 테두리도 바탕·패널·올린 면에서 3 : 1을 넘는다", () => {
+    for (const sel of [':root:not([data-theme^="modern-minimal"])', ":root:not([data-theme])", ':root[data-theme="dark"]']) {
+      const value = (name: string) => new RegExp(`--${name}: (#\\w{6});`).exec(block(sel))![1]!;
+      for (const s of ["bg-canvas", "bg-panel", "bg-raised"]) expect(contrast(value("line-control-strong"), value(s)), `${sel} ${s}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("화면 크기는 입력 방식이 아니라 화면 간격을 따른다 (마우스를 올릴 수 없어 늘 보여야 하는 단추만 입력 방식을 본다)", () => {
+    const bad = styleSources().flatMap(({ file, css }) => [...css.matchAll(/@media \(pointer: coarse\) \{\s*([^{]*)\{/g)].map((m) => `${file}: ${m[1]!.trim()}`));
+    expect(bad).toEqual(["lib/StructureList.svelte: .side .add-here"]);
+  });
+
+  it("브라우저의 물음 창(confirm·prompt·alert)을 쓰지 않는다: ask.svelte.ts의 창이나 토스트를 쓴다", () => {
+    const dir = new URL("../src/", import.meta.url);
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => /\.(ts|svelte)$/.test(f));
+    expect(files.length).toBeGreaterThan(100);
+    const bad = files.filter((f) => /(?<![\w.$])(?:window\.|globalThis\.)?(?:confirm|prompt|alert)\(/.test(readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8")));
+    expect(bad).toEqual([]);
+  });
+});
+
+/** 공통 표준 0.8: 강조색 면과 글자, 상태를 알리는 글 */
+describe("강조색 면과 상태 표시 (공통 표준 4.3절, 5.1절, 5.3절)", () => {
+  const CLASSIC_LIGHT = ':root:not([data-theme^="modern-minimal"])';
+  const DARKS = [":root:not([data-theme])", ':root[data-theme="dark"]', ':root[data-theme="modern-minimal-dark"]'];
+  const gray = (bg: string) => `:root[data-theme="modern-minimal-light"][data-light-bg="${bg}"]`;
+  const value = (body: string, name: string) => new RegExp(`${name}: ([^;]+);`).exec(body)?.[1] ?? "";
+  const setBy = (change: object) => {
+    const vars: Record<string, string> = {};
+    const root = { dataset: {}, style: { setProperty: (k: string, v: string) => (vars[k] = v) } };
+    applyAppearance({ ...DEFAULT_APPEARANCE, ...change }, root as unknown as HTMLElement, { systemDark: false });
+    return vars;
+  };
+
+  it("글자를 올리는 면은 다섯 색만 기준색과 다르고, 어느 바탕에서나 글자가 읽힌다", () => {
+    const different = ACCENTS.flatMap((a) => (["light", "dark"] as const).filter((m) => accentFill(a[m]) !== a[m].toUpperCase()).map((m) => `${a.id} ${m} ${accentFill(a[m])}`));
+    expect(different.sort()).toEqual(["green light #1A855B", "orange light #B95D10", "pink light #C74580", "purple dark #BAA2FF", "teal light #0E828C"]);
+    for (const { id } of ACCENTS)
+      for (const lightBackground of LIGHT_BACKGROUNDS) {
+        const vars = setBy({ accent: id, lightBackground });
+        for (const m of ["light", "dark"]) {
+          const [fill, on] = [vars[`--accent-fill-${m}`]!, vars[`--on-accent-${m}`]!];
+          expect(on, id).toBe(onAccent(fill));
+          expect(contrast(on, fill), `${id} ${lightBackground} ${m}`).toBeGreaterThanOrEqual(on === "#FFFFFF" ? 4.5 : 8.6);
+        }
+      }
+    expect(block(":root")).toContain("--accent-fill: var(--accent-fill-light, ");
+    for (const sel of DARKS) expect(block(sel)).toContain("--accent-fill: var(--accent-fill-dark, ");
+  });
+
+  it("어두운 테마의 강조색 글자: 모던 미니멀 6.3 : 1, 바이노트 색 6.5 : 1, CSS의 처음 값은 파랑의 계산값", () => {
+    for (const a of ACCENTS)
+      for (const [palette, surface, least] of [["modern", ACCENT_SURFACES.modernDark, 6.3], ["classic", ACCENT_SURFACES.classicDark, CLASSIC_DARK_TEXT_CONTRAST]] as const) {
+        const text = setBy({ accent: a.id, palette })["--accent-text-dark"]!;
+        for (const behind of [...Object.values(surface), deriveAccent(a.dark, surface).soft]) expect(contrast(text, behind), `${a.id} ${palette}`).toBeGreaterThanOrEqual(least);
+      }
+    const blue = (palette: string) => `--accent-text: var(--accent-text-dark, ${setBy({ accent: "blue", palette })["--accent-text-dark"]!.toLowerCase()});`;
+    expect(blue("modern")).toContain("#99c3fe");
+    expect(blue("classic")).toContain("#93bfff");
+    for (const sel of DARKS) expect(block(sel)).toContain(blue(sel.includes("modern") ? "modern" : "classic"));
+  });
+
+  it("상태 상자: 어느 바탕에서나 글자 4.5 : 1, 아이콘 3 : 1을 넘고, 회색과 짙은 회색은 규격 값을 쓴다", () => {
+    const root = [...appCss.matchAll(/^:root \{([^}]*)\}/gm)].map((m) => m[1]!).join("\n");
+    const mix = (fg: string, bg: string, percent: number) =>
+      `#${[1, 3, 5].map((i) => Math.round((parseInt(fg.slice(i, i + 2), 16) * percent + parseInt(bg.slice(i, i + 2), 16) * (100 - percent)) / 100).toString(16).padStart(2, "0")).join("")}`;
+    const boxes = [["info", "text-secondary"], ["stale", "state-stale-icon"], ["error", "state-error"], ["live", "state-live"]] as const;
+    const percent = (name: string) => (name === "error" ? 16 : 10);
+    for (const [name, icon] of boxes) {
+      expect(value(root, `--state-${name}-soft`)).toBe(`color-mix(in srgb, var(--${icon}) ${percent(name)}%, var(--bg-panel))`);
+      expect(value(root, `--state-${name}-line`)).toBe(`color-mix(in srgb, var(--${icon}) 40%, var(--bg-panel))`);
+    }
+    const want: Record<string, readonly string[]> = {
+      [gray("midgray")]: ["#dedfe2", "#e6e2da", "#e7d0d3", "#d9e3e1"],
+      [gray("darkgray")]: ["#d4d6d9", "#dbd8d2", "#dcc7cb", "#d0dad8"],
+    };
+    for (const sel of [CLASSIC_LIGHT, DARKS[0]!, DARKS[1]!, gray("midgray"), gray("darkgray")]) {
+      const body = block(sel);
+      boxes.forEach(([name, icon], i) => {
+        const color = value(body, `--${icon}`);
+        const set = value(body, `--state-${name}-soft`);
+        expect(set, `${sel} ${name}`).toBe(want[sel]?.[i] ?? "");
+        const soft = set || mix(color, value(body, "--bg-panel"), percent(name));
+        expect(contrast(value(body, "--text-primary"), soft), `${sel} ${name}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(color, soft), `${sel} ${name}`).toBeGreaterThanOrEqual(3);
+      });
+      for (const n of ["--bg-canvas", "--bg-panel", "--bg-raised"]) expect(contrast(value(body, "--state-stale-icon"), value(body, n)), `${sel} ${n}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("위험 동작 버튼: 어두운 테마의 호버는 검은색 8%, 누름은 16%", () => {
+    for (const sel of DARKS) {
+      expect(block(sel)).toContain("--danger-hover-amount: 8%;");
+      expect(block(sel)).toContain("--danger-press-amount: 16%;");
+    }
+  });
+
+  it("문장에는 상태 색 글자를 쓰지 않는다: 예전 이름(--warn, .error)과 노란 글자 문단이 다시 생기지 않는다", () => {
+    const dir = new URL("../src/", import.meta.url);
+    const bad: string[] = [];
+    for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((x) => /\.(svelte|css)$/.test(x))) {
+      const text = readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8");
+      if (/var\(--warn\b/.test(text)) bad.push(`${f}: --warn`);
+      for (const m of text.matchAll(/<p[^>]*class="[^"]*(?<![\w-])(?:warn|error|bad)(?![\w-])[^"]*"/g)) bad.push(`${f}: ${m[0]}`);
+    }
+    expect(bad).toEqual([]);
   });
 });

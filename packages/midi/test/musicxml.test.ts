@@ -276,7 +276,9 @@ describe("MusicXML 쓰기", () => {
     const xml = songToMusicXml(song, { volumeMax: 15, date: "2026-10-27" });
     expect(xml).toContain("<work-title>왕복 &lt;곡&gt;</work-title>");
     expect(xml).toContain('<time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes></time-modification>');
-    expect(xml).toContain('<slide type="start" line-type="solid"/>');
+    // 다른 높이 &는 이음줄로 (slide는 슬라이드·벤딩 창으로 만든 것만)
+    expect(xml).toContain('<slur number="1" type="start"/>');
+    expect(xml).not.toContain("<slide");
     expect(xml).toContain("<technical><string>5</string></technical>");
     const { analysis, report } = readMusicXml(xml);
     expect(report.fromBiNote).toBe(true);
@@ -657,5 +659,79 @@ describe("Codex 재점검 (beta.32)", () => {
     const { notes, moved } = fitWritable([n("a", rat(0), rat(1, 64), 60), n("b", rat(1, 64), rat(15, 64), 62)], limit);
     expect(moved).toBeGreaterThan(0);
     expect(notes.map((x) => key(x.dur))).toEqual(["1/32", "7/32"]);
+  });
+});
+
+describe("오선보 다듬기 내보내기 (noteMarks)", () => {
+  const n = (id: string, at: number, pitch: number, more: Partial<Note> = {}): Note => ({ id, start: rat(at), dur: rat(1), pitch, vol: 10, tie: "none", ...more });
+  const song: Song = {
+    ...emptySong({ title: "", author: "", profileId: "mobile" }),
+    players: [{ id: "p", name: "p", instrument: { canonical: "flute" } }, { id: "q", name: "q", instrument: { canonical: "flute" } }],
+    tracks: ["p", "q"].map((id) => ({ id, playerId: id, name: id, color: "", role: "free", mute: false, solo: false, notes: [n(`${id}0`, 0, 73, { pitchName: "db" }), n(`${id}1`, 1, 84, { ottava: 1 }), n(`${id}2`, 2, 72), n(`${id}3`, 3, 72)] }) as unknown as Song["tracks"][number]),
+    markers: [{ id: "m1", at: rat(1), label: "A & B" }, { id: "m2", at: rat(2), label: "줄 바꿈", kind: "memo", print: "line" }, { id: "m3", at: rat(3), label: "쪽 바꿈", kind: "memo", print: "page" }],
+  };
+  it("고른 이름, 8va, 줄·쪽 바꿈, 마커 이름을 첫 파트에 적고, 다시 읽은 음은 그대로다", () => {
+    const xml = songToMusicXml(song, { noteMarks: true });
+    expect(xml.match(/<print new-system="yes"\/>/g)).toHaveLength(1);
+    expect(xml.match(/<print new-page="yes"\/>/g)).toHaveLength(1);
+    expect(xml.match(/<rehearsal>A &amp; B<\/rehearsal>/g)).toHaveLength(1);
+    expect(xml).toMatch(/<step>D<\/step>\s*<alter>-1<\/alter>/);
+    expect(xml.match(/<octave-shift type="down"/g)).toHaveLength(2);
+    // print는 마디의 첫 요소
+    expect(xml).toMatch(/<measure number="3">\s*<print new-system/);
+    const plain = songToMusicXml(song, {});
+    expect(plain).not.toMatch(/<print|<rehearsal|octave-shift/);
+    const pitches = (x: string) => {
+      const { analysis } = readMusicXml(x);
+      return midiToSong(analysis, planOf(analysis), MOBILE_PROFILE).song.tracks.map((t) => soundNotes(t.notes).map((m) => [m.pitch, key(m.start), key(m.dur)]));
+    };
+    expect(pitches(xml)).toEqual(pitches(plain));
+  });
+
+  describe("한 단에 다 적지 못하는 8va (Codex #674)", () => {
+    const part = (canonical: string, ...lists: Note[][]): Song => ({
+      ...emptySong({ title: "", author: "", profileId: "mobile" }),
+      players: [{ id: "p", name: "p", instrument: { canonical } }],
+      tracks: lists.map((notes, k) => ({ id: `t${k}`, playerId: "p", name: `t${k}`, color: "", role: "free", mute: false, solo: false, notes })) as unknown as Song["tracks"],
+    });
+    /** [높이 글자, 단] */
+    const seats = (xml: string) => [...xml.matchAll(/<note[^>]*><pitch><step>(.)<\/step>.*?<octave>(\d)<\/octave>.*?<\/note>/g)].map((m) => `${m[1]}${m[2]}/${/<staff>(\d)/.exec(m[0])?.[1] ?? "-"}`);
+    const shifts = (xml: string) => [...xml.matchAll(/<octave-shift type="(\w+)".*?<\/direction>/g)].map((m) => `${m[1]}/${/<staff>(\d)/.exec(m[0])?.[1] ?? "-"}`);
+    const heard = (xml: string) => {
+      const { analysis } = readMusicXml(xml);
+      return midiToSong(analysis, planOf(analysis), MOBILE_PROFILE)
+        .song.tracks.flatMap((t) => soundNotes(t.notes).map((m) => `${key(m.start)} ${m.pitch} ${key(m.dur)} v${m.vol}`))
+        .sort();
+    };
+
+    it("피아노는 오선보처럼 위아래 단으로 나눠 위 단에만 꺾쇠를 적고, 다시 읽은 음은 그대로다", () => {
+      const song = part("piano", [n("a", 0, 84, { ottava: 1 }), n("b", 1, 84)], [n("c", 0, 48, { vol: 6 }), n("d", 1, 48)]);
+      const xml = songToMusicXml(song, { noteMarks: true });
+      expect(xml).toMatch(/<staves>2<\/staves>\s*<clef number="1"><sign>G<\/sign><line>2<\/line><\/clef>\s*<clef number="2"><sign>F<\/sign>/);
+      expect(seats(xml)).toEqual(["C6/1", "C3/2", "C6/1", "C3/2"]);
+      expect(shifts(xml)).toEqual(["down/1", "stop/1"]);
+      expect(heard(xml)).toEqual(heard(songToMusicXml(song)));
+    });
+
+    it("트랙이 하나인 피아노는 음마다 가온 도로 나누고, 쉼표는 다음 음의 단에 적는다", () => {
+      const half = { dur: rat(1, 2) };
+      const song = part("piano", [n("a", 0, 48, half), { ...n("b", 1, 84, { ...half, ottava: 1 }), start: rat(3, 4), dur: rat(1, 4) }], [n("c", 0, 50, { dur: rat(1) })]);
+      const xml = songToMusicXml(song, { noteMarks: true });
+      expect(seats(xml)).toEqual(["C3/2", "C6/1", "D3/2"]);
+      expect(xml).toMatch(/<rest\/><duration>\d+<\/duration><voice>1<\/voice><type>quarter<\/type><staff>1<\/staff>/);
+      expect(shifts(xml)).toEqual(["down/1", "stop/1"]);
+    });
+
+    it("한 단으로 그리는 악기는 트랙마다 단을 나눈다. 나누지 않아도 다 적히면 한 단 그대로다", () => {
+      const apart = part("flute", [n("a", 0, 84, { ottava: 1 })], [n("c", 0, 72)]);
+      const xml = songToMusicXml(apart, { noteMarks: true });
+      expect(seats(xml)).toEqual(["C6/1", "C5/2"]);
+      expect(shifts(xml)).toEqual(["down/1", "stop/1"]);
+      expect(heard(xml)).toEqual(heard(songToMusicXml(apart)));
+      for (const song of [part("flute", [n("a", 0, 84, { ottava: 1 })], [n("c", 0, 79, { ottava: 1 })]), part("piano", [n("a", 0, 84, { ottava: 1 })], [n("c", 1, 48)]), part("piano", [n("a", 0, 84)], [n("c", 0, 48)])])
+        expect(songToMusicXml(song, { noteMarks: true })).not.toMatch(/<staff>|<staves>|<clef number/);
+      // 표기를 끄면 나누지 않는다
+      expect(songToMusicXml(apart)).not.toMatch(/<staff>|octave-shift/);
+    });
   });
 });

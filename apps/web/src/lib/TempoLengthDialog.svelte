@@ -46,6 +46,7 @@
 </script>
 
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import type { BarRange } from "@mmlce/core";
   import BarTargetRow, { barTarget, initialBarMode, type BarMode, type TempoTarget } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
@@ -65,7 +66,7 @@
     jumps: readonly TempoJumpRow[];
     preview: (target: TempoTarget, settings: TempoLengthSettings) => TempoLengthPreview | undefined;
     /** 바꾼다. 바꾸지 못했으면 그 까닭을 돌려주고 창은 열어 둔다 */
-    onapply: (target: TempoTarget, settings: TempoLengthSettings) => string | undefined;
+    onapply: (target: TempoTarget, settings: TempoLengthSettings) => Promise<string | undefined>;
     /** 튀는 곳 하나를 반복 구간으로 */
     onjump: (index: number) => void;
     onclose: () => void;
@@ -121,19 +122,22 @@
     dialog.showModal();
   });
 
-  function apply() {
+  async function apply() {
     if (!ready || !target) return;
-    const message = onapply(target, settings);
+    const message = await onapply(target, settings);
     if (message === undefined) dialog.close();
     else error = message;
   }
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.tempoLength")}</h2>
+{/snippet}
   <p class="muted">{t("ui.tempoLengthHelp")}</p>
   <BarTargetRow name="tempo-length-bars" {loopBars} {loopRange} bind:mode={barMode} bind:text={barText} onpick={() => ((jumped = false), (error = ""))} />
-  {#if barMode === "all"}<p class="warn small">{t("ui.tempoLengthWholeSong")}</p>{/if}
+  {#if barMode === "all"}<p class="msg-warn small">{t("ui.tempoLengthWholeSong")}</p>{/if}
   <div class="row">
     <span class="name">{t("ui.tempoLengthUnit")}</span>
     <div class="seg">
@@ -181,7 +185,7 @@
       <p>{t("ui.tempoLengthFound", { found: result.found.found, total: result.found.total })}</p>
     {/if}
     {#if result.none}
-      <p class="warn">{result.none}</p>
+      <p class="msg-warn">{result.none}</p>
     {:else}
       <p>
         {t("ui.tempoSnapCount", { before: result.tempos.before, after: result.tempos.after })} · {t("ui.tempoLengthError", { ms: result.errorMs })} ·
@@ -189,8 +193,8 @@
       </p>
       {#if result.spans.length > 0}<p class="muted small">{result.spans.join(" · ")}</p>{/if}
       {#if result.meters.length > 0}<p>{t("ui.tempoLengthMeters", { list: result.meters.join(", ") })}</p>{/if}
-      {#if result.collapsed > 0}<p class="warn">{t("ui.tempoLengthCollapsed", { n: result.collapsed })}</p>{/if}
-      {#if result.merged > 0}<p class:warn={result.mergedMade > 0}>{t(result.mergedMade > 0 ? "ui.tempoLengthMergedMade" : "ui.tempoLengthMerged", { n: result.merged, made: result.mergedMade })}</p>{/if}
+      {#if result.collapsed > 0}<p class="msg-warn">{t("ui.tempoLengthCollapsed", { n: result.collapsed })}</p>{/if}
+      {#if result.merged > 0}<p class:msg-warn={result.mergedMade > 0}>{t(result.mergedMade > 0 ? "ui.tempoLengthMergedMade" : "ui.tempoLengthMerged", { n: result.merged, made: result.mergedMade })}</p>{/if}
       {#if result.rows.length > 0}
         <p class="muted">{t("ui.tempoRampChars", { limit })}</p>
         <ul class="rows">
@@ -199,10 +203,10 @@
           {/each}
         </ul>
       {/if}
-      {#if over}<p class="warn">{t("ui.tempoLengthOver")}</p>{/if}
+      {#if over}<p class="msg-warn">{t("ui.tempoLengthOver")}</p>{/if}
     {/if}
   {/if}
-  {#if error}<p class="warn">{error}</p>{/if}
+  {#if error}<p class="msg-error">{error}</p>{/if}
   <details bind:open={showJumps}>
     <summary>{t("ui.tempoLengthJumps", { n: jumps.length })}</summary>
     {#if jumps.length === 0}
@@ -216,18 +220,17 @@
       </ul>
     {/if}
   </details>
-  <div class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ready} onclick={apply}>{t("ui.eventApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 8px;
@@ -253,7 +256,7 @@
     flex-wrap: wrap;
   }
   .warn {
-    color: var(--warn, #c48a00);
+    color: var(--danger);
   }
   .rows,
   .jumps {
@@ -274,8 +277,5 @@
   }
   details {
     margin-top: 10px;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

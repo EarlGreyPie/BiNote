@@ -1,4 +1,4 @@
-import { add, barAt, cmp, songProfile, tempoClock, toFloat, type Note, type Rat, type Song } from "@mmlce/core";
+import { soundedNotes, add, barAt, cmp, songJoins, songProfile, tempoClock, toFloat, type Note, type Rat, type Song } from "@mmlce/core";
 import type { FileDiagnostic } from "./common.js";
 
 /**
@@ -51,6 +51,7 @@ function sounds(notes: readonly Note[]): Sound[] {
 /** 쓴 곡(song, 트랙은 적은 순서대로)과 그 글을 다시 읽은 곡(back)의 소리가 같은지 */
 export function readBack(song: Song, back: Song, options: ReadBackOptions = {}): ReadBackResult {
   const { octave } = songProfile(song);
+  const joins = songJoins(song);
   const slack = (options.slack ?? 0) + 1e-9;
   const wantAt = tempoClock(song.tempo);
   const gotAt = tempoClock(back.tempo);
@@ -66,8 +67,8 @@ export function readBack(song: Song, back: Song, options: ReadBackOptions = {}):
   };
   const read = back.tracks.filter((t) => t.notes.length > 0);
   song.tracks.filter((t) => t.notes.length > 0).forEach((track, k) => {
-    const want = sounds(track.notes);
-    const got = sounds(read[k]?.notes ?? []);
+    const want = sounds(soundedNotes(track.notes, joins));
+    const got = sounds(soundedNotes(read[k]?.notes ?? [], joins));
     // 자리 순서로 짝짓는다. 하나가 빠지면 뒤가 모두 밀리지 않게, 자리가 다르면 앞선 쪽만 넘긴다
     let j = 0;
     for (const w of want) {

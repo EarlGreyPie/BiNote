@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptySong, MOBILE_PROFILE, rat, type Song, type Track } from "@mmlce/core";
 import { parseTrackText } from "@mmlce/mml";
 import { analyzeSong } from "../src/lib/analysis";
-import { isCopied, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, pasteSlots, previewRows, songOrdered, tempoAdvice, trackStamp, type PasteOrder } from "../src/lib/output";
+import { isCopied, newTracksToPick, nextExportPick, outputRows, pasteOrderAdd, pasteOrderOf, pasteOrderRemove, pasteOrderMove, pasteOrderShift, pasteSlots, previewRows, songOrdered, tempoAdvice, trackStamp, tracksLeftOut, type PasteOrder } from "../src/lib/output";
 
 function track(id: string, playerId: string, text: string): Track {
   return { id, playerId, name: id, color: "", role: "free", mute: false, solo: false, notes: parseTrackText(id, { text }).notes, spelling: {} };
@@ -78,7 +78,7 @@ describe("previewRows", () => {
     const before = song([track("a", "p1", "c4 c4 c4"), track("b", "p1", "d1"), track("c", "p1", "e1e1e1e1e1")]);
     // 첫 트랙 원문에도 템포를 적어 다른 트랙 글은 그대로 (원문에 템포가 없으면 원문 없는 다음 트랙이 템포를 받는다)
     const after: Song = { ...before, tracks: before.tracks.map((t) => (t.id === "a" ? { ...t, mml: { text: "t120ccc" } } : t)) };
-    const rows = previewRows(before, after, { ...MOBILE_PROFILE, charLimitPerScore: 3 });
+    const rows = previewRows(before, after, { ...MOBILE_PROFILE, charLimitPerScore: 4 });
     expect(rows.map((r) => [r.trackId, r.after])).toEqual([
       ["a", 7],
       ["c", rows.find((r) => r.trackId === "c")!.before],
@@ -125,11 +125,33 @@ describe("MML로 내보내기: 다음에 복사할 트랙", () => {
     expect(isCopied({ ...s, tracks: [track("a", "p1", "c4"), s.tracks[1]!] }, copied, "a")).toBe(true);
   });
 
+  it("다른 악보를 늘여 곡 끝이 달라지면 복사됨이 풀린다 (짧은 악보는 곡 끝까지 채워 복사한다)", () => {
+    const s = song([track("a", "p1", "c4"), track("b", "p2", "d2")]);
+    const copied = new Map([["a", trackStamp(s, s.tracks[0]!)]]);
+    expect(isCopied({ ...s, tracks: [s.tracks[0]!, track("b", "p2", "e2")] }, copied, "a")).toBe(true);
+    expect(isCopied({ ...s, tracks: [s.tracks[0]!, track("b", "p2", "d1")] }, copied, "a")).toBe(false);
+  });
+
   it("복사 뒤 곡 템포를 바꾸면 복사됨이 풀린다 (템포를 넣어 복사한 글이 달라진다)", () => {
     const s = song([track("a", "p1", "c4")]);
     const copied = new Map([["a", trackStamp(s, s.tracks[0]!)]]);
     expect(isCopied(s, copied, "a")).toBe(true);
     expect(isCopied({ ...s, tempo: [{ at: rat(0), bpm: 90 }] }, copied, "a")).toBe(false);
+  });
+
+  it("복사 뒤 둘이 나눠 연주를 켜거나 끄면 그 악보의 복사됨만 풀린다 (붙여넣는 장이 달라진다)", () => {
+    const six = song([..."abcdef"].map((id) => track(id, "p1", "c4")).concat(track("box", "p2", "c4")));
+    const duo: Song = { ...six, players: six.players.map((p) => (p.id === "p1" ? { ...p, duoPlay: true as const } : p)) };
+    const stamps = (s: Song) => new Map(s.tracks.map((t) => [t.id, trackStamp(s, t)]));
+    expect(isCopied(duo, stamps(six), "a")).toBe(false);
+    expect(isCopied(duo, stamps(six), "f")).toBe(false);
+    expect(isCopied(duo, stamps(six), "box")).toBe(true);
+    expect(isCopied(six, stamps(duo), "a")).toBe(false);
+    expect(isCopied(duo, stamps(duo), "f")).toBe(true);
+    // 켜 두었어도 나눌 수 없는 악보면 붙여넣는 글이 그대로다
+    const few = song([track("a", "p1", "c4")]);
+    const fewOn: Song = { ...few, players: few.players.map((p) => ({ ...p, duoPlay: true as const })) };
+    expect(isCopied(fewOn, stamps(few), "a")).toBe(true);
   });
 });
 
@@ -216,5 +238,27 @@ describe("붙여넣는 순서 끌어 옮기기·칸 목록 (1.1)", () => {
       { kind: "silent", id: "c" },
       { kind: "empty" },
     ]);
+  });
+});
+
+describe("창을 띄운 채 생긴 새 트랙과 빠진 트랙 알림", () => {
+  const scores = [{ trackIds: ["a", "b", "new"] }, { trackIds: ["x", "new2"] }];
+  const before = new Set(["a", "b", "x"]);
+  it("고른 악보에 생긴 새 트랙만 함께 고른다", () => {
+    expect(newTracksToPick(scores, before, ["a"], new Set(), 6)).toEqual(["new"]);
+    expect(newTracksToPick(scores, before, [], new Set(), 6)).toEqual([]);
+    // 원래 있던 트랙(b)은 켜지 않는다
+    expect(newTracksToPick(scores, new Set(["a", "b", "x", "new", "new2"]), ["a"], new Set(), 6)).toEqual([]);
+  });
+  it("직접 뺀 트랙은 다시 켜지 않고, 한도를 넘지 않는다", () => {
+    expect(newTracksToPick(scores, before, ["a"], new Set(["new"]), 6)).toEqual([]);
+    expect(newTracksToPick(scores, before, ["a", "b"], new Set(), 2)).toEqual([]);
+    expect(newTracksToPick(scores, before, ["a", "x"], new Set(), 3)).toEqual(["new"]);
+  });
+  it("일부만 고른 악보에서 음이 있고 아직 복사하지 않은 트랙을 알린다", () => {
+    const sounds = (id: string) => id !== "new";
+    expect(tracksLeftOut(scores, ["a"], sounds, () => false)).toEqual(["b"]);
+    expect(tracksLeftOut(scores, ["a"], sounds, (id) => id === "b")).toEqual([]);
+    expect(tracksLeftOut(scores, ["a", "b", "new"], sounds, () => false)).toEqual([]);
   });
 });

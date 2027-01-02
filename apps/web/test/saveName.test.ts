@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BASE_NAME, FREE_NAME_LIMIT, freeName, saveBaseName } from "../src/lib/saveName";
+import { DEFAULT_BASE_NAME, FREE_NAME_LIMIT, freeName, importedName, saveBaseName } from "../src/lib/saveName";
 
 describe("saveBaseName: 저장 파일 이름", () => {
   it("불러온 파일이 없으면 new project", () => {
@@ -15,6 +15,16 @@ describe("saveBaseName: 저장 파일 이름", () => {
   });
   it("확장자가 없으면 그대로", () => {
     expect(saveBaseName("song")).toBe("song");
+  });
+});
+
+describe("importedName: 가져온 곡의 이름", () => {
+  it("MIDI·MusicXML 확장자를 프로젝트 확장자로 바꾼다", () => {
+    for (const ext of [".mid", ".MIDI", ".musicxml", ".mxl", ".xml"]) expect(importedName(`a.b${ext}`, ".mme")).toBe("a.b.mme");
+  });
+  it("이름이 없거나 다른 확장자면 그대로", () => {
+    expect(importedName("", ".mme")).toBe("");
+    expect(importedName("song.mml", ".mme")).toBe("song.mml");
   });
 });
 

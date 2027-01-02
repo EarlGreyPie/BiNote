@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beatPlace, handSplit, noteWeight, rat, type WeighContext } from "../src/index.js";
+import { beatPlace, handSplit, NOTE_WEIGHT, noteWeight, rat, type WeighContext } from "../src/index.js";
 
 const quarter = { pitch: 64, length: 0.25, vol: 8 };
 const middle: WeighContext = { others: [48, 79], place: "off", refVol: 8 };
@@ -26,6 +26,13 @@ describe("음 점수", () => {
     expect(noteWeight(quarter, { ...middle, place: "bar" })).toBeGreaterThan(noteWeight(quarter, { ...middle, place: "beat" }));
     expect(noteWeight(quarter, { ...middle, hole: true })).toBeGreaterThan(base);
   });
+});
+
+it("혼자 울리는 음은 alone을 줄 때만 더 무겁다 (화음 병합은 주지 않아 결과가 그대로다)", () => {
+  const n = { pitch: 60, length: 0.25, vol: 12 };
+  const context = { others: [], place: "beat", refVol: 12 } as const;
+  expect(noteWeight(n, { ...context, alone: true })).toBe(noteWeight(n, context) + NOTE_WEIGHT.alone);
+  expect(noteWeight(n, { ...context, others: [48, 72], alone: true })).toBe(noteWeight(n, { ...context, others: [48, 72] }));
 });
 
 it("박 자리: 마디 첫 박, 박, 그 사이", () => {

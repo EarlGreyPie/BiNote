@@ -1,9 +1,10 @@
 import { add, cmp, div, mul, rat, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { chainSampleEnd, crossesTimbre, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
+import { joinsPitches, chainSampleEnd, tieCrosses, fallsSilent, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
 import { roomBefore } from "./grace.js";
 import { gameLengths, shortestLength, type LengthLimit } from "./note-length.js";
 import { replaceNotes, tieChains } from "./note-edit.js";
+import { tieOffset, timbreCrossings } from "./tie-crossing.js";
 import { positionToSeconds } from "./time.js";
 
 /**
@@ -40,7 +41,7 @@ export interface SlideOptions {
   readonly timing?: "on" | "before";
   /**
    * 음색 경계에서 끊기: 만든 사슬이 게임의 샘플 구간 경계(o3e·o4e·o5f 등)를 넘는 곳에서 &를 빼고 다시 친다
-   * (&로 넘으면 게임은 새 구간 샘플로 바꿔 타서 음색이 튄다). 원래 있던 &는 건드리지 않는다
+   * (&로 넘으면 게임에서 뒤 음의 높이나 음색이 달라진다, tie-crossing.ts). 원래 있던 &는 건드리지 않는다
    */
   readonly breakAtZones?: boolean;
   /** 한 걸음 길이. 없으면 자동 (미끄러지는 길이를 걸음 수로 똑같이 나눔) */
@@ -76,7 +77,9 @@ export interface SlideResult {
   readonly zoneBreaks: number;
   /** 끊지 않고 음색 경계를 &로 넘는 곳 수 (breakAtZones를 끈 때) */
   readonly zoneCrossings: number;
-  /** 음색 경계 바로 뒤 음 id (끊었으면 다시 치는 음, 아니면 음색이 튀는 음). 미리 보기 표시용 */
+  /** 그 가운데 게임에서 틀린 높이로 난다고 잰 곳 수 (tie-crossing.ts) */
+  readonly zoneWrong: number;
+  /** 음색 경계 바로 뒤 음 id (끊었으면 다시 치는 음, 아니면 높이나 음색이 달라지는 음). 미리 보기 표시용 */
   readonly zoneAt: readonly string[];
   /** 잠긴 트랙이라 바꾸지 않음 */
   readonly locked: boolean;
@@ -89,6 +92,8 @@ export interface SlideSkipped {
   readonly short: number;
   readonly tied: number;
   readonly unsplittable: number;
+  /** 사이 음이나 도착 음이 이 악기에서 소리 나지 않음 */
+  readonly range: number;
   readonly zone: number;
 }
 
@@ -147,8 +152,8 @@ function splitRun(L: Rat, most: number, least: number, limit: LengthLimit, step:
 }
 
 export function planSlide(song: Song, trackId: string, picked: readonly Note[], options: SlideOptions, profile: GameProfile, newId: () => string): SlideResult {
-  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0 };
-  const empty = { made: 0, chain: [], skipped, shortened: 0, skippedSemitones: 0, sampleCut: 0, zoneBreaks: 0, zoneCrossings: 0, zoneAt: [], locked: false };
+  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0, range: 0 };
+  const empty = { made: 0, chain: [], skipped, shortened: 0, skippedSemitones: 0, sampleCut: 0, zoneBreaks: 0, zoneCrossings: 0, zoneWrong: 0, zoneAt: [], locked: false };
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track || picked.length === 0) return empty;
   if (options.locked?.has(trackId)) return { ...empty, locked: true };
@@ -202,15 +207,17 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
   const zoneAt: string[] = [];
   let zoneBreaks = 0;
   let zoneCrossings = 0;
+  let zoneWrong = 0;
   /** 만든 사슬 조각(시간 순)에서 음색 경계를 &로 넘는 곳: 끊기를 켰으면 앞 음의 &를 빼고, 아니면 센다 */
   const zones = (part: Note[]) => {
     for (let j = 0; j + 1 < part.length; j++) {
       const a = part[j]!;
       const b = part[j + 1]!;
-      if (a.tie !== "next" || a.pitch === b.pitch || !crossesTimbre(profile, options.instrument, a.pitch, b.pitch)) continue;
+      if (a.tie !== "next" || a.pitch === b.pitch || !tieCrosses(profile, options.instrument, a.pitch, b.pitch)) continue;
       zoneAt.push(b.id);
       if (!options.breakAtZones) {
         zoneCrossings++;
+        if (tieOffset(profile, options.instrument, a.pitch, b.pitch) !== undefined) zoneWrong++;
         continue;
       }
       part[j] = { ...a, tie: "none" };
@@ -244,14 +251,15 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
           continue;
         }
         // 끊기를 켰는데 경계를 넘으면 걸 &가 없다 (원래 &가 있던 쌍은 건드리지 않는다)
-        if (options.breakAtZones && crossesTimbre(profile, options.instrument, a.pitch, b.pitch)) {
+        if (options.breakAtZones && tieCrosses(profile, options.instrument, a.pitch, b.pitch)) {
           skipped.zone++;
           continue;
         }
         if (a.tie !== "next") changes.set(a.id, { ...a, tie: "next" });
-        if (crossesTimbre(profile, options.instrument, a.pitch, b.pitch)) {
+        if (tieCrosses(profile, options.instrument, a.pitch, b.pitch)) {
           zoneAt.push(b.id);
           zoneCrossings++;
+          if (tieOffset(profile, options.instrument, a.pitch, b.pitch) !== undefined) zoneWrong++;
         }
         linkedHead.set(b.id, head);
         chainIds.push(a.id, b.id);
@@ -271,6 +279,10 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
       }
       const k = run.durs.length;
       const pitches = run.durs.map((_, j) => pitchAt(a.pitch, d, sign, j + 1, k + 1));
+      if (fallsSilent(a.pitch, pitches, range)) {
+        skipped.range++;
+        continue;
+      }
       if (!withinBend(head.pitch, [...pitches, ...after.map((x) => x.pitch)])) {
         skipped.bend++;
         continue;
@@ -350,6 +362,10 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
       const outPitches = runOut.durs.map((_, j) => pitchAt(n.pitch, sOut, signOut, j + 1, runOut.durs.length));
       const head = wantIn ? far : chainOf.get(n.id)![0]!.pitch;
       const rest = wantIn && !wantOut ? (chainOf.get(n.id) ?? [n]) : [];
+      if (fallsSilent(n.pitch, [...inPitches, ...outPitches], range)) {
+        skipped.range++;
+        continue;
+      }
       if (!withinBend(head, [...inPitches, n.pitch, ...outPitches, ...rest.map((x) => x.pitch)])) {
         skipped.bend++;
         continue;
@@ -361,7 +377,7 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
       let edit: Note | undefined;
       if (wantIn && !cutIn) {
         // 박 앞: 꾸밈음과 같은 자리 계산으로 앞 음 꼬리(또는 쉼표)에서 가져온다
-        const own = replaceNotes(track.notes, changes, new Set(changes.keys())).sort((a, b) => cmp(a.start, b.start));
+        const own = replaceNotes(track.notes, changes, new Set(changes.keys()), joinsPitches(profile)).sort((a, b) => cmp(a.start, b.start));
         const fit = roomBefore(own, n, Rin, canWrite, shortest);
         if (!fit.ok) {
           if (fit.why === "short") skipped.short++;
@@ -397,9 +413,9 @@ export function planSlide(song: Song, trackId: string, picked: readonly Note[], 
   }
 
   if (made === 0) return { ...empty, skipped, shortened, skippedSemitones };
-  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()));
+  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()), joinsPitches(profile));
   const sampleCut = sampleCutChains(song, notes, touched, profile, options.instrument);
-  return { notes, made, chain: chainIds, skipped, shortened, skippedSemitones, sampleCut, zoneBreaks, zoneCrossings, zoneAt, locked: false };
+  return { notes, made, chain: chainIds, skipped, shortened, skippedSemitones, sampleCut, zoneBreaks, zoneCrossings, zoneWrong, zoneAt, locked: false };
 }
 
 /**
@@ -450,7 +466,7 @@ export function planSlides(
   newId: (trackId: string) => string,
 ): SlidesResult {
   const ids = new Set(picked.map((n) => n.id));
-  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0 };
+  const skipped = { gap: 0, same: 0, bend: 0, short: 0, tied: 0, unsplittable: 0, zone: 0, range: 0 };
   const changes: { trackId: string; notes: readonly Note[] }[] = [];
   const chain: string[] = [];
   const zoneAt: string[] = [];
@@ -460,6 +476,7 @@ export function planSlides(
   let sampleCut = 0;
   let zoneBreaks = 0;
   let zoneCrossings = 0;
+  let zoneWrong = 0;
   let locked = 0;
   for (const track of song.tracks) {
     const mine = track.notes.filter((n) => ids.has(n.id));
@@ -480,12 +497,14 @@ export function planSlides(
     sampleCut += r.sampleCut;
     zoneBreaks += r.zoneBreaks;
     zoneCrossings += r.zoneCrossings;
+    zoneWrong += r.zoneWrong;
   }
-  return { changes, made, chain, skipped, shortened, skippedSemitones, sampleCut, zoneBreaks, zoneCrossings, zoneAt, locked };
+  return { changes, made, chain, skipped, shortened, skippedSemitones, sampleCut, zoneBreaks, zoneCrossings, zoneWrong, zoneAt, locked };
 }
 
 /**
- * 이미 있는 &가 음색 경계를 넘는 곳 (검사 "tie-across-boundary"와 같은 판정). 높이가 다른 두 음을 &로 이은 앞 음 id.
+ * 이미 있는 &가 음색 경계를 넘는 곳 (검사 "tie-wrong-pitch"·"tie-across-boundary"와 같은 판정). 높이가 다른 두 음을 &로 이은 앞 음 id.
+ * 경계를 넘었다가 돌아와 맞게 나는 곳도 넣는다: 앞의 &를 끊으면 거기서 새로 친 음에서 경계를 넘게 되므로 함께 끊어야 한다.
  * trackIds를 주면 그 트랙만
  */
 export function timbreTies(song: Song, profile: GameProfile, instrumentOf: (trackId: string) => string | undefined, trackIds?: ReadonlySet<string>): { trackId: string; id: string }[] {
@@ -494,18 +513,13 @@ export function timbreTies(song: Song, profile: GameProfile, instrumentOf: (trac
     if (trackIds && !trackIds.has(track.id)) continue;
     const instrument = instrumentOf(track.id);
     const sorted = [...track.notes].sort((a, b) => cmp(a.start, b.start));
-    for (let i = 0; i + 1 < sorted.length; i++) {
-      const a = sorted[i]!;
-      const b = sorted[i + 1]!;
-      if (a.tie !== "next" || a.pitch === b.pitch || cmp(end(a), b.start) !== 0) continue;
-      if (crossesTimbre(profile, instrument, a.pitch, b.pitch)) out.push({ trackId: track.id, id: a.id });
-    }
+    for (const c of timbreCrossings(profile, instrument, sorted)) if (c.tied) out.push({ trackId: track.id, id: c.from.id });
   }
   return out;
 }
 
 /**
- * 음색 경계를 넘는 &를 모두 뺀다 (검사 목록의 "모두 끊기"). 뒤 음은 게임에서 새로 쳐서 음색이 튀지 않는다.
+ * 음색 경계를 넘는 &를 모두 뺀다 (검사 목록의 "모두 끊기"). 뒤 음은 게임에서 새로 쳐서 제 높이로 난다.
  * 잠근 트랙은 건드리지 않는다. only를 주면 그 음(& 앞 음)만 본다. 바뀐 트랙과 그 음 전체, 뺀 & 수
  */
 export function breakTimbreTies(

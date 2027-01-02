@@ -1,3 +1,4 @@
+import { joinsPitches } from "./profile.js";
 import { add, cmp, mul, rat, sub, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
 import type { GameProfile } from "./profile.js";
@@ -147,7 +148,7 @@ export function planReverbStamp(song: Song, trackId: string, noteId: string, at:
   const n = sorted.find((x) => x.id === noteId);
   if (!n) return none();
   // & 사슬 뒤 조각은 게임에서 사슬 첫 음 v로 난다 (뒤에 적은 v는 무시): 그 v로 판단하고 줄인다
-  const base = chainVolumes(sorted).get(n.id) ?? n.vol;
+  const base = chainVolumes(sorted, joinsPitches(profile)).get(n.id) ?? n.vol;
   if (base <= 0) {
     skipped.silent++;
     return none();
@@ -178,7 +179,7 @@ export function planReverbBatch(song: Song, picked: readonly Note[], options: Re
   const changedIds: string[] = [];
   for (const tr of song.tracks) {
     const sorted = sortedTrack(song, tr.id);
-    const vols = chainVolumes(sorted);
+    const vols = chainVolumes(sorted, joinsPitches(profile));
     sorted.forEach((n, i) => {
       const base = vols.get(n.id) ?? n.vol;
       if (!ids.has(n.id)) return;

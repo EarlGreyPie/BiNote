@@ -15,7 +15,7 @@ describe("트랙 음 편집", () => {
   const base = [note("a", 0, 2), note("b", 2, 2), note("c", 4, 2)];
 
   it("빈 자리에 넣으면 시작 순으로 끼운다", () => {
-    expect(shape(placeNote([note("a", 0, 1), note("c", 4, 2)], note("x", 2, 1)))).toEqual([
+    expect(shape(placeNote([note("a", 0, 1), note("c", 4, 2)], note("x", 2, 1), undefined, true))).toEqual([
       "a:0/1+1/8",
       "x:1/4+1/8",
       "c:1/2+1/4",
@@ -23,19 +23,19 @@ describe("트랙 음 편집", () => {
   });
 
   it("겹치면 앞 음은 자르고 안에 든 음은 지운다", () => {
-    expect(shape(placeNote(base, note("x", 1, 4)))).toEqual(["a:0/1+1/8", "x:1/8+1/2"]);
-    expect(shape(placeNote(base, note("x", 1, 2)))).toEqual(["a:0/1+1/8", "x:1/8+1/4", "c:1/2+1/4"]);
+    expect(shape(placeNote(base, note("x", 1, 4), undefined, true))).toEqual(["a:0/1+1/8", "x:1/8+1/2"]);
+    expect(shape(placeNote(base, note("x", 1, 2), undefined, true))).toEqual(["a:0/1+1/8", "x:1/8+1/4", "c:1/2+1/4"]);
   });
 
   it("짝을 잃은 &는 푼다", () => {
     const tied = [note("a", 0, 2, 60, "next"), note("b", 2, 2)];
-    expect(shape(removeNotes(tied, new Set(["b"])))).toEqual(["a:0/1+1/4"]);
-    expect(shape(placeNote(tied, note("x", 1, 1, 62)))).toEqual(["a:0/1+1/8", "x:1/8+1/8", "b:1/4+1/4"]);
+    expect(shape(removeNotes(tied, new Set(["b"]), true))).toEqual(["a:0/1+1/4"]);
+    expect(shape(placeNote(tied, note("x", 1, 1, 62), undefined, true))).toEqual(["a:0/1+1/8", "x:1/8+1/8", "b:1/4+1/4"]);
   });
 
   it("옮기기와 길이 바꾸기", () => {
-    expect(shape(updateNote(base, "a", { start: rat(6, 8) }))).toEqual(["b:1/4+1/4", "c:1/2+1/4", "a:3/4+1/4"]);
-    expect(shape(updateNote(base, "a", { dur: rat(3, 8) }))).toEqual(["a:0/1+3/8", "c:1/2+1/4"]);
+    expect(shape(updateNote(base, "a", { start: rat(6, 8) }, true))).toEqual(["b:1/4+1/4", "c:1/2+1/4", "a:3/4+1/4"]);
+    expect(shape(updateNote(base, "a", { dur: rat(3, 8) }, true))).toEqual(["a:0/1+3/8", "c:1/2+1/4"]);
   });
 
   it("위치로 음 찾기", () => {
@@ -67,19 +67,19 @@ describe("여러 음 한꺼번에 바꾸기", () => {
   it("여러 음을 함께 옮겨도 서로 잘라 먹지 않는다", () => {
     // a·b·c를 한 칸(2/8)씩 뒤로: 앞 음이 뒤 음 자리로 가도 그대로 남는다
     const moved = new Map(base.map((n) => [n.id, { ...n, start: rat(n.start.n * 8 / n.start.d + 2, 8) }] as const));
-    expect(shape(replaceNotes(base, moved))).toEqual(["a:1/4+1/4", "b:1/2+1/4", "c:3/4+1/4"]);
+    expect(shape(replaceNotes(base, moved, undefined, true))).toEqual(["a:1/4+1/4", "b:1/2+1/4", "c:3/4+1/4"]);
   });
 
   it("여러 음을 한꺼번에 지우고 바꾼다", () => {
     const changes = new Map<string, Note | null>([["a", null], ["c", { ...base[2]!, pitch: 72 }]]);
-    const out = replaceNotes(base, changes);
+    const out = replaceNotes(base, changes, undefined, true);
     expect(shape(out)).toEqual(["b:1/4+1/4", "c:1/2+1/4"]);
     expect(out[1]!.pitch).toBe(72);
   });
 
   it("함께 옮긴 음이 남은 음과 겹치면 남은 음을 정리한다", () => {
     const changes = new Map<string, Note | null>([["a", { ...base[0]!, start: rat(3, 8) }]]);
-    expect(shape(replaceNotes(base, changes))).toEqual(["b:1/4+1/8", "a:3/8+1/4"]);
+    expect(shape(replaceNotes(base, changes, undefined, true))).toEqual(["b:1/4+1/8", "a:3/8+1/4"]);
   });
 
   it("placeLoss는 replaceNotes가 자르고 지울 다른 음을 미리 알려 준다", () => {
@@ -91,7 +91,7 @@ describe("여러 음 한꺼번에 바꾸기", () => {
     const placed = placeLoss(base, new Map([["x", note("x", 1, 4)]]));
     expect([...placed.cut]).toEqual([["a", rat(1, 8)]]);
     expect([...placed.removed].sort()).toEqual(["b", "c"]);
-    expect(shape(replaceNotes(base, new Map([["x", note("x", 1, 4)]])))).toEqual(["a:0/1+1/8", "x:1/8+1/2"]);
+    expect(shape(replaceNotes(base, new Map([["x", note("x", 1, 4)]]), undefined, true))).toEqual(["a:0/1+1/8", "x:1/8+1/2"]);
   });
 
   it("placeLoss: 함께 옮기는 음끼리, 지우기만 하는 것은 손해로 치지 않는다", () => {
@@ -114,7 +114,7 @@ describe("많은 음 한꺼번에 넣기·트랙 색인 (점검 S35)", () => {
       ["e", note("e", 8, 1)],
       ["d", null],
     ]);
-    expect(shape(replaceNotes(base, changes))).toEqual(["a:0/1+1/4&", "b1:1/4+1/8", "b2:3/8+1/8", "c:3/4+1/4&", "e:1/1+1/8"]);
+    expect(shape(replaceNotes(base, changes, undefined, true))).toEqual(["a:0/1+1/4&", "b1:1/4+1/8", "b2:3/8+1/8", "c:3/4+1/4&", "e:1/1+1/8"]);
   });
 
   it("넣는 음이 남은 음이나 서로와 겹치면 예전처럼 자르고 지운다", () => {
@@ -124,10 +124,10 @@ describe("많은 음 한꺼번에 넣기·트랙 색인 (점검 S35)", () => {
       ["y", note("y", 3, 2)],
     ]);
     // x가 a 꼬리를 자르고, y 안에서 시작하는 b는 지운다
-    expect(shape(replaceNotes(base, changes))).toEqual(["a:0/1+1/4", "x:1/4+1/8", "y:3/8+1/4"]);
+    expect(shape(replaceNotes(base, changes, undefined, true))).toEqual(["a:0/1+1/4", "x:1/4+1/8", "y:3/8+1/4"]);
     // 넣는 음끼리 겹치면 뒤에 넣는 음이 앞 음을 자른다
     const inside = new Map<string, Note | null>([["x", note("x", 1, 4)], ["y", note("y", 2, 1)]]);
-    expect(shape(replaceNotes([], inside))).toEqual(["x:1/8+1/8", "y:1/4+1/8"]);
+    expect(shape(replaceNotes([], inside, undefined, true))).toEqual(["x:1/8+1/8", "y:1/4+1/8"]);
   });
 
   it("음 수천 개를 한 번에 넣어도 금방 끝난다", () => {
@@ -138,7 +138,7 @@ describe("많은 음 한꺼번에 넣기·트랙 색인 (점검 S35)", () => {
       for (let j = 0; j < 8; j++) changes.set(`${n.id}-${j}`, { ...n, id: `${n.id}-${j}`, start: rat(n.start.n * 32 + j * n.start.d, n.start.d * 32), dur: rat(1, 32) });
     }
     const t = performance.now();
-    expect(replaceNotes(base, changes)).toHaveLength(16000);
+    expect(replaceNotes(base, changes, undefined, true)).toHaveLength(16000);
     expect(performance.now() - t).toBeLessThan(2000);
   });
 
@@ -165,7 +165,7 @@ describe("많은 음 한꺼번에 넣기·트랙 색인 (점검 S35)", () => {
   });
 });
 
-describe("음정 변환", () => {
+describe("조옮김", () => {
   it("반음 단위로 옮기고, MIDI 범위를 넘으면 하지 않는다", () => {
     const notes = [note("a", 0, 2, 60), note("b", 2, 2, 120)];
     expect(transposeNotes(notes, -12)!.map((n) => n.pitch)).toEqual([48, 108]);
@@ -177,9 +177,9 @@ describe("여러 음 바꾸기와 &", () => {
   it("&로 이은 두 음을 함께 바꿔도 &가 남는다 (볼륨 일괄·함께 옮기기)", () => {
     const notes = [note("a", 0, 2, 60, "next"), note("b", 2, 2, 62)];
     const louder = new Map(notes.map((n) => [n.id, { ...n, vol: 9 }] as const));
-    expect(replaceNotes(notes, louder)[0]!.tie).toBe("next");
+    expect(replaceNotes(notes, louder, undefined, true)[0]!.tie).toBe("next");
     const later = new Map(notes.map((n) => [n.id, { ...n, start: rat(n.start.n * 8 / n.start.d + 1, 8) }] as const));
-    expect(replaceNotes(notes, later)[0]!.tie).toBe("next");
+    expect(replaceNotes(notes, later, undefined, true)[0]!.tie).toBe("next");
   });
 });
 
@@ -209,24 +209,24 @@ describe("길이 ×2·½, 복사·붙여넣기", () => {
     // 붙일 트랙에 바로 뒤 e가 있어도 c&e가 되지 않는다
     const target = [note("e", 2, 2, 64)];
     const pasted = pasteClip(clip, rat(0), () => "p1");
-    expect(replaceNotes(target, new Map(pasted.map((n) => [n.id, n]))).map((n) => n.tie)).toEqual(["none", "none"]);
+    expect(replaceNotes(target, new Map(pasted.map((n) => [n.id, n])), undefined, true).map((n) => n.tie)).toEqual(["none", "none"]);
   });
 
   it("음을 자르면 두 음이 되고 &는 뒤 음이 이어받는다", () => {
-    const [notes, head, tail] = splitNote([note("a", 0, 4, 60, "next"), note("b", 4, 2, 62)], "a", rat(1, 8), "s1")!;
+    const [notes, head, tail] = splitNote([note("a", 0, 4, 60, "next"), note("b", 4, 2, 62)], "a", rat(1, 8), "s1", true)!;
     expect(shape(notes)).toEqual(["a:0/1+1/8", "s1:1/8+3/8&", "b:1/2+1/4"]);
     expect(head.id).toBe("a");
     expect(tail.vol).toBe(8);
   });
 
   it("음 끝이나 밖에서는 자르지 않는다", () => {
-    expect(splitNote([note("a", 0, 4)], "a", rat(0), "s")).toBeUndefined();
-    expect(splitNote([note("a", 0, 4)], "a", rat(1, 2), "s")).toBeUndefined();
+    expect(splitNote([note("a", 0, 4)], "a", rat(0), "s", true)).toBeUndefined();
+    expect(splitNote([note("a", 0, 4)], "a", rat(1, 2), "s", true)).toBeUndefined();
   });
 
   it("& 사슬 가운데 음을 자르면 뒤 음은 실제로 울리던 첫 음 v를 받는다", () => {
     const first = { ...note("a", 0, 2, 60, "next"), vol: 12 };
-    const [, , tail] = splitNote([first, { ...note("b", 2, 4), vol: 3 }], "b", rat(1, 2), "s")!;
+    const [, , tail] = splitNote([first, { ...note("b", 2, 4), vol: 3 }], "b", rat(1, 2), "s", true)!;
     expect(tail.vol).toBe(12);
   });
 
@@ -249,7 +249,7 @@ describe("음량 레인", () => {
 
   it("붙은 &만 한 막대로 묶고, 떨어진 &는 따로 둔다", () => {
     const notes = [v("a", 0, 2, 10, "next"), v("b", 2, 2, 3), v("c", 5, 1, 0, "next"), v("d", 7, 1, 9)];
-    const bars = volumeBars(notes);
+    const bars = volumeBars(notes, true);
     expect(bars.map((b) => [b.head.id, b.ids.join(""), b.vol, `${b.end.n}/${b.end.d}`])).toEqual([
       ["a", "ab", 10, "1/2"],
       ["c", "c", 0, "3/4"],
@@ -258,7 +258,7 @@ describe("음량 레인", () => {
   });
 
   it("직선은 끝을 포함해 반올림하고 범위 안으로 자른다", () => {
-    const bars = volumeBars([v("a", 0, 1, 8), v("b", 1, 1, 8), v("c", 2, 1, 8), v("d", 3, 1, 8), v("e", 4, 1, 8)]);
+    const bars = volumeBars([v("a", 0, 1, 8), v("b", 1, 1, 8), v("c", 2, 1, 8), v("d", 3, 1, 8), v("e", 4, 1, 8)], true);
     const m = rampVolumes(bars, rat(0), rat(4, 8), 15, 0, range);
     expect([...m]).toEqual([["a", 15], ["b", 11], ["c", 8], ["d", 4], ["e", 0]]);
     // 거꾸로 그어도 같은 선
@@ -268,18 +268,18 @@ describe("음량 레인", () => {
   });
 
   it("한 점 직선은 그 자리 막대만 끝값", () => {
-    const bars = volumeBars([v("a", 0, 1, 8), v("b", 1, 1, 8)]);
+    const bars = volumeBars([v("a", 0, 1, 8), v("b", 1, 1, 8)], true);
     expect([...rampVolumes(bars, rat(1, 8), rat(1, 8), 3, 12, range)]).toEqual([["b", 12]]);
   });
 
   it("사슬 전체 또는 첫 음만 바꾸고 순서는 그대로", () => {
     const notes = [v("a", 0, 2, 10, "next"), v("b", 2, 2, 3), v("c", 4, 1, 5)];
-    const all = applyVolumes(notes, new Map([["a", 6]]));
+    const all = applyVolumes(notes, new Map([["a", 6]]), true);
     expect(all.map((n) => `${n.id}${n.vol}`)).toEqual(["a6", "b6", "c5"]);
     expect(all[2]).toBe(notes[2]);
-    expect(applyVolumes(notes, new Map([["a", 6]]), false).map((n) => `${n.id}${n.vol}`)).toEqual(["a6", "b3", "c5"]);
+    expect(applyVolumes(notes, new Map([["a", 6]]), true, false).map((n) => `${n.id}${n.vol}`)).toEqual(["a6", "b3", "c5"]);
     // 첫 음이 아닌 id는 무시
-    expect(applyVolumes(notes, new Map([["b", 1]])).map((n) => n.vol)).toEqual([10, 3, 5]);
+    expect(applyVolumes(notes, new Map([["b", 1]]), true).map((n) => n.vol)).toEqual([10, 3, 5]);
   });
 });
 
@@ -292,7 +292,7 @@ describe("여러 트랙 음량 자리", () => {
       { id: "a", melody: false, notes: [n("a1", 0, 8, 67)] },
       { id: "b", melody: false, notes: [n("b1", 0, 4, 64), n("b2", 4, 4, 65)] },
       { id: "c", melody: false, notes: [n("c1", 0, 8, 48)] },
-    ]);
+    ], true);
     expect(ranks.get("m")?.get("m1")).toBe("melody");
     expect(ranks.get("a")?.get("a1")).toBe("top");
     expect(ranks.get("b")?.get("b1")).toBe("middle");
@@ -305,7 +305,7 @@ describe("여러 트랙 음량 자리", () => {
     const ranks = voiceRanks([
       { id: "m", melody: true, notes: [n("m1", 0, 4, 72)] },
       { id: "b", melody: false, notes: [n("b1", 0, 2, 48, "next"), n("b2", 2, 2, 50), n("b3", 6, 2, 80)] },
-    ]);
+    ], true);
     expect([...ranks.get("b")!]).toEqual([["b1", "bottom"], ["b3", "top"]]);
   });
 
@@ -313,7 +313,7 @@ describe("여러 트랙 음량 자리", () => {
     const ranks = voiceRanks([
       { id: "a", melody: false, notes: [n("a1", 0, 2, 70)] },
       { id: "b", melody: false, notes: [n("b1", 1, 2, 60)] },
-    ]);
+    ], true);
     expect(ranks.get("a")?.get("a1")).toBe("top");
     // b1이 시작할 때 a1이 아직 울린다
     expect(ranks.get("b")?.get("b1")).toBe("bottom");
@@ -330,56 +330,56 @@ describe("& 사슬이 끊길 때 뒤 음 v (beta.11, #98 Codex 점검)", () => {
   const vols = (notes: Note[]) => notes.map((n) => `${n.id}${n.tie === "next" ? "&" : ""}:${n.vol}`);
 
   it("피아노롤에서 가운데 음을 줄이면(placeNote/updateNote) 손대지 않은 뒤 음은 사슬 첫 음 v로 소리 낸다", () => {
-    expect(vols(updateNote(chain(), "g", { dur: rat(1, 8) }))).toEqual(["e&:12", "g:2", "a:12"]);
+    expect(vols(updateNote(chain(), "g", { dur: rat(1, 8) }, true))).toEqual(["e&:12", "g:2", "a:12"]);
   });
 
   it("여러 음을 한꺼번에 줄여도(replaceNotes) 같다", () => {
     const g = chain()[1]!;
-    expect(vols(replaceNotes(chain(), new Map([["g", { ...g, dur: rat(1, 8) }]])))).toEqual(["e&:12", "g:2", "a:12"]);
+    expect(vols(replaceNotes(chain(), new Map([["g", { ...g, dur: rat(1, 8) }]]), undefined, true))).toEqual(["e&:12", "g:2", "a:12"]);
   });
 
   it("가운데 음을 지우면(removeNotes) 뒤 음이 사슬 첫 음 v를 받는다. 사슬 밖 음은 그대로", () => {
     const outside = { ...note("z", 8, 2, 72), vol: 5 };
-    expect(vols(removeNotes([...chain(), outside], new Set(["g"])))).toEqual(["e:12", "a:12", "z:5"]);
+    expect(vols(removeNotes([...chain(), outside], new Set(["g"]), true))).toEqual(["e:12", "a:12", "z:5"]);
   });
 
   it("앞뒤 음을 함께 지워 &가 풀리며 복사된 음도 사슬 첫 음 v를 받는다 (#100 3차 Codex 점검)", () => {
-    expect(vols(removeNotes(chain(), new Set(["e", "a"])))).toEqual(["g:12"]);
-    expect(vols(replaceNotes(chain(), new Map([["e", null], ["a", null]])))).toEqual(["g:12"]);
+    expect(vols(removeNotes(chain(), new Set(["e", "a"]), true))).toEqual(["g:12"]);
+    expect(vols(replaceNotes(chain(), new Map([["e", null], ["a", null]]), undefined, true))).toEqual(["g:12"]);
   });
 
   it("첫 음만 옮겨 잘린 가운데 음도 사슬 첫 음 v를 받는다 (#100 3차 Codex 점검)", () => {
-    expect(vols(updateNote(chain(), "e", { start: rat(3, 8) }))).toEqual(["g:12", "e:12"]);
+    expect(vols(updateNote(chain(), "e", { start: rat(3, 8) }, true))).toEqual(["g:12", "e:12"]);
   });
 
   it("사슬이 그대로 이어지면 적힌 v를 바꾸지 않는다", () => {
-    expect(vols(updateNote(chain(), "a", { dur: rat(1, 8) }))).toEqual(["e&:12", "g&:2", "a:3"]);
+    expect(vols(updateNote(chain(), "a", { dur: rat(1, 8) }, true))).toEqual(["e&:12", "g&:2", "a:3"]);
   });
 
   it("옮기면서 vol을 함께 주면(updateNote) 사슬 첫 음 v 대신 준 vol이 남는다", () => {
-    expect(vols(updateNote(chain(), "g", { start: rat(1), vol: 7 }))).toEqual(["e:12", "a:12", "g:7"]);
+    expect(vols(updateNote(chain(), "g", { start: rat(1), vol: 7 }, true))).toEqual(["e:12", "a:12", "g:7"]);
   });
 
   it("vol을 원래와 같은 값으로 줘도 명시한 것으로 보고 사슬 보정을 하지 않는다", () => {
-    expect(vols(updateNote(chain(), "g", { start: rat(1), vol: 2 }))).toEqual(["e:12", "a:12", "g:2"]);
+    expect(vols(updateNote(chain(), "g", { start: rat(1), vol: 2 }, true))).toEqual(["e:12", "a:12", "g:2"]);
   });
 
   it("vol 없이 start만 바꾸면 사슬 첫 음 v를 받는다", () => {
-    expect(vols(updateNote(chain(), "g", { start: rat(1) }))).toEqual(["e:12", "a:12", "g:12"]);
+    expect(vols(updateNote(chain(), "g", { start: rat(1) }, true))).toEqual(["e:12", "a:12", "g:12"]);
   });
 
   it("replaceNotes는 명시 목록에 든 음만 준 vol을 지킨다", () => {
     const g = chain()[1]!;
     const changes = new Map([["g", { ...g, start: rat(1), vol: 7 }]]);
-    expect(vols(replaceNotes(chain(), changes, new Set(["g"])))).toEqual(["e:12", "a:12", "g:7"]);
-    expect(vols(replaceNotes(chain(), changes))).toEqual(["e:12", "a:12", "g:12"]);
+    expect(vols(replaceNotes(chain(), changes, new Set(["g"]), true))).toEqual(["e:12", "a:12", "g:7"]);
+    expect(vols(replaceNotes(chain(), changes, undefined, true))).toEqual(["e:12", "a:12", "g:12"]);
   });
 });
 
 describe("고른 음만 길이 ×2·½ (고르지 않은 음은 지우거나 줄이지 않는다)", () => {
   const apply = (notes: Note[], ids: string[], factor: ReturnType<typeof rat>) => {
     const out = scaleNotesIn(notes, notes.filter((n) => ids.includes(n.id)), factor);
-    return out && shape(replaceNotes(notes, new Map(out.map((n) => [n.id, n]))));
+    return out && shape(replaceNotes(notes, new Map(out.map((n) => [n.id, n])), undefined, true));
   };
 
   it("c4d4e4에서 c만 ×2: 바로 뒤에 d가 있어 늘릴 자리가 없다", () => {

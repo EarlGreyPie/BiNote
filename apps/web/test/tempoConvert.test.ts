@@ -160,7 +160,7 @@ describe("거절·완료 알림 글", () => {
     expect(r.rounded).toEqual([{ at: rat(0), bpm: 301, to: 151 }]);
     const note = tempoConvertNotice(song, a!, { kind: "done", song: r.song, result: r }, 64, (key, params) => translate("ko", key, params));
     expect(note.bad).toBe(false);
-    expect(note.text).toContain("t301 구간을 t151로");
+    expect(note.text).toContain("t301 구간의 템포를 t151에 맞추고");
     expect(note.text).toContain("1/2배");
     expect(note.text).toContain("반올림");
   });

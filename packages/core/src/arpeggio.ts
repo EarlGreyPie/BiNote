@@ -1,7 +1,9 @@
+import { songJoins } from "./profile.js";
 import { add, cmp, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import type { PitchRange } from "./profile.js";
+import { isPlayablePitch, type PitchRange } from "./profile.js";
 import { replaceNotes } from "./note-edit.js";
+import { followsKey } from "./key.js";
 
 /**
  * 아르페지오 자동 만들기. 고른 음(한 트랙)에서 화음 칸을 모으고, 화음 음을 순서대로 펼쳐
@@ -29,9 +31,15 @@ export const CHORD_KINDS = {
   dim: [0, 3, 6],
   aug: [0, 4, 8],
   add9: [0, 4, 7, 14],
+  "6": [0, 4, 7, 9],
+  m6: [0, 3, 7, 9],
+  m7b5: [0, 3, 6, 10],
+  dim7: [0, 3, 6, 9],
+  "7sus4": [0, 5, 7, 10],
 } as const satisfies Record<string, readonly number[]>;
 export type ChordKind = keyof typeof CHORD_KINDS;
-export const CHORD_KIND_IDS = Object.keys(CHORD_KINDS) as ChordKind[];
+/** 종류 목록. 차례를 적어 둔다: "6"과 "7"은 정수 꼴 열쇠라 Object.keys로는 맨 앞에 온다 */
+export const CHORD_KIND_IDS: readonly ChordKind[] = ["major", "minor", "7", "M7", "m7", "6", "m6", "m7b5", "dim7", "7sus4", "sus4", "sus2", "dim", "aug", "add9"];
 
 export interface ArpOptions {
   readonly source: ArpSource;
@@ -125,6 +133,17 @@ const end = (n: { start: Rat; dur: Rat }) => add(n.start, n.dur);
 /** 칸의 음이 모두 칸 시작에 함께 시작하는 화음인지 (고른 음만으로 차례로 놓인 음은 아니다) */
 const together = (cell: Pick<ArpCell, "start" | "sources">) => cell.sources.every((x) => cmp(x.note.start, cell.start) === 0);
 
+/**
+ * 화음에 쓸 수 있는 같은 악보 트랙 (트랙 순서). 고른 트랙이 가락이면 타악기 트랙은 뺀다: 드럼 음은 화음 음이 아니고, 만든 음을 드럼 트랙에 넣으면 다른 부위가 난다.
+ * 고른 트랙이 타악기면 모든 트랙
+ */
+export function arpTracks(song: Song, trackId: string): Song["tracks"] {
+  const track = song.tracks.find((t) => t.id === trackId);
+  if (!track) return [];
+  const melodic = followsKey(song, track);
+  return song.tracks.filter((t) => t.playerId === track.playerId && (!melodic || followsKey(song, t)));
+}
+
 /** 화음에 넣는 트랙인지: 고른 트랙은 늘, 나머지는 tracks가 없거나 tracks에 있으면 */
 const included = (options: Pick<ArpOptions, "tracks">, trackId: string, id: string) => id === trackId || !options.tracks || options.tracks.has(id);
 
@@ -146,10 +165,14 @@ export function arpCells(
 ): { cells: ArpCell[]; single: number } {
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track || picked.length === 0) return { cells: [], single: 0 };
-  const sorted = [...picked].sort((a, b) => cmp(a.start, b.start));
+  // 가락과 함께 고른 타악기 음은 화음에 넣지 않는다
+  const usable = arpTracks(song, trackId);
+  const skipped = new Set(song.tracks.filter((t) => t.playerId === track.playerId && !usable.includes(t)).flatMap((t) => t.notes.map((n) => n.id)));
+  const sorted = picked.filter((n) => !skipped.has(n.id)).sort((a, b) => cmp(a.start, b.start));
+  if (sorted.length === 0) return { cells: [], single: 0 };
   const uniq = (ps: readonly number[]) => [...new Set(ps)].sort((a, b) => a - b);
   // 고른 음의 트랙: 고른 트랙 먼저, 없으면 같은 악보 다른 트랙 (못 찾으면 고른 트랙 음으로 본다)
-  const scoreTracks = [track, ...song.tracks.filter((t) => t.playerId === track.playerId && t.id !== trackId)];
+  const scoreTracks = [track, ...usable.filter((t) => t.id !== trackId)];
   const owner = new Map<string, string>();
   for (const t of scoreTracks) for (const o of t.notes) if (!owner.has(o.id)) owner.set(o.id, t.id);
   const entry = (note: Note) => ({ trackId: owner.get(note.id) ?? trackId, note });
@@ -247,7 +270,7 @@ export function arpSequence(
   const up = Array.from({ length: octaves }, (_, k) => base.map((p) => p + 12 * k)).flat();
   const down = Array.from({ length: octaves }, (_, k) => [...base].reverse().map((p) => p - 12 * k)).flat();
   const raw = options.order === "down" ? down : up;
-  const inRange = raw.filter((p) => p >= options.range.low && p <= options.range.high);
+  const inRange = raw.filter((p) => isPlayablePitch(p, options.range));
   const outOfRange = raw.length - inRange.length;
   let pitches: number[];
   if (options.order === "updown") pitches = inRange.length > 2 ? [...inRange, ...inRange.slice(1, -1).reverse()] : inRange;
@@ -325,13 +348,13 @@ function layoutLane(added: readonly Note[], others: readonly Note[]): Note[] {
  * 지울 음과 넣을 음으로 트랙 음을 바꾼다. 지운 음 바로 앞에서 &로 이어지던 음은 풀어, 결과와 미끄러짐을 새로 만들지 않는다.
  * fit: 넣을 음을 남는 음 사이에 놓는 규칙 (펼치기는 fitAround, 깔기는 layoutLane)
  */
-function rewrite(notes: readonly Note[], removed: ReadonlySet<string>, added: readonly Note[], fit: (added: readonly Note[], others: readonly Note[]) => Note[] = fitAround): Note[] {
+function rewrite(notes: readonly Note[], removed: ReadonlySet<string>, added: readonly Note[], fit: (added: readonly Note[], others: readonly Note[]) => Note[] = fitAround, joins = true): Note[] {
   const removedNotes = notes.filter((n) => removed.has(n.id));
   const kept = notes.filter((n) => !removed.has(n.id));
   const others = kept.map((n) => (n.tie === "next" && removedNotes.some((r) => cmp(end(n), r.start) === 0) ? { ...n, tie: "none" as const } : n));
   const fitted = fit(added, others);
   const changes = new Map<string, Note | null>([...removedNotes.map((n): [string, null] => [n.id, null]), ...fitted.map((n): [string, Note] => [n.id, n])]);
-  return replaceNotes([...others, ...removedNotes], changes);
+  return replaceNotes([...others, ...removedNotes], changes, undefined, joins);
 }
 
 /**
@@ -374,7 +397,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
     let survived = new Set<string>();
     for (;;) {
       const removedNow = new Set(accepted.flatMap((p) => p.cell.picked));
-      finalNotes = rewrite(track.notes, removedNow, accepted.flatMap((p) => p.made));
+      finalNotes = rewrite(track.notes, removedNow, accepted.flatMap((p) => p.made), undefined, songJoins(song));
       survived = new Set(finalNotes.filter((n) => cmp(n.dur, ZERO) > 0).map((n) => n.id));
       const failed = accepted.find((p) => {
         const kept = p.made.filter((n) => survived.has(n.id));
@@ -399,7 +422,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
           continue;
         }
         const other = song.tracks.find((t) => t.id === id)!;
-        changes.push({ trackId: id, notes: rewrite(other.notes, ids, []) });
+        changes.push({ trackId: id, notes: rewrite(other.notes, ids, [], undefined, songJoins(song)) });
       }
     }
     return { changes, newTracks: [], notes: placedCount, single, outOfRange, lockedSkipped: lockedTracks.size, ...(cutCells > 0 ? { cutCells } : {}) };
@@ -411,7 +434,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
 
   // 되풀이(깔기): 같은 악보 트랙을 고른 트랙부터 돌아가며 쓴다 (잠근 트랙은 건너뛴다).
   // 같은 시간 음에서 화음에 넣지 않은 트랙은 읽지도 쓰지도 않는다
-  const same = song.tracks.filter((t) => t.playerId === track.playerId && (options.source !== "together" || included(options, trackId, t.id)));
+  const same = arpTracks(song, trackId).filter((t) => options.source !== "together" || included(options, trackId, t.id));
   const from = same.findIndex((t) => t.id === trackId);
   const rotated = [...same.slice(from), ...same.slice(0, from)];
   for (const t of rotated) if (locked.has(t.id)) lockedTracks.add(t.id);
@@ -511,7 +534,7 @@ export function planArpeggio(song: Song, trackId: string, picked: readonly Note[
     const lane = usable.findIndex((x) => x.id === id);
     const added = lane >= 0 && lane < lanes ? final.lanesOut[lane]! : [];
     // 이미 최종 배치로 놓은 음이라 그대로 넣는다
-    changes.push({ trackId: id, notes: rewrite(t.notes, final.removed.get(id) ?? new Set(), added, (a) => [...a]) });
+    changes.push({ trackId: id, notes: rewrite(t.notes, final.removed.get(id) ?? new Set(), added, (a) => [...a], songJoins(song)) });
   }
   // 새 트랙도 같은 규칙으로 놓은 음. 취소된 칸만 쓰던 새 트랙은 더하지 않는다 (빈 트랙이 생기지 않게)
   const newTracks = final.lanesOut.slice(usable.length);
@@ -542,8 +565,7 @@ function rollChord(song: Song, trackId: string, cells: readonly ArpCell[], singl
   const moved = new Map<string, Map<string, Note | null>>();
   const put = (id: string, noteId: string, note: Note | null) => moved.set(id, (moved.get(id) ?? new Map<string, Note | null>()).set(noteId, note));
   const lockedTracks = new Set<string>();
-  const playerId = song.tracks.find((t) => t.id === trackId)?.playerId;
-  const score = song.tracks.filter((t) => t.playerId === playerId);
+  const score = arpTracks(song, trackId);
   const fold = options.fold !== undefined && options.fold >= 1 && options.fold < score.length ? options.fold : undefined;
   const kept = new Set(score.slice(0, fold ?? score.length).map((t) => t.id));
   let count = 0;
@@ -586,7 +608,7 @@ function rollChord(song: Song, trackId: string, cells: readonly ArpCell[], singl
       count++;
     }
   }
-  const changes = [...moved].map(([id, byId]) => ({ trackId: id, notes: replaceNotes(song.tracks.find((t) => t.id === id)!.notes, byId) }));
+  const changes = [...moved].map(([id, byId]) => ({ trackId: id, notes: replaceNotes(song.tracks.find((t) => t.id === id)!.notes, byId, undefined, songJoins(song)) }));
   const emptied = score.filter((t) => !kept.has(t.id) && t.notes.length > 0 && changes.some((c) => c.trackId === t.id && c.notes.length === 0)).map((t) => t.id);
   const outOfRange = 0;
   return {

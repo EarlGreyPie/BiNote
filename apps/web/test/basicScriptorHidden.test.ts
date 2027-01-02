@@ -24,7 +24,7 @@ describe("Basic Scriptor 켜기·숨기기", () => {
 
   it("켰을 때 쓰는 문구는 어느 언어에도 Basic Scriptor를 말한다", () => {
     for (const locale of LOCALES) {
-      expect(translate(locale, "ui.labTranscribeHelpScriptor"), locale).toMatch(/Basic Scriptor/);
+      expect(translate(locale, "ui.labTranscribeHelpScriptor"), locale).toMatch(/Basic Scriptor|베이직 스크립터/);
     }
   });
 
@@ -33,7 +33,7 @@ describe("Basic Scriptor 켜기·숨기기", () => {
     for (const locale of LOCALES) {
       for (const key of keys) {
         const text = translate(locale, key, { minutes: 10 });
-        expect(text, `${locale} ${key}`).not.toMatch(/Basic Scriptor|MuScriptor/);
+        expect(text, `${locale} ${key}`).not.toMatch(/Basic Scriptor|베이직 스크립터|MuScriptor/);
       }
     }
   });

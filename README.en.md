@@ -7,7 +7,7 @@ Each chord voice is its own track. You can listen with several soundpacks, and o
 
 **Open the app: [binote.pages.dev](https://binote.pages.dev)**
 
-Scores for **Mabinogi** (the PC game) may have some **compatibility problems**. See "Compatibility" below.
+Scores for **Mabinogi** (the PC online game from 2004) may have some **compatibility problems**. See "Compatibility" below.
 
 - Form: TypeScript web app + PWA (Windows, iPad, Android)
 - Input: piano roll, tab, staff
@@ -18,8 +18,8 @@ Scores for **Mabinogi** (the PC game) may have some **compatibility problems**. 
 
 ## Before you start
 
-- **Soundpack**: You can edit scores without a soundpack. To hear sound right away, get the free basic sound **BINOTE BASIC** in the app (it is not the game's sound). To hear the game's sound, get a Mabinogi soundpack (.dls) yourself and load it in the app. Mabinogi soundpacks are Nexon assets, so BiNote does not include them and this repository does not distribute them.
-- **Storage**: Songs and soundpack files are not uploaded to any server. They stay in the browser on your device. The app has no analytics or ad scripts. Browser cleanup can delete them, so save songs you want to keep as a project (.mme) file.
+- **Soundpack**: You can edit scores without a soundpack. To hear sound right away, get the free basic sound **BINOTE BASIC** in the app (it is not the game's sound). To hear the game's sound, get a game soundpack (.dls) yourself and load it in the app. Game soundpacks are Nexon assets, so BiNote does not include them and this repository does not distribute them.
+- **Storage**: Songs and soundpack files are not uploaded to a BiNote server. They are stored in the browser on your device. A song is also saved to your Google Drive only when you press **Save to Drive** (1.1.5, Labs) or turn on automatic Drive sync (1.1.5, Labs) ([privacy policy](https://binote.pages.dev/privacy#en)). The app has no ad scripts. The pages use cookie-free visit statistics (Cloudflare Web Analytics). Browser cleanup can delete them, so save songs you want to keep as a project (.mme) file.
 - **Languages**: 한국어, English, 日本語, 繁體中文, 简体中文.
 - **Translation**: Translations other than Korean are not fully reviewed by people. Some names, such as instruments whose official names we could not find on the Japan and Taiwan servers, are temporary. Please report wrong or awkward text with "Translation report" in the [issues](../../issues/new/choose). Official in-game names are a great help.
 
@@ -50,7 +50,7 @@ New features are tested on the beta page for a while before they reach the main 
 
 ## Compatibility
 
-Some scores (tuplets) may not carry over correctly to Mabinogi (PC). We do not recommend BiNote for complex scores made for Mabinogi (PC).
+Some scores (tuplets) may not carry over correctly to Mabinogi. We do not recommend BiNote for complex scores made for Mabinogi.
 
 > Mabinogi uses whole-number ticks. Mabinogi Mobile also accepts fractional lengths, and BiNote is designed around fractions. Because of this, some MML may give errors in tools or games that use whole-number ticks.
 
@@ -74,5 +74,5 @@ BiNote is released under the [GNU GPL v3](LICENSE) (GPL-3.0-only). If you distri
 
 - Notices for bundled libraries (SpessaSynth Apache-2.0, CodeMirror, Svelte and VexFlow MIT, and others) are in [`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt). Font notices (OFL) are in [`fonts.txt`](apps/web/public/licenses/fonts.txt).
 - Two packages are MIT: the screen components [`packages/ui`](packages/ui) ([`LICENSE`](packages/ui/LICENSE)) and the song file (.mme) reader [`packages/mme`](packages/mme) ([`LICENSE`](packages/mme/LICENSE)), so that other apps can reuse them and read BiNote songs. The rest of BiNote (including writing song files) stays GPL-3.0-only. The .mme format itself is not bound by any licence: you may read and write it with your own code.
-- The free basic sound **BINOTE BASIC** (`binote-basic.sf3`, and the DLS version for 3MLE and others, [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls)) is licensed separately from the program under [CC BY 4.0](apps/web/public/sounds/LICENSE.txt). You may use it in other programs with credit. Piano: Salamander Grand Piano (CC BY 3.0), guitar: Martin HD28 (CC0), daegeum and geomungo: National Gugak Center (국립국악원) digital sound source (KOGL Type 1), the rest: synthesized by BiNote.
+- The free basic sound **BINOTE BASIC** (`binote-basic.sf3`, and the DLS version, [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls)) is licensed separately from the program under [CC BY 4.0](apps/web/public/sounds/LICENSE.txt). With credit, you may modify or redistribute it. It works only in BiNote; other programs such as 3MLE and MabiIcco are not supported. Piano: Salamander Grand Piano (CC BY 3.0), guitar: Martin HD28 (CC0), daegeum and geomungo: National Gugak Center (국립국악원) digital sound source (KOGL Type 1), the rest: synthesized by BiNote.
 - The rights to game assets such as Mabinogi Mobile soundpacks and instrument names belong to Nexon. They are not in this repository.

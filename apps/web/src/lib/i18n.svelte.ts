@@ -2,6 +2,11 @@ import { loadStored, saveStored } from "./persist";
 import { describeDiagnostic, LOCALES, matchLocale, translate, type Locale, type MessageKey, type Params } from "@mmlce/i18n";
 import { instrumentLabelIn, instrumentNameIn } from "./instrumentLabel";
 import { loadLocaleFont } from "./localeFont";
+import { activeKeys } from "./activeKeys.svelte";
+import { isApplePlatform } from "./applePlatform";
+import { fillKeys } from "./textKeys";
+
+const applePlatform = isApplePlatform();
 
 const STORAGE_KEY = "mmlce.locale";
 
@@ -45,12 +50,19 @@ export function setLocale(locale: Locale): void {
 }
 
 export function t(key: MessageKey, params?: Params): string {
-  return translate(i18n.locale, key, params);
+  const text = translate(i18n.locale, key, params);
+  // 글 속 단축키 자리표({edit_undo} 등)는 지금 키 설정에서 채운다. 자리표가 남지 않은 글은 키 설정을 읽지 않는다
+  return text.includes("{") ? fillKeys(text, activeKeys.bindings, applePlatform) : text;
+}
+
+/** 지금 언어를 맨 앞에 둔 모든 언어의 글 (중복은 하나로). 다른 언어로 넣은 기본 이름을 알아볼 때 쓴다 */
+export function inEveryLocale(key: MessageKey): string[] {
+  return [...new Set([i18n.locale, ...LOCALES].map((l) => translate(l, key)))];
 }
 
 export function diag(d: { code: string; params?: Params }): string {
   // 악기는 공통 ID(folk-guitar)로 오므로 화면 이름(포크 기타)으로 바꿔 보여 준다
-  const instrument = d.code === "instrument-no-program" ? d.params?.instrument : undefined;
+  const instrument = ["instrument-no-program", "voice-drop", "voice-near"].includes(d.code) ? d.params?.instrument : undefined;
   if (typeof instrument === "string") return describeDiagnostic(i18n.locale, { ...d, params: { ...d.params, instrument: instrumentNameIn(i18n.locale, instrument) } });
   // 원문 글자 수가 한도를 넘었을 때 게임에 넣는 글의 글자 수도 알면 함께 적는다 (withGameChars)
   if (d.code === "char-limit" && d.params?.game !== undefined) return t("ui.charLimitGame", d.params);

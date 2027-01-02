@@ -1,6 +1,6 @@
 import { add, cmp, toFloat, type Rat } from "./rat.js";
-import type { Note, NoteLab, Song } from "./model.js";
-import { volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
+import { trackInstrument, type Note, type NoteLab, type Song } from "./model.js";
+import { songJoins, fallsSilent, soundingRangeOf, volumeStepMax, widestVolumeStepMax, type GameProfile } from "./profile.js";
 
 /**
  * 실험실 입력 (설정 → 실험실을 켰을 때만 메뉴가 보인다). 결과는 늘 보통 MML(v·음 높이)이라 게임과 다른 앱은 그대로 읽는다.
@@ -34,7 +34,7 @@ export interface LabSkipped {
   readonly locked: number;
   /** 자연 하모닉스가 나지 않는 프렛이거나 타브 줄을 모름 */
   readonly fret: number;
-  /** 높이가 MIDI 범위(0~127) 밖 */
+  /** 높이가 MIDI 범위(0~127) 밖이거나 이 악기에서 소리 나지 않음 */
   readonly range: number;
   /** 바꿔도 그대로인 음 */
   readonly same: number;
@@ -59,9 +59,9 @@ export function isGhost(note: Note): boolean {
 }
 
 /** 시작 순으로 놓은 트랙 음에서 i번째 음이 앞 음에서 &로 이어 받은 음인지 */
-function heldAt(sorted: readonly Note[], i: number): boolean {
+function heldAt(sorted: readonly Note[], i: number, joins: boolean): boolean {
   const prev = sorted[i - 1];
-  return !!prev && prev.tie === "next" && cmp(end(prev), sorted[i]!.start) === 0;
+  return !!prev && prev.tie === "next" && cmp(end(prev), sorted[i]!.start) === 0 && (joins || prev.pitch === sorted[i]!.pitch);
 }
 
 /** i번째 음 뒤로 &로 같은 높이를 이어 받는 음들 (이음줄. 높이가 바뀌면 슬라이드라 거기서 멈춘다) */
@@ -116,11 +116,11 @@ export interface GhostOptions {
  * 고스트 노트의 기준 v: 같은 트랙에서 가장 가까운 보통 음(고른 음·고스트 노트가 아닌 음, &로 이어 받은 음 제외)의 v.
  * 앞뒤가 같은 거리면 앞 음. 트랙에 보통 음이 없으면 그 음 자신의 v
  */
-export function ghostReference(sorted: readonly Note[], index: number, picked: ReadonlySet<string>): number {
+export function ghostReference(sorted: readonly Note[], index: number, picked: ReadonlySet<string>, joins: boolean): number {
   const self = sorted[index]!;
   const normal = (i: number) => {
     const n = sorted[i]!;
-    return !picked.has(n.id) && !isGhost(n) && !heldAt(sorted, i);
+    return !picked.has(n.id) && !isGhost(n) && !heldAt(sorted, i, joins);
   };
   let prev: Note | undefined;
   for (let i = index - 1; i >= 0; i--) {
@@ -156,12 +156,12 @@ export function planGhost(song: Song, picked: readonly Note[], options: GhostOpt
       skipped.locked++;
       continue;
     }
-    if (heldAt(e.sorted, e.index)) {
+    if (heldAt(e.sorted, e.index, songJoins(song))) {
       skipped.tied++;
       continue;
     }
     const n = e.sorted[e.index]!;
-    const vol = clampVol(ghostReference(e.sorted, e.index, pickedIds) - Math.max(1, options.steps), profile);
+    const vol = clampVol(ghostReference(e.sorted, e.index, pickedIds, songJoins(song)) - Math.max(1, options.steps), profile);
     if (vol === n.vol && n.lab) {
       skipped.same++;
       continue;
@@ -200,7 +200,7 @@ export function planHarmonic(song: Song, picked: readonly Note[], options: Harmo
       skipped.locked++;
       continue;
     }
-    if (heldAt(e.sorted, e.index)) {
+    if (heldAt(e.sorted, e.index, songJoins(song))) {
       skipped.tied++;
       continue;
     }
@@ -220,7 +220,8 @@ export function planHarmonic(song: Song, picked: readonly Note[], options: Harmo
       }
       pitch = at.open + up;
     } else pitch = n.pitch + 12;
-    if (pitch < 0 || pitch > 127) {
+    const track = song.tracks.find((t) => t.id === e.trackId)!;
+    if (pitch < 0 || pitch > 127 || fallsSilent(n.pitch, [pitch], soundingRangeOf(profile, trackInstrument(song, track).canonical))) {
       skipped.range++;
       continue;
     }
@@ -254,7 +255,7 @@ export function planLabClear(song: Song, picked: readonly Note[], options: { rea
   let made = 0;
   for (const e of editsOf(song, picked)) {
     const n = e.sorted[e.index]!;
-    if (!n.lab || heldAt(e.sorted, e.index)) continue;
+    if (!n.lab || heldAt(e.sorted, e.index, songJoins(song))) continue;
     if (options.locked?.has(e.trackId)) {
       skipped.locked++;
       continue;
@@ -262,7 +263,7 @@ export function planLabClear(song: Song, picked: readonly Note[], options: { rea
     const lab = n.lab;
     const m = changed.get(e.trackId) ?? new Map<string, Note>();
     changed.set(e.trackId, m);
-    // 하모닉스를 만든 뒤 음정 변환 등으로 높이가 바뀌었으면 처음 높이로 되돌리지 않고 표시만 버린다
+    // 하모닉스를 만든 뒤 조옮김 등으로 높이가 바뀌었으면 처음 높이로 되돌리지 않고 표시만 버린다
     const fresh = lab.kind === "ghost" || harmonicPitch(lab) === n.pitch;
     const restore = (x: Note): Note => {
       const { lab: _lab, ...rest } = x;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rat, toFloat } from "@mmlce/core";
-import { cursorVisible, firstVisibleCell, followPlayhead, followStart, parseFollowCursor, PLAYHEAD_FOLLOW_HOLD_MS, revealRowScroll, revealStart } from "../src/lib/tabFollow";
+import { cursorVisible, firstVisibleCell, followPlayhead, followRow, followStart, parseFollowCursor, PLAYHEAD_FOLLOW_HOLD_MS, revealRowScroll, revealStart } from "../src/lib/tabFollow";
 
 // 보이는 폭 4 (온음표), 화면 [10, 14)
 describe("커서 따라가기", () => {
@@ -120,5 +120,21 @@ describe("재생선 따라가기와 편집 직후 쉬기 (지시서 27)", () => 
     expect(followPlayhead(5, 10, 4, 1200, hold)).toBeUndefined();
     // 쉬는 시간이 지나면 다시 따라간다
     expect(followPlayhead(5, 10, 4, hold, hold)).toBeCloseTo(4.6);
+  });
+});
+
+describe("표의 재생 줄 따라가기", () => {
+  // 보이는 높이 220 가운데 위 20은 붙어 있는 머리줄, 줄 높이 20
+  it("줄이 다 보이면 그대로 둔다", () => {
+    expect(followRow(20, 40, 0, 220, 20)).toBeUndefined();
+    expect(followRow(200, 220, 0, 220, 20)).toBeUndefined();
+  });
+  it("아래로 벗어나거나 머리줄에 가리면 위에서 10% 자리에 오게 한다", () => {
+    expect(followRow(220, 240, 0, 220, 20)).toBe(180);
+    expect(followRow(300, 320, 290, 220, 20)).toBe(260);
+    expect(followRow(20, 40, 300, 220, 20)).toBe(0);
+  });
+  it("접혀 있어 보이는 높이가 없으면 굴리지 않는다", () => {
+    expect(followRow(300, 320, 0, 0, 20)).toBeUndefined();
   });
 });

@@ -138,6 +138,12 @@ export const PICKED_COMMANDS = {
   "note.tie": "all",
   "note.split": "all",
   "note.glue": "all",
+  "note.nameNext": "all",
+  "note.namePrev": "all",
+  "note.nameAuto": "all",
+  "note.ottavaUp": "all",
+  "note.ottavaDown": "all",
+  "note.ottavaOff": "all",
   // 바이노트 단축키 v2·보기 키 명령 (1.1.0-beta.9): 고른 음 옮기기는 고른 음 전부, 고르기·자리·Esc는 고른 음에 하는 명령이 아님
   "note.pitchUp": "all",
   "note.pitchDown": "all",

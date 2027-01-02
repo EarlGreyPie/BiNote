@@ -29,3 +29,11 @@
   font-display: swap;
   src: local("D2Coding"), url("d2coding/fonts/d2coding-subset.woff2") format("woff2");
 }
+/* 굵은 글자(타브 숫자, 화음 이름, 롤의 템포, MML의 t·l). 없으면 브라우저가 보통 글자를 겹쳐 그려 작은 글자가 뭉개진다.
+   굵기는 화면 규격에 맞춰 600으로 선언한다 (캔버스의 bold도 이 파일을 쓴다) */
+@font-face {
+  font-family: "D2Coding";
+  font-weight: 600;
+  font-display: swap;
+  src: local("D2Coding Bold"), url("d2coding/fonts/d2coding-bold-subset.woff2") format("woff2");
+}

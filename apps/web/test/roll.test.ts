@@ -6,6 +6,11 @@ import {
   NOTE_LENGTHS,
   stepNoteLength,
   clampPitchView,
+  clearPitch,
+  fitPitch,
+  headSize,
+  openingPitch,
+  trackPitch,
   dragKeyLine,
   fitVideoKeys,
   keyAt,
@@ -471,8 +476,9 @@ describe("길이 고르기 목록을 게임 음길이 한도로 거르기", () =
     expect(now).toContain("32.");
     expect(now).toContain("64.");
     expect(now).toEqual(NOTE_LENGTHS.filter((l) => l !== "128"));
-    // 128은 가장 짧은 길이가 l128인 PC 곡에서만
-    expect(lengthsFor(PC_PROFILE.length)).toEqual([...NOTE_LENGTHS]);
+    // PC 곡도 l64.까지로 모바일과 같다. 128은 게임 밖 길이를 허용할 때만
+    expect(lengthsFor(PC_PROFILE.length)).toEqual(now);
+    expect(lengthsFor({ ...MOBILE_PROFILE.length, max: 128 })).toEqual([...NOTE_LENGTHS]);
     const narrow = lengthsFor({ min: 1, max: 32, dots: 0 });
     expect(narrow).not.toContain("64");
     expect(narrow).not.toContain("16.");
@@ -571,5 +577,79 @@ describe("videoSyncStep", () => {
   it("재생 중이면 조금 어긋난 것은 두고, 많이 어긋나면 옮긴다", () => {
     expect(videoSyncStep(1, 1 + VIDEO_SYNC_SLACK / 2, false)).toEqual({ play: true });
     expect(videoSyncStep(1, 1.5, false)).toEqual({ seek: 1.5, play: true });
+  });
+});
+
+describe("머리 줄을 뺀 자리에 음 놓기 (곡 전체 보기, 곡 열기, 트랙 선택)", () => {
+  const base: RollView = { orientation: "horizontal", width: 900, height: 400, start: 0, pxPerWhole: 200, edgePitch: 84, pxPerKey: 12, keyboard: 44 };
+  const note = (pitch: number, at = 0) => ({ start: rat(at), dur: rat(1, 4), pitch });
+  /** 음 칸이 머리 줄과 화면 끝 사이에 온전히 있나 */
+  const whole = (v: RollView, pitch: number) => {
+    const a = pitchToScreen(v, pitch);
+    const b = pitchToScreen(v, pitch + 1);
+    return Math.min(a, b) >= (v.head ?? 0) - 1e-6 && Math.max(a, b) <= axes(v).pitch + 1e-6;
+  };
+  const heads = (v: RollView) =>
+    [0, 12].flatMap((bars) => [false, true].flatMap((events) => [0, 32].flatMap((wave) => [0, 18].map((chordRow) => ({ ...v, memoRow: bars, chordRow, head: headSize({ ...v, memoRow: bars, chordRow }, events, wave) })))));
+
+  it("곡 전체 보기: 머리 줄 조합마다 가장 높은 음과 가장 낮은 음이 모두 온전히 보인다 (가로 롤과 세로 롤)", () => {
+    for (const orientation of ["horizontal", "vertical"] as const)
+      for (const v of heads({ ...base, orientation }))
+        for (const [low, high] of [[60, 84], [48, 72], [18, 40], [84, 112], [36, 60], [58, 117], [14, 72], [36, 117]] as const) {
+          const fit = { ...v, ...fitPitch(v, low, high) };
+          const shown = { ...fit, ...clampPitchView(fit, 12, 119) };
+          expect(whole(shown, high), `${orientation} head ${v.head} ${low}-${high} 위`).toBe(true);
+          expect(whole(shown, low), `${orientation} head ${v.head} ${low}-${high} 아래`).toBe(true);
+        }
+  });
+
+  it("머리 줄 두께는 켠 줄을 모두 더한다", () => {
+    const rows = heads(base).map((v) => v.head!);
+    expect(Math.min(...rows)).toBeGreaterThan(0);
+    expect(new Set(rows).size).toBeGreaterThan(8);
+  });
+
+  it("clearPitch: 머리 줄에 한 부분이라도 가린 칸은 빼고 센다", () => {
+    for (const orientation of ["horizontal", "vertical"] as const) {
+      const v = { ...base, orientation, head: 70 };
+      const [low, high] = clearPitch(v);
+      expect(whole(v, low) && whole(v, high)).toBe(true);
+      expect(whole(v, low - 1) || whole(v, high + 1)).toBe(false);
+    }
+  });
+
+  it("곡을 열면 첫 화면 음의 가운데 높이로 맞춘다", () => {
+    for (const orientation of ["horizontal", "vertical"] as const) {
+      const v = { ...base, orientation, head: 70 };
+      const notes = [note(36), note(43), note(100, 50)];
+      const edgePitch = openingPitch(v, notes, notes)!;
+      expect(whole({ ...v, edgePitch }, 36) && whole({ ...v, edgePitch }, 43)).toBe(true);
+    }
+    // 음이 없으면 그대로 둔다
+    expect(openingPitch(base, [], [])).toBeUndefined();
+  });
+
+  it("쉬고 시작하는 곡은 처음 나오는 음을 본다", () => {
+    const v = { ...base, head: 70 };
+    const notes = [note(30, 20), note(90, 60)];
+    expect(whole({ ...v, edgePitch: openingPitch(v, notes, notes)! }, 30)).toBe(true);
+  });
+
+  it("음이 넓게 벌어져 다 안 들어가면 고르는 트랙의 음이 가운데에 온다", () => {
+    const v = { ...base, height: 250, head: 70 };
+    const own = [note(72), note(79)];
+    const edgePitch = openingPitch(v, [...own, note(24)], own)!;
+    expect(whole({ ...v, edgePitch }, 72) && whole({ ...v, edgePitch }, 79)).toBe(true);
+  });
+
+  it("트랙을 선택할 때: 이미 보이거나 지금 시간에 음이 없으면 그대로, 높이 때문에 안 보일 때만 옮긴다", () => {
+    const v = { ...base, head: 70 };
+    expect(trackPitch(v, [note(70), note(20)])).toBeUndefined();
+    expect(trackPitch(v, [note(20, 50)])).toBeUndefined();
+    expect(trackPitch(v, [])).toBeUndefined();
+    const edgePitch = trackPitch(v, [note(20)])!;
+    expect(whole({ ...v, edgePitch }, 20)).toBe(true);
+    // 머리 줄 뒤에 있는 음은 보이는 것이 아니다
+    expect(trackPitch(v, [note(84)])).toBeDefined();
   });
 });

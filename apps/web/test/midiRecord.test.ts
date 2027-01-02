@@ -22,7 +22,7 @@ const G = r(1, 16);
 function placeTake(s: Song, take: readonly TakeNote[], options: { locked?: Set<string>; armed?: Set<string>; mode?: RecordMode; addTracks?: boolean; active?: string } = {}) {
   const target = recordTarget(s, scoreGroups(s, 3), options.active ?? "t0", options.armed, options.locked ?? new Set(), 3, options.addTracks ?? true)!;
   const assign = assignTake(s, target, take, G, options.mode ?? "overdub", vol);
-  return { ...planChanges(assign), dropped: assign.dropped.length, assign, target };
+  return { ...planChanges(assign, true), dropped: assign.dropped.length, assign, target };
 }
 
 describe("녹음 격자 맞추기", () => {
@@ -151,7 +151,7 @@ describe("화음이 한도를 넘칠 때", () => {
     expect(target.room).toBe(2 + 3 * 3);
     const assign = assignTake(s, target, take, G, "overdub", vol);
     expect(assign.dropped).toEqual([]);
-    const plan = planChanges(assign);
+    const plan = planChanges(assign, true);
     expect(plan.changes[0]!.notes.map((n) => n.pitch)).toEqual([76]);
     expect(plan.newTracks.map((t) => t.map((n) => n.pitch))).toEqual([[72], [67], [64], [60], [55], [52], [48]]);
   });
@@ -233,7 +233,7 @@ describe("녹음 중 곡이 바뀐 뒤 넣을 곳 (liveTarget)", () => {
     const live = liveTarget(moved, scoreGroups(moved, 3), target, new Set(), 3);
     expect(live.trackIds).toEqual([]);
     const assign = assignTake(moved, live, [tn(60, r(0), r(1, 4))], G, "overdub", vol);
-    expect(planChanges(assign).changes.map((c) => c.trackId)).not.toContain("t0");
+    expect(planChanges(assign, true).changes.map((c) => c.trackId)).not.toContain("t0");
   });
 
   it("같은 연주자의 다른 악보로 넘어간 트랙은 빼고, 남은 악보에만 넣는다", () => {

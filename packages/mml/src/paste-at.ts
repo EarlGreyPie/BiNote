@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   bpmAt,
   add,
   memoText,
@@ -27,6 +27,7 @@ import {
   type KeyEvent,
   type LengthLimit,
   type Marker,
+  withoutCut,
   type Note,
   type Player,
   type Rat,
@@ -40,7 +41,9 @@ import {
 } from "@mmlce/core";
 import { textMatches } from "./compare.js";
 import { breakMade, insertTime, notesEnd, paddedText, parseTrackText, restoreSong, setTempos, textTempo, trackSource } from "./edit.js";
+import { carryNotes } from "./game-pitch.js";
 import { cutBlock, shiftBlock, type Block, type BlockTrack } from "./paste-block.js";
+import { writablePitches } from "./printer.js";
 import { keepsPromise } from "./promise.js";
 import { scoreEnd, textEnd, trackEnd } from "./score-end.js";
 import { addPlayer, addTrack } from "./structure.js";
@@ -79,6 +82,8 @@ export interface PasteAtOptions {
   readonly tempo: boolean;
   /** 마커도 가져온다 */
   readonly markers: boolean;
+  /** 원본의 음이 이미 이 곡의 게임에 맞는 높이다 (악구는 받는 악기로 먼저 옮긴 뒤 넘긴다) */
+  readonly carried?: boolean;
 }
 
 /** 붙이기 전에 보이는 수 */
@@ -105,6 +110,8 @@ export interface PasteStats {
   readonly newScores: number;
   /** 이 곡 프로필의 v 범위로 맞춘 음 수 */
   readonly clamped: number;
+  /** 원본이 다른 게임의 곡이고 받는 악기가 같은 높이를 낼 수 없어 옥타브가 달라지는 음 수 */
+  readonly octaves: number;
   /** 원본이 구간 처음에 쓰는 빠르기와 이 곡이 붙일 자리에서 쓰는 빠르기 (원본에 템포가 없으면 source는 undefined) */
   readonly bpm: { readonly source: number | undefined; readonly here: number };
   /** 원본 구간 처음 박자가 이 곡 붙일 자리 박자와 다르다 */
@@ -254,7 +261,7 @@ function cutNote(note: Note, a: Rat, b: Rat, freshId: () => string): Note[] {
  * 작업 곡과 끝 장부. 원문(Track.mml)을 지우기 전에 모든 트랙의 끝(끝 쉼표 포함)과 원문이 적었던 템포를 적어 두고,
  * 가운데 단계는 원문을 마음대로 지운다. closeDraft만 글을 다시 쓴다 (touched 트랙을 장부 끝까지)
  */
-interface Draft {
+export interface Draft {
   readonly song: Song;
   /** 트랙 id → 지켜야 할 끝 (게임 셈 자리) */
   readonly ends: Map<string, Rat>;
@@ -267,7 +274,7 @@ interface Draft {
   readonly noteId: () => string;
 }
 
-function openDraft(song: Song): Draft {
+export function openDraft(song: Song): Draft {
   const lengths = songProfile(song).length;
   const ends = new Map<string, Rat>();
   const tails = new Map<string, readonly Rat[]>();
@@ -284,7 +291,7 @@ function openDraft(song: Song): Draft {
 }
 
 /** 트랙 음을 바꾸고 원문을 지운다 (장부에 바뀐 트랙으로 적는다) */
-function setNotes(d: Draft, s: Song, trackId: string, notes: readonly Note[]): Song {
+export function setNotes(d: Draft, s: Song, trackId: string, notes: readonly Note[]): Song {
   d.touched.add(trackId);
   return {
     ...s,
@@ -300,10 +307,10 @@ function setNotes(d: Draft, s: Song, trackId: string, notes: readonly Note[]): S
  * & 사슬이 끊겨 새로 소리 나게 된 음은 원래 울리던 볼륨(사슬 첫 음 v)을 적는다 (음 편집의 사슬 규칙과 같다).
  * origin: 새로 만든 조각 id → 원래 음 id
  */
-function keepChainVolumes(before: readonly Note[], after: readonly Note[], origin: ReadonlyMap<string, string>): Note[] {
-  const was = chainVolumes(before);
+function keepChainVolumes(before: readonly Note[], after: readonly Note[], origin: ReadonlyMap<string, string>, joins: boolean): Note[] {
+  const was = chainVolumes(before, joins);
   const heads = new Map<string, number>();
-  for (const chain of tieChains(after)) {
+  for (const chain of tieChains(after, joins)) {
     const head = chain[0]!;
     const v = was.get(origin.get(head.id) ?? head.id);
     if (v !== undefined && v !== head.vol) heads.set(head.id, v);
@@ -341,7 +348,7 @@ function openGap(d: Draft, at: Rat, length: Rat, targets: ReadonlySet<string>): 
     const now = s.tracks.find((t) => t.id === old.id)!;
     // 걸친 음이 없어도 마디 넣기가 & 사슬을 끊었으면 남은 음에 원래 울리던 볼륨을 적는다
     if (straddlers.length === 0) {
-      const kept = keepChainVolumes(old.notes, now.notes, new Map());
+      const kept = keepChainVolumes(old.notes, now.notes, new Map(), songJoins(pristine));
       if (kept.some((n, k) => n !== now.notes[k])) s = setNotes(d, s, old.id, kept);
       continue;
     }
@@ -360,7 +367,7 @@ function openGap(d: Draft, at: Rat, length: Rat, targets: ReadonlySet<string>): 
         { ...orig, id: tail, start: add(at, length), dur: sub(end(orig), at) },
       ];
     });
-    s = setNotes(d, s, old.id, keepChainVolumes(old.notes, notes, origin));
+    s = setNotes(d, s, old.id, keepChainVolumes(old.notes, notes, origin, songJoins(d.song)));
   }
   return { draft: { ...d, song: s }, split };
 }
@@ -404,7 +411,7 @@ function clearSpan(d: Draft, targets: ReadonlySet<string>, at: Rat, clearEnd: Ra
       const nextNow = next && eq(end(n), next.start) ? pieces.get(next)?.[0] : undefined;
       notes.push(nextNow && eq(end(now), nextNow.start) ? now : { ...now, tie: "none" });
     });
-    s = setNotes(d, s, t.id, keepChainVolumes(t.notes, notes, origin));
+    s = setNotes(d, s, t.id, keepChainVolumes(t.notes, notes, origin, songJoins(d.song)));
   }
   return { draft: { ...d, song: s }, removed, cut, split };
 }
@@ -504,7 +511,7 @@ function placeBlock(d: Draft, block: Block, source: Song, target: (id: string) =
  * 장부를 닫는다: 끊긴 만든 기록을 떼고, 바뀐 트랙마다 장부 끝이 마지막 음 끝보다 뒤면 끝 쉼표와 그 사이 템포를 되살린다.
  * 되살릴 수 없으면(다시 읽은 음이 다르거나 길이가 맞지 않음) undefined: 조용히 짧아지지 않고 붙이기를 거절한다
  */
-function closeDraft(d: Draft): Song | undefined {
+export function closeDraft(d: Draft): Song | undefined {
   let s = d.broken.size > 0 ? breakMade(d.song, d.broken) : d.song;
   const lengths = songProfile(s).length;
   for (const id of d.touched) {
@@ -512,12 +519,24 @@ function closeDraft(d: Draft): Song | undefined {
     const keep = d.ends.get(id);
     if (!track || !keep || track.mml) continue;
     if (cmp(keep, gameAt(notesEnd(track.notes), lengths)) <= 0) continue;
-    const own = (d.tails.get(id) ?? []).map((at) => ({ at, bpm: bpmAt(s.tempo, at) }));
-    const mml = paddedText(s, track, own, keep, lengths) ?? printedReaching(s, track, keep, lengths);
+    const mml = trackEndText(s, track, d.tails.get(id) ?? [], keep);
     if (!mml) return undefined;
     s = { ...s, tracks: s.tracks.map((t) => (t.id === id ? { ...track, mml } : t)) };
   }
   return s;
+}
+
+/**
+ * 원문 없는 트랙의 글을 keep(게임 셈 자리)까지 가게 쓴 것. 쓸 수 없으면(다시 읽은 음이 다르거나 끝 쉼표를 쓸 수 없음) undefined.
+ * tails: 원문이 끝 쉼표 사이에 적었던 템포 자리.
+ * 출력기는 게임이 적을 수 없는 높이(o0보다 낮은 음 등)를 옥타브째 옮겨 쓴다. 끝 쉼표가 없는 트랙도 그 글로 나가므로,
+ * 여기서도 옮긴 높이로 견준다 (그 음 때문에 끝 쉼표까지 못 쓴다고 거절하지 않는다). 음 목록의 높이는 바꾸지 않는다
+ */
+export function trackEndText(song: Song, track: Track, tails: readonly Rat[], keep: Rat): TrackText | undefined {
+  const profile = songProfile(song);
+  const own = tails.map((at) => ({ at, bpm: bpmAt(song.tempo, at) }));
+  const written: Track = { ...track, notes: writablePitches(track.notes, profile.octave) };
+  return paddedText(song, written, own, keep, profile.length) ?? printedReaching(song, written, keep, profile.length);
 }
 
 /**
@@ -552,6 +571,23 @@ function matchesBlock(after: Song, placed: Block, landed: ReadonlyMap<string, st
   }
   for (const e of (placed.keys ?? []).filter(inside)) if ((valueAt(after.keys ?? [], e.at)?.fifths ?? 0) !== e.fifths) return false;
   return true;
+}
+
+/** 다른 게임의 곡에서 온 조각이면 들리던 높이가 받는 트랙의 악기에서도 나게 음을 바꾼다 (carryNotes). 새 악보는 원본 악기를 그대로 쓴다 */
+function carryBlock(block: Block, song: Song, source: Song, target: (id: string) => PasteTarget): { readonly block: Block; readonly octaves: number } {
+  const from = songProfile(source);
+  const to = songProfile(song);
+  if (from.id === to.id) return { block, octaves: 0 };
+  let octaves = 0;
+  const tracks = block.tracks.map((bt): BlockTrack => {
+    const place = target(bt.sourceId);
+    const was = trackInstrument(source, source.tracks.find((t) => t.id === bt.sourceId)!).canonical;
+    const here = place.kind === "track" ? song.tracks.find((t) => t.id === place.trackId) : undefined;
+    const carried = carryNotes(bt.notes, from, to, was, here ? trackInstrument(song, here).canonical : was);
+    octaves += carried.octaves;
+    return { ...bt, notes: carried.notes };
+  });
+  return { block: { ...block, tracks }, octaves };
 }
 
 /**
@@ -589,7 +625,8 @@ function plan(song: Song, source: Song, o: PasteAtOptions): PasteResult {
   }
 
   // 1. 원본 조각
-  const block = cutBlock(source, o.from, o.to, (id) => target(id).kind !== "skip");
+  const cutOut = cutBlock(source, o.from, o.to, (id) => target(id).kind !== "skip");
+  const { block, octaves } = o.carried ? { block: cutOut, octaves: 0 } : carryBlock(cutOut, song, source, target);
   const incoming = block.tracks.reduce((sum, t) => sum + t.notes.length, 0);
   if (incoming === 0) return { ok: false, problem: "no-notes" };
 
@@ -702,7 +739,8 @@ function plan(song: Song, source: Song, o: PasteAtOptions): PasteResult {
       }
       // 트랙 메모는 글 속 주석 하나하나라서 같은 자리·같은 글이 여럿이어도 모두 넣는다 (하나로 줄이면 붙인 글의 주석이 빠진다)
       if (m.trackId === undefined && [...s.markers, ...added].some((x) => eq(x.at, m.at) && x.label === m.label && x.trackId === undefined)) continue;
-      added.push({ ...m, id: markerId() });
+      // 복제된 마커는 나눌 자리 표시를 뗀다 (붙일 때마다 권이 늘지 않게)
+      added.push({ ...withoutCut(m), id: markerId() });
     }
     if (added.length > 0) s = { ...s, markers: [...s.markers, ...added].sort((a, b) => cmp(a.at, b.at)) };
   }
@@ -741,6 +779,7 @@ function plan(song: Song, source: Song, o: PasteAtOptions): PasteResult {
       newTracks: placed.newTracks,
       newScores: placed.newScores,
       clamped: placed.clamped,
+      octaves,
       bpm: { source: sourceBpm, here: hereBpm },
       meterDiffers,
       offBar,

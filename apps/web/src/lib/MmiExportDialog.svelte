@@ -1,6 +1,8 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { songProfile, trackInstrument, usesTicks, type Song } from "@mmlce/core";
   import { mmiLayout, type MmiLayoutEntry, type WriteMmiOptions } from "@mmlce/fileio";
+  import { ask } from "./ask.svelte";
   import { instrumentLabel, t } from "./i18n.svelte";
   import { mmiPrefs, setMmiExportQuick, setMmiExportTicks } from "./mmiPrefs.svelte";
 
@@ -119,9 +121,9 @@
     g.parts = next;
   }
 
-  function save() {
+  async function save() {
     if (manual) {
-      if (unplaced > 0 && !confirm(t("ui.mmiExportUnplaced", { count: unplaced }))) return;
+      if (unplaced > 0 && !(await ask({ title: t("ui.askMmiUnplaced", { count: unplaced }), body: t("ui.askMmiUnplacedBody"), action: t("ui.keymapNameSave") }))) return;
       const out: MmiLayoutEntry[] = filled.map((g) => ({ name: g.name.trim() || t("ui.mmiExportNewTrack", { n: 1 }), parts: [...g.parts], ...(g.song ? { song: g.song } : {}) }));
       onsave({ layout: out });
     } else onsave({ trackIds: ordered });
@@ -130,7 +132,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.mmiExportTitle")}</h2>
+{/snippet}
   <div class="modes" role="radiogroup">
     <label><input type="radio" name="mmi-mode" checked={!manual} onchange={() => (manual = false)} />{t("ui.mmiExportAuto")}</label>
     <label><input type="radio" name="mmi-mode" checked={manual} onchange={startManual} />{t("ui.mmiExportManual")}</label>
@@ -193,12 +198,12 @@
             {#if g.song}<span class="slot">{t("ui.mmiSong")}: {nameOf(g.song)}</span>{/if}
             {#if g.parts.length === 0 && !g.song}<span class="muted">{t("ui.mmiExportEmpty")}</span>{/if}
           </span>
-          {#if mixed(g)}<p class="warn">{t("ui.mmiExportMixed")}</p>{/if}
+          {#if mixed(g)}<p class="msg-warn">{t("ui.mmiExportMixed")}</p>{/if}
         </li>
       {/each}
     </ol>
     <button onclick={addGroup}>{t("ui.mmiExportAdd")}</button>
-    {#if unplaced > 0}<p class="warn">{t("ui.mmiExportUnplaced", { count: unplaced })}</p>{/if}
+    {#if unplaced > 0}<p class="msg-warn">{t("ui.mmiExportUnplaced", { count: unplaced })}</p>{/if}
   {:else}
     <h3>{t("ui.mmiExportPreview", { count: layout.length })}</h3>
     {#if layout.length === 0}
@@ -228,10 +233,11 @@
     <input type="checkbox" checked={mmiPrefs.exportQuick} onchange={(e) => setMmiExportQuick(e.currentTarget.checked)} />
     {t("ui.mmiQuickNext")}
   </label>
-  <div class="actions">
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={manual ? filled.length === 0 : ordered.length === 0} onclick={save}>{t("ui.saveMmi")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -305,12 +311,11 @@
   }
   .tiny {
     padding: 0 4px;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
-  .warn {
+  .msg-warn {
     margin: 2px 0 0;
-    color: var(--warn, #b7791f);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .quick {
     margin-top: 10px;

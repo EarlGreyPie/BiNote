@@ -21,10 +21,10 @@ describe("실험실 다른 곡 이어 붙이기", () => {
     expect(app).toMatch(/function openPasteAt\([^)]*\) \{\n\s+if \(!history \|\| !labs\.on \|\| !PASTE_AT_ON \|\| picking\) return;/);
   });
 
-  it("붙이기는 편집 검사를 건너뛰지 않는다 (commit·commitBarEdit만 쓴다)", () => {
+  it("붙이기는 편집 검사를 건너뛰지 않는다 (commitBig·commitBarEdit만 쓴다)", () => {
     const body = app.slice(app.indexOf("function applyPasteAt("), app.indexOf("/** 이 자리에서 받은 MML@ 글로 붙여넣기 창을 열어도 되는지"));
     expect(body).not.toContain("unchecked");
     expect(body).toContain("commitBarEdit(command");
-    expect(body).toContain("commit(command)");
+    expect(body).toContain("commitBig(how.task, command)");
   });
 });

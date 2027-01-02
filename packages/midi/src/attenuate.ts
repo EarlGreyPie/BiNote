@@ -55,13 +55,14 @@ export function attenuateChords(
 /**
  * 빈 채널에 채워 넣는 음의 v. 그 자리에서 이미 울리는 같은 손 음에 이 음을 더한 개수로 감쇠한다
  * (감쇠 중인 아래 화음에 들어가면 그 화음과 같은 수준이 된다).
+ * shift: 적은 높이와 들리는 높이의 차이(soundingShift). 손은 attenuateChords처럼 들리는 높이로 가른다.
  */
-export function fillVolume(estimate: number, pitch: number, start: Rat, tracks: readonly (readonly Note[])[], profile: GameProfile): number {
+export function fillVolume(estimate: number, pitch: number, start: Rat, tracks: readonly (readonly Note[])[], profile: GameProfile, shift = 0): number {
   const sounding = tracks
     .flat()
     .filter((n) => cmp(n.start, start) <= 0 && cmp(add(n.start, n.dur), start) > 0)
     .map((n) => n.pitch);
-  const split = gapSplit([...sounding, pitch], 60);
+  const split = gapSplit([...sounding, pitch].map((p) => p + shift), 60) - shift;
   const right = pitch >= split;
   const same = sounding.filter((p) => p >= split === right).length;
   return chordVolume(estimate, same + 1, profile);

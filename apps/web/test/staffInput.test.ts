@@ -37,7 +37,7 @@ describe("오선보 음 넣기 셈 (입력 3-나)", () => {
   });
   it("넣기는 덮어쓰기(placeNote): 뒤를 밀지 않고, 걸친 음은 자르거나 지우며 loss로 알린다. v는 앞 음", () => {
     const notes = [n("a", [0, 1], [1, 4], 60, 11), n("b", [1, 4], [1, 4], 62), n("c", [1, 2], [1, 4], 64)];
-    const done = inputNote(notes, rat(1, 8), rat(1, 4), 67, "i1");
+    const done = inputNote(notes, rat(1, 8), rat(1, 4), 67, "i1", true);
     expect(done.note).toEqual({ id: "i1", start: rat(1, 8), dur: rat(1, 4), pitch: 67, vol: 11, tie: "none" });
     expect(done.loss.cut.get("a")).toEqual(rat(1, 8));
     expect(done.notes.find((x) => x.id === "b")).toBeUndefined();
@@ -49,7 +49,7 @@ describe("오선보 음 넣기 셈 (입력 3-나)", () => {
     let notes: Note[] = [];
     let at = rat(0);
     for (const [i, dur] of [rat(1, 12), rat(1, 12), rat(1, 12), rat(1, 7)].entries()) {
-      const done = inputNote(notes, at, dur, 60 + i, `i${i}`);
+      const done = inputNote(notes, at, dur, 60 + i, `i${i}`, true);
       notes = done.notes;
       at = add(at, dur);
     }
@@ -58,10 +58,10 @@ describe("오선보 음 넣기 셈 (입력 3-나)", () => {
   });
   it("+ 늘리기: 방금 넣은 음을 길이만큼 늘리고, 뒤 음을 자르면 알린다", () => {
     const notes = [n("a", [0, 1], [1, 4]), n("b", [3, 8], [1, 4], 62)];
-    const done = extendNote(notes, "a", rat(1, 4))!;
+    const done = extendNote(notes, "a", rat(1, 4), true)!;
     expect(done.note.dur).toEqual(rat(1, 2));
     expect(done.loss.cut.size + done.loss.removed.size).toBe(1);
-    expect(extendNote(notes, "x", rat(1, 4))).toBeUndefined();
+    expect(extendNote(notes, "x", rat(1, 4), true)).toBeUndefined();
   });
   it("←→ 경계: 음 시작·끝과 격자 칸 가운데 가장 가까운 앞·뒤, 0 앞으로는 가지 않는다", () => {
     const notes = [n("a", [0, 1], [1, 7]), n("b", [1, 2], [1, 4])];
@@ -88,11 +88,11 @@ describe("오선보 음 넣기 셈 (입력 3-나)", () => {
     const base = newSong({ playerName: "피아노", trackName: "트랙 1" });
     const s: Song = { ...base, tracks: base.tracks.map((tr) => ({ ...tr, notes: [] })) };
     const h = new History(s, (b, a) => newUnwritableTrack(b, a, defaultLengthLimit()) === undefined);
-    const bad = inputNote([], rat(0), rat(1, 70), 60, "i1");
+    const bad = inputNote([], rat(0), rat(1, 70), 60, "i1", true);
     h.run(setTrackNotes("t1", bad.notes, "음 넣기"));
     expect(h.refused).toBe(true);
     expect(h.song).toBe(s);
-    const ok = inputNote([], rat(0), rat(1, 7), 60, "i1");
+    const ok = inputNote([], rat(0), rat(1, 7), 60, "i1", true);
     h.run(setTrackNotes("t1", ok.notes, "음 넣기"));
     expect(h.refused).toBe(false);
     expect(h.song.tracks[0]!.notes[0]!.dur).toEqual(rat(1, 7));

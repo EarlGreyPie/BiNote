@@ -19,7 +19,7 @@ test("타브에서 복사한 두 트랙 화음을 피아노롤에 붙이면 제 
   await page.keyboard.press("End");
   await page.keyboard.press("Control+V");
   // 전에는 "겹치는 화음은 트랙 하나에 붙일 수 없어"로 거절했다
-  expect(await exportMml(page)).toBe("MML@cdefcdef,gabb+gabb+;");
+  expect(await exportMml(page)).toBe("MML@v8cdefcdef,v8gabb+gabb+;");
 });
 
 test("타브: 음이 있는 자리에 붙이면 지우지 않고 빈 트랙에 놓고 알린다", async ({ page }) => {
@@ -35,5 +35,5 @@ test("타브: 음이 있는 자리에 붙이면 지우지 않고 빈 트랙에 �
   await page.keyboard.press("Control+Shift+V");
   await expect(page.getByText(/트랙 2개를 더했습니다/)).toBeVisible();
   // 있던 음은 그대로 (지우지 않는다)
-  expect(await exportMml(page)).toBe("MML@cdef,gab>c,cdef,gab>c;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,v8gab>c,v8cdef,v8gab>c;");
 });

@@ -22,7 +22,7 @@ test("타브: 재생바를 누른 자리에 붙여넣기", async ({ page }) => {
   await expect(noteCount(page)).toHaveText("음 16개");
   const out = await exportMml(page);
   // 첫 마디는 그대로, 쉼표 뒤(재생바 자리)에 같은 가락이 한 번 더
-  expect(out).toMatch(/^MML@l8cdefgabb\+.*r.*cdefgabb\+,/);
+  expect(out).toMatch(/^MML@v8l8cdefgabb\+.*r.*cdefgabb\+,/);
   // 한 번 더 누르면 붙인 끝에 이어 붙는다 (타브 커서가 따라 옮겨도 재생바 자리를 잃지 않는다)
   // 재생 커서도 붙인 끝으로 따라 옮겨 시계가 바뀐다 (붙인 묶음 길이는 두 트랙 중 긴 쪽이라 첫 트랙 뒤에 쉼표가 낀다)
   const clock = page.locator(".clock").first();
@@ -31,7 +31,7 @@ test("타브: 재생바를 누른 자리에 붙여넣기", async ({ page }) => {
   await page.keyboard.press("Control+V");
   await expect(noteCount(page)).toHaveText("음 24개");
   await expect.poll(here).not.toBe(afterFirst);
-  expect(await exportMml(page)).toMatch(/^MML@l8cdefgabb\+.*r.*cdefgabb\+r2cdefgabb\+,/);
+  expect(await exportMml(page)).toMatch(/^MML@v8l8cdefgabb\+.*r.*cdefgabb\+r2cdefgabb\+,/);
 });
 
 
@@ -50,5 +50,5 @@ test("타브: 재생바를 누른 자리에 마디 넣기", async ({ page }) => 
   await focusRoll(page);
   await page.keyboard.press("Alt+I");
   // 곡 끝 뒤에 마디를 넣었으니 음은 그대로다 (타브 커서 자리였다면 1마디 안에 쉼표가 끼었다)
-  expect(await exportMml(page)).toBe("MML@cdefgabb+cdefgabb+;");
+  expect(await exportMml(page)).toBe("MML@v8cdefgabb+cdefgabb+;");
 });

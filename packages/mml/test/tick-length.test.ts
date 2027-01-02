@@ -52,7 +52,7 @@ describe("길이 숫자의 값 (틱 모형)", () => {
 
 describe("틱 모형으로 쓰고 다시 읽기", () => {
   it("같은 틱을 내는 숫자가 여럿이면 나누어떨어지는 쪽을 쓴다 (16틱 = l24, l23 아님)", () => {
-    expect(printMml(notesOf([16]), { lengths: TICKS }).text).toBe("l24c");
+    expect(printMml(notesOf([16]), { lengths: TICKS }).text).toBe("l24v8c");
     const many = notesOf([16, 16, 16, 32, 16, 16, 8, 16]);
     for (const text of [printMml(many, { lengths: TICKS }).text, optimizeMml(many, { lengths: TICKS }).text]) {
       expect(text).not.toMatch(/23/);

@@ -18,7 +18,7 @@ function sample(): Song {
   };
 }
 
-describe("곡 서식", () => {
+describe("곡 템플릿", () => {
   it("음·원문·원곡·작업 메모를 빼고 곡 처음의 템포·박자(못갖춘마디째)·조표만 남긴다", () => {
     const tpl = songTemplateOf(sample(), { markers: false });
     expect(tpl.tracks.every((t) => t.notes.length === 0 && t.mml === undefined)).toBe(true);
@@ -36,7 +36,7 @@ describe("곡 서식", () => {
     expect(songTemplateOf(sample(), { markers: true }).markers.map((m) => m.label)).toEqual(["A"]);
   });
 
-  it("서식 글은 서식 표시가 달린 프로젝트로 읽히고, 새 곡은 음 없이 그대로 시작한다", () => {
+  it("템플릿 글은 템플릿 표시가 달린 프로젝트로 읽히고, 새 곡은 음 없이 그대로 시작한다", () => {
     const text = templateText("song", "합주", songTemplateOf(sample(), { markers: false }));
     const read = readProject(text);
     expect(read.template).toEqual({ kind: "song", name: "합주" });
@@ -45,7 +45,7 @@ describe("곡 서식", () => {
     expect(fresh.tempo[0]!.bpm).toBe(90);
   });
 
-  it("기본 서식: 독주와 2-4인 합주", () => {
+  it("기본 템플릿: 독주와 2-4인 합주", () => {
     const list = builtInTemplates({ profileId: DEFAULT_PROFILE.id, solo: "독주", ensemble: (n) => `${n}인`, playerName: (n) => `악보 ${n}`, trackName: "트랙 1" });
     expect(list.map((x) => x.song.players.length)).toEqual([1, 2, 3, 4]);
     expect(list.every((x) => x.builtIn && x.song.tracks.length === x.song.players.length)).toBe(true);
@@ -56,7 +56,7 @@ describe("곡 서식", () => {
   });
 });
 
-describe("트랙 서식", () => {
+describe("트랙 템플릿", () => {
   it("트랙 하나를 실제로 쓰는 악기와 함께 남기고, 다른 악보에 더하면 그 악기를 트랙 악기로 준다", () => {
     const s = sample();
     const tpl = trackTemplateOf(s, s.tracks[0]!.id)!;

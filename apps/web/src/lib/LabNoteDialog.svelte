@@ -116,7 +116,7 @@
   <p class="muted">
     {t("ui.labMade", { n: result.made })}{#if volumes}{` · ${volumes}`}{/if}{#if chars}{` · ${t("ui.slideChars", { n: chars.delta })}`}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+  {#if chars?.over}<p class="msg-warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
   {#if s.tied + s.locked + s.fret + s.range + s.same > 0}
     <p class="muted">{t("ui.labSkipped", { tied: s.tied, locked: s.locked, fret: s.fret, range: s.range, same: s.same })}</p>
   {/if}
@@ -161,8 +161,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
   .help {

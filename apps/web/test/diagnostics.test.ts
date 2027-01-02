@@ -54,6 +54,16 @@ describe("무시하거나 조용히 적는 오류", () => {
 describe("diagnosticText", () => {
   const base = { version: "1.0.0-beta.32", build: "20261030", commit: "abc1234", userAgent: "TestBrowser/1", locale: "ko", display: "1280×800@2x", labs: [], errors: [] };
 
+  it("곡 크기와 멈춘 기록을 쓴다", () => {
+    const size = { tracks: 6, notes: 1200, most: 400 };
+    const text = (stalls: Parameters<typeof diagnosticText>[0]["stalls"]) => diagnosticText({ ...base, song: size, stalls });
+    expect(text({ measured: true, count: 0, totalMs: 0, recent: [] })).toContain("song: 6 tracks, 1200 notes (max 400 in a track)\nfreezes: none\nrecent errors: none");
+    expect(text({ measured: false, count: 0, totalMs: 0, recent: [] })).toContain("freezes: not measured by this browser");
+    expect(text({ measured: true, count: 3, totalMs: 5000.4, recent: [{ at: 0, ms: 4200.2, input: 4100, actions: [["edit:roll", 12], ["check", 1]], size }] })).toContain(
+      "freezes: 3, total 5000 ms (last 1):\n- 1970-01-01T00:00:00.000Z 4200 ms · slowest input 4100 ms · edit:roll ×12, check · 6 tracks, 1200 notes (max 400 in a track)",
+    );
+  });
+
   it("판·빌드·브라우저·실험실을 줄마다 쓰고, 오류가 없으면 없다고 쓴다", () => {
     expect(diagnosticText(base)).toBe(
       ["BiNote 1.0.0-beta.32", "build: 20261030 · commit: abc1234", "browser: TestBrowser/1", "locale: ko", "display: 1280×800@2x", "labs: off", "recent errors: none"].join("\n"),

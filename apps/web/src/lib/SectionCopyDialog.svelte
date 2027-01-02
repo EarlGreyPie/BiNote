@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { t } from "./i18n.svelte";
   import { parseSectionBars, SECTION_COPY_MAX_TIMES, type SectionCopyOptions } from "./sectionCopy";
 
@@ -63,7 +64,11 @@
 </script>
 
 <dialog bind:this={dialog} {onclose} aria-label={t("ui.sectionCopy")}>
+<DialogFrame>
+{#snippet head()}
   <h3>{t("ui.sectionCopy")}</h3>
+{/snippet}
+  <div class="stack">
   <p class="muted small">{t("ui.sectionCopyIntro")}</p>
   <div class="grid">
     <label for="sc-bars">{t("ui.sectionCopyBars")}</label>
@@ -85,9 +90,9 @@
   </div>
   <div class="preview" role="status">
     {#if !bars}
-      <p class="warn small">{t("ui.sectionCopyBadBars")}</p>
+      <p class="msg-error small">{t("ui.sectionCopyBadBars")}</p>
     {:else if plan && !plan.ok}
-      <p class="warn small">{plan.problem}</p>
+      <p class="msg-error small">{plan.problem}</p>
     {:else if plan}
       <p class="small">{t("ui.sectionCopyStats", { notes: plan.incoming ?? 0, pushed: plan.pushed ?? 0 })}</p>
       {#if (plan.split ?? 0) > 0 || (plan.made ?? 0) > 0}
@@ -103,27 +108,27 @@
             {/each}
           </tbody>
         </table>
-        {#if over.length > 0}<p class="warn small">{t("ui.sectionCopyOver", { n: over.length })}</p>{/if}
+        {#if over.length > 0}<p class="msg-warn small">{t("ui.sectionCopyOver", { n: over.length })}</p>{/if}
       {/if}
     {/if}
   </div>
-  <div class="actions">
-    <span class="grow"></span>
+  </div>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!plan?.ok} onclick={apply}>{t("ui.sectionCopyApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
-    overflow-y: auto;
+  }
+  .stack {
+    display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  dialog[open] {
-    display: flex;
   }
   h3,
   p {
@@ -131,7 +136,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 8px 12px;
     align-items: center;
   }
@@ -160,15 +165,7 @@
     padding: 2px 6px;
     border-bottom: 1px solid var(--line);
   }
-  tr.over td,
-  .warn {
+  tr.over td {
     color: var(--danger);
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-  }
-  .grow {
-    flex: 1;
   }
 </style>

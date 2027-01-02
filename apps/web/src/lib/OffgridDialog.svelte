@@ -1,5 +1,7 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { barBeatAt, rat, type Rat, type Song } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { customOffgrid, offgridLengthText, offgridLimit, offgridMixed, type OffgridFix } from "@mmlce/mml";
   import { t } from "./i18n.svelte";
   import { audible, listenState } from "./listenState";
@@ -23,9 +25,6 @@
   let { song, fixes, ongo, onlisten, onfix, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
-  $effect(() => {
-    dialog.show();
-  });
 
   /** 자리마다 사용자가 적은 길이 (적지 않은 자리는 제안대로) */
   let custom = $state<Record<string, string>>({});
@@ -83,17 +82,13 @@
       ...(listen.muted.length > 0 ? [t("ui.offgridListenMuted", { names: listen.muted.join(", ") })] : []),
     ].join(" · "),
   );
-
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      dialog.close();
-    }
-  }
 </script>
 
-<dialog bind:this={dialog} {onclose} {onkeydown}>
+<dialog bind:this={dialog} use:floatWindow={{ id: "offgrid" }} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.offgrid")}</h2>
+{/snippet}
   <p class="muted">{t("ui.offgridIntro")}</p>
   {#if mabiicco}<p class="muted">{t("ui.offgridMabiicco")}</p>{/if}
   {#if rows.length === 0}
@@ -115,7 +110,7 @@
               aria-label={t("ui.offgridCustomHelp")}
               oninput={(e) => (custom = { ...custom, [row.key]: e.currentTarget.value })}
             />{/if}
-            {#if customNote(row)}{@const note = customNote(row)!}<span class:bad={note.bad} class="custom">{note.text}</span>{/if}
+            {#if customNote(row)}{@const note = customNote(row)!}<span class:msg-error={note.bad} class="custom">{note.text}</span>{/if}
           </span>
           {#if row.fix.kind === "tuplet" && !row.mixed}<span class="muted">{t("ui.offgridTuplet")}</span>{/if}
           {#if !audible(song, row.fix.trackId)}<span class="silent">{t("ui.offgridSilent")}</span>{/if}
@@ -129,22 +124,20 @@
       {/each}
     </ul>
   {/if}
-  <div class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
     <button class="primary" disabled={usable.length === 0} onclick={() => onfix(usable)}>{t("ui.offgridFixAll", { n: usable.length })}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     position: fixed;
     inset: auto 16px 16px auto;
-    margin: 0;
-    z-index: 50;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(520px, calc(100vw - 32px));
     max-height: min(70vh, 640px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 6px;
@@ -189,16 +182,10 @@
     font-size: var(--size-label);
     color: var(--muted);
   }
-  .custom.bad {
-    color: var(--danger);
-  }
   .buttons {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
     margin-left: auto;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

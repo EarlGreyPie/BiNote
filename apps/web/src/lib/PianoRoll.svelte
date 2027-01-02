@@ -1,16 +1,28 @@
 <script lang="ts">
+  import { drawAxes, NO_AXES, type DrawAxes } from "./drawDrag";
+  import type { SpanMarks } from "./similarSpans";
+  import type { TechniqueBand } from "./mergeTechnique";
+  import type { RecordBand } from "./record/bands";
   import { scopeCommandOf } from "./activeKeys.svelte";
   import { editPickedNotes, gluePickedNotes, placeClipNotes, scalePickedNotes, splitTrackAt, tiePickedNotes, type PickedEdit } from "./selectionEdit";
   import { isDoubleTap } from "./memoRow";
+  import { chordSpotAt, chordTextWidth, fitChordRow } from "./chordRow";
+  import { chordDown, chordHover, type ChordRowView } from "./chordRow.svelte";
+  import { type VoiceMark, type VoiceMarks } from "./voiceMarks";
+  import { voiceTips } from "./voiceHover.svelte";
+  import ChordRowHint from "./ChordRowHint.svelte";
   import { scopeIds, type ScopeLevel } from "./selectScope";
   import { scalePicked } from "./tabSelect";
-  import {
+  import { songJoins,
   bpmAt,
     add,
-    keyAt as keyFifthsAt,
     dragInKey,
     snapToKey,
-    stepInKey,
+    stepNotesInKey,
+    followsKey,
+    inputKeyAt,
+    keptPitches,
+    keylessNotes,
     planGroupResize,
     gridLines,
     clipNotes,
@@ -40,16 +52,23 @@
   import { buttonNamesOn } from "./labs.svelte";
   import { volumeLabels } from "./volumeLabels.svelte";
   import { timbreZones } from "./timbreZones.svelte";
+  import { kitNamesFor } from "./drumNames.svelte";
   import { fonts } from "./fonts.svelte";
-  import { noteClipboard } from "./noteClipboard.svelte";
+  import { trackSoundingInstrument } from "./instrumentRange";
+  import { KEY_NAME_FONT, KIT_NAME_MIN_ROW, kitStripSize, type KitNames } from "./kitStrip";
+  import { screenRatio } from "./screenRatio.svelte";
+  import { noteClipboard, withGame } from "./noteClipboard.svelte";
   import { rollFlow } from "./rollFlow.svelte";
+  import { rollKeySide, rollWheel } from "./rollHabit.svelte";
+  import { pitchWheelKeys, wheelPan } from "./rollHabit";
   import { selectKeys } from "./selectKeys.svelte";
   import { heldKeys } from "./selectKeys";
   import { t } from "./i18n.svelte";
   import LooseMarks from "./LooseMarks.svelte";
   import { loosePins, type PlacedPin } from "./looseLength";
   import { looseView } from "./looseView.svelte";
-  import { drawRoll, type GhostNote } from "./rollDraw";
+  import { labs } from "./labs.svelte";
+  import { drawRoll, type GhostNote, type LandingNote } from "./rollDraw";
   import { DEFAULT_MARKS, recordPageStart, recordView, type RecordMarks, type RecordSource } from "./rollRecord";
   import { bakeBackdrop, behindRoll, vizTint, drawBackdrop, vizScale, WIDE_SHARE, type SceneBackdrop, type SceneFrame, type SceneImage, type SceneVizInput } from "./recordScene";
   import { createVizState, drawCenterWave, drawViz, makePalette, stripHeight, vizDemoState, vizStep, VIZ_HEIGHT, type VizPalette } from "./visualizer/visualizer";
@@ -59,6 +78,8 @@
   import { touchLike } from "./pointerKind";
   import { penHover, touchRole } from "./penMode.svelte";
   import { wholeToSecondsFn, type Peaks } from "./waveform";
+  import type { MapLayer } from "./soundMapDraw";
+  import { pitchLabel } from "./chordTools";
   import type { NoteLook } from "./appearance";
   import { LANE_MAX, LANE_MIN, laneThickness, saveVolumeLane, volumeLane } from "./volumeLane.svelte";
   import LaneTrackPicker from "./LaneTrackPicker.svelte";
@@ -68,11 +89,13 @@
   import { scaledPx } from "./uiScaleNow.svelte";
   import { clipTracks, idsInRange, moveInTracks, pasteTracks, removeFromTracks } from "./multiTrack";
   import { EDGE_SPEED, edgeScroll, freeDivision, notesBeside } from "./editNav";
-  import type { BookMark } from "./splitView";
+  import { bookSpots, type BookMark } from "./splitView";
+  import BookLabels from "./BookLabels.svelte";
   import type { CutPlan } from "./referenceCut";
   import { CUT_LABEL_BOX, cutLabelAt, labelMeasure, waveCuts } from "./referenceCutMarks";
   import { agreeSpeed, fallShift, fallSpeed, rowDiff, sameFrame, SPEED_FRAME_GAP, SPEED_FRAME_WIDTH, SPEED_PICK_GAP, SPEED_RETRY_AFTER, SPEED_ROW_SCALE, speedBand, speedPairTimes, speedPickLost, speedPickPress, speedPickWheel, toGray } from "./videoSpeed";
   import {
+    clampEdge,
     clampPitchView,
     dragKeyLine,
     fillStretch,
@@ -88,6 +111,12 @@
     snapDown,
     snapNearest,
     visiblePitch,
+    clearPitch,
+    centerPitch,
+    fitPitch,
+    openingPitch,
+    trackPitch,
+    headSize,
     visibleTime,
     videoMatrix,
     type BackgroundVideo,
@@ -99,10 +128,15 @@
     BAR_ROW,
     barRowSize,
     barBottom,
+    barTop,
+    timeToScreen,
     inMemoRow,
     memoLabelAt,
     memoLabels,
     type MemoLabel,
+    chordRowSize,
+    inChordRow,
+    eventFontSize,
     eventRowFor,
     eventsBottom,
     eventAt,
@@ -129,6 +163,10 @@
     loop?: readonly [number, number] | undefined;
     /** 악보책 예상 분할 위치 (보기 → 악보책 나눌 자리 보기) */
     books?: readonly BookMark[] | undefined;
+    /** 자르는 자리의 이름표를 눌렀다 (악보책 나누기 칸을 그 자리로 연다) */
+    onbook?: ((mark: BookMark) => void) | undefined;
+    /** 쓸 수 없는 나눌 자리 마커 id (흐리게 그린다) */
+    deadCuts?: ReadonlySet<string> | undefined;
     oncursor?: (time: number | undefined) => void;
     onloop?: (range: readonly [number, number] | undefined) => void;
     /** 반복 구간 긋기 단추를 켰는지: 켜면 마디 번호 줄을 끌어 반복 구간을 정한다 (펜·손가락은 Shift가 없다) */
@@ -138,6 +176,21 @@
     song: Song;
     /** MIDI 건반 녹음 중 친 음 (격자에 맞춘 것). 넣기 전 미리 보기라 곡과 따로 그린다 */
     ghost?: readonly GhostNote[];
+    /** 두드려 넣고 높이를 아직 채우지 않은 음 */
+    unfilled?: ReadonlySet<string> | undefined;
+    /** 높이만 다시 넣기가 켜져 있으면 바꿀 음. 켜져 있는 동안 음을 누르면 그 음이 바꿀 음이 된다 (onrepitchaim) */
+    repitchTarget?: ReadonlySet<string> | undefined;
+    onrepitchaim?: ((trackId: string, note: Note) => void) | undefined;
+    /** 건반 띠(왼쪽 건반)의 건반을 눌렀다. 소리는 롤이 낸다 */
+    onkey?: ((pitch: number) => void) | undefined;
+    /** 비슷한 구간 찾기의 표시 (실험실) */
+    spans?: SpanMarks | undefined;
+    /** 건반 녹음 구간 띠 */
+    bands?: readonly RecordBand[] | undefined;
+    /** 화음 병합 칸이 열려 있는 동안 바뀔 주법 묶음의 자리 */
+    techniqueBands?: readonly TechniqueBand[] | undefined;
+    /** 연주 누락음 표시 (voiceMarks.ts) */
+    voiceMarks?: VoiceMarks | undefined;
     activeTrackId: string | undefined;
     orientation: Orientation;
     /** 격자: 온음표의 1/division */
@@ -168,6 +221,8 @@
     stage?: { readonly image?: SceneImage | undefined; readonly viz?: SceneVizInput | undefined } | undefined;
     /** 메모 줄: 마디 번호 줄 위(세로 롤은 왼쪽)에 작업 메모만 보이는 줄. 켜면 메모는 이벤트 줄에서 빠진다 */
     memoRow?: boolean;
+    /** 화음 이름 줄 (실험실 chordRow): 눈금 줄의 맨 끝, 음 바로 앞에 화음 이름을 적는다. 없으면 줄도 없다 */
+    chords?: ChordRowView | undefined;
     /** 메모 줄 빈 곳을 두 번 누르거나(터치는 길게) 오른쪽 클릭했을 때: 그 자리(격자에 맞춘 곡 위치)에 메모 넣기 */
     onmemoadd?: ((at: Rat) => void) | undefined;
     /** 배경에 깔아 둘 로컬 영상 (떨어지는 음 영상을 보고 찍을 때). 맞춤 손잡이를 끌면 바뀐다 */
@@ -187,6 +242,8 @@
     onvideoready?: ((info: { duration: number }) => void) | undefined;
     /** 원곡 파형 (마디 줄 아래 띠). offset = 원곡 어긋남(초, 원곡이 늦으면 양수). cuts = 구운 원곡의 조각 목록 (실험실 원곡 다듬기) */
     wave?: { readonly peaks: Peaks; readonly offset: number; readonly cuts?: CutPlan | undefined } | undefined;
+    /** 소리 지도 (실험실 soundMap): 음 뒤에 그리고, 선택 도구로 빈 자리를 누르면 그 음을 들려준다 */
+    soundMap?: MapLayer | undefined;
     /** 파형 띠의 조각 이름을 눌렀을 때 (원곡 다듬기 창을 그 조각을 고른 채 연다) */
     oncutpiece?: ((id: string) => void) | undefined;
     /** 음 모양 */
@@ -272,9 +329,11 @@
     loudnessGuide?: ((range: readonly [number, number]) => ReadonlyMap<string, number>) | undefined;
     /** 연주 시각 눈금 보기 (실험실 beatGrid) */
     playedTicks?: boolean;
+    /** 볼륨 레인을 두지 않는다 (나란히 연 보기 전용 롤) */
+    noLane?: boolean;
   }
 
-  let { cursor, loop, loopDraw = false, books, oncursor, onloop, song: fullSong, ghost = [], activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false }: Props =
+  let { cursor, loop, loopDraw = false, books, onbook, deadCuts, oncursor, onloop, song: fullSong, ghost = [], unfilled, repitchTarget, onrepitchaim, onkey, spans, bands, techniqueBands, voiceMarks, activeTrackId, orientation, division, playhead, onnotes, onnotesmany, onmissingtracks, onselecttrack, onpicknote, ontrim, onpreview, onseek, onbarmenu, showEvents = false, stage, memoRow = false, chords, onmemoadd, video = $bindable(), videoPlay = $bindable(false), speedStep = $bindable(0), onspeedpicked, fitOnLoad = false, onvideoready, pitchRange = [12, 119], wave, soundMap, look, themeKey = "", seconds, rate = 1, colors, tool = "pen", onreverb, noteDur, volume, onvolume, lightKeys = false, keyLock = false, canonicalOf, memory, onmemory, work, visibleTrackIds, selectMove = false, locked, groupResize = false, ongrouplocked, pickOthers = true, onevent, oneventmove, onalignbar, bardragtext, onwaveoffset, oncutpiece, pickedEvent, onpickevent, ontempowheel, laneTrackIds, melodyIds, onvolumes, onclearlane, onlanetoggle, loudnessGuide, playedTicks = false, noLane = false }: Props =
     $props();
 
   /** 레이어: 고른 트랙이 든 보기만 그리고 다루는 곡 (나머지 트랙은 롤에서 보이지도 눌리지도 않는다) */
@@ -338,18 +397,54 @@
   /** 그릴 재생선: 곡 재생 위치, 없으면 영상만 재생할 때의 위치 */
   const head = $derived(playhead ?? videoHead);
 
-  const KEYBOARD = 44;
+  /** 선택한 트랙이 드럼이면 건반에 적을 소리 이름 (실험실 drumNames) */
+  const activeCanonical = $derived.by(() => (active ? trackSoundingInstrument(song, active, canonicalOf) : undefined));
+  const kit = $derived(activeCanonical === undefined ? undefined : kitNamesFor(songProfile(song), activeCanonical));
+  let nameRuler: CanvasRenderingContext2D | null | undefined;
+  function keyNameWidth(text: string): number {
+    nameRuler ??= document.createElement("canvas").getContext("2d");
+    if (!nameRuler) return text.length * 10;
+    nameRuler.font = KEY_NAME_FONT;
+    return nameRuler.measureText(text).width;
+  }
+  /** 롤을 누르고 있는지. 다른 트랙의 음을 누르면 그 트랙이 선택되므로, 누르는 동안 건반 폭이 바뀌면 음이 손 밑에서 밀린다 */
+  let pressing = $state(false);
+  let stripKept: { readonly size: number; readonly names: KitNames | undefined } | undefined;
+  /** 건반 띠의 두께와 적을 이름. 누르고 있는 동안에는 누르기 전 것을 지키고 손을 떼면 바꾼다 */
+  const strip = $derived.by(() => {
+    if (pressing && stripKept) return stripKept;
+    void fonts.loaded;
+    return (stripKept = { size: kitStripSize(kit?.shown.values(), pxPerKey, keyNameWidth), names: kit });
+  });
+  const KEYBOARD = $derived(strip.size);
+  /** 건반에 마우스를 올리거나 누를 때 뜨는 소리의 전체 이름 (이름을 숨겼거나 약자로 적었을 때) */
+  let kitTip = $state.raw<{ readonly x: number; readonly y: number; readonly text: string } | undefined>(undefined);
+  function showKitTip(e: PointerEvent) {
+    const [x, y] = canvasXY(e);
+    const horizontal = orientation === "horizontal";
+    const inStrip = horizontal ? x >= 0 && x < KEYBOARD && y >= rulerSize() && y < height - laneReserved : y >= height - KEYBOARD && y < height && x >= 0 && x < width - laneReserved;
+    const key = kit && inStrip ? stripKey(e) : undefined;
+    const text = key === undefined ? undefined : kit?.full.get(key);
+    const written = pxPerKey >= KIT_NAME_MIN_ROW && key !== undefined ? strip.names?.shown.get(key) : undefined;
+    if (!text || text === written) kitTip = undefined;
+    else kitTip = horizontal ? { x: KEYBOARD - 6, y: Math.max(4, y - 12), text } : { x: Math.max(4, Math.min(x - 24, width - keyNameWidth(text) * 1.4 - 24)), y: height - KEYBOARD - 30, text };
+  }
+  /** 원곡 파형 줄 두께 */
+  const WAVE = 32;
   const eraser = $derived(tool === "eraser");
   const DEFAULT_VOLUME = 8;
 
   let host: HTMLDivElement;
-  let canvas: HTMLCanvasElement;
+  // 롤 뒤가 비쳐야 할 때와 아닐 때 캔버스를 새로 만들므로 $state (아래 {#key seeThrough})
+  let canvas: HTMLCanvasElement = $state()!;
   let width = $state(600);
   let height = $state(320);
 
   // 보기를 바꾸기 전 자리에서 시작한다 (만들 때 한 번만 읽는다). 시작 시간은 화면 크기를 안 뒤 재생 위치가 보이게 다시 맞춘다
   const carry = untrack(() => ({ place: memory?.place, zoom: memory?.roll, cursor, work }));
   let carryPending = !!carry.place;
+  /** 크기를 알면 음이 있는 높이로 옮길지. 크기를 안 뒤에는 "sized" (기억한 높이가 있으면 옮기지 않는다) */
+  let heightPending: boolean | "sized" = !carry.zoom;
   let start = $state(carry.place?.start ?? 0);
   let pxPerWhole = $state(carry.zoom?.pxPerWhole ?? 160);
   let pxPerKey = $state(carry.zoom?.pxPerKey ?? 12);
@@ -394,7 +489,15 @@
    */
   type Grab = { t0: number; p0: number; x0: number; y0: number; slop: number; live: boolean };
   type Drag =
-    | ({ mode: "create"; note: Note } & Grab)
+    | ({
+        mode: "create";
+        note: Note;
+        /** 손이 길이·높이 가운데 무엇을 바꾸는지와 지금까지 가장 멀리 간 거리 (drawDrag.ts) */
+        axes: DrawAxes;
+        farAlong: number;
+        farAcross: number;
+        touch: boolean;
+      } & Grab)
     | ({
         mode: "move";
         /** 잡은 음 (끄는 자리)과 그 원래 음. 여러 트랙 끌기에서는 다른 트랙의 음일 수 있다 (anchorOther) */
@@ -432,6 +535,7 @@
 
   /** 음량 레인이 차지하는 두께 (값 칸 + 시간 스크롤바 칸, 접으면 0) */
   const laneReserved = $derived.by(() => {
+    if (noLane) return 0;
     let size = laneThickness();
     if (size <= 0) return 0;
     // 크게 키워도 음 칸이 120px은 남게 (설정에서 고른 높이가 이 화면에 너무 크면 줄여 보인다)
@@ -456,7 +560,7 @@
   function laneRoom(): number {
     return Math.min(LANE_MAX, (orientation === "horizontal" ? height : width) - LANE_GUTTER - 120);
   }
-  const view = $derived<RollView>({
+  const bareView = $derived<RollView>({
     orientation,
     width,
     height,
@@ -465,13 +569,32 @@
     edgePitch,
     pxPerKey,
     keyboard: KEYBOARD,
+    // 건반에 맞춘 배경 영상이 있으면 영상 속 건반처럼 검은건반을 음 쪽에 둔다
+    blackKeysOutside: orientation === "horizontal" && !video?.fit && rollKeySide() === "mabiicco",
     lane: laneReserved,
     // 이벤트 줄 글자 크기 (설정 → 화면, 타브 변속 줄과 같은 설정) × 화면 배율. 마디 번호 줄도 화면 배율을 따른다
     eventRow: eventRowFor(scaledPx(tabEventPrefs.font)),
     barRow: scaledPx(BAR_ROW),
     // 메모 줄: 가로 롤은 이벤트 줄 한 칸 + 4px 높이, 세로 롤은 글이 몇 자 들어가게 다섯 칸 폭
     memoRow: memoRow ? (orientation === "horizontal" ? eventRowFor(scaledPx(tabEventPrefs.font)) + 4 : 5 * eventRowFor(scaledPx(tabEventPrefs.font))) : 0,
+    // 화음 이름 줄: 가로 롤은 이벤트 줄 한 칸 높이, 세로 롤은 이름 하나(F#m7 ?)가 들어가는 폭
+    chordRow: chords ? (orientation === "horizontal" ? 1 : 3.5) * eventRowFor(scaledPx(tabEventPrefs.font)) : 0,
   });
+  /** 머리 줄 전체 두께는 여기 한 곳에서만 정한다 (그리기, 누르기, 곡 전체 보기, 음이 있는 높이로 옮기기가 모두 이 값) */
+  const view = $derived<RollView>({ ...bareView, head: headSize(bareView, showEvents, wave ? WAVE : 0) });
+  /** 화음 이름 놓은 자리 (곡 전체, 배율이 바뀔 때만 다시 셈한다). 세로 롤은 이름을 세로로 쌓으므로 글자 높이만 본다 */
+  const chordFit = $derived.by(() => {
+    if (!chords) return undefined;
+    const font = eventFontSize(view);
+    const version = fonts.loaded;
+    return fitChordRow(chords.labels, pxPerWhole, orientation === "horizontal" ? (text) => chordTextWidth(text, font, version) : () => font, orientation === "horizontal" ? undefined : 3);
+  });
+  /** 화음 이름 줄의 누른 자리에 있는 이름 */
+  function chordUnder(x: number, y: number) {
+    const [from] = visibleTime(view);
+    const along = orientation === "horizontal" ? x - view.keyboard - 3 : view.height - view.keyboard - y - 3;
+    return chordFit && chordSpotAt(chordFit, from * pxPerWhole + along)?.label;
+  }
 
   // 음 높이 범위 밖(o19 같은)이 보이지 않게: 넓은 화면이면 칸을 키워 범위를 꽉 채운다
   $effect(() => {
@@ -808,7 +931,7 @@
     const tracks = [active, ...extra.map((id) => song.tracks.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)];
     return tracks.map((t) => ({ id: t.id, notes: t.notes, melody: !!melodyIds?.has(t.id), locked: !!locked?.has(t.id) }));
   });
-  const laneList = $derived(laneItems(laneTracks, selected));
+  const laneList = $derived(laneItems(laneTracks, selected, songJoins(song)));
   const lane = new LaneGesture();
   /** 펼친 레인 높이 끌기 */
   let laneResize: { id: number; x0: number; y0: number; size: number } | undefined;
@@ -831,7 +954,7 @@
   }
 
   function laneUp() {
-    const edits = lane.finish(song.tracks);
+    const edits = lane.finish(song.tracks, songJoins(song));
     if (edits.length === 0) return;
     if (edits.length === 1 && !onvolumes) onnotes(edits[0]!.trackId, edits[0]!.notes, "볼륨 레인");
     else onvolumes?.(edits, "볼륨 레인");
@@ -870,6 +993,22 @@
     saveVolumeLane({ state: volumeLane.state, size: volumeLane.size });
   }
 
+  /** 곡을 열거나 롤 방향을 바꾼 직후: 첫 화면에 있는 음의 높이에 맞춘다. 건반에 맞춘 배경 영상이 있으면 그 자리를 지킨다 */
+  function openAtNotes() {
+    if (video?.fit) return;
+    edgePitch = openingPitch(view, song.tracks.flatMap((tr) => tr.notes), active?.notes ?? []) ?? edgePitch;
+  }
+  // 트랙을 바꾸면: 보이는 시간에 그 트랙 음이 있는데 높이 때문에 하나도 안 보일 때만 옮긴다 (재생, 녹음, 끌기 중에는 옮기지 않는다)
+  let lastTrackId = untrack(() => activeTrackId);
+  $effect(() => {
+    if (activeTrackId === lastTrackId) return;
+    lastTrackId = activeTrackId;
+    untrack(() => {
+      if (heightPending !== "sized" || head !== undefined || seconds !== undefined || drag || video?.fit || !active) return;
+      edgePitch = trackPitch(view, active.notes) ?? edgePitch;
+    });
+  });
+
   // 방향을 바꾸면 음 축의 기준을 그 방향에 맞는 자리로 옮긴다. 실제로 바뀔 때만
   // (기억한 확대로 다시 만들었으면 그때 방향에서 시작해, 같은 방향이면 기억한 음 자리를 덮지 않는다)
   let lastOrientation: Orientation | undefined = carry.zoom?.orientation;
@@ -877,6 +1016,8 @@
     if (orientation === lastOrientation) return;
     lastOrientation = orientation;
     edgePitch = orientation === "horizontal" ? 84 : 36;
+    if (heightPending === "sized") untrack(openAtNotes);
+    else heightPending = true;
     // 건반에 맞춘 영상이 있으면 바꾼 방향에서도 롤을 영상 건반에 맞춘다 (영상을 열 때와 같게)
     if (video?.fit && videoSize) fitVideo();
   });
@@ -912,13 +1053,15 @@
         const [from, to] = visibleTime(view);
         start = carryViewStart(carry.place, to - from, carry.cursor);
       }
+      if (heightPending !== "sized") {
+        const open = heightPending;
+        heightPending = "sized";
+        if (open) openAtNotes();
+      }
     });
     observer.observe(host);
-    // 휠로 화면을 움직일 때 페이지가 같이 스크롤되지 않게 (passive가 아닌 리스너가 필요)
-    canvas.addEventListener("wheel", onwheel, { passive: false });
     return () => {
       observer.disconnect();
-      canvas.removeEventListener("wheel", onwheel);
       // 사라질 때(곡을 다시 열거나 타브로 바꿀 때) 이벤트 줄 길게 누르기 타이머를 지운다 (옛 곡 자리로 창이 열리지 않게)
       endEventPress();
     };
@@ -974,7 +1117,7 @@
   /** 여러 트랙 끌기: 지금 놓으면 다른 트랙에서 잘리거나 지워질 음 */
   const dragLossOthers = $derived.by((): PlaceLoss | undefined => {
     if (!dragOthers || !active) return undefined;
-    const loss = moveInTracks(song.tracks.filter((t) => t.id !== active.id), dragOthers).loss;
+    const loss = moveInTracks(song.tracks.filter((t) => t.id !== active.id), dragOthers, songJoins(song)).loss;
     return loss.cut.size + loss.removed.size > 0 ? loss : undefined;
   });
 
@@ -983,6 +1126,26 @@
     if (done !== false && loss.cut.size + loss.removed.size > 0) ontrim?.(loss);
   }
 
+  // 휠로 화면을 움직일 때 페이지가 같이 스크롤되지 않게 (passive가 아닌 리스너가 필요)
+  $effect(() => {
+    const c = canvas;
+    if (!c) return;
+    c.addEventListener("wheel", onwheel, { passive: false });
+    return () => c.removeEventListener("wheel", onwheel);
+  });
+
+  /** 악보책 이름표: 마디 줄의 자르는 선 바로 앞 (세로 롤은 선 바로 아래, 시간이 위로 흐르므로 앞쪽이다) */
+  const bookLabels = $derived(
+    !books?.length
+      ? []
+      : orientation === "horizontal"
+        ? bookSpots(books, (time) => timeToScreen(view, time), KEYBOARD, width, (px) => `right:${width - px + 2}px;top:${barTop(view)}px`)
+        : bookSpots(books, (time) => timeToScreen(view, time), height - KEYBOARD, 0, (px) => `left:${barTop(view) + 2}px;top:${px + 2}px`).map((b) => ({ ...b, room: b.room > 18 ? Infinity : 0 })),
+  );
+
+  /** 롤 뒤에 영상이나 배경이 있어 롤 바탕을 비우는지 */
+  const seeThrough = $derived.by(() => !!video || stageBehind);
+
   $effect(() => {
     void fonts.loaded;
     void showEvents;
@@ -990,28 +1153,41 @@
     if (!canvas) return;
     drawRoll(canvas, {
       view,
+      keyNames: strip.names?.shown,
+      kitPitches: kit?.full,
       song,
       activeId: active?.id,
       dragNotes: drag ? dragOwn(drag) : [],
       loss: dragLoss,
       dragOthers,
       lossOthers: dragLossOthers,
-      ghost,
+      ghost: ghosts,
+      unfilled,
+      target: repitchTarget,
+      spans,
+      laneOpen: laneReserved > 0 && volumeLane.state === "expanded",
       selected,
       wide: wideShown,
       box: boxing?.from ? undefined : boxing,
       head,
       division,
-      overVideo: !!video || stageBehind,
+      overVideo: seeThrough,
+      screen: screenRatio.value,
       cursorAt: cursor,
       range: marking ?? loop,
+      bands,
+      techniqueBands,
+      voiceMarks,
       books,
-      bookLabel: (n: number) => t("ui.splitPart", { n }),
+      deadCuts,
       colors,
       ruler: rulerSize(),
       look,
       wave: wave ? { ...wave, offset: waveDrag?.live ? waveDrag.offset : wave.offset, at: eventsSize(), size: WAVE } : undefined,
+      // 파형 띠를 끄는 동안에는 지도도 함께 움직인다
+      soundMap: soundMap && waveDrag?.live ? { ...soundMap, offset: waveDrag.offset } : soundMap,
       showEvents,
+      chords: chordFit,
       barDrag: barDrag?.live ? { bar: barDrag.bar, to: barDrag.to, text: bardragtext?.(barDrag.bar, barDrag.to) } : undefined,
       pickedEvent,
       eventDrag: eventPress?.live && eventPress.label && movable(eventPress.label) ? { label: eventPress.label, to: eventPress.to } : undefined,
@@ -1021,7 +1197,8 @@
       canonicalOf,
       volumeLabels: volumeLabels.mode,
       timbreZones: timbreZones.on,
-      keyLock: keyLock ? (song.keys ?? []) : undefined,
+      foldLabels: timbreZones.on ? { up: t("ui.foldAreaUp"), down: t("ui.foldAreaDown") } : undefined,
+      keyLock: keyLock && active && !followsKey(song, active) ? undefined : keyLock ? (song.keys ?? []) : undefined,
       // 안내선은 반복 구간이 있으면 그 안에서, 없으면 보이는 범위에서 원곡 세기를 맞춘다
       lane: laneReserved > 0 ? { ...lane.draw(laneList), guide: loudnessGuide && volumeLane.guide ? loudnessGuide(loop ?? visibleTime(view)) : undefined } : undefined,
       playedTicks,
@@ -1046,7 +1223,7 @@
     void themeKey;
     const image = stageImage;
     if (!image) return undefined;
-    const ratio = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+    const ratio = screenRatio.value;
     const w = Math.max(1, Math.round(width * ratio));
     const h = Math.max(1, Math.round(height * ratio));
     return { width: w, height: h, baked: bakeBackdrop(image.bitmap, { width: w, height: h }, image.look, cssVar("--bg")), zoom: false, focus: image.look.focus };
@@ -1056,7 +1233,7 @@
     const front = stageFront;
     if (!stage || (!back && !front)) return;
     void themeKey;
-    const ratio = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+    const ratio = screenRatio.value;
     const w = Math.max(1, Math.round(width * ratio));
     const h = Math.max(1, Math.round(height * ratio));
     const backdrop = stageBackdrop;
@@ -1180,9 +1357,11 @@
     // 녹화 보기는 시작할 때의 화면 보기(크기·확대·음역)로 고정한다. 녹화 중에 화면 롤 크기가 바뀌어도(창 크기, 아래 칸 열림 등)
     // 영상이 중간에 확대·축소되지 않게 (시작 위치만 녹화 시계로 따로 센다)
     const fixed = view;
+    const recordNames = strip.names?.shown;
     // 작업 메모·템포 등 표시 (화면 보기는 그대로 두고 녹화에만)
     const marks = scene.marks ?? DEFAULT_MARKS;
     const recordEvents = showEvents && marks.events !== "off";
+    const recordChords = marks.chords ? chordFit : undefined;
     const recordSong = marks.memos ? song : { ...song, markers: song.markers.filter((m) => m.kind !== "memo") };
     // 녹화 꾸미기의 배경 이미지: 배경 영상이 열려 있으면 영상이 이기고 이미지는 쉰다.
     // 어둡게·흐리게는 출력 크기를 처음 알 때(첫 장) 한 번만 굽는다
@@ -1208,7 +1387,7 @@
       draw(g, outWidth, outHeight, at, frozen, frame) {
         const { view: fixedBase, scale } = recordView(fixed, { width: outWidth, height: outHeight });
         // 메모를 빼면 메모 줄도 접는다
-        const base = marks.memos ? fixedBase : { ...fixedBase, memoRow: 0 };
+        const base = { ...fixedBase, ...(marks.memos ? {} : { memoRow: 0 }), ...(recordChords ? {} : { chordRow: 0 }) };
         const [from, to] = visibleTime(base);
         const span = to - from;
         const flow = !!videoStyle || rollFlow.mode === "flow";
@@ -1251,6 +1430,8 @@
         if (wideAfterVideo) vizLayer(g, outWidth, outHeight, frame, true);
         drawRoll(layer, {
           view: rv,
+          // 흐린 줄은 편집을 돕는 표시라 영상에는 넣지 않는다
+          keyNames: recordNames,
           song: recordSong,
           activeId: active?.id,
           allActive: true,
@@ -1263,7 +1444,8 @@
           cursorAt: undefined,
           range: undefined,
           colors,
-          ruler: (recordEvents ? eventsBottom(rv) : barBottom(rv)) + (wave ? WAVE : 0),
+          ruler: headSize(rv, recordEvents, wave ? WAVE : 0),
+          chords: recordChords,
           look,
           showEvents: recordEvents,
           eventLines: marks.events === "lines",
@@ -1305,8 +1487,6 @@
     return { ...at, pitch: Math.max(pitchRange[0], Math.min(pitchRange[1], at.pitch)) };
   }
 
-  /** 원곡 파형 띠 두께 */
-  const WAVE = 32;
   /** 마디 번호 줄 두께 (이벤트를 켜면 두 줄) */
   function eventsSize(): number {
     return showEvents ? eventsBottom(view) : barBottom(view);
@@ -1488,7 +1668,7 @@
   }
   /** 누르면 그 자리로 가는 줄 전체: 마디 번호(+ 이벤트) + 원곡 파형 */
   function rulerSize(): number {
-    return eventsSize() + (wave ? WAVE : 0);
+    return view.head ?? 0;
   }
 
   function stripKey(e: PointerEvent): number {
@@ -1505,9 +1685,23 @@
     return notes.find((n) => n.pitch === pitch && toFloat(n.start) <= time && time < toFloat(n.start) + toFloat(n.dur));
   }
 
-  /** 다른 트랙의 음을 누르면 그 트랙과 그 음을 고른다 (설정에서 껐거나 잠근 트랙이면 하지 않는다). 골랐으면 true */
+  /** 연주 누락음 표시가 있는 음만 (표시 위 풍선이 찾는다) */
+  const voiceNotes = $derived(voiceMarks ? song.tracks.flatMap((tr) => tr.notes.filter((n) => voiceMarks.has(n.id))) : []);
+  function voiceMarkAt(e: PointerEvent): VoiceMark | undefined {
+    if (voiceNotes.length === 0 || inRuler(e) || inWave(e)) return undefined;
+    const at = pointer(e);
+    const note = at.time === undefined ? undefined : hit(voiceNotes, at.time, at.pitch);
+    return note && voiceMarks?.get(note.id);
+  }
+
+  /** 누르면 고르게 되는 다른 트랙 (설정에서 껐거나 잠근 트랙이면 없다) */
+  function otherAt(time: number, pitch: number): Song["tracks"][number] | undefined {
+    return pickOthers ? song.tracks.find((t) => t.id !== activeTrackId && !locked?.has(t.id) && hit(t.notes, time, pitch)) : undefined;
+  }
+
+  /** 다른 트랙의 음을 누르면 그 트랙과 그 음을 고른다. 골랐으면 true */
   function pickOtherAt(time: number, pitch: number): boolean {
-    const other = pickOthers ? song.tracks.find((t) => t.id !== activeTrackId && !locked?.has(t.id) && hit(t.notes, time, pitch)) : undefined;
+    const other = otherAt(time, pitch);
     if (!other) return false;
     onselecttrack(other.id);
     const picked = hit(other.notes, time, pitch);
@@ -1551,6 +1745,44 @@
     if (pitch !== undefined) onpreview?.(pitch, true);
   }
 
+  // 소리 지도: 선택 도구로 빈 자리에 올리면 음 이름, 누르면 그 음을 잠깐 들려준다. 터치·펜은 길게 누르는 동안 이름과 소리
+  /** 띄운 음 이름과 그 자리 (롤 안 px) */
+  let mapNote = $state.raw<{ x: number; y: number; pitch: number; held: boolean } | undefined>(undefined);
+  let mapPress: { x: number; y: number; pitch: number; slop: number; timer?: ReturnType<typeof setTimeout> } | undefined;
+  function mapDown(e: PointerEvent, pitch: number) {
+    if (!soundMap) return;
+    const [x, y] = canvasXY(e);
+    const press: NonNullable<typeof mapPress> = { x, y, pitch, slop: touchLike(e) ? 8 : 3 };
+    if (touchLike(e))
+      press.timer = setTimeout(() => {
+        mapNote = { x, y, pitch, held: true };
+        preview(pitch);
+      }, LONG_PRESS_MS);
+    mapPress = press;
+  }
+  /** 누른 채 움직이면 상자 고르기다: 들려주지 않는다 */
+  function mapMove(e: PointerEvent) {
+    if (!mapPress) return;
+    const [x, y] = canvasXY(e);
+    if (Math.hypot(x - mapPress.x, y - mapPress.y) >= mapPress.slop) endMapPress();
+  }
+  function endMapPress() {
+    if (mapPress?.timer) clearTimeout(mapPress.timer);
+    mapPress = undefined;
+    if (mapNote?.held) {
+      mapNote = undefined;
+      preview(undefined);
+    }
+  }
+  function mapUp(e: PointerEvent) {
+    const press = mapPress;
+    endMapPress();
+    if (!press || touchLike(e) || e.type === "pointercancel") return;
+    const { pitch } = press;
+    preview(pitch);
+    setTimeout(() => sounding === pitch && preview(undefined), 400);
+  }
+
   // 두 손가락 집기(아이패드 등): 시간 축·음 축을 손가락 벌린 방향대로 확대·축소하고, 가운데를 따라 옮긴다
   const pinch = new Pinch();
   let pinchStart: { pxPerWhole: number; pxPerKey: number; start: number; edgePitch: number } | undefined;
@@ -1577,6 +1809,7 @@
     erasing = false;
     drag = undefined;
     marking = undefined;
+    endMapPress();
     boxing = undefined;
     onKeys = false;
     preview(undefined);
@@ -1597,7 +1830,7 @@
       ? s.edgePitch - f.mid0[1] / s.pxPerKey + f.mid[1] / k
       : s.edgePitch + f.mid0[0] / s.pxPerKey - f.mid[0] / k;
     pxPerKey = k;
-    edgePitch = Math.min(127, Math.max(0, Math.round(next)));
+    edgePitch = clampEdge(next);
   }
 
   /** 지우개로 문지르는 중 */
@@ -1609,11 +1842,14 @@
     if (!active || activeLocked || at.time === undefined) return;
     const own = hitNear(active.notes, at.time, at.pitch, e);
     if (!own) return;
-    onnotes(active.id, removeNotes(active.notes, new Set([own.id])), "음 지우기");
+    onnotes(active.id, removeNotes(active.notes, new Set([own.id]), songJoins(song)), "음 지우기");
     if (selected.has(own.id)) selected = new Set([...selected].filter((id) => id !== own.id));
   }
 
   function onpointerdown(e: PointerEvent) {
+    pressing = true;
+    showKitTip(e);
+    landing = undefined;
     // 펜·터치: 길게 누르거나 끌 때 브라우저가 글자 고르기·복사를 하지 않게
     if (e.pointerType !== "mouse") e.preventDefault();
     // 영상 속도 직접 재기 중이면 누른 자리는 음을 찍지 않고 재기에 쓴다
@@ -1669,6 +1905,14 @@
         return;
       }
     }
+    {
+      // 화음 이름 줄: 보기만 한다 (오른쪽 클릭은 메뉴, 길게 누르면 화음 음)
+      const [cx, cy] = canvasXY(e);
+      if (inChordRow(view, cx, cy, rulerSize())) {
+        chordDown(chordUnder(cx, cy), e);
+        return;
+      }
+    }
     // 이벤트 라벨 오른쪽 클릭: 고치기 창 (지우기도 거기서)
     if (e.button === 2 && showEvents && inRuler(e)) {
       const label = labelUnder(e);
@@ -1691,7 +1935,7 @@
       const at = pointer(e);
       const own = active && !activeLocked && at.time !== undefined ? hitNear(active.notes, at.time, at.pitch, e) : undefined;
       if (active && own) {
-        onnotes(active.id, removeNotes(active.notes, new Set([own.id])), "음 지우기");
+        onnotes(active.id, removeNotes(active.notes, new Set([own.id]), songJoins(song)), "음 지우기");
         if (selected.has(own.id)) selected = new Set([...selected].filter((id) => id !== own.id));
       }
       return;
@@ -1767,11 +2011,20 @@
     if (at.time === undefined) {
       // 건반 띠: 누르는 동안 그 음을 들려준다 (그린 건반 모양대로 판정)
       onKeys = true;
-      preview(stripKey(e));
+      const key = stripKey(e);
+      preview(key);
       canvas.setPointerCapture(e.pointerId);
+      if (key !== undefined) onkey?.(key);
       return;
     }
     host.focus();
+    if (repitchTarget) {
+      // 높이만 다시 넣기: 음을 누르면 그 음이 바꿀 음. 빈 곳을 눌러도 새 음을 넣지 않는다
+      const own = active && hitNear(active.notes, at.time, at.pitch, e);
+      if (own && active) onrepitchaim?.(active.id, own);
+      else pickOtherAt(at.time, at.pitch);
+      return;
+    }
     if (tool === "split" && active && !activeLocked && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       // 가위: 누른 음을 가까운 격자에서 자른다. 음 밖을 누르면 아무것도 안 한다
       const own = hitNear(active.notes, at.time, at.pitch, e);
@@ -1865,6 +2118,7 @@
     if (!active) return;
     if (tool === "select" || activeLocked) {
       // 고르기 도구: 빈 곳을 끌면 상자로 고르고, 그냥 누르면 고르기를 푼다 (음은 넣지 않는다)
+      if (tool === "select") mapDown(e, at.pitch);
       boxing = { t0: at.time, p0: at.pitch, t1: at.time, p1: at.pitch };
       canvas.setPointerCapture(e.pointerId);
       return;
@@ -1874,22 +2128,28 @@
       id: freshIds("r")(),
       start: noteStart,
       dur: noteDur ?? rat(1, division),
-      pitch: keyLock ? snapToKey(at.pitch, keyFifthsAt(song.keys, noteStart)) : at.pitch,
+      pitch: placedPitch(at.pitch, noteStart),
       vol: volume ?? noteBefore(active.notes, noteStart)?.vol ?? DEFAULT_VOLUME,
       tie: "none",
     };
     selectOnly(note.id);
     preview(note.pitch);
-    // 누르기만 하면 새 음 길이, 문턱을 넘겨 끌면 끈 만큼
-    drag = { mode: "create", note, t0: at.time, p0: at.pitch, x0: e.clientX, y0: e.clientY, slop: touchLike(e) ? 8 : 3, live: false };
+    // 누르기만 하면 새 음 길이. 시간 쪽으로 끌면 끈 만큼 길이가, 음 쪽으로 끌면 높이가 바뀐다
+    drag = { mode: "create", note, axes: NO_AXES, farAlong: 0, farAcross: 0, touch: touchLike(e), t0: at.time, p0: at.pitch, x0: e.clientX, y0: e.clientY, slop: touchLike(e) ? 8 : 3, live: false };
     canvas.setPointerCapture(e.pointerId);
   }
 
   function onpointermove(e: PointerEvent) {
+    if (kit || kitTip) showKitTip(e);
+    mapMove(e);
     if (rulerHold && movedTooFar({ clientX: rulerHold.x, clientY: rulerHold.y }, e)) endRulerHold();
     if (e.buttons === 0 && e.pointerType === "mouse") {
       const text = memoRow ? memoUnder(e)?.text : undefined;
       if (text !== memoHover) memoHover = text;
+      if (chords) {
+        const [cx, cy] = canvasXY(e);
+        chordHover(inChordRow(view, cx, cy, rulerSize()) ? chordUnder(cx, cy) : undefined, e);
+      }
     }
     if (dropped.has(e.pointerId)) return;
     const frame = pinch.move(e, canvasPoint(e));
@@ -1999,16 +2259,20 @@
       const all = [o, ...drag.group, ...drag.others];
       const first = all.reduce((m, n) => (cmp(n.start, m) < 0 ? n.start : m), o.start);
       if (cmp(add(first, dt), rat(0)) < 0) dt = sub(rat(0), first);
-      const pitches = all.map((n) => n.pitch);
+      // 가락과 함께 고른 드럼은 부위가 바뀌지 않게 시간만 옮긴다
+      const held = keptPitches(song, all);
+      const pitched = all.filter((n) => !held.has(n.id));
+      const pitches = pitched.map((n) => n.pitch);
       dp = Math.min(127 - Math.max(...pitches), Math.max(-Math.min(...pitches), dp));
-      let shift = (n: Note): Note => ({ ...n, start: add(n.start, dt), pitch: n.pitch + dp });
+      let shift = (n: Note): Note => ({ ...n, start: add(n.start, dt), pitch: held.has(n.id) ? n.pitch : n.pitch + dp });
       // 조표 맞춤: 잡은 음은 조표대로 맞춘 줄로, 함께 옮기는 음은 같은 음계 칸 수만큼 (임시표는 같은 반음 수만큼).
       // 칸 수는 잡은 음 자리의 조로 한 번만 세고, 음마다 제 자리의 조에서 그 칸 수만큼 옮긴다 (조바꿈을 걸친 선택도 같은 칸 수).
       // 높이를 안 바꾸고 옆으로만 옮길 때는 높이를 그대로 둔다. 건반 밖으로 나가는 음이 있으면 높이는 그대로
       if (keyLock && dp !== 0) {
-        const at = (n: Note) => ({ pitch: n.pitch, at: add(n.start, dt) });
-        const keyed = dragInKey(all.map(at), at(o), dp, song.keys);
-        const byId = new Map(all.map((n, i) => [n.id, keyed?.[i]]));
+        const keyless = keylessNotes(song);
+        const at = (n: Note) => ({ pitch: n.pitch, at: add(n.start, dt), keyless: keyless.has(n.id) });
+        const keyed = dragInKey(pitched.map(at), at(o), dp, song.keys);
+        const byId = new Map(pitched.map((n, i) => [n.id, keyed?.[i]]));
         shift = keyed
           ? (n) => ({ ...n, start: add(n.start, dt), pitch: byId.get(n.id) ?? n.pitch })
           : (n) => ({ ...n, start: add(n.start, dt) });
@@ -2029,9 +2293,22 @@
       const dur = add(drag.original.dur, step);
       drag = { ...drag, note: { ...drag.note, dur: cmp(dur, floor) < 0 ? floor : dur } };
     } else {
-      const end = snapNearest(time, grid);
-      const dur = sub(end, drag.note.start);
-      drag = { ...drag, note: { ...drag.note, dur: cmp(dur, minimum) < 0 ? minimum : dur } };
+      const [dx, dy] = [e.clientX - drag.x0, e.clientY - drag.y0];
+      const [along, across] = orientation === "horizontal" ? [dx, dy] : [dy, dx];
+      const farAlong = Math.max(drag.farAlong, Math.abs(along));
+      const farAcross = Math.max(drag.farAcross, Math.abs(across));
+      const axes = drawAxes(drag.axes, { along, across, farAlong, farAcross }, { cell: pxPerWhole / grid, row: pxPerKey, slop: drag.slop, touch: drag.touch });
+      let note = drag.note;
+      if (axes.length) {
+        const dur = sub(snapNearest(time, grid), note.start);
+        note = { ...note, dur: cmp(dur, minimum) < 0 ? minimum : dur };
+      }
+      if (axes.pitch) {
+        // 누를 때와 같은 규칙: 손이 있는 줄, 조표 맞춤이면 그 자리 조표대로. 바뀐 높이를 들려준다
+        note = { ...note, pitch: placedPitch(at.pitch, note.start) };
+        preview(note.pitch);
+      }
+      drag = { ...drag, note, axes, farAlong, farAcross };
     }
   }
 
@@ -2048,6 +2325,8 @@
   function autoScroll(e: PointerEvent) {
     edgeEvent = e;
     if (edgeFrame || (drag && !drag.live) || edgeFactor(e) === 0) return;
+    // 새 음의 높이만 찾는 중이면 시간 축을 넘기지 않는다
+    if (drag?.mode === "create" && !drag.axes.length) return;
     edgeFrame = requestAnimationFrame(edgeStep);
   }
   function edgeStep() {
@@ -2064,6 +2343,31 @@
     autoScroll(e);
   }
 
+  // ── 놓을 자리 미리 보기 (실험실 staffClick, 오선보와 타브와 같은 뜻): 펜 도구로 누르면 들어갈 음을 흐리게 ──
+  let landing = $state.raw<{ start: Rat; pitch: number } | undefined>(undefined);
+  /** 그 자리를 펜 도구로 눌렀을 때 새로 들어갈 자리. 음을 잡거나 다른 트랙을 고르게 되는 자리면 undefined */
+  function landingAt(e: PointerEvent): { start: Rat; pitch: number } | undefined {
+    if (!labs.on || playhead !== undefined || tool !== "pen" || eraser || repitchTarget || !active || activeLocked || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return undefined;
+    const [x, y] = canvasXY(e);
+    const at = pointer(e);
+    if (at.time === undefined || inRuler(e) || inWave(e) || (showEvents && eventRow(view, x, y) !== undefined) || (memoRow && memoUnder(e))) return undefined;
+    if (hitNear(active.notes, at.time, at.pitch, e) || otherAt(at.time, at.pitch)) return undefined;
+    const start = snapDown(at.time, division);
+    return { start, pitch: placedPitch(at.pitch, start) };
+  }
+  /** 새 음의 높이 (조표 맞춤 입력이면 조 안으로. 드럼처럼 조표를 따르지 않는 트랙은 누른 줄 그대로) */
+  const placedPitch = (pitch: number, at: Rat) => (keyLock && active ? snapToKey(pitch, inputKeyAt(song, active, at)) : pitch);
+  function hoverLanding(e: PointerEvent) {
+    const to = landingAt(e);
+    if (to?.pitch !== landing?.pitch || !to !== !landing || (to && landing && cmp(to.start, landing.start) !== 0)) landing = to;
+  }
+  $effect(() => {
+    void activeTrackId;
+    if (playhead !== undefined || tool !== "pen" || activeLocked || repitchTarget) landing = undefined;
+  });
+  /** 녹음 중 친 음에 놓일 음을 더한 것 */
+  const ghosts = $derived<readonly (GhostNote | LandingNote)[]>(landing && !drag ? [...ghost, { ...landing, dur: noteDur ?? rat(1, division), kind: "landing", color: active ? (colors?.get(active.id) ?? active.color) : undefined }] : ghost);
+
   /** 마우스를 음 위에 올리면 옮기기·길이 바꾸기 자리를 커서 모양으로 알려 준다 */
   function hover(e: PointerEvent) {
     // 펜을 띄운 채(실험실 펜 입력)면 음량 레인 미리 보기만 마우스처럼 띄운다. 펜에는 커서 모양이 없다
@@ -2071,13 +2375,17 @@
     if (!pen && (e.pointerType !== "mouse" || e.buttons !== 0)) return;
     const [hx, hy] = canvasXY(e);
     if (inLane(view, hx, hy)) {
+      landing = undefined;
       laneHoverAt(e, hx, hy);
       return;
     }
     if (lane.hover) lane.hover = undefined;
+    hoverLanding(e);
     if (pen) return;
     let shape = "";
     const at = pointer(e);
+    const empty = soundMap && tool === "select" && at.time !== undefined && !inRuler(e) && !inWave(e) && !(active && hitNear(active.notes, at.time, at.pitch, e));
+    mapNote = empty ? { x: hx, y: hy, pitch: at.pitch, held: false } : undefined;
     if (active && !eraser && at.time !== undefined && !inRuler(e)) {
       const own = hitNear(active.notes, at.time, at.pitch, e);
       if (activeLocked) shape = own ? "pointer" : "crosshair";
@@ -2094,6 +2402,7 @@
   }
 
   function onpointerup(e: PointerEvent) {
+    if (e.pointerType !== "mouse") kitTip = undefined;
     endRulerHold();
     if (dropped.delete(e.pointerId)) return;
     const pinching = pinch.active;
@@ -2167,6 +2476,7 @@
     if (boxing) {
       const b = boxing;
       boxing = undefined;
+      mapUp(e);
       // 음을 누르기만 했으면 그 음 고르기 그대로
       if (!active || b.from) return;
       const [t0, t1] = b.t0 < b.t1 ? [b.t0, b.t1] : [b.t1, b.t0];
@@ -2193,7 +2503,7 @@
         if (d.anchorOther !== undefined && !d.live) pickOtherAt(d.t0, d.p0);
         return;
       }
-      const done = moveInTracks(song.tracks, new Map([d.note, ...d.moved, ...d.movedOthers].map((n) => [n.id, n])));
+      const done = moveInTracks(song.tracks, new Map([d.note, ...d.moved, ...d.movedOthers].map((n) => [n.id, n])), songJoins(song));
       if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
       return;
     }
@@ -2211,7 +2521,7 @@
       if (cmp(d.original.start, d.note.start) === 0 && d.original.pitch === d.note.pitch) return;
       const changes = new Map<string, Note | null>([d.note, ...d.moved].map((n) => [n.id, n]));
       const loss = placeLoss(active.notes, changes);
-      noteTrim(onnotes(active.id, replaceNotes(active.notes, changes), "음 옮기기"), loss);
+      noteTrim(onnotes(active.id, replaceNotes(active.notes, changes, undefined, songJoins(song)), "음 옮기기"), loss);
       return;
     }
     if (d.mode !== "create") {
@@ -2220,21 +2530,24 @@
     }
     const label = d.mode === "create" ? "음 넣기" : d.mode === "move" ? "음 옮기기" : "음 길이";
     const loss = placeLoss(active.notes, new Map([[d.note.id, d.note]]));
-    noteTrim(onnotes(active.id, placeNote(active.notes, d.note), label), loss);
+    noteTrim(onnotes(active.id, placeNote(active.notes, d.note, undefined, songJoins(song)), label), loss);
   }
 
   /**
    * 고른 음 바꾸기 (단축키 명령이 부른다). change가 null을 돌려주면 지운다.
    * 고른 음이 없으면 false.
    */
+  /** 보이는 시작 시간만 옮긴다 (곡 전체 미니맵). 자리와 고른 음은 그대로 */
+  export function showTime(time: number) {
+    start = Math.max(0, time);
+  }
   /** 곡 위치(와 높이)가 보이게 롤을 옮기고 그 음을 고른다 (곡 검사에서 누를 때) */
   export function reveal(time: number, pitch?: number, noteId?: string) {
     const [from, to] = visibleTime(view);
     if (time < from || time > to - (to - from) * 0.1) start = Math.max(0, time - (to - from) * 0.15);
     if (pitch !== undefined) {
-      const [low, high] = visiblePitch(view);
-      const span = high - low;
-      if (pitch < low + 2 || pitch > high - 2) edgePitch = orientation === "horizontal" ? Math.min(127, pitch + Math.floor(span / 2)) : Math.max(0, pitch - Math.floor(span / 2));
+      const [low, high] = clearPitch(view);
+      if (pitch < low + 2 || pitch > high - 2) edgePitch = centerPitch(view, pitch);
     }
     if (noteId) selectOnly(noteId);
   }
@@ -2243,9 +2556,9 @@
   export function editSelected(change: (n: Note) => Note | null, label: string): boolean {
     if (!active || (selectedNotes.length === 0 && !wideOn)) return false;
     // 여러 트랙을 함께 골랐으면 함께 고른 모든 트랙 음에 (옥타브·볼륨·이조·지우기가 화면에 고른 음 그대로. 실행 취소 한 칸)
-    if (wideOn && onnotesmany) return editWide((notes, picked) => editPickedNotes(notes, picked, change), label);
+    if (wideOn && onnotesmany) return editWide((notes, picked) => editPickedNotes(notes, picked, change, songJoins(song)), label);
     // 셈은 오선보와 같은 함수 (selectionEdit.ts)
-    const done = editPickedNotes(active.notes, selectedNotes, change);
+    const done = editPickedNotes(active.notes, selectedNotes, change, songJoins(song));
     if (done === undefined) return false;
     if (done === "same") return true;
     // 정보 칸에서 길이를 늘리는 것처럼 고르지 않은 뒤 음을 먹을 수 있으므로 알린다
@@ -2344,7 +2657,7 @@
   /** 함께 고른 여러 트랙의 음을 모두 지운다 (실행 취소 한 칸). 여러 트랙 고르기가 아니면 false */
   export function deleteTracks(label: string): boolean {
     if (!wideOn || !onnotesmany) return false;
-    const changes = removeFromTracks(song.tracks, wideIds());
+    const changes = removeFromTracks(song.tracks, wideIds(), songJoins(song));
     if (changes.length > 0 && onnotesmany(changes, label)) {
       wide = new Set();
       selected = new Set();
@@ -2358,12 +2671,12 @@
       // 여러 트랙: 트랙 나눔과 트랙 id를 함께 담아, 붙일 때 제 트랙에 들어가게
       const many = clipTracks(song.tracks, wideIds());
       if (!many) return false;
-      noteClipboard.clip = many;
+      noteClipboard.clip = withGame(many, song, many.trackIds ?? []);
       return true;
     }
     const clip = clipNotes(selectedNotes);
     if (!clip) return false;
-    noteClipboard.clip = clip;
+    noteClipboard.clip = active ? withGame(clip, song, [active.id]) : clip;
     return true;
   }
 
@@ -2379,7 +2692,7 @@
    * 붙인 음 끝 위치를 분수로 돌려준다 (이어 붙일 때 반올림 없이 쓰게). 붙일 게 없으면 undefined
    */
   export function pasteAt(at: Rat | number | undefined, label: string): Rat | undefined {
-    const clip = noteClipboard.clip;
+    const clip = noteClipboard.take(song, (k) => (noteClipboard.clip?.trackIds ? song.tracks.find((tr) => tr.id === noteClipboard.clip?.trackIds?.[k]) : active));
     if (!clip) return undefined;
     const from = at === undefined ? clip.origin : typeof at === "number" ? snapNearest(at, 3840) : at;
     if (clip.trackIds) return placeTracks(clip, from, label);
@@ -2392,7 +2705,7 @@
    */
   function placeTracks(clip: NoteClip, from: Rat, label: string): Rat | undefined {
     if (!onnotesmany) return undefined;
-    const done = pasteTracks(song.tracks, clip, from, freshIds("p"));
+    const done = pasteTracks(song.tracks, clip, from, freshIds("p"), songJoins(song));
     if (!done) {
       onmissingtracks?.();
       return undefined;
@@ -2412,7 +2725,7 @@
   function placeClip(clip: NoteClip, from: Rat, kind: string, label: string): Rat | undefined {
     if (!active) return undefined;
     // 셈은 오선보와 같은 함수 (selectionEdit.ts)
-    const done = placeClipNotes(active.notes, clip, from, freshIds(kind));
+    const done = placeClipNotes(active.notes, clip, from, freshIds(kind), songJoins(song));
     // 거절되면(잠근 트랙 등) 곡이 그대로이므로 고른 음도 그대로 둔다
     if (onnotes(active.id, done.notes, label) === false) return undefined;
     noteTrim(true, done.loss);
@@ -2498,7 +2811,7 @@
   /** 음 하나를 at에서 자르고 두 조각을 고른다. 못 자르면 false */
   function splitNoteAt(id: string, at: Rat): boolean {
     if (!active) return false;
-    const done = splitNote(active.notes, id, at, freshIds("s")());
+    const done = splitNote(active.notes, id, at, freshIds("s")(), songJoins(song));
     if (!done) return false;
     const [notes, head, tail] = done;
     onnotes(active.id, notes, "음 자르기");
@@ -2520,7 +2833,7 @@
       for (const t of song.tracks) {
         const target = t.notes.find((n) => ids.has(n.id) && cmp(n.start, at) < 0 && cmp(at, add(n.start, n.dur)) < 0);
         if (!target) continue;
-        const done = splitNote(t.notes, target.id, at, fresh());
+        const done = splitNote(t.notes, target.id, at, fresh(), songJoins(song));
         if (!done) continue;
         changes.push({ trackId: t.id, notes: done[0] });
         pieces.add(done[1].id).add(done[2].id);
@@ -2529,7 +2842,7 @@
       selectIdsAcross([...pieces]);
       return true;
     }
-    const done = splitTrackAt(active.notes, at, freshIds("s")());
+    const done = splitTrackAt(active.notes, at, freshIds("s")(), songJoins(song));
     if (!done) return false;
     onnotes(active.id, done.notes, "음 자르기");
     selected = new Set([done.head.id, done.tail.id]);
@@ -2545,11 +2858,11 @@
     // 여러 트랙을 함께 골랐으면 모든 트랙이 같은 기준(가장 앞 음)으로, 하나라도 못 하면 전부 그대로 (타브와 같은 셈, 실행 취소 한 칸)
     if (wideOn && onnotesmany) {
       if (activeLocked) return false;
-      const changes = scalePicked(song.tracks, wideIds(), factor, exact);
+      const changes = scalePicked(song.tracks, wideIds(), factor, exact, songJoins(song));
       return !!changes && onnotesmany(changes, label);
     }
     // 셈은 오선보와 같은 함수 (selectionEdit.ts)
-    const done = scalePickedNotes(active.notes, selectedNotes, factor, exact);
+    const done = scalePickedNotes(active.notes, selectedNotes, factor, exact, songJoins(song));
     if (!done) return false;
     noteTrim(onnotes(active.id, done.notes, label), done.loss);
     if (done.removed.length > 0) selected = new Set([...selected].filter((id) => !done.removed.includes(id)));
@@ -2582,7 +2895,7 @@
     if (speedStep !== 0 || e.timeStamp - lastPickPress < 1000) return;
     if (inLane(view, ...canvasXY(e))) return;
     // 메모 줄 두 번 누르기는 누르기 쪽(memoUp)에서 다룬다
-    if (inMemoRow(view, ...canvasXY(e))) return;
+    if (inMemoRow(view, ...canvasXY(e)) || inChordRow(view, ...canvasXY(e), rulerSize())) return;
     if (showEvents) {
       // 이벤트 줄 두 번 누르기: 라벨을 고치거나 그 자리에 새로
       const [x, y] = canvasXY(e);
@@ -2618,6 +2931,8 @@
       e.preventDefault();
       return;
     }
+    // 높이만 다시 넣기: 화살표는 앱이 받는다 (바꿀 음 넘기기, 방금 바꾼 음 반음)
+    if (repitchTarget) return;
     // 재는 중에는 화살표로 음을 옮기지 않는다 (Esc는 앱이 받아 재기를 그만둔다)
     if (speedStep !== 0) return;
     // 롤 범위 키 (keymap.ts VIEW_KEYS: ↑↓ 반음, ←→ 격자 한 칸). 세로 롤은 화면 방향대로 돌려 읽는다 (→가 높이).
@@ -2647,28 +2962,30 @@
     const notes = wideOn ? [...selectedNotes, ...wideNotes()] : selectedNotes;
     if (notes.length === 0) return false;
     const step = rat(1, division);
+    const held = keptPitches(song, notes);
+    const pitched = notes.filter((n) => !held.has(n.id));
     let shift: ((n: Note) => Note) | undefined;
-    // 조표 맞춤: ↑↓는 조 안 음계 한 칸씩 (조 밖 음은 먼저 조표대로 맞춘 뒤 옮긴다)
+    // 조표 맞춤: ↑↓는 조 안 음계 한 칸씩 (조 밖 음은 먼저 조표대로 맞춘 뒤 옮긴다. 드럼은 반음)
     const keyStep = (d: 1 | -1) => {
-      const to = new Map(notes.map((n) => [n.id, stepInKey(n.pitch, keyFifthsAt(song.keys, n.start), d)]));
-      return [...to.values()].every((p) => p !== undefined) ? (n: Note) => ({ ...n, pitch: to.get(n.id) ?? n.pitch }) : undefined;
+      const to = stepNotesInKey(song, notes, d);
+      return to ? (n: Note) => ({ ...n, pitch: to.get(n.id) ?? n.pitch }) : undefined;
     };
     if (axis === "pitch" && keyLock) shift = keyStep(dir);
-    else if (axis === "pitch" && dir === 1 && notes.every((n) => n.pitch < 127)) shift = (n) => ({ ...n, pitch: n.pitch + 1 });
-    else if (axis === "pitch" && dir === -1 && notes.every((n) => n.pitch > 0)) shift = (n) => ({ ...n, pitch: n.pitch - 1 });
+    else if (axis === "pitch" && dir === 1 && pitched.every((n) => n.pitch < 127)) shift = (n) => (held.has(n.id) ? n : { ...n, pitch: n.pitch + 1 });
+    else if (axis === "pitch" && dir === -1 && pitched.every((n) => n.pitch > 0)) shift = (n) => (held.has(n.id) ? n : { ...n, pitch: n.pitch - 1 });
     else if (axis === "time" && dir === 1) shift = (n) => ({ ...n, start: add(n.start, step) });
     else if (axis === "time" && dir === -1 && notes.every((n) => cmp(n.start, step) >= 0)) shift = (n) => ({ ...n, start: sub(n.start, step) });
     // 옮길 수 없는 자리(맨 위·맨 앞)면 아무 일도 하지 않는다
     if (!shift) return false;
     if (wideOn) {
       // 여러 트랙: 트랙마다 제 트랙에서 옮긴다 (실행 취소 한 칸). 잠근 트랙이 끼면 통째로 하지 않는다
-      const done = moveInTracks(song.tracks, new Map(notes.map((n) => [n.id, shift(n)])));
+      const done = moveInTracks(song.tracks, new Map(notes.map((n) => [n.id, shift(n)])), songJoins(song));
       if (onnotesmany?.(done.changes, "음 옮기기")) noteTrim(true, done.loss);
       return true;
     }
     const changes = new Map(notes.map((n) => [n.id, shift(n)]));
     const loss = placeLoss(active.notes, changes);
-    noteTrim(onnotes(active.id, replaceNotes(active.notes, changes), "음 옮기기"), loss);
+    noteTrim(onnotes(active.id, replaceNotes(active.notes, changes, undefined, songJoins(song)), "음 옮기기"), loss);
     return true;
   }
 
@@ -2702,15 +3019,22 @@
     start = 0;
     const low = Math.min(...notes.map((n) => n.pitch)) - 2;
     const high = Math.max(...notes.map((n) => n.pitch)) + 2;
-    const pitchAxis = orientation === "horizontal" ? axes(view).pitch - 28 : axes(view).pitch;
-    pxPerKey = clampKeyZoom(Math.floor(pitchAxis / (high - low + 1)));
-    edgePitch = orientation === "horizontal" ? Math.min(127, high) : Math.max(0, low);
+    const fit = fitPitch(view, low, high);
+    pxPerKey = fit.pxPerKey;
+    edgePitch = fit.edgePitch;
   }
+
+  /** 스크롤바 이름: 지금 휠 방향을 같이 적는다 */
+  const wheelIsPitch = $derived(orientation === "horizontal" && rollWheel() === "mabiicco");
+  const pitchScrollLabel = $derived(t(wheelIsPitch ? "ui.rollScrollPitchWheel" : "ui.rollScrollPitch"));
+  const timeScrollLabel = $derived(t(wheelIsPitch ? "ui.rollScrollTimeShift" : "ui.rollScrollTime"));
 
   /** Alt+휠 볼륨: 잘게 오는 휠 값을 모은다 */
   let wheelVolume = 0;
   /** 이벤트 줄 휠 템포: 잘게 오는 휠 값을 모은다 */
   let wheelTempo = 0;
+  /** 음 높이 이동: 잘게 오는 휠 값을 모은다 */
+  let wheelPitch = 0;
   function onwheel(e: WheelEvent) {
     e.preventDefault();
     // 재는 중: 볼륨·템포 휠은 받지 않고, 첫 점 전에만 화면을 움직인다
@@ -2762,14 +3086,18 @@
       zoom("time", e.deltaY > 0 ? 0.85 : 1.18, canvasXY(e));
       return;
     }
-    if (e.shiftKey) {
-      const keys = Math.sign(e.deltaY) * 2;
-      edgePitch = Math.min(127, Math.max(0, edgePitch + (orientation === "horizontal" ? -keys : keys)));
-      return;
+    // 휠과 Shift+휠: 어느 쪽이 시간이고 어느 쪽이 음 높이인지는 설정을 따른다 (rollHabit.ts)
+    const pan = wheelPan(e, rollWheel(), orientation);
+    if (pan.time !== 0) start = Math.max(0, start + pan.time / pxPerWhole);
+    if (pan.pitch !== 0) {
+      const { keys, rest } = pitchWheelKeys(wheelPitch + pan.pitch);
+      wheelPitch = rest;
+      if (keys !== 0) edgePitch = clampEdge(edgePitch + (orientation === "horizontal" ? -keys : keys));
     }
-    start = Math.max(0, start + (e.deltaY + e.deltaX) / pxPerWhole);
   }
 </script>
+
+<svelte:window onpointerup={() => (pressing = false)} onpointercancel={() => (pressing = false)} />
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="roll {orientation}" class:eraser bind:this={host} tabindex="0" role="application" {onkeydown}>
@@ -2794,12 +3122,12 @@
     <canvas class="stage" bind:this={stageBack} data-testid="roll-stage" style:width="{width}px" style:height="{height}px"></canvas>
   {/if}
   <!-- data-testid: 화면 연기 시험(e2e)이 롤을 찾는 이름 -->
+  {#key seeThrough}
   <canvas
     bind:this={canvas}
     data-testid="piano-roll"
+    use:voiceTips={voiceMarkAt}
     title={memoHover}
-    style:width="{width}px"
-    style:height="{height}px"
     {onpointerdown}
     {onpointermove}
     {onpointerup}
@@ -2808,8 +3136,13 @@
     onpointerleave={() => {
       if (!lane.drag) lane.hover = undefined;
       memoHover = undefined;
+      kitTip = undefined;
+      mapNote = undefined;
+      landing = undefined;
+      chordHover(undefined);
     }}
     onpointercancel={(e) => {
+      kitTip = undefined;
       // 버린 손바닥·옮기던 손가락의 취소는 그 포인터만 잊는다 (펜으로 하던 편집은 그대로 이어진다)
       if (dropped.delete(e.pointerId)) return;
       if (fingerPan?.id === e.pointerId) {
@@ -2819,6 +3152,7 @@
         return;
       }
       endRulerHold();
+      endMapPress();
       pinch.up(e);
       endEventPress();
       lane.cancel();
@@ -2841,7 +3175,22 @@
       }
     }}
   ></canvas>
+  {/key}
+  {#if kitTip}<div class="map-note kit-tip" style:left="{kitTip.x}px" style:top="{kitTip.y}px">{kitTip.text}</div>{/if}
+  {#if mapNote && soundMap}
+    {@const name = pitchLabel(mapNote.pitch)}
+    <div class="map-note" class:left={mapNote.x > width - 170} style:left="{mapNote.x}px" style:top="{Math.max(4, mapNote.y - (mapNote.held ? 64 : 34))}px">{mapNote.held ? name : t("ui.soundMapPress", { name })}</div>
+  {/if}
+  {#if bookLabels.length > 0}
+    <div class="book-labels" style={orientation === "horizontal" ? `left:${KEYBOARD}px;top:0;width:${Math.max(0, width - KEYBOARD)}px;height:${rulerSize()}px` : `left:0;top:0;width:${width}px;height:${Math.max(0, height - KEYBOARD)}px`}>
+      <BookLabels spots={bookLabels} onopen={onbook} />
+    </div>
+  {/if}
   {#if loosePlaced.length > 0}<LooseMarks pins={loosePlaced} {width} />{/if}
+  {#if chords?.sparse}
+    {@const at = rulerSize() - chordRowSize(view)}
+    <ChordRowHint style={orientation === "horizontal" ? `left:${KEYBOARD - 20}px;top:${at}px` : `left:${at + 2}px;bottom:${KEYBOARD - 20}px`} />
+  {/if}
   {#if stage && stageFrontOn}
     <canvas class="stage front" bind:this={stageFront} style:width="{width}px" style:height="{height}px"></canvas>
   {/if}
@@ -2915,7 +3264,8 @@
     </div>
   {/if}
   <!-- 음량 레인 단추 (건반 띠 쪽 모서리). 접으면 단추 하나만 -->
-  {#if volumeLane.state === "collapsed"}
+  {#if noLane}<!-- 레인 없이 -->
+  {:else if volumeLane.state === "collapsed"}
     <div class="lane-corner collapsed" title={t("ui.laneHelp")}>
       <button onclick={() => saveVolumeLane({ state: "compact" })} title={t("ui.laneOpen")} aria-label={t("ui.laneOpen")}>{t("ui.laneName")} ▲</button>
     </div>
@@ -2976,10 +3326,10 @@
     class="scroll pitch"
     style={laneReserved > 0 ? (orientation === "horizontal" ? `bottom:${laneReserved + 4}px` : `right:${laneReserved + 4}px`) : undefined}
     type="range"
-    aria-label={t("ui.rollScrollPitch")}
-    title={t("ui.rollScrollPitch")}
-    min={orientation === "horizontal" ? pitchRange[0] + pitchSpan : pitchRange[0]}
-    max={orientation === "horizontal" ? pitchRange[1] : pitchRange[1] - pitchSpan}
+    aria-label={pitchScrollLabel}
+    title={pitchScrollLabel}
+    min={orientation === "horizontal" ? pitchRange[0] + pitchSpan : clampPitchView({ ...view, edgePitch: clampEdge(-Infinity) }, ...pitchRange).edgePitch}
+    max={orientation === "horizontal" ? clampPitchView({ ...view, edgePitch: clampEdge(Infinity) }, ...pitchRange).edgePitch : pitchRange[1] - pitchSpan}
     step="1"
     value={edgePitch}
     oninput={(e) => (edgePitch = Number(e.currentTarget.value))}
@@ -2989,8 +3339,8 @@
   <input
     class="scroll time"
     type="range"
-    aria-label={t("ui.rollScrollTime")}
-    title={t("ui.rollScrollTime")}
+    aria-label={timeScrollLabel}
+    title={timeScrollLabel}
     min="0"
     max={timeMax}
     step="0.0625"
@@ -3020,6 +3370,12 @@
   </div>
 </div>
 <style>
+  /* 악보책 이름표가 건반·줄 이름 위로 넘어가지 않게 자르는 칸 (칸 자체는 눌림을 받지 않는다) */
+  .book-labels {
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+  }
   /* ui-scale: fixed — 캔버스 그림과 자리를 맞추므로 화면 배율을 따르지 않는다 (lib/uiScale.ts). 안쪽은 롤·타브 확대로 키운다 */
   /* 지우개 모드: 마우스 모양으로도 알 수 있게 */
   .roll.eraser canvas {
@@ -3041,7 +3397,7 @@
     touch-action: none;
   }
   .roll:focus-visible {
-    border-color: var(--accent);
+    border-color: var(--accent-focus);
   }
   /* 스크롤바: 롤 가장자리에 얇게 */
   .scroll {
@@ -3079,28 +3435,6 @@
   }
 
   /* 확대·축소 단추: 스크롤바처럼 평소 옅게, 올리면 진하게. 터치로도 누르게 28px */
-  .zoom-corner {
-    position: absolute;
-    z-index: 3;
-    display: flex;
-    gap: 2px;
-    opacity: 0.55;
-  }
-  .zoom-corner:hover,
-  .zoom-corner:focus-within {
-    opacity: 1;
-  }
-  .zoom-corner button {
-    min-width: 28px;
-    height: 28px;
-    padding: 0 4px;
-    gap: 1px;
-  }
-  /* 실험실 단추 이름 펼치기: 이름표가 떠 있는 동안은 모서리 단추 묶음도 또렷하게 (이름표는 app.css .btn-name-float) */
-  .zoom-corner.named:has(:global(.show-name)) {
-    opacity: 1;
-  }
-
   /* 음량 레인 단추: 건반 띠와 레인이 만나는 모서리 */
   .lane-corner {
     position: absolute;
@@ -3130,7 +3464,7 @@
     font-size: var(--size-caption);
     font-weight: 600;
     line-height: 12px;
-    color: var(--accent);
+    color: var(--accent-text);
     white-space: nowrap;
   }
   /* 이름표 단추: 글자는 이름표 그대로, 누를 수 있게 테두리만 옅게 */
@@ -3190,16 +3524,16 @@
     font-size: var(--size-caption);
     white-space: normal;
   }
-  /* 칸 고르기(붓·직선)는 세그먼트처럼 고른 면, 켜고 끄는 안내선은 켜짐 표시라 강조색 (공통 UI 규격) */
+  /* 칸 고르기(붓·직선)는 세그먼트처럼 고른 면, 켜고 끄는 안내선은 켜짐 표시라 옅은 강조색 (공통 UI 규격) */
   .lane-corner .mode.on:not(.guide) {
     background: var(--bg-active);
     color: var(--text-primary);
     font-weight: 600;
   }
   .lane-corner .mode.guide.on {
-    background: var(--accent);
-    color: var(--on-accent);
-    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text-primary);
+    border-color: var(--accent-focus);
   }
   .lane-multi {
     position: absolute;
@@ -3271,6 +3605,26 @@
     left: 0;
     top: 0;
     pointer-events: none;
+  }
+  /* 소리 지도 위 음 이름. 누르기는 롤이 받는다 */
+  .map-note {
+    position: absolute;
+    z-index: 2;
+    margin-left: 12px;
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-inner);
+    background: var(--panel);
+    color: var(--text);
+    font-size: var(--size-caption);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .map-note.kit-tip {
+    margin-left: 0;
+  }
+  .map-note.left {
+    transform: translateX(calc(-100% - 24px));
   }
   canvas.stage.front {
     z-index: 1;

@@ -61,9 +61,28 @@ function load(): Stored {
 
 export const volumeLane = $state<Stored>(load());
 
+/** 잠시 접어 둔 동안의 사용자 설정 (저장 칸에는 늘 이 값이 남는다) */
+let held: Pick<Stored, "state" | "size"> | undefined;
+
 export function saveVolumeLane(change: Partial<Stored>): void {
   Object.assign(volumeLane, change);
-  saveStored(KEY, JSON.stringify({ state: volumeLane.state, size: volumeLane.size, mode: volumeLane.mode, offsets: volumeLane.offsets, guide: volumeLane.guide }));
+  const { state, size } = held ?? volumeLane;
+  saveStored(KEY, JSON.stringify({ state, size, mode: volumeLane.mode, offsets: volumeLane.offsets, guide: volumeLane.guide }));
+}
+
+/**
+ * 보기 아래를 다른 패널이 쓰는 동안 레인을 접는다 (드럼 무늬 넣기). 돌려주는 함수를 부르면 접기 전 상태와 높이로 되돌린다.
+ * 접은 동안 사용자가 레인을 펴거나 끌어도 그동안만이고, 저장해 둔 설정은 바뀌지 않는다
+ */
+export function holdVolumeLane(): () => void {
+  if (held) return () => {};
+  const was = { state: volumeLane.state, size: volumeLane.size };
+  held = was;
+  volumeLane.state = "collapsed";
+  return () => {
+    held = undefined;
+    Object.assign(volumeLane, was);
+  };
 }
 
 /** 지금 상태의 값 칸 두께 (접으면 0) */

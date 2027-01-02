@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 import { PICKED_COMMANDS } from "../src/lib/selectScope";
 
@@ -8,22 +9,22 @@ const TWO = "MML@l4cdef,l4gab>c;";
 
 /** 단축키로 하는 "all" 명령과 기대하는 내보내기 글 */
 const KEYS: Partial<Record<keyof typeof PICKED_COMMANDS, { keys: string[]; out: RegExp; labs?: boolean }>> = {
-  "note.octaveUp": { keys: ["Shift+ArrowUp"], out: /^MML@>cdef,>gab>c;$/ },
-  "note.octaveDown": { keys: ["Shift+ArrowDown"], out: /^MML@<cdef,<gab>c;$/ },
+  "note.octaveUp": { keys: ["Shift+ArrowUp"], out: /^MML@>v8cdef,>v8gab>c;$/ },
+  "note.octaveDown": { keys: ["Shift+ArrowDown"], out: /^MML@<v8cdef,<v8gab>c;$/ },
   "note.volumeUp": { keys: ["Alt+ArrowUp"], out: /^MML@v9cdef,v9gab>c;$/ },
   "note.volumeDown": { keys: ["Alt+ArrowDown"], out: /^MML@v7cdef,v7gab>c;$/ },
   "note.delete": { keys: ["Delete"], out: /^MML@,;$|^MML@;$/ },
-  "edit.lengthDouble": { keys: ["Control+]"], out: /^MML@l2cdef,l2gab>c;$/ },
-  "edit.lengthHalf": { keys: ["Control+["], out: /^MML@l8cdef,l8gab>c;$/ },
-  "edit.dotToggle": { keys: ["."], out: /^MML@l4\.cdef,l4\.gabb\+;$/ },
-  "edit.duplicate": { keys: ["Control+D"], out: /^MML@cdefcdef,gabb\+gabb\+;$/ },
+  "edit.lengthDouble": { keys: ["Control+]"], out: /^MML@l2v8cdef,l2v8gab>c;$/ },
+  "edit.lengthHalf": { keys: ["Control+["], out: /^MML@l8v8cdef,l8v8gab>c;$/ },
+  "edit.dotToggle": { keys: ["."], out: /^MML@v8l4\.cdef,v8l4\.gabb\+;$/ },
+  "edit.duplicate": { keys: ["Control+D"], out: /^MML@v8cdefcdef,v8gabb\+gabb\+;$/ },
   "note.tie": { keys: ["Alt+L"], out: /&.*,.*&/ },
   "edit.cut": { keys: ["Control+X"], out: /^MML@,;$|^MML@;$/ },
-  "edit.tripletToggle": { keys: ["/"], out: /^MML@l6cdef,l6gab>c;$/, labs: true },
-  "note.pitchUp": { keys: ["ArrowUp"], out: /^MML@c\+d\+ff\+,g\+a\+>cc\+;$/ },
-  "note.pitchDown": { keys: ["ArrowDown"], out: /^MML@c-c\+d\+e,f\+g\+a\+b;$/ },
-  "note.nudgeLeft": { keys: ["ArrowRight", "ArrowLeft"], out: /^MML@cdef,gab>c;$/ },
-  "note.nudgeRight": { keys: ["ArrowRight"], out: /^MML@r\d*\.?c.*,r\d*\.?g/ },
+  "edit.tripletToggle": { keys: ["/"], out: /^MML@l6v8cdef,l6v8gab>c;$/, labs: true },
+  "note.pitchUp": { keys: ["ArrowUp"], out: /^MML@v8c\+d\+ff\+,v8g\+a\+>cc\+;$/ },
+  "note.pitchDown": { keys: ["ArrowDown"], out: /^MML@v8c-c\+d\+e,v8f\+g\+a\+b;$/ },
+  "note.nudgeLeft": { keys: ["ArrowRight", "ArrowLeft"], out: /^MML@v8cdef,v8gab>c;$/ },
+  "note.nudgeRight": { keys: ["ArrowRight"], out: /^MML@r\d*\.?v8c.*,r\d*\.?v8g/ },
 };
 
 test("여러 트랙 고르기에서 음 붙이기는 트랙마다 따로 붙인다", async ({ page }) => {
@@ -33,7 +34,7 @@ test("여러 트랙 고르기에서 음 붙이기는 트랙마다 따로 붙인�
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Alt+G");
-  expect(await exportMml(page)).toBe("MML@c,g;");
+  expect(await exportMml(page)).toBe("MML@v8c,v8g;");
 });
 
 test("여러 트랙 고르기에서 음 자르기는 자리에 걸린 모든 트랙의 고른 음을 자른다", async ({ page }) => {
@@ -47,7 +48,7 @@ test("여러 트랙 고르기에서 음 자르기는 자리에 걸린 모든 트
   await page.keyboard.press("Alt+S");
   const out = await exportMml(page);
   // 자른 두 조각이 두 트랙 모두에 생긴다
-  expect(out).toBe("MML@c1c2,g1g2;");
+  expect(out).toBe("MML@v8c1c2,v8g1g2;");
 });
 
 test("Ctrl+A를 거듭 누르면 지금 트랙 → 이 악보로 넓히고, 상태줄에 범위가 보인다", async ({ page }) => {
@@ -86,7 +87,36 @@ test("여러 트랙 고르기에서 복사·붙여넣기는 두 트랙에 그대
   await page.keyboard.press("Control+C");
   await page.keyboard.press("End");
   await page.keyboard.press("Control+V");
-  expect(await exportMml(page)).toMatch(/^MML@cdefcdef,gabb\+gabb\+;$/);
+  expect(await exportMml(page)).toMatch(/^MML@v8cdefcdef,v8gabb\+gabb\+;$/);
+});
+
+/** 적는 방법만 바꾸는 "all" 명령 (실험실 오선보 표기): MML이 그대로라 저장한 파일의 음으로 본다. 차례대로 이어서 누른다 */
+const NOTATION: readonly (readonly [command: keyof typeof PICKED_COMMANDS, item: string, field: "pitchName" | "ottava", value: RegExp])[] = [
+  ["note.nameNext", "임시표를 다음 이름으로 바꾸기", "pitchName", /^db$/],
+  ["note.nameAuto", "임시표 이름을 자동으로", "pitchName", /^undefined$/],
+  ["note.namePrev", "임시표를 이전 이름으로 바꾸기", "pitchName", /^(b#|db)#?$/],
+  ["note.ottavaUp", "8va 붙이기", "ottava", /^1$/],
+  ["note.ottavaDown", "8vb 붙이기", "ottava", /^-1$/],
+  ["note.ottavaOff", "옥타브 표시 떼기", "ottava", /^undefined$/],
+];
+
+test("여러 트랙 고르기에서 오선보 표기 명령은 모든 트랙의 고른 음에 쓰이고 MML은 그대로다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, "MML@l4c+c+,l4>c+c+;");
+  const before = await exportMml(page);
+  await focusRoll(page);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Control+A");
+  for (const [command, item, field, value] of NOTATION) {
+    await menu(page, "실험실", "오선보 표기", item);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+Shift+S")]);
+    const song = JSON.parse(readFileSync((await file.path())!, "utf8")) as { song: { tracks: { notes: Record<string, unknown>[] }[] } };
+    const values = song.song.tracks.map((t) => t.notes.map((n) => String(n[field])));
+    expect(values.map((v) => v.length), command).toEqual([2, 2]);
+    for (const v of values.flat()) expect(v, command).toMatch(value);
+  }
+  expect(await exportMml(page)).toBe(before);
 });
 
 test("이 표의 단축키 시험은 단축키로 하는 all 명령을 모두 다룬다 (창으로 하는 것은 고른 음 전부를 넘긴다)", () => {
@@ -94,7 +124,8 @@ test("이 표의 단축키 시험은 단축키로 하는 all 명령을 모두 �
   // 복사·자르기·붙이기는 위에 따로 시험이 있다
   const viaDialog = new Set(["edit.transpose", "edit.volume", "edit.keyFit", "edit.lengthSet", "edit.legato", "edit.copy", "note.split", "note.glue"]);
   const all = Object.entries(PICKED_COMMANDS).filter(([, v]) => v === "all").map(([k]) => k);
-  for (const c of all) expect(c in KEYS || viaDialog.has(c), c).toBe(true);
+  const notation = new Set<string>(NOTATION.map(([c]) => c));
+  for (const c of all) expect(c in KEYS || viaDialog.has(c) || notation.has(c), c).toBe(true);
 });
 
 test("타브: Shift+End는 자리 뒤의 음을 이 악보의 모든 트랙에서 고른다", async ({ page }) => {
@@ -111,7 +142,7 @@ test("타브: Shift+End는 자리 뒤의 음을 이 악보의 모든 트랙에�
   await expect(page.locator("[data-scope]")).toHaveText("선택한 음 8개 · 이 악보 (트랙 2개)");
 });
 
-test("타브: 고른 음이 없을 때 음정 변환 창의 처음 범위는 이 악보", async ({ page }) => {
+test("타브: 고른 음이 없을 때 조옮김 창의 처음 범위는 이 악보", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openApp(page);
   await pasteAsNewSong(page, TWO);

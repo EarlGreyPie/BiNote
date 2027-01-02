@@ -10,6 +10,10 @@
   interface Props {
     /** 녹음 중이면 모은 음 수 */
     recording: number | undefined;
+    /** 반복 녹음 중이면 몇 번째 바퀴인지 */
+    lap?: number | undefined;
+    /** 반복 구간만 녹음할 때 (실험실): 구간 이름, 반복 녹음, 구간 소리 끄기. modeFixed: 이미 있는 묶음의 방식을 따른다 */
+    punch?: { readonly bars: string; readonly loop: boolean; readonly onloop: (on: boolean) => void; readonly mute: boolean; readonly onmute: (on: boolean) => void; readonly modeFixed: boolean } | undefined;
     /** 녹음을 시작할 수 있는지 (곡·고른 트랙. 사운드팩은 없어도 된다) */
     canRecord: boolean;
     /** 사운드팩이 없어 곡 소리 없이 메트로놈만 들린다 */
@@ -55,22 +59,22 @@
     onclose: () => void;
   }
 
-  let { recording, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, pedal, onpedal, pedalDown, pedalInvert, onpedalinvert, result, onrecord, onstop, onconnect, onclose }: Props = $props();
+  let { recording, lap, punch, canRecord, silent, connected, grid, grids, ongrid, speed, speeds, onspeed, metronome, onmetronome, targets, ontarget, addTracks, canAdd, onaddtracks, overflow, onoverflow, mode, onmode, pedal, onpedal, pedalDown, pedalInvert, onpedalinvert, result, onrecord, onstop, onconnect, onclose }: Props = $props();
 
   const gridLabel = (n: number) => (n % 3 === 0 ? t("ui.midiRecordGridTuplet", { n: (n / 3) * 2 }) : t("ui.midiRecordGridNote", { n }));
   const keep = (e: Event) => e.preventDefault();
 </script>
 
-<div class="video-bar record-bar">
-  <strong>{t("ui.labMidiRecord")}</strong>
+<div class="video-bar record-bar" class:recording={recording !== undefined}>
+  <strong class="title">{t("ui.labMidiRecord")}</strong>
   {#if !connected}
     <span class="muted">{t("ui.midiRecordNotConnected")}</span>
     <button class="small primary" data-guide="record.connect" onpointerdown={keep} onclick={onconnect}>{t("ui.midiKeysConnect")}</button>
   {:else if recording !== undefined}
-    <span class="rec">● {t("ui.midiRecordCount", { n: recording })}</span>
+    <span class="rec">● {lap === undefined ? t("ui.midiRecordCount", { n: recording }) : t("ui.recordTakesLap", { lap, n: recording })}</span>
     <button class="small primary" data-guide="record.stop" onpointerdown={keep} onclick={onstop}>{t("ui.midiRecordStop")}</button>
   {:else}
-    <span class="muted">{t("ui.midiRecordHint")}</span>
+    <span class="muted">{punch ? t("ui.recordTakesPunch", { bars: punch.bars }) : t("ui.midiRecordHint")}</span>
     {#if silent}<span class="muted">{t("ui.midiRecordSilent")}</span>{/if}
     <button class="small primary" data-guide="record.start" disabled={!canRecord} onpointerdown={keep} onclick={onrecord}>● {t("ui.midiRecordStart")}</button>
   {/if}
@@ -88,15 +92,15 @@
     {/each}
   </span>
   <label data-guide="record.addTracks" title={canAdd ? t("ui.midiRecordAddTracksHelp") : t("ui.midiRecordCannotAdd")}>
-    <input type="checkbox" checked={addTracks && canAdd} disabled={recording !== undefined || !canAdd || overflow === "spill"} onchange={(e) => {
+    <input type="checkbox" checked={addTracks && canAdd} disabled={recording !== undefined || !canAdd || (overflow === "spill" && !punch)} onchange={(e) => {
         onaddtracks(e.currentTarget.checked);
         e.currentTarget.blur();
       }} />
     {t("ui.midiRecordAddTracks")}
   </label>
-  <label data-guide="record.overflow" title={t("ui.midiRecordOverflowHelp")}>
+  <label data-guide="record.overflow" title={punch ? t("ui.recordTakesNoSpill") : t("ui.midiRecordOverflowHelp")}>
     {t("ui.midiRecordOverflow")}
-    <select value={overflow} disabled={recording !== undefined} onchange={(e) => {
+    <select value={punch ? "middle" : overflow} disabled={recording !== undefined || !!punch} onchange={(e) => {
         onoverflow(e.currentTarget.value === "spill" ? "spill" : "middle");
         e.currentTarget.blur();
       }}>
@@ -104,8 +108,25 @@
       <option value="spill">{t("ui.midiRecordOverflowSpill")}</option>
     </select>
   </label>
-  <label data-guide="record.mode" title={t("ui.midiRecordModeHelp")}>
-    <select value={mode} disabled={recording !== undefined} onchange={(e) => {
+  {#if punch}
+    <label title={t("ui.recordTakesLoopHelp")}>
+      <input type="checkbox" checked={punch.loop} disabled={recording !== undefined} onchange={(e) => {
+          punch.onloop(e.currentTarget.checked);
+          e.currentTarget.blur();
+        }} />
+      {t("ui.recordTakesLoop")}
+    </label>
+    <label title={t("ui.recordTakesMuteHelp")}>
+      <input type="checkbox" checked={punch.mute && mode === "replace"} disabled={recording !== undefined || mode !== "replace"} onchange={(e) => {
+          punch.onmute(e.currentTarget.checked);
+          e.currentTarget.blur();
+        }} />
+      {t("ui.recordTakesMute")}
+    </label>
+  {/if}
+  <label data-guide="record.mode" title={punch?.modeFixed ? t("ui.recordTakesModeFixed") : t("ui.midiRecordModeHelp")}>
+    {t("ui.midiRecordMode")}
+    <select value={mode} aria-describedby="record-mode-about" disabled={recording !== undefined || punch?.modeFixed} onchange={(e) => {
         onmode(e.currentTarget.value === "replace" ? "replace" : "overdub");
         e.currentTarget.blur();
       }}>
@@ -113,6 +134,8 @@
       <option value="replace">{t("ui.midiRecordReplace")}</option>
     </select>
   </label>
+  <!-- 태블릿은 마우스 설명을 볼 수 없어 고른 방식의 뜻을 늘 보인다 -->
+  <span class="muted" id="record-mode-about">{t(mode === "replace" ? "ui.midiRecordReplaceAbout" : "ui.midiRecordOverdubAbout")}</span>
   <label data-guide="record.pedal" title={t("ui.midiRecordPedalHelp")}>
     {t("ui.midiRecordPedal")}
     <select value={pedal} disabled={recording !== undefined} onchange={(e) => {
@@ -161,7 +184,7 @@
     {t("ui.midiRecordMetronome")}
   </label>
   {#if result}<span class="muted" data-guide="record.result">{result}</span>{/if}
-  <button class="small" onclick={onclose}>{t("ui.close")}</button>
+  <button class="small close" onclick={onclose}>{t("ui.close")}</button>
 </div>
 
 <style>
@@ -182,11 +205,24 @@
     font-size: var(--size-label);
   }
   .pedal.on {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
   .rec {
     color: var(--danger);
     font-variant-numeric: tabular-nums;
+  }
+  /* 폰: 닫기를 제목 옆으로 올리고 녹음하는 동안 설명을 접어, 아래 악보 자리를 남긴다 */
+  @media (max-width: 599px) {
+    .title {
+      flex: 1 1 70%;
+      order: -2;
+    }
+    .close {
+      order: -1;
+    }
+    .recording #record-mode-about {
+      display: none;
+    }
   }
 </style>

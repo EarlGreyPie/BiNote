@@ -5,7 +5,7 @@
  * - 친 글을 빈칸으로 나눈 조각이 모두 이름·자리(메뉴 경로)·다른 이름(다른 언어 이름 등)·단축키 어딘가에 들어 있으면 보인다.
  * - 빈칸을 빼고도 맞춰 본다 ("템포목록"으로 "템포 목록"을 찾는다).
  * - 한글 자음만 친 조각은 초성으로 맞춘다 ("ㅌㅍ"로 "템포"를 찾는다).
- * - 차례: 이름이 친 글로 시작 → 이름에 들어 있음 → 다른 이름이 친 글로 시작·들어 있음 → 자리·단축키에서만 맞음.
+ * - 차례: 이름이 친 글로 시작 → 다른 이름이 친 글과 같음 → 이름에 들어 있음 → 다른 이름이 친 글로 시작·들어 있음 → 자리·단축키에서만 맞음.
  *   같은 단계 안에서는 쓸 수 있는 명령이 먼저, 그다음은 넘긴 차례(메뉴 차례) 그대로.
  * @mmlce/ui · MIT (packages/ui/LICENSE)
  */
@@ -80,11 +80,13 @@ export function commandRank(entry: CommandEntry, query: string): number | undefi
   const all = [label, ...keywords, ...rest];
   if (!tokens.every((tok) => all.some((f) => holds(f, tok)))) return undefined;
   if (starts(label, q)) return 0;
-  if (holds(label, q)) return 1;
-  if (keywords.some((k) => starts(k, q))) return 2;
-  if (keywords.some((k) => holds(k, q))) return 3;
-  if (tokens.every((tok) => holds(label, tok))) return 4;
-  return 5;
+  // 친 말이 바로 이 명령의 다른 이름이면, 이름 어딘가에 그 말이 섞인 명령보다 위
+  if (keywords.some((k) => squash(k) === squash(q))) return 1;
+  if (holds(label, q)) return 2;
+  if (keywords.some((k) => starts(k, q))) return 3;
+  if (keywords.some((k) => holds(k, q))) return 4;
+  if (tokens.every((tok) => holds(label, tok))) return 5;
+  return 6;
 }
 
 /** 친 글에 맞는 명령을 차례대로. 빈 글이면 넘긴 차례 그대로 모두 */

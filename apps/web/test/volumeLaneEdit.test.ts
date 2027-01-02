@@ -13,13 +13,13 @@ describe("음량 레인 획", () => {
   const bass = { id: "b", notes: [n("x1", 0, 4, 48), n("x2", 4, 4, 50)], melody: false, locked: false };
 
   it("트랙 하나는 그은 값 그대로", () => {
-    const items = laneItems([melody], new Set());
+    const items = laneItems([melody], new Set(), true);
     expect(items.every((it) => it.rank === undefined)).toBe(true);
     expect(flat(lineStroke(items, rat(0), rat(4, 8), 10, 12, offsets, range))).toEqual(["m:x1=10", "m:x2=12"]);
   });
 
   it("여러 트랙은 멜로디 그대로, 반주는 자리 차이 (id가 겹쳐도 트랙마다)", () => {
-    const items = laneItems([melody, inner, bass], new Set());
+    const items = laneItems([melody, inner, bass], new Set(), true);
     const changes = new Map<string, Map<string, number>>();
     brushStroke(items, changes, 0, 12, 0.9, 12, 100, false, offsets, range);
     // 반주 둘뿐이라 inner(64)는 맨 위, bass는 맨 아래
@@ -28,7 +28,7 @@ describe("음량 레인 획", () => {
   });
 
   it("잠근 트랙과 고른 음 밖은 안 바뀐다", () => {
-    const items = laneItems([melody, { ...inner, locked: true }, bass], new Set(["x2"]));
+    const items = laneItems([melody, { ...inner, locked: true }, bass], new Set(["x2"]), true);
     const changes = lineStroke(items, rat(0), rat(1), 9, 9, offsets, range);
     // 멜로디는 고른 x2만, 베이스는 고른 음 구간(1/2~1)에 걸친 x2만
     expect(flat(changes)).toEqual(["m:x2=9", "b:x2=8"]);

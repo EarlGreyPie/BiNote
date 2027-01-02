@@ -65,6 +65,11 @@ describe("buildSchedule", () => {
     expect(buildSchedule(tied, { ...MOBILE_PROFILE, tieBendLimit: 3 }).events.map((e) => [e.type, e.note])).toEqual([
       ["on", 65], ["off", 65], ["on", 69], ["off", 69],
     ]);
+    // PC는 한도가 0이라 높이가 다른 음은 새로 치고, 같은 음만 이어진다
+    const pc = song([{ notes: [n("a", [0, 1], [1, 4], 65, { tie: "next" }), n("b", [1, 4], [1, 4], 65, { tie: "next" }), n("c", [1, 2], [1, 4], 67)] }]);
+    expect(buildSchedule(pc, PROFILES["pc"]!).events.map((e) => [e.type, e.time, e.note])).toEqual([
+      ["on", 0, 65], ["off", 1, 65], ["on", 1, 67], ["off", 1.5, 67],
+    ]);
     // 신스 벤드 범위는 프로필 한도보다 좁으면 안 된다
     for (const profile of Object.values(PROFILES)) expect(BEND_RANGE, profile.id).toBeGreaterThanOrEqual(profile.tieBendLimit);
   });
@@ -189,7 +194,7 @@ describe("buildSchedule: 템포가 많은 긴 곡 (점검 S35)", () => {
   });
 });
 
-describe("재생 볼륨 (trackDb, 1.1.0-beta.6)", () => {
+describe("트랙별 볼륨 (trackDb, 1.1.0-beta.6)", () => {
   it("트랙마다 더한 dB만큼 세기가 바뀌고, 다른 트랙과 127 위로는 그대로", () => {
     const s = song([{ notes: [n("a", [0, 1], [1, 4], 60)] }, { notes: [n("b", [0, 1], [1, 4], 64, { vol: 15 })] }]);
     const plain = buildSchedule(s, MOBILE_PROFILE);

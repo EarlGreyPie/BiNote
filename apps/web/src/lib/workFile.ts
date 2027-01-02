@@ -35,10 +35,12 @@ export interface AutosaveState<S> {
   readonly name: string;
   /** 곡 밖에 함께 적는 목록 (곡 스냅샷). 같은 객체인지로 본다. 없으면 빈 목록과 같다 */
   readonly snapshots?: readonly unknown[];
+  /** 건반 녹음 묶음 (스냅샷과 같은 규칙) */
+  readonly recordTakes?: readonly unknown[];
 }
 
 export function sameAutosave<S>(a: AutosaveState<S>, b: AutosaveState<S>): boolean {
-  return a.song === b.song && a.tabs === b.tabs && a.name === b.name && sameList(a.snapshots, b.snapshots);
+  return a.song === b.song && a.tabs === b.tabs && a.name === b.name && sameList(a.snapshots, b.snapshots) && sameList(a.recordTakes, b.recordTakes);
 }
 
 function sameList(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean {

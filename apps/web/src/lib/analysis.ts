@@ -7,9 +7,11 @@ import {
   trackSource,
   validateChannel,
   validateSong,
+  voiceDrops,
   type Diagnostic,
   type SongDiagnostic,
   type ValidateSongOptions,
+  type VoicePlace,
 } from "@mmlce/mml";
 
 /** 트랙 하나의 원문과, 원문 위치를 짚는 검사 결과 */
@@ -56,6 +58,11 @@ export function heaviestLevel(list: readonly { readonly level: CheckLevel }[]): 
   return list[0]?.level;
 }
 
+/** 검사를 글 차례로 (편집기 검사 버튼과 까닭 줄이 같은 차례로 센다) */
+export function checksInOrder(list: readonly Diagnostic[]): readonly Diagnostic[] {
+  return [...list].sort((a, b) => a.span[0] - b.span[0]);
+}
+
 /** 트랙 목록에 보일 검사 수와 가장 무거운 단계 (검사가 있는 트랙만) */
 export interface TrackChecks {
   readonly count: number;
@@ -96,13 +103,13 @@ function channel(song: Song, track: Track, profile: GameProfile, limit: number):
  * 음을 짚어도 편집기 밑줄로 옮기지 않고 곡 검사 목록에 남기는 진단. 여러 트랙에 걸친 순간이라 한 트랙 글에 묶기 어렵고,
  * 목록에서 그 자리로 가고 고치기 창을 연다
  */
-const SONG_LIST_CODES: ReadonlySet<string> = new Set(["fast-run-drop"]);
+const SONG_LIST_CODES: ReadonlySet<string> = new Set(["voice-drop", "voice-near", "tuplet-floored"]);
 
 /**
  * 곡 전체를 검사한다. 음을 짚는 곡 검사(음색 경계 & 등)는 그 음이 원문에서 차지한
  * 자리로 옮겨 편집기에 밑줄로 보이게 하고, 나머지(채널 수 등)는 따로 돌려준다.
  */
-export function analyzeSong(song: Song, profile: GameProfile, options: ValidateSongOptions = {}): { tracks: TrackAnalysis[]; song: SongDiagnostic[] } {
+export function analyzeSong(song: Song, profile: GameProfile, options: ValidateSongOptions = {}): { tracks: TrackAnalysis[]; song: SongDiagnostic[]; voice: readonly VoicePlace[] } {
   // options.canonicalOf: 번호로만 아는 악기의 실제 악기 (음역·샘플 길이를 재생과 같게)
   const songDiagnostics = validateSong(song, profile, options);
   const loose: SongDiagnostic[] = [];
@@ -133,6 +140,8 @@ export function analyzeSong(song: Song, profile: GameProfile, options: ValidateS
       diagnostics: [...result.diagnostics, ...(located.get(track.id) ?? [])],
     })),
     song: loose,
+    // 세 보기의 연주 누락음 표시와 고치기 창이 검사와 같은 결과를 읽는다 (voiceDrops는 곡마다 한 번만 센다)
+    voice: options.voiceDrop ? voiceDrops(song, profile, options.canonicalOf ? { canonicalOf: options.canonicalOf } : {}) : [],
   };
 }
 

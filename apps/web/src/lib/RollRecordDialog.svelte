@@ -40,6 +40,8 @@
 
 <script lang="ts">
   import { rangeFill } from "@mmlce/ui/rangeFill";
+  import { closeGuard } from "./closeGuard";
+  import DialogFrame from "./DialogFrame.svelte";
   import { t } from "./i18n.svelte";
   import { loadStored, saveStored } from "./persist";
   import { parseRecordMarks, RECORD_EVENTS, RECORD_LEAD, recordBytes, recordSize, recordSizesFor, touchRecordTrial, TOUCH_RECORD_MAX_SECONDS, type RecordEvents } from "./rollRecord";
@@ -89,9 +91,11 @@
     onsceneclear?: () => void;
     /** 미리 보기 한 장을 그린다 (고른 크기의 비율로) */
     preview?: (canvas: HTMLCanvasElement, size: RecordSize["id"], marks: RecordMarks) => void;
+    /** 화면에 화음 이름 줄을 켜 두었는지 (켰을 때만 넣기를 묻는다) */
+    hasChords?: boolean;
   }
 
-  let { view, loopText, loopSeconds, songSeconds, bars, barsStart, barsSeconds, barsText, hasReference, referenceOn, hasVideo, phase, onstart, onstop, onsave, onclose, error, scene, onscenelook, onscenepick, onsceneclear, preview }: Props = $props();
+  let { view, loopText, loopSeconds, songSeconds, bars, barsStart, barsSeconds, barsText, hasReference, referenceOn, hasVideo, phase, onstart, onstop, onsave, onclose, error, scene, onscenelook, onscenepick, onsceneclear, preview, hasChords = false }: Props = $props();
 
   const SIZE_KEY = "mmlce.rollRecord.size";
   const LEAD_KEY = "mmlce.rollRecord.lead";
@@ -116,6 +120,7 @@
   const storedMarks = loadStored(MARKS_KEY, parseRecordMarks);
   let memos = $state(storedMarks.memos);
   let events = $state<RecordEvents>(storedMarks.events);
+  let chords = $state(storedMarks.chords);
   const EVENTS_TEXT = { lines: "ui.rollRecordEventsLines", row: "ui.rollRecordEventsRow", off: "ui.rollRecordEventsOff" } as const;
   $effect(() => {
     dialog.showModal();
@@ -153,7 +158,7 @@
     void scene.look;
     void scene.image;
     void hasVideo;
-    preview(c, size, { memos, events });
+    preview(c, size, { memos, events, chords });
   });
 
   const BLUR_TEXT = { off: "ui.sceneBlurOff", soft: "ui.sceneBlurSoft", strong: "ui.sceneBlurStrong" } as const;
@@ -196,20 +201,25 @@
     if (barsProblem) return;
     saveStored(SIZE_KEY, size);
     saveStored(LEAD_KEY, lead ? "1" : "0");
-    const marks = { memos, events };
+    const marks = { memos, events, chords };
     saveStored(MARKS_KEY, JSON.stringify(marks));
     onstart({ range, bars: typedBars ?? barsStart, lead, size, reference: hasReference && reference, marks });
   }
 
-  function cancel(e: Event) {
-    // Esc: 녹화 중이면 그만두고, 아니면 닫는다 (어느 쪽이든 App이 정리한다)
-    e.preventDefault();
-    onclose();
-  }
+  // 닫기: 녹화 중이면 그만두고, 아니면 닫는다 (어느 쪽이든 App이 정리한다). 다 찍은 영상은 저장하면 창이 저절로 닫히므로, 그전에는 늘 저장하지 않은 것이다
+  const guard = closeGuard({
+    dialog: () => dialog,
+    unsaved: () => (phase.kind === "done" ? { title: t("ui.askCutUnsaved"), body: t("ui.askRecordUnsavedBody"), action: t("ui.askCutUnsavedAction"), danger: true } : undefined),
+    onclose: () => onclose(),
+  });
 </script>
 
-<dialog bind:this={dialog} class:live={busy} oncancel={cancel} aria-labelledby="roll-record-title">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={dialog} class:live={busy} oncancel={guard.oncancel} onclose={guard.onclose} onkeydown={guard.onkeydown} aria-labelledby="roll-record-title">
+<DialogFrame>
+{#snippet head()}
   <h2 id="roll-record-title">{t("ui.rollRecord")}</h2>
+{/snippet}
   {#if phase.kind === "setup"}
     <p class="muted">{t(view === "roll" ? "ui.rollRecordIntroRoll" : "ui.rollRecordIntroTab")}</p>
     <fieldset>
@@ -259,6 +269,12 @@
         <input type="checkbox" bind:checked={memos} />
         {t("ui.rollRecordMemos")}
       </label>
+      {#if hasChords}
+        <label class="row">
+          <input type="checkbox" bind:checked={chords} />
+          {t("ui.rollRecordChords")}
+        </label>
+      {/if}
       <label class="row">
         {t("ui.rollRecordEvents")}
         <select bind:value={events}>
@@ -344,7 +360,7 @@
       </SettingGroup>
     {/if}
     {#if view === "tab"}<p class="muted small">{t("ui.rollRecordTabNote")}</p>{/if}
-    {#if barsProblem}<p class="error small" role="alert">{barsProblem}</p>{:else}<p class="muted small">{t("ui.rollRecordEstimate", { time: clock(seconds), mb: mb(estimate) })}</p>{/if}
+    {#if barsProblem}<p class="msg-error small" role="alert">{barsProblem}</p>{:else}<p class="muted small">{t("ui.rollRecordEstimate", { time: clock(seconds), mb: mb(estimate) })}</p>{/if}
     <p class="muted small">{t("ui.rollRecordWait")}</p>
     <p class="muted small">{t("ui.rollRecordRights")}</p>
   {:else if phase.kind === "starting"}
@@ -358,26 +374,26 @@
     <p>{t("ui.rollRecordDone", { name: phase.name, mb: mb(phase.bytes) })}</p>
     {#if phase.note}<p class="muted small">{phase.note}</p>{/if}
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <div class="actions">
+  {#if error}<p class="msg-error" role="alert">{error}</p>{/if}
+{#snippet foot()}
     {#if phase.kind === "setup"}
-      <button onclick={onclose}>{t("ui.cancel")}</button>
+      <button onclick={() => void guard.request()}>{t("ui.cancel")}</button>
       <button class="primary" onclick={start} disabled={!!scene?.busy || !!barsProblem}>{t("ui.rollRecordStart")}</button>
     {:else if busy}
-      <button onclick={onclose}>{t("ui.rollRecordDiscard")}</button>
+      <button onclick={() => void guard.request()}>{t("ui.rollRecordDiscard")}</button>
       <button class="primary" onclick={onstop} disabled={phase.kind !== "recording"}>{t("ui.rollRecordStop")}</button>
     {:else}
-      <button onclick={onclose}>{t("ui.close")}</button>
+      <button onclick={() => void guard.request()}>{t("ui.close")}</button>
       <button class="primary" onclick={onsave} disabled={phase.kind === "done" && phase.saving}>{t("ui.rollRecordSave")}</button>
     {/if}
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(460px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    overflow: auto;
+    max-height: calc(100dvh - 32px);
   }
   /* 녹화 중에는 창을 아래 구석으로 비켜 두고 바탕을 어둡게 하지 않는다 (찍히는 롤을 보면서 기다리게). 입력은 계속 막힌다 */
   dialog.live {
@@ -448,8 +464,5 @@
     max-width: 100%;
     border-radius: var(--radius-inner);
     border: 1px solid var(--line);
-  }
-  .error {
-    color: var(--danger);
   }
 </style>

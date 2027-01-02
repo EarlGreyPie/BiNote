@@ -1,15 +1,20 @@
 <script lang="ts">
-  import type { Song } from "@mmlce/core";
+  import type { InstrumentInfo, Song } from "@mmlce/core";
   import { readMmlAt } from "@mmlce/fileio";
   import { diag, instrumentName, t } from "./i18n.svelte";
-  import { importGameId } from "./labs.svelte";
-  import { PASTE_CHOICES as CHOICES, pasteInstrumentNames, pasteInstrumentRef as refOf, replaceSources } from "./pasteOptions";
+  import GameTag from "./GameTag.svelte";
+  import { gameChoiceOn } from "./labs.svelte";
+  import { pasteInstrumentNames, pasteInstrumentRef as refOf, replaceSources } from "./pasteOptions";
 
   interface Props {
     /** 처음 채워 둘 글 (붙여넣기로 열었을 때) */
     initial?: string;
+    /** 고를 수 있는 악기 (pasteChoices) */
+    choices: readonly InstrumentInfo[];
     /** 지금 열린 곡이 있으면 "지금 곡에 더하기"를 보인다 */
     canAppend: boolean;
+    /** 코드를 읽을 게임 (newSongProfile). 새 곡으로 열면 이 게임의 곡이 되고, 아래 한도도 이 게임의 값이다 */
+    profileId: string;
     /** 붙여넣는 자리(채널 차례)마다 글자 수 한도 */
     limit: (slot: number) => number;
     maxChords: number;
@@ -17,9 +22,11 @@
     gapMs: number | null;
     /** 덮어쓸 수 있는 지금 트랙 이름. 없으면(곡이 없거나 잠긴 트랙) "지금 트랙 덮어쓰기"를 보이지 않는다 */
     replaceTarget?: string | undefined;
-    /** false를 돌려주면 창을 닫지 않는다 (곡 바꾸기를 묻는 창에서 그만둘 때) */
-    onopen: (song: Song) => boolean | void;
-    onappend: (song: Song) => void;
+    /** 새 곡으로 열기 전에 묻는다. 그만두면 이 창은 열린 채 둔다 (붙인 글을 잃지 않게) */
+    mayopen: () => Promise<boolean>;
+    /** noVolume: 글에 v가 나오기 전의 음 id */
+    onopen: (song: Song, noVolume: readonly string[]) => void;
+    onappend: (song: Song, noVolume: readonly string[]) => void;
     /** 실험실 다른 곡 이어 붙이기 창으로 넘긴다 (실험실을 켜고 곡이 열려 있을 때만 준다) */
     onpasteat?: ((song: Song) => void) | undefined;
     /** 지금 트랙의 MML 원문을 이 글로 바꾼다 */
@@ -27,9 +34,10 @@
     onclose: () => void;
   }
 
-  let { initial = "", canAppend, limit, maxChords, gapMs, replaceTarget, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
+  let { initial = "", choices, canAppend, profileId, limit, maxChords, gapMs, replaceTarget, mayopen, onopen, onappend, onpasteat, onreplace, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
+  let box = $state<HTMLTextAreaElement>();
   // svelte-ignore state_referenced_locally
   let text = $state(initial);
   let instrumentId = $state("piano");
@@ -39,7 +47,7 @@
   let picked = $state<Record<string, string>>({});
   /** 덮어쓸 때 쓸 글 (replaceSources 차례) */
   let source = $state(0);
-  const NAMES = pasteInstrumentNames(CHOICES);
+  const names = $derived(pasteInstrumentNames(choices));
 
   $effect(() => {
     dialog.showModal();
@@ -53,19 +61,39 @@
   });
 
   const read = $derived(
-    readMmlAt(text, { instrument: refOf(instrumentId), playerName: t("ui.pastePlayer"), mode, gapMs, instrumentNames: NAMES, profileId: importGameId() }),
+    readMmlAt(text, { instrument: refOf(instrumentId, choices), playerName: t("ui.pastePlayer"), mode, gapMs, instrumentNames: names, profileId }),
   );
   const result = $derived({
     ...read,
-    song: { ...read.song, players: read.song.players.map((p) => (picked[p.id] ? { ...p, instrument: refOf(picked[p.id]!) } : p)) },
+    song: { ...read.song, players: read.song.players.map((p) => (picked[p.id] ? { ...p, instrument: refOf(picked[p.id]!, choices) } : p)) },
   });
   const ok = $derived(result.song.tracks.length > 0);
   const errors = $derived(result.diagnostics.filter((d) => d.level === "error" && d.code !== "mmlat-not-found"));
   const sources = $derived(replaceSources(read.blocks));
 
-  function finish(action: (song: Song) => boolean | void) {
-    if (action(result.song) === false) return;
+  /** 넘기고 바로 닫는다: 넘긴 쪽이 창을 이어 열어도(어긋난 길이 창) 이 창이 먼저 닫히도록 기다리지 않는다 */
+  function finish(action: (song: Song, noVolume: readonly string[]) => void) {
+    action(result.song, result.noVolume);
     dialog.close();
+  }
+  async function open() {
+    if (await mayopen()) finish(onopen);
+  }
+
+  /** 클립보드를 읽지 못했거나 비었을 때의 안내 */
+  let clipNote = $state("");
+  /** 클립보드의 글을 입력란에 넣는다. 버튼을 누를 때만 읽고(브라우저가 허락을 묻는다), 기다리는 동안 쓴 글은 덮어쓰지 않는다 */
+  async function fromClipboard() {
+    clipNote = "";
+    try {
+      const got = await navigator.clipboard.readText();
+      if (text.trim() !== "") return;
+      if (got.trim() === "") clipNote = t("ui.pasteClipboardEmpty");
+      else text = got;
+    } catch {
+      if (text.trim() === "") clipNote = t("ui.pasteClipboardFailed");
+    }
+    box?.focus();
   }
 
   function replace() {
@@ -79,17 +107,24 @@
 <dialog bind:this={dialog} {onclose}>
   <header>
     <h2>{t("ui.paste")}</h2>
+    {#if gameChoiceOn()}<GameTag {profileId} />{/if}
     <span class="spacer"></span>
     <button class="small" onclick={() => dialog.close()}>{t("ui.close")}</button>
   </header>
   <p class="muted">{t("ui.pasteHelp")}</p>
+  {#if text.trim() === ""}
+    <div class="row clip">
+      <button onclick={() => void fromClipboard()}>{t("ui.pasteClipboard")}</button>
+      <span class="muted" role="status">{clipNote}</span>
+    </div>
+  {/if}
   <!-- svelte-ignore a11y_autofocus -->
-  <textarea bind:value={text} rows="8" spellcheck="false" placeholder="MML@t120l8cdefgab>c,o3l2ceg;" autofocus></textarea>
+  <textarea bind:this={box} bind:value={text} rows="8" spellcheck="false" placeholder="MML@t120l8cdefgab>c,o3l2ceg;" autofocus></textarea>
   <div class="row">
     <label>
       {t("ui.pasteInstrument")}
       <select bind:value={instrumentId}>
-        {#each CHOICES as info (info.id)}
+        {#each choices as info (info.id)}
           <option value={info.id}>{instrumentName(info.id)}</option>
         {/each}
       </select>
@@ -105,7 +140,7 @@
     <p class="muted">{t("ui.pasteModeHint")}</p>
   {/if}
   {#if text.trim() !== "" && !ok}
-    <p class="warn">{diag({ code: "mmlat-not-found" })}</p>
+    <p class="msg-error">{diag({ code: "mmlat-not-found" })}</p>
   {/if}
   {#if ok}
     <ul>
@@ -119,7 +154,7 @@
             value={player.instrument.canonical}
             onchange={(e) => (picked = { ...picked, [player.id]: e.currentTarget.value })}
           >
-            {#each CHOICES as info (info.id)}
+            {#each choices as info (info.id)}
               <option value={info.id}>{instrumentName(info.id)}</option>
             {/each}
           </select>
@@ -140,7 +175,7 @@
     {#if errors.length > 0}
       <ul>
         {#each errors as d, i (i)}
-          <li class="warn"><span class="muted">{d.where}</span> {diag(d)}</li>
+          <li class="msg-error msg-row"><span class="muted">{d.where}</span> {diag(d)}</li>
         {/each}
       </ul>
     {/if}
@@ -163,7 +198,7 @@
     {#if canAppend}
       <button onclick={() => finish(onappend)} disabled={!ok}>{t("ui.pasteAppend")}</button>
     {/if}
-    <button onclick={() => finish(onopen)} disabled={!ok}>{t("ui.pasteOpen")}</button>
+    <button onclick={open} disabled={!ok}>{t("ui.pasteOpen")}</button>
   </footer>
 </dialog>
 
@@ -194,6 +229,9 @@
     align-items: center;
     gap: 6px 16px;
   }
+  .clip {
+    margin-bottom: 6px;
+  }
   .modes {
     display: inline-flex;
     flex-wrap: wrap;
@@ -205,7 +243,7 @@
     font-family: "D2Coding", ui-monospace, monospace;
     background: var(--bg);
     color: var(--text);
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-control);
     border-radius: var(--radius-check);
     padding: 6px;
     margin-bottom: 6px;

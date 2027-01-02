@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
+import { acceptAsks, askDialog, expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 보기를 바꿔도 보던 자리를 지킨다 (1.1.1): 피아노롤·타브·오선보가 같은 자리를 주고받는다
 
@@ -18,8 +18,10 @@ async function openView(page: Page, view: View) {
 }
 
 async function goToBar(page: Page, bar: number) {
-  page.once("dialog", (d) => void d.accept(String(bar)));
   await page.keyboard.press("Control+g");
+  await askDialog(page).getByRole("textbox").fill(String(bar));
+  await page.keyboard.press("Enter");
+  await expect(askDialog(page)).toHaveCount(0);
 }
 
 /** 오선보에서 편집 커서가 든 줄이 보이는지 */
@@ -118,7 +120,7 @@ test("보기를 바꾸고 다른 곡을 열면 곡 처음부터 보인다", asyn
   await goToBar(page, 40);
   await openView(page, "오선보");
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(0);
-  page.on("dialog", (d) => void d.accept());
+  await acceptAsks(page);
   await menu(page, "파일", /^MML@ 붙여넣기/);
   const dialog = page.locator("dialog[open]");
   await dialog.locator("textarea").fill(`MML@t120l8${"c<bagfedc>".repeat(60)};`);

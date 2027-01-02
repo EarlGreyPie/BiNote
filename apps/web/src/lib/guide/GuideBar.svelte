@@ -123,7 +123,7 @@
       {/if}
     {:else if step}
       {#if need}
-        <span class="need">{text(need.text)}</span>
+        <span class="msg-warn msg-plain">{text(need.text)}</span>
         {#if need.back}
           {@const back = need.back}
           <button class="link" tabindex="-1" onmousedown={keep} onclick={() => onneed(back)}>{t("guide.needBack")}</button>
@@ -197,11 +197,8 @@
     color: var(--muted);
   }
   .ok {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
-  }
-  .need {
-    color: var(--state-stale);
   }
   .more-parts {
     display: inline-flex;
@@ -210,7 +207,7 @@
     margin-left: 4px;
   }
   .link {
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: underline;
   }
   .actions {
@@ -229,14 +226,12 @@
   .part {
     min-height: 28px;
     padding: 0 10px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
-  @media (pointer: coarse) {
-    .fold,
-    .part {
-      min-width: 44px;
-      min-height: 44px;
-    }
+  :global([data-density="roomy"]) .fold,
+  :global([data-density="roomy"]) .part {
+    min-width: 44px;
+    min-height: 44px;
   }
   /* 단축키: 걸음 글 바로 뒤 (좁으면 다음 줄로) */
   .keys {

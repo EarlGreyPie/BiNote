@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cmp, MOBILE_PROFILE, rat, toFloat } from "@mmlce/core";
-import { analysisToTimedParts, analyzeMidi, midiToSong, readSmf, suggestPlan, timedPartsToAnalysis, timedPartsToSmf, transcribeTimingFor, writeSmf, type SmfEvent, type TimedPart } from "../src/index.js";
+import { analysisToTimedKeys, analysisToTimedParts, analyzeMidi, midiToSong, readSmf, suggestPlan, timedPartsToAnalysis, timedPartsToSmf, transcribeTimingFor, writeSmf, type SmfEvent, type TimedPart } from "../src/index.js";
 
 const part = (notes: TimedPart["notes"]): TimedPart => ({ name: "basic-pitch", channel: 0, program: 0, notes });
 const noteEvents = (events: readonly SmfEvent[]) => events.filter((e) => e.type === "noteOn" || e.type === "noteOff");
@@ -143,3 +143,53 @@ describe("받아 적은 음 → MIDI", () => {
   });
 });
 
+
+describe("받은 조표를 지금 곡 자리로", () => {
+  const notes = [part([{ start: 0, dur: 20, pitch: 60, velocity: 80 }])];
+  const sig = (beats: number) => [{ at: rat(0), beats, unit: 4 }];
+  const placed = (analysis: ReturnType<typeof timedPartsToAnalysis>) => midiToSong(analysis, suggestPlan(analysis, MOBILE_PROFILE), MOBILE_PROFILE).song.keys;
+
+  it("조표가 없는 곡이면 받은 조표가 새 곡까지 남는다. 처음 조표는 원곡 어긋남과 상관없이 곡 처음에", () => {
+    // 받은 MIDI: t120, 처음 G장조, 2마디(2초)부터 E♭장조
+    const raw = analyzeMidi({
+      format: 1,
+      ppq: 480,
+      tracks: [
+        { events: [{ tick: 0, type: "tempo", usPerQuarter: 500_000 }, { tick: 0, type: "keySig", fifths: 1, minor: false }, { tick: 1920, type: "keySig", fifths: -3, minor: true }] },
+        { events: [{ tick: 0, type: "noteOn", channel: 0, pitch: 67, velocity: 80 }, { tick: 9600, type: "noteOff", channel: 0, pitch: 67 }] },
+      ],
+    });
+    const keys = analysisToTimedKeys(raw);
+    expect(keys).toEqual([{ seconds: 0, fifths: 1 }, { seconds: 2, fifths: -3 }]);
+    // 곡은 t60 4/4(한 마디 4초), 음원 0초 = 곡 6초: 받은 2초 = 곡 8초 = 3마디 처음
+    for (const own of [undefined, []]) {
+      const analysis = timedPartsToAnalysis(analysisToTimedParts(raw), { tempo: [{ at: rat(0), bpm: 60 }], timeSig: sig(4), offsetSeconds: -6, keys: own }, keys);
+      expect(placed(analysis)).toEqual([{ at: rat(0), fifths: 1 }, { at: rat(2), fifths: -3 }]);
+    }
+  });
+
+  it("곡에 조표가 있으면 곡의 것을 그대로 지킨다 (받은 조표가 없어도)", () => {
+    const own = [{ at: rat(1, 7), fifths: 2 }];
+    const timing = { tempo: [{ at: rat(0), bpm: 120 }], timeSig: sig(4), offsetSeconds: 0, keys: own };
+    expect(placed(timedPartsToAnalysis(notes, timing, [{ seconds: 0, fifths: -4 }]))).toEqual(own);
+    expect(placed(timedPartsToAnalysis(notes, timing))).toEqual(own);
+  });
+
+  it("마디선에서 조금 어긋난 조표는 가까운 마디선으로, 같은 마디선이면 나중 것, 곡 앞의 것은 곡 처음으로", () => {
+    // t120 3/4: 한 마디 1.5초
+    const timing = { tempo: [{ at: rat(0), bpm: 120 }], timeSig: sig(3), offsetSeconds: 1 };
+    const keys = [{ seconds: 0, fifths: 1 }, { seconds: 0.5, fifths: 2 }, { seconds: 2.46, fifths: 3 }, { seconds: 4.05, fifths: 4 }, { seconds: 4.1, fifths: 5 }];
+    expect(timedPartsToAnalysis(notes, timing, keys).keys).toEqual([
+      { at: rat(0), fifths: 2 },
+      { at: rat(3, 4), fifths: 3 },
+      { at: rat(3, 2), fifths: 5 },
+    ]);
+  });
+
+  it("다장조뿐이거나 조표가 없으면 조표 없는 곡, 마지막 음 뒤의 조표는 버린다", () => {
+    const timing = { tempo: [{ at: rat(0), bpm: 120 }], timeSig: sig(4), offsetSeconds: 0 };
+    expect(timedPartsToAnalysis(notes, timing).keys).toBeUndefined();
+    expect(timedPartsToAnalysis(notes, timing, [{ seconds: 0, fifths: 0 }]).keys).toBeUndefined();
+    expect(timedPartsToAnalysis(notes, timing, [{ seconds: 1e9, fifths: 3 }]).keys).toBeUndefined();
+  });
+});

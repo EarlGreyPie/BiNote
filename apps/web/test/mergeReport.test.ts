@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptySong, MOBILE_PROFILE, type Song, type Track } from "@mmlce/core";
+import { emptySong, MOBILE_PROFILE, PC_PROFILE, type Song, type Track } from "@mmlce/core";
 import { mergeTracksResult, parseTrackText } from "@mmlce/mml";
 import { barViewNotes, mergeListenSong } from "../src/lib/chordTools";
 import { defaultMergeWeights, guessParts, mergeLoss, parseMergeChoose, parseMergeTrim, trimmedPercent, trimmedTail } from "../src/lib/mergeReport";
@@ -28,7 +28,7 @@ describe("병합 칸 셈 (mergeScore)", () => {
     const s = song([track("a", "o5 c1"), track("b", "o3 c1"), track("c", "o4 e1")]);
     const r = mergeTracksResult(s, MOBILE_PROFILE, { keep: ["a", "b"], remove: ["c"], level: 3 });
     const loss = mergeLoss(s, r, ids);
-    expect([loss.top, loss.bottom, loss.names]).toEqual([0, 0, 1]);
+    expect([loss.top, loss.bottom, loss.other]).toEqual([0, 0, 1]);
     expect([...loss.reasons.values()]).toEqual(["middle"]);
   });
 
@@ -42,5 +42,14 @@ describe("병합 칸 셈 (mergeScore)", () => {
     expect(heard.tracks.map((t) => t.notes.length)).toEqual([0, 1, 0]);
     const view = barViewNotes(s, r, ids, { from: { n: 0, d: 1 }, to: { n: 1, d: 1 } });
     expect(view.notes.map((n) => [n.trackId, n.kind, n.cut])).toEqual([["a", "own", undefined], ["b", "own", undefined], ["b", "own", 0.5], ["c", "moved", undefined]]);
+  });
+
+  it("드럼은 맨 위·맨 아래와 선율·베이스를 세지 않고, 옥타브가 다른 부위를 겹친 음으로 적지 않는다", () => {
+    const drum = (tracks: Track[]): Song => ({ ...song(tracks), meta: { ...song([]).meta, profileId: "pc" }, players: [{ id: "p1", name: "드럼", instrument: { canonical: "drum" } }] });
+    const s = drum([track("a", "o3 l4 aaaa"), track("b", "o2 a8")]);
+    expect(guessParts(s, ["a", "b"])).toEqual({});
+    const r = mergeTracksResult(s, PC_PROFILE, { keep: ["a"], remove: ["b"], level: 3 });
+    const loss = mergeLoss(s, r, ["a", "b"]);
+    expect([loss.top, loss.bottom, loss.other, ...loss.reasons.values()]).toEqual([0, 0, 1, "room"]);
   });
 });

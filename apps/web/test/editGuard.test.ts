@@ -103,7 +103,7 @@ describe("모든 편집은 실행 취소 기록 한 곳에서 쓸 수 없는 길
     expect(h.refused).toBe(true);
   });
 
-  it("조성 변환(높이와 조표만 바꿈)은 1/28 같은 잇단음 길이가 있는 곡에서도 검사를 지나고, 실행 취소 한 번에 음과 조표가 함께 돌아간다", () => {
+  it("장조·단조 바꾸기(높이와 조표만 바꿈)은 1/28 같은 잇단음 길이가 있는 곡에서도 검사를 지나고, 실행 취소 한 번에 음과 조표가 함께 돌아간다", () => {
     const s = song([note("a", [0, 1], [1, 28], 64), note("b", [1, 28], [1, 28], 69)], [note("c", [0, 1], [1, 4], 71)]);
     const h = guarded(s);
     h.run(
@@ -113,7 +113,7 @@ describe("모든 편집은 실행 취소 기록 한 곳에서 쓸 수 없는 길
           { trackId: "t2", notes: [{ ...s.tracks[1]!.notes[0]!, pitch: 70 }] },
         ],
         [{ at: rat(0), fifths: -3 }],
-        "조성 변환",
+        "장조·단조 바꾸기",
       ),
     );
     expect(h.refused).toBe(false);
@@ -435,16 +435,20 @@ describe("앱의 곡 바꾸기 길 목록 (새 길이 검사를 건너뛰지 않
     expect(app.match(/new History\(/g)).toHaveLength(1);
     expect(app).toContain("return new History(next, guardEdit, settleEdit);");
     expect(app.match(/history\.run\(/g)).toHaveLength(1);
-    expect(app).toContain("const next = history.run(command, options);");
+    expect(app).toContain("const next = options?.replace ? history.replaceLast(options.replace, command) : history.run(command, options);");
+    // 맨 위 칸을 바꿔 끼우는 길(건반 녹음을 바꿔 고르기)도 commit 하나고, History.replaceLast 안에서 같은 검사를 지난다
+    expect(app.match(/history\.replaceLast\(/g)).toHaveLength(1);
+    // 큰 작업의 자동 버전 관문(commitBig)도 commit을 지난다
+    expect(app).toMatch(/function commitBig\([^]*?const next = commit\(command, options\);/);
   });
 
   it("검사를 일부러 건너뛰는 길은 MML 글 직접 입력, MML 글 붙여 더하기 둘뿐 (게임 바꾸기는 이름표만 바꿔 검사를 지난다)", () => {
     const skips = app.split("\n").filter((line) => line.includes("unchecked: true"));
     expect(skips.map((line) => line.trim())).toEqual([
-      "if (!commit(setTrackText(trackId, text), { unchecked: true })) return;",
-      "const next = commit(appendSong(other), { unchecked: true });",
+      "if (!commitBig(task, setTrackText(trackId, text), { unchecked: true })) return;",
+      "const next = commitBig(\"paste\", appendSong(other), { unchecked: true });",
     ]);
-    expect(app).toContain('if (!commit(setSongProfile(profileId, t("ui.labGameProfile")))) return;');
+    expect(app).toMatch(/const command = setSongProfile\(profileId, t\("ui\.labGameProfile"\)\);\n\s*const switched = commit\(command\);\n\s*if \(!switched\) return;/);
   });
 
   it("오선보 탭은 피아노 롤과 같은 한 길(editNotes: 잠긴 트랙·고르기 중 검사 → commit)로만 곡을 바꾼다", () => {

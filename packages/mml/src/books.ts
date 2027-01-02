@@ -1,5 +1,5 @@
 import { add, cmp, eq, type GameProfile, type Note, type Rat, type Song } from "@mmlce/core";
-import { distributeChords, type BookFit } from "./distribute.js";
+import { distributeChords, movedToBack, type BackMoves, type BookFit } from "./distribute.js";
 import { settleMove } from "./settle.js";
 import { fitOneBook } from "./one-book.js";
 import { splitSong, type SplitOptions, type SplitResult } from "./split.js";
@@ -19,6 +19,8 @@ export interface FewerBooks {
   readonly fit: BookFit;
   /** 옮기는 음 수 */
   readonly moved: number;
+  /** 그중 악보의 앞자리에서 혼자 치면 들리지 않는 자리로 가는 음 (movedToBack) */
+  readonly toBack: BackMoves;
 }
 
 /** 권마다 다시 적는 머리(템포·옥타브·길이)와 끝 쉼표 몫을 어림해 한도에서 뺀다 */
@@ -37,7 +39,7 @@ export function fewerBooks(song: Song, profile: GameProfile, books: number, lock
     if (compacted.kept) continue;
     const next = compacted.song;
     const parts = splitSong(next, profile, fixed?.length ? { fixed } : {}).parts.length;
-    if (parts <= target) return { from: books, to: parts, fit, moved: spread.moved };
+    if (parts <= target) return { from: books, to: parts, fit, moved: spread.moved, toBack: movedToBack(song, next, profile) };
   }
   return undefined;
 }
@@ -72,6 +74,8 @@ export interface BookSpread {
   /** distributeChords에 준 채널 길이 (곡에도 적용할 때 같은 값으로). 없으면 자리 한도 그대로 (한 권) */
   readonly fit?: BookFit;
   readonly moved: number;
+  /** 악보의 앞자리에서 혼자 치면 들리지 않는 자리로 간 음 (movedToBack). 결과에 알린다 */
+  readonly toBack: BackMoves;
 }
 
 export interface BookPlan {
@@ -111,12 +115,21 @@ export function planBooks(song: Song, profile: GameProfile, options: PlanOptions
     report("spread")(0);
     const one = fitOneBook(song, profile, locked);
     const result = one && splitSong(one.song, profile, base);
-    if (one && result && !result.needed) return { song: one.song, result, spread: { to: 1, moved: one.moved } };
+    if (one && result && !result.needed) {
+      const spread = { moved: one.moved, toBack: movedToBack(song, one.song, profile) };
+      if (!result.forced) return { song: one.song, result, spread: { to: 1, ...spread } };
+      // 나눌 자리 마커가 있으면 한 권에 들어가도 마커대로 나눈다. 옮기지 않아도 권 수가 같으면 음을 옮길 까닭이 없다
+      const plain = splitSong(song, profile, { ...base, choices, onProgress: report("split") });
+      if (plain.parts.length <= result.parts.length) return { song, result: plain };
+      return { song: one.song, result: choices ? splitSong(one.song, profile, { ...base, choices }) : result, spread: { from: plain.parts.length, to: result.parts.length, ...spread } };
+    }
   }
 
   // 2) 그대로 나눠 권 수를 센다 (꼼꼼히는 마지막에 고른 곡에만)
   let plan: BookPlan = { song, result: splitSong(song, profile, { ...base, choices, onProgress: report("split") }) };
   const books = plan.result.parts.length;
+  // 한 권에 들어가는 곡을 나눌 자리 마커대로 나눈 것이면 음을 옮겨도 권이 줄지 않는다
+  if (!plan.result.needed) return plan;
 
   // 3) 음을 옮겨 권이 줄면 옮긴 곡을 쓴다. 2권부터 한 권 적게까지 차례로 해 본다 (한 권은 1)에서 해 봤다)
   if (spread && books > 2) {
@@ -141,7 +154,7 @@ export function planBooks(song: Song, profile: GameProfile, options: PlanOptions
         if (!next) continue;
         const result = splitSong(next, profile, base);
         if (result.parts.length < plan.result.parts.length) {
-          plan = { song: next, result, spread: { from: books, to: result.parts.length, fit, moved: moved.moved } };
+          plan = { song: next, result, spread: { from: books, to: result.parts.length, fit, moved: moved.moved, toBack: movedToBack(song, next, profile) } };
         }
         if (result.parts.length <= target) break search;
       }

@@ -1,10 +1,16 @@
 <script lang="ts">
   import { toFloat, type GameProfile, type Rat, type Song } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { t } from "./i18n.svelte";
   import { compareLoudness, SUGGEST_DB, type BarLoudness, type ReferencePower } from "./loudnessCompare";
   import { loadStored, parseJson, saveStored } from "./persist";
   import { alignKey, alignTempo, songFeatures, type AlignFeatures } from "./tempoAlign";
+  import { followRow, TABLE_FOLLOW_HOLD_MS } from "./tabFollow";
+  import { firstDriftBars } from "./tempoFit";
+  import { tempoGapText } from "./tempoGap";
   import { clock } from "./time";
+  import VolumeFitDialog from "./VolumeFitDialog.svelte";
+  import { volumeStep, type VolumeFit } from "./volumeFit";
 
   /**
    * 원곡 대조 셈여림 (보기만): 마디마다 원곡과 지금 곡의 크기를 같은 폭으로 맞춰 견주고,
@@ -26,13 +32,19 @@
     loop: readonly [number, number] | undefined;
     /** 재생선(재생 중)이나 커서 자리 (온음표 단위). 그 마디를 표시한다 */
     now: number | undefined;
+    /** 재생 중이면 표가 재생 줄을 따라 내려간다 */
+    playing?: boolean;
     onseek: (at: Rat) => void;
     /** 이 칸 [start, end)만 v를 ±suggest 하도록 볼륨 일괄 조정을 연다. label은 칸 이름 (12, 12½), baseVol은 제안의 기준 v */
     onfix?: (cell: { start: Rat; end: Rat; label: string }, suggest: number, baseVol: number) => void;
+    /** 실험실 원곡에 볼륨 맞추기: 표 위에 모두 맞추기 단추가 생긴다. 넣었으면 true */
+    onfitall?: ((fit: VolumeFit) => Promise<boolean>) | undefined;
+    /** 실험실 원곡에 템포 맞추기: 템포 차이가 큰 마디가 있으면 안내 옆에 단추가 생긴다. 그 마디부터(반복 구간만 보는 중이면 그 안의 마지막 마디까지) 고른 채로 연다 */
+    onfittempo?: ((from: number, to: number | undefined) => void) | undefined;
     onclose: () => void;
   }
 
-  let { song, profile, power, align, offsetMs, loop, now, onseek, onfix, onclose }: Props = $props();
+  let { song, profile, power, align, offsetMs, loop, now, playing = false, onseek, onfix, onfitall, onfittempo, onclose }: Props = $props();
 
   const PREFS_KEY = "mmlce.loudnessPanel";
   interface Prefs {
@@ -61,10 +73,6 @@
 
   let panel: HTMLDialogElement;
   let inLoop = $state(false);
-  $effect(() => {
-    // 모달이 아니라서 뒤의 피아노롤·타브·MML 편집기를 그대로 쓸 수 있다
-    panel.show();
-  });
 
   // 곡 모양은 템포·음 높이·자리가 바뀔 때만 다시 만든다 (v만 고치면 맞춤도 그대로)
   let featureCache: { key: string; features: AlignFeatures } | undefined;
@@ -100,6 +108,54 @@
     return b ? slot(b) : undefined;
   });
 
+  // 재생 중에는 표가 재생 줄을 따라 내려간다. 지금 칸이 표에 없으면(큰 차이만 보기) 지나온 마지막 줄을 따른다.
+  // 손으로 굴리면 잠시 쉬어 다른 줄을 읽을 수 있게 한다
+  let tableBox = $state<HTMLDivElement>();
+  const followIndex = $derived.by(() => {
+    if (!playing || now === undefined) return -1;
+    const next = rows.findIndex((b) => toFloat(b.start) > now + 1e-9);
+    return next < 0 ? rows.length - 1 : Math.max(0, next - 1);
+  });
+  let followedTop = -1;
+  let holdUntil = 0;
+  $effect(() => {
+    if (playing) holdUntil = 0;
+  });
+  $effect(() => {
+    if (followIndex < 0 || !tableBox) return;
+    const row = tableBox.querySelectorAll<HTMLElement>("tbody tr")[followIndex];
+    const head = tableBox.querySelector<HTMLElement>("thead");
+    if (!row || performance.now() < holdUntil) return;
+    const top = row.getBoundingClientRect().top - tableBox.getBoundingClientRect().top - tableBox.clientTop + tableBox.scrollTop;
+    const next = followRow(top, top + row.offsetHeight, tableBox.scrollTop, tableBox.clientHeight, head?.offsetHeight ?? 0);
+    if (next === undefined) return;
+    tableBox.scrollTop = next;
+    followedTop = tableBox.scrollTop;
+  });
+  function tableScrolled() {
+    if (playing && tableBox && Math.abs(tableBox.scrollTop - followedTop) > 1) holdUntil = performance.now() + TABLE_FOLLOW_HOLD_MS;
+  }
+
+  /** 템포 차이가 이만큼(초) 넘는 마디가 있으면 어디서부터인지 알린다 (맞은 곡에서 나는 헛값은 0.15초까지였다) */
+  const GAP_SECONDS = 0.3;
+  const far = $derived.by(() => {
+    if (!alignment) return undefined;
+    const most = Math.max(0, ...result.bars.map((b) => Math.abs(b.drift)));
+    const bars = most > GAP_SECONDS ? firstDriftBars(result.bars) : undefined;
+    return bars && { from: bars[0], to: inLoop && loop ? bars[1] : undefined, most };
+  });
+
+  // 모두 맞추기 창
+  let fitAll = $state.raw<{ readonly drift: number | undefined } | undefined>(undefined);
+  const canFitAll = $derived(!!onfitall && result.bars.some((b) => volumeStep(b, profile, "all") !== 0));
+  /** 템포 흔들림 자동 맞추기를 껐는데 이만큼(초) 넘게 벌어져 있으면 엉뚱한 자리와 견주는 것이라 알린다 */
+  const FAR_SECONDS = 0.5;
+  function openFitAll() {
+    const found = alignment || !align ? undefined : alignTempo(songFeat, align, offsetMs / 1000);
+    const most = found ? Math.max(0, ...result.bars.map((b) => Math.abs(found.warp(b.seconds) - b.seconds - offsetMs / 1000))) : 0;
+    fitAll = { drift: most > FAR_SECONDS ? most : undefined };
+  }
+
   // 그래프: 가로는 마디 번호, 위는 원곡(목표)·지금 두 줄, 아래는 차이 막대
   const W = 600;
   const H = $derived(prefs.mode === "big" ? 120 : 80);
@@ -131,7 +187,7 @@
   const JUMP_SECONDS = 0.15;
   function driftTip(b: BarLoudness): string {
     const d = longer.get(slot(b));
-    if (d === undefined || Math.abs(d) < JUMP_SECONDS) return t("ui.loudnessDriftTip", { bar: label(b), drift: signed(b.drift, 2) });
+    if (d === undefined || Math.abs(d) < JUMP_SECONDS) return t("ui.loudnessDriftTip", { bar: label(b), gap: tempoGapText(b.drift, t) });
     return t(d > 0 ? "ui.loudnessDriftSlower" : "ui.loudnessDriftFaster", { bar: label(b), seconds: Math.abs(d).toFixed(2) });
   }
   function suggestText(b: BarLoudness): string {
@@ -182,6 +238,7 @@
 
 <dialog
   bind:this={panel}
+  use:floatWindow={{ id: "loudness" }}
   class="panel"
   class:big={prefs.mode === "big"}
   class:moved={prefs.mode === "panel" && !!prefs.at}
@@ -210,12 +267,12 @@
         {#if alignment}
           <span class="muted" title={t("ui.loudnessMatchHelp")}>{t("ui.loudnessMatch", { plain: alignment.plainScore.toFixed(2), aligned: alignment.alignedScore.toFixed(2) })}</span>
         {:else if prefs.autoTempo && align}
-          <span class="warn">{t("ui.loudnessAutoFailed")}</span>
+          <span class="msg-error">{t("ui.loudnessAutoFailed")}</span>
         {/if}
       </div>
   {/snippet}
   {#if result.bars.length < 3}
-    <p class="warn">{t("ui.loudnessTooFew")}</p>
+    <p class="msg-warn">{t("ui.loudnessTooFew")}</p>
     <!-- 자동 맞추기 때문에 비교 마디가 모자라졌을 수 있으니 끌 수 있게 남긴다 -->
     {@render autoTempoRow()}
   {:else}
@@ -260,9 +317,15 @@
         <span class="muted">{t("ui.loudnessOffset", { ms: Math.round(offsetMs) })}</span>
       </div>
       {@render autoTempoRow()}
+      {#if far}
+        <div class="row small">
+          <span class="msg-warn">{t("ui.loudnessFar", { bar: far.from, seconds: far.most.toFixed(2) })}</span>
+          {#if onfittempo}<button onclick={() => onfittempo(far.from, far.to)}>{t("ui.tempoFit")}…</button>{/if}
+        </div>
+      {/if}
       {#if alignment}
         <div class="legend small">
-          <span><i class="swatch drift"></i>{t("ui.loudnessDrift")}</span>
+          <span title={t("ui.loudnessDriftHelp")}><i class="swatch drift"></i>{t("ui.loudnessDrift")}</span>
           <span class="muted">{t("ui.loudnessDriftMax", { seconds: maxDrift.toFixed(2) })}</span>
         </div>
         <svg class="graph diff" viewBox="0 0 {W} {D}" preserveAspectRatio="none" role="img" aria-label={t("ui.loudnessDrift")}>
@@ -278,13 +341,18 @@
           {/each}
         </svg>
       {/if}
-      <div class="table">
+      {#if onfitall}
+        <div class="row">
+          <button disabled={!canFitAll} title={canFitAll ? t("ui.volumeFitIntro") : t("ui.volumeFitNone")} onclick={openFitAll}>{t("ui.volumeFitAll")}</button>
+        </div>
+      {/if}
+      <div class="table" bind:this={tableBox} onscroll={tableScrolled}>
         <table>
           <thead>
             <tr>
               <th>{t("ui.loudnessColBar")}</th>
               <th>{t("ui.loudnessColTime")}</th>
-              {#if alignment}<th>{t("ui.loudnessColDrift")}</th>{/if}
+              {#if alignment}<th title={t("ui.loudnessDriftHelp")}>{t("ui.loudnessColDrift")}</th>{/if}
               <th>{t("ui.loudnessColDiff")}</th>
               <th>{t("ui.loudnessColSuggest")}</th>
             </tr>
@@ -294,7 +362,7 @@
               <tr class:now={slot(b) === nowBar}>
                 <td><button class="link" title={t("ui.loudnessGo")} onclick={() => go(b)}>{label(b)}</button></td>
                 <td>{clock(Math.max(0, b.refSeconds))}</td>
-                {#if alignment}<td class:jump={Math.abs(longer.get(slot(b)) ?? 0) >= JUMP_SECONDS} title={driftTip(b)}>{signed(b.drift, 2)} s</td>{/if}
+                {#if alignment}<td class:jump={Math.abs(longer.get(slot(b)) ?? 0) >= JUMP_SECONDS} title={driftTip(b)}>{tempoGapText(b.drift, t)}</td>{/if}
                 <td class:up={b.diff >= SUGGEST_DB} class:down={b.diff <= -SUGGEST_DB}>{signed(b.diff)} dB</td>
                 <td class="suggest">
                   {suggestText(b)}
@@ -322,16 +390,18 @@
     {/if}
   {/if}
 </dialog>
+{#if fitAll && onfitall}
+  <VolumeFitDialog {song} {profile} cells={result.bars} halves={prefs.halves} drift={fitAll.drift} onapply={onfitall} onclose={() => (fitAll = undefined)} />
+{/if}
 
 <style>
   .panel {
     position: fixed;
     inset: auto 16px 40px auto;
-    margin: 0;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(460px, calc(100vw - 32px));
     max-height: calc(100dvh - 80px);
     overflow: auto;
-    z-index: 40;
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
@@ -341,6 +411,7 @@
   }
   .panel.moved {
     inset: auto;
+    margin: 0;
   }
   .panel.big {
     inset: 0;
@@ -507,10 +578,10 @@
     background: var(--panel);
   }
   tr.now td {
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    background: var(--accent-soft);
   }
   td.up {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   td.down {
     color: var(--danger);
@@ -528,7 +599,7 @@
     background: none;
     border: none;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: underline;
     cursor: pointer;
     font: inherit;
@@ -541,8 +612,5 @@
   }
   .small {
     font-size: var(--size-label);
-  }
-  .warn {
-    color: var(--danger);
   }
 </style>

@@ -2,6 +2,7 @@ import { type GameProfile, type Note, type Song } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { setTracksNotes } from "./edit.js";
 import { gameScores } from "./game-output.js";
+import { sheetEnd } from "./score-end.js";
 import { limitOf, trackLimits, widestLimit } from "./track-limits.js";
 
 /**
@@ -21,7 +22,7 @@ export interface TrackMeasure {
   readonly writable: boolean;
 }
 
-/** 트랙마다 잰 값. players를 주면 그 연주자 악보만 잰다 (악보는 연주자마다 따로 써서 다른 연주자와 상관없다) */
+/** 트랙마다 잰 값. players를 주면 그 연주자 악보만 잰다 (악보는 연주자마다 따로 쓴다. 함께 끝나는 자리만 곡 전체에서 본다) */
 export function measureTracks(whole: Song, profile: GameProfile, players?: ReadonlySet<string>): Map<string, TrackMeasure> {
   const song = players
     ? { ...whole, players: whole.players.filter((p) => players.has(p.id)), tracks: whole.tracks.filter((t) => players.has(t.playerId)) }
@@ -29,7 +30,7 @@ export function measureTracks(whole: Song, profile: GameProfile, players?: Reado
   // 한도는 부르는 쪽이 준 프로필에서 읽는다 (gameScores가 함께 주는 한도는 곡에 적힌 게임의 것이다)
   const limits = trackLimits(song, profile);
   const out = new Map<string, TrackMeasure>();
-  const scores = gameScores(song, chordsPerScore(song, profile), profile.maxChordsPerPlayer, widestLimit(profile));
+  const scores = gameScores(song, chordsPerScore(song, profile), profile.maxChordsPerPlayer, widestLimit(profile), sheetEnd(whole));
   const stuck = new Set(scores.flatMap((score) => [...score.asIs, ...score.blocked.map((b) => b.trackId)]));
   for (const score of scores) {
     for (const x of score.texts) out.set(x.trackId, { chars: x.text.length, text: x.text, limit: limitOf(limits, x.trackId, profile), writable: !stuck.has(x.trackId) });
@@ -89,6 +90,6 @@ export function measureChanges(song: Song, changes: readonly { readonly trackId:
 }
 
 /** 모든 트랙이 자리 한도 안인지 */
-export function allWithinLimit(song: Song, profile: GameProfile): boolean {
-  return [...measureTracks(song, profile).values()].every((m) => m.chars <= m.limit);
+export function allWithinLimit(song: Song, profile: GameProfile, except?: ReadonlySet<string>): boolean {
+  return [...measureTracks(song, profile)].every(([id, m]) => m.chars <= m.limit || except?.has(id));
 }

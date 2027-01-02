@@ -1,7 +1,8 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { untrack } from "svelte";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
-  import { add, cmp, planTrill, positionToSeconds, TIE_END_PARTS, TIE_RESTRIKES, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TieEndPart, type TieRestrike, type TieShape, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
+  import { add, cmp, joinsPitches, planTrill, positionToSeconds, TIE_END_PARTS, TIE_RESTRIKES, toFloat, TRILL_VOLUME_PATTERNS, volumeStepMax, type GameProfile, type Note, type Rat, type Song, type TieEndPart, type TieRestrike, type TieShape, type TrillResult, type TrillVolumePattern } from "@mmlce/core";
   import { t } from "./i18n.svelte";
   import { lengthLabel } from "./Toolbar.svelte";
   import { lengthsFor, noteLengthOf } from "./roll";
@@ -222,7 +223,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{title ?? t("ui.trill")}</h2>
+{/snippet}
   <ToolTarget lines={target} />
   <div class="grid">
     <span>{t("ui.trillKind")}</span>
@@ -252,7 +256,7 @@
     </span>
     {#if rate && rate.n > fastRate}
       <span></span>
-      <small class="warn">{t("ui.trillFast", { n: fastRate })}</small>
+      <small class="msg-warn">{t("ui.trillFast", { n: fastRate })}</small>
     {/if}
     <span>{t("ui.trillVolume")}</span>
     <span class="row">
@@ -332,24 +336,23 @@
     {/if}
   </svg>
   {#if offset === undefined}
-    <p class="warn">{tabRef ? t("ui.trillBadFret", { max: tabRef.maxFret }) : t("ui.trillBadSemitones")}</p>
+    <p class="msg-error">{tabRef ? t("ui.trillBadFret", { max: tabRef.maxFret }) : t("ui.trillBadSemitones")}</p>
   {:else}
     {#if result.made > 0}
       <p class="muted">
         {t("ui.trillMade", { n: result.made, count: result.pieces })}{#if chars}{` · ${t("ui.slideChars", { n: chars.delta })}`}{/if}
       </p>
     {:else}
-      <p class="warn">{t("ui.trillNone")}</p>
+      <p class="msg-warn">{t("ui.trillNone")}</p>
     {/if}
-    {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+    {#if chars?.over}<p class="msg-warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
     {#if s.tied + s.short + s.unwritable + s.locked + s.range > 0}
       <p class="muted">{t("ui.trillSkipped", { tied: s.tied, short: s.short, unwritable: s.unwritable, locked: s.locked, range: s.range })}</p>
     {/if}
-    {#if s.bend > 0}<p class="warn">{t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit })}</p>{/if}
-    {#if s.timbre > 0}<p class="warn">{t("ui.trillTimbre", { n: s.timbre })}</p>{/if}
+    {#if s.bend > 0}<p class="msg-warn">{joinsPitches(profile) ? t("ui.slideBend", { n: s.bend, limit: profile.tieBendLimit }) : t("ui.slurNotInGame", { n: s.bend })}</p>{/if}
+    {#if s.timbre > 0}<p class="msg-warn">{t("ui.trillTimbre", { n: s.timbre })}</p>{/if}
   {/if}
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     {#if onrestore}
       <button
         title={t("ui.madeRestoreHelp")}
@@ -361,7 +364,8 @@
     {/if}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!ok} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -407,15 +411,12 @@
   .preview rect.on {
     fill: var(--accent);
   }
-  .spacer {
-    flex: 1;
-  }
   .muted {
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-error,
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

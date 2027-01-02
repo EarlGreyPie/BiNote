@@ -1,8 +1,9 @@
-import { parseListenVoice, type ListenVoice, type ListenVoices } from "./listenVoice";
+import { parseListenVoice, type ListenVoices, type TrackVoice } from "./listenVoice";
 import { clampListenDb } from "./listenMix";
+import { clampPitch } from "./referencePitch";
 import { defaultLengthLimit, type Extras, type Song } from "@mmlce/core";
 import { isViewMode, type ViewMode } from "./viewRules";
-import type { ProjectEditor, ProjectSnapshot, ProjectWriteOptions } from "@mmlce/fileio";
+import type { ProjectEditor, ProjectSnapshot, RecordTakeGroup, ProjectWriteOptions } from "@mmlce/fileio";
 import { isTuningName, type ScoreTuning, type TuningName } from "./tunings";
 import { NOTE_LENGTHS, type BackgroundVideo, type NoteLength } from "./roll";
 import { editLimit } from "./looseLength";
@@ -17,6 +18,20 @@ export interface ReferenceFit {
   readonly name: string;
   readonly offsetMs: number;
   readonly volume: number;
+  /** 원곡 음높이 조절 (실험실 keepPitch): 반음과 센트. 0이면 적지 않는다 */
+  readonly semitones?: number;
+  readonly cents?: number;
+}
+
+/** 원곡의 맞춤값만 (프로젝트 저장, 원곡을 빼거나 바꿀 때 남겨 두기). 음높이 조절은 0이 아닐 때만 적는다 */
+export function referenceFitOf(r: ReferenceFit): ReferenceFit {
+  return { name: r.name, offsetMs: r.offsetMs, volume: r.volume, ...pitchFields(r) };
+}
+
+/** 적힌 음높이 조절을 한도 안으로 맞춰 0이 아닌 칸만 */
+export function pitchFields(r: { readonly semitones?: unknown; readonly cents?: unknown }): { readonly semitones?: number; readonly cents?: number } {
+  const p = clampPitch(r.semitones, r.cents);
+  return { ...(p.semitones ? { semitones: p.semitones } : {}), ...(p.cents ? { cents: p.cents } : {}) };
 }
 
 export interface VideoFit {
@@ -115,9 +130,9 @@ export interface EditorState {
   readonly video?: VideoFit;
   /** 트랙 id → 보기 상태 (숨기거나 잠근 트랙만) */
   readonly trackView?: Readonly<Record<string, TrackViewState>>;
-  /** 재생 볼륨: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
+  /** 트랙별 볼륨: 트랙 id → 더할 dB (0이 아닌 트랙만, 1.1.0-beta.6). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
   readonly listenDb?: Readonly<Record<string, number>>;
-  /** 게임처럼 듣기 (재생 볼륨과 듣기 소리를 잠시 끔) */
+  /** 게임처럼 듣기 (트랙별 볼륨과 듣기 소리를 잠시 끔) */
   readonly listenGame?: true;
   /** 듣기 소리 (1.1.0-beta.10): 트랙 id → 게임 악기 대신 들려줄 프리셋 (팩 파일 이름·번호·프리셋 이름). 곡 밖이라 실행 취소와 MML에 닿지 않는다 */
   readonly listenVoice?: ListenVoices;
@@ -158,8 +173,8 @@ export function keptFields(result: { readonly editor?: ProjectEditor; readonly e
 }
 
 /** 프로젝트로 쓸 때의 설정: 지금 화면 상태에 연 파일의 모르는 칸을 더한다 (열고 저장만 해도 사라지지 않게) */
-export function projectWriteOptions(editor: EditorState, kept: KeptFields, app: string, snapshots: readonly ProjectSnapshot[] = []): ProjectWriteOptions {
-  return { editor: { ...kept.editor, ...editor }, app, ...(kept.file ? { extras: kept.file } : {}), ...(snapshots.length > 0 ? { snapshots } : {}) };
+export function projectWriteOptions(editor: EditorState, kept: KeptFields, app: string, snapshots: readonly ProjectSnapshot[] = [], recordTakes: readonly RecordTakeGroup[] = []): ProjectWriteOptions {
+  return { editor: { ...kept.editor, ...editor }, app, ...(kept.file ? { extras: kept.file } : {}), ...(snapshots.length > 0 ? { snapshots } : {}), ...(recordTakes.length > 0 ? { recordTakes } : {}) };
 }
 
 type Obj = Record<string, unknown>;
@@ -192,7 +207,7 @@ export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
   }
   const r = raw.reference;
   if (isObject(r) && typeof r.name === "string" && r.name && finite(r.offsetMs) && finite(r.volume))
-    out.reference = { name: r.name, offsetMs: r.offsetMs, volume: Math.min(1.5, Math.max(0, r.volume)) };
+    out.reference = { name: r.name, offsetMs: r.offsetMs, volume: Math.min(1.5, Math.max(0, r.volume)), ...pitchFields(r) };
   const v = raw.video;
   if (
     isObject(v) &&
@@ -242,7 +257,7 @@ export function parseEditorState(raw: ProjectEditor, song: Song): EditorState {
   if (raw.listenGame === true) out.listenGame = true;
   if (isObject(raw.listenVoice)) {
     // 팩이 이 기기에 없어도 값은 지우지 않는다 (게임 악기 소리로 들리고, 팩을 다시 올리면 돌아온다)
-    const map: Record<string, ListenVoice> = {};
+    const map: Record<string, TrackVoice> = {};
     for (const tr of song.tracks) {
       const v = parseListenVoice(raw.listenVoice[tr.id]);
       if (v) map[tr.id] = v;

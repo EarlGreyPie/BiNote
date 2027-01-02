@@ -109,7 +109,7 @@
       <button class="small" onclick={onpickcancel}>{t("ui.cancel")}</button>
     {/if}
     {#if speedNote}<span class="note">{speedNote}</span>{/if}
-    {#if tempoChanges && video.speed}<span class="note warn">{t("ui.videoSpeedTempo")}</span>{/if}
+    {#if tempoChanges && video.speed}<span class="note msg-warn msg-plain">{t("ui.videoSpeedTempo")}</span>{/if}
   </div>
 {/if}
 
@@ -117,8 +117,5 @@
   .note {
     color: var(--muted);
     font-size: var(--size-label);
-  }
-  .note.warn {
-    color: var(--ev-marker);
   }
 </style>

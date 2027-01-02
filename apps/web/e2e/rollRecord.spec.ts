@@ -1,12 +1,15 @@
 import { statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
-import { expect, focusRoll, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
+import { acceptAsks, expect, focusRoll, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
 
 // 실험실 롤 녹화: 짧은 곡을 배경 영상·원곡과 함께 찍어 파일이 생기는지, 구간 이름과 크기가 맞는지
 
 const FALLING = fileURLToPath(new URL("./assets/falling-notes.webm", import.meta.url));
 const TONE = fileURLToPath(new URL("./assets/tone.wav", import.meta.url));
+
+// 저장하지 않은 영상을 버리고 닫는 물음에는 닫는다고 답한다 (물음 자체는 askClose.spec.ts가 본다)
+test.beforeEach(({ page }) => acceptAsks(page));
 
 test("롤 녹화는 정식 기능: 실험실을 꺼도 도구 메뉴에 있다", async ({ page }) => {
   await openApp(page);
@@ -383,7 +386,7 @@ test("녹화 꾸미기: 곡을 고친 뒤 이미지만 골라 자동 보존에 �
   await focusRoll(page);
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Shift+ArrowUp");
-  await expect(trackEditor(page)).toHaveText("l2t240>cdef");
+  await expect(trackEditor(page)).toHaveText("l2t240>v8cdef");
   await page.waitForTimeout(2500);
   // 그다음 이미지만 고른다 (곡은 그대로라 자동 보존은 다시 적지 않는다)
   await menu(page, "도구", /^롤 녹화/);
@@ -392,8 +395,8 @@ test("녹화 꾸미기: 곡을 고친 뒤 이미지만 골라 자동 보존에 �
   await expect(dialog.getByText("빨강.png")).toBeVisible();
   await page.waitForTimeout(500);
   await page.reload();
-  await page.getByRole("button", { name: "되살리기" }).click();
-  await expect(trackEditor(page)).toHaveText("l2t240>cdef");
+  await page.getByRole("button", { name: "열기", exact: true }).click();
+  await expect(trackEditor(page)).toHaveText("l2t240>v8cdef");
   await menu(page, "도구", /^롤 녹화/);
   await expect(page.locator("dialog[open]").getByText("빨강.png")).toBeVisible();
 });
@@ -425,7 +428,7 @@ test("녹화 꾸미기: 이미지를 빼고 곡은 안 고친 채 새로고침�
   await expect(page.locator("dialog[open]").getByText("선택한 이미지 없음")).toBeVisible();
   await page.waitForTimeout(2500);
   await page.reload();
-  await page.getByRole("button", { name: "되살리기" }).first().click();
+  await page.getByRole("button", { name: "열기", exact: true }).first().click();
   await expect(trackEditor(page)).toHaveText("t240l2gfed");
   await menu(page, "도구", /^롤 녹화/);
   await expect(page.locator("dialog[open]").getByText("선택한 이미지 없음")).toBeVisible();
@@ -660,11 +663,12 @@ test("녹화 표시와 가운데 물결: 템포 선은 위 줄에만 남기고, 
         const root = getComputedStyle(document.documentElement);
         const full = rgbOf(root.getPropertyValue("--ev-tempo").trim());
         const panel = rgbOf(root.getPropertyValue("--panel").trim());
-        // 롤을 가로지르는 선은 반투명(0.5)이라 바탕과 반씩 섞인 색으로 찍힌다
-        const tempo = [0, 1, 2].map((k) => (full[k]! + panel[k]!) / 2);
+        // 롤을 가로지르는 선은 반투명(0.5)이라 밑에 있는 색(바탕이나 마디선)과 반씩 섞인 색으로 찍힌다
+        const barLine = rgbOf(root.getPropertyValue("--line").trim());
+        const tempos = [panel, barLine].map((under) => [0, 1, 2].map((k) => (full[k]! + under[k]!) / 2));
         const body = g.getImageData(0, Math.round(h * 0.3), w, Math.round(h * 0.7)).data;
         let tempoInk = 0;
-        for (let i = 0; i < body.length; i += 4) if (Math.abs(body[i]! - tempo[0]!) + Math.abs(body[i + 1]! - tempo[1]!) + Math.abs(body[i + 2]! - tempo[2]!) < 24) tempoInk++;
+        for (let i = 0; i < body.length; i += 4) if (tempos.some((c) => Math.abs(body[i]! - c[0]!) + Math.abs(body[i + 1]! - c[1]!) + Math.abs(body[i + 2]! - c[2]!) < 24)) tempoInk++;
         const mid = g.getImageData(0, Math.round(h * 0.38), w, Math.round(h * 0.24)).data;
         let center = 0;
         for (let i = 0; i < mid.length; i += 4) if (Math.abs(mid[i]! - panel[0]!) + Math.abs(mid[i + 1]! - panel[1]!) + Math.abs(mid[i + 2]! - panel[2]!) > 30) center++;

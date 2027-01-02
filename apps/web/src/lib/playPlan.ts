@@ -22,7 +22,7 @@ export async function preparePlay<S>(options: {
   /** 이 재생이 취소됐는지 */
   readonly cancelled: () => boolean;
   /** 지금 악기별 음량 배율 */
-  readonly gainOf: (packId: string, program: number) => number;
+  readonly gainOf: (patch: SlotPatch) => number;
 }): Promise<PlayPlan<S> | undefined> {
   for (;;) {
     const version = options.packVersion();
@@ -32,7 +32,7 @@ export async function preparePlay<S>(options: {
     if (version !== options.packVersion()) continue;
     const patches = plan.patches.map((p): SlotPatch => {
       const { gain: _old, ...rest } = p;
-      const gain = options.gainOf(p.packId, p.program);
+      const gain = options.gainOf(p);
       return gain !== 1 ? { ...rest, gain } : rest;
     });
     return { ...plan, patches };

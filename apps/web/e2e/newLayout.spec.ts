@@ -52,19 +52,22 @@ test("살펴보기 칸: 고른 음 세기를 바꾸면 되돌리기 한 번에 �
   await pasteAsNewSong(page, SAMPLE_MML);
   const right = page.locator("aside.side-pane.right");
   await expect(right).toBeVisible();
-  // 고른 음이 없으면 그 자리에 곡 요약, 아래에 접힌 검사 묶음
-  const song = right.getByRole("region", { name: "곡", exact: true });
+  // 곡 요약은 왼쪽 목록에서 곡 전체를 골랐을 때만, 접힌 검사 묶음은 늘 아래에
+  const song = right.getByRole("region", { name: "곡 전체" });
+  await expect(song).toHaveCount(0);
+  await page.locator("aside.side-pane.left").getByRole("button", { name: /곡 전체/ }).click();
   await expect(song).toContainText("t120");
   await expect(song).toContainText("모두 한도 안");
   const checks = right.getByRole("region", { name: "곡 검사" });
   await expect(checks.getByRole("button", { name: /곡 검사/ })).toHaveAttribute("aria-expanded", "false");
   await checks.getByRole("button", { name: /곡 검사/ }).click();
   await expect(checks).toContainText("걸리는 것이 없습니다");
+  await page.locator("aside.side-pane.left").getByRole("button", { name: /연주자 1-1/ }).click();
   await focusRoll(page);
   await page.keyboard.press("Control+a");
   await expect(right).toContainText("음 8개");
   await expect(song).toHaveCount(0);
-  const slider = right.getByRole("slider", { name: "볼륨 v" });
+  const slider = right.getByRole("slider", { name: "볼륨(v)" });
   await slider.fill("5");
   await expect(right).toContainText("v5");
   await expect(page.locator(".cm-content").first()).toContainText("v5");
@@ -197,10 +200,13 @@ test("악기 바꾸기: 새 배치 왼쪽 칸 악보 머리에서 우클릭 없�
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   const left = page.locator("aside.side-pane.left");
-  await left.getByRole("combobox", { name: "악기", exact: true }).first().selectOption("flute");
-  await expect(page.locator(".editors select.track-instrument").first()).toHaveValue("flute");
+  await left.getByRole("button", { name: /^악기: / }).first().click();
+  await page.getByRole("dialog", { name: "악기와 소리" }).getByRole("button", { name: "플루트" }).click();
+  await page.keyboard.press("Escape");
+  const head = page.locator(".bottom-head").getByRole("button", { name: /^트랙 악기: / }).first();
+  await expect(head).toHaveText("플루트");
   await page.keyboard.press("Control+z");
-  await expect(page.locator(".editors select.track-instrument").first()).not.toHaveValue("flute");
+  await expect(head).not.toHaveText("플루트");
 });
 
 test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에서 이 트랙만 바꾼다", async ({ page }) => {
@@ -209,9 +215,11 @@ test("악기 바꾸기: 기본 배치(가로) 트랙 목록 줄의 악기 칸에
   await openApp(page);
   await pasteAsNewSong(page, SAMPLE_MML);
   await page.getByRole("button", { name: "가로", exact: true }).click();
-  const pill = page.locator(".track-row").first().getByRole("combobox", { name: "트랙 악기" });
-  await pill.selectOption("flute");
-  await expect(pill).toHaveValue("flute");
+  const pill = page.locator(".track-row").first().getByRole("button", { name: /^트랙 악기: / });
+  await pill.click();
+  await page.getByRole("dialog", { name: "악기와 소리" }).getByRole("button", { name: "플루트" }).click();
+  await page.keyboard.press("Escape");
+  await expect(pill).toHaveText("플루트");
   await expect(pill).toHaveClass(/own/);
 });
 

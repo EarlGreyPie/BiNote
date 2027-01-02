@@ -116,6 +116,29 @@ describe("실시간 재생 예약", () => {
     expect(player.position).toBeCloseTo(0.05);
   });
 
+  it("loopFrom: 처음 한 번은 시작 자리부터, 그 뒤에는 [loopFrom, loop)만 되풀이한다 (느린 속도에서도)", () => {
+    for (const rate of [1, 0.75, 0.5]) {
+      const sink = new FakeSink();
+      const player = new LivePlayer(sink, { lookahead: 0.5, startDelay: 0.1, timers: manualTimers });
+      const wraps: number[] = [];
+      player.onWrap = (at) => wraps.push(at);
+      // 0초 음은 앞 마디라 한 번만, 0.5초 음은 바퀴마다
+      player.start(schedule, patches, { loop: 1, loopFrom: 0.5, rate });
+      for (let i = 1; i <= 60; i++) {
+        sink.currentTime = 10 + i * 0.1;
+        player.tick();
+      }
+      const origin = 10.1;
+      expect(sink.log.filter((l) => l.startsWith("on 0 60"))).toHaveLength(1);
+      const hits = sink.log.filter((l) => l.startsWith("on 0 62")).map((l) => Number(l.split("@")[1]));
+      hits.forEach((at, n) => expect(at).toBeCloseTo(origin + (0.5 + n * 0.5) / rate, 2));
+      expect(hits.length).toBeGreaterThan(4);
+      wraps.forEach((at, n) => expect(at).toBeCloseTo(origin + (1 + n * 0.5) / rate, 6));
+      sink.currentTime = origin + 1.7 / rate;
+      expect(player.position).toBeCloseTo(0.7);
+    }
+  });
+
   it("느리게 재생하면 음 사이가 늘어나고 위치는 곡 시간으로 잰다 (탭 템포 느리게 찍기)", () => {
     const sink = new FakeSink();
     const player = new LivePlayer(sink, { lookahead: 0.3, startDelay: 0.1, timers: manualTimers });

@@ -74,7 +74,7 @@ for (const [tool, both] of Object.entries(TOOLS)) {
       await expect(dialog).toHaveCount(0);
       out[view] = await exportMml(page);
     }
-    for (const view of VIEWS) expect([view, out[view]]).toEqual([view, "MML@cdef;"]);
+    for (const view of VIEWS) expect([view, out[view]]).toEqual([view, "MML@v8cdef;"]);
   });
 }
 
@@ -84,7 +84,7 @@ test("아르페지오: 한 악보의 여러 트랙 화음은 보기마다 같은
     await page.keyboard.press("Control+A");
     if (view !== "tab") await page.keyboard.press("Control+A");
     await useTool(page, "아르페지오…", "대상: 음 3개 · 트랙 3개");
-    expect([view, (await exportMml(page)).startsWith("MML@l16ceg")]).toEqual([view, true]);
+    expect([view, (await exportMml(page)).startsWith("MML@l16v8ceg")]).toEqual([view, true]);
   }
 });
 
@@ -120,7 +120,7 @@ test("만든 음도 여러 트랙에서 함께 골라 한 번에 되돌린다", 
   await expect(page.locator("[data-scope]")).toContainText("트랙 2개");
   await focusRoll(page);
   await menu(page, "편집", "주법·꾸밈", /^원래대로/);
-  expect(await exportMml(page)).toBe("MML@cdef,gab>c;");
+  expect(await exportMml(page)).toBe("MML@v8cdef,v8gab>c;");
 });
 
 test("상태줄 길이 칸도 여러 트랙의 고른 음 전부에 쓰인다", async ({ page }) => {
@@ -131,7 +131,7 @@ test("상태줄 길이 칸도 여러 트랙의 고른 음 전부에 쓰인다", 
   const length = page.getByRole("textbox", { name: "길이", exact: true });
   await length.fill("8");
   await length.press("Enter");
-  expect(await exportMml(page)).toMatch(/^MML@c8r8d8r8e8r8f8,g8r8a8r8b8r8>c8;$|^MML@l8crdrerf,l8grarbr>c;$/);
+  expect(await exportMml(page)).toMatch(/^MML@l8v8crdrerf,l8v8grarbr>c;$/);
 });
 
 test("오선보: Ctrl+A를 거듭 누르면 지금 트랙 → 이 악보 → 그린 모든 트랙", async ({ page }) => {
@@ -152,8 +152,8 @@ test("오선보: Ctrl+A를 거듭 누르면 지금 트랙 → 이 악보 → 그
 });
 
 for (const [name, keys, out] of [
-  ["셋잇단", ["/"], /^MML@l6cdef,l6gab>c;$/],
-  ["다음 음까지 늘이기 메뉴", [], /^MML@cdef,gab>c;$/],
+  ["셋잇단", ["/"], /^MML@l6v8cdef,l6v8gab>c;$/],
+  ["다음 음까지 늘이기 메뉴", [], /^MML@v8cdef,v8gab>c;$/],
 ] as const) {
   test(`길이 도구 ${name}: 세 보기에서 두 트랙 모두`, async ({ page }) => {
     for (const view of VIEWS) {
@@ -162,6 +162,7 @@ for (const [name, keys, out] of [
       for (const k of keys) await page.keyboard.press(k);
       if (keys.length === 0) {
         await menu(page, "편집", "주법·꾸밈", /^다음 음까지/);
+        await page.locator("dialog[open]").getByRole("radio", { name: "모두", exact: true }).check();
         await page.locator("dialog[open] button.primary").click();
       }
       expect([view, await exportMml(page)]).toEqual([view, expect.stringMatching(out)]);
@@ -177,7 +178,7 @@ test("길이 맞추기 키: 세 보기에서 두 트랙 모두", async ({ page }
     const dialog = page.locator("dialog[open]");
     await dialog.getByRole("button", { name: /^8분 \(l8\)$/ }).click();
     await dialog.locator("button.primary").click();
-    expect([view, await exportMml(page)]).toEqual([view, "MML@l8crdrerf,l8grarbr>c;"]);
+    expect([view, await exportMml(page)]).toEqual([view, "MML@l8v8crdrerf,l8v8grarbr>c;"]);
   }
 });
 

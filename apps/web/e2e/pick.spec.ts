@@ -19,7 +19,7 @@ test("조건으로 음 고르기: 화음의 가장 높은 음을 골라 볼륨 �
   await dialog.getByRole("button", { name: "선택", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  await menu(page, "곡", "한꺼번에 바꾸기", /볼륨 일괄 조정/);
+  await menu(page, "곡", "한 번에 바꾸기", /볼륨 일괄 조정/);
   const volume = page.locator("dialog[open]");
   await expect(volume.getByLabel("선택한 음 (3)")).toBeChecked();
 });

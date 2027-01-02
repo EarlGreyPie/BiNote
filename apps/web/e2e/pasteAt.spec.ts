@@ -35,9 +35,9 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await expect(dialog).toHaveCount(0);
   const out = await exportMml(page);
   expect(out).toContain("t90");
-  expect(out.replace(/t\d+/g, "")).toBe("MML@l1cdga,l1<efb>c;");
+  expect(out.replace(/t\d+/g, "")).toBe("MML@l1v8cdga,l1<v8efb>c;");
   await page.getByRole("button", { name: "실행 취소" }).click();
-  expect(await exportMml(page)).toBe("MML@l1cd,l1<ef;");
+  expect(await exportMml(page)).toBe("MML@l1v8cd,l1<v8ef;");
 });
 
 (PASTE_AT_ON ? test : test.skip)("뒤에 음이 있으면 끼워 넣기를 처음 값으로 묻고, 덮어쓰기를 고르면 지울 음 수를 단추에 적는다", async ({ page }) => {
@@ -53,7 +53,7 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await dialog.getByRole("radio", { name: "끼워 넣기 (뒤를 밀기)" }).check();
   await dialog.getByRole("button", { name: "붙이기", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(await exportMml(page)).toBe("MML@l1cade,l1<ebfg;");
+  expect(await exportMml(page)).toBe("MML@l1v8cade,l1<v8ebfg;");
 });
 
 (PASTE_AT_ON ? test : test.skip)("롤 마디 번호 줄을 오른쪽 클릭하면 그 마디부터 붙이는 창이 열린다", async ({ page }) => {
@@ -91,5 +91,5 @@ test("실험실이 꺼져 있으면 파일 메뉴에 다른 곡 이어 붙이기
   await expect(dialog).toContainText("음 2개가 들어옵니다");
   await dialog.getByRole("button", { name: "붙이기", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(await exportMml(page)).toBe("MML@l1cdef;");
+  expect(await exportMml(page)).toBe("MML@l1v8cdef;");
 });

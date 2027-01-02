@@ -19,7 +19,7 @@
     display: inline-flex;
     margin-left: 3px;
     vertical-align: -1px;
-    color: var(--loose);
+    color: var(--state-stale-icon);
     cursor: help;
   }
 </style>

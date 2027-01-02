@@ -1,6 +1,7 @@
-import type { Track } from "@mmlce/core";
+import type { Track, TrackClef } from "@mmlce/core";
 import type { ListenAll } from "./listenAll";
 import type { TrackViewState } from "./projectEditor";
+import type { VolumeStepper } from "./trackVolumeStep";
 
 /** 구조 목록·트랙 띠·오른쪽 클릭 메뉴가 같이 쓰는 트랙·악보 조작 */
 export interface TrackActions {
@@ -27,8 +28,6 @@ export interface TrackActions {
   paintSixColors?: (() => void) | undefined;
   playerInstrument(playerId: string, canonical: string): void;
   trackInstrument(trackId: string, canonical: string): void;
-  /** 트랙에서 들을 사운드팩 (파일 이름, undefined면 자동). 악기 고르기와 같은 대상(트랙 악기 또는 악보 악기)에 적용 */
-  trackPack(trackId: string, pack: string | undefined): void;
   /** 끄기·솔로 (듣는 방법이라 실행 취소에 안 들어간다) */
   listen(trackId: string, change: { mute?: boolean; solo?: boolean }): void;
   /** 모든 트랙 끄기·켜기, 이 트랙만 켜기 (끄기·솔로처럼 실행 취소에 안 들어간다) */
@@ -56,16 +55,27 @@ export interface TrackActions {
   /** 멜로디 트랙인지 (표시했거나 악보 첫 트랙), 표시 켜고 끄기 (실행 취소에 들어간다) */
   isMelody(trackId: string): boolean;
   setMelody(trackId: string, on: boolean): void;
+  /** 오선보의 음자리표 (실험실). 선택할 수 없는 트랙(큰보표 악기, 타악기)이면 undefined */
+  clefOf?(trackId: string): TrackClef | "auto" | undefined;
+  setClef?(trackId: string, clef: TrackClef | "auto"): void;
   /**
    * 볼륨 일괄 조정 창을 이 트랙("track") 또는 이 트랙이 든 악보("score") 범위, 방식 "올리고 내리기"로 연다.
    * 그 트랙을 고른 트랙으로 삼는다. 없으면 메뉴에 안 보인다
    */
   openVolume?: ((scope: "track" | "score", trackId: string) => void) | undefined;
+  /** 곡·악보 MML 볼륨(v) 창을 이 트랙이 든 악보로 연다 (악보 줄 메뉴). 없으면 메뉴에 안 보인다 */
+  openVolumeSheet?: ((trackId: string) => void) | undefined;
+  /** 메뉴 맨 위 "트랙 볼륨 v" −/+ (악보 줄은 "악보 볼륨 v"). 없으면 메뉴에 안 보인다 */
+  volumeStep?: VolumeStepper | undefined;
+  /** 이 트랙과 함께 선택한 트랙 수 (자기 포함). 혼자거나 함께 선택한 트랙이 아니면 1. 2 이상이면 메뉴 맨 위 −/+가 모두 바꾼다 */
+  togetherCount?: ((trackId: string) => number) | undefined;
   /** 지금 편집 중인(고른) 트랙인지. 음량 레인 메뉴 항목을 고른 트랙에는 안 띄운다 */
   isActive?: ((trackId: string) => boolean) | undefined;
-  /** 음량 레인에 고른 트랙과 같이 그리는 트랙인지, 넣고 빼기 (트랙 목록 Ctrl+클릭, 터치는 길게 눌러 메뉴) */
+  /** 편집 중인 트랙과 함께 선택한 트랙인지, 넣고 빼기 (트랙 목록 Ctrl+클릭, 터치는 길게 눌러 메뉴). MML 볼륨(v)과 볼륨 레인이 함께 바뀐다 */
   inLane?: ((trackId: string) => boolean) | undefined;
   toggleLane?: ((trackId: string) => void) | undefined;
+  /** 이 트랙만 WAV로 저장. blocked: 지금 할 수 없는 까닭. 없으면 메뉴에 안 보인다 */
+  readonly saveStem?: { run(trackId: string): void; blocked(trackId: string): string | undefined } | undefined;
   /** 이 트랙을 아래 편집기(편집기 둘 나란히)에 연다. 없으면 메뉴에 안 보인다 */
   openSecond?: ((trackId: string) => void) | undefined;
 }

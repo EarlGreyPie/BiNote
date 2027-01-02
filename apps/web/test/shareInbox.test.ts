@@ -173,9 +173,9 @@ describe("manifest", () => {
     expect(manifest.share_target.params.files[0]!.name).toBe("files");
   });
 
-  it("설치한 앱으로 여는 파일은 프로젝트·3MLE·마비꼬·MIDI다", () => {
+  it("설치한 앱으로 여는 파일은 프로젝트·3MLE·마비꼬·MIDI·기타 프로다", () => {
     const exts = manifest.file_handlers.flatMap((h) => Object.values(h.accept).flat());
-    expect(exts.sort()).toEqual([".mid", ".midi", ".mme", ".mmi", ".mml", ".mmlce"]);
+    expect(exts.sort()).toEqual([".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".mid", ".midi", ".mme", ".mmi", ".mml", ".mmlce"]);
     expect(manifest.file_handlers.every((h) => new URL(h.action, SCOPE).href === SCOPE)).toBe(true);
   });
 });

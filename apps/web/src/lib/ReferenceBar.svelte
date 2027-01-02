@@ -4,7 +4,12 @@
   import { t } from "./i18n.svelte";
   import { clock } from "./time";
   import type { BarDragMode } from "./tempoSync";
-  import { signedMs } from "./referenceSaved";
+  import { signed, signedMs } from "./referenceSaved";
+  import type { ReferencePitch } from "./referencePitch";
+  import Menu from "./Menu.svelte";
+  import ReferencePitchControl from "./ReferencePitchControl.svelte";
+  import SoundMapOptions from "./SoundMapOptions.svelte";
+  import Switch from "./Switch.svelte";
 
   /** 원곡 동시재생 설정 줄: 어긋남(ms, 원곡이 늦으면 양수)과 원곡 음량 */
   interface Props {
@@ -31,14 +36,31 @@
     saved?: { readonly name: string; readonly offsetMs: number } | undefined;
     /** 실험실 원곡 다듬기 창 열기 (실험실이 꺼져 있으면 없다) */
     oncut?: (() => void) | undefined;
+    /** 원곡 음높이 조절 (실험실 keepPitch). 실험실이 꺼져 있으면 없다 */
+    pitch?: ReferencePitch | undefined;
+    onpitch?: (pitch: ReferencePitch) => void;
+    /** 소리 지도 (실험실 soundMap). progress는 계산 중일 때만(0-1) */
+    soundMap?: { readonly on: boolean; readonly progress: number | undefined; readonly opacity: number } | undefined;
+    onsoundmap?: () => void;
+    onmapopacity?: (v: number) => void;
+    /** 폰·아이패드: 듣기와 보기 항목(음높이, 파형)을 버튼 하나에 모은다 */
+    compact?: boolean;
   }
 
-  let { reference, onoffset, onvolume, onremove, showWave = $bindable(), tapOpen, ontaptempo, barDragMode, onbardrag, canVideo = false, videoOpen = false, onvideo, locked, onlock, saved, oncut }: Props = $props();
+  let { reference, onoffset, onvolume, onremove, showWave = $bindable(), tapOpen, ontaptempo, barDragMode, onbardrag, canVideo = false, videoOpen = false, onvideo, locked, onlock, saved, oncut, pitch, onpitch, soundMap, onsoundmap, onmapopacity, compact = false }: Props = $props();
+
+  /** 원곡 이름 옆에 보일 음높이 조절 ("-1 반음", "+1 반음 +20센트"). 0이면 빈 글 */
+  const pitchText = $derived(
+    pitch
+      ? [pitch.semitones ? t("ui.referenceSemitones", { n: signed(pitch.semitones) }) : "", pitch.cents ? t("ui.referenceCentsShort", { n: signed(pitch.cents) }) : ""].filter(Boolean).join(" ")
+      : "",
+  );
+  const mapBusy = $derived(soundMap?.progress === undefined ? "" : t("ui.soundMapBusy", { n: Math.floor(soundMap.progress * 100) }));
 </script>
 
 <div class="video-bar">
   <strong>{t("ui.reference")}</strong>
-  <span class="muted">{reference.name} · {clock(reference.duration)}</span>
+  <span class="muted">{reference.name} · {clock(reference.duration)}{#if pitchText}{" · "}<span class="pitch-text">{pitchText}</span>{/if}</span>
   <label>
     {t("ui.referenceOffset")}
     <input type="number" step="10" value={reference.offsetMs} disabled={locked} onchange={(e) => onoffset(Number(e.currentTarget.value))} />
@@ -62,7 +84,20 @@
     {t("ui.referenceVolume")}
     <input type="range" use:rangeFill min="0" max="1.5" step="0.05" value={reference.volume} oninput={(e) => onvolume(Number(e.currentTarget.value))} />
   </label>
-  <label title={t("ui.referenceWaveHint")}><input type="checkbox" bind:checked={showWave} /> {t("ui.referenceWave")}</label>
+  {#if compact}
+    <Menu label={`${t("ui.referenceView")} ▾`} title={t("ui.referenceView")} items={[]} extra={viewPanel} />
+  {:else}
+    {#if pitch && onpitch}<ReferencePitchControl {pitch} {onpitch} disabled={tapOpen} />{/if}
+    <label title={t("ui.referenceWaveHint")}><input type="checkbox" bind:checked={showWave} /> {t("ui.referenceWave")}</label>
+    {#if soundMap}
+      <span class="map-buttons">
+        <button class="small" class:on={soundMap.on} aria-pressed={soundMap.on} title={t("ui.soundMapHelp")} onclick={() => onsoundmap?.()}>
+          {t("ui.soundMap")}{#if mapBusy}{" · "}{mapBusy}{/if}
+        </button>
+        <Menu label="⋯" title={t("ui.soundMapOptions")} items={[]} extra={mapPanel} />
+      </span>
+    {/if}
+  {/if}
   <label title={t("ui.barDragHelp")}>
     {t("ui.barDrag")}
     <select value={barDragMode} onchange={(e) => {
@@ -82,4 +117,60 @@
   {/if}
   <button class="small" class:on={tapOpen} title={t("ui.tapTempoHelp")} onclick={ontaptempo}>{t("ui.tapTempo")}</button>
   <button class="small" onclick={onremove}>{t("ui.videoRemove")}</button>
+  {#if tapOpen && pitchText}<span class="muted">{t("ui.referencePitchTap")}</span>{/if}
 </div>
+
+{#snippet mapPanel()}
+  {#if soundMap}<SoundMapOptions opacity={soundMap.opacity} onopacity={(v) => onmapopacity?.(v)} />{/if}
+{/snippet}
+
+{#snippet viewPanel()}
+  <div class="view-panel">
+    {#if pitch && onpitch}
+      <ReferencePitchControl {pitch} {onpitch} disabled={tapOpen} stacked />
+      <hr />
+    {/if}
+    {#if soundMap}
+      <div class="view-row" title={t("ui.soundMapHelp")}>
+        <span>{t("ui.soundMap")}{#if mapBusy}{" · "}{mapBusy}{/if}</span>
+        <Switch label={t("ui.soundMap")} checked={soundMap.on} onchange={() => onsoundmap?.()} />
+      </div>
+      {@render mapPanel()}
+      <hr />
+    {/if}
+    <div class="view-row" title={t("ui.referenceWaveHint")}>
+      <span>{t("ui.referenceWave")}</span>
+      <Switch label={t("ui.referenceWave")} checked={showWave} onchange={(on) => (showWave = on)} />
+    </div>
+  </div>
+{/snippet}
+
+<style>
+  .pitch-text {
+    color: var(--accent-text);
+  }
+  .map-buttons {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .view-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 240px;
+    max-width: 20em;
+  }
+  .view-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  hr {
+    width: 100%;
+    margin: 0;
+    border: none;
+    border-top: 1px solid var(--line);
+  }
+</style>

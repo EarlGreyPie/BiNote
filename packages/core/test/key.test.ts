@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyKeyMove, dragInKey, fitNotesToKey, inKey, keyAt, keyNames, keyStartAt, keyMove, keySteps, moveInKey, rat, snapToKey, stepInKey, type Note } from "../src/index.js";
+import { emptySong, followsKey, keptPitches, inputKeyAt, pitchForLetter, stepNotesInKey, type Song, applyKeyMove, dragInKey, fitNotesToKey, inKey, keyAt, keyNames, keyStartAt, keyMove, keySteps, moveInKey, rat, snapToKey, stepInKey, type Note } from "../src/index.js";
 
 const note = (id: string, start: number, pitch: number): Note => ({ id, start: rat(Math.round(start * 4), 4), dur: rat(1, 4), pitch, vol: 10, tie: "none" });
 
@@ -90,5 +90,43 @@ describe("조표", () => {
     expect(r.changed).toBe(1);
     expect(r.notes.map((n) => n.pitch)).toEqual([65, 66, 67, 65]); // a는 다장조라 그대로, d는 고르지 않음
     expect(r.notes[0]).toBe(notes[0]);
+  });
+
+  describe("음높이가 소리 종류를 뜻하는 타악기는 조표를 따르지 않는다", () => {
+    const song = (profileId: string, ...instruments: string[]): Song => ({
+      ...emptySong({ title: "", profileId } as Song["meta"]),
+      keys: [{ at: rat(0), fifths: 1 }],
+      tracks: instruments.map((canonical, i) => ({ id: `t${i}`, name: "", playerId: "", instrument: { canonical }, notes: [note(`n${i}`, 0, 41)] }) as unknown as Song["tracks"][number]),
+    });
+
+    it("드럼·큰북·작은북·심벌즈만 빼고, 모두 제자리음으로 넣는다", () => {
+      const pc = song("pc", "drum", "bass-drum", "snare-drum", "cymbal", "piano");
+      expect(pc.tracks.map((tr) => followsKey(pc, tr))).toEqual([false, false, false, false, true]);
+      expect(pc.tracks.map((tr) => snapToKey(41, inputKeyAt(pc, tr, rat(0))))).toEqual([41, 41, 41, 41, 42]);
+      expect(pc.tracks.map((tr) => pitchForLetter("f", 41, inputKeyAt(pc, tr, rat(0))))).toEqual([41, 41, 41, 41, 42]);
+    });
+
+    it("높이를 함께 옮길 때 가락과 고른 드럼은 제자리에 둔다. 드럼만 고르면 옮긴다", () => {
+      const s = song("pc", "drum", "piano");
+      const [drum, piano] = s.tracks.map((tr) => tr.notes[0]!);
+      expect([...keptPitches(s, [drum!, piano!])]).toEqual([drum!.id]);
+      expect(keptPitches(s, [drum!]).size).toBe(0);
+      expect(keptPitches(s, [piano!]).size).toBe(0);
+    });
+
+    it("↑↓는 드럼만 고르면 반음, 가락과 함께 고르면 가락만 음계 한 칸", () => {
+      const s = song("pc", "drum", "piano");
+      expect([...stepNotesInKey(s, s.tracks.flatMap((tr) => tr.notes), 1)!.values()]).toEqual([41, 43]);
+      expect([...stepNotesInKey(s, s.tracks[0]!.notes, 1)!.values()]).toEqual([42]);
+      expect(stepNotesInKey(s, [{ ...s.tracks[0]!.notes[0]!, pitch: 127 }], 1)).toBeUndefined();
+    });
+
+    it("끌기: 드럼을 잡으면 끈 줄 그대로, 가락 악기를 잡으면 드럼은 같은 반음 수만큼", () => {
+      const keys = [{ at: rat(0), fifths: 1 }];
+      const drum = { pitch: 43, at: rat(0), keyless: true };
+      const tune = { pitch: 67, at: rat(0) };
+      expect(dragInKey([drum], drum, -2, keys)).toEqual([41]); // o2g → o2f (f+로 가지 않는다)
+      expect(dragInKey([tune, drum], tune, -2, keys)).toEqual([66, 42]); // 잡은 G는 F#, 드럼도 반음 하나
+    });
   });
 });

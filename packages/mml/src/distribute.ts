@@ -1,8 +1,10 @@
-import { toGame, add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
+import { duoPlays, toGame, add, cmp, eq, trackInstrument, type GameProfile, type Note, type Rat, type Song, type TempoEvent, type Track } from "@mmlce/core";
 import { chordsPerScore, scoreChunks } from "./clipboard.js";
-import { placeTempoByScore } from "./tempo-placement.js";
+import { frontSeats, placeTempoByScore, scoreTrackIds } from "./tempo-placement.js";
+import { tempoTrackScores } from "./tempo-track.js";
 import { trackLimits } from "./track-limits.js";
 import { mixKey } from "./mix-key.js";
+import { mergeTies } from "./compare.js";
 import { optimizeMml } from "./optimizer.js";
 import { writtenLength } from "./written-length.js";
 
@@ -11,6 +13,9 @@ import { writtenLength } from "./written-length.js";
  * 그 시간에 비어 있는 다른 채널로 옮긴다. 같은 소리 묶음(soundGroups) 안에서 옮기므로 소리는 같다.
  * 옮긴 뒤 출력기가 쓰지 못하는 길이(아주 짧은 쉼표 등)가 생기거나 &가 새로 이어지는 이동은 그 자리에서 버린다.
  * 곡에 적용할 때는 settleMove(settle.ts)가 게임 출력을 다시 읽어 소리가 그대로인지 한 번 더 본다.
+ *
+ * 받는 채널은 앞자리(frontSeats, 모바일 1~3번) 채널부터 쓴다: 3화음 악기로 혼자 치면 앞자리만 소리 나므로, 앞자리에 있던 음이
+ * 뒤로 가면 들리지 않는다. 앞자리끼리 옮겨 모자랄 때만 뒤 채널로 옮긴다 (옮긴 수는 movedToBack).
  *
  * 묶음 = 넘치는 채널에서 받는 채널이 쉬는 동안 이어지는 음들(&로 이어진 음은 함께).
  * 넘친 글자 수에 가장 가까운 묶음부터 옮겨 보고, 받는 채널이 넘치면 되돌린다.
@@ -40,9 +45,68 @@ export interface DistributeOptions {
   readonly fit?: BookFit;
   /** 잠근 트랙 id: 음을 빼지도 넣지도 않는다 */
   readonly locked?: ReadonlySet<string>;
+  /** 한도를 넘어도 그대로 둘 트랙 id (악기가 섞인 악보에서 다른 악기). 음을 옮기지 않고 over에도 넣지 않는다. 잠근 트랙과 달리 템포는 싣는다 */
+  readonly leave?: ReadonlySet<string> | undefined;
+  /** 앞자리 트랙의 음은 앞자리끼리만 옮긴다 (못 맞추면 over에 남는다). 없으면 앞자리를 먼저 쓰고 모자랄 때 뒤 자리도 쓴다 */
+  readonly frontOnly?: boolean;
+  /** 옮겨도 되는 음. 트랙과 음의 시작을 묻고, 보내는 트랙과 받는 트랙이 모두 참이어야 옮긴다. 없으면 모두 */
+  readonly within?: ((trackId: string, at: Rat) => boolean) | undefined;
 }
 
 export function distributeChords(song: Song, profile: GameProfile, options: DistributeOptions = {}): DistributeResult {
+  const front = frontTracks(song, profile);
+  const careful = moveChords(song, profile, options, front);
+  if (options.frontOnly || careful.over.length === 0 || front.size === song.tracks.length) return careful;
+  // 앞자리를 먼저 채우다 막혀 한도를 못 맞췄으면, 자리를 가리지 않고도 옮겨 본다 (권 수가 늘지 않게)
+  const free = moveChords(song, profile, options);
+  return free.over.length < careful.over.length ? free : careful;
+}
+
+/** 악보마다 앞자리(frontSeats) 트랙 id. 자리를 가리지 않는 게임이면 모든 트랙. 둘이 나눠 연주하는 악보는 뒤 트랙도 둘째 사람의 앞자리라 모두 든다 */
+export function frontTracks(song: Song, profile: GameProfile): Set<string> {
+  const seatsOf = (playerId: string) => frontSeats(profile, song.players.find((p) => p.id === playerId)?.instrument.canonical);
+  const playerOf = new Map(song.tracks.map((t) => [t.id, t.playerId]));
+  return new Set(scoreTrackIds(song, chordsPerScore(song, profile)).flatMap((ids) => (duoPlays(song, playerOf.get(ids[0]!)!, profile) ? ids : ids.slice(0, seatsOf(playerOf.get(ids[0]!)!)))));
+}
+
+/** 앞자리에서 뒤 자리로 간 음: 수와, 그 악보에서 혼자 연주하면 들리지 않는 첫 자리 (1부터. 옮긴 악보가 여럿이면 가장 앞. 간 음이 없으면 0) */
+export interface BackMoves {
+  readonly count: number;
+  readonly seat: number;
+}
+
+/**
+ * 음을 옮긴 뒤 악보의 앞자리(혼자 쳐도 소리 나는 트랙)에서 뒤 자리로 간 음. 글을 다시 쓰면 음 id가 달라질 수 있어 자리·길이·높이·세기로 견준다.
+ * 자리를 가리지 않는 게임(PC)은 늘 0
+ */
+export function movedToBack(before: Song, after: Song, profile: GameProfile): BackMoves {
+  const count = (song: Song, playerId: string, front: ReadonlySet<string>) => {
+    const out = new Map<string, number>();
+    for (const t of song.tracks) {
+      if (t.playerId !== playerId || !front.has(t.id)) continue;
+      for (const n of mergeTies(t.notes, profile.length)) {
+        const key = `${n.start.n}/${n.start.d}|${n.dur.n}/${n.dur.d}|${n.pitch}|${n.vol}`;
+        out.set(key, (out.get(key) ?? 0) + 1);
+      }
+    }
+    return out;
+  };
+  const was = frontTracks(before, profile);
+  const now = frontTracks(after, profile);
+  let gone = 0;
+  let seat = Infinity;
+  for (const player of before.players) {
+    const left = count(after, player.id, now);
+    let mine = 0;
+    for (const [key, n] of count(before, player.id, was)) mine += Math.max(0, n - (left.get(key) ?? 0));
+    if (mine > 0) seat = Math.min(seat, frontSeats(profile, player.instrument.canonical) + 1);
+    gone += mine;
+  }
+  return { count: gone, seat: gone > 0 ? seat : 0 };
+}
+
+/** front를 주면 앞자리 트랙의 음은 앞자리끼리 먼저 옮기고, 모자랄 때만 뒤 자리로 옮긴다 */
+function moveChords(song: Song, profile: GameProfile, options: DistributeOptions, front?: ReadonlySet<string>): DistributeResult {
   const slot = trackLimits(song, profile);
   const start = baseOf(song, profile, options.locked);
   let tracks = start.tracks;
@@ -62,53 +126,71 @@ export function distributeChords(song: Song, profile: GameProfile, options: Dist
   const groups = new Map<string, number[]>();
   tracks.forEach((t, k) => {
     // 잠근 트랙은 옮기는 데 쓰지 않는다 (보내는 쪽도 받는 쪽도)
-    if (options.locked?.has(t.id)) return;
+    if (options.locked?.has(t.id) || options.leave?.has(t.id)) return;
     const key = sound.get(t.id)!;
     groups.set(key, [...(groups.get(key) ?? []), k]);
   });
   for (const mine of groups.values()) {
     if (mine.length < 2) continue;
     const tried = new Set<string>();
-    for (let step = 0; step < MAX_MOVES; step++) {
-      // 가장 많이 넘친 트랙부터 (자리마다 한도가 다를 수 있다. 같으면 가장 긴 트랙과 같다)
-      const from = mine.reduce((a, b) => (over(b) > over(a) ? b : a));
-      const excess = over(from);
-      if (excess <= 0) break;
-      let done = false;
-      // 여유가 많은 채널부터
-      for (const to of [...mine].filter((k) => k !== from).sort((a, b) => over(a) - over(b))) {
-        const room = -over(to);
-        if (room <= 0) continue;
-        const runs = freeRuns(tracks[from]!.notes, tracks[to]!.notes).flatMap(halves).filter(
-          (r) => !tried.has(`${from}>${to}:${r[0]!.id}:${r.length}`),
-        );
-        // 넘친 만큼에 가장 가까운 묶음부터 (음 하나당 대략 2.5자로 어림)
-        runs.sort((a, b) => Math.abs(a.length * 2.5 - excess) - Math.abs(b.length * 2.5 - excess));
-        for (const run of runs.slice(0, 8)) {
-          tried.add(`${from}>${to}:${run[0]!.id}:${run.length}`);
-          if (joinsTie(tracks[to]!.notes, run)) continue;
-          const ids = new Set(run.map((n) => n.id));
-          const next = tracks.map((t, k) => {
-            if (k === from) return { ...t, notes: t.notes.filter((n) => !ids.has(n.id)) };
-            if (k === to) return { ...t, notes: [...t.notes, ...run].sort((a, b) => cmp(a.start, b.start)) };
-            return t;
-          });
-          const before = tracks;
-          tracks = next;
-          const after = [...sizes];
-          after[from] = lengthOf(from);
-          after[to] = lengthOf(to);
-          if (after[to]! <= limits[to]! && after[from]! < sizes[from]!) {
-            sizes = after;
-            moved += run.length;
-            done = true;
-            break;
+    const ahead = (k: number) => front?.has(tracks[k]!.id) ?? false;
+    /** senders 가운데 가장 넘친 트랙부터, 그 트랙이 receivers(from)로 음을 보내 한도에 맞춘다 */
+    const settle = (senders: readonly number[], receivers: (from: number) => number[]) => {
+      for (let step = 0; step < MAX_MOVES; step++) {
+        // 가장 많이 넘친 트랙부터 (자리마다 한도가 다를 수 있다. 같으면 가장 긴 트랙과 같다)
+        const from = senders.reduce((a, b) => (over(b) > over(a) ? b : a));
+        const excess = over(from);
+        if (excess <= 0) break;
+        let done = false;
+        for (const to of receivers(from)) {
+          const room = -over(to);
+          if (room <= 0) continue;
+          const { within } = options;
+          const free = freeRuns(tracks[from]!.notes, tracks[to]!.notes);
+          const open = within ? free.flatMap((r) => insideRuns(r, (n) => within(tracks[from]!.id, n.start) && within(tracks[to]!.id, n.start))) : free;
+          const runs = open.flatMap(halves).filter(
+            (r) => !tried.has(`${from}>${to}:${r[0]!.id}:${r.length}`),
+          );
+          // 넘친 만큼에 가장 가까운 묶음부터 (음 하나당 대략 2.5자로 어림)
+          runs.sort((a, b) => Math.abs(a.length * 2.5 - excess) - Math.abs(b.length * 2.5 - excess));
+          for (const run of runs.slice(0, 8)) {
+            tried.add(`${from}>${to}:${run[0]!.id}:${run.length}`);
+            if (joinsTie(tracks[to]!.notes, run)) continue;
+            const ids = new Set(run.map((n) => n.id));
+            const next = tracks.map((t, k) => {
+              if (k === from) return { ...t, notes: t.notes.filter((n) => !ids.has(n.id)) };
+              if (k === to) return { ...t, notes: [...t.notes, ...run].sort((a, b) => cmp(a.start, b.start)) };
+              return t;
+            });
+            const before = tracks;
+            tracks = next;
+            const after = [...sizes];
+            after[from] = lengthOf(from);
+            after[to] = lengthOf(to);
+            if (after[to]! <= limits[to]! && after[from]! < sizes[from]!) {
+              sizes = after;
+              moved += run.length;
+              done = true;
+              break;
+            }
+            tracks = before;
           }
-          tracks = before;
+          if (done) break;
         }
-        if (done) break;
+        if (!done) break;
       }
-      if (!done) break;
+    };
+    /** 여유가 많은 채널부터 */
+    const roomy = (ks: readonly number[], from: number) => ks.filter((k) => k !== from).sort((a, b) => over(a) - over(b));
+    const near = mine.filter(ahead);
+    if (near.length > 1 && (options.frontOnly || near.length < mine.length)) settle(near, (from) => roomy(near, from));
+    // 앞자리만 쓰기면 앞자리에서 보낼 것은 위에서 다 보냈다. 뒤 자리 트랙의 음은 어디로 가도 들리던 음이 줄지 않는다
+    const senders = options.frontOnly ? mine.filter((k) => !ahead(k)) : mine;
+    if (senders.length > 0) {
+      settle(senders, (from) => {
+        const order = roomy(mine, from);
+        return ahead(from) ? [...order.filter(ahead), ...order.filter((k) => !ahead(k))] : order;
+      });
     }
   }
 
@@ -127,7 +209,7 @@ export function distributeChords(song: Song, profile: GameProfile, options: Dist
   return {
     song: { ...song, tracks: out },
     moved,
-    over: out.filter((_, k) => over(k) > 0).map((t) => t.id),
+    over: out.filter((t, k) => over(k) > 0 && !options.leave?.has(t.id)).map((t) => t.id),
   };
 }
 
@@ -164,7 +246,7 @@ function baseOf(song: Song, profile: GameProfile, locked: ReadonlySet<string> | 
   const tracks = song.tracks.map((t) => ({ ...t, notes: [...t.notes].sort((a, b) => cmp(a.start, b.start)) }));
   // 템포 자리는 처음 한 번 정해 두고 어림한다 (옮기는 동안 매번 다시 정하면 느리다)
   // 게임에는 악보마다 템포를 넣으므로 악보마다 자리를 정한다. 잠근 트랙에는 맡기지 않는다 (글자 수 줄이기와 같게)
-  const placedBy = placeTempoByScore(toGame({ ...song, tracks }), chordsPerScore(song, profile), undefined, locked);
+  const placedBy = placeTempoByScore(toGame({ ...song, tracks }), chordsPerScore(song, profile), undefined, locked, undefined, undefined, undefined, tempoTrackScores(song, profile));
   const placed = tracks.map((t) => placedBy.get(t.id) ?? []);
   const sizes = tracks.map((t, k) => optimizeMml(t.notes, { tempo: placed[k] ?? [], profile }).text.length);
   lastBase = { song, profile, locked: lockedKey, tracks, placed, sizes };
@@ -215,6 +297,23 @@ function joinsTie(to: readonly Note[], run: readonly Note[]): boolean {
   const mine = tails(run);
   const theirs = tails(to);
   return run.some((n) => theirs.has(key(n.start))) || (mine.size > 0 && to.some((n) => mine.has(key(n.start))));
+}
+
+/** 묶음에서 옮겨도 되는 음이 이어지는 조각들. &로 이은 음은 모두 옮겨도 될 때만 넣는다 */
+function insideRuns(run: readonly Note[], ok: (note: Note) => boolean): Note[][] {
+  const out: Note[][] = [];
+  let joined = false;
+  for (let i = 0; i < run.length; ) {
+    let end = i + 1;
+    while (end < run.length && run[end - 1]!.tie === "next") end++;
+    const chain = run.slice(i, end);
+    const fits = chain.every(ok);
+    if (fits && joined) out.at(-1)!.push(...chain);
+    else if (fits) out.push(chain);
+    joined = fits;
+    i = end;
+  }
+  return out;
 }
 
 /** 큰 묶음은 반씩 나눈 묶음도 후보로 낸다 (&로 이어진 음 사이에서는 나누지 않는다) */

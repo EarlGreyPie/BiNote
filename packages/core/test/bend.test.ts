@@ -117,8 +117,8 @@ describe("건너뛰기와 잇기", () => {
   });
 
   it("음색 경계: 그대로 이으면 세고, 건너뛰기를 고르면 건너뛴다", () => {
-    // 접은 높이 기준 경계를 찾는다: 52·64 근처에서 하나는 걸린다
-    const hit = [52, 53, 64, 65, 76, 77].find((p) => run([n("a", rat(0), rat(1, 4), p)], ["a"]).r.zoneCrossings > 0);
+    // 포크 기타의 맨 위 경계 o6f(89)에서 하나는 걸린다
+    const hit = [88, 89, 90].find((p) => run([n("a", rat(0), rat(1, 4), p)], ["a"]).r.zoneCrossings > 0);
     expect(hit).toBeDefined();
     expect(run([n("a", rat(0), rat(1, 4), hit!)], ["a"], { zones: "skip" }).r.skipped.zone).toBe(1);
   });

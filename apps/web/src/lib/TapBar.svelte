@@ -155,7 +155,7 @@
   {#if review}
     <div class="review">
       {#if review.flags.length > 0}
-        <span class="warn" title={t("ui.tapFlagHelp")}>{t("ui.tapFlagged", { n: review.flags.length })}</span>
+        <span class="msg-warn msg-plain" title={t("ui.tapFlagHelp")}>{t("ui.tapFlagged", { n: review.flags.length })}</span>
         {#each review.flags as f (f.at)}
           <button class="small" onpointerdown={(e) => e.preventDefault()} onclick={() => onjump(f.at)}>{f.label}</button>
         {/each}
@@ -197,8 +197,5 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-  }
-  .warn {
-    color: var(--warn, #c77700);
   }
 </style>

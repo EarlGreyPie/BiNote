@@ -54,7 +54,7 @@
   </label>
   {#if found && scanning === undefined}
     {#if found.times.length < 2}
-      <span class="warn">{t("ui.videoBarsNone")}</span>
+      <span class="msg-warn msg-plain">{t("ui.videoBarsNone")}</span>
     {:else}
       <span>{t(found.complete ? "ui.videoBarsFound" : "ui.videoBarsFoundPart", { n: found.times.length, from: seconds(found.times[0]!), to: seconds(found.times.at(-1)!) })}</span>
       <label title={t("ui.videoBarsFirstHelp")}>
@@ -69,7 +69,7 @@
   {#if review}
     <div class="review">
       {#if review.flags.length > 0}
-        <span class="warn" title={t("ui.tapFlagHelp")}>{t("ui.tapFlagged", { n: review.flags.length })}</span>
+        <span class="msg-warn msg-plain" title={t("ui.tapFlagHelp")}>{t("ui.tapFlagged", { n: review.flags.length })}</span>
         {#each review.flags as f (f.at)}
           <button class="small" onclick={() => onjump(f.at)}>{f.label}</button>
         {/each}
@@ -96,8 +96,5 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-  }
-  .warn {
-    color: var(--warn, #c77700);
   }
 </style>

@@ -1,5 +1,6 @@
 import { bpmAt, add, cmp, rat, sub, toFloat, type Rat, type TempoEvent } from "@mmlce/core";
-import type { RawNote } from "./analyze.js";
+import type { DrumStroke } from "./gm.js";
+import type { RawGrace, RawNote, RawTech } from "./analyze.js";
 
 /** 격자에 맞춘 음. 세기는 아직 MIDI 값 */
 export interface GridNote {
@@ -11,12 +12,21 @@ export interface GridNote {
   readonly part: string;
   /** 타브 줄 번호 (MusicXML에서 읽었을 때만) */
   readonly string?: number;
+  /** 악보에 적힌 음 이름 (RawNote와 같다) */
+  readonly name?: string;
   /** 악보 성부 (MusicXML). 있으면 tidy가 성부마다 따로 정리한다 */
   readonly voice?: string;
   /** 손으로 친 길이 (dur보다 짧다). 페달로 늘었고 가져오기 페달 설정이 "꼬리부터 줄이기"일 때만. 화음 압축이 꼬리를 먼저 자른다 */
   readonly hand?: Rat;
   /** 격자에 붙이기 전 받은 시작·끝 (곡 자리, 온음표 단위). 가져오기가 연주 시각(Note.played)을 남길 때 쓴다 (설계 6장) */
   readonly received?: { readonly start: Rat; readonly end: Rat };
+  /** 이음줄로 이어질 다음 음의 시작, 앞에 붙은 꾸밈음 (MusicXML. RawNote와 같다). 곡을 다 만든 뒤 scoreMarks.ts가 쓴다 */
+  readonly slurTo?: Rat;
+  readonly grace?: RawGrace;
+  /** 드럼을 치는 방법 (RawNote와 같다) */
+  readonly stroke?: DrumStroke;
+  /** 기타 프로 주법 (RawNote와 같다). 곡을 다 만든 뒤 gp/gpTechniques.ts가 쓴다 */
+  readonly tech?: RawTech;
 }
 
 export interface QuantizeOptions {

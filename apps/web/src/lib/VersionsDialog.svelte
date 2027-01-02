@@ -1,13 +1,15 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import ListPanel from "@mmlce/ui/ListPanel.svelte";
   import ListRow from "@mmlce/ui/ListRow.svelte";
   import type { ProjectSnapshot } from "@mmlce/fileio";
+  import type { Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import { SNAPSHOT_AUTO_MAX, SNAPSHOT_NAME_MAX, SNAPSHOT_NAMED_MAX, snapshotCounts } from "./snapshots";
   import type { TrackDiff, VersionDiff } from "./versionCompare";
 
   /**
-   * 버전 목록 창 (실험실 → 버전·서식 ▸). 지금 판 남기기, 고른 판 되살리기·이름 바꾸기·지우기.
+   * 버전 목록 창 (실험실 → 버전·템플릿 ▸). 지금 판 남기기, 고른 판 되살리기·이름 바꾸기·지우기.
    * 목록은 곡 밖에 있어 실행 취소와 상관없고 .mme 파일에 함께 저장된다. 되살리기만 곡을 바꾸며 앱이 실행 취소 한 칸으로 넣는다.
    * 2단계(beta.6): 고른 판과 지금 곡 견주기(트랙마다 음 수·글자 수·달라진 마디), 옛 판 들어 보기(창이 열린 동안만, 편집은 창이 막는다),
    * 롤에 옛 판 겹쳐 보기, 이 트랙만 가져오기(실행 취소 한 칸), 아래 칸의 되돌리기 기록 목록(눌러서 그 시점으로)
@@ -23,6 +25,11 @@
     onrestore: (id: string) => void;
     onrename: (id: string, name: string) => void;
     onremove: (id: string) => void;
+    /** 저절로 남은 버전 모두 지우기 (앱이 먼저 묻는다) */
+    onremoveautos: () => void;
+    /** 설정에서 "큰 작업 전에 버전 남기기"를 껐는지, 그 설정으로 가기 (창을 닫는다) */
+    autoOff: boolean;
+    onsettings: () => void;
     onclose: () => void;
     /** 고른 판과 지금 곡 견주기 (곡을 바꾸지 않는다) */
     compare: (id: string) => VersionDiff | undefined;
@@ -41,6 +48,8 @@
     redoLabels: readonly string[];
     /** steps < 0: 그만큼 실행 취소, > 0: 그만큼 다시 실행 */
     onstep: (steps: number) => void;
+    /** 버전 목록 아래에 더할 묶음 (이어 쓰기 백업) */
+    extra?: Snippet | undefined;
   }
 
   let {
@@ -52,6 +61,9 @@
     onrestore,
     onrename,
     onremove,
+    onremoveautos,
+    autoOff,
+    onsettings,
     onclose,
     compare,
     listening,
@@ -63,6 +75,7 @@
     undoLabels,
     redoLabels,
     onstep,
+    extra,
   }: Props = $props();
 
   /** 견주기 칸을 연 판 */
@@ -118,7 +131,11 @@
 </script>
 
 <dialog bind:this={dialog} {onclose} aria-label={t("ui.versionsTitle")}>
+<DialogFrame>
+{#snippet head()}
   <h3>{t("ui.versionsTitle")}</h3>
+{/snippet}
+  <div class="stack">
   <p class="muted small">{t("ui.versionsIntro")}</p>
   <form
     class="save"
@@ -167,10 +184,16 @@
     {/each}
   </ListPanel>
   <p class="muted small">{t("ui.versionsLimits", { named: SNAPSHOT_NAMED_MAX, auto: SNAPSHOT_AUTO_MAX })}</p>
+  {#if autoOff}
+    <p class="muted small auto-off">
+      {t("ui.versionsAutoOff")}
+      <button class="small" onclick={onsettings}>{t("ui.versionsAutoSettings")}</button>
+    </p>
+  {/if}
   <div class="tools">
-    <button disabled={!pickedSnap} onclick={() => pickedSnap && onrestore(pickedSnap.id)}>{t("ui.versionRestore")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && startRename(pickedSnap)}>{t("ui.versionRename")}</button>
     <button disabled={!pickedSnap} onclick={() => pickedSnap && onremove(pickedSnap.id)}>{t("ui.versionRemove")}</button>
+    {#if snapshots.some((s) => s.auto)}<button onclick={onremoveautos}>{t("ui.versionsRemoveAuto")}</button>{/if}
   </div>
   <div class="tools">
     <button disabled={!pickedSnap} aria-pressed={!!pickedSnap && comparing === pickedSnap.id} onclick={() => pickedSnap && (comparing = comparing === pickedSnap.id ? undefined : pickedSnap.id)}>{t("ui.versionCompare")}</button>
@@ -209,6 +232,7 @@
       <p class="muted small">{[diff.meterDiffers ? t("ui.versionDiffMeter") : "", diff.tempoDiffers ? t("ui.versionDiffTempo") : "", diff.gameDiffers ? t("ui.versionDiffGame") : ""].filter(Boolean).join(" ")}</p>
     {/if}
   {/if}
+  {@render extra?.()}
   <ListPanel title={t("ui.undoHistoryTitle")} empty={undoLabels.length + redoLabels.length === 0} emptyText={t("ui.undoHistoryEmpty")}>
     <ListRow size="dense" selected={undoLabels.length === 0} focusable={undoLabels.length === 0} onselect={() => undoLabels.length > 0 && onstep(-undoLabels.length)}>
       <span class="muted">{t("ui.undoHistoryStart")}</span>
@@ -225,22 +249,23 @@
     {/each}
   </ListPanel>
   <p class="muted small">{t("ui.undoHistoryHelp")}</p>
-  <div class="actions">
-    <span class="grow"></span>
-    <button onclick={() => dialog.close()}>{t("ui.close")}</button>
   </div>
+{#snippet foot()}
+    <button onclick={() => dialog.close()}>{t("ui.close")}</button>
+    <button class="primary" disabled={!pickedSnap} onclick={() => pickedSnap && onrestore(pickedSnap.id)}>{t("ui.versionRestore")}</button>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
-    overflow-y: auto;
+  }
+  .stack {
+    display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  dialog[open] {
-    display: flex;
   }
   h3 {
     margin: 0;
@@ -270,13 +295,5 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .grow {
-    flex: 1;
   }
 </style>

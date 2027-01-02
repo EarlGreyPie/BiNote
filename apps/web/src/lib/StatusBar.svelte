@@ -1,12 +1,13 @@
 <script lang="ts" module>
   /** 상태줄 위로 펼쳐지는 패널 */
-  export type StatusPanel = "checks" | "help" | "sound";
+  export type StatusPanel = "checks" | "help" | "sound" | "drive";
 </script>
 
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { flushSync, untrack, type Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import { levelIcon } from "./levelClass";
   import LooseMark from "./LooseMark.svelte";
   import { looseView } from "./looseView.svelte";
   import { offPenMode, penInputOn, penMode } from "./penMode.svelte";
@@ -34,11 +35,14 @@
     packCount: number;
     /** 기본 소리를 올렸는지 (게임 소리와 다름을 상태줄에도 보인다) */
     basicOn?: boolean;
-    /** 재생 볼륨이 소리를 바꾸고 있으면 그 배지 글 (게임 소리와 다름). 누르면 재생 볼륨 패널 */
+    /** 트랙별 볼륨이 소리를 바꾸고 있으면 그 배지 글 (게임 소리와 다름). 누르면 트랙별 볼륨 패널 */
     listen?: string | undefined;
     onlisten?: (() => void) | undefined;
     /** 듣기 소리를 쓰는 트랙이 있으면 그 배지 글 (게임 소리와 다름). 누르면 onlisten과 같은 곳 (게임처럼 듣기 단추가 있는 곳) */
     voice?: string | undefined;
+    /** 외부 MIDI로 보내는 트랙이 있으면 그 표시 (실험실 midiOut). alert: 장치가 연결되지 않아 게임 악기 소리로 들린다 */
+    midi?: { readonly text: string; readonly alert: boolean } | undefined;
+    onmidi?: (() => void) | undefined;
     instrumentCount: number;
     /** 잠깐 보여 주는 한 줄 (글자 수 줄이기 결과 등) */
     flash: string;
@@ -61,11 +65,34 @@
     selection?: Snippet | undefined;
     checks?: Snippet | undefined;
     help?: Snippet | undefined;
+    /** 드라이브 자동 이어 쓰기 상태 글 (이어진 곡이 아니면 없음). alert: 할 일이 있다 */
+    drive?: { readonly text: string; readonly alert: boolean } | undefined;
+    drivePanel?: Snippet | undefined;
   }
 
-  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help }: Props = $props();
+  let { track, polyphony, chars, charsTrack, textCursor, unplayable, onunplayable, played = 0, checkCount, checkLevel, packCount, basicOn = false, listen, onlisten, voice, midi, onmidi, instrumentCount, flash, unsaved, onretrysave, onsaveproject, panel, onpanel, onpacks, sound, soundBusy, messages, scope, selection, checks, help, drive, drivePanel }: Props = $props();
 
   const over = $derived(!!chars && chars.count > chars.limit);
+
+  /** 알림 한 줄이 상태줄에서 잘리는지. 잘리면 상태줄 위에 따로 한 줄로 보인다 */
+  let flashEl = $state<HTMLElement | undefined>(undefined);
+  let flashLifted = $state(false);
+  let footer: HTMLElement;
+  /** 상태줄 위 패널 높이. 토스트가 패널의 버튼을 가리지 않게 그 위에 뜬다 (ToastHost) */
+  let panelsHeight = $state(0);
+  $effect(() => {
+    document.documentElement.style.setProperty("--status-panels-h", `${panelsHeight}px`);
+  });
+  $effect(() => {
+    void flash;
+    // 새 알림마다 먼저 상태줄 안에 놓아 보고 잰다 (화면에 그리기 전이라 깜박이지 않는다)
+    untrack(() => {
+      flashLifted = false;
+      flushSync();
+      if (!flashEl) return;
+      flashLifted = flashEl.scrollWidth > flashEl.clientWidth + 1 || footer.scrollWidth > footer.clientWidth + 1;
+    });
+  });
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Escape" && panel) {
@@ -81,12 +108,14 @@
 
 <svelte:window {onkeydown} />
 
-<footer class="statusbar">
-  <div class="status-panels">
+<footer class="statusbar" bind:this={footer}>
+  <div class="status-panels" bind:offsetHeight={panelsHeight}>
     {#if messages}<div class="status-panel messages">{@render messages()}</div>{/if}
     {#if panel === "checks" && checks}<div class="status-panel checks-panel">{@render checks()}</div>{/if}
     {#if panel === "sound" && sound}<div class="status-panel sound-panel">{@render sound()}</div>{/if}
+    {#if panel === "drive" && drive && drivePanel}<div class="status-panel sound-panel drive-panel">{@render drivePanel()}</div>{/if}
     {#if panel === "help" && help}<div class="status-panel help-panel">{@render help()}</div>{/if}
+    {#if flash && flashLifted}<div class="status-panel flash-line" role="status">{flash}</div>{/if}
   </div>
   <span class="item track"><span class="muted">{t("ui.statusTrack")}</span> {track || "-"}</span>
   <span class="item poly" title={t("ui.polyphonyHelp")}>{polyphony}</span>
@@ -100,10 +129,10 @@
   {#if selection}{@render selection()}{/if}
   {#if unplayable > 0}<button class="status-btn unplayable" title={t("ui.statusUnplayableHelp")} onclick={() => onunplayable?.()}>{t("ui.statusUnplayable", { count: unplayable })}</button>{/if}
   {#if played > 0}<span class="item" title={t("ui.statusPlayedHelp")} data-testid="status-played">{t("ui.statusPlayed", { count: played })}</span>{/if}
-  {#if flash}<span class="item muted">{flash}</span>{/if}
+  {#if flash && !flashLifted}<span class="item muted" bind:this={flashEl}>{flash}</span>{/if}
   {#if unsaved}
     <span class="item unsaved" role="alert">
-      <span class="pill" title={unsaved}><Icon name="alert-triangle" size={14} />{t("ui.autosaveFailed")}</span>
+      <span class="pill" title={unsaved}><Icon name="circle-alert" size={14} />{t("ui.autosaveFailed")}</span>
       {#if onretrysave}<button class="status-btn" title={unsaved} onclick={onretrysave}>{t("ui.autosaveRetry")}</button>{/if}
       {#if onsaveproject}<button class="status-btn" onclick={onsaveproject}>{t("ui.autosaveSaveProject")}</button>{/if}
     </span>
@@ -120,11 +149,20 @@
   {/if}
   {#if checkCount > 0}
     <button class="status-btn checks {checkLevel ?? 'info'}" data-guide="status.checks" class:on={panel === "checks"} title={t("ui.statusChecksHelp")} onclick={() => toggle("checks")}>
-      <Icon name="alert-triangle" size={14} />{t("ui.statusChecks", { count: checkCount })}
+      <Icon name={levelIcon(checkLevel ?? "info")} size={14} />{t("ui.statusChecks", { count: checkCount })}
+    </button>
+  {/if}
+  {#if drive}
+    <button class="status-btn drive" class:alert={drive.alert} class:on={panel === "drive"} aria-haspopup="true" aria-expanded={panel === "drive"} aria-label={drive.text} title={t("ui.driveStateHelp")} onclick={() => toggle("drive")}>
+      <Icon name={drive.alert ? "circle-alert" : "cloud"} size={14} /><span>{drive.text}</span>
     </button>
   {/if}
   {#if listen}
     <button class="status-btn" title={t("ui.listenMixBadgeHelp")} onclick={() => onlisten?.()}>{listen}</button>
+  {/if}
+  {#if midi}
+    <!-- 외부로 보내는 트랙이 있을 때 (실험실 midiOut). 누르면 MIDI 출력 창 -->
+    <button class="status-btn midi" class:alert={midi.alert} title={t("ui.midiOutBadgeHelp")} onclick={() => onmidi?.()}>{#if midi.alert}<Icon name="alert-triangle" size={14} />{/if}<span>{midi.text}</span></button>
   {/if}
   {#if voice}
     <button class="status-btn" title={t("ui.listenVoiceBadgeHelp")} onclick={() => onlisten?.()}>{voice}</button>

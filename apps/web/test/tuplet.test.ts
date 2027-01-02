@@ -99,28 +99,30 @@ describe("격자 ×2·½", () => {
   });
 });
 
-describe("PC 게임 l128 격자", () => {
+describe("l128 격자 (게임 밖 길이를 허용할 때)", () => {
   const pc = PC_PROFILE.length;
-  it("격자 목록: 모바일은 1/64까지, PC는 1/96·1/128까지", () => {
+  const loose = { ...limit, max: 128 };
+  it("격자 목록: 모바일과 PC는 1/64까지, 허용하면 1/96·1/128까지", () => {
+    expect(gridDivisions(GRID_DIVISIONS, [], pc)).toEqual(gridDivisions(GRID_DIVISIONS, [], limit));
     expect(gridDivisions(GRID_DIVISIONS, [], limit)).toEqual([1, 2, 4, 8, 12, 16, 24, 32, 48, 64]);
-    expect(gridDivisions(GRID_DIVISIONS, [], pc)).toEqual([1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128]);
+    expect(gridDivisions(GRID_DIVISIONS, [], loose)).toEqual([1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128]);
   });
-  it("PC에서 ×2·½가 1/128·1/96까지 간다", () => {
-    expect(stepGrid(64, "half", pc)).toBe(128);
-    expect(stepGrid(48, "half", pc)).toBe(96);
-    expect(stepGrid(128, "half", pc)).toBeUndefined();
-    expect(stepGrid(128, "double", pc)).toBe(64);
+  it("허용하면 ×2·½가 1/128·1/96까지 간다", () => {
+    expect(stepGrid(64, "half", loose)).toBe(128);
+    expect(stepGrid(48, "half", loose)).toBe(96);
+    expect(stepGrid(128, "half", loose)).toBeUndefined();
+    expect(stepGrid(128, "double", loose)).toBe(64);
   });
-  it("모바일 곡으로 바뀌면 같은 갈래의 쓸 수 있는 칸으로 (1/128 → 1/64, 1/96 → 1/48)", () => {
+  it("허용을 끄면 같은 갈래의 쓸 수 있는 칸으로 (1/128 → 1/64, 1/96 → 1/48)", () => {
     expect(fitGridDivision(128, limit)).toBe(64);
     expect(fitGridDivision(96, limit)).toBe(48);
     expect(fitGridDivision(16, limit)).toBe(16);
-    expect(fitGridDivision(128, pc)).toBe(128);
+    expect(fitGridDivision(128, loose)).toBe(128);
     expect(fitGridDivision(80, limit)).toBe(40);
   });
-  it("격자 맞추기: 1/128·1/96 칸은 PC에서만, 세기가 100이 아니어도 고른 칸보다 거칠게 반올림하지 않는다", () => {
+  it("격자 맞추기: 1/128·1/96 칸은 허용할 때만, 세기가 100이 아니어도 고른 칸보다 거칠게 반올림하지 않는다", () => {
     expect(SNAP_GRIDS.filter((g) => isGridDivision(g.d, limit)).map((g) => g.d)).not.toContain(128);
-    expect(SNAP_GRIDS.filter((g) => isGridDivision(g.d, pc)).map((g) => g.d)).toEqual(expect.arrayContaining([96, 128]));
+    expect(SNAP_GRIDS.filter((g) => isGridDivision(g.d, loose)).map((g) => g.d)).toEqual(expect.arrayContaining([96, 128]));
     expect(fineGrid({ grid: rat(1, 128) })).toEqual(rat(1, 128));
     expect(fineGrid({ grid: rat(1, 96) })).toEqual(rat(1, 96));
     expect(fineGrid({ grid: rat(1, 16) })).toEqual(rat(1, 64));

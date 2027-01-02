@@ -1,7 +1,7 @@
 import { cmp, toFloat } from "./rat.js";
 import type { Note } from "./model.js";
 import { tieChains } from "./note-edit.js";
-import { keyAlter } from "./staff.js";
+import { keyAlter } from "./staff-name.js";
 
 /**
  * 높이만 다시 넣기 (오선보 입력 2단계)의 셈. 리듬(자리·길이)·v·&는 그대로 두고 음 높이만 바꾼다.
@@ -80,13 +80,13 @@ export function repitchStart(notes: readonly Note[], drawn: ReadonlySet<string>,
 
 /**
  * 음 이름 글자(a-g) + 조표(fifths) → 높이. 옥타브는 near에 가장 가까운 쪽, 정확히 6반음이면 낮은 쪽.
- * 0-127 밖이면 다른 쪽, 둘 다 밖이면 undefined
+ * 0-127 밖이면 다른 쪽, 둘 다 밖이면 undefined. fifths가 undefined면(조표를 따르지 않는 트랙) 제자리음
  */
-export function pitchForLetter(letter: string, near: number, fifths: number): number | undefined {
+export function pitchForLetter(letter: string, near: number, fifths: number | undefined): number | undefined {
   const l = letter.toLowerCase();
   const base = NATURAL[l];
   if (base === undefined) return undefined;
-  const pc = (((base + keyAlter(l, fifths)) % 12) + 12) % 12;
+  const pc = (((base + keyAlter(l, fifths ?? 0)) % 12) + 12) % 12;
   // near 둘레 두 후보: 아래(near 이하) 와 위
   const below = near - ((((near - pc) % 12) + 12) % 12);
   const above = below + 12;

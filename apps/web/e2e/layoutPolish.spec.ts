@@ -77,7 +77,8 @@ test("지난 작업이 있으면 시작 단추 바로 아래에 보인다", asyn
   await page.reload();
   const box = page.locator(".recover-box");
   await expect(box).toBeVisible();
-  const order = await page.locator(".start").evaluate((el) => [...el.children].map((x) => x.classList[0] ?? x.tagName));
+  // 사이에는 마우스 기기의 한 줄 안내(Ctrl+V·끌어다 놓기)만 있다
+  const order = await page.locator(".start").evaluate((el) => [...el.children].filter((x) => !x.classList.contains("pc-hint")).map((x) => x.classList[0] ?? x.tagName));
   expect(order.indexOf("recover-box")).toBe(order.indexOf("starts") + 1);
 });
 

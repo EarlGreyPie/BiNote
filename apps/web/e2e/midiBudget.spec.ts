@@ -2,12 +2,12 @@ import type { Locator, Page } from "@playwright/test";
 import { writeSmf, type SmfEvent } from "@mmlce/midi";
 import { expect, openApp, test, trackTabs } from "./fixtures";
 
-// 실험실 "MIDI 곡 전체 화음 새로 나누기": 가져오기 창의 나누는 법, 빠지는 음, 빼면 좋은 악기 권유. 시험 곡은 여기서 만든 합성 MIDI다
+// 실험실 "MIDI 곡 전체 화음 새로 나누기": 가져오기 창의 나누는 법, 빠지는 음, 빼도 괜찮은 악기 권유. 시험 곡은 여기서 만든 합성 MIDI다
 
 const S = 120;
 type N = readonly [number, number, number, number?];
 
-/** 두꺼운 피아노(12음 화음), 피아노로 가는 오르간, 같은 선율을 겹쳐 가진 현, 음 두 개뿐인 오르골. bs면 Basic Scriptor 상태 글을 단다 */
+/** 두꺼운 피아노(12음 화음), 피아노로 가는 오르간, 같은 선율을 겹쳐 가진 현, 음 두 개뿐인 오르골. bs면 Basic Scriptor 상태 글과 소수 템포 하나, 오르간과 똑같은 파트를 단다 */
 function crowdedMidi(bs: boolean): Buffer {
   const thick: N[] = Array.from({ length: 8 }, (_, bar) => Array.from({ length: 12 }, (_, k) => [bar * 8, 8, 40 + k * 4, 100] as const)).flat();
   const line: N[] = Array.from({ length: 32 }, (_, i) => [i * 2, 5, 61 + ((i * 5) % 12), 60] as const);
@@ -17,7 +17,8 @@ function crowdedMidi(bs: boolean): Buffer {
     ["strings", 48, line],
     ["box", 10, [[0, 2, 80], [8, 2, 81]]],
   ];
-  const head: SmfEvent[] = [{ tick: 0, type: "tempo", usPerQuarter: 500_000 }];
+  if (bs) stems.push(["organ 2", 17, line]);
+  const head: SmfEvent[] = [{ tick: 0, type: "tempo", usPerQuarter: bs ? 386_349 : 500_000 }];
   if (bs) head.push({ tick: 0, type: "text", text: "basic_scriptor:timing contract=1.5 kind=reference pedal=cc64 grid=none" });
   const tracks = stems.map(([name, program, notes], channel) => ({
     events: [
@@ -80,6 +81,38 @@ test.describe("실험실 켬", () => {
     expect(await lost(dialog)).toBe(now);
   });
 
+  test("연주자 이름을 쳐도 곡을 다시 만들지 않고, 친 이름이 가져온 곡에 들어간다", async ({ page }) => {
+    // 시간 대신 곡을 만들 때 도는 정렬 횟수를 센다 (컴퓨터 빠르기에 흔들리지 않게)
+    await page.addInitScript(() => {
+      const w = window as unknown as { __sorts: number };
+      w.__sorts = 0;
+      const sort = Array.prototype.sort;
+      Array.prototype.sort = function (this: unknown[], ...args: [((a: unknown, b: unknown) => number)?]) {
+        w.__sorts++;
+        return sort.apply(this, args);
+      } as typeof sort;
+    });
+    const sortsDuring = async (act: () => Promise<void>) => {
+      const read = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => setTimeout(() => done((window as unknown as { __sorts: number }).__sorts)))));
+      const before = await read();
+      await act();
+      return (await read()) - before;
+    };
+    await openApp(page);
+    const dialog = await openMidi(page);
+    const name = dialog.locator("table input.name").first();
+    await name.fill("");
+    const rebuild = await sortsDuring(() => dialog.getByLabel("빈 채널 채우기").uncheck());
+    const typing = await sortsDuring(() => name.pressSequentially("가락 12"));
+    expect(rebuild).toBeGreaterThan(20);
+    expect(typing).toBeLessThan(rebuild / 4);
+    // 파트를 보낼 곳 목록에는 바로 보인다
+    await expect(dialog.locator("table.parts select").first().locator("option", { hasText: "가락 12" })).toHaveCount(1);
+    await dialog.getByRole("button", { name: "가져오기", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/가락 12/).first()).toBeVisible();
+  });
+
   test("악기는 스스로 빠지지 않고, 권유의 빼기를 눌러야 빠진다. 빼도 됨을 풀면 돌아온다", async ({ page }) => {
     await openApp(page);
     const dialog = await openMidi(page);
@@ -88,13 +121,13 @@ test.describe("실험실 켬", () => {
     expect(before.every((n) => n >= 1)).toBe(true);
     expect(before.reduce((a, b) => a + b, 0)).toBe(6);
     const suggest = dialog.getByTestId("midi-suggest");
-    await expect(suggest).toContainText("빼면 좋은 악기: box (음 2개)");
+    await expect(suggest).toContainText("box: 음 2개");
     const was = await lost(dialog);
-    await suggest.getByRole("button", { name: "빼기" }).click();
+    await suggest.getByRole("button", { name: "box 빼기" }).click();
     expect((await chords(dialog))[2]).toBe(0);
     await expect(dialog.getByText("뺐습니다")).toBeVisible();
     expect(await lost(dialog)).toBeLessThan(was);
-    await expect(suggest).toHaveCount(0);
+    await expect(suggest.getByText("box: 음 2개")).toHaveCount(0);
 
     await dialog.getByRole("checkbox", { name: "빼도 됨" }).nth(2).uncheck();
     expect(await chords(dialog)).toEqual(before);
@@ -111,23 +144,27 @@ test.describe("실험실 켬", () => {
     await openApp(page);
     const dialog = await openMidi(page);
     const order = dialog.getByLabel("빼는 순서", { exact: true }).first();
-    await expect(order).toHaveValue("outer");
+    await expect(order).toHaveValue("score");
     await order.selectOption({ label: "겹친 음 이름부터 (양끝 유지)" });
     await expect(order).toHaveValue("doubled");
     expect((await chords(dialog)).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(12);
     await dialog.getByTestId("midi-way").selectOption("classic");
     await expect(order.locator('option[value="doubled"]')).toHaveCount(0);
+    await expect(order.locator('option[value="score"]')).toHaveCount(0);
+    await expect(order).toHaveValue("outer");
     await dialog.getByTestId("midi-way").selectOption("fresh");
     await expect(order).toHaveValue("doubled");
     await dialog.getByRole("button", { name: "가져오기", exact: true }).click();
     await expect(dialog).toHaveCount(0);
   });
 
-  test("Basic Scriptor 파일은 겹친 음 지우기를 켠 채 연다", async ({ page }) => {
+  test("Basic Scriptor 파일은 겹친 음 지우기(같은 악기끼리)와 오차 묶기를 켠 채 연다", async ({ page }) => {
     await openApp(page);
     const dialog = await openMidi(page, true);
     await expect(dialog.getByTestId("midi-dedupe")).toBeChecked();
-    await expect(dialog.getByTestId("midi-doubled")).toContainText(/겹친 같은 음 \d+개를 지웠습니다/);
+    await expect(dialog.getByTestId("midi-doubled")).toContainText("겹친 같은 음 32개를 지웠습니다");
+    // 소수 템포(155.3) 하나뿐이어도 오차 묶기로 연다
+    await expect(dialog.getByTestId("midi-tempo-mode")).toHaveValue("fit");
     await dialog.getByTestId("midi-dedupe").uncheck();
     await expect(dialog.getByTestId("midi-doubled")).toHaveCount(0);
   });

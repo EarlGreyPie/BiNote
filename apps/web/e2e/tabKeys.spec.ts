@@ -22,7 +22,7 @@ test("타브: 한글 자판의 L(ㅣ)도 고른 음을 잇는다", async ({ page
   await page.keyboard.press("Control+A");
   await tabKey(page, "ㅣ", "KeyL");
   // 같은 높이 음을 이으면 한 음(c1)으로 적힌다
-  expect(await exportMml(page)).toBe("MML@c1;");
+  expect(await exportMml(page)).toBe("MML@v8c1;");
 });
 
 test("타브: Alt+숫자로 고른 음 v (전에는 피아노롤에서만)", async ({ page }) => {

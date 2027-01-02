@@ -1,5 +1,6 @@
 <script lang="ts">
   import { memoText, toFloat, type Rat, type Song } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { t } from "./i18n.svelte";
   import { memoListOf, memoWhere } from "./memos";
   import { loadStored, saveStored } from "./persist";
@@ -35,18 +36,15 @@
     saveStored(ONLY_OPEN_KEY, on ? "1" : "0");
   }
 
-  let panel: HTMLDialogElement;
-  $effect(() => {
-    panel.show();
-  });
-
   const list = $derived(memoListOf(song, onlyOpen));
   /** 지금 자리(커서·재생선)가 든 메모 (범위 메모는 그 안, 한 자리 메모는 바로 그 자리) */
   const here = (m: (typeof list.memos)[number]) =>
     now !== undefined && (m.end ? toFloat(m.at) <= now + 1e-9 && now < toFloat(m.end) - 1e-9 : Math.abs(toFloat(m.at) - now) < 1e-9);
+
+  let panel: HTMLDialogElement;
 </script>
 
-<dialog class="panel" bind:this={panel} {onclose} aria-label={t("ui.memoPanel")}>
+<dialog class="panel" bind:this={panel} use:floatWindow={{ id: "memo", apart: true }} {onclose} aria-label={t("ui.memoPanel")}>
   <header>
     <strong>{t("ui.memoPanel")}</strong>
     <span class="muted small">{t("ui.memoCount", { open: list.open, total: list.total })}</span>
@@ -103,7 +101,6 @@
     width: min(360px, calc(100vw - 32px));
     max-height: min(60vh, calc(100vh - 80px));
     overflow: auto;
-    z-index: 40;
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);

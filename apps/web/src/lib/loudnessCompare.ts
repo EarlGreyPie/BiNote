@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   add,
   chainVolumes,
   cmp,
@@ -221,8 +221,8 @@ export function compareLoudness(
   const hits: Hit[] = [];
   let end: Rat = ZERO;
   for (const track of song.tracks) {
-    const vols = chainVolumes(track.notes);
-    for (const chain of tieChains(track.notes)) {
+    const vols = chainVolumes(track.notes, songJoins(song));
+    for (const chain of tieChains(track.notes, songJoins(song))) {
       const first = chain[0]!;
       const last = chain[chain.length - 1]!;
       const stop = add(last.start, last.dur);

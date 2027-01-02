@@ -4,6 +4,7 @@ import { barAt, barBounds, meterAt, meterGrid, pickupOf } from "./meter.js";
 import { guessKeys, type ModeKey } from "./mode.js";
 import { keyAt } from "./key.js";
 import type { KeyEvent, Note, TimeSigEvent } from "./model.js";
+import type { Tension } from "./chord-tones.js";
 
 /**
  * 화음 반주 넣기 (1.1 실험실 accomp, 설계_화음_반주넣기.md 3절): 멜로디를 보고 칸(마디·반 마디)마다 화음 후보를 낸다.
@@ -15,10 +16,12 @@ import type { KeyEvent, Note, TimeSigEvent } from "./model.js";
 export interface AccompChord {
   readonly root: number;
   readonly kind: ChordKind;
+  /** 없음 = 창의 텐션 기본값을 따름, "auto" = 자동, 목록 = 직접 선택한 텐션 (빈 목록이면 넣지 않음) */
+  readonly tensions?: readonly Tension[] | "auto" | undefined;
 }
 
-/** 화음 폭: 쉬움 = I·IV·V (단조 i·iv·V), 넉넉히 = 조 안 3화음 전부와 V7 */
-export type ChordWidth = "easy" | "full";
+/** 화음 폭: 쉬움 = I·IV·V (단조 i·iv·V), 넉넉히 = 조 안 3화음 전부와 V7, 재즈 = 조 안 7화음 전부와 I6 (ii-V-I에 점수를 더 준다) */
+export type ChordWidth = "easy" | "full" | "jazz";
 /** 화음 바꾸는 간격 */
 export type ChordSpan = "bar" | "half";
 
@@ -55,6 +58,8 @@ export interface CellSuggestion {
   readonly choice: CellChoice;
   /** 사람이 고정한 칸인지 */
   readonly pinned: boolean;
+  /** 곡에서 찾은 화음을 쓴 칸인지 (사람이 고정하지 않은 칸만) */
+  readonly found: boolean;
   /** 칸 안에 멜로디 음이 있는지 */
   readonly hasMelody: boolean;
 }
@@ -70,6 +75,10 @@ export interface SuggestOptions {
   readonly key?: ModeKey | undefined;
   /** 사람이 고정한 칸: 칸 시작(`n/d`) → 고른 것 */
   readonly pinned?: ReadonlyMap<string, CellChoice> | undefined;
+  /** 곡에서 찾은 화음: 칸 시작(`n/d`) → 화음 (1.1.5, chord-name.ts의 chordsForCells). 고정한 칸이 먼저고, 나머지 칸은 이 화음들에 이어지게 고른다 */
+  readonly found?: ReadonlyMap<string, AccompChord> | undefined;
+  /** 간격이 마디여도 반으로 나눌 마디의 시작(`n/d`) (화음 바꾸기) */
+  readonly halves?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -84,6 +93,12 @@ export const CHORD_SCORE = {
   prior: { I: 0.1, V: 0.08, IV: 0.06, V7: 0.04, vi: 0.03, ii: 0.02, iii: 0, VII: 0 } as Readonly<Record<string, number>>,
   /** 이어짐 점수 */
   move: { dominantToTonic: 0.1, fourToFive: 0.05, twoToFive: 0.05, fourToOne: 0.04, same: 0.03, fiveToFour: -0.05 },
+  /** 재즈 폭에서만 쓰는 7음 점수, 기본 점수(로마 숫자 + 종류), 이어짐 점수. 권리가 끝난 멜로디로 맞췄다 (chord-suggest-jazz.test.ts) */
+  jazz: {
+    seventh: 0.3,
+    prior: { IM7: 0.15, I6: 0.09, iim7: 0.09, iiim7: -0.15, IVM7: 0.075, V7: 0.12, vim7: 0.06, viim7b5: 0, im7: 0.15, im6: 0.09, iim7b5: 0.09, IIIM7: 0.03, ivm7: 0.075, VIM7: 0.06, VII7: 0.03 } as Readonly<Record<string, number>>,
+    move: { dominantToTonic: 0.12, twoToFive: 0.1, sixToTwo: 0.05, threeToSix: 0.04, fourToFive: 0.03, same: 0.03, fiveToFour: -0.05 },
+  },
   /** 범위 첫 칸 I, 마지막 칸 I, 마지막 앞 칸 V */
   edge: { firstTonic: 0.1, lastTonic: 0.2, beforeLastDominant: 0.08 },
 } as const;
@@ -95,7 +110,7 @@ export const ratKey = (r: Rat) => `${r.n}/${r.d}`;
 interface Degree {
   readonly step: number;
   readonly kind: ChordKind;
-  readonly name: "I" | "ii" | "iii" | "IV" | "V" | "vi" | "V7" | "VII";
+  readonly name: "I" | "ii" | "iii" | "IV" | "V" | "vi" | "V7" | "VII" | "vii";
   readonly roman: string;
 }
 
@@ -118,21 +133,59 @@ const MINOR_DEGREES: readonly Degree[] = [
   { step: 10, kind: "major", name: "VII", roman: "VII" },
   { step: 7, kind: "7", name: "V7", roman: "V7" },
 ];
+const JAZZ_MAJOR: readonly Degree[] = [
+  { step: 0, kind: "M7", name: "I", roman: "I" },
+  { step: 0, kind: "6", name: "I", roman: "I" },
+  { step: 2, kind: "m7", name: "ii", roman: "ii" },
+  { step: 4, kind: "m7", name: "iii", roman: "iii" },
+  { step: 5, kind: "M7", name: "IV", roman: "IV" },
+  { step: 7, kind: "7", name: "V7", roman: "V7" },
+  { step: 9, kind: "m7", name: "vi", roman: "vi" },
+  { step: 11, kind: "m7b5", name: "vii", roman: "vii" },
+];
+const JAZZ_MINOR: readonly Degree[] = [
+  { step: 0, kind: "m7", name: "I", roman: "i" },
+  { step: 0, kind: "m6", name: "I", roman: "i" },
+  { step: 2, kind: "m7b5", name: "ii", roman: "ii" },
+  { step: 3, kind: "M7", name: "iii", roman: "III" },
+  { step: 5, kind: "m7", name: "IV", roman: "iv" },
+  { step: 7, kind: "7", name: "V7", roman: "V7" },
+  { step: 8, kind: "M7", name: "vi", roman: "VI" },
+  { step: 10, kind: "7", name: "VII", roman: "VII" },
+];
 const EASY: ReadonlySet<string> = new Set(["I", "IV", "V"]);
 
-function degreesOf(key: ModeKey, width: ChordWidth): Degree[] {
-  const all = key.mode === "major" ? MAJOR_DEGREES : MINOR_DEGREES;
-  return all.filter((d) => width === "full" || EASY.has(d.name));
+const isDominant = (d: Degree) => d.name === "V" || d.name === "V7";
+/** 재즈 기본 점수의 열쇠 (V7은 로마 숫자에 이미 종류가 있다) */
+const jazzKey = (d: Degree) => (d.name === "V7" ? "V7" : d.roman + d.kind);
+
+function tableOf(key: ModeKey, jazz: boolean): readonly Degree[] {
+  if (jazz) return key.mode === "major" ? JAZZ_MAJOR : JAZZ_MINOR;
+  return key.mode === "major" ? MAJOR_DEGREES : MINOR_DEGREES;
 }
 
-function degreeOf(chord: AccompChord, key: ModeKey): Degree | undefined {
-  const all = key.mode === "major" ? MAJOR_DEGREES : MINOR_DEGREES;
-  return all.find((d) => pc(key.tonic + d.step) === pc(chord.root) && d.kind === chord.kind);
+function degreesOf(key: ModeKey, width: ChordWidth): readonly Degree[] {
+  const all = tableOf(key, width === "jazz");
+  return width === "easy" ? all.filter((d) => EASY.has(d.name)) : all;
+}
+
+function degreeOf(chord: AccompChord, key: ModeKey, jazz: boolean): Degree | undefined {
+  const at = (d: Degree) => pc(key.tonic + d.step) === pc(chord.root) && d.kind === chord.kind;
+  return tableOf(key, jazz).find(at) ?? (jazz ? tableOf(key, false).find(at) : undefined);
 }
 
 /** 로마 숫자 (조 밖 화음이면 빈 글) */
 export function chordRoman(chord: AccompChord, key: ModeKey): string {
-  return degreeOf(chord, key)?.roman ?? "";
+  return degreeOf(chord, key, true)?.roman ?? "";
+}
+
+const TRIADS: Partial<Readonly<Record<ChordKind, readonly ChordKind[]>>> = { major: ["M7", "7"], minor: ["m7"], dim: ["m7b5"] };
+/** 3화음을 같은 근음의 조 안 7화음으로 올린다 (C장조: C → CM7, Dm → Dm7, G → G7). 조 밖 화음과 이미 7화음인 것은 그대로 */
+export function jazzSeventh(chord: AccompChord, key: ModeKey): AccompChord {
+  const kinds = TRIADS[chord.kind];
+  if (!kinds) return chord;
+  const d = tableOf(key, true).find((x) => pc(key.tonic + x.step) === pc(chord.root) && kinds.includes(x.kind));
+  return d ? { ...chord, kind: d.kind } : chord;
 }
 
 /** 화음 음의 음 이름들 (근음부터) */
@@ -142,11 +195,33 @@ export function chordPitchClasses(chord: AccompChord): number[] {
 
 const SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FLAT_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
-const KIND_SUFFIX: Readonly<Record<ChordKind, string>> = { major: "", minor: "m", "7": "7", M7: "M7", m7: "m7", sus4: "sus4", sus2: "sus2", dim: "dim", aug: "aug", add9: "add9" };
+const KIND_SUFFIX: Readonly<Record<ChordKind, string>> = { major: "", minor: "m", "7": "7", M7: "M7", m7: "m7", sus4: "sus4", sus2: "sus2", dim: "dim", aug: "aug", add9: "add9", "6": "6", m6: "m6", m7b5: "m7♭5", dim7: "dim7", "7sus4": "7sus4" };
 
-/** 화음 이름 (영문 표기: C, Am, G7). flat이면 내림표 이름 (조표의 ♭ 쪽) */
+/** 텐션 표기 */
+export const TENSION_NAMES: Readonly<Record<Tension, string>> = { "9": "9", "11": "11", "13": "13", b9: "♭9", "#9": "♯9", "#11": "♯11", b13: "♭13" };
+/** 7을 9·11·13으로 바꿔 적는 종류의 앞 글 */
+const EXTENDED: Partial<Readonly<Record<ChordKind, string>>> = { "7": "", M7: "M", m7: "m" };
+
+/** 텐션까지 적은 종류 (G13, Dm9, C6/9, G7(♭9)) */
+function suffixOf(chord: AccompChord): string {
+  const list = Array.isArray(chord.tensions) ? (chord.tensions as readonly Tension[]) : [];
+  let rest = [...list];
+  let head = KIND_SUFFIX[chord.kind];
+  const stem = EXTENDED[chord.kind];
+  if (stem !== undefined) {
+    const natural = rest.filter((t) => t === "9" || t === "11" || t === "13").map(Number);
+    if (natural.length > 0) head = stem + String(Math.max(...natural));
+    rest = rest.filter((t) => t !== "9" && t !== "11" && t !== "13");
+  } else if ((chord.kind === "6" || chord.kind === "m6") && rest.includes("9")) {
+    head += "/9";
+    rest = rest.filter((t) => t !== "9");
+  }
+  return rest.length > 0 ? `${head}(${rest.map((t) => TENSION_NAMES[t]).join(", ")})` : head;
+}
+
+/** 화음 이름 (영문 표기: C, Am, G7, 텐션이 있으면 Dm9·G13). flat이면 내림표 이름 (조표의 ♭ 쪽) */
 export function chordName(chord: AccompChord, flat = false): string {
-  return (flat ? FLAT_NAMES : SHARP_NAMES)[pc(chord.root)]! + KIND_SUFFIX[chord.kind];
+  return (flat ? FLAT_NAMES : SHARP_NAMES)[pc(chord.root)]! + suffixOf(chord);
 }
 
 /** 조 이름 (C, Am, B♭ …) */
@@ -165,8 +240,8 @@ export function halfBarMeter(sig: Pick<TimeSigEvent, "beats" | "unit">): boolean
   return (sig.beats === 4 && sig.unit === 4) || (sig.beats === 2 && sig.unit === 2) || (sig.beats === 6 && sig.unit === 8) || (sig.beats === 12 && sig.unit === 8);
 }
 
-/** 구간을 칸으로 나눈다: 구간이 걸친 마디마다 한 칸 (반 마디면 둘로). 구간이 비면 빈 목록 */
-export function chordCells(timeSig: readonly TimeSigEvent[], range: readonly [Rat, Rat], span: ChordSpan): ChordCell[] {
+/** 구간을 칸으로 나눈다: 구간이 걸친 마디마다 한 칸 (반 마디면 둘로, 간격이 마디여도 halves에 든 마디는 둘로). 구간이 비면 빈 목록 */
+export function chordCells(timeSig: readonly TimeSigEvent[], range: readonly [Rat, Rat], span: ChordSpan, halves?: ReadonlySet<string>): ChordCell[] {
   if (cmp(range[1], range[0]) <= 0) return [];
   const first = barAt(timeSig, range[0]);
   const lastBar = barAt(timeSig, range[1]);
@@ -179,7 +254,7 @@ export function chordCells(timeSig: readonly TimeSigEvent[], range: readonly [Ra
     const sig = meterAt(timeSig, start);
     const whole = meterGrid(sig).measure;
     // 반 마디는 꽉 찬 마디이고 그 박자일 때만
-    if (span === "half" && !isPickup && halfBarMeter(sig) && cmp(sub(end, start), whole) === 0) {
+    if ((span === "half" || halves?.has(ratKey(start))) && !isPickup && halfBarMeter(sig) && cmp(sub(end, start), whole) === 0) {
       const mid = add(start, mul(whole, rat(1, 2)));
       out.push({ start, end: mid, bar, pickup: false }, { start: mid, end, bar, pickup: false });
     } else out.push({ start, end, bar, pickup: isPickup });
@@ -218,16 +293,18 @@ function piecesOf(notes: readonly Note[], cell: ChordCell, timeSig: readonly Tim
 }
 
 /** 칸 멜로디와 화음이 맞는 정도 (−0.6~1)와 화음 음 비율. 조각이 없으면 0과 undefined */
-function fitOf(pieces: readonly Piece[], chord: AccompChord): { fit: number; share: number | undefined } {
+function fitOf(pieces: readonly Piece[], chord: AccompChord, jazz: boolean): { fit: number; share: number | undefined } {
   const total = pieces.reduce((s, p) => s + p.weight, 0);
   if (total <= 0) return { fit: 0, share: undefined };
   const tones = CHORD_KINDS[chord.kind].map((s) => pc(chord.root + s));
-  const seventh = chord.kind === "7" ? pc(chord.root + 10) : undefined;
+  // 재즈는 7화음뿐이라 7음이 3화음 음만큼 맞는다고 보면 어느 화음이나 맞게 된다. 6화음의 6음은 3화음 음처럼 센다
+  const seventh = chord.kind === "7" || (jazz && chord.kind !== "6" && chord.kind !== "m6") ? tones[3] : undefined;
+  const seventhScore = jazz ? CHORD_SCORE.jazz.seventh : CHORD_SCORE.tone.seventh;
   let fit = 0;
   let hit = 0;
   for (const p of pieces) {
     if (seventh !== undefined && p.pc === seventh) {
-      fit += CHORD_SCORE.tone.seventh * p.weight;
+      fit += seventhScore * p.weight;
       hit += p.weight;
     } else if (tones.includes(p.pc)) {
       fit += CHORD_SCORE.tone.chord * p.weight;
@@ -238,16 +315,29 @@ function fitOf(pieces: readonly Piece[], chord: AccompChord): { fit: number; sha
 }
 
 /** 앞 화음에서 이 화음으로 갈 때의 이어짐 점수 */
-function moveBonus(prev: Degree | undefined, next: Degree | undefined, same: boolean): number {
+function moveBonus(prev: Degree | undefined, next: Degree | undefined, same: boolean, jazz: boolean): number {
+  if (jazz) return jazzMove(prev, next, same);
   const m = CHORD_SCORE.move;
   if (same) return m.same;
   if (!prev || !next) return 0;
-  const dominant = (d: Degree) => d.name === "V" || d.name === "V7";
-  if (dominant(prev) && next.name === "I") return m.dominantToTonic;
-  if (prev.name === "IV" && dominant(next)) return m.fourToFive;
-  if (prev.name === "ii" && dominant(next)) return m.twoToFive;
+  if (isDominant(prev) && next.name === "I") return m.dominantToTonic;
+  if (prev.name === "IV" && isDominant(next)) return m.fourToFive;
+  if (prev.name === "ii" && isDominant(next)) return m.twoToFive;
   if (prev.name === "IV" && next.name === "I") return m.fourToOne;
-  if (dominant(prev) && next.name === "IV") return m.fiveToFour;
+  if (isDominant(prev) && next.name === "IV") return m.fiveToFour;
+  return 0;
+}
+
+function jazzMove(prev: Degree | undefined, next: Degree | undefined, same: boolean): number {
+  const m = CHORD_SCORE.jazz.move;
+  if (same) return m.same;
+  if (!prev || !next) return 0;
+  if (isDominant(prev) && next.name === "I") return m.dominantToTonic;
+  if (prev.name === "ii" && isDominant(next)) return m.twoToFive;
+  if (prev.name === "vi" && next.name === "ii") return m.sixToTwo;
+  if (prev.name === "iii" && next.name === "vi") return m.threeToSix;
+  if (prev.name === "IV" && isDominant(next)) return m.fourToFive;
+  if (isDominant(prev) && next.name === "IV") return m.fiveToFour;
   return 0;
 }
 
@@ -279,7 +369,7 @@ export function guessAccompKey(melody: readonly Note[], keys: readonly KeyEvent[
  * 사람이 고정한 칸은 그 값만 지나고, 멜로디 음이 없는 칸은 앞 칸 화음을 잇는다 (범위 첫 칸이면 I). 못갖춘마디 칸은 고정하지 않았으면 쉼
  */
 export function suggestChords(melody: readonly Note[], options: SuggestOptions): CellSuggestion[] {
-  const cells = chordCells(options.timeSig, options.range, options.span);
+  const cells = chordCells(options.timeSig, options.range, options.span, options.halves);
   if (cells.length === 0) return [];
   const inRange = melody.filter((n) => cmp(add(n.start, n.dur), cells[0]!.start) > 0 && cmp(n.start, cells[cells.length - 1]!.end) < 0);
   const hasKeys = !!options.keys && options.keys.length > 0;
@@ -294,6 +384,7 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
     return best ? { tonic: best.tonic, mode: best.mode } : guessed;
   };
   const last = cells.length - 1;
+  const jazz = options.width === "jazz";
   const infos = cells.map((cell, i) => {
     const key = keyOf(cell);
     const pieces = piecesOf(inRange, cell, options.timeSig);
@@ -301,12 +392,15 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
     const candidates: ChordCandidate[] = degrees
       .map((d) => {
         const chord: AccompChord = { root: pc(key.tonic + d.step), kind: d.kind };
-        const { fit, share } = fitOf(pieces, chord);
-        return { chord, roman: d.roman, share, score: fit + (CHORD_SCORE.prior[d.name] ?? 0) };
+        const { fit, share } = fitOf(pieces, chord, jazz);
+        return { chord, roman: d.roman, share, score: fit + ((jazz ? CHORD_SCORE.jazz.prior[jazzKey(d)] : CHORD_SCORE.prior[d.name]) ?? 0) };
       })
       .sort((a, b) => b.score - a.score);
     const pin = options.pinned?.get(ratKey(cell.start));
     const pinned = options.pinned?.has(ratKey(cell.start)) ?? false;
+    const heard = pinned || cell.pickup ? undefined : options.found?.get(ratKey(cell.start));
+    // 재즈 폭이면 곡에서 찾은 3화음도 7화음으로 올린다
+    const found = heard && jazz ? jazzSeventh(heard, key) : heard;
     // 이 칸에서 지날 수 있는 것 (점수와 함께)
     const edge = (d: Degree | undefined) =>
       (i === 0 && d?.name === "I" ? CHORD_SCORE.edge.firstTonic : 0) +
@@ -314,14 +408,15 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
       (i === last - 1 && last > 0 && (d?.name === "V" || d?.name === "V7") ? CHORD_SCORE.edge.beforeLastDominant : 0);
     let states: { choice: CellChoice; score: number; free: boolean }[];
     if (pinned) states = [{ choice: pin ?? null, score: 0, free: false }];
+    else if (found) states = [{ choice: found, score: 0, free: false }];
     else if (cell.pickup) states = [{ choice: null, score: 0, free: false }];
     else if (pieces.length === 0) states = [{ choice: null, score: 0, free: true }];
     else
       states = candidates.map((c) => {
-        const d = degreeOf(c.chord, key);
+        const d = degreeOf(c.chord, key, jazz);
         return { choice: c.chord, score: c.score + edge(d), free: false };
       });
-    return { cell, key, pieces, candidates, pinned, states };
+    return { cell, key, pieces, candidates, pinned, found: found !== undefined, states };
   });
   // 동적 계획법: 칸마다 상태(지날 화음)별 가장 좋은 점수와 앞 상태
   type Step = { choice: CellChoice; total: number; back: number };
@@ -332,7 +427,8 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
     if (info.states.length === 1 && info.states[0]!.free) {
       // 멜로디 없는 칸: 앞 칸 화음을 잇는다 (첫 칸이면 I)
       if (!prevRow) {
-        const tonic: AccompChord = { root: info.key.tonic, kind: info.key.mode === "major" ? "major" : "minor" };
+        const major = info.key.mode === "major";
+        const tonic: AccompChord = { root: info.key.tonic, kind: jazz ? (major ? "M7" : "m7") : major ? "major" : "minor" };
         row.push({ choice: tonic, total: 0, back: -1 });
       } else prevRow.forEach((p, k) => row.push({ choice: p.choice, total: p.total, back: k }));
       table.push(row);
@@ -346,7 +442,7 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
       let best = -Infinity;
       let back = 0;
       prevRow.forEach((p, k) => {
-        const bonus = s.choice && p.choice ? moveBonus(degreeOf(p.choice, info.key), degreeOf(s.choice, info.key), sameChord(p.choice, s.choice)) : 0;
+        const bonus = s.choice && p.choice ? moveBonus(degreeOf(p.choice, info.key, jazz), degreeOf(s.choice, info.key, jazz), sameChord(p.choice, s.choice), jazz) : 0;
         const total = p.total + s.score + bonus;
         if (total > best + 1e-12) {
           best = total;
@@ -369,11 +465,33 @@ export function suggestChords(melody: readonly Note[], options: SuggestOptions):
     picks[i] = step.choice;
     at = step.back;
   }
-  return infos.map((info, i) => ({ cell: info.cell, key: info.key, candidates: info.candidates, choice: picks[i]!, pinned: info.pinned, hasMelody: info.pieces.length > 0 }));
+  return infos.map((info, i) => ({ cell: info.cell, key: info.key, candidates: info.candidates, choice: picks[i]!, pinned: info.pinned, found: info.found, hasMelody: info.pieces.length > 0 }));
+}
+
+/** 조 안의 화음 버튼 7개 (화음으로 시작). 장조 I ii iii IV V vi V7, 단조 i III iv V VI VII V7 순서 */
+export function keyChords(key: ModeKey): { readonly chord: AccompChord; readonly roman: string }[] {
+  const table = tableOf(key, false);
+  // 단조 표는 점수 순서라 버튼은 음 높이 순서로 놓고 V7만 끝에 둔다
+  const order = key.mode === "major" ? table : [...table].sort((a, b) => (a.name === "V7" ? 12 : a.step) - (b.name === "V7" ? 12 : b.step));
+  return order.map((d) => ({ chord: { root: pc(key.tonic + d.step), kind: d.kind }, roman: d.roman }));
+}
+
+/**
+ * 앞 화음 다음에 어울리는 화음 (기본 점수 + 이어짐 점수가 높은 순, 앞과 같은 화음은 뺀다). suggestChords와 같은 점수 표를 읽는다.
+ * 앞 화음이 없으면 으뜸화음이 처음이다
+ */
+export function nextChords(prev: AccompChord | null | undefined, key: ModeKey, count = 2): AccompChord[] {
+  const from = prev ? degreeOf(prev, key, true) : undefined;
+  return tableOf(key, false)
+    .map((d, i) => ({ chord: { root: pc(key.tonic + d.step), kind: d.kind } as AccompChord, i, score: (CHORD_SCORE.prior[d.name] ?? 0) + (prev ? moveBonus(from, d, false, false) : d.name === "I" ? CHORD_SCORE.edge.firstTonic : 0) }))
+    .filter((c) => !prev || !sameChord(c.chord, prev))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, count)
+    .map((c) => c.chord);
 }
 
 /** 직접 고른 화음의 후보 표시 (점수 없이 로마 숫자·비율만) */
 export function candidateOf(chord: AccompChord, melody: readonly Note[], cell: ChordCell, key: ModeKey, timeSig: readonly TimeSigEvent[]): ChordCandidate {
-  const { fit, share } = fitOf(piecesOf(melody, cell, timeSig), chord);
+  const { fit, share } = fitOf(piecesOf(melody, cell, timeSig), chord, false);
   return { chord, roman: chordRoman(chord, key), share, score: fit };
 }

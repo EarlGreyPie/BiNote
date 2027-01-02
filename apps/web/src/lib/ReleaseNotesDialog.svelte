@@ -120,13 +120,24 @@
   .body :global(p) {
     margin: 6px 0;
   }
+  .body :global(table) {
+    border-collapse: collapse;
+    margin: 6px 0;
+  }
+  .body :global(th),
+  .body :global(td) {
+    border: 1px solid var(--line);
+    padding: 4px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
   .body :global(code) {
     font-family: "D2Coding", monospace;
     font-size: var(--size-label);
   }
   .body :global(a),
   .links a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .links {
     display: flex;

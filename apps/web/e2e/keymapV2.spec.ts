@@ -23,18 +23,18 @@ test("v2: 피아노롤에서 Shift+→ 로 고르고, Esc로 풀고, Alt+. 로 �
   await page.keyboard.press("Alt+.");
   await page.keyboard.press("Delete");
   await expect(noteCount(page)).toHaveText("음 3개");
-  expect(await exportMml(page)).toMatch(/^MML@(l4)?cref;?$/);
+  expect(await exportMml(page)).toMatch(/^MML@(l4)?v8cref;?$/);
   // 곡 처음에서 Alt+. 로 첫 음 c를 고르고, Alt+Shift+→ 로 한 칸 뒤로 옮긴다
   await focusRoll(page);
   await page.keyboard.press("Home");
   await page.keyboard.press("Alt+.");
   await page.keyboard.press("Alt+Shift+ArrowRight");
-  expect(await exportMml(page)).toMatch(/^MML@(l4)?rcef;?$/);
+  expect(await exportMml(page)).toMatch(/^MML@(l4)?rv8cef;?$/);
   // Esc로 고르기를 풀고 자리를 곡 끝으로 보낸 뒤 Alt+, 로 앞 음(f)을 고른다
   await focusRoll(page);
   await page.keyboard.press("Escape");
   await page.keyboard.press("End");
   await page.keyboard.press("Alt+,");
   await page.keyboard.press("Delete");
-  expect(await exportMml(page)).toMatch(/^MML@(l4)?rce;?$/);
+  expect(await exportMml(page)).toMatch(/^MML@(l4)?rv8ce;?$/);
 });

@@ -1,16 +1,19 @@
 <script lang="ts">
-  import { INSTRUMENTS, type Song, type Track } from "@mmlce/core";
-  import { instrumentName, t } from "./i18n.svelte";
-  import VoiceOptions from "./VoiceOptions.svelte";
-  import { applyVoicePick, showVoiceOptions, VOICE_CURRENT, type ListenVoiceFieldOf } from "./listenVoice";
+  import type { Song, Track } from "@mmlce/core";
+  import { t } from "./i18n.svelte";
+  import { commandHint } from "./activeKeys.svelte";
+  import InstrumentButton from "./InstrumentButton.svelte";
   import Icon from "./Icon.svelte";
   import InlineName from "./InlineName.svelte";
   import TrackMenu from "./TrackMenu.svelte";
+  import type { PartTag } from "./duoPlay";
   import type { ScoreGroup } from "./scores";
+  import { SONG_SCOPE, scopeGroup, scoreScope, type PaneScope } from "./paneScope";
   import type { TrackChecks } from "./analysis";
   import { lastTrackOf } from "./addTrackPlan";
   import { movedTooFar } from "./longPress";
   import type { TrackActions } from "./trackActions";
+  import EmptyingMark from "./EmptyingMark.svelte";
   import LooseMark from "./LooseMark.svelte";
   import { dragStarted, dropSpot, dropTargetAt, isDragExempt, scoreRowId, type DropSpot } from "./trackDrag";
 
@@ -32,16 +35,22 @@
     /** 트랙 악기 (악보 악기와 다르면 줄에 알약으로 보인다) */
     trackInstrument: (track: Track) => string;
     actions: TrackActions;
+    /** 여러 명·여러 대가 나눠 맡는 악보의 이름표 (duoPlay.ts partTags) */
+    parts?: ReadonlyMap<string, PartTag> | undefined;
     /**
      * 새 배치의 왼쪽 트랙 목록 칸 (newLayout): 악보를 모두 펼친 채 시작하고, 한 줄에 색 점·이름·M·S·글자 수 막대만 둔다
      * (눈·잠금·악기는 줄 메뉴와 살펴보기 칸). 악보 머리 줄의 +로 그 악보에 트랙을 더한다
      */
     side?: boolean;
-    /** 실험실 듣기 소리 (트랙마다, 실험실이 꺼져 있으면 없음). 트랙 악기 목록 아래 묶음으로 보인다 */
-    voiceField?: ListenVoiceFieldOf | undefined;
+    /** 옆 칸: 곡 전체나 악보를 골랐으면 그것 (살펴보기 칸이 따라 바뀐다). 없으면 고른 트랙 */
+    scope?: PaneScope | undefined;
+    /** 옆 칸: 곡 전체 줄이나 악보 줄을 누르면. 접기·펼치기는 줄 앞 화살표와 ←/→가 맡는다 */
+    onscope?: ((scope: PaneScope) => void) | undefined;
+    /** 살펴보기 칸이 접혀 있을 때만: 고른 곡 전체 줄이나 악보 줄에 볼륨 버튼을 보이고, 누르면 곡·악보 볼륨 창을 그 범위로 연다 */
+    onvolume?: ((scope: PaneScope) => void) | undefined;
   }
 
-  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, side = false, voiceField }: Props = $props();
+  let { song, groups, chars, checks, colors, activeTrackId, charLimit, trackInstrument, actions, parts, side = false, scope, onscope, onvolume }: Props = $props();
 
   // 접기·펼치기: 기본은 고른 트랙이 든 악보만 펼침. 눌러서 바꾼 것은 고른 트랙이 바뀌면 되돌린다
   let collapsed = $state<ReadonlySet<number>>(new Set());
@@ -66,6 +75,14 @@
     if (side || g.number === activeGroup) collapsed = flip(collapsed);
     else opened = flip(opened);
   }
+
+  /** 옆 칸에서는 줄을 누르면 그 악보를 고른다. 다른 자리(폰, 이전 배치)에는 살펴보기 칸이 없어 접고 펼친다 */
+  function activateScore(g: ScoreGroup) {
+    const next = onscope && scoreScope(groups, g.number);
+    if (next) onscope!(next);
+    else toggle(g);
+  }
+  const scoped = $derived(scopeGroup(groups, scope));
 
   const trackOf = (id: string) => song.tracks.find((tr) => tr.id === id);
   const playerOf = (id: string) => song.players.find((p) => p.id === id);
@@ -199,9 +216,9 @@
   /** 끄는 동안 놓을 자리 표시와 막힌 자리 */
   const dropBlocked = (playerId: string) => !!drag && actions.moveTargets(drag.trackId).find((x) => x.playerId === playerId)?.reason;
 
-  /** 위·아래 화살표: 악보 줄과 트랙 줄 사이로 초점만 옮긴다 (고르기는 Enter). 롤의 화살표 편집으로 새지 않게 막는다 */
+  /** 위·아래 화살표: 곡 전체 줄, 악보 줄과 트랙 줄 사이로 초점만 옮긴다 (고르기는 Enter). 롤의 화살표 편집으로 새지 않게 막는다 */
   function moveFocus(from: HTMLElement, step: 1 | -1) {
-    const rows = [...listEl.querySelectorAll<HTMLElement>(".score-row[tabindex], .track-row[tabindex]")].filter((r) => r.offsetParent !== null);
+    const rows = [...listEl.querySelectorAll<HTMLElement>(".song-row[tabindex], .score-row[tabindex], .track-row[tabindex]")].filter((r) => r.offsetParent !== null);
     const i = rows.indexOf(from);
     rows[i + step]?.focus();
   }
@@ -209,6 +226,13 @@
   /** 키보드: Enter·Space는 누르기, 위·아래는 줄 옮기기, 메뉴 키·Shift+F10은 줄 메뉴 (F2 이름 바꾸기는 앱 단축키가 맡는다) */
   function rowKey(e: KeyboardEvent, activate: () => void, track: Track | undefined, playerId: string, score?: number) {
     if (e.target !== e.currentTarget) return;
+    const row = onscope && !track ? groups.find((g) => g.number === score) : undefined;
+    if (row && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isOpen(row) !== (e.key === "ArrowRight")) toggle(row);
+      return;
+    }
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       e.stopPropagation();
@@ -226,13 +250,39 @@
 
 <svelte:window onkeydowncapture={onwindowkeydown} />
 
+{#snippet volumeButton(of: PaneScope)}
+  <button class="ms volume" title={`${t("ui.volumeSheet")}…`} aria-label={`${t("ui.volumeSheet")}…`} onclick={(e) => (e.stopPropagation(), takeClick() && onvolume?.(of))}><Icon name="volume" size={13} />{t("ui.scopeVolumeButton")}</button>
+{/snippet}
+
 <div class="structure-list" class:side class:dragging={!!drag} bind:this={listEl}>
+  {#if onscope}
+    <!-- 곡 전체 줄: 굴려도 위에 붙어 있다 -->
+    <div
+      class="song-row"
+      class:on={scope?.kind === "song"}
+      role="button"
+      tabindex="0"
+      aria-pressed={scope?.kind === "song"}
+      title={t(onvolume ? "ui.scopeRowHelpFolded" : "ui.songRowHelp")}
+      onclick={() => onscope(SONG_SCOPE)}
+      onkeydown={(e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") rowKey(e, () => onscope(SONG_SCOPE), undefined, "");
+      }}
+    >
+      <span aria-hidden="true">♪</span>
+      <strong>{t("ui.scopeSong")}</strong>
+      <span class="spacer"></span>
+      <span class="muted ellipsis">{t("ui.songRowCount", { scores: groups.length, tracks: song.tracks.length })}</span>
+      {#if onvolume && scope?.kind === "song"}{@render volumeButton(SONG_SCOPE)}{/if}
+    </div>
+  {/if}
   {#each groups as g (g.number)}
     {@const player = playerOf(g.playerId)}
     {@const open = isOpen(g)}
     <div
       class="score-row"
       class:dim={!open}
+      class:on={scoped === g}
       class:banded
       style:--score-color={banded ? bandOf(g) : undefined}
       data-drop="score"
@@ -243,39 +293,38 @@
       role="button"
       tabindex="0"
       aria-expanded={open}
-      onclick={() => takeClick() && toggle(g)}
-      onkeydown={(e) => rowKey(e, () => toggle(g), undefined, g.playerId, g.number)}
+      aria-pressed={onscope ? scoped === g : undefined}
+      title={onscope ? t(onvolume ? "ui.scopeRowHelpFolded" : "ui.scoreRowHelp") : undefined}
+      onclick={() => takeClick() && activateScore(g)}
+      onkeydown={(e) => rowKey(e, () => activateScore(g), undefined, g.playerId, g.number)}
       oncontextmenu={(e) => (e.preventDefault(), openMenu(e, undefined, g.playerId, g.number))}
       onpointerdown={(e) => press(e, undefined, g.playerId, g.number)}
       onpointerup={release}
       onpointercancel={release}
       onpointermove={pressMove}
     >
-      <span class="twist"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
+      {#if onscope}
+        <button
+          class="twist fold"
+          tabindex="-1"
+          aria-expanded={open}
+          title={t(open ? "ui.scoreFold" : "ui.scoreUnfold")}
+          aria-label={t(open ? "ui.scoreFold" : "ui.scoreUnfold")}
+          onclick={(e) => (e.stopPropagation(), takeClick() && toggle(g))}><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></button
+        >
+      {:else}
+        <span class="twist"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
+      {/if}
       {#if banded}
         <button class="score-dot" title={t("ui.scoreToneMenu")} aria-label={t("ui.scoreToneMenu")} onclick={(e) => toneButton(e, g)}></button>
       {/if}
       <strong>{t("ui.scoreN", { n: g.number })}</strong>
       {#if player && side}
-        <!-- 악보 악기는 우클릭 메뉴 없이도 바로 고른다 (글처럼 보이되 누르면 목록) -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <select
-          class="side-inst"
-          title={t("ui.instrument")}
-          aria-label={t("ui.instrument")}
-          value={player.instrument.canonical}
-          onclick={(e) => e.stopPropagation()}
-          onkeydown={(e) => e.stopPropagation()}
-          onpointerdown={(e) => e.stopPropagation()}
-          onchange={(e) => actions.playerInstrument(player.id, e.currentTarget.value)}
-        >
-          {#if !INSTRUMENTS.some((i) => i.id === player.instrument.canonical)}
-            <option value={player.instrument.canonical}>{instrumentName(player.instrument.canonical)}</option>
-          {/if}
-          {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
-        </select>
+        <!-- 악보 악기는 우클릭 메뉴 없이도 바로 고른다 (글처럼 보인다) -->
+        <InstrumentButton target={{ kind: "score", id: player.id }} label={t("ui.instrument")} look="plain" />
         <span class="spacer"></span>
         <span class="muted count">{t("ui.scoreTrackCount", { count: g.trackIds.length })}</span>
+        {#if onvolume && scope && scoped === g}{@render volumeButton(scope)}{/if}
         <!-- 그 악보 끝에 트랙 더하기 (다 찬 악보면 새 악보를 더할지 묻는다). 마우스는 줄에 올리면 보이고 터치는 늘 보인다 -->
         <button
           class="ms add-here"
@@ -284,19 +333,7 @@
           onclick={(e) => (e.stopPropagation(), actions.addTrack(g.playerId, lastTrackOf(groups, g.number)))}><Icon name="plus" size={13} /></button
         >
       {:else if player}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <select
-          class="pill"
-          title={t("ui.instrument")}
-          value={player.instrument.canonical}
-          onclick={(e) => e.stopPropagation()}
-          onchange={(e) => actions.playerInstrument(player.id, e.currentTarget.value)}
-        >
-          {#if !INSTRUMENTS.some((i) => i.id === player.instrument.canonical)}
-            <option value={player.instrument.canonical}>{instrumentName(player.instrument.canonical)}</option>
-          {/if}
-          {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
-        </select>
+        <InstrumentButton target={{ kind: "score", id: player.id }} label={t("ui.instrument")} look="pill" />
         <span class="muted name"><InlineName value={player.name} title={t("ui.renameHelp")} onrename={(name) => actions.renamePlayer(player.id, name)} /></span>
       {/if}
       {#if !side}
@@ -310,12 +347,13 @@
         {#if track}
           {@const count = chars.get(id) ?? 0}
           {@const own = trackInstrument(track)}
-          {@const voice = voiceField?.(id)}
-          {@const heard = voice?.value && voice.state !== "missing" && !voice.gameLike ? voice.value : undefined}
           {@const view = actions.viewOf(id)}
+          {@const part = parts?.get(id)}
+          {#if part?.first}<div class="part" class:next={k > 0}>{part.text}</div>{/if}
           <div
             class="track-row"
-            class:on={id === activeTrackId}
+            class:on={id === activeTrackId && !scope}
+            class:near={id === activeTrackId && !!scope}
             class:lane={!!actions.inLane?.(id)}
             class:lifted={drag?.trackId === id}
             class:drop-before={drag?.over?.rowId === id && !drag.over.after}
@@ -329,7 +367,8 @@
             style:--score-color={banded ? bandOf(g) : undefined}
             role="button"
             tabindex="0"
-            aria-pressed={id === activeTrackId}
+            aria-pressed={id === activeTrackId && !scope}
+            aria-current={id === activeTrackId ? "true" : undefined}
             title={actions.toggleLane ? t("ui.laneTrackToggle") : undefined}
             onclick={(e) => takeClick() && ((e.ctrlKey || e.metaKey) && actions.toggleLane ? actions.toggleLane(id) : e.altKey && actions.openSecond ? actions.openSecond(id) : actions.select(id))}
             onkeydown={(e) => rowKey(e, () => (e.altKey && actions.openSecond ? actions.openSecond(id) : actions.select(id)), track, g.playerId)}
@@ -353,30 +392,11 @@
             <span class="idx">{k + 1}</span>
             {#if actions.isMelody(id)}<span class="melody" title={t("ui.melodyTrack")}>♪</span>{/if}
             <span class="tname"><InlineName value={track.name} title={t("ui.renameHelp")} onrename={(name) => actions.renameTrack(id, name)} trackId={id} /></span>
+            <EmptyingMark trackId={id} />
             <!-- 트랙 악기는 늘 보인다. 악보 악기와 다른 트랙만 강조색 테두리로 (악보 악기를 바꿔도 줄마다 무엇이 나는지 바로 보이게) -->
             {#if !side}
               <!-- 트랙 악기도 우클릭 메뉴 없이 바로 고른다. 악보 악기와 같게 고르면 악보 악기를 따른다 -->
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-              <select
-                class="pill small-pill"
-                class:own={!!player && own !== player.instrument.canonical}
-                title={t("ui.trackInstrumentHelp")}
-                aria-label={t("ui.trackInstrument")}
-                value={heard ? VOICE_CURRENT : own}
-                onclick={(e) => e.stopPropagation()}
-                onkeydown={(e) => e.stopPropagation()}
-                onpointerdown={(e) => e.stopPropagation()}
-                onchange={(e) => {
-                  // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다 (목록은 지금 악기로 되돌린다)
-                  if (applyVoicePick(e.currentTarget.value, voice)) e.currentTarget.value = heard ? VOICE_CURRENT : own;
-                  else actions.trackInstrument(id, e.currentTarget.value);
-                }}
-              >
-                {#if heard}<option value={VOICE_CURRENT}>{instrumentName(own)} · {t("ui.listenVoiceTag", { name: heard.name })}</option>{/if}
-                {#if !INSTRUMENTS.some((i) => i.id === own)}<option value={own}>{instrumentName(own)}</option>{/if}
-                {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
-                {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
-              </select>
+              <InstrumentButton target={{ kind: "track", id }} label={t("ui.trackInstrument")} title={t("ui.trackInstrumentHelp")} look="pill" own={!!player && own !== player.instrument.canonical} />
             {/if}
             {#if checks?.has(id)}
               {@const check = checks.get(id)!}
@@ -406,16 +426,16 @@
             <button
               class="ms"
               class:lit={track.mute}
-              title={t("ui.muteAllHelp")}
+              title={t("ui.muteAllHelp") + (id === activeTrackId ? commandHint("track.mute") : "")}
               onclick={(e) => (e.stopPropagation(), e.shiftKey ? actions.listenAll({ kind: track.mute ? "unmute" : "mute" }) : actions.listen(id, { mute: !track.mute }))}>{t("ui.muteShort")}</button
             >
-            <button class="ms" class:lit={track.solo} title={t("ui.solo")} onclick={(e) => (e.stopPropagation(), actions.listen(id, { solo: !track.solo }))}>{t("ui.soloShort")}</button>
+            <button class="ms" class:lit={track.solo} title={t("ui.solo") + (id === activeTrackId ? commandHint("track.solo") : "")} onclick={(e) => (e.stopPropagation(), actions.listen(id, { solo: !track.solo }))}>{t("ui.soloShort")}</button>
             <span class="bar" class:over={count > charLimit(id)} title={`${count} / ${charLimit(id)}`} role="img" aria-label={`${t("ui.inspectorChars")} ${count} / ${charLimit(id)}`}>
               <span style:width="{Math.min(100, (count / charLimit(id)) * 100)}%"></span>
             </span>
             {#if side}
               <!-- 넘침은 색만으로 알리지 않는다 -->
-              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="alert-triangle" size={13} /></span>{:else}<LooseMark trackId={id} />{/if}
+              {#if count > charLimit(id)}<span class="over-mark" title={`${count} / ${charLimit(id)}`}><Icon name="circle-alert" size={13} /></span>{:else}<LooseMark trackId={id} />{/if}
             {:else}
               <span class="count" class:over={count > charLimit(id)}>{count}</span><LooseMark trackId={id} />
             {/if}
@@ -458,11 +478,13 @@
     font-size: var(--size-body);
     container-type: inline-size;
   }
+  .song-row:focus-visible,
   .score-row:focus-visible,
   .track-row:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-focus);
     outline-offset: -2px;
   }
+  .song-row,
   .score-row,
   .track-row {
     display: flex;
@@ -494,7 +516,7 @@
   }
   .score-dot:hover,
   .score-dot:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-focus);
     outline-offset: 1px;
   }
   .score-row:first-child {
@@ -522,10 +544,8 @@
     touch-action: none;
     flex: none;
   }
-  @media (pointer: coarse) {
-    .grip {
-      width: 28px;
-    }
+  :global([data-density="roomy"]) .grip {
+    width: 28px;
   }
   .dragging,
   .dragging .grip,
@@ -539,17 +559,62 @@
     opacity: 0.5;
   }
   .drop-before {
-    box-shadow: inset 0 2px 0 var(--accent);
+    box-shadow: inset 0 2px 0 var(--accent-focus);
   }
   .drop-after {
-    box-shadow: inset 0 -2px 0 var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent-focus);
   }
   .drop-blocked {
     box-shadow: inset 0 0 0 2px var(--danger);
     cursor: not-allowed;
   }
-  .track-row.on {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  /* 여기부터 다음 연주자 몫 (둘이 나눠 연주) */
+  .part {
+    padding: 4px 8px 0;
+    font-size: var(--size-caption);
+    color: var(--muted);
+  }
+  .part.next {
+    margin-top: 3px;
+    border-top: 1px dashed var(--muted);
+  }
+  .track-row.on,
+  .score-row.on {
+    background: var(--accent-soft);
+  }
+  /* 곡 전체나 악보를 고른 동안 편집 중인 트랙: 고른 줄보다 옅게 남긴다 */
+  .track-row.near {
+    background: color-mix(in srgb, var(--accent-soft) 40%, transparent);
+  }
+  /* 트랙 줄이 아래로 지나가므로 바탕을 칸 색으로 채운다 */
+  .song-row {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .song-row.on {
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel);
+  }
+  .twist.fold {
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    min-width: 0;
+    min-height: 0;
+    height: 22px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+  }
+  .twist.fold:hover {
+    background: var(--bg-hover);
+  }
+  :global([data-density="roomy"]) .twist.fold {
+    width: 32px;
+    height: 32px;
   }
   /* 음량 레인에 같이 그리는 트랙 */
   .track-row.lane {
@@ -586,48 +651,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .pill {
-    font-size: var(--size-label);
-    min-height: 0;
-    height: 22px;
-    padding: 0 4px;
-    border-radius: var(--radius-pill);
-  }
-  .small-pill {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    color: var(--muted);
-  }
-  /* 옆 칸 악보 머리의 악기: 글처럼 보이는 고르기 칸 */
-  .side-inst {
-    min-width: 0;
-    max-width: 9em;
-    min-height: 0;
-    height: 22px;
-    padding: 0 2px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-inner);
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--size-label);
-    text-overflow: ellipsis;
-  }
   /* 좁은 옆 칸: 펼친 악보는 트랙이 바로 아래 보이므로 트랙 수를 빼서 악기 이름 자리를 만든다 (접은 악보는 그대로 보인다) */
   @container (max-width: 300px) {
     .score-row:not(.dim) .count {
       display: none;
     }
-  }
-  .side-inst:hover {
-    border-color: var(--line);
-    color: var(--text);
-  }
-  .small-pill.own {
-    border-color: var(--accent);
-    color: var(--text);
   }
   .ms {
     min-width: 24px;
@@ -637,11 +665,22 @@
     font-size: var(--size-caption);
     font-weight: 600;
   }
-  @media (pointer: coarse) {
-    .ms {
-      min-width: 32px;
-      height: 30px;
-    }
+  :global([data-density="roomy"]) .ms {
+    min-width: 32px;
+    height: 30px;
+  }
+  .ms.volume {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    padding: 0 6px;
+    font-weight: normal;
+  }
+  .ellipsis {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .ms.eye,
   .ms.lock {
@@ -694,12 +733,6 @@
     .track-row {
       gap: 4px;
     }
-    .small-pill {
-      flex: 0 1 auto;
-      min-width: 5em;
-      max-width: 6em;
-      text-overflow: ellipsis;
-    }
     .count {
       min-width: 2.2em;
     }
@@ -711,6 +744,7 @@
   }
   /* 옆 칸 (새 배치): 줄 높이를 밀도 단계로, 막대는 48, 머리 줄의 +는 올리면 보인다 (터치는 늘) */
   .side .track-row,
+  .side .song-row,
   .side .score-row {
     min-height: var(--row-regular);
   }
@@ -719,16 +753,14 @@
     width: 48px;
   }
   /* 옆 칸 터치 (아이패드 가로): 손잡이·M·S·막대를 조금 줄여 트랙 이름 자리를 낸다 */
-  @media (pointer: coarse) {
-    .side .grip {
-      width: 20px;
-    }
-    .side .ms {
-      min-width: 28px;
-    }
-    .side .bar {
-      width: 28px;
-    }
+  :global([data-density="roomy"]) .side .grip {
+    width: 20px;
+  }
+  :global([data-density="roomy"]) .side .ms {
+    min-width: 28px;
+  }
+  :global([data-density="roomy"]) .side .bar {
+    width: 28px;
   }
   .side .track-row {
     gap: var(--space-2);
@@ -789,10 +821,8 @@
     min-height: var(--ctl-h);
     padding: 0 12px;
   }
-  @media (pointer: coarse) {
-    .add-btn {
-      min-height: 44px;
-      min-width: 44px;
-    }
+  :global([data-density="roomy"]) .add-btn {
+    min-height: 44px;
+    min-width: 44px;
   }
 </style>

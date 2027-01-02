@@ -1,4 +1,4 @@
-import { add, cmp, eq, sub, usesTicks, ZERO, type LengthLimit, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, eq, gameNotes, sub, usesTicks, ZERO, type LengthLimit, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { canWriteExactly } from "./printer.js";
 
 /** 게임 음길이로 정확히 쓸 수 없는 조각 하나: 음(n) 길이나 음 사이 쉼표(r). at은 그 조각이 시작하는 곡 위치 */
@@ -28,8 +28,18 @@ export function tiedUnits<T extends Piece>(notes: readonly T[]): T[][] {
  * 출력기는 이런 조각을 게임 범위 밖 숫자(c128)로 적으므로, 편집으로 새로 만들면 안 되고 게임에 넣을 글로 내보낼 수도 없다
  */
 export function unwritableSpots(notes: readonly Piece[], limit: LengthLimit): UnwritableSpot[] {
-  // 틱 셈 게임(PC)은 어느 자리든 가장 가까운 틱으로 쓴다 (gameView). 그때 생기는 짧은 음·틈은 막지 않고 곡 검사가 알린다
+  // 틱 셈 게임(PC)은 어느 자리든 가장 가까운 틱으로 쓴다 (gameView). 그때 생기는 짧은 음·틈은 편집에서 막지 않고 곡 검사가 알린다.
+  // 게임에 넣을 글에서는 blockedTracks가 게임 모양으로 따로 본다
   if (usesTicks(limit)) return [];
+  return spotsOf(notes, limit);
+}
+
+/** 틱 셈 게임에 넣을 모양으로 옮긴 음에서 정확히 쓸 수 없는 조각 */
+function shapedSpots(notes: readonly Note[], limit: LengthLimit): UnwritableSpot[] {
+  return spotsOf(gameNotes(notes, limit).notes, limit);
+}
+
+function spotsOf(notes: readonly Piece[], limit: LengthLimit): UnwritableSpot[] {
   const out: UnwritableSpot[] = [];
   let pos: Rat = ZERO;
   for (const unit of tiedUnits(notes)) {
@@ -45,6 +55,17 @@ export function unwritableSpots(notes: readonly Piece[], limit: LengthLimit): Un
     if (cmp(end, pos) > 0) pos = end;
   }
   return out;
+}
+
+/** 곡 트랙의 음 목록 → 자리. 곡은 바뀌지 않는 객체라 편집마다 안 바뀐 트랙까지 다시 셈하지 않는다 */
+const trackSpots = new WeakMap<readonly Piece[], { readonly limit: LengthLimit; readonly spots: readonly UnwritableSpot[] }>();
+/** unwritableSpots와 같고, 같은 음 목록(곡 트랙의 notes)이면 앞 결과를 쓴다. 뒤에 고칠 배열에는 쓰지 않는다 */
+export function trackUnwritableSpots(notes: readonly Piece[], limit: LengthLimit): readonly UnwritableSpot[] {
+  const hit = trackSpots.get(notes);
+  if (hit && hit.limit === limit) return hit.spots;
+  const spots = unwritableSpots(notes, limit);
+  trackSpots.set(notes, { limit, spots });
+  return spots;
 }
 
 /** 게임이 못 읽는 길이 때문에 내보낼 수 없는 트랙과 그 자리 */
@@ -72,6 +93,11 @@ export function blockedTracks(song: Song, ids: readonly string[], limit: LengthL
   return ids.flatMap((trackId) => {
     const track = song.tracks.find((t) => t.id === trackId);
     if (!track) return [];
+    if (usesTicks(limit)) {
+      // 틱 셈 게임은 게임 모양(가장 가까운 틱)으로 옮긴 음을 본다: 가장 짧은 길이보다 짧은 음·틈만 걸린다
+      const exact = shapedSpots(track.notes, limit).filter((s) => !inside || (cmp(s.at, inside.to) < 0 && cmp(add(s.at, s.len), inside.from) > 0));
+      return exact.length > 0 ? [{ trackId, spots: exact }] : [];
+    }
     const joined = unwritableSpots(track.notes, limit);
     const spots = inside
       ? joined.filter((s) => cmp(s.at, inside.to) < 0 && cmp(add(s.at, s.len), inside.from) > 0)
@@ -79,3 +105,13 @@ export function blockedTracks(song: Song, ids: readonly string[], limit: LengthL
     return spots.length > 0 ? [{ trackId, spots }] : [];
   });
 }
+
+/** 이 트랙에서 곡의 길이 셈으로 정확히 쓸 수 없는 음 (길이나 앞 쉼표를 쓸 수 없음). 판정은 unwritableSpots 하나다 */
+export function unwritableNotes(track: Track, limit: LengthLimit): Note[] {
+  const spots = trackUnwritableSpots(track.notes, limit);
+  if (spots.length === 0) return [];
+  const at = new Set(spots.map((s) => ratKey(s.kind === "n" ? s.at : add(s.at, s.len))));
+  return [...track.notes].sort((a, b) => cmp(a.start, b.start)).filter((n) => at.has(ratKey(n.start)));
+}
+
+const ratKey = (r: Rat) => `${r.n}/${r.d}`;

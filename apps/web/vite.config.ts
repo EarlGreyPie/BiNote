@@ -27,16 +27,20 @@ function precacheList(info: { version: string }, notes: string, notesI18n: Recor
       // 실험실 받아 적기(basic-pitch·텐서플로)는 쓰는 사람만 처음 쓸 때 받는다: 미리 담지 않는다
       const lab = (f: string) => {
         const item = bundle[f]!;
-        if (f.includes("pitch.worker")) return true;
+        // 기타 프로 파일 읽기(alphaTab)도 처음 열 때 받는다 (src/lib/gpRead.ts)
+        if (f.includes("pitch.worker") || f.includes("gp.worker")) return true;
         // 일본어·중국어 글꼴(조각 수십 MB와 그 선언 CSS)은 그 언어로 처음 볼 때 쓰는 것만 받는다 (src/lib/localeFont.ts)
         if (item.type === "asset" && item.originalFileNames.some(isLocaleFontSource)) return true;
         // 받아 적기 조각 = basic-pitch를 담은 조각 (텐서플로도 함께 든다). 앱 첫 화면 조각에는 들지 않는다
-        return item.type === "chunk" && !item.isEntry && item.moduleIds.some((id) => id.includes("@spotify/basic-pitch"));
+        return item.type === "chunk" && !item.isEntry && item.moduleIds.some((id) => id.includes("@spotify/basic-pitch") || id.includes("@coderline/alphatab"));
       };
       files = Object.keys(bundle).filter((f) => !f.endsWith(".map") && !lab(f));
     },
     writeBundle() {
       const path = join(outDir, "sw.js");
+      // 스타일만 든 조각(글꼴 선언 등)의 .js는 목록을 만든 뒤에 빌드가 지운다. 없는 파일이 하나라도 있으면 서비스 워커가 설치되지 않는다
+      // (없는 주소에 앱 페이지를 대신 주는 서버에서는 드러나지 않는다)
+      files = files.filter((f) => existsSync(join(outDir, f)));
       const list = ["./", ...files.map((f) => `./${f}`), "./manifest.webmanifest", "./icon.svg", "./favicon.ico", "./apple-touch-icon.png",
         "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-192.png", "./icons/icon-maskable-512.png",
         "./licenses/GPL-3.0.txt", "./licenses/third-party.txt", "./licenses/fonts.txt"];

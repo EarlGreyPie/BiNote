@@ -37,7 +37,7 @@ describe("묶음 5: 마비꼬로 저장할 때 틱 셈으로 쓰기", () => {
   it("5-1 모바일 곡의 4분 5잇단을 켜고 저장: 글 l20ccc19cc, 틱 셈으로 96틱. 곡은 1/20 다섯 그대로", () => {
     const s = song([track("a", quintuplet())]);
     const { text, diagnostics } = writeMmi(s, { ticks: true });
-    expect(bare(melody(text))).toBe("l20ccc19cc");
+    expect(bare(melody(text))).toBe("l20v8ccc19cc");
     expect(parseMml(melody(text), { lengths: TICK }).end).toEqual(rat(96, 384));
     expect(s.tracks[0]!.notes[1]!.dur).toEqual(rat(1, 20));
     expect(diagnostics.map((d) => d.code)).toContain("mmi-ticked");

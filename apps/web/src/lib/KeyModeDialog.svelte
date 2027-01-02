@@ -27,13 +27,15 @@
 
 <script lang="ts">
   import { fifthsOf, otherMode, parseBarList, type BarRange, type KeyMode, type MinorKind } from "@mmlce/core";
+  import ApplyScope from "./ApplyScope.svelte";
+  import { initialLoopMode } from "./BarTargetRow.svelte";
   import { t } from "./i18n.svelte";
   import { LOW_SHARE } from "./keyMode";
   import type { TransposeScope } from "./TransposeDialog.svelte";
 
   /**
-   * 조성 변환 (실험실): 으뜸음은 그대로 두고 장조 곡을 같은 으뜸음 단조로, 단조 곡을 장조로 바꾼다.
-   * 범위·마디 칸은 조표에 맞추기·음정 변환 창과 같다. 지금 조는 음으로 추정해 채우고(조표가 있으면 그 조표 둘 가운데) 사용자가 고친다.
+   * 장조·단조 바꾸기 (실험실): 으뜸음은 그대로 두고 장조 곡을 같은 으뜸음 단조로, 단조 곡을 장조로 바꾼다.
+   * 범위·마디 칸은 조표에 맞추기·조옮김 창과 같다. 지금 조는 음으로 추정해 채우고(조표가 있으면 그 조표 둘 가운데) 사용자가 고친다.
    * 적용하면 바뀐 음을 고른 채로 창을 닫는다. 실행 취소 한 칸 (음과 조표가 함께)
    */
   interface Props {
@@ -52,13 +54,16 @@
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
   let scope = $state<TransposeScope>(initialScope);
-  let barMode = $state<"all" | "loop" | "typed">("all");
+  // svelte-ignore state_referenced_locally
+  let barMode = $state<"all" | "loop" | "typed">(initialLoopMode(loopBars, scopes));
   let barText = $state("");
   const typedBars = $derived(parseBarList(barText));
   const bars = $derived<readonly BarRange[] | undefined>(
     scope === "selection" || barMode === "all" ? undefined : barMode === "loop" ? (loopBars ? [loopBars] : []) : (typedBars ?? []),
   );
   const barSpan = (b: readonly [number, number]) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
+  /** 적용 버튼 옆에 적을 마디 */
+  const barsLabel = $derived(scope === "selection" ? undefined : barMode === "all" ? "all" : barMode === "loop" ? (loopBars ? barSpan(loopBars) : "") : typedBars ? barText.trim() : "");
 
   const segments = $derived(segmentsFor(scope, bars));
   /** 사용자가 고친 으뜸음 (구간 시작 자리 → 음 번호 % 12). 고치지 않은 구간은 추정 그대로 */
@@ -125,7 +130,7 @@
       {/if}
     </div>
     {#if barMode === "typed" && barText.trim() !== "" && !typedBars}
-      <p class="warn">{t("ui.volumeBarsInvalid")}</p>
+      <p class="msg-error">{t("ui.volumeBarsInvalid")}</p>
     {:else if barMode !== "all"}
       <p class="muted small">{t("ui.keyModeBarsHelp")}</p>
     {/if}
@@ -148,7 +153,7 @@
       <span>→ {keyName(tonics[i] ?? 0, target)}</span>
     </div>
     {#if (result.shares[i] ?? 1) < LOW_SHARE}
-      <p class="warn small">{t("ui.keyModeShareLow", { percent: percent(result.shares[i]) })}</p>
+      <p class="msg-warn small">{t("ui.keyModeShareLow", { percent: percent(result.shares[i]) })}</p>
     {/if}
     {#if s.alt && picked[segKey(s)] === undefined && chosenMode === undefined}
       <p class="muted small">{t("ui.keyModeAlt", { key: keyName(s.alt.tonic, s.alt.mode) })}</p>
@@ -185,14 +190,14 @@
     {#if result.percussion > 0}<li>{t("ui.keyModePercussion", { count: result.percussion })}</li>{/if}
     {#if result.outOfScale > 0}<li>{t("ui.keyModeOutOfScale", { count: result.outOfScale })}</li>{/if}
     {#if result.unisons > 0}<li>{t("ui.keyModeUnison", { count: result.unisons })}</li>{/if}
-    {#if result.folded > 0}<li class="warn">{t("ui.keyModeFolded", { count: result.folded })}</li>{/if}
-    {#if result.timbreKnown && result.timbre > 0}<li class="warn">{t("ui.keyModeTimbre", { count: result.timbre })}</li>{/if}
-    {#if result.overLimit.length > 0}<li class="warn">{t("ui.keyModeOverLimit", { names: result.overLimit.join(", ") })}</li>{/if}
-    {#if result.tabMissing > 0}<li class="warn">{t("ui.keyModeTabMissing", { count: result.tabMissing })}</li>{/if}
-    {#if result.invalid > 0}<li class="warn">{t("ui.keyModeInvalid", { count: result.invalid })}</li>{/if}
+    {#if result.folded > 0}<li class="msg-warn msg-row">{t("ui.keyModeFolded", { count: result.folded })}</li>{/if}
+    {#if result.timbreKnown && result.timbre > 0}<li class="msg-warn msg-row">{t("ui.keyModeTimbre", { count: result.timbre })}</li>{/if}
+    {#if result.overLimit.length > 0}<li class="msg-warn msg-row">{t("ui.keyModeOverLimit", { names: result.overLimit.join(", ") })}</li>{/if}
+    {#if result.tabMissing > 0}<li class="msg-warn msg-row">{t("ui.keyModeTabMissing", { count: result.tabMissing })}</li>{/if}
+    {#if result.invalid > 0}<li class="msg-warn msg-row">{t("ui.keyModeInvalid", { count: result.invalid })}</li>{/if}
   </ul>
   <div class="actions">
-    <span class="spacer"></span>
+    <ApplyScope scope={scopes.find((s) => s.id === scope)?.label} bars={barsLabel} />
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!canApply} onclick={apply}>{t("ui.keyModeApply")}</button>
   </div>
@@ -227,17 +232,12 @@
   .muted {
     color: var(--muted, inherit);
   }
-  .warn {
-    color: var(--warn, #c48a00);
-  }
-  p.warn {
+  .msg-error,
+  .msg-warn {
     margin: 6px 0 0;
   }
   ul {
     margin: 6px 0 0;
     padding-left: 1.2em;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

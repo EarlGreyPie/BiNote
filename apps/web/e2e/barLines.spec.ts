@@ -49,5 +49,5 @@ test("스윙 펴기: 2:1 스윙 8분을 곧은 8분으로", async ({ page }) => 
   await expect(snap.getByText("들으면 스윙이 사라집니다")).toBeVisible();
   await snap.getByRole("button", { name: "적용" }).click();
   await expect(snap).toHaveCount(0);
-  expect(await exportMml(page)).toBe("MML@l8ccddeeff;");
+  expect(await exportMml(page)).toBe("MML@l8v8ccddeeff;");
 });

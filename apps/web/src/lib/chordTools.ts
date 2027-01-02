@@ -1,5 +1,6 @@
 import { volumeForDb, dbOfVolume, add, barAt, barBounds, cmp, gridLines, positionToSeconds, toFloat, ZERO, type GameProfile, type Note, type Rat, type Song, type Track } from "@mmlce/core";
 import { trimmedCuts, trimmedTail } from "./mergeReport";
+import { reshapedNotes } from "./mergeTechnique";
 import { chordsPerScore, gameCharCounts, soundGroups, trackSource, widestLimit, type MergeLevel, type MergeTracksPlan } from "@mmlce/mml";
 
 /**
@@ -25,9 +26,8 @@ export function gameChars(song: Song, profile: GameProfile): Map<string, number>
   }
 }
 
-/** 게임 글자 수로 세는 함수 (없는 트랙은 원문 글자 수) */
-export function gameCharsOf(song: Song, profile: GameProfile): (id: string) => number {
-  const counts = gameChars(song, profile);
+/** 게임 글자 수로 세는 함수 (없는 트랙은 원문 글자 수). counts는 이미 센 글자 수 (gameChars) */
+export function gameCharsOf(song: Song, profile: GameProfile, counts: ReadonlyMap<string, number> = gameChars(song, profile)): (id: string) => number {
   return (id) => counts.get(id) ?? trackChars(song, id);
 }
 
@@ -70,14 +70,10 @@ export function defaultMergeRoles(song: Song, ids: readonly string[]): Record<st
   return Object.fromEntries(ids.map((id) => [id, id === sparse ? "remove" : "keep"]));
 }
 
-/** 처음 우선 트랙: 그 묶음에서 "멜로디"로 표시한 트랙 */
-export function defaultPriority(song: Song, ids: readonly string[]): string | undefined {
-  return ids.find((id) => song.tracks.find((t) => t.id === id)?.role === "melody");
-}
+/** "빼는 음 제한" 차례: 없음, 겹친 음만, 빼지 않음 (계산의 3·2·1단계) */
+export const MERGE_LEVELS: readonly MergeLevel[] = [3, 2, 1];
 
-export const MERGE_LEVELS: readonly MergeLevel[] = [1, 2, 3];
-
-/** 화음 병합 단계 기억 */
+/** 화음 병합 "빼는 음 제한" 기억 (처음 값 없음 = 3). 단계를 고르던 판에서 고른 값도 뜻이 같아 그대로 읽는다 */
 export const MERGE_LEVEL_KEY = "mmlce.mergeLevel";
 
 /** 화음 병합 "트랙은 남기고 옮길 수 있는 음만 몰기" 기억 (기본 꺼짐) */
@@ -88,8 +84,11 @@ export function parseMergePartial(raw: string | null): boolean {
 }
 
 export function parseMergeLevel(raw: string | null): MergeLevel {
-  return raw === "2" ? 2 : raw === "3" ? 3 : 1;
+  return raw === "2" ? 2 : raw === "1" ? 1 : 3;
 }
+
+/** 병합 창의 처음 제한. 고른 적 없이 "몰기"만 켜 둔 사용자는 전처럼 음을 빼지 않는다 (전에는 처음 값이 1이었다) */
+export const startMergeLevel = (raw: string | null, partial: boolean): MergeLevel => (raw === null && partial ? 1 : parseMergeLevel(raw));
 
 const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
 
@@ -132,12 +131,12 @@ const audible = (t: Track): Track => (t.mute || t.solo ? { ...t, mute: false, so
 /**
  * 병합 칸에서 들을 곡. 곡은 바꾸지 않고 새 곡을 만든다 (음 객체와 시간은 그대로 쓴다, 다시 셈하거나 반올림하지 않는다).
  * - before: 지금 곡, after: 병합 결과 곡 (빠진 음과 v를 올린 음이 함께 들린다)
- * - dropped: 묶음 트랙마다 빠지는 음과 줄어드는 끝부분만 남긴 지금 곡 (원래 트랙의 악기·v 그대로)
+ * - dropped: 묶음 트랙마다 빠지는 음, 줄어드는 끝부분, 당겨진 시작, 접은 떨기만 남긴 지금 곡 (원래 트랙의 악기·v 그대로)
  * groupOnly(이 트랙들만)거나 dropped면 묶음 밖 트랙은 빼고 묶음 트랙은 끄기·솔로를 푼다. 템포·박자·연주자는 그대로
  */
 export function mergeListenSong(
   song: Song,
-  result: Pick<MergeTracksPlan, "song" | "dropped"> & Partial<Pick<MergeTracksPlan, "trimmed">>,
+  result: Pick<MergeTracksPlan, "song" | "dropped"> & Partial<Pick<MergeTracksPlan, "trimmed" | "reshaped">>,
   ids: readonly string[],
   mode: MergeListenMode,
   groupOnly: boolean,
@@ -159,12 +158,14 @@ export function mergeListenSong(
   }
   if (mode === "dropped") {
     const gone = new Set(result.dropped.map((d) => d.note));
+    const changed = reshapedNotes(result);
     const tracks = song.tracks
       .filter((t) => group.has(t.id))
       .map((t) => {
         const { mml: _mml, ...rest } = t;
         const tails = (result.trimmed ?? []).filter((u) => u.trackId === t.id).flatMap(trimmedTail);
-        const notes = [...t.notes.filter((n) => gone.has(n)), ...tails].sort((a, b) => cmp(a.start, b.start));
+        const shaped = changed.filter((u) => u.trackId === t.id).flatMap((u) => u.notes.filter((n) => !gone.has(n)));
+        const notes = [...t.notes.filter((n) => gone.has(n)), ...tails, ...shaped].sort((a, b) => cmp(a.start, b.start));
         return audible({ ...rest, notes });
       });
     return { ...song, tracks };

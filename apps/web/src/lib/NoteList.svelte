@@ -14,10 +14,13 @@
     selected: ReadonlySet<string>;
     timeSig: readonly TimeSigEvent[];
     onpick: (note: Note) => void;
-    onclose: () => void;
+    /** 닫기 버튼 (새 배치의 목록 탭은 탭이 닫기를 대신하므로 없음) */
+    onclose?: (() => void) | undefined;
+    /** 탭 안: 이름을 되풀이하지 않고 한 줄 머리만 두며, 목록이 남는 높이를 다 쓴다 (스크롤바는 목록 하나) */
+    fill?: boolean;
   }
 
-  let { trackName, notes, selected, timeSig, onpick, onclose }: Props = $props();
+  let { trackName, notes, selected, timeSig, onpick, onclose, fill = false }: Props = $props();
   let onlyPicked = $state(false);
   let focus = $state(0);
   let list: HTMLUListElement;
@@ -71,15 +74,16 @@
   }
 </script>
 
-<section class="note-list" aria-label={t("ui.noteListTitle", { name: trackName })}>
+<section class="note-list" class:fill aria-label={t("ui.noteListTitle", { name: trackName })}>
   <header>
-    <strong>{t("ui.noteListTitle", { name: trackName })}</strong>
+    {#if !fill}<strong>{t("ui.noteListTitle", { name: trackName })}</strong>{/if}
     <span class="muted">{t("ui.noteListCount", { count: shown.length })}</span>
     <label><input type="checkbox" bind:checked={onlyPicked} /> {t("ui.noteListOnlyPicked")}</label>
+    {#if fill}<span class="muted help" title={t("ui.noteListHelp")}>{t("ui.noteListHelp")}</span>{/if}
     <span class="spacer"></span>
-    <button class="small" onclick={onclose}>{t("ui.close")}</button>
+    {#if onclose}<button class="small" onclick={onclose}>{t("ui.close")}</button>{/if}
   </header>
-  <p class="muted help">{t("ui.noteListHelp")}</p>
+  {#if !fill}<p class="muted help">{t("ui.noteListHelp")}</p>{/if}
   <ul role="listbox" aria-label={t("ui.noteListTitle", { name: trackName })} aria-multiselectable="true" bind:this={list}
     onfocusin={() => (inside = true)}
     onfocusout={(e) => {
@@ -128,7 +132,7 @@
   }
   .help {
     margin: 2px 0 4px;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   ul {
     list-style: none;
@@ -139,6 +143,26 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-check);
   }
+  .fill {
+    flex: 1 1 0;
+  }
+  .fill header {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .fill .help {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fill ul {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    margin-top: 4px;
+  }
   li {
     display: grid;
     grid-template-columns: 4.5em 3.5em 3.5em 3em 1em;
@@ -148,13 +172,13 @@
     font-variant-numeric: tabular-nums;
   }
   li:hover {
-    background: var(--hover, rgba(127, 127, 127, 0.12));
+    background: var(--bg-hover);
   }
   li.picked {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    background: var(--accent-soft);
   }
   li:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-focus);
     outline-offset: -2px;
   }
   li.empty {

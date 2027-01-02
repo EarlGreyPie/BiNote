@@ -48,9 +48,16 @@ async function sendsSong(page: Page, act: () => Promise<void>): Promise<void> {
   expect(await page.evaluate(() => window.__postFails)).toEqual([]);
 }
 
-/** 나눌 자리 보기를 켠다 (곡이 바뀔 때마다 곡을 워커로 넘긴다) */
+/** 나누기를 한 번 실행하고 나눌 자리 보기를 켠다 (그 뒤로 곡이 바뀔 때마다 곡을 워커로 넘긴다) */
 async function showSplitPreview(page: Page): Promise<void> {
-  await sendsSong(page, () => menu(page, "보기", "표시", /악보책 나눌 자리 보기/));
+  await sendsSong(page, async () => {
+    await menu(page, "곡", /^글자 수 맞추기/, /^악보책 나누기/);
+    const window = page.locator("dialog[open]");
+    await expect(window.getByText(/나눌 필요가 없습니다|권으로 나눴습니다/).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(window).toHaveCount(0);
+  });
+  await menu(page, "보기", "표시", /악보책 나눌 자리 보기/);
 }
 
 /** 첫 트랙의 음을 모두 고른다 */
@@ -96,7 +103,7 @@ test("음을 복사해 붙이거나 템포·마커를 넣은 곡도 워커로 �
   await page.getByRole("button", { name: "곡", exact: true }).click();
   await page.getByRole("menuitem", { name: /^글자 수 맞추기/ }).first().click();
   await page.getByRole("menuitem", { name: /^악보책 나누기/ }).first().click();
-  await expect(dialog.getByText(/\d+권으로 나눴습니다|나눌 필요가 없습니다|한 권에 들어갑니다/).first()).toBeVisible();
+  await expect(dialog.getByText(/\d+권으로 나눴습니다|나눌 필요가 없습니다|한 장에 들어갑니다/).first()).toBeVisible();
   expect(await page.evaluate(() => window.__postFails)).toEqual([]);
 });
 

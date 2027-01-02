@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { expect, menu, openApp, test } from "./fixtures";
+import { acceptAsks, expect, menu, openApp, test } from "./fixtures";
 
 // Basic Scriptor가 원본의 한 구간만 받아 적은 MIDI (0에 BS:clip 마커): 가져오면 원곡 어긋남을 구간 시작에 맞춘다
 
@@ -29,7 +29,7 @@ async function openMidi(page: Page, bytes: number[]): Promise<void> {
 
 test("BS:clip MIDI와 그 원곡을 함께 놓고 가져오면 원곡 어긋남이 구간 시작이 되고, 세 보기 모두 같은 값이다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
-  page.on("dialog", (d) => void d.accept());
+  await acceptAsks(page);
   await openApp(page);
   const wav = [...readFileSync(TONE)];
   await page.evaluate(

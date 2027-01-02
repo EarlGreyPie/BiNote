@@ -1,4 +1,4 @@
-import { add, normalizeTempo, trackInstrument, type GameProfile, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, normalizeTempo, rat, trackInstrument, type GameProfile, type Rat, type Song } from "@mmlce/core";
 import { chordsPerScore } from "./clipboard.js";
 import { mergeTies } from "./compare.js";
 import { gameScores, withoutDefaultStart } from "./game-output.js";
@@ -71,6 +71,49 @@ export function gameTimeline(whole: Song, profile: GameProfile, player?: string)
 /** 시간표를 비교용 한 글로 */
 export function timelineText(t: GameTimeline): string {
   return [...t.scores, ...[...t.events].map(([key, list]) => `${key}:${list.join(",")}`).sort()].join("\n");
+}
+
+/** 악보 한 줄(scores)을 템포와 끝으로 되읽는다 */
+function readScore(line: string): { readonly tempo: readonly { readonly at: Rat; readonly text: string }[]; readonly end: Rat } | undefined {
+  const m = /^.* t=(\S*) end=(\d+)\/(\d+)$/.exec(line);
+  if (!m) return undefined;
+  const tempo = m[1]!.split(";").filter((x) => x !== "").map((text) => {
+    const [n, d] = text.split(":")[0]!.split("/");
+    return { at: rat(Number(n), Number(d)), text };
+  });
+  return { tempo, end: rat(Number(m[2]), Number(m[3])) };
+}
+
+const tempoUntil = ({ tempo }: { readonly tempo: readonly { readonly at: Rat; readonly text: string }[] }, end: Rat) => tempo.filter((e) => cmp(e.at, end) < 0).map((e) => e.text).join(";");
+
+/**
+ * 여러 악보를 한 악보로 합쳤을 때 바라는 시간표 (여러 악보를 하나로 병합의 받아들이는 기준). 시간표마다 악보는 하나여야 한다.
+ * - 음: 소리 묶음이 같은 것끼리 모두 모은다 (같은 음이 둘이면 둘 다)
+ * - 끝: 가장 늦은 악보의 끝
+ * - 템포: 가장 늦게 끝나는 악보의 템포. 먼저 끝나는 악보에는 그 뒤 템포가 적히지 않으므로, 그 악보가 끝나기 전 템포만 견준다.
+ *   끝에 붙은 템포(끝 쉼표를 지키려고 적은 t)는 소리가 없어 뺀다. 겹치는 동안의 템포가 다르면 어느 쪽에 맞춰도 소리가 달라지므로 합치지 않는다 (undefined)
+ * 결과 곡의 시간표도 이 함수를 지나 견준다 (끝에 붙은 템포가 같은 방법으로 빠지게). name: 합친 악보의 연주자 id
+ */
+export function joinTimelines(timelines: readonly GameTimeline[], name: string): GameTimeline | undefined {
+  const read = timelines.filter((t) => t.scores.length > 0).map((t) => (t.scores.length === 1 ? readScore(t.scores[0]!) : undefined));
+  let last: NonNullable<(typeof read)[number]> | undefined;
+  for (const s of read) {
+    if (!s) return undefined;
+    if (!last || cmp(s.end, last.end) > 0) last = s;
+  }
+  if (!last) return { scores: [], events: new Map() };
+  for (const s of read) {
+    if (tempoUntil(s!, s!.end) !== tempoUntil(last, s!.end)) return undefined;
+  }
+  const events = new Map<string, string[]>();
+  for (const t of timelines) {
+    for (const [key, list] of t.events) {
+      const joined = `${name}#0${key.slice(key.indexOf("|"))}`;
+      events.set(joined, [...(events.get(joined) ?? []), ...list]);
+    }
+  }
+  for (const list of events.values()) list.sort();
+  return { scores: [`${name}#0 t=${tempoUntil(last, last.end)} end=${r(last.end)}`], events };
 }
 
 /**

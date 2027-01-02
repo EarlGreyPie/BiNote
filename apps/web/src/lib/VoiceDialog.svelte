@@ -127,7 +127,7 @@
   {#if usable[mode]}
     <p class="muted">{t("ui.voiceMoved", { count: result.moved })}</p>
     {#if result.blocked > 0}
-      <p class="warn">{t("ui.voiceBlocked", { count: result.blocked })}</p>
+      <p class="msg-warn">{t("ui.voiceBlocked", { count: result.blocked })}</p>
     {/if}
   {/if}
   <footer class="actions">
@@ -165,8 +165,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

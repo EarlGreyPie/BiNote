@@ -72,9 +72,9 @@ export interface SnapResult {
 /**
  * 표시 자리 사이 템포가 range 밖이면 그 간격을 끝내는 뒤쪽 음을 표시에서 뺀다 (뒤쪽이 구간 끝 고정점이면 앞쪽 음).
  * 범위 밖이 없어질 때까지 되풀이한다. 정수 반올림·합치기까지 친 tempoThrough 결과로도 다시 본다. 뺀 음 자리를 돌려준다.
- * marks·times의 처음과 끝은 고정점이라 빼지 않는다 (표시가 고정점 둘만 남으면 더 볼 것이 없다)
+ * marks·times의 처음과 끝은 빼지 않는다. 둘만 남아도 범위 밖이면 plan이 없다. 원곡에 템포 맞추기(tempoFit)도 쓴다
  */
-function dropOutOfRange(
+export function dropOutOfRange(
   tempo: readonly TempoEvent[],
   marks: Rat[],
   times: number[],
@@ -90,7 +90,6 @@ function dropOutOfRange(
     times.splice(k, 1);
   };
   for (;;) {
-    if (marks.length <= 2 && dropped.length > 0) return { plan: undefined, dropped };
     if (range) {
       const bad = marks.findIndex((at, i) => {
         if (i === 0) return false;
@@ -98,6 +97,7 @@ function dropOutOfRange(
         return !(bpm >= range.min - 0.5 && bpm < range.max + 0.5);
       });
       if (bad > 0) {
+        if (marks.length <= 2) return { plan: undefined, dropped };
         drop(bad);
         continue;
       }
@@ -105,6 +105,7 @@ function dropOutOfRange(
     const plan = tempoThrough(tempo, marks, times, { slack, range });
     const first = plan?.clamped?.[0];
     if (!plan || !first) return { plan, dropped };
+    if (marks.length <= 2) return { plan: undefined, dropped };
     // 반올림·합치기로 범위를 넘은 묶음: 그 묶음 시작 다음 자리를 뺀다
     const start = marks.findIndex((at) => cmp(at, first.at) === 0);
     drop(Math.min(marks.length - 1, start + 1));

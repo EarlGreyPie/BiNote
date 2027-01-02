@@ -1,7 +1,8 @@
 import { add, cmp, mul, rat, sub, ZERO, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
+import { joinsPitches, fallsSilent, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
 import { shortestLength } from "./note-length.js";
+import { tieTroubles } from "./tie-crossing.js";
 import { isCleanTrack, replaceNotes, trackIndex, type TrackIndex } from "./note-edit.js";
 
 /**
@@ -54,6 +55,10 @@ export interface GraceResult {
   /** 만든 꾸밈음과 본음 (적용 뒤 고른 음으로 쓴다) */
   readonly ids: readonly string[];
   readonly skipped: GraceSkipped;
+  /** 꾸밈음과 본음을 이은 &가 음색 경계를 넘는 곳 수 */
+  readonly zoneCrossings: number;
+  /** 그 가운데 게임에서 틀린 높이로 난다고 잰 곳 수 (tie-crossing.ts) */
+  readonly zoneWrong: number;
   /** 이 길이·방식으로 고른 모든 본음에 붙일 수 있는 최대 개수 (본음이 하나도 없으면 0) */
   readonly max: number;
   /** 개수가 최대를 넘어 아무것도 바꾸지 않음 */
@@ -223,7 +228,7 @@ export function graceMax(song: Song, picked: readonly Note[], options: Pick<Grac
   return each.length === 0 ? undefined : Math.min(...each);
 }
 
-/** 꾸밈음 높이가 MIDI 범위 밖이거나 & 사슬 높이 차가 너무 크면 그 까닭 */
+/** 꾸밈음 높이가 MIDI 범위 밖이거나 이 악기에서 소리 나지 않거나 & 사슬 높이 차가 너무 크면 그 까닭 */
 function pitchTrouble(
   own: TrackIndex,
   trackId: string,
@@ -232,10 +237,10 @@ function pitchTrouble(
   options: Pick<GraceOptions, "tie" | "instrumentOf">,
   profile: GameProfile,
 ): "range" | "bend" | undefined {
-  if (pitches.some((p) => p < 0 || p > 127)) return "range";
+  const range = soundingRangeOf(profile, options.instrumentOf?.(trackId));
+  if (pitches.some((p) => p < 0 || p > 127) || fallsSilent(main.pitch, pitches, range)) return "range";
   if (!options.tie) return undefined;
   // & 사슬: 첫 꾸밈음부터 본음과 본음에 이어진 음까지. 재생처럼 접은 높이로 첫 음과의 차를 잰다
-  const range = soundingRangeOf(profile, options.instrumentOf?.(trackId));
   const chain: number[] = [...pitches, main.pitch];
   const sorted = own.sorted;
   let at = own.indexOf(main.id);
@@ -290,7 +295,7 @@ export function planGrace(song: Song, picked: readonly Note[], options: GraceOpt
   const measured = graceMax(song, picked, options, profile);
   const max = measured ?? 0;
   const k = options.offsets.length;
-  const none = { changes: [], made: 0, ids: [], skipped, max };
+  const none = { changes: [], made: 0, ids: [], skipped, zoneCrossings: 0, zoneWrong: 0, max };
   if (k === 0 || targetsOf(song, picked).length === 0) return { ...none, tooMany: false };
   if (measured !== undefined && k > measured) return { ...none, tooMany: true };
   const total = mul(options.length, rat(k));
@@ -299,6 +304,8 @@ export function planGrace(song: Song, picked: readonly Note[], options: GraceOpt
   const touched = new Set<string>();
   const ids: string[] = [];
   let made = 0;
+  let zoneCrossings = 0;
+  let zoneWrong = 0;
   const indexOf = indexer(tracks);
   // 깔끔한 트랙(음이 겹치지 않음)에서는 앞 본음을 고친 것이 뒤 본음의 자리 판정을 바꾸지 않는다 (고치는 곳이 그 본음과
   // 바로 앞 음·같은 때 화음 음뿐이다). 그래서 트랙마다 첫 바꿈만 바로 넣고 나머지는 모아 replaceNotes를 한 번 더 부른다
@@ -349,14 +356,19 @@ export function planGrace(song: Song, picked: readonly Note[], options: GraceOpt
         const later = pending.get(trackId) ?? new Map<string, Note>();
         for (const [id, n] of changes) later.set(id, n);
         pending.set(trackId, later);
-      } else tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys())));
+      } else tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys()), joinsPitches(profile)));
       touched.add(trackId);
     }
     ids.push(...graces.map((g) => g.id), main.id, ...(fit.edits ?? []).filter((e) => e.note.id !== main.id && options.timing === "on").map((e) => e.note.id));
+    if (options.tie) {
+      const zones = tieTroubles(profile, options.instrumentOf?.(tg.trackId), [...graces, byTrack.get(tg.trackId)?.get(main.id) ?? main]);
+      zoneCrossings += zones.crossings;
+      zoneWrong += zones.wrong;
+    }
     made++;
   }
-  for (const [trackId, changes] of pending) tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys())));
+  for (const [trackId, changes] of pending) tracks.set(trackId, replaceNotes(tracks.get(trackId) ?? [], changes, new Set(changes.keys()), joinsPitches(profile)));
   const changes = song.tracks.filter((t) => touched.has(t.id)).map((t) => ({ trackId: t.id, notes: tracks.get(t.id)! }));
   // 고르지 않은 화음 음은 같은 화음의 본음 여럿이 함께 늦출 수 있다 (같은 음은 한 번만)
-  return { changes, made, ids: [...new Set(ids)], skipped, max, tooMany: false };
+  return { changes, made, ids: [...new Set(ids)], skipped, zoneCrossings, zoneWrong, max, tooMany: false };
 }

@@ -81,10 +81,10 @@
   {/if}
   <p class="muted">{result.moved > 0 ? t("ui.retuneCount", { count: result.moved }) : t("ui.retuneNothing")}</p>
   {#if result.kept > 0}
-    <p class="warn">{t("ui.retuneKept", { count: result.kept })}</p>
+    <p class="msg-warn">{t("ui.retuneKept", { count: result.kept })}</p>
   {/if}
   {#if result.folded > 0}
-    <p class="warn">{t("ui.transposeFolded", { count: result.folded })}</p>
+    <p class="msg-warn">{t("ui.transposeFolded", { count: result.folded })}</p>
   {/if}
   <footer class="actions">
     <span class="spacer"></span>
@@ -125,8 +125,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

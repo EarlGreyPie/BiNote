@@ -9,6 +9,8 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import { portal } from "./portal";
   import { coarsePointer } from "./mmlPad.svelte";
+  import { menuTips, tipOf } from "./menuTip.svelte";
+  import { hoverBar, joinBar, moveBar, type BarMenu } from "./menuBar";
   import { flyoutPlace, nextRow, subMenuMode } from "./menuNav";
   import { t } from "./i18n.svelte";
 
@@ -29,11 +31,15 @@
     tops?: readonly { label: string; items: readonly MenuItem[]; extra?: Snippet | undefined; guide?: string }[];
     /** 판 맨 아래에 붙이는 내용 (재생 선택 판의 템포 표시·전체 음량 등) */
     extra?: Snippet | undefined;
+    /** 글자 옆에 펼침 화살표를 둔다 (메뉴처럼 보이지 않는 자리) */
+    caret?: boolean;
     /** 짚어 주기 이름표 (메뉴 단추) */
     guide?: string;
+    /** 상단 메뉴 줄의 메뉴: 줄의 다른 메뉴가 열려 있으면 마우스를 올리거나 ←→로 넘어온다 */
+    bar?: boolean;
   }
 
-  let { label = "", icon, title, align = "left", items, tops, extra, guide }: Props = $props();
+  let { label = "", icon, title, align = "left", items, tops, extra, caret = false, guide, bar = false }: Props = $props();
   /** 접힌 위 메뉴에서 연 맨 위 메뉴 (tops 안 자리) */
   let topIndex = $state<number | undefined>(undefined);
   /** 지금 판에 보이는 항목 (접힌 위 메뉴면 고른 맨 위 메뉴의 항목) */
@@ -67,8 +73,29 @@
     };
   }
 
+  /** 옆 메뉴에서 마우스를 올려 연 채로 아직 누르지 않았는지 */
+  let hovered = false;
+  let self: BarMenu | undefined;
+  $effect(() => {
+    if (!bar) return;
+    self = { button, opened: () => open, show: showFromBar, hide: close };
+    return joinBar(self);
+  });
+  function showFromBar(how: "pointer" | "keyboard") {
+    place();
+    open = true;
+    hovered = how === "pointer";
+    button.focus({ preventScroll: true });
+    void keepInside();
+    if (how === "keyboard") void tick().then(() => focusRow(panel, 1));
+  }
+  function onbuttonenter(e: PointerEvent) {
+    if (self && isHover(e)) hoverBar(self);
+  }
+
   function close() {
     open = false;
+    hovered = false;
     sub = undefined;
     topIndex = undefined;
   }
@@ -90,8 +117,15 @@
     if (index !== undefined) panel?.querySelector<HTMLButtonElement>(`[data-top="${index}"]`)?.focus();
   }
 
-  function toggle() {
+  function toggle(e: MouseEvent) {
+    // 올려서 막 열린 메뉴를 이어서 눌러도 닫지 않는다 (누르려던 것은 여는 것이다)
+    if (open && hovered && e.detail > 0) {
+      hovered = false;
+      return;
+    }
     if (open) return close();
+    // 사파리는 누른 단추에 초점을 두지 않는다: 두지 않으면 ←→가 메뉴가 아니라 곡에 닿는다
+    if (bar) button.focus({ preventScroll: true });
     place();
     open = true;
     void keepInside();
@@ -219,6 +253,9 @@
     } else if (e.key === "ArrowLeft" && !sub && topIndex !== undefined) {
       e.preventDefault();
       void hideTop();
+    } else if (self && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !(sub && (el === subPanel || sub.mode === "drill")) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      moveBar(self, e.key === "ArrowRight" ? 1 : -1);
     }
   }
 
@@ -238,13 +275,15 @@
     void showSub(index, e.currentTarget as HTMLElement, keyboard);
   }
 
+  /** 마우스나 떠 있는 펜인지 (손가락과 화면에 닿은 펜은 아니다) */
+  const isHover = (e: PointerEvent) => e.pointerType === "mouse" || (e.pointerType === "pen" && e.buttons === 0);
+
   /**
    * 마우스나 떠 있는 펜으로 옆 펼침 메뉴를 쓸 때는 올려 두기만 해도 하위 판이 바뀐다(누르는 것도 된다).
    * 손가락·화면에 닿은 펜은 누를 때만 연다
    */
   function onrowenter(index: number, e: PointerEvent) {
-    const hover = e.pointerType === "mouse" || (e.pointerType === "pen" && e.buttons === 0);
-    if (!hover || sub?.mode === "drill") return;
+    if (!isHover(e) || sub?.mode === "drill") return;
     // 좁은 화면이라 옆에 펼칠 자리가 없으면 올려 두기로는 판을 바꾸지 않는다 (누를 때만)
     if (subMenuMode(false, innerWidth, panel?.getBoundingClientRect().width ?? 220) === "drill") return;
     const it = shown[index];
@@ -262,14 +301,14 @@
     role="menuitem"
     class="menu-item"
     disabled={item.disabled}
-    title={item.title}
+    {...tipOf(item.title)}
     data-row={row}
     data-guide={item.guide}
     onclick={() => choose(item)}
     onpointerenter={row === undefined ? undefined : (e) => onrowenter(row, e)}
   >
     <span class="check">{item.checked ? "✓" : ""}</span>
-    <span class="label">{item.label}</span>
+    <span class="label">{item.label}{#if item.note}<small class="note">{item.note}</small>{/if}</span>
     {#if item.hint}<span class="hint">{item.hint}</span>{/if}
   </button>
 {/snippet}
@@ -286,7 +325,7 @@
         aria-haspopup="menu"
         aria-expanded={sub?.index === i}
         disabled={subDisabled(item)}
-        title={item.title}
+        {...tipOf(item.title)}
         data-row={i}
         data-sub=""
         data-guide={item.guide}
@@ -316,9 +355,10 @@
     bind:this={button}
     data-guide={guide}
     onclick={toggle}
+    onpointerenter={bar ? onbuttonenter : undefined}
     onkeydown={onbuttonkeydown}
   >
-    {#if icon}<Icon name={icon} />{/if}{label}
+    {#if icon}<Icon name={icon} />{/if}{label}{#if caret}<Icon name="chevron-down" size={12} />{/if}
   </button>
   {#if open}
     <div
@@ -327,6 +367,7 @@
       tabindex="-1"
       bind:this={panel}
       use:portal
+      use:menuTips
       {onkeydown}
       style:top="{pos.top}px"
       style:left={align === "right" ? "auto" : `${pos.left}px`}
@@ -384,6 +425,7 @@
         aria-label={openSub.label}
         bind:this={subPanel}
         use:portal
+        use:menuTips
         {onkeydown}
         style:top="{subPos.top}px"
         style:left={subPos.left === undefined ? "auto" : `${subPos.left}px`}
@@ -432,27 +474,36 @@
     border-radius: var(--radius-inner);
   }
   .menu-item:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--bg-hover);
   }
   .menu-item:disabled {
     opacity: var(--disabled-opacity);
   }
   .check {
     width: 1em;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .label {
     flex: 1;
   }
-  .hint {
-    color: var(--muted);
+  .note {
+    display: block;
+    max-width: 24em;
+    color: var(--text-secondary);
     font-size: var(--size-caption);
+  }
+  .hint {
+    color: var(--text-tertiary);
+    font-size: var(--size-caption);
+  }
+  .menu-item:is(:hover, :focus-visible) .hint {
+    color: var(--text-secondary);
   }
   .arrow {
     color: var(--muted);
   }
   .menu-item.open {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: var(--bg-hover);
   }
   .menu-item.back .label {
     font-weight: 600;

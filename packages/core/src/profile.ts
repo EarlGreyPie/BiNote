@@ -1,3 +1,5 @@
+import { PC_SAMPLE_DECAY, PC_SAMPLE_SECONDS } from "./pc-samples.js";
+
 /**
  * 대상 게임마다 다른 숫자를 모아 둔 프로필.
  * 검사기·최적화기·분할기는 이 값만 읽으므로, 실측 결과나 게임 한도가 바뀌면
@@ -36,6 +38,16 @@ export interface GameProfile {
     readonly max: number;
     readonly dots: number;
     readonly ticks?: LengthTicks;
+    /**
+     * 음 가운데(&로 이은 자리 포함)에 템포를 넣으면 박자가 밀릴 수 있는 게임인지. 켜면 &로 이은 두 음 사이도 음 가운데로 보고 피하며,
+     * 피할 자리가 없어 넣은 템포는 내보낼 때 알린다 (tempo-placement.ts tempoInNotes)
+     */
+    readonly avoidTempoInNote?: boolean;
+    /**
+     * 높이가 다른 음을 &로 이어도 뒤 음을 새로 치는 게임인지 (tieBendLimit 0과 같은 뜻, 글을 쓰고 견주는 곳은 length만 받는다).
+     * 켜면 그런 & 뒤 음은 제 v로 나므로 글에도 v를 적는다
+     */
+    readonly slurRestrikes?: boolean;
   };
   /** o 명령으로 받아들이는 옥타브 (범위 밖이어도 오류 없음) */
   readonly octave: { readonly min: number; readonly max: number };
@@ -46,11 +58,16 @@ export interface GameProfile {
   readonly soundingRange: PitchRange;
   readonly instrumentRanges: Readonly<Record<string, PitchRange>>;
   /**
-   * 악기(canonical)별로 MML 음보다 몇 옥타브 높게 소리 나는지. 없는 악기는 0 (적은 높이 그대로 소리 난다).
-   * 오선보 보기가 음자리표에 8va를 붙일 때 읽는다 (적은 음은 MML 높이 그대로)
+   * 악기(canonical)별로 MML 음보다 몇 옥타브 높게 소리 나는지. 낮게 나면 음수(모바일 샬루모 -1), 없는 악기는 0 (적은 높이 그대로 소리 난다).
+   * 오선보 보기가 음자리표에 8va·15ma·8vb를 붙일 때 읽는다 (적은 음은 MML 높이 그대로)
    */
   readonly soundingOctave: Readonly<Record<string, number>>;
   readonly volume: { readonly min: number; readonly max: number };
+  /**
+   * 트랙 글에 v가 나오기 전까지 게임이 쓰는 v. 모르면 null. 편집기는 v 없는 글을 v8로 읽으므로(@mmlce/mml READ_VOLUME)
+   * 이 값이 그것과 다르면 v 없는 글을 열 때 알린다
+   */
+  readonly startVolume: number | null;
   /** v 값마다 음량(dB). 길이는 volume.max - volume.min + 1 */
   readonly volumeCurve: readonly number[];
   /** 악보책에서 다음 악보로 넘어갈 때 더해지는 지연(ms). 모르면 null */
@@ -64,6 +81,12 @@ export interface GameProfile {
   readonly scoreBook: { readonly perPart: boolean; readonly maxScores: number; readonly choices?: readonly number[] };
   /** 악기(canonical)별 음색 경계. 경계 바로 위 음의 MIDI 번호 목록 */
   readonly sampleBoundaries: Readonly<Record<string, readonly number[]>>;
+  /**
+   * &로 이은 음이 음색 경계를 넘으면 몇 반음 어긋나는지: 악기 → 경계(바로 위 음의 MIDI 번호) → 반음 수. 위로 넘으면 그만큼 낮게,
+   * 아래로 넘으면 그만큼 높게 난다. 게임에서 잰 경계만 적는다. 음색 경계인데 여기 없으면 모르는 것이다 (판정은 tie-crossing.ts 한곳).
+   * 음색 차이가 없어 timbreBoundaries에는 없는 경계도 여기에만 적는다 (플루트 60)
+   */
+  readonly tieCrossShift: Readonly<Record<string, Readonly<Record<number, number>>>>;
   /** 타악기(큰북·심벌즈)를 칠 때 쓰는 음 높이 (MIDI 번호). 큰북은 높이를 바꿔도 소리가 옮겨지지 않았다 */
   readonly percussionPitch: number;
   /**
@@ -71,6 +94,14 @@ export interface GameProfile {
    * 모두 percussionPitch 한 높이로 써서 옥타브 명령과 #·♭을 없앤다 (pitchlessForOutput). 편집 중인 곡과 저장 파일은 그대로
    */
   readonly pitchlessInstruments: readonly string[];
+  /** 드럼·타악기를 칸으로 찍을 때 약·중·강의 처음 v. 잰 값이 아니라 볼륨 곡선과 소리 크기로 고른 권장값 (사용자가 바꾼다) */
+  readonly hitVolumes: HitVolumes;
+  /** 이 게임에만 있는 악기(canonical). 다른 게임 곡에서는 고르는 목록에 나오지 않는다 (instrumentsOf) */
+  readonly extraInstruments: readonly string[];
+  /** 이 게임에 없는 악기(canonical). 악기 목록에서 빼고, 이미 쓴 곡은 그대로 두고 곡 검사가 알린다 */
+  readonly missingInstruments?: readonly string[];
+  /** 높이와 상관없이 같은 소리인 악기(pitchlessInstruments)에서 이 음만은 다른 소리다. 게임에 넣을 글에서도 그대로 적는다 */
+  readonly pitchedKeys?: Readonly<Record<string, readonly number[]>>;
   /**
    * 악기별 샘플 길이. 게임 샘플은 반복 없이 한 번 울리고 끝나서, 음을 길게 써도 이 길이 뒤로는 소리가 없다.
    * 구간(from = 그 구간 첫 음 MIDI 번호)마다 첫 음의 길이(초)를 두고, 위로 반음마다 2^(-1/12)배 짧아진다
@@ -109,16 +140,22 @@ export interface GameProfile {
   readonly ornamentRepeatLower: { readonly single: number; readonly chord: number };
   /**
    * &로 이은 다른 음을 다시 치지 않고 높이만 옮기는 최대 거리(반음). 더 멀면 새로 친다고 본다.
-   * 재생(벤드)·악보 진단·트릴·꾸밈음·미끄러짐 창이 모두 이 값을 쓴다
+   * 재생(벤드)·악보 진단·트릴·꾸밈음·미끄러짐 창이 모두 이 값을 쓴다. 0이면 높이가 다른 음은 &로 이어지지 않는 게임이다 (joinsPitches)
    */
   readonly tieBendLimit: number;
   /**
-   * 연주 누락음 위험 (실험실): 같은 악보에서 같은 샘플 구간 Z 안에 maxNoteMs보다 짧은 음을 minRun개 이상 쉼 없이(음 사이 틈 gapMs 미만)
-   * 친 트랙이 minTracks개 이상이고, 그 연속이 같은 순간(착지 시각 차 gapMs 이내) gapMs보다 짧은 틈으로 다음 음(착지 음)에 넘어갈 때,
-   * 구간 Z의 그 빠른 음과 그 순간 구간 Z에서 시작하는 음(빠른 음이 없던 트랙 음 포함)을 시각·악보 트랙 순으로 세어 maxStarts개를 넘는 음이
-   * 게임에서 빠진다. 구간은 음색 경계(timbreBoundaries)로 나눈다. 이 규칙이 없는 게임이면 null. 고치기는 빠질 음을 gapMs 이상 늦춘다 (pending fastRunDrop)
+   * 연주 누락음(음 씹힘): 한 악기의 같은 샘플 구간(voiceBoundaries)에서 소리가 동시에 voices개까지 나고, 넘는 음은 게임에서 빠진다.
+   * 재지 않은 게임이면 null이고, 그때는 검사와 고치기를 하지 않는다 (@mmlce/mml voice-limit.ts, pending voiceLimit)
    */
-  readonly fastRunDrop: FastRunDropRule | null;
+  readonly voiceLimit: VoiceLimitRule | null;
+  /**
+   * 악보 하나에 연주자가 들어가는 방법: 첫 연주자(악보 악기)가 1~firstMax트랙, 그다음 연주자(트랙 악기)는 한 명이 othersEach트랙씩.
+   * 합주 안내의 인원 계산이 읽는다 (@mmlce/mml ensemble.ts). 모르는 게임이면 null이고, 그때는 악보 하나를 한 명으로 센다 (pending ensembleSeats).
+   * 다른 연주자가 있으면 첫 연주자는 firstMax트랙까지다 (4+1+1은 안 됨, EarlGreyPie 확인 2026-12-24). 혼자 치는 악보에는 이 한도를 대지 않는다
+   */
+  readonly ensembleSeats: { readonly firstMax: number; readonly othersEach: number } | null;
+  /** 첫 연주자가 내는 트랙 수가 firstMax보다 적은 악기 (큰북·심벌즈·실로폰 1). 읽는 곳은 firstSeatMax 하나다. 악보 하나에 담는 트랙 수(instrumentMaxChords)와는 다르다 */
+  readonly firstSeatTracks: Readonly<Record<string, number>>;
   /**
    * 아직 인게임 실측으로 확인하지 못한 항목. 그 항목에 걸린 값·동작은 임시 가정이다.
    * 검사기·창은 isPending·pendingItem으로 읽는다 (실측하면 목록에서 지우고 주석에 잰 날과 결과를 적는다)
@@ -126,22 +163,39 @@ export interface GameProfile {
   readonly pending: readonly PendingItem[];
 }
 
-export interface FastRunDropRule {
-  /** 같은 순간 이렇게 움직이는 트랙이 이만큼 이상이어야 한다 (한 트랙 안에서 되풀이하는 음은 빠지지 않았다) */
-  readonly minTracks: number;
-  /** 같은 구간의 빠른 음과 그 순간 시작하는 음을 차례로 세어 이만큼까지는 나고, 넘는 음부터 빠진다 */
-  readonly maxStarts: number;
-  /** 이보다 짧은(ms) 음을 빠른 음으로 본다 */
-  readonly maxNoteMs: number;
-  /** 빠른 음이 이만큼 이상 잇달아야 한다 */
-  readonly minRun: number;
-  /** 음 사이 틈이 이보다 짧으면(ms) 쉼 없이 이어진 것으로 본다. 같은 순간도 착지 시각 차가 이 안이면 같다고 본다 */
-  readonly gapMs: number;
+export interface HitVolumes {
+  readonly soft: number;
+  readonly medium: number;
+  readonly strong: number;
+}
+
+export interface VoiceLimitRule {
+  /** 악기와 샘플 구간마다 동시에 나는 소리 수 */
+  readonly voices: number;
+  /** 끝난 소리가 자리를 차지하는 시간 (ms) */
+  readonly holdMs: number;
+  /** 직접 고칠 때 권하는 간격 (ms): 앞 음을 다음 음보다 이만큼 먼저 끝낸다. 0.31초를 비운 시험 43번 가운데 한 번은 빠져 holdMs보다 넉넉히 둔다. 계산에는 쓰지 않는다 */
+  readonly clearMs: number;
+  /**
+   * 마지막 이만큼의 자리까지 쓰는 순간은 아슬아슬한 자리로 나눠 알리고, 고치기의 2단계는 이만큼을 비운다.
+   * 합주 녹화(2026-12-31)에서 8개가 꽉 찬 음 325개 가운데 7개가 빠졌고, 7개 이하에서는 빠지지 않았다
+   */
+  readonly spare: number;
+  /** 같은 높이의 두 음을 겹쳐 친 음으로 보는 시작 시각 차 (ms) */
+  readonly nearMs: number;
+  /**
+   * 주선율을 먼저 시작하게 밀 때(틱밀기) 앞서는 시간 (ms). 류트 2명의 합주를 두 PC에서 함께 녹화해(2027-01-01) 정했다:
+   * 42ms 이상 늦은 음은 두 PC 모두에서 빠졌고, 33ms는 PC마다 달랐고, 25ms 늦은 음은 지켜지기도 빠지기도 했다.
+   * 늘 지켜지지는 않는다: 75ms 먼저 시작한 음도 상대의 PC에서 빠진 경우가 있었고, 한 연주자의 트랙끼리는 75ms까지 효과가 없었다
+   */
+  readonly leadMs: number;
 }
 
 export interface SampleZone {
   readonly from: number;
   readonly seconds: number;
+  /** 이 구간은 건반마다 자기 샘플이 있다 (PC). 높이가 올라가도 짧아지지 않고, 구간 안과 이웃한 each 구간 사이에는 음색 경계가 없다 */
+  readonly each?: true;
 }
 
 export interface DecayZone {
@@ -152,6 +206,8 @@ export interface DecayZone {
   readonly db12: number | null;
   readonly db20: number | null;
   readonly db40: number | null;
+  /** 건반마다 자기 샘플이 있는 구간 (SampleZone.each와 같다): 높이가 올라가도 빨리 줄지 않는다 */
+  readonly each?: true;
 }
 
 /** 감쇠 시각을 아는 깊이(dB). 이 밖은 앞뒤 점을 이어 어림한다 */
@@ -168,12 +224,18 @@ export interface LengthTicks {
 export interface PitchRange {
   readonly low: number;
   readonly high: number;
+  /**
+   * 소리가 나는 건반 (PC). 이 밖의 음은 접히지 않고 소리가 나지 않는다. 이 안에서 low~high를 벗어난 음만 옥타브째 접힌다.
+   * 없으면 모든 음이 접혀서 난다 (모바일)
+   */
+  readonly keys?: { readonly low: number; readonly high: number };
+  /** keys 안에서도 소리가 나지 않는 음 (드럼 표에 없는 반음, 베이스 o3g+~o4c+) */
+  readonly gaps?: readonly number[];
 }
 
 /** 실측 전 항목 이름. 실측을 마친 항목은 여기서도 지운다 (남겨 두면 검사기가 아직 모르는 것으로 읽는다) */
 export type PendingKey =
   | "playerChannelSeparation"
-  | "fourthTrackSound"
   | "mobileInstrumentPrograms"
   | "sampleDecay"
   | "tieBendLimit"
@@ -182,14 +244,19 @@ export type PendingKey =
   | "lengthAfterTie"
   | "octaveCrossingAccidental"
   | "nCommand"
-  | "fastRunDrop"
+  | "voiceLimit"
   | "lengthTicks"
   | "borrowedMeasurements"
   | "trackCharLimits"
   | "scoreBookParts"
   | "tieSplit"
-  | "shortestLength"
-  | "newInstrumentValues";
+  | "newInstrumentValues"
+  | "kitNoteCut"
+  | "pcSampleValues"
+  | "pcInstruments"
+  | "ensembleSeats"
+  | "accompFold"
+  | "emptyFirstTrack";
 
 /**
  * 실측 전 항목이 걸린 곳.
@@ -230,18 +297,22 @@ const E_BOUNDARIES = [52, 64, 77];
  * - 화음(c·e·g, 3화음 악기 9종): 같은 v에서 3음 화음은 단음 c보다 류트 4.3·만돌린 5.4·하모니카 4.1·플루트 4.7·
  *   바이올린 4.3·샬루모 4.7dB 커서 음 에너지의 단순 합(4.8dB)과 맞는다 → 2배마다 3dB.
  *   피아노 2.5·하프 2.7·포크 기타 7.0dB은 음마다 샘플 크기가 달라서다 (피아노 o4e~o5e는 다른 음보다 4~5dB 작다).
- *   1화음 악기(그냥 "피아노")는 첫 트랙만 소리 나고, 3화음 악기는 4트랙 악보에서도 ChannelCount 3 (4번째 트랙이 나는지는 미확인, pending fourthTrackSound).
+ *   1화음 악기(그냥 "피아노")는 첫 트랙만 소리 나고, 3화음 악기는 4트랙 악보에서도 ChannelCount가 3이고, 혼자 치면 4번째 트랙부터 소리가 나지 않는다 (2026-12-24 게임에서 확인).
  * - 악보책: 2초짜리 악보가 3.01초마다 반복(14회, ±20ms) → 지연 1010ms. 악보 하나 반복은 틈 없음.
  * - 옥타브: o0~o9 모두 오류 없음(o0c도 소리 남). 범위 밖 음은 옥타브째 접혀 범위 안에서 난다.
- *   보유 악기 33종을 흰건반으로 훑음(경계 ±1반음): 피아노·류트·하프·기타 o1e~o7e, 만돌린 o1f~, 플루트·샬루모 o2f~,
- *   고양이 하모니카 o4a~ (o1c → o5c). 위 끝은 모두 o7e. 스킨만 다른 악기는 결과가 같았다.
+ *   보유 악기 33종을 흰건반으로 훑음(경계 ±1반음): 피아노·류트·하프·기타 o1e~o7e, 만돌린 o1f~, 플루트·샬루모 o2e~,
+ *   고양이 하모니카 o4g~ (o1c → o5c). 위 끝은 모두 o7e. 스킨만 다른 악기는 결과가 같았다.
+ *   플루트·샬루모·고양이 하모니카의 아래 끝은 2027-01-01에 반음씩 다시 재서 고쳤다(처음에는 o2f·o4a로 넣었다). 고양이 하모니카 o4g는 &로 이은 음으로만 확인했다.
  *   바이올린·하모니카도 o1e부터(반음씩 친 녹음에서 o1c~o1d+만 옥타브 위 음과 같은 소리). 실로폰은 적은 범위는 같고
  *   소리가 한 옥타브 위로 나는데, 이건 사운드팩 샘플이 그렇게 들어 있어 미리듣기에서 따로 옮기지 않는다.
+ * - 샬루모는 적은 음보다 한 옥타브 낮게 난다 (2027-01-01 녹음, o3c·o4c·o5c·o6c의 파형이 적은 음의 절반 주파수로 되풀이된다.
+ *   같은 방법으로 피아노·플루트·바이올린은 적은 높이로 나온다). 샬루모 o4c와 피아노 o3c를 나란히 녹음한 것도 둘 다 130.8 Hz였다.
  * - v0 무음, v1은 v15보다 47dB 작음 (곡선 그대로). 피아노 v15·v5 음색(스펙트럼 모양) 같음 → 세기별 샘플 없음.
  * - 같은 음 붙임(c&v5c): & 뒤 v는 무시되고 다시 치지 않는다.
  * - 다른 음 붙임(c&d): 다시 치지 않고 붙임 자리에서 높이만 바로 바뀐다(미끄러지지 않음). 새 음의 샘플 구간으로
  *   바꿔 타되 재생 위치(샘플 안 시각)는 이어 간다. 그래서 소리가 끝나는 때는 그 위치가 새 샘플 끝에 닿을 때다
  *   (c&d 3.19초, c&>c 3.36초, d+&e 3.51초, c&g 3.8초가 이 식과 0.05초 안에서 맞음).
+ *   경계를 넘은 뒤의 높이는 틀리게 난다(tieCrossShift). 처음에는 배음이 겹쳐 d+&e를 맞는 높이로 잘못 읽었고, 2027-01-01에 다시 재서 한 옥타브 낮은 것을 확인했다.
  * - 샘플 길이(음마다 6초로 친 녹음 o1e~o7e, 11종): 반복 구간이 없어 샘플이 끝나면 소리도 끝난다. 지속음 악기(플루트 등)도 같다. 구간 안에서 위로 갈수록
  *   반음마다 2^(-1/12)배 짧아지고 음색 경계(o3e·o4e·o5f)에서 다시 길어진다. 식과 실측 차이 0.1초 이내.
  *   이음 길이나 템포와 상관없이 첫 음을 친 때부터 샘플 길이에서 끝난다(같은 음 20초 이음도 o4c 피아노 3.3초).
@@ -273,23 +344,49 @@ export const MOBILE_PROFILE: GameProfile = {
   soundingRange: { low: 28, high: 100 },
   instrumentRanges: {
     mandolin: { low: 29, high: 100 },
-    flute: { low: 41, high: 100 },
-    chalumeau: { low: 41, high: 100 },
-    "cat-harmonica": { low: 69, high: 100 },
+    flute: { low: 40, high: 100 },
+    chalumeau: { low: 40, high: 100 },
+    "cat-harmonica": { low: 67, high: 100 },
   },
-  // 실로폰: 2026-10-14 실측(접힘 범위 녹음). 오르골: 2026-10-28 녹음 분석, 가장 센 성분이 적은 음의 정확히 2배
-  soundingOctave: { xylophone: 1, "music-box": 1 },
+  // 실로폰: 2026-10-14 실측(접힘 범위 녹음). 오르골: 2026-10-28 녹음 분석, 가장 센 성분이 적은 음의 정확히 2배.
+  // 샬루모: 2027-01-01 실측, 바탕음이 적은 음의 절반 주파수 (한 옥타브 낮게)
+  soundingOctave: { xylophone: 1, "music-box": 1, chalumeau: -1 },
   volume: { min: 0, max: 15 },
+  // 2027-01-01 피아노 녹음, 1번부터 3번 트랙: v가 없으면 v15와 같은 크기. 반복해도 같다
+  startVolume: 15,
   volumeCurve: measuredCurve(0, 15),
   scoreBookGapMs: 1010,
   // 악보책 최대 20권 (EarlGreyPie 확인 2026-11-16)
   scoreBook: { perPart: false, maxScores: 20 },
   sampleBoundaries: { piano: E_BOUNDARIES, lute: E_BOUNDARIES, harp: E_BOUNDARIES },
+  // 2027-01-01 녹음, 음정 악기 13개. 경계마다 짧게·길게·빠르게, 위·아래, 갔다 돌아오기, 다섯 반음 건너뛰기를 쟀고 모두 같은 규칙이었다.
+  // 2026-10-14 녹음(o4d+&e, 두 음 모두 약 2초)도 다시 재면 같다. 플루트 60은 음색 차이로는 찾지 못한 경계다.
+  // 같은 날 13개 모두 o1e~o7e를 반음씩 &로 이어 봤고, 이 표 밖의 경계는 없었다
+  tieCrossShift: {
+    piano: { 52: 12, 64: 12, 77: 12, 89: 12 },
+    harp: { 52: 12, 64: 12, 77: 12, 89: 12 },
+    "folk-guitar": { 52: 12, 64: 12, 77: 12, 89: 12 },
+    harmonica: { 52: 12, 64: 12, 77: 12, 89: 12 },
+    lute: { 52: 12, 64: 12, 77: 12 },
+    mandolin: { 52: 12, 64: 12, 77: 12 },
+    xylophone: { 52: 12, 65: 12, 79: 12 },
+    gramophone: { 52: 12, 65: 12, 79: 12, 89: 12 },
+    "music-box": { 52: 12, 65: 12, 79: 12, 89: 12 },
+    violin: { 60: 7, 66: 7, 73: 7 },
+    flute: { 60: 12, 75: 12, 87: 12 },
+    chalumeau: { 55: 12, 69: 12, 82: 12 },
+    "cat-harmonica": { 79: 5, 83: 4 },
+  },
   percussionPitch: 60,
   // 큰북·심벌즈: 높이와 상관없이 같은 소리 (게임 녹음 MTS_2초, 28~100 짝수 음 37개: 6옥타브 내내 피크 고정
-  // 큰북 135·141Hz, 심벌즈 773·803·3498Hz, 길이도 같음 큰북 1.03~1.06초·심벌즈 2.08~2.14초. 2026-11-02 DLS 분석 스레드).
+  // 큰북 135·141Hz, 심벌즈 773·803·3498Hz, 길이도 같음. 2026-11-02 DLS 분석 스레드). 길게 치면 큰북은 약 1.1초, 심벌즈는 약 3.9초에 소리가 끝나고,
+  // 짧게 적으면 적은 길이가 끝난 뒤 0.15초 안에 끊긴다. v0을 붙여도 쉼표와 같다 (2027-01-01 녹음).
   // 게임은 칠 때마다 샘플 몇 개(심벌즈 3, 큰북 4) 가운데 하나를 높이와 상관없이 고른다 (제3자 팩의 건반 구간별 샘플과 다름)
   pitchlessInstruments: ["bass-drum", "cymbal"],
+  // 게임 녹음 MTS_2초(음 37개의 중앙값, K 가중 50ms 최대)에서 큰북은 피아노보다 7.5dB, 심벌즈는 0.8dB 크다 (악기마다 같은 v로 녹음했다고 본다).
+  // 큰북 v10·v7·v5는 피아노 v15·v11·v8쯤의 크기다 (40·log10 곡선, 단계마다 약 6dB). 심벌즈는 그보다 6.7dB 작다. 볼륨 곡선은 큰북이 0.5dB 안에서 맞고, 심벌즈는 v3부터 v12까지 맞고 v15만 약 2dB 크다 (2027-01-01 녹음)
+  hitVolumes: { soft: 5, medium: 7, strong: 10 },
+  extraInstruments: [],
   // 플루트 맨 위·샬루모·실로폰·오르골·고양이 하모니카 경계: 2026-10-31 반음 음계·6초 녹음으로 재확인 (한 반음 아래로 옮김)
   sampleSeconds: {
     piano: [{ from: 40, seconds: 5.31 }, { from: 52, seconds: 5.3 }, { from: 64, seconds: 5.29 }, { from: 77, seconds: 5.04 }, { from: 89, seconds: 4.99 }],
@@ -304,13 +401,19 @@ export const MOBILE_PROFILE: GameProfile = {
     harmonica: [{ from: 40, seconds: 5.25 }, { from: 52, seconds: 5.28 }, { from: 64, seconds: 5.27 }, { from: 77, seconds: 4.97 }, { from: 89, seconds: 4.99 }],
     "music-box": [{ from: 28, seconds: 5.05 }, { from: 52, seconds: 2.24 }, { from: 65, seconds: 2.17 }, { from: 79, seconds: 1.9 }, { from: 89, seconds: 2.09 }],
     gramophone: [{ from: 40, seconds: 5.33 }, { from: 52, seconds: 5.33 }, { from: 65, seconds: 5.02 }, { from: 79, seconds: 4.47 }, { from: 89, seconds: 5.02 }],
-    "cat-harmonica": [{ from: 28, seconds: 0.47 }, { from: 32, seconds: 0.74 }, { from: 44, seconds: 0.73 }, { from: 56, seconds: 0.72 }, { from: 68, seconds: 0.74 }, { from: 79, seconds: 0.42 }, { from: 83, seconds: 0.42 }],
+    "cat-harmonica": [{ from: 28, seconds: 0.47 }, { from: 32, seconds: 0.74 }, { from: 44, seconds: 0.73 }, { from: 56, seconds: 0.72 }, { from: 67, seconds: 0.78 }, { from: 79, seconds: 0.42 }, { from: 83, seconds: 0.42 }],
   },
   // BINOTE DLS Pack v0.3 샘플(= 게임 6초 녹음을 구간마다 한 음씩 자른 것)을 20ms RMS로 잼 (2026-10-27). 구간 첫 음 기준으로 옮김.
   // 같은 날 게임 녹음 약 380음(구간 첫 음이 아닌 음)과 견줌: 끝나는 때 중앙값 0.001초, 12·20·40dB 시각은 거의 ±5% 안 →
   // 구간마다 한 샘플을 높이만큼 빠르게 돌리는 식이 맞다. 하프 6dB(최대 0.6초 늦음)·류트 맨 위 40dB·만돌린 o3e 12dB·오르골 12dB만
-  // 0.1~0.2초 어긋나고 20dB 뒤는 맞는다. 고양이 하모니카(샘플 0.5초)와 타악기(2초 녹음뿐)는 넣지 않음
+  // 0.1~0.2초 어긋나고 20dB 뒤는 맞는다. 타악기는 넣지 않음 (pending sampleDecay).
+  // 고양이 하모니카는 2027-01-01 게임 녹음(o4a·o5g·o5b)에서 쟀고, 같은 구간의 o5f+·o5a+·o7e도 0.03초 안에서 맞았다. 위 두 구간은 40dB보다 샘플 끝이 먼저다
   sampleDecay: {
+    "cat-harmonica": [
+      { from: 67, peakAt: 0.21, startDb: -5.2, db6: 0.44, db12: 0.58, db20: 0.63, db40: 0.75 },
+      { from: 79, peakAt: 0.09, startDb: -6.97, db6: 0.27, db12: 0.38, db20: 0.41, db40: null },
+      { from: 83, peakAt: 0.13, startDb: -14.33, db6: 0.27, db12: 0.39, db20: 0.41, db40: null },
+    ],
     lute: [
       { from: 38, peakAt: 0.07, startDb: -2.84, db6: 0.5, db12: 1.26, db20: 2.62, db40: 5.38 },
       { from: 52, peakAt: 0.03, startDb: -1.06, db6: 0.28, db12: 0.62, db20: 1.16, db40: 2.52 },
@@ -399,42 +502,30 @@ export const MOBILE_PROFILE: GameProfile = {
   // 같은 실측: 한 음을 l64로 되풀이하면 한 음보다 약 7dB, 세 음 화음을 l32로 되풀이하면 그냥 화음보다 약 10dB 커지고 줄지 않는다.
   // 다 맞추면 너무 작아져(같은 v로 쳐도 음마다 4~9dB 흔들림) 권장값은 그 절반쯤
   ornamentRepeatLower: { single: 3, chord: 5 },
-  // c&>c(12반음)·c&g까지는 다시 치지 않음을 확인했다(2026-10-14). 24는 재생의 벤드 범위에 맞춘 가정 (pending tieBendLimit)
+  // 다시 치지 않음을 확인한 거리: 피아노 13·19·23반음, 바이올린 13·19·24·25·31반음 (2027-01-01). 게임의 한도는 찾지 못했다. 24는 재생의 벤드 범위(schedule.ts BEND_RANGE)다
   tieBendLimit: 24,
-  // 음씹힘 재현 실험(2026-10-31, 모바일, 피아노·류트, 아리아 한 곡에서 잘라 낸 판들. dev docs/NOTE_DROP_RESEARCH.md 6.6절):
-  // t116 24분음표(86ms)·16분음표(129ms) 둘 뒤 화음은 빠지고 t60 24분음표(167ms)는 나옴 → 경계 150ms.
-  // 트랙 3개는 빠지고 2개는 나옴, 짧은 음 하나는 나옴, 착지 음 앞 r64(t116 32ms)는 나옴.
-  // 같은 날 이어진 시험: 꾸밈음(o3e~o4d+ 구간)은 그대로 두고 착지 화음만 다른 구간(o4a+·o5d+·o5f)으로 옮기면 나오고, 같은 구간
-  // (o4c+·o4d+·o3g+)이면 빠짐. 꾸밈음만 한 옥타브 위(o4e~ 구간)로 옮기면 그 구간의 착지 음 E4만 빠지고 C4·G3은 나옴.
-  // 볼륨은 상관없었다 → 빠른 음 연속과 같은 샘플 구간의 착지 음만 빠진다 (pending fastRunDrop)
-  // 이어서 잰 것(같은 날): 트랙 2개 × 빠른 음 3개(합 6)도 빠지고, 트랙 2개 × 2개(합 4)는 나온다 → 트랙 수보다 같은 구간의 빠른 음
-  // 합이 기준이다. 계속 울리던 같은 구간 음을 빼도, 화면 30·60fps에서도 똑같이 빠졌다.
-  // 세 번째 시험(같은 날): 합 5(트랙 2개 × 3·2개, 트랙 3개 × 2·2·1개)도 빠짐 → 기준 5, 빠른 음 하나뿐인 트랙도 합에 든다.
-  // 꾸밈음 없이 쉼표 뒤 같은 순간 친 같은 구간 음(트랙 5의 G3)도 함께 빠짐 → 착지 음만이 아니라 그 순간 그 구간에서 시작하는 음이 모두 빠진다.
-  // 아리아 62마디(o4e~o5d+ 구간 꾸밈음 6개 → 화음 C5·E5·G4)는 예측대로 셋 다 빠짐. 실로폰은 구간(o3e~o4f)대로 피아노에선 살던 E4까지 빠짐,
-  // 바이올린은 구간이 갈려 빠지지 않음(예측대로). 플루트는 한 구간인데도 빠지지 않음(계속 울리는 악기는 다를 수 있어 아직 판단 보류).
-  // 62마디 착지 음을 r64(t114 33ms) 늦추면 C5·E5는 살고 G4는 여전히 빠짐, r48(44ms)·r32(66ms)는 셋 다 남 → 틈 기준을 40ms로 올림
-  // (t116 r64 32ms는 38마디에서 살았지만 아슬아슬해 위험으로 본다).
-  // 네 번째 시험(같은 날): 합 4(트랙 2개 × 2개, 6트랙 판)는 트랙 1의 C4는 살고 트랙 5의 G3은 빠짐 → 빠른 음과 그 순간 시작하는 음을
-  // 트랙 순으로 세어 5개까지 나고 6번째부터 빠진다(합 4 + C4 = 5 남, + G3 = 6 빠짐. 트랙 2개뿐인 판의 합 4 + C4 = 5도 남았다).
-  // 두 옥타브 올린 A판: 바이올린(o5c+ 이상 한 구간)은 셋 다 빠지고, 플루트는 o6e 경계 아래 C6·G5만 빠지고 E6은 남음 → 계속 울리는 악기도 같다.
-  // 낮은 A판과 플루트 경계 판(o3d~o3f+ 꾸밈음 6개 뒤 G3~E4)에서 플루트 o5d 아래는 빠지지 않았다. 그 음역은 샘플 하나(o5d 1.51초가
-  // 샘플 길이 식과 맞음)라 경계 때문은 아니다. 까닭은 아직 모른다 (dev docs/NOTE_DROP_RESEARCH.md 6.6.6절).
-  // 큰북은 트랙 셋 × 빠른 음 2개 뒤 착지도 났다 → 타악기는 세지 않는다 (검사기 fastRunMoments)
-  fastRunDrop: { minTracks: 2, maxStarts: 5, maxNoteMs: 150, minRun: 1, gapMs: 40 },
+  // 동시에 나는 수 시험(2026-12-31, 피아노·바이올린, 혼자 3트랙, 11가지를 네 번씩): 44번 모두 8개까지 나고 9번째부터 빠졌다.
+  // 끝난 소리는 0.25초 뒤에도 자리를 차지했고 0.31초 뒤에는 비어 있었다(연주 시각이 흔들려 실제로는 0.25~0.28초) → 280ms. 휴대폰에서는 0.31초 뒤에도 한 번 빠졌지만(43번 가운데 하나) 오차일 수 있어 넣지 않는다.
+  // 쉼표를 두는 것과 앞 음을 늘이는 것은 같았다. 볼륨은 상관없고, 다른 샘플 구간의 음은 빠지지 않는다(2026-10-31 아리아 시험).
+  // 합주 영상(Grand Escape, 바이올린 연주자 셋)에서는 이미 8개 이상 울리던 21번 모두 빠져, 같은 악기의 연주자들이 자리를 함께 쓰는 것으로 본다.
+  // 큰북은 빠지지 않아 타악기는 세지 않는다. nearMs는 재서 정한 값이 아니다: 틱밀기로 민 음(t146의 점64분음표 39ms)까지 겹쳐 친 음으로 본다.
+  // 2026-10-31에 정한 옛 규칙(빠른 음 뒤 6번째부터 빠짐)은 이 규칙에서 긴 음이 차지한 자리를 뺀 것과 같다. 아리아 24판과 견준 것은 voice-drop.test.ts
+  voiceLimit: { voices: 8, holdMs: 280, clearMs: 350, spare: 1, nearMs: 65, leadMs: 45 },
   // 실측으로 확인한 볼륨 곡선·악기별 음역·트레몰로 빠르기는 넣지 않는다 (위 주석에 잰 날과 결과)
+  // 되는 나눔 3+1+1+1, 2+1+1+1+1, 1×6 / 안 되는 나눔 2+2+2, 3+3, 4+1+1 (게임에서 확인, 가이드북 "게임 규칙". 4+1+1은 2026-12-24)
+  ensembleSeats: { firstMax: 3, othersEach: 1 },
+  // 혼자 연주한 녹음(2027-01-01, 여섯 트랙을 한 박씩 어긋나게): 큰북, 심벌즈, 실로폰은 첫 트랙만 나고 나머지는 무음이었다.
+  // 셋 다 한 트랙만 내는 악기라(EarlGreyPie 확인 2027-01-01, 게임에 3화음 북이 없다) 합주에서도 한 트랙으로 센다
+  firstSeatTracks: { "bass-drum": 1, cymbal: 1, xylophone: 1 },
+  // 피아노 녹음으로 확인해 아래 목록에서 뺀 것 (2027-01-01, 아래 내용은 지금 코드가 읽는 것과 같다):
+  // 한 트랙에서 낮은 베이스와 높은 화음을 번갈아 쳐도 708음이 모두 났다. 첫 트랙이 모두 쉼표여도 나머지 두 트랙이 모두 났다.
+  // c&l4c는 c&c처럼 이어진다. o4b+는 o5c, o4c-는 o3b와 같다. n48은 o4c, n64는 o5e다 (MIDI 번호 - 12)
   pending: [
     {
       key: "playerChannelSeparation",
       scope: "sound",
-      note: "연주자(악보)마다 소리 채널이 따로인지. 여러 연주자가 같은 악기로 같은 음을 함께 쳐도 서로 끊지 않는다고 본다",
+      note: "여러 연주자가 같은 악기로 같은 음을 함께 쳐도 앞 음이 끊기지 않는다고 본다. 동시에 나는 소리 수는 같은 악기의 연주자들이 함께 쓰는 것으로 보인다 (voiceLimit)",
       since: "2026-10-31",
-    },
-    {
-      key: "fourthTrackSound",
-      scope: "sound",
-      note: "3화음 악기로 4트랙 이상인 악보를 칠 때 4번째 트랙부터 소리가 나는지 (ChannelCount는 3). 지금은 나는 것으로 본다",
-      since: "2026-10-14",
     },
     {
       key: "mobileInstrumentPrograms",
@@ -446,8 +537,8 @@ export const MOBILE_PROFILE: GameProfile = {
     {
       key: "sampleDecay",
       scope: "sound",
-      instruments: ["cat-harmonica", "bass-drum", "cymbal", "daegeum", "geomungo"],
-      note: "소리 줄어듦(감쇠). 고양이 하모니카는 샘플이 0.5초로 짧고 타악기는 2초 녹음뿐이라 넣지 않았다. 줄지 않는다고 본다",
+      instruments: ["bass-drum", "cymbal", "daegeum", "geomungo"],
+      note: "소리 줄어듦(감쇠). 큰북과 심벌즈는 2027-01-01에 쟀지만, 길게 적은 타격에 줄어듦 알림과 긴 음 맞추기를 적용할지 정하지 않아 아직 넣지 않았다. 줄지 않는다고 본다",
       since: "2026-10-27",
     },
     {
@@ -458,12 +549,6 @@ export const MOBILE_PROFILE: GameProfile = {
       since: "2026-12-17",
     },
     {
-      key: "tieBendLimit",
-      scope: "sound",
-      note: "&로 이은 다른 음을 다시 치지 않는 최대 높이 차. 12반음까지 확인했고, 그보다 먼 음은 24반음까지 같다고 본다",
-      since: "2026-10-31",
-    },
-    {
       key: "trillVolumePattern",
       scope: "sound",
       note: "트릴·트레몰로 창의 v 모양(번갈아·첫 음 세게·점점 크게 등)이 게임에서 어떻게 들리는지",
@@ -472,8 +557,155 @@ export const MOBILE_PROFILE: GameProfile = {
     {
       key: "tempoChannelScope",
       scope: "syntax",
-      note: "악보 안 어느 채널에 쓴 t든 그 악보 모든 채널에 걸리는지. 지금은 그렇다고 보고 템포 자리를 고른다",
+      note: "혼자 치면 소리 나지 않는 4번 이후에 쓴 t도, 쉼표와 t만 있는 4번의 t도 악보 전체에 걸린다(2026-12-25 확인). 합주에서 다른 사람이 맡은 채널의 t도 그런지는 확인 전",
       since: "2026-10-31",
+    },
+    {
+      key: "voiceLimit",
+      scope: "sound",
+      note:
+        "한 악기의 같은 샘플 구간에서 소리가 동시에 8개까지 난다는 것은 PC와 Galaxy S26 Ultra에서 확인했다 (2026-12-31). 끝난 소리는 약 0.28초 동안 자리를 차지한다고 본다. " +
+        "피아노와 바이올린을 혼자 3트랙으로 친 녹음 44번으로 확인했다. 연주자가 여럿이어도 같은 악기면 자리를 함께 쓴다는 것은 바이올린 합주 녹화로만 보았다. 합주에서는 8개로 꽉 찬 자리의 음도 가끔(325개 가운데 7개) 빠졌다. " +
+        "재지 않은 것: 기기마다 빠지는 음이 다른 까닭, 다른 악기의 자리 수와 시간, 빠진 음이 자리를 차지하지 않는지, " +
+        "샘플이 끝난 긴 음이 계속 자리를 차지하는지, 샘플 구간을 넘어 이은 음이 어느 구간의 자리를 차지하는지, 심벌즈. " +
+        "여러 연주자의 음이 같은 순간 시작하면 PC마다 자기 캐릭터의 음이 남고 상대의 음이 빠질 때가 많다(류트 2명, 9곳 가운데 8곳, 2027-01-01). " +
+        "먼저 시작한 음(틱밀기, 45ms)이 상대의 PC에서 늘 지켜지지는 않는 까닭은 모른다. " +
+        "2026-10-31 아리아 시험 24판 가운데 5판은 이 값과 맞지 않는다",
+      since: "2026-12-31",
+    },
+  ],
+};
+
+/** PC 마비노기에만 있는 악기 (고르는 차례). 게임 이용자들이 부르는 이름과 번호는 instruments.ts */
+const PC_INSTRUMENTS: readonly string[] = [
+  "ukulele", "whistle", "roncadora", "tuba", "lyre", "electric-guitar", "cello", "gayageum", "bass-guitar", "snare-drum", "drum",
+  "festival-lute", "festival-ukulele", "festival-mandolin", "festival-whistle", "festival-flute",
+  "tuned-whistle", "tuned-flute", "tuned-violin", "tuned-cello",
+];
+
+/** 파일에서 감쇠를 읽지 않은 악기: 반복 구간에서 어느 크기로 남는 류트·만돌린·튜바와 타악기 */
+const PC_NO_DECAY: readonly string[] = ["lute", "mandolin", "tuba", "bass-drum", "snare-drum", "cymbal", "drum"];
+
+/** 적은 음 그대로 나고 그 밖은 소리가 없는 범위 */
+const only = (low: number, high: number): PitchRange => ({ low, high, keys: { low, high } });
+
+/**
+ * PC 악기마다 소리 나는 음 (음원 파일의 건반 구간). low~high는 높이가 새로 나는 범위이고, keys 안의 나머지는 같은 소리를 옥타브째 되풀이한다
+ * (플루트 o1d+~o3b는 o4~o6b 소리). 피아노는 파일에 o0a-(9)도 있으나 다른 건반보다 4옥타브 낮게 돌아 뺐다
+ */
+const PC_RANGES: Readonly<Record<string, PitchRange>> = {
+  lute: only(28, 100),
+  ukulele: only(28, 100),
+  mandolin: only(28, 100),
+  whistle: { low: 72, high: 100, keys: { low: 24, high: 100 } },
+  roncadora: { low: 60, high: 95, keys: { low: 24, high: 100 } },
+  flute: { low: 60, high: 95, keys: { low: 27, high: 100 } },
+  chalumeau: { low: 36, high: 71, keys: { low: 28, high: 100 } },
+  tuba: { low: 24, high: 71, keys: { low: 24, high: 107 } },
+  lyre: only(21, 92),
+  "electric-guitar": only(16, 111),
+  piano: only(10, 96),
+  violin: only(28, 71),
+  cello: only(12, 58),
+  harp: only(21, 95),
+  gayageum: only(16, 111),
+  "bass-guitar": { ...only(14, 103), gaps: [56, 57, 58, 59, 60, 61] },
+  "snare-drum": only(24, 96),
+  "bass-drum": only(24, 96),
+  cymbal: only(24, 96),
+  xylophone: only(21, 92),
+  drum: { ...only(41, 65), gaps: [42, 44, 46, 49, 51, 54, 56, 58, 61, 63] },
+  "festival-lute": only(28, 100),
+  "festival-ukulele": only(28, 100),
+  "festival-mandolin": only(28, 100),
+  "festival-whistle": only(24, 95),
+  "festival-flute": only(27, 95),
+  "tuned-whistle": only(24, 95),
+  "tuned-flute": only(27, 95),
+  "tuned-violin": only(28, 71),
+  "tuned-cello": only(12, 58),
+};
+
+/**
+ * PC 마비노기 (실버바인 엔진). 2026-11-16 기준 게임에서 잰 값은 없다.
+ * - 길이 숫자: 마비꼬와 같은 셈(온음표 384틱, lN = floor(384/N), 점은 앞 틱 절반을 버려 더함)으로 둔다.
+ *   PC에서 연주하는 사람에게 들은 말("마비꼬와 같다")과 공개 자료(4분음표 96틱)를 따른 것이고 녹음으로 확인하지 않았다 (pending lengthTicks).
+ * - 악기마다 소리 나는 음, 음색 경계, 샘플 길이, 감쇠: 게임 음원 파일(MSXspirit01-05.dls)에서 읽은 값 (2026-12-30, pc-samples.ts,
+ *   pending pcSampleValues). 음역은 게임 이용자들이 정리한 표와도 맞는다. 음원 파일은 저장소에 넣지 않는다.
+ * - 볼륨 곡선: 음원 파일에 악기별 곡선이나 벨로시티 구간이 없어 DLS 기본 곡선(40·log10)으로 난다 (2027-01-01에 5개 파일 모두 확인). 모바일에서 잰 곡선과 같다.
+ *   v가 벨로시티에 비례한다는 것은 가정이다. 비례하기만 하면 배율과 상관없이 v 사이의 dB 차이는 같다 (pending borrowedMeasurements).
+ * - 그 밖의 값(화음 수, 옥타브·템포·볼륨 범위)은 모바일에서 잰 값을 빌려 쓴다 (pending borrowedMeasurements).
+ * - 악보 하나 = 연주자 한 명의 멜로디·화음1·화음2 세 트랙, 자리마다 글자 수 한도가 다르다 (알려진 값 가운데 작은 쪽, pending trackCharLimits).
+ * 앱은 이 프로필의 이름(id)을 보고 다르게 움직이지 않는다: 다른 점은 모두 아래 값으로만 드러난다
+ */
+export const PC_PROFILE: GameProfile = {
+  ...MOBILE_PROFILE,
+  id: "pc",
+  label: "마비노기",
+  // 재지 않았다
+  startVolume: null,
+  // 음원 파일의 드럼(27번)은 킥과 스네어가 피아노와 비슷하고 하이햇은 약 12dB 작게 이미 맞춰져 있어 v15까지 쓴다. 단계마다 약 5.5dB
+  hitVolumes: { soft: 8, medium: 11, strong: 15 },
+  charLimitPerScore: 1200,
+  trackCharLimits: [1200, 800, 500],
+  // 자브키엘의 악보집: 파트마다 이어 읽고 장 사이 지연 없음 (EarlGreyPie 확인 2026-11-16). 5장·10장 아이템 (pending scoreBookParts)
+  scoreBookGapMs: 0,
+  scoreBook: { perPart: true, maxScores: 10, choices: [5, 10] },
+  maxChordsPerPlayer: 3,
+  emptyChannelsPulled: false,
+  ensembleChordHint: [3, 6, 9, 12],
+  // 한 악보를 여러 명이 나눠 맡는 방법을 모른다 (pending ensembleSeats)
+  ensembleSeats: null,
+  firstSeatTracks: {},
+  // 가장 짧은 길이는 모바일과 같이 l64·l64.까지다 (PC에서 연주하는 사람에게 들은 말, EarlGreyPie 2026-12-30. 그전에는 공개 강좌를 따라 l128로 두었다).
+  // 음 가운데 템포(c2&t80c2)는 소리가 밀린 적이 있다고 해서 피한다 (pending tieSplit)
+  length: { ...MOBILE_PROFILE.length, ticks: { perWhole: 384, rounding: "floor" }, avoidTempoInNote: true, slurRestrikes: true },
+  // 높이가 다른 음의 &(슬러)는 먹지 않는다: 뒤 음을 새로 친다고 본다. 같은 음의 &는 이어진다 (EarlGreyPie 2026-12-30, 전해 들은 말, pending tieBendLimit)
+  tieBendLimit: 0,
+  extraInstruments: PC_INSTRUMENTS,
+  missingInstruments: ["music-box", "folk-guitar", "harmonica", "cat-harmonica", "gramophone", "daegeum", "geomungo"],
+  instrumentRanges: PC_RANGES,
+  // 음원 파일의 샘플 높이 (2026-12-30): 적은 음보다 이만큼 옥타브 위로 난다. 휘슬·플루트·바이올린·첼로의 축제·튜닝 악기는 일반 악기와 다를 수 있다
+  soundingOctave: {
+    piano: 1, harp: 1, lyre: 1, xylophone: 2, violin: 2, "tuned-violin": 2, cello: 2, "tuned-cello": 2, "electric-guitar": 2, gayageum: 2, "bass-guitar": 1,
+    "festival-whistle": 1, "festival-flute": 1, "tuned-flute": 1, "tuned-whistle": 1,
+  },
+  // 반복 구간이 있어 샘플 길이를 두지 않는 악기의 경계와, 높은 쪽이 다른 주법인 악기(일렉기타 o4e·가야금 o4e부터 비브라토 등, 베이스 o4d부터 슬랩)의 경계.
+  // 샘플 길이 구간의 경계는 sampleSeconds에서 읽는다
+  sampleBoundaries: {
+    lute: [60, 78, 92],
+    mandolin: [50, 57, 64, 76],
+    whistle: [84, 96],
+    roncadora: [72, 84],
+    flute: [70, 78, 85, 92],
+    chalumeau: [52],
+    "electric-guitar": [64],
+    gayageum: [64],
+    "bass-guitar": [62],
+  },
+  sampleSeconds: PC_SAMPLE_SECONDS,
+  sampleDecay: PC_SAMPLE_DECAY,
+  pitchlessInstruments: [...MOBILE_PROFILE.pitchlessInstruments, "snare-drum"],
+  // 심벌즈 o2d+만 21반음 낮은 징 소리 (음원 파일, 이용자 표도 같다)
+  pitchedKeys: { cymbal: [39] },
+  // 모바일에서 잰 규칙이다. PC는 재지 않았다
+  voiceLimit: null,
+  // 높이가 다른 음은 &로 이어지지 않는다 (tieBendLimit)
+  tieCrossShift: {},
+  pending: [
+    ...MOBILE_PROFILE.pending.filter((p) => !["voiceLimit", "mobileInstrumentPrograms", "newInstrumentValues"].includes(p.key)).map((p) => (p.key === "sampleDecay" ? { ...p, instruments: PC_NO_DECAY } : p)),
+    // 모바일에서는 2027-01-01에 확인했지만 PC에서는 재지 않은 것
+    {
+      key: "accompFold",
+      scope: "sound",
+      note: "낮은 베이스와 높은 화음 음을 한 트랙에서 번갈아 칠 때(화음 반주 넣기) 음이 빠지거나 음색이 달라지지 않는지",
+      since: "2026-12-28",
+    },
+    {
+      key: "emptyFirstTrack",
+      scope: "sound",
+      note: "첫 트랙이 모두 쉼표인 악보를 혼자 연주할 때(화음으로 시작에서 멜로디 없이 넣은 곡) 나머지 트랙이 그대로 들리는지. 그대로 들린다고 본다",
+      since: "2026-12-29",
     },
     {
       key: "lengthAfterTie",
@@ -494,58 +726,41 @@ export const MOBILE_PROFILE: GameProfile = {
       since: "2026-10-31",
     },
     {
-      key: "fastRunDrop",
+      key: "pcSampleValues",
       scope: "sound",
       note:
-        "같은 악보에서 같은 샘플 구간에 150ms보다 짧은 음을 쉼 없이 친 트랙이 2개 이상이고 같은 순간 40ms보다 짧은 틈으로 넘어가면, " +
-        "그 구간의 빠른 음과 그 순간 시작하는 음(다른 트랙 음 포함)을 트랙 순으로 세어 5개를 넘는 음이 빠지는지와 그 기준값. " +
-        "피아노·류트·실로폰·바이올린·플루트로 확인했다. 틈 40ms는 33ms에서 하나가 빠지고 44ms에서 모두 난 데서 잡은 여유값이다. " +
-        "플루트 o5d 아래는 빠른 음 6개 뒤에도 빠지지 않았다(샘플 하나인 음역이라 경계 때문은 아니고 까닭은 모름). 지금은 그대로 알린다. 빠른 음 자체가 빠지는지는 재지 않았다. " +
-        "타악기는 큰북으로 재 보니 빠지지 않아 세지 않는다(심벌즈는 판정 못 함). 같은 높이를 여러 트랙이 잇달아 칠 때는 재지 않았다. " +
-        "구간 경계를 재지 않은 악기(타악기 등)는 전체를 한 구간으로 본다",
-      since: "2026-10-31",
+        "소리 나는 음, 음색 경계, 샘플 길이, 감쇠는 게임 음원 파일에서 읽은 값이다. 소리 나는 음 밖은 소리가 나지 않는다고 본다(파일에 구간이 없고, 이용자 표도 묵음이라고 적었다). " +
+        "게임에서 녹음해 확인하지 않았다",
+      since: "2026-12-30",
     },
-  ],
-};
-
-/**
- * PC 마비노기 (실버바인 엔진). 2026-11-16 기준 게임에서 잰 값은 없다.
- * - 길이 숫자: 마비꼬와 같은 셈(온음표 384틱, lN = floor(384/N), 점은 앞 틱 절반을 버려 더함)으로 둔다.
- *   PC에서 연주하는 사람에게 들은 말("마비꼬와 같다")과 공개 자료(4분음표 96틱)를 따른 것이고 녹음으로 확인하지 않았다 (pending lengthTicks).
- * - 그 밖의 값(글자 수, 화음 수, 옥타브·템포·볼륨 범위, 음색 경계, 감쇠, 볼륨 곡선, 악보책 틈, 빠른 음 빠짐)은
- *   모바일에서 잰 값을 빌려 쓴다 (pending borrowedMeasurements).
- * - 악보 하나 = 연주자 한 명의 멜로디·화음1·화음2 세 트랙, 자리마다 글자 수 한도가 다르다 (알려진 값 가운데 작은 쪽, pending trackCharLimits).
- * 앱은 이 프로필의 이름(id)을 보고 다르게 움직이지 않는다: 다른 점은 모두 아래 값으로만 드러난다
- */
-export const PC_PROFILE: GameProfile = {
-  ...MOBILE_PROFILE,
-  id: "pc",
-  label: "마비노기 PC",
-  charLimitPerScore: 1200,
-  trackCharLimits: [1200, 800, 500],
-  // 자브키엘의 악보집: 파트마다 이어 읽고 장 사이 지연 없음 (EarlGreyPie 확인 2026-11-16). 5장·10장 아이템 (pending scoreBookParts)
-  scoreBookGapMs: 0,
-  scoreBook: { perPart: true, maxScores: 10, choices: [5, 10] },
-  maxChordsPerPlayer: 3,
-  emptyChannelsPulled: false,
-  ensembleChordHint: [3, 6, 9, 12],
-  // 가장 짧은 길이 l128 (모바일은 l64, l96부터 오류). 공개 강좌(마비컴포즈 MML 강좌)와 EarlGreyPie가 전한 말을 따른 값 (pending shortestLength)
-  length: { ...MOBILE_PROFILE.length, max: 128, ticks: { perWhole: 384, rounding: "floor" } },
-  pending: [
-    ...MOBILE_PROFILE.pending,
     {
-      key: "shortestLength",
-      scope: "syntax",
+      key: "kitNoteCut",
+      scope: "sound",
+      instruments: ["drum"],
       note:
-        "가장 짧은 길이를 l128로 둔다(모바일은 l64). 공개 강좌와 전해 들은 말을 따른 값이고 게임에서 확인하지 않았다. " +
-        "확인 방법: 한 트랙에 l128 음 64개 뒤에 c4를 두어 한 바퀴 길이가 t60에서 3초인지(l64로 읽으면 5초) 재고, l128.과 r128도 오류 없이 받는지 본다",
-      since: "2026-12-05",
+        "드럼을 짧게 적거나 같은 트랙에서 바로 다른 소리를 쳐도 앞 소리가 끊기지 않는다고 본다(음원 파일: 놓은 뒤 8초까지 울리고 서로 끊는 묶음이 없다). " +
+        "드럼 무늬 넣기의 트랙 나누기와 음 길이가 이것을 따른다. 게임에서 녹음해 확인하지 않았다",
+      since: "2026-12-31",
+    },
+    {
+      key: "pcInstruments",
+      scope: "instrument",
+      note:
+        "악기 번호와 종류(일반, 축제, 튜닝)는 음원 파일과 마비꼬의 목록을 맞춰 본 것이다. 77번(파일 이름 Chime)을 실로폰으로, 67번(snare_1)을 작은북으로 둔 것은 확인하지 않았다. " +
+        "노래, 빈 병, 핸드벨, 새소리는 넣지 않았다",
+      since: "2026-12-30",
+    },
+    {
+      key: "ensembleSeats",
+      scope: "syntax",
+      note: "악보 하나를 여러 명이 나눠 맡는 방법. 모르므로 합주 안내는 악보 하나를 한 명으로 센다",
+      since: "2026-12-24",
     },
     {
       key: "lengthTicks",
       scope: "syntax",
       note:
-        "길이 숫자를 온음표 384틱으로 읽고 나눈 나머지를 버린다고 본다(마비꼬와 같은 셈, PC에서 연주하는 사람에게 들은 말). " +
+        "길이 숫자를 온음표 384틱으로 읽고 나눈 나머지를 버린다고 본다(마비꼬와 같은 셈). 정수 틱이라 길이가 짧아진다는 것은 PC에서 연주하는 사람에게 들었고(2026-12-30), 384라는 수는 확인하지 않았다. " +
         "녹음으로 확인하지 않았다. 확인 방법: 한 악보에 l7 음 112개와 l4 음 64개를 두 트랙으로 넣어 끝 음이 함께 나는지(t120에서 384틱 내림이면 l7 쪽이 0.5초 빠름)",
       since: "2026-11-16",
     },
@@ -553,16 +768,25 @@ export const PC_PROFILE: GameProfile = {
       key: "borrowedMeasurements",
       scope: "sound",
       note:
-        "PC에서 잰 값이 없어 옥타브·템포·볼륨 범위와 소리 측정값(음색 경계, 감쇠, 볼륨 곡선, 악보책 틈, 빠른 음 빠짐)을 " +
-        "모바일 값으로 빌려 쓴다",
+        "PC에서 잰 값이 없어 화음 수를 뺀 옥타브·템포·볼륨 범위와 볼륨 곡선, 화음 음량을 모바일 값으로 빌려 쓴다. " +
+        "볼륨 곡선은 음원 파일의 기본 곡선과 같지만, 게임이 v를 벨로시티로 비례해 바꾸는지는 확인하지 않았다. " +
+        "연주 누락음은 모바일에서 잰 규칙이라 PC 곡에는 대지 않는다",
       since: "2026-11-16",
+    },
+    {
+      key: "tieBendLimit",
+      scope: "sound",
+      note:
+        "높이가 다른 음을 &로 이으면(c&e) PC에서는 슬러가 먹지 않는다고 한다(PC에서 연주하는 사람에게 들은 말, 2026-12-30). 뒤 음을 새로 치고 & 뒤에 적은 v대로 난다고 본다. " +
+        "녹음으로 확인하지 않았다",
+      since: "2026-12-30",
     },
     {
       key: "tieSplit",
       scope: "sound",
       note:
-        "음 가운데에 템포를 넣으려고 &로 나눈 음(c2&t80c2)이 PC에서도 다시 치지 않고 이어 나는지. 모바일에서는 이어 난다. " +
-        "점점 느리게·빠르게 창은 음을 쪼개지 않기를 끌 때 이 항목을 알린다",
+        "음 가운데에 템포를 넣으려고 &로 나눈 음(c2&t80c2)이 PC에서는 에러는 나지 않지만 소리가 밀렸다고 한다. 지금은 고쳐졌다는 말도 있으나 확실하지 않다(PC에서 연주하는 사람에게 들은 말, 2026-12-30). " +
+        "그래서 음·쉼표 경계에 먼저 적고(length.avoidTempoInNote), 그런 자리가 없을 때만 음 가운데에 적고 알린다",
       since: "2026-11-28",
     },
     {
@@ -592,7 +816,7 @@ export const PC_PROFILE: GameProfile = {
 export const PC_NO_SONG_PROFILE: GameProfile = {
   ...PC_PROFILE,
   id: "pc-nosong",
-  label: "마비노기 PC (노래 파트 제외)",
+  label: "마비노기 (노래 파트 제외)",
   charLimitPerScore: 1600,
   trackCharLimits: [1600, 1200, 900],
   exportNotice: "ui.exportNotice.noSongPart",
@@ -641,8 +865,38 @@ export function soundingRangeOf(profile: GameProfile, instrument: string | undef
   return (instrument !== undefined ? profile.instrumentRanges[instrument] : undefined) ?? profile.soundingRange;
 }
 
-/** 범위 밖 음을 게임처럼 옥타브째 접는다. 범위는 한 옥타브 이상이어야 한다 */
+/** 이 악기에서 소리가 나지 않는 음인지 (PC: 소리가 나는 건반 밖). 모바일은 모든 음이 접혀 나므로 늘 아니다 */
+export function isSilentPitch(pitch: number, range: PitchRange): boolean {
+  return range.keys !== undefined && (pitch < range.keys.low || pitch > range.keys.high || (range.gaps?.includes(pitch) ?? false));
+}
+
+/**
+ * 적은 음과 실제로 나는 소리의 차이(반음)를 옮겨 적기에 셈해야 하는 악기인지와 그 차이. 소리 나는 건반이 정해진 게임(PC)에서만 셈한다:
+ * PC 바이올린은 o1e~o4b만 소리 나고 두 옥타브 위로 들리므로, 다른 프로그램의 음은 두 옥타브 내려 적어야 같은 높이로 난다.
+ * 모바일은 모든 음이 접혀 나고, 적은 높이를 그대로 옮긴다 (0)
+ */
+export function soundingShift(profile: GameProfile, instrument: string): number {
+  return soundingRangeOf(profile, instrument).keys ? 12 * (profile.soundingOctave[instrument] ?? 0) : 0;
+}
+
+/** 적은 높이 그대로 나지 않는 음인지: 옥타브째 접히거나 (PC) 소리가 나지 않는다 */
+export function isOutOfRange(pitch: number, range: PitchRange): boolean {
+  return foldPitch(pitch, range) !== pitch || isSilentPitch(pitch, range);
+}
+
+/** 음역(low~high) 안이고 소리도 나는 음인지. 새 음의 높이를 고르는 계산이 쓴다 (PC 베이스는 음역 가운데에도 소리가 나지 않는 음이 있다) */
+export function isPlayablePitch(pitch: number, range: PitchRange): boolean {
+  return pitch >= range.low && pitch <= range.high && !isSilentPitch(pitch, range);
+}
+
+/** 소리 나는 음에서 만든 음 가운데 소리 나지 않는 음이 있는지 (트릴, 꾸밈음, 슬라이드 등). 원래 소리 나지 않던 음이면 새로 잃을 것이 없어 보지 않는다 */
+export function fallsSilent(from: number, made: readonly number[], range: PitchRange): boolean {
+  return !isSilentPitch(from, range) && made.some((p) => isSilentPitch(p, range));
+}
+
+/** 범위 밖 음을 게임처럼 옥타브째 접는다. 범위는 한 옥타브 이상이어야 한다. 소리가 나지 않는 음(isSilentPitch)은 그대로 둔다 */
 export function foldPitch(pitch: number, range: PitchRange): number {
+  if (isSilentPitch(pitch, range)) return pitch;
   let p = pitch;
   while (p < range.low) p += 12;
   while (p > range.high) p -= 12;
@@ -655,35 +909,62 @@ export function sampleZoneAt(profile: GameProfile, instrument: string | undefine
   if (!zones || zones.length === 0) return undefined;
   let zone = zones[0]!;
   for (const z of zones) if (z.from <= pitch) zone = z;
-  return zone;
+  return zone.each ? { from: pitch, seconds: zone.seconds } : zone;
 }
 
 /** 이 악기에서 이 높이(접힌 뒤)의 음이 소리 나는 최대 길이(초). 모르면 undefined */
 export function sampleSecondsAt(profile: GameProfile, instrument: string | undefined, pitch: number): number | undefined {
-  const zones = instrument !== undefined ? profile.sampleSeconds[instrument] : undefined;
-  if (!zones || zones.length === 0) return undefined;
-  let zone = zones[0]!;
-  for (const z of zones) if (z.from <= pitch) zone = z;
+  const zone = sampleZoneAt(profile, instrument, pitch);
+  if (!zone) return undefined;
   return zone.seconds * 2 ** (-(pitch - zone.from) / 12);
 }
 
 /**
  * 이 악기에서 게임이 샘플(음색)을 바꾸는 경계 (경계 바로 위 음의 MIDI 번호, 작은 순). 실측한 샘플 길이 구간의 시작(sampleSeconds)과
- * 음색 경계(sampleBoundaries)를 합친다. &로 이은 음이 경계를 넘으면 게임은 새 구간 샘플로 바꿔 타서 음색이 튄다
+ * 음색 경계(sampleBoundaries)를 합친다. &로 이은 음이 경계를 넘을 때 게임에서 나는 소리는 tie-crossing.ts
  */
 export function timbreBoundaries(profile: GameProfile, instrument: string | undefined): number[] {
   if (instrument === undefined) return [];
   const zones = profile.sampleSeconds[instrument] ?? [];
-  const all = new Set([...zones.slice(1).map((z) => z.from), ...(profile.sampleBoundaries[instrument] ?? [])]);
+  const all = new Set([...zones.slice(1).filter((z, i) => !(z.each && zones[i]!.each)).map((z) => z.from), ...(profile.sampleBoundaries[instrument] ?? [])]);
   return [...all].sort((a, b) => a - b);
 }
 
-/** 두 높이(접기 전)를 &로 이으면 음색 경계를 넘는지. 재생처럼 악기 범위로 접은 높이로 잰다 */
+/** 두 높이(접기 전) 사이에 음색 경계가 있는지. 재생처럼 악기 범위로 접은 높이로 잰다. &로 이은 두 음은 tieCrosses로 본다 */
 export function crossesTimbre(profile: GameProfile, instrument: string | undefined, a: number, b: number): boolean {
+  return boundaryBetween(profile, instrument, timbreBoundaries(profile, instrument), a, b);
+}
+
+/**
+ * 이 악기의 샘플이 바뀌는 모든 자리 (작은 순): 음색 경계에, 음색은 같지만 샘플은 다른 경계(tieCrossShift에만 있다, 플루트 60)를 더한 것.
+ * 동시에 나는 소리 수와 &의 높이는 이것으로 본다. 플루트 녹음(2027-01-01)에서 60 한쪽에 9음이면 하나가 빠지고(6곳 모두) 6음과 3음으로 나뉘면 빠지지 않았다(6곳 모두).
+ * 음색을 보여 주거나 가리는 곳은 timbreBoundaries를 쓴다
+ */
+export function voiceBoundaries(profile: GameProfile, instrument: string | undefined): number[] {
+  const shifts = instrument === undefined ? [] : Object.keys(profile.tieCrossShift[instrument] ?? {}).map(Number);
+  return [...new Set([...timbreBoundaries(profile, instrument), ...shifts])].sort((a, b) => a - b);
+}
+
+/** 두 높이(접기 전)를 &로 이으면 경계를 넘는지 (voiceBoundaries) */
+export function tieCrosses(profile: GameProfile, instrument: string | undefined, a: number, b: number): boolean {
+  return boundaryBetween(profile, instrument, voiceBoundaries(profile, instrument), a, b);
+}
+
+function boundaryBetween(profile: GameProfile, instrument: string | undefined, boundaries: readonly number[], a: number, b: number): boolean {
   const range = soundingRangeOf(profile, instrument);
   const lo = Math.min(foldPitch(a, range), foldPitch(b, range));
   const hi = Math.max(foldPitch(a, range), foldPitch(b, range));
-  return timbreBoundaries(profile, instrument).some((x) => lo < x && x <= hi);
+  return boundaries.some((x) => lo < x && x <= hi);
+}
+
+/** 높이가 다른 음을 &로 이으면 다시 치지 않고 이어지는 게임인지 (PC는 아니다). 아니면 재생은 뒤 음을 새로 치고, 곡 검사가 알린다 */
+export function joinsPitches(profile: { readonly tieBendLimit?: number }): boolean {
+  return profile.tieBendLimit === undefined || profile.tieBendLimit > 0;
+}
+
+/** 이 곡의 게임에서 높이가 다른 음의 &가 이어지는지 (joinsPitches). & 사슬의 볼륨을 보거나 고치는 셈에 넘긴다 */
+export function songJoins(song: { readonly meta: { readonly profileId: string } }): boolean {
+  return joinsPitches(songProfile(song));
 }
 
 /** 이 항목이 아직 실측 전인지. instrument를 주면 그 악기에 걸리는지까지 본다 (악기 목록이 없는 항목은 모든 악기) */
@@ -697,6 +978,11 @@ export function pendingItem(profile: GameProfile, key: PendingKey, instrument?: 
   if (!item) return undefined;
   if (instrument !== undefined && item.instruments && !item.instruments.includes(instrument)) return undefined;
   return item;
+}
+
+/** 음역·샘플 길이·음색 경계를 아직 재지 않은 새 악기인지. 그 값은 다른 악기의 값을 빌린 것이라 숫자로 보이면 안 된다 */
+export function valuesUnknown(profile: GameProfile, instrument: string): boolean {
+  return isPending(profile, "newInstrumentValues", instrument);
 }
 
 /** 이 곳(scope)에 걸린 실측 전 항목 */
@@ -798,7 +1084,7 @@ export function decayZoneAt(profile: GameProfile, instrument: string | undefined
   if (!zones || zones.length === 0) return undefined;
   let zone = zones[0]!;
   for (const z of zones) if (z.from <= pitch) zone = z;
-  return zone;
+  return zone.each ? { ...zone, from: pitch } : zone;
 }
 
 /**
@@ -912,6 +1198,12 @@ export function heldMeanDb(profile: GameProfile, instrument: string | undefined,
   let power = 0;
   for (let i = 0; i < steps; i++) power += 10 ** (decayDbAt(profile, instrument, pitch, ((i + 0.5) * seconds) / steps) / 10);
   return 10 * Math.log10(power / steps);
+}
+
+/** 이 악기를 치는 첫 연주자가 소리 내는 앞 트랙 수. 그 뒤 트랙은 사람이 더 있어야 난다. 자리를 나누는 방법을 모르는 게임이면 undefined */
+export function firstSeatMax(profile: GameProfile, instrument: string | undefined): number | undefined {
+  const seats = profile.ensembleSeats;
+  return seats ? Math.min(seats.firstMax, (instrument !== undefined ? profile.firstSeatTracks[instrument] : undefined) ?? Infinity) : undefined;
 }
 
 /** 이 악기로 악보 하나에 담는 트랙 수 */

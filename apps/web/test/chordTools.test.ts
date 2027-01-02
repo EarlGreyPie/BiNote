@@ -3,7 +3,6 @@ import { cmp, emptySong, MOBILE_PROFILE, rat, type Player, type Song, type Track
 import { addTrack, mergeTracksResult, newSong, parseTrackText } from "@mmlce/mml";
 import {
   defaultMergeRoles,
-  defaultPriority,
   defaultSpreadSource,
   droppedBars,
   gameCharsOf,
@@ -13,6 +12,7 @@ import {
   mergeGroups,
   mergeListenSong,
   parseMergeLevel,
+  startMergeLevel,
   quieterVolume,
   barViewNotes,
   parseMergePartial,
@@ -58,15 +58,13 @@ describe("화음 분산·병합 창 처음 값", () => {
     expect(mergeGroups(s, MOBILE_PROFILE, new Set())).toEqual([["t1", "t2", "t3"]]);
     expect(mergeGroups(s, MOBILE_PROFILE, new Set(["t1", "t2"]))).toEqual([]);
     expect(defaultMergeRoles(s, ["t1", "t2", "t3"])).toEqual({ t1: "keep", t2: "remove", t3: "keep" });
-    expect(defaultPriority(s, ["t1", "t2"])).toBeUndefined();
-    const marked = { ...s, tracks: s.tracks.map((t) => (t.id === "t3" ? { ...t, role: "melody" as const } : t)) };
-    expect(defaultPriority(marked, ["t1", "t2", "t3"])).toBe("t3");
   });
 
   it("단계 기억값과 음 이름", () => {
-    expect(parseMergeLevel(null)).toBe(1);
-    expect(parseMergeLevel("3")).toBe(3);
-    expect(parseMergeLevel("9")).toBe(1);
+    // 처음 값은 제한 없음(3)이고, 단계를 고르던 판에서 고른 값은 뜻 그대로 이어진다
+    expect([null, "1", "2", "3"].map(parseMergeLevel)).toEqual([3, 1, 2, 3]);
+    expect([startMergeLevel(null, true), startMergeLevel(null, false), startMergeLevel("3", true)]).toEqual([1, 3, 3]);
+    expect(parseMergeLevel("9")).toBe(3);
     expect(pitchLabel(60)).toBe("o4c");
     expect(pitchLabel(73)).toBe("o5c+");
   });

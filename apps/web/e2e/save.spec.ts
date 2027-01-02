@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, prepareContext, SAMPLE_MML, test, trackEditor, trackTabs, watchErrors } from "./fixtures";
+import { askDialog, expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, prepareContext, SAMPLE_MML, test, trackEditor, trackTabs, watchErrors } from "./fixtures";
 
 // .mme 저장·열기 왕복과 새로고침 뒤 자동 보존 되살리기
 
@@ -12,9 +12,9 @@ async function pasteAndEdit(page: Page): Promise<string> {
   await focusRoll(page);
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Shift+ArrowUp");
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   const text = await exportMml(page);
-  expect(text).toBe("MML@l8>cdefgab>c,l2<ceg;");
+  expect(text).toBe("MML@l8>v8cdefgab>c,l2<v8ceg;");
   return text;
 }
 
@@ -51,7 +51,7 @@ test(".mme로 저장한 파일을 새 창에서 열면 같은 곡이 된다", as
     await fresh.getByRole("button", { name: "불러오기", exact: true }).click();
     await (await chooser).setFiles({ name: file.suggestedFilename(), mimeType: "application/json", buffer: bytes });
     await expect(trackTabs(fresh)).toHaveCount(2);
-    await expect(trackEditor(fresh)).toHaveText("l8t120>cdefgab>c");
+    await expect(trackEditor(fresh)).toHaveText("l8t120>v8cdefgab>c");
     expect(await exportMml(fresh)).toBe(edited);
     expect(errors).toEqual([]);
   } finally {
@@ -98,10 +98,10 @@ test("새로고침 뒤 지난 작업에서 고치던 곡을 되살린다", async
   await expect(page.locator(".start")).toBeVisible();
   await expect(page.getByRole("heading", { name: "지난 작업" })).toBeVisible();
   await expect(page.getByText(/트랙 2 · 음 11/)).toBeVisible();
-  await page.getByRole("button", { name: "되살리기" }).click();
+  await page.getByRole("button", { name: "열기", exact: true }).click();
 
   await expect(trackTabs(page)).toHaveCount(2);
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   expect(await exportMml(page)).toBe(edited);
   // 되살린 곡도 실행 취소 기록은 새로 시작한다
   await expect(page.getByRole("button", { name: "실행 취소" })).toBeDisabled();
@@ -114,8 +114,8 @@ test("고치자마자 새로고침해도 그 편집이 지난 작업에 남는�
   await expect(page.locator(".start")).toBeVisible();
   await expect(page.getByRole("heading", { name: "지난 작업" })).toBeVisible();
   await expect(page.getByText(/트랙 2 · 음 11/)).toBeVisible();
-  await page.getByRole("button", { name: "되살리기" }).click();
-  await expect(trackEditor(page)).toHaveText("l8t120>cdefgab>c");
+  await page.getByRole("button", { name: "열기", exact: true }).click();
+  await expect(trackEditor(page)).toHaveText("l8t120>v8cdefgab>c");
   expect(await exportMml(page)).toBe(edited);
   // 옮긴 뒤에는 급히 적어 둔 자리가 비어 있다
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("mmlce-work-stash:")))).toEqual([]);
@@ -153,7 +153,7 @@ test("마비꼬로 저장 직접 묶기: 마비꼬 트랙을 더해 트랙을 �
   await page.getByRole("menuitem", { name: /마비꼬로 저장/ }).click();
   const dialog = page.locator("dialog[open]").filter({ hasText: "마비꼬(.mmi)로 저장" });
   await dialog.getByLabel("직접 묶기").check();
-  await dialog.getByRole("button", { name: "마비꼬 트랙 더하기" }).click();
+  await dialog.getByRole("button", { name: "마비꼬 트랙 추가" }).click();
   await dialog.getByRole("combobox", { name: "연주자 1-2 넣을 곳" }).selectOption({ label: "트랙 2" });
   await dialog.getByRole("textbox", { name: "마비꼬 트랙 이름" }).nth(1).fill("반주");
   await expect(dialog.getByText("마비꼬 트랙 2개로 저장")).toBeVisible();
@@ -176,13 +176,14 @@ test("마비꼬로 저장 직접 묶기: 마비꼬 트랙을 빼서 넣을 곳�
   await page.getByRole("menuitem", { name: /마비꼬로 저장/ }).click();
   const dialog = page.locator("dialog[open]").filter({ hasText: "마비꼬(.mmi)로 저장" });
   await dialog.getByLabel("직접 묶기").check();
-  await dialog.getByRole("button", { name: "마비꼬 트랙 더하기" }).click();
+  await dialog.getByRole("button", { name: "마비꼬 트랙 추가" }).click();
   await dialog.getByRole("combobox", { name: "연주자 1-2 넣을 곳" }).selectOption({ label: "트랙 2" });
   await dialog.getByRole("button", { name: "빼기" }).nth(1).click();
   await expect(dialog.getByText("넣을 곳을 선택하지 않은 트랙 1개는 저장하지 않습니다.")).toBeVisible();
   // 묻는 창에서 그만두면 저장하지 않고 창이 남는다
-  page.once("dialog", (d) => void d.dismiss());
   await dialog.getByRole("button", { name: "마비꼬로 저장" }).click();
+  await askDialog(page).getByRole("button", { name: "취소" }).click();
+  await expect(askDialog(page)).toHaveCount(0);
   await expect(dialog).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -195,7 +196,7 @@ test("마비꼬 가져오기 창: 마비꼬 트랙 둘을 악보 하나로 모�
   await page.getByRole("button", { name: "불러오기", exact: true }).click();
   await (await chooser).setFiles({ name: "둘.mmi", mimeType: "text/plain", buffer: Buffer.from(mmi) });
   const dialog = page.locator("dialog[open]").filter({ hasText: "마비꼬(.mmi) 가져오기" });
-  await expect(dialog.getByText("BiNote 악보 1개로 열기")).toBeVisible();
+  await expect(dialog.getByText("바이노트 악보 1개로 열기")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("mmi-import.png") });
   await dialog.getByRole("button", { name: "열기", exact: true }).click();
   await expect(trackTabs(page)).toHaveCount(4);

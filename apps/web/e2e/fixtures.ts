@@ -1,3 +1,6 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -64,9 +67,37 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
-export const test = base.extend<{ consoleErrors: string[] }>({
-  context: async ({ context }, use) => {
+/** 이 빌드의 판 번호 (apps/web/package.json) */
+const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
+const IS_BETA = /-(?:beta|rc)\.\d+$/.test(VERSION);
+
+export type Edition = "beta" | "stable";
+
+/**
+ * 베타 판에서만 보이는 기능(마비노기 게임, 베이직 스크립터 연결 등)은 판 번호로 켜고 끈다. 그런 기능의 시험이 정식판 번호의
+ * 빌드에서도 돌고, 정식판에서 숨는지 보는 시험이 베타 번호의 빌드에서도 돌게, 앱 파일에 박힌 판 번호만 바꿔 내려 준다.
+ * 시험에서 `test.use({ edition: "beta" })`처럼 정한다. 정하지 않으면 빌드 그대로다.
+ * 서비스 워커가 처음 파일을 대신 내려 주지 않게 막는다
+ */
+async function serveEdition(context: BrowserContext, edition: Edition): Promise<void> {
+  const version = edition === "beta" ? `${VERSION.replace(/-.*$/, "")}-beta.99` : VERSION.replace(/-.*$/, "");
+  const stamp = `version:\`${VERSION}\``;
+  await context.route(/\/assets\/(?:index|[\w.]+\.worker)-[\w-]+\.js$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (/\/index-/.test(route.request().url()) && !body.includes(stamp)) throw new Error(`앱 파일에서 판 번호(${stamp})를 찾지 못함`);
+    await route.fulfill({ response, body: body.replaceAll(stamp, `version:\`${version}\``) });
+  });
+}
+
+export const test = base.extend<{ consoleErrors: string[]; edition: Edition | undefined }>({
+  edition: [undefined, { option: true }],
+  serviceWorkers: async ({ edition, serviceWorkers }, use) => {
+    await use(edition === undefined || (edition === "beta") === IS_BETA ? serviceWorkers : "block");
+  },
+  context: async ({ context, edition }, use) => {
     await prepareContext(context);
+    if (edition !== undefined && (edition === "beta") !== IS_BETA) await serveEdition(context, edition);
     await use(context);
   },
   consoleErrors: [
@@ -158,4 +189,29 @@ export async function focusRoll(page: Page): Promise<void> {
       await frame();
     }
   });
+}
+
+/** 앱의 작은 물음 창 (AskDialog). 글자는 제목·본문·단추 이름으로 본다 */
+export const askDialog = (page: Page): Locator => page.locator("dialog.ask[open]");
+
+/** 이 시험에서 뜨는 물음에는 모두 주 동작으로 답한다 (물음 자체를 보는 시험은 askDialog로 직접 답한다) */
+export async function acceptAsks(page: Page): Promise<void> {
+  await page.addLocatorHandler(askDialog(page), async (box) => {
+    await box.locator("footer button.primary").click();
+  });
+}
+
+const SCRIPTOR_MOCK = fileURLToPath(new URL("../../../dev docs/basic-scriptor-mock.mjs", import.meta.url));
+
+/**
+ * 시험 서버(진짜 Basic Scriptor 대신)를 띄우고 포트를 돌려준다. 포트를 정해 두면 같은 컴퓨터의 다른 연결이 그 번호를
+ * 먼저 잡고 있을 때 뜨지 못하므로, 비어 있는 번호를 운영체제가 고르게 한다
+ */
+export async function startScriptorMock(options: object): Promise<{ server: ChildProcess; port: number }> {
+  const server = spawn(process.execPath, [SCRIPTOR_MOCK, "0"], { env: { ...process.env, BS_MOCK: JSON.stringify(options) }, stdio: ["ignore", "pipe", "inherit"] });
+  const port = await new Promise<number>((resolve, reject) => {
+    server.stdout!.once("data", (line: Buffer) => resolve(Number(/127\.0\.0\.1:(\d+)/.exec(String(line))?.[1])));
+    server.once("exit", () => reject(new Error("시험 서버가 뜨지 않음")));
+  });
+  return { server, port };
 }

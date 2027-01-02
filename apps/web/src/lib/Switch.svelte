@@ -37,7 +37,7 @@
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--muted) 45%, var(--line));
     position: relative;
-    transition: background 0.15s;
+    transition: background-color var(--motion-fast) var(--motion-easing);
     /* 그림 위를 눌러도 밑의 체크칸이 받는다 */
     pointer-events: none;
   }
@@ -51,7 +51,7 @@
     border-radius: 50%;
     background: #fff;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-    transition: transform 0.15s;
+    transition: transform var(--motion-fast) var(--motion-easing);
   }
   input:checked + i {
     background: var(--accent);
@@ -60,7 +60,7 @@
     transform: translateX(16px);
   }
   input:focus-visible + i {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent-focus);
     outline-offset: 2px;
   }
   .disabled {

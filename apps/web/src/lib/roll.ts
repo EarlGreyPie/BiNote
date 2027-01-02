@@ -1,4 +1,5 @@
-import { cmp, DEFAULT_BPM, memoText, keyShort, shownMeters, defaultLengthLimit, isGameLength, mul, normalizeTempo, rat, toFloat, type LengthLimit, type Marker, type Rat, type TempoEvent } from "@mmlce/core";
+import { cutIconWidth } from "./bookMarkDraw";
+import { cmp, printBreakOf, type PrintBreak, DEFAULT_BPM, memoText, keyShort, shownMeters, defaultLengthLimit, isGameLength, mul, normalizeTempo, rat, toFloat, type LengthLimit, type Marker, type Rat, type TempoEvent } from "@mmlce/core";
 import { fitText, layoutMemoRow, memoFlag, textCells, TRACK_DOT, type MemoSpot } from "./memoRow";
 
 /**
@@ -20,6 +21,8 @@ export interface RollView {
   readonly pxPerKey: number;
   /** 건반 띠 두께 */
   readonly keyboard: number;
+  /** 가로 롤 건반 띠의 검은건반이 바깥쪽(왼쪽 끝)에 붙는다 (마비꼬 방식). 없으면 음 쪽(오른쪽). 세로 롤에는 걸리지 않는다 */
+  readonly blackKeysOutside?: boolean;
   /**
    * 음 축 끝에 떼어 둔 음량 레인 두께 (값 칸 + 시간 스크롤바 칸, 없으면 0).
    * 가로 롤은 아래, 세로 롤은 오른쪽이고 음은 그 안쪽까지만 그린다
@@ -36,6 +39,13 @@ export interface RollView {
    * 메모 줄이 있으면 작업 메모는 메모 줄에만 그리고 이벤트 줄(eventLabels)에서는 뺀다
    */
   readonly memoRow?: number;
+  /** 화음 이름 줄 두께 (실험실 chordRow, 없거나 0이면 줄 없음). 눈금 줄의 맨 끝, 음 바로 앞. 가로 롤은 높이, 세로 롤은 폭 */
+  readonly chordRow?: number;
+  /**
+   * 음을 덮는 머리 줄(메모·마디 번호·이벤트·원곡 파형·화음 이름) 전체 두께. 가로 롤은 위, 세로 롤은 왼쪽. 없으면 0.
+   * 그리기(visiblePitch)는 그 뒤까지 그리지만, 음을 보여 주려고 옮길 때는 이만큼 뺀 자리(clearPitch)에 놓는다
+   */
+  readonly head?: number;
 }
 
 export interface Rect {
@@ -94,10 +104,98 @@ export function visibleTime(v: RollView): [number, number] {
   return [v.start, v.start + axes(v).time / v.pxPerWhole];
 }
 
-/** 보이는 음 범위 [low, high] */
+/** 그리는 음 범위 [low, high] (머리 줄 뒤까지). 가리지 않는 범위는 clearPitch */
 export function visiblePitch(v: RollView): [number, number] {
   const count = Math.ceil(axes(v).pitch / v.pxPerKey);
   return v.orientation === "horizontal" ? [v.edgePitch - count + 1, v.edgePitch] : [v.edgePitch, v.edgePitch + count - 1];
+}
+
+/** 머리 줄에 한 부분이라도 덮인 건반 칸 수 */
+function headKeys(v: RollView): number {
+  return Math.ceil((v.head ?? 0) / v.pxPerKey - 1e-6);
+}
+
+/** 머리 줄과 화면 끝에 가리지 않고 온전히 보이는 음 범위 [low, high] */
+export function clearPitch(v: RollView): [number, number] {
+  const rows = Math.floor(axes(v).pitch / v.pxPerKey + 1e-6);
+  return v.orientation === "horizontal" ? [v.edgePitch + 1 - rows, v.edgePitch - headKeys(v)] : [v.edgePitch + headKeys(v), v.edgePitch - 1 + rows];
+}
+
+/**
+ * 기준 음을 정수로. 머리 줄에 가린 칸은 음 번호(0~127) 밖이어도 되므로 넉넉히 두고, 정확한 끝은 clampPitchView가 맞춘다.
+ * 127에서 막으면 음이 넓게 벌어진 곡에서 가장 높은 음과 가장 낮은 음을 함께 보일 수 없다
+ */
+export function clampEdge(edge: number): number {
+  return Math.min(127 + EDGE_ROOM, Math.max(-EDGE_ROOM, Math.round(edge)));
+}
+/** 머리 줄이 덮는 칸 수보다 넉넉한 값 (칸이 가장 작은 3px일 때 약 190px) */
+const EDGE_ROOM = 64;
+
+/** 이 음 높이(소수도 된다)가 머리 줄을 뺀 자리의 가운데에 오는 기준 음 */
+export function centerPitch(v: RollView, pitch: number): number {
+  const middle = ((v.head ?? 0) + axes(v).pitch) / 2 / v.pxPerKey;
+  const edge = v.orientation === "horizontal" ? pitch - 0.5 + middle : pitch + 0.5 - middle;
+  return clampEdge(edge);
+}
+
+/** low부터 high까지가 머리 줄을 뺀 자리에 모두 들어가는 칸 크기와 기준 음 (곡 전체 보기) */
+export function fitPitch(v: RollView, low: number, high: number): { pxPerKey: number; edgePitch: number } {
+  const head = v.head ?? 0;
+  const edgeAt = (pxPerKey: number) => (v.orientation === "horizontal" ? high + Math.ceil(head / pxPerKey) : low - Math.ceil(head / pxPerKey));
+  let pxPerKey = clampKeyZoom(Math.floor((axes(v).pitch - head) / (high - low + 1)));
+  // 머리 줄에 일부만 가린 칸도 통째로 비우므로, 반대쪽 끝 음이 잘리지 않을 때까지 칸을 줄인다
+  while (pxPerKey > ROLL_ZOOM.key.min && (Math.ceil(head / pxPerKey) + high - low + 1) * pxPerKey > axes(v).pitch) pxPerKey--;
+  return { pxPerKey, edgePitch: clampEdge(edgeAt(pxPerKey)) };
+}
+
+interface PlacedNote {
+  readonly start: Rat;
+  readonly dur: Rat;
+  readonly pitch: number;
+}
+
+const notesBetween = (notes: readonly PlacedNote[], from: number, to: number) => notes.filter((n) => toFloat(n.start) < to && toFloat(n.start) + toFloat(n.dur) > from);
+
+/** 음 하나라도 보이는지 (칸의 절반 넘게 보이면 보이는 것으로 본다) */
+function anySeen(v: RollView, notes: readonly PlacedNote[]): boolean {
+  const { pitch: axis } = axes(v);
+  return notes.some((n) => {
+    const middle = pitchToScreen(v, n.pitch + 0.5);
+    return middle >= (v.head ?? 0) && middle <= axis;
+  });
+}
+
+/** 음들의 가운데 높이. 음이 너무 벌어져 가운데가 비면 첫 음 높이 */
+function centerOn(v: RollView, notes: readonly PlacedNote[]): number {
+  const pitches = notes.map((n) => n.pitch);
+  const edgePitch = centerPitch(v, (Math.min(...pitches) + Math.max(...pitches)) / 2);
+  return anySeen({ ...v, edgePitch }, notes) ? edgePitch : centerPitch(v, notes[0]!.pitch);
+}
+
+/**
+ * 곡을 열 때의 기준 음: 첫 화면에 있는 음의 가운데 (다 들어가지 않으면 고르는 트랙 음의 가운데). 첫 화면이 비었으면(쉬고 시작하는 곡) 처음 나오는 음들로 본다.
+ * 그 자리에서 고르는 트랙(own)의 음이 하나도 안 보이면 그 트랙에 맞춘다. 음이 없으면 undefined
+ */
+export function openingPitch(v: RollView, notes: readonly PlacedNote[], own: readonly PlacedNote[]): number | undefined {
+  if (notes.length === 0) return undefined;
+  const [from, to] = visibleTime(v);
+  let shown = notesBetween(notes, from, to);
+  if (shown.length === 0) {
+    const first = notes.reduce((m, n) => Math.min(m, toFloat(n.start)), Infinity);
+    shown = notesBetween(notes, first, first + to - from);
+  }
+  // 음이 넓게 벌어져 한 화면에 다 안 들어가면 가운데가 비기 쉽다: 그때는 고르는 트랙의 음을 가운데에 둔다
+  const pitches = shown.map((n) => n.pitch);
+  const [low, high] = clearPitch(v);
+  const mine = Math.max(...pitches) - Math.min(...pitches) > high - low ? notesBetween(own, from, to) : [];
+  const edgePitch = centerOn(v, mine.length > 0 ? mine : shown);
+  return trackPitch({ ...v, edgePitch }, own) ?? edgePitch;
+}
+
+/** 트랙을 선택할 때의 기준 음. 지금 보이는 시간에 그 트랙 음이 있는데 높이 때문에 하나도 보이지 않을 때만 값이 있다 */
+export function trackPitch(v: RollView, own: readonly PlacedNote[]): number | undefined {
+  const shown = notesBetween(own, ...visibleTime(v));
+  return shown.length === 0 || anySeen(v, shown) ? undefined : centerOn(v, shown);
 }
 
 /**
@@ -150,7 +248,7 @@ export function zoomKeysAt(
 ): { edgePitch: number; pxPerKey: number } {
   const next = oneWay(pxPerKey, clampKeyZoom(pxPerKey * factor), factor);
   const edge = orientation === "horizontal" ? edgePitch - along / pxPerKey + along / next : edgePitch + along / pxPerKey - along / next;
-  return { edgePitch: Math.min(127, Math.max(0, Math.round(edge))), pxPerKey: next };
+  return { edgePitch: clampEdge(edge), pxPerKey: next };
 }
 
 /**
@@ -421,11 +519,14 @@ export function screenToPitch(v: RollView, along: number): number {
 }
 
 /**
- * 롤이 보여 줄 음 범위 [low, high] 밖이 화면에 나오지 않게 칸 크기와 기준 음을 고친다.
+ * 롤이 보여 줄 음 범위 [low, high] 밖이 화면에 나오지 않게 (머리 줄에 가린 칸은 빼고) 칸 크기와 기준 음을 고친다.
  * 넓은 화면에서 칸이 너무 작아 범위보다 많은 건반이 보이면 칸을 키워 범위를 꽉 채운다
  */
 export function clampPitchView(v: RollView, low: number, high: number): { pxPerKey: number; edgePitch: number } {
   const axis = axes(v).pitch;
+  // 머리 줄에 가린 칸은 범위 밖이어도 된다: 막으면 가장 높은(세로 롤은 낮은) 음이 늘 머리 줄 뒤에 숨는다
+  if (v.orientation === "horizontal") high += headKeys(v);
+  else low -= headKeys(v);
   const pxPerKey = Math.max(v.pxPerKey, axis / (high - low + 1));
   // 끝에 반쯤 보이는 칸도 센다 (그 칸도 그려지고 눌린다)
   const count = Math.max(1, Math.ceil(axis / pxPerKey - 1e-6));
@@ -463,13 +564,13 @@ export function dragKeyLine(
 }
 
 /**
- * 건반 띠에서 누른 건반. 그린 모양과 같게 판정한다: 롤 쪽 BLACK_KEY_LENGTH 안에서는 검은건반(칸 가운데 80%),
+ * 건반 띠에서 누른 건반. 그린 모양과 같게 판정한다: 검은건반이 붙은 쪽(blackKeysOutside) BLACK_KEY_LENGTH 안에서는 검은건반(칸 가운데 80%),
  * 그 밖은 흰건반 (위로 검은건반이 붙은 흰건반은 그 검은건반 칸 가운데까지 넓다)
  */
 export function keyAt(v: RollView, x: number, y: number): number {
   const horizontal = v.orientation === "horizontal";
   const u = horizontal ? v.edgePitch + 1 - y / v.pxPerKey : v.edgePitch + x / v.pxPerKey;
-  const depth = horizontal ? v.keyboard - x : y - (v.height - v.keyboard);
+  const depth = horizontal ? (v.blackKeysOutside ? x : v.keyboard - x) : y - (v.height - v.keyboard);
   const p = Math.floor(u);
   const frac = u - p;
   if (depth <= v.keyboard * BLACK_KEY_LENGTH && isBlackKey(p) && frac >= 0.1 && frac <= 0.9) return p;
@@ -537,7 +638,7 @@ export function isResizeGrab(n: { start: Rat; dur: Rat }, time: number, pxPerWho
  * 새로 넣는 음 길이. "grid"면 격자 한 칸(지금까지의 동작), 아니면 MML 길이 표기(l4·l8. 의 숫자 부분).
  * 3·6·12·24·48은 셋잇단(2분·4분·8분·16분·32분 셋잇단). 사람이 고르기 좋은 목록이고, 게임이 받는지는 lengthsFor로 거른다
  * (점은 가장 짧은 길이에도 붙는다: 32. = 3/64, 64. = 3/128. 48.은 32와 같은 길이라 따로 두지 않는다).
- * 128은 가장 짧은 길이가 l128인 게임(PC)에서만 남는다 (128.은 3/256이라 격자에 맞지 않아 두지 않는다)
+ * 128은 게임 밖 길이를 허용할 때만 남는다 (128.은 3/256이라 격자에 맞지 않아 두지 않는다)
  */
 export const NOTE_LENGTHS = ["grid", "1", "2", "2.", "4", "4.", "8", "8.", "16", "16.", "32", "32.", "64", "64.", "128", "3", "6", "12", "24", "48"] as const;
 /** 목록 길이 + 사용자가 정한 잇단음 길이 ("20" = 4분 5잇단, "20." = 점4분 5잇단, tuplet.ts) */
@@ -577,8 +678,8 @@ export function stepNoteLength(now: Rat, factor: 2 | 0.5, limit: LengthLimit = d
 }
 
 /** 작업 메모 라벨 글자: 쪽지 표시(끝낸 것은 체크) + 글 */
-export function memoLabelText(text: string, done: boolean): string {
-  return `${memoFlag(done)} ${text}`;
+export function memoLabelText(text: string, done: boolean, print?: PrintBreak): string {
+  return `${memoFlag(done, print)} ${text}`;
 }
 
 /** 이벤트 줄 라벨 종류 */
@@ -596,6 +697,10 @@ export interface EventLabel {
   readonly implicit?: boolean;
   /** 작업 메모 라벨 (마커 칸에 다른 색·쪽지 표시로 그린다). done = 끝낸 메모 (흐리게) */
   readonly memo?: "open" | "done";
+  /** 나눌 자리 마커 (이름 앞에 가위, 자리에 굵은 선) */
+  readonly cut?: true;
+  /** 소리 지키기로 넘어가는 나눌 자리: 가위 옆에 쉼 아이콘 */
+  readonly pause?: true;
   /** 범위 메모의 끝 (곡 위치) */
   readonly end?: Rat;
   readonly x: number;
@@ -659,9 +764,26 @@ export function eventFontSize(v: RollView): number {
   return eventRowSize(v) - 3;
 }
 
+/** 화음 이름 줄 두께 (없으면 0) */
+export function chordRowSize(v: RollView): number {
+  return Math.max(0, v.chordRow ?? 0);
+}
+
+/** 화면 점이 화음 이름 줄 안인지 (건반 띠 쪽은 빼고). ruler = 눈금 줄 전체 두께 (줄은 그 끝에 있다) */
+export function inChordRow(v: RollView, x: number, y: number, ruler: number): boolean {
+  const size = chordRowSize(v);
+  if (size <= 0) return false;
+  return v.orientation === "horizontal" ? y >= ruler - size && y < ruler && x >= v.keyboard : x >= ruler - size && x < ruler && y <= v.height - v.keyboard;
+}
+
 /** 메모 줄 + 마디 번호 줄 + 이벤트 줄 두 칸 두께 */
 export function eventsBottom(v: RollView): number {
   return barBottom(v) + 2 * eventRowSize(v);
+}
+
+/** 음을 덮는 머리 줄 전체 두께: 이벤트 줄(켰을 때)까지 + 원곡 파형(wave, 없으면 0) + 화음 이름 줄 */
+export function headSize(v: RollView, events: boolean, wave: number): number {
+  return (events ? eventsBottom(v) : barBottom(v)) + wave + chordRowSize(v);
 }
 
 /**
@@ -673,7 +795,7 @@ export function eventLabels(
   events: {
     readonly tempo: readonly { at: Rat; bpm: number }[];
     readonly timeSig: readonly { at: Rat; beats: number; unit: number; pickup?: boolean }[];
-    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat; trackId?: string }[];
+    readonly markers: readonly { id: string; at: Rat; label: string; kind?: "memo"; done?: boolean; end?: Rat; trackId?: string; cut?: true; pause?: true }[];
     readonly keys?: readonly { at: Rat; fifths: number }[] | undefined;
   },
 ): EventLabel[] {
@@ -681,10 +803,10 @@ export function eventLabels(
   const size = eventRowSize(v);
   const char = (eventFontSize(v) * 6) / 11;
   const width = (text: string) => Math.max(20, Math.round(text.length * char + 6));
-  const place = (kind: EventKind, at: Rat, text: string, id?: string, implicit?: boolean, memo?: Pick<EventLabel, "memo" | "end">): EventLabel => {
+  const place = (kind: EventKind, at: Rat, text: string, id?: string, implicit?: boolean, memo?: Pick<EventLabel, "memo" | "end" | "cut" | "pause">): EventLabel => {
     const p = timeToScreen(v, toFloat(at));
     const row = kind === "tempo" ? 0 : 1;
-    const w = width(text);
+    const w = width(text) + (memo?.cut ? cutIconWidth(eventFontSize(v), memo.pause) : 0);
     const extra = { ...(id ? { id } : {}), ...(implicit ? { implicit } : {}), ...memo };
     return v.orientation === "horizontal"
       ? { kind, at, text, x: p, y: barBottom(v) + row * size, w, h: size, ...extra }
@@ -697,8 +819,8 @@ export function eventLabels(
     // 메모 줄이 있으면 작업 메모는 메모 줄에만 (두 번 보이지 않게)
     ...events.markers.filter((e) => !(e.kind === "memo" && memoRowSize(v) > 0)).map((e) =>
       e.kind === "memo"
-        ? place("marker", e.at, memoLabelText(memoText(e), !!e.done), e.id, false, { memo: e.done ? "done" : "open", ...(e.end ? { end: e.end } : {}) })
-        : place("marker", e.at, e.label, e.id),
+        ? place("marker", e.at, memoLabelText(memoText(e), !!e.done, printBreakOf(e)), e.id, false, { memo: e.done ? "done" : "open", ...(e.end ? { end: e.end } : {}) })
+        : place("marker", e.at, e.label, e.id, false, e.cut ? { cut: true, ...(e.pause ? { pause: true } : {}) } : undefined),
     ),
     ...(events.keys ?? []).map((e) => place("key", e.at, keyShort(e.fifths))),
   ];
@@ -799,7 +921,7 @@ export function memoLabels(v: RollView, markers: readonly Marker[]): MemoLabel[]
   for (const s of spots) {
     let y = s.pos - row;
     for (let hit = out.find((o) => y < o.y + o.h && y + row > o.y); hit; hit = out.find((o) => y < o.y + o.h && y + row > o.y)) y = hit.y - row;
-    const flag = (s.trackId !== undefined ? TRACK_DOT + " " : "") + memoFlag(s.done) + " ";
+    const flag = (s.trackId !== undefined ? TRACK_DOT + " " : "") + memoFlag(s.done, s.print) + " ";
     const fit = fitText(s.text, room - widthOf(flag), widthOf);
     const shown = (flag + fit).trimEnd();
     out.push({ ...s, shown, cut: fit !== s.text, left: y, right: y + row, x: 2, y, w: Math.min(room, widthOf(shown)), h: row });

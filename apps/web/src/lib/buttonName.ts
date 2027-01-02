@@ -21,7 +21,7 @@ const SHOW = "show-name";
 export interface ButtonNameOptions {
   /** 쓰는지 (실험실과 설정을 모두 켰을 때) */
   readonly on: boolean;
-  /** 이름표 글자. 단축키 설명 없이 짧게 */
+  /** 이름표 글자. 긴 풀이 없이 짧게 (단축키가 있으면 괄호로 붙인다) */
   readonly name: string;
 }
 

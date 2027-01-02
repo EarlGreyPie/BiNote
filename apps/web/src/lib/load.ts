@@ -12,17 +12,21 @@ import {
   type ProjectSnapshot,
   type ProjectTemplateMark,
   type ReadResult,
+  type RecordTakeGroup,
 } from "@mmlce/fileio";
 import { t } from "./i18n.svelte";
-import { importGameId } from "./labs.svelte";
+import { newSongProfile } from "./labs.svelte";
 
 /** 프로젝트 파일이면 편집 화면 상태와 모르는 맨 위 필드도 함께 */
-export type OpenResult = ReadResult & {
+/** noVolume: 3MLE·마비꼬·MML@ 글만 (프로젝트는 앱이 들려주던 크기가 곧 곡이다) */
+export type OpenResult = Omit<ReadResult, "noVolume"> & Partial<Pick<ReadResult, "noVolume">> & {
   readonly editor?: ProjectEditor;
   readonly extras?: Extras;
   /** 곡 스냅샷 (프로젝트 파일만) */
   readonly snapshots?: readonly ProjectSnapshot[];
-  /** 서식 파일 표시 (프로젝트 파일만) */
+  /** 건반 녹음 묶음 (프로젝트 파일만) */
+  readonly recordTakes?: readonly RecordTakeGroup[];
+  /** 템플릿 파일 표시 (프로젝트 파일만) */
   readonly template?: ProjectTemplateMark;
 };
 
@@ -37,7 +41,7 @@ export async function openScore(file: File): Promise<OpenResult> {
   if (isProjectFileName(file.name)) return readProject(new TextDecoder().decode(bytes));
   const text = decodeText(bytes);
   if (looksLikeProject(text)) return readProject(text);
-  const profileId = importGameId();
+  const profileId = newSongProfile().id;
   if (/\.mmi$/i.test(file.name)) {
     const parts = [t("ui.mmiMelody"), t("ui.mmiChord", { n: 1 }), t("ui.mmiChord", { n: 2 }), t("ui.mmiSong")] as const;
     return readMmi(text, { parts, songPlayer: (name) => t("ui.mmiSongPlayer", { name }) }, { profileId });

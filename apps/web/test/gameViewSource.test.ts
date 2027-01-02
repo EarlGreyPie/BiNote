@@ -64,6 +64,7 @@ describe("게임 모양 계산이 한 곳에만 있다", () => {
       "packages/mml/src/split.ts",
       "packages/mml/src/tempo-placement.ts",
       "packages/mml/src/tempo-text.ts",
+      "packages/mml/src/unwritable.ts",
       "packages/mml/src/validate.ts",
     ]);
   });

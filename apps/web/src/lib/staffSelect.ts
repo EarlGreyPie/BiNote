@@ -33,6 +33,28 @@ export function drawnNoteIds(views: readonly StaffTrack[]): Set<string> {
   return out;
 }
 
+/** 안 그린 음을 다른 높이의 음 머리에라도 붙일 수 있는 시작 차이 (온음표 단위, 16분음표) */
+const STAND_IN_REACH = 1 / 16;
+
+/**
+ * 오선보에 그리지 않은 음(같은 자리에 겹친 같은 음, 너무 짧은 음)의 표시를 대신 붙일 그린 음.
+ * 그 음이 시작할 때 울리는 같은 높이의 음이 먼저고, 없으면 시작이 가장 가까운 음이다. 가까운 음도 없으면 undefined
+ */
+export function drawnStandIn(note: Note, notes: readonly Note[], isDrawn: (id: string) => boolean): string | undefined {
+  const at = toFloat(note.start);
+  let best: { readonly id: string; readonly cost: number } | undefined;
+  for (const n of notes) {
+    if (n.id === note.id || !isDrawn(n.id)) continue;
+    const from = toFloat(n.start);
+    const gap = Math.abs(from - at);
+    const same = n.pitch === note.pitch && (gap <= STAND_IN_REACH || (from <= at && at < from + toFloat(n.dur)));
+    if (!same && gap > STAND_IN_REACH) continue;
+    const cost = same ? gap / 1e6 : 1 + gap;
+    if (!best || cost < best.cost) best = { id: n.id, cost };
+  }
+  return best?.id;
+}
+
 /**
  * 고른 음을 표시할 상자. 그린 조각(같은 음, 같은 줄, 같은 x)마다 가장 작은 상자 하나: 화음이면 그 머리 둘레, 아니면 음표 전체.
  * 붙임줄 조각으로 나눠 그린 음은 조각마다 상자가 하나씩 나온다
@@ -122,4 +144,10 @@ export interface StaffTools {
   readonly add: boolean;
   readonly pad: boolean;
   readonly tap: StaffTap;
+}
+
+/** 길이(온음표 단위)에 드는 가장 긴 쉼표 글자 (Bravura, 4분부터 64분까지) */
+export function restSign(length: number): string {
+  const k = [1 / 4, 1 / 8, 1 / 16, 1 / 32].findIndex((x) => length >= x - 1e-9);
+  return String.fromCharCode(0xe4e5 + (k < 0 ? 4 : k));
 }

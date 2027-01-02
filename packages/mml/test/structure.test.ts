@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assignTab, History, MOBILE_PROFILE, planSlide, rat, replaceSong, trackInstrument, type Command } from "@mmlce/core";
-import { addPlayer, addTrack, addTrackWithNotes, duplicateTrack, duplicateTrackToNewPlayer, moveTrack, moveTrackToNewPlayer, newSong, shiftTrack, trackMoveBlock, planMergeTracks, planMoveNotes, planVoiceByPitch, removeTrack, renamePlayer, renameTrack, setTrackColor, setMeter, setPlayerInstrument, setPlayerTab, setTrackInstrument, setTrackPack, setNotesAndAddTracks, blockedSplitBack } from "../src/index.js";
+import { addPlayer, addTrack, addTrackWithNotes, duplicateTrack, duplicateTrackToNewPlayer, moveTrack, moveTrackToNewPlayer, newSong, shiftTrack, trackMoveBlock, planMergeTracks, planMoveNotes, planVoiceByPitch, removeTrack, renamePlayer, renameTrack, setTrackColor, setMeter, setPlayerInstrument, setPlayerPack, setPlayerTab, setTrackInstrument, setTrackPack, setNotesAndAddTracks, blockedSplitBack } from "../src/index.js";
 import { optimizeMml, setTracksNotes } from "../src/index.js";
 
 const fresh = () => newSong({ playerName: "피아노", trackName: "트랙 1" });
@@ -629,6 +629,18 @@ describe("트랙에서 들을 사운드팩 고르기", () => {
     expect(s.tracks[0]!.instrument).toBeUndefined();
     expect(h.undo()).toEqual(before);
     expect(h.redo().players[0]!.instrument.packId).toBe("pack-b.dls");
+  });
+
+  it("악보 악기의 팩을 정하면 악기를 따로 정한 트랙은 그대로 두고, 실행 취소로 되돌린다", () => {
+    const h = new History(fresh());
+    h.run(setTrackInstrument("t1", "harp"));
+    const before = h.song;
+    const s = h.run(setPlayerPack("p1", "pack-b.dls", programFor));
+    expect(s.players[0]!.instrument).toMatchObject({ canonical: "piano", packId: "pack-b.dls" });
+    expect(s.tracks).toEqual(before.tracks);
+    expect(h.run(setPlayerPack("p1", undefined, programFor)).players[0]!.instrument.packId).toBeUndefined();
+    h.undo();
+    expect(h.undo()).toEqual(before);
   });
 
   it("트랙 악기가 있으면 그 트랙에만 정하고, 자동으로 돌리면 팩 번호를 뗀다", () => {

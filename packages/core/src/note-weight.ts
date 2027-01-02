@@ -20,6 +20,8 @@ export const NOTE_WEIGHT = {
   /** 그 순간 혼자 가장 높은 음(선율)·가장 낮은 음(베이스). 가운데 음 두세 개보다 크다 */
   top: 8,
   bottom: 6,
+  /** 함께 울리는 음 없이 혼자 나는 음 (WeighContext.alone을 준 쪽만). 맨 위 음과 같은 크기 */
+  alone: 8,
   /** 마디 첫 박·박 자리 */
   bar: 0.5,
   beat: 0.25,
@@ -31,6 +33,8 @@ export const NOTE_WEIGHT = {
   octave: 0.6,
   /** 같은 성부의 바로 앞 음이 이미 빠졌으면 더한다 (한 성부에 구멍이 길어지지 않게) */
   hole: 0.75,
+  /** 울림 조각 */
+  tail: 0.3,
 } as const;
 
 export type BeatPlace = "bar" | "beat" | "off";
@@ -50,6 +54,13 @@ export interface WeighContext {
   readonly refVol: number;
   /** 같은 성부의 바로 앞 음이 이미 빠졌는지 */
   readonly hole?: boolean;
+  /**
+   * 함께 울리는 음이 없을 때 혼자 나는 음 점수(NOTE_WEIGHT.alone)를 줄지. 화음 병합은 자리가 겹친 음끼리만 견줘 그런 음을 묻지 않으므로
+   * 주지 않는다. 한 장으로 줄이기는 곡의 모든 음을 견주므로, 주지 않으면 혼자 나는 선율이 가장 싼 음이 된다
+   */
+  readonly alone?: boolean;
+  /** 울림 조각처럼 앞 음의 여운인 음: 맨 위·맨 아래 점수를 주지 않고 tail을 곱한다 */
+  readonly tail?: boolean;
 }
 
 export function noteWeight(note: WeighedNote, context: WeighContext): number {
@@ -57,15 +68,18 @@ export function noteWeight(note: WeighedNote, context: WeighContext): number {
   const { others } = context;
   let score = W.base + W.long * Math.min(1, note.length / W.longAt);
   if (note.length <= W.shortAt + 1e-9) score *= W.short;
-  if (others.length > 0) {
+  if (context.tail) {
+    // 앞 음의 여운이다: 맨 위·맨 아래로 보지 않는다
+  } else if (others.length > 0) {
     if (others.every((p) => p < note.pitch)) score += W.top;
     if (others.every((p) => p > note.pitch)) score += W.bottom;
-  }
+  } else if (context.alone) score += W.alone;
   if (context.place === "bar") score += W.bar;
   else if (context.place === "beat") score += W.beat;
   score *= Math.min(W.loud, Math.max(W.quiet, 0.6 + 0.4 * (note.vol / (context.refVol || 1))));
   if (others.includes(note.pitch)) score *= W.unison;
   else if (others.some((p) => (p - note.pitch) % 12 === 0)) score *= W.octave;
+  if (context.tail) score *= W.tail;
   return context.hole ? score + W.hole : score;
 }
 

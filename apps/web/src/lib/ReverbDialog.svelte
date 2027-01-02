@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { untrack } from "svelte";
   import { canWriteExactly, measureChanges } from "@mmlce/mml";
   import { add, cmp, planReverbBatch, rat, REVERB_LEVELS_MAX, type GameProfile, type Note, type Rat, type ReverbResult, type Song } from "@mmlce/core";
@@ -82,7 +83,10 @@
 {/snippet}
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.labReverb")} <small class="lab">{t("ui.labBadge")}</small></h2>
+{/snippet}
   <p class="muted help">{t("ui.labReverbIntro")}</p>
   <h3>{t("ui.labReverbTail")}</h3>
   <div class="grid">
@@ -120,27 +124,26 @@
       <small class="muted">{t("ui.labReverbFillMax")}</small>
     </span>
   </div>
-  {#if tooShort}<p class="warn">{t("ui.labReverbTooShort")}</p>{/if}
+  {#if tooShort}<p class="msg-warn">{t("ui.labReverbTooShort")}</p>{/if}
   <p class="muted">
     {t("ui.labReverbMade", { tails: result.tails, fills: result.fills, added: result.added })}{#if chars}{` · ${t("ui.slideChars", { n: chars.delta })}`}{/if}
   </p>
-  {#if chars?.over}<p class="warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
+  {#if chars?.over}<p class="msg-warn">{t("ui.slideCharsOver", { limit: chars.limit })}</p>{/if}
   {#if s.tied + s.locked + s.unwritable + s.silent > 0}
     <p class="muted">{t("ui.labReverbSkipped", { tied: s.tied, locked: s.locked, unwritable: s.unwritable, silent: s.silent })}</p>
   {/if}
   <p class="muted help">{t("ui.labReverbCredit")}</p>
-  <footer class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={changedCount === 0 || !levelsOk} onclick={apply}>{t("ui.apply")}</button>
-  </footer>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     width: min(600px, calc(100vw - 32px));
     max-height: calc(100dvh - 48px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 8px;
@@ -152,8 +155,8 @@
   .lab {
     font-size: var(--size-label);
     font-weight: normal;
-    color: var(--accent);
-    border: 1px solid var(--accent);
+    color: var(--accent-text);
+    border: 1px solid var(--accent-focus);
     border-radius: var(--radius-check);
     padding: 0 4px;
     vertical-align: middle;
@@ -180,15 +183,11 @@
   input.bad {
     border-color: var(--danger);
   }
-  .spacer {
-    flex: 1;
-  }
   .muted {
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
   .help {

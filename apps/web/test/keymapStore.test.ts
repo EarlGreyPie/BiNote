@@ -222,7 +222,8 @@ describe("파일", () => {
     if (r.kind !== "ok") return;
     expect(r.name).toBe("<b>굵게</b>");
     expect(r.store.user[0]!.base).toBe("mmlce");
-    expect(r.store.user[0]!.overrides).toEqual({ "edit.duplicate": ["Ctrl+Shift+D"] });
+    // 옛 파일(rev 없음)이라 그때의 마비꼬 저장 키를 함께 적는다
+    expect(r.store.user[0]!.overrides).toEqual({ "edit.duplicate": ["Ctrl+Shift+D"], "file.saveMmi": ["Ctrl+Shift+S"] });
     expect(r.skippedCommands).toBe(2);
     expect(r.skippedKeys).toBe(4);
   });
@@ -284,5 +285,45 @@ describe("키 글 검사·고정 키", () => {
   it("브라우저가 먼저 받는 키", () => {
     for (const k of ["Ctrl+T", "Ctrl+W", "Ctrl+N", "Ctrl+Tab", "Ctrl+1", "Ctrl+Shift+T"]) expect(isBrowserKey(k), k).toBe(true);
     for (const k of ["Ctrl+D", "Alt+T", "T"]) expect(isBrowserKey(k), k).toBe(false);
+  });
+});
+
+describe("기본 키의 뜻이 바뀐 버전 (1.1.5-beta.9)", () => {
+  const old = (base: string, overrides: Record<string, string[]>) => ({ v: 1, active: { kind: "user", id: "a" }, user: [{ id: "a", name: "내 키", base, overrides }] });
+  const keysAfter = (raw: unknown) => resolve(activeSettings(parseStore(raw)!));
+
+  it("전에 만든 내 키 설정은 Ctrl+Shift+S 마비꼬 저장과 F3 다음 찾기를 그대로 쓴다", () => {
+    for (const base of PRESETS) {
+      const b = keysAfter(old(base, { "track.add": ["Alt+Q"] }));
+      expect(keysOf(b, "file.saveMmi")).toEqual(["Ctrl+Shift+S"]);
+      expect(keysOf(b, "file.saveProjectAs")).toEqual([]);
+      expect(keysOf(b, "edit.findNext")).toEqual(["F3"]);
+      expect(keysOf(b, "play.toStart")).toEqual(["Home"]);
+      expect(conflicts(b)).toEqual([]);
+    }
+  });
+
+  it("직접 정해 둔 것은 그대로 따른다", () => {
+    const b = keysAfter(old("mabiicco", { "file.saveProjectAs": ["Ctrl+Shift+S"], "file.saveMmi": [], "edit.findNext": ["Alt+F"] }));
+    expect(keysOf(b, "file.saveProjectAs")).toEqual(["Ctrl+Shift+S"]);
+    expect(keysOf(b, "file.saveMmi")).toEqual([]);
+    expect(keysOf(b, "edit.findNext")).toEqual(["Alt+F"]);
+  });
+
+  it("한 번만 옮긴다: 저장했다 다시 읽어도 같고, 되돌리면 새 기본 키가 된다", () => {
+    const once = parseStore(old("mabiicco", {}))!;
+    expect(parseStore(JSON.parse(JSON.stringify(once)))).toEqual(once);
+    const reset = resetActive(once);
+    expect(keysOf(resolve(activeSettings(parseStore(JSON.parse(JSON.stringify(reset)))!)), "file.saveProjectAs")).toEqual(["Ctrl+Shift+S"]);
+  });
+
+  it("옛 파일과 옛 칸에서 가져온 것도 옛 키로, 지금 만든 것은 새 키로", () => {
+    const file = JSON.stringify({ format: "binote-keymap", version: 1, name: "옛 것", base: "mmlce", overrides: { "track.add": ["Alt+Q"] } });
+    const got = importText(DEFAULT_STORE, file, file.length, "x", "b");
+    expect(got.kind === "ok" && keysOf(resolve(activeSettings(got.store)), "file.saveMmi")).toEqual(["Ctrl+Shift+S"]);
+    expect(keysOf(resolve(activeSettings(migrate({ preset: "mmlce", overrides: { "track.add": ["Alt+Q"] } }, "내 키", "c"))), "file.saveMmi")).toEqual(["Ctrl+Shift+S"]);
+    const fresh = exportText("새 것", { preset: "mmlce", overrides: { "track.add": ["Alt+Q"] } }, "1.1.5");
+    const again = importText(DEFAULT_STORE, fresh, fresh.length, "x", "d");
+    expect(again.kind === "ok" && keysOf(resolve(activeSettings(again.store)), "file.saveMmi")).toEqual(["Ctrl+Alt+Shift+S"]);
   });
 });

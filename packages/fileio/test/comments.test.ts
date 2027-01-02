@@ -42,7 +42,7 @@ describe("주석·줄바꿈 지키기 (원문을 버리는 편집)", () => {
     h.run(bump(h.song, "t1", 1));
     expect(h.song.tracks[0]!.mml).toBeUndefined();
     expect(h.song.tracks[0]!.comments?.map((c) => c.kind)).toEqual(["comment", "break", "break", "comment", "break"]);
-    expect(shown(h.song, 0)).toBe("/* intro */\nt120cd+ef\n/* B */\n\ngab>c");
+    expect(shown(h.song, 0)).toBe("/* intro */\nt120v8cd+ef\n/* B */\n\ngab>c");
     // 화면 글은 음이 같다 (주석·줄바꿈은 소리와 상관없다)
     expect(parseMml(shown(h.song, 0)).notes.map((n) => n.pitch)).toEqual(h.song.tracks[0]!.notes.map((n) => n.pitch));
   });
@@ -54,7 +54,7 @@ describe("주석·줄바꿈 지키기 (원문을 버리는 편집)", () => {
     expect(h.song.tracks[0]!.mml?.text).toBe(TEXT);
     expect(h.song.tracks[0]!.comments).toBeUndefined();
     h.redo();
-    expect(shown(h.song, 0)).toBe("/* intro */\nt120cd+ef\n/* B */\n\ngab>c");
+    expect(shown(h.song, 0)).toBe("/* intro */\nt120v8cd+ef\n/* B */\n\ngab>c");
   });
 
   it("마디 넣기·빼기는 담아 둔 주석 자리도 음과 같이 옮긴다", () => {
@@ -64,14 +64,14 @@ describe("주석·줄바꿈 지키기 (원문을 버리는 편집)", () => {
     expect(h.song.tracks[0]!.comments!.filter((c) => c.kind === "comment").map((c) => c.at)).toEqual([rat(0), rat(2)]);
     expect(shown(h.song, 0)).toContain("r1\n/* B */\n\ng");
     h.run(deleteTime(rat(1), rat(1)));
-    expect(shown(h.song, 0)).toBe("/* intro */\nt120cd+ef\n/* B */\n\ngab>c");
+    expect(shown(h.song, 0)).toBe("/* intro */\nt120v8cd+ef\n/* B */\n\ngab>c");
   });
 
   it("지운 음 자리의 주석은 그 자리(쉼표 앞)에 남는다", () => {
     const h = new History(read3mle(file("c d /* 여기 */ e f")).song, undefined, keepTrackComments);
     const t = h.song.tracks[0]!;
     h.run(setTrackNotes("t1", t.notes.filter((_, k) => k !== 2)));
-    expect(shown(h.song, 0)).toBe("cd/* 여기 */rf");
+    expect(shown(h.song, 0)).toBe("v8cd/* 여기 */rf");
   });
 
   it("마디째 지운 곳의 주석은 지운 구간 시작으로 간다", () => {
@@ -79,19 +79,19 @@ describe("주석·줄바꿈 지키기 (원문을 버리는 편집)", () => {
     h.run(bump(h.song, "t1", 0));
     h.run(deleteTime(rat(1), rat(1)));
     expect(h.song.tracks[0]!.comments).toEqual([{ kind: "comment", at: rat(1), text: " 지움 " }]);
-    expect(shown(h.song, 0)).toBe("l1c+/* 지움 */f");
+    expect(shown(h.song, 0)).toBe("l1v8c+/* 지움 */f");
   });
 
   it("음 한가운데 주석은 그 음 앞에 적는다", () => {
     const h = new History(read3mle(file("c2&/* x */c2 d")).song, undefined, keepTrackComments);
     h.run(bump(h.song, "t1", 2));
-    expect(shown(h.song, 0)).toMatch(/^\/\* x \*\/c/);
+    expect(shown(h.song, 0)).toMatch(/^\/\* x \*\/v8c/);
   });
 
   it("글자 수 줄이기는 다시 쓴 글에 주석·줄바꿈을 그대로 적는다", () => {
     const h = new History(read3mle(file(TEXT, "/* 둘째 */ c1 r1")).song, undefined, keepTrackComments);
     h.run(compactSong());
-    expect(h.song.tracks[0]!.mml!.text).toBe("/* intro */\ncdef\n/* B */\n\ngab>c");
+    expect(h.song.tracks[0]!.mml!.text).toBe("/* intro */\nv8cdef\n/* B */\n\ngab>c");
     expect(h.song.tracks[1]!.mml!.text.startsWith("/* 둘째 */")).toBe(true);
     expect(h.song.tracks.every((t) => t.comments === undefined)).toBe(true);
   });
@@ -135,7 +135,7 @@ describe("주석·줄바꿈 지키기 (원문을 버리는 편집)", () => {
     const { mml: _mml, ...rest } = base.tracks[0]!;
     const track: Track = { ...rest, comments: [{ kind: "comment", at: rat(1, 4), text: "a*/b" }] };
     const song: Song = { ...base, tracks: [track] };
-    expect(shown(song, 0)).toBe("c/*a* /b*/d");
+    expect(shown(song, 0)).toBe("v8c/*a* /b*/d");
     expect(parseMml(shown(song, 0)).notes).toHaveLength(2);
   });
 });
@@ -184,7 +184,7 @@ describe(".mml 저장: 손대지 않은 트랙은 화면 글 그대로", () => {
   it("모두 새로 써야 할 때(악보에 템포가 빠짐)도 주석·줄바꿈은 제자리에 적는다", () => {
     const song = read3mle(file("t150 /* 가 */ c4\nd4", "/* 나 */ e4"), { chordsPerScore: 1 }).song;
     const text = write3mle(song).text;
-    expect(body(text, 1)).toBe("/* 가 */t150c\nd");
+    expect(body(text, 1)).toBe("/* 가 */t150v8c\nd");
     expect(body(text, 2)).toMatch(/^\/\* 나 \*\/t150/);
   });
 });
@@ -221,7 +221,7 @@ describe("Codex 1차", () => {
     const h = new History(read3mle(file("c")).song, undefined, keepTrackComments);
     h.run(setTrackText("t1", "c4&c4 /* D */ d4 e4"));
     h.run(compactSong());
-    expect(h.song.tracks[0]!.mml!.text).toBe("c2/* D */de");
+    expect(h.song.tracks[0]!.mml!.text).toBe("v8c2/* D */de");
   });
 });
 
@@ -230,14 +230,14 @@ describe("Codex 2차", () => {
     const h = new History(read3mle(file("c4 /* D */ d8 r8 e4")).song, undefined, keepTrackComments);
     const t = h.song.tracks[0]!;
     h.run(setTrackNotes("t1", t.notes.map((n, k) => (k === 1 ? { ...n, start: rat(3, 8), pitch: n.pitch + 2 } : n))));
-    expect(shown(h.song, 0)).toBe("cr8/* D */e8e");
+    expect(shown(h.song, 0)).toBe("v8cr8/* D */e8e");
   });
 
   it("원문 앞 자리(offset)가 있는 트랙을 모두 새로 써도 주석이 제자리에 간다", () => {
     const base = read3mle(file("c d")).song;
     const track: Track = { ...base.tracks[0]!, mml: { text: "c /* D */d", offset: rat(1) }, notes: base.tracks[0]!.notes.map((n) => ({ ...n, start: { n: n.start.n + n.start.d, d: n.start.d } })) };
     const text = write3mle({ ...base, tracks: [track] }).text;
-    expect(body(text, 1)).toBe("r1c/* D */d");
+    expect(body(text, 1)).toBe("r1v8c/* D */d");
   });
 });
 
@@ -267,7 +267,7 @@ describe("Codex 5차", () => {
     const h = new History(read3mle(file("c4r4/* REST */t150r4d4")).song, undefined, keepTrackComments);
     h.run(insertTime(rat(1, 2), rat(1)));
     expect(h.song.tracks[0]!.comments).toEqual([{ kind: "comment", at: rat(3, 2), text: " REST " }]);
-    expect(shown(h.song, 0)).toBe("cr1r/* REST */t150rd");
+    expect(shown(h.song, 0)).toBe("v8cr1r/* REST */t150rd");
   });
 
   it("곡 전체를 바꿔 끼운 편집도 시간 옮기기를 받으면 그대로 쓴다 (고른 마디 지우기·템포 변환 창)", () => {

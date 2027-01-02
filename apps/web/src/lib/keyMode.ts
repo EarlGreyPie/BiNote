@@ -1,11 +1,11 @@
 import {
-  assignTab,
   barAt,
   changeKeysForMode,
   cmp,
   crossesTimbre,
   fifthsOf,
-  foldPitch,
+  isOutOfRange,
+  hasFixedPitch,
   guessKeys,
   keyAt,
   newUnisons,
@@ -13,7 +13,6 @@ import {
   planModeChange,
   scaleShare,
   timbreBoundaries,
-  STANDARD_TUNING,
   tonicOfFifths,
   songProfile,
   trackInstrument,
@@ -31,11 +30,10 @@ import {
 } from "@mmlce/core";
 import { notesEnd, scoreEnd } from "@mmlce/mml";
 import { trackSoundingInstrument, trackSoundingRange, type CanonicalOf } from "./instrumentRange";
-import { struckNotes } from "./tabMarks";
-import { scoreTuningOf, tuningStrings } from "./tunings";
+import { tabMissing } from "./tabFit";
 
 /**
- * 조성 변환 창(실험실 keyMode)의 계산. 범위 고르기는 App의 transposeTargets를 그대로 받고,
+ * 장조·단조 바꾸기 창(실험실 keyMode)의 계산. 범위 고르기는 App의 transposeTargets를 그대로 받고,
  * 여기서는 타악기 트랙을 빼고, 조표 구간마다 조를 추정하고, 바꾼 결과와 알림 숫자를 센다. 곡은 바꾸지 않는다
  */
 
@@ -75,14 +73,14 @@ const CLOSE_SCORE = 0.05;
 /** 음계 안 음 비율이 이보다 낮으면 "조가 맞는지 확인해 주세요" (화면 상수) */
 export const LOW_SHARE = 0.75;
 
-/** 높이가 없는 악기(GameProfile.pitchlessInstruments: 큰북·심벌즈) 트랙인지 */
-export function isPitchlessTrack(profile: GameProfile, song: Song, track: Track): boolean {
-  return profile.pitchlessInstruments.includes(trackInstrument(song, track).canonical);
+/** 조를 바꾸지 않는 악기(큰북·심벌즈, 음마다 부위가 다른 PC 드럼) 트랙인지 */
+export function isFixedTrack(profile: GameProfile, song: Song, track: Track): boolean {
+  return hasFixedPitch(profile, trackInstrument(song, track).canonical);
 }
 
 /** 타악기 트랙을 뺀 대상과 뺀 트랙 수 */
 export function keyModeTargets(profile: GameProfile, song: Song, targets: readonly KeyModeTarget[]): { targets: KeyModeTarget[]; percussion: number } {
-  const kept = targets.filter((x) => !isPitchlessTrack(profile, song, x.track));
+  const kept = targets.filter((x) => !isFixedTrack(profile, song, x.track));
   return { targets: kept, percussion: targets.length - kept.length };
 }
 
@@ -253,24 +251,15 @@ export function keyModeWarnings(profile: GameProfile, before: Song, after: Song,
     for (const n of now.notes) {
       if (!changed.has(n.id)) continue;
       const old = was.get(n.id)!;
-      if (foldPitch(n.pitch, range) !== n.pitch && foldPitch(old, range) === old) folded++;
+      if (isOutOfRange(n.pitch, range) && !isOutOfRange(old, range)) folded++;
       if (crossesTimbre(profile, instrument, old, n.pitch)) timbre++;
     }
   }
-  let tabMissing = 0;
+  let missing = 0;
   for (const p of before.players) {
-    const tuning = scoreTuningOf(p.tab);
-    if (!tuning) continue;
-    const ids = before.tracks.filter((tr) => tr.playerId === p.id).map((tr) => tr.id);
-    if (!ids.some((id) => touched.has(id))) continue;
-    const tab = { ...STANDARD_TUNING, strings: tuningStrings(tuning), capo: tuning.capo };
-    const missing = (song: Song) => {
-      // 꺼 둔 트랙도 센다 (켜면 그 음도 타브에 나온다)
-      const notes = song.tracks.filter((tr) => ids.includes(tr.id)).flatMap((tr) => struckNotes(tr.notes));
-      return new Set(assignTab(notes, tab).flatMap((e) => e.notes.filter((x) => !x.at).map((x) => x.note.id)));
-    };
-    const was = missing(before);
-    for (const id of missing(after)) if (!was.has(id)) tabMissing++;
+    if (!before.tracks.some((tr) => tr.playerId === p.id && touched.has(tr.id))) continue;
+    const was = tabMissing(before, p);
+    if (was) for (const id of tabMissing(after, p)!) if (!was.has(id)) missing++;
   }
-  return { folded, timbre, timbreKnown, tabMissing };
+  return { folded, timbre, timbreKnown, tabMissing: missing };
 }

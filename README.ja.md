@@ -7,7 +7,7 @@ BiNoteは、マビノギモバイル用のMML楽譜エディタです。ピア�
 
 **アプリを開く: [binote.pages.dev](https://binote.pages.dev)**
 
-**マビノギ**(PC版)用の楽譜とは、一部で**互換性の問題**が起きることがあります。下の「互換性について」をご覧ください。
+**マビノギ**(2004年に始まったPCオンラインゲーム)用の楽譜とは、一部で**互換性の問題**が起きることがあります。下の「互換性について」をご覧ください。
 
 - 形式: TypeScript製のWebアプリ + PWA (Windows、iPad、Android)
 - 入力: ピアノロール、タブ譜、五線譜
@@ -19,7 +19,7 @@ BiNoteは、マビノギモバイル用のMML楽譜エディタです。ピア�
 ## 使う前に
 
 - **サウンドパック**: 楽譜の編集はサウンドパックがなくてもできます。アプリで無料の基本の音 **BINOTE BASIC** を取得すると、すぐに音を聴けます(ゲームの音とは異なります)。ゲームと同じ音で聴くには、マビノギのサウンドパック(.dls)をご自身で用意してアプリに読み込んでください。マビノギのサウンドパックはネクソンの資産のため、BiNoteには含まれておらず、このリポジトリでも配布していません。
-- **保存**: 曲やサウンドパックのファイルをサーバーに送信しません。お使いの端末のブラウザ内にのみ保存されます。アプリに解析・広告スクリプトは入っていません。ブラウザのデータ削除で消えることがあるため、長く残したい曲はプロジェクト(.mme)ファイルとして保存してください。
+- **保存**: 曲やサウンドパックのファイルをBiNote のサーバーに送信しません。お使いの端末のブラウザ内に保存されます。**ドライブに保存**（1.1.5、実験室）を押したときと、ドライブ自動同期（1.1.5、実験室）をオンにしたときだけ、曲が自分の Google ドライブにも保存されます（[プライバシーポリシー](https://binote.pages.dev/privacy#ja)）。アプリに広告スクリプトは入っていません。ページには Cookie を使わない訪問統計（Cloudflare Web Analytics）があります。ブラウザのデータ削除で消えることがあるため、長く残したい曲はプロジェクト(.mme)ファイルとして保存してください。
 - **言語**: 한국어・English・日本語・繁體中文・简体中文。
 - **翻訳**: 韓国語以外の翻訳は、人がすべてを確認できていません。日本・台湾サーバーでの正式名称が分からなかった楽器名などは仮の翻訳です。誤りや不自然な表現は、[Issue](../../issues/new/choose)の「翻訳の報告」からお知らせください。ゲーム内の正式名称を教えていただけると、とても助かります。
 
@@ -50,7 +50,7 @@ BiNote は新機能を試すために、ベータページを別に運営して�
 
 ## 互換性について
 
-一部の楽譜(連符)は、マビノギ(PC版)で正しく再現されないことがあります。マビノギ(PC版)用の複雑な楽譜には、BiNoteの使用をおすすめしません。
+一部の楽譜(連符)は、マビノギで正しく再現されないことがあります。マビノギ用の複雑な楽譜には、BiNoteの使用をおすすめしません。
 
 > マビノギは整数のティックで長さを計算します。マビノギモバイルは分数の長さも受け付け、BiNoteは分数を基準に設計されています。そのため、整数ティックを使うツールやゲームでは、一部のMMLでエラーが起きることがあります。
 
@@ -74,5 +74,5 @@ BiNoteは[GNU GPL v3](LICENSE)(GPL-3.0-only)で公開しています。改変し
 
 - 同梱ライブラリ(SpessaSynth Apache-2.0、CodeMirror・Svelte・VexFlow MIT など)の表示は[`apps/web/public/licenses/third-party.txt`](apps/web/public/licenses/third-party.txt)、フォント(OFL)の表示は[`fonts.txt`](apps/web/public/licenses/fonts.txt)にあります。
 - 画面部品パッケージ[`packages/ui`](packages/ui)([`LICENSE`](packages/ui/LICENSE))と曲ファイル(.mme)読み込みパッケージ[`packages/mme`](packages/mme)([`LICENSE`](packages/mme/LICENSE))の二つだけは MIT です。ほかのアプリでも使い、BiNote の曲を読めるように分けてあり、BiNote のほかの部分(曲ファイルの書き出しを含む)は GPL-3.0-only のままです。.mme 形式そのものはどの条件にも縛られないので、自分で書いたコードで読み書きしてかまいません。
-- 無料の基本の音 **BINOTE BASIC**(`binote-basic.sf3`、3MLE などで使う DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls))は、プログラムとは別に [CC BY 4.0](apps/web/public/sounds/LICENSE.txt) です。出典を書けばほかのプログラムでも使えます。ピアノ Salamander Grand Piano(CC BY 3.0)、ギター Martin HD28(CC0)、大笒・玄琴 国立国楽院(국립국악원)「国楽器デジタル音源」(公共ヌリ第1類型)、ほかは BiNote が作った合成音です。
+- 無料の基本の音 **BINOTE BASIC**(`binote-basic.sf3`、DLS 版 [`binote-basic.dls`](https://binote.pages.dev/sounds/binote-basic.dls))は、プログラムとは別に [CC BY 4.0](apps/web/public/sounds/LICENSE.txt) です。出典を書けば改変や再配布ができます。BiNote でのみ動作し、3MLE、マビッコなどほかのプログラムには対応していません。ピアノ Salamander Grand Piano(CC BY 3.0)、ギター Martin HD28(CC0)、大笒・玄琴 国立国楽院(국립국악원)「国楽器デジタル音源」(公共ヌリ第1類型)、ほかは BiNote が作った合成音です。
 - マビノギモバイルのサウンドパックや楽器名などゲーム資産の権利はネクソンにあり、このリポジトリには含まれていません。

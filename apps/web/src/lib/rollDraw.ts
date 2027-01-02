@@ -1,3 +1,6 @@
+import { CUT_DIM, CUT_LINE, cutIconWidth, drawBooks, drawCutIcons } from "./bookMarkDraw";
+import type { TechniqueBand } from "./mergeTechnique";
+import { drawRecordBands, type RecordBand } from "./record/bands";
 import type { BookMark } from "./splitView";
 import { DEFAULT_APPEARANCE, type NoteLook } from "./appearance";
 import { chainVolumes } from "./scores";
@@ -5,7 +8,10 @@ import { drawVolumeLane, type LaneDraw } from "./laneDraw";
 import { type Peaks } from "./waveform";
 import type { CutPlan } from "./referenceCut";
 import { drawWaveStrip, noteStarts } from "./waveDraw";
-import { trackSoundingInstrument, trackSoundingRange, type CanonicalOf } from "./instrumentRange";
+import { drawSoundMap, type MapLayer } from "./soundMapDraw";
+import { trackSoundingInstrument, type CanonicalOf } from "./instrumentRange";
+import { foldAreas, foldShift, trackFoldRange } from "./foldView";
+import { KEY_NAME_FONT, KEY_NAME_PAD, KIT_NAME_MIN_ROW } from "./kitStrip";
 import { zoneRows } from "./timbreZones";
 import { isDarkColor, rimColor } from "./staffColor";
 import { labelFits, volumeLabelNotes, type VolumeLabelMode } from "./volumeLabels";
@@ -14,8 +20,9 @@ import {
   playedOf,
   playedStart,
   cmp,
-  crossesTimbre,
-  foldPitch,
+  tieCrosses,
+  tieOffset,
+  joinsPitches,
   gridLines,
   inKey,
   soundingRangeOf,
@@ -36,6 +43,7 @@ import {
   memoFontSize,
   memoLabels,
   memoRowSize,
+  chordRowSize,
   type MemoLabel,
   BLACK_KEY_LENGTH,
   eventFontSize,
@@ -54,25 +62,40 @@ import {
   type RollView,
 } from "./roll";
 import { memoDotSplit, TRACK_DOT } from "./memoRow";
+import { drawChordRow, type ChordFit } from "./chordRow";
+import { sharpContext } from "./sharpCanvas";
+import { drawLaneSpans, drawRollSpans } from "./spanDraw";
+import { cutSpan, drawVoiceCut, drawVoiceEarly, drawVoiceMark, earlyText, type VoiceMarks } from "./voiceMarks";
+import type { SpanMarks } from "./similarSpans";
 
 /**
  * 녹음 중 미리 보이는 음 (아직 곡에 넣지 않았다). kind: placed = 넣을 음(color = 들어갈 트랙 색),
- * dropped = 트랙이 모자라 빠질 음, cleared = 바꿔 녹음으로 비울 원래 음. 없으면 placed
+ * dropped = 트랙이 모자라 빠질 음, cleared = 바꿔 녹음으로 비울 원래 음,
+ * other = 마우스를 올려 본 다른 녹음의 음. 없으면 placed
  */
 export interface GhostNote {
   readonly start: Rat;
   readonly dur: Rat;
   readonly pitch: number;
-  readonly kind?: "placed" | "dropped" | "cleared";
+  readonly kind?: "placed" | "dropped" | "cleared" | "other";
   readonly color?: string | undefined;
   /** dropped 테를 흐린 색 대신 경고 색으로 (화음 병합 칸에서 빠질 음) */
   readonly alert?: boolean;
+  /** dropped를 테 대신 ×로 (두드려 넣기에서 있던 음과 겹쳐 넣지 못한 두드림) */
+  readonly miss?: boolean | undefined;
   /** 페달로 늘어난 음이면 꼬리가 시작하는 자리. 꼬리는 같은 색으로 조금 옅게 채운다 */
   readonly tailFrom?: Rat | undefined;
 }
 
+/** 펜 도구를 올린 자리에 놓일 음 (실험실 staffClick) */
+export type LandingNote = Pick<GhostNote, "start" | "dur" | "pitch" | "color"> & { readonly kind: "landing" };
+
 /** 피아노롤 한 장을 그릴 때 필요한 것 (PianoRoll.svelte가 넘긴다) */
 export interface RollDrawOptions {
+  /** 드럼 트랙을 선택했을 때 건반에 옥타브 이름 대신 적을 소리 이름 (음 → 글, 실험실 drumNames) */
+  readonly keyNames?: ReadonlyMap<number, string> | undefined;
+  /** 드럼 트랙을 선택했을 때 소리가 나는 음. 나머지 줄을 흐리게 한다. 없으면 흐리게 하지 않는다 */
+  readonly kitPitches?: ReadonlyMap<number, unknown> | undefined;
   readonly view: RollView;
   readonly song: Song;
   readonly activeId: string | undefined;
@@ -85,7 +108,15 @@ export interface RollDrawOptions {
   /** 여러 트랙을 함께 끄는 중: 지금 놓으면 다른 트랙에서 잘리거나 지워질 음 */
   readonly lossOthers?: PlaceLoss | undefined;
   /** MIDI 건반 녹음 중 친 음 (트랙과 상관없이 높이대로 녹음 색 테두리로) */
-  readonly ghost?: readonly GhostNote[] | undefined;
+  readonly ghost?: readonly (GhostNote | LandingNote)[] | undefined;
+  /** 두드려 넣고 높이를 아직 채우지 않은 음 (점선 테두리) */
+  readonly unfilled?: ReadonlySet<string> | undefined;
+  /** 높이만 다시 넣기에서 바꿀 음 (굵은 테두리) */
+  readonly target?: ReadonlySet<string> | undefined;
+  /** 비슷한 구간 찾기: 들어올 음, 없어질 음, 길이가 바뀔 음 (실험실) */
+  readonly spans?: SpanMarks | undefined;
+  /** 볼륨 레인이 펴져 있다 (바뀔 볼륨을 레인에 그리고, 접혔으면 음 옆에 숫자로) */
+  readonly laneOpen?: boolean | undefined;
   readonly selected: ReadonlySet<string>;
   /** 여러 트랙을 함께 고를 때 다른 트랙에서 고른 음 (고른 트랙 음과 같은 고리로 그린다) */
   readonly wide?: ReadonlySet<string> | undefined;
@@ -97,16 +128,26 @@ export interface RollDrawOptions {
   readonly overVideo: boolean;
   readonly cursorAt: number | undefined;
   readonly range: readonly [number, number] | undefined;
-  /** 악보책 예상 분할 위치: 지연 구간을 옅게 칠하고(소리가 잘리면 경고 색), 자르는 자리에 선과 "n권" */
+  /** 건반 녹음 구간 띠 (마디 번호 줄) */
+  readonly bands?: readonly RecordBand[] | undefined;
+  /** 화음 병합 칸이 열려 있는 동안 바뀔 주법 묶음 */
+  readonly techniqueBands?: readonly TechniqueBand[] | undefined;
+  /** 연주 누락음 표시 (녹화에는 넣지 않는다) */
+  readonly voiceMarks?: VoiceMarks | undefined;
+  /** 악보책 예상 분할 위치 (drawBooks). 권 이름은 BookLabels가 위에 겹친다 */
   readonly books?: readonly BookMark[] | undefined;
-  /** 권 표시 글 ("2권") */
-  readonly bookLabel?: ((book: number) => string) | undefined;
+  /** 쓸 수 없는 나눌 자리 마커 id (흐리게) */
+  readonly deadCuts?: ReadonlySet<string> | undefined;
   readonly colors: ReadonlyMap<string, string> | undefined;
   /** 마디 번호 줄 두께 */
   readonly ruler: number;
   readonly showEvents: boolean;
+  /** 화음 이름 줄 (view.chordRow가 있을 때 눈금 줄 끝에 그린다) */
+  readonly chords?: ChordFit | undefined;
   /** 이벤트·메모가 바뀌는 자리를 롤 전체에 점선으로 긋는다 (처음 값 켬). 끄면 위 줄 안에만 짧은 표시 (롤 녹화 "위 줄에만") */
   readonly eventLines?: boolean | undefined;
+  /** 소리 지도 (실험실): 바탕 위, 격자와 음 아래 */
+  readonly soundMap?: MapLayer | undefined;
   /** 파형 띠에서 끄는 마디선: 원래 자리와 놓을 자리(온음표 단위) */
   /** 끄는 마디선: 원래 자리, 놓을 자리, 옆에 보여 줄 글 (바뀔 템포) */
   readonly barDrag?: { readonly bar: number; readonly to: number; readonly text?: string | undefined } | undefined;
@@ -135,54 +176,20 @@ export interface RollDrawOptions {
   readonly volumeLabels?: VolumeLabelMode | undefined;
   /** 음색 경계 표시 (설정 → 화면). 고르는 트랙 악기의 경계선·구간 바탕, 경계를 넘는 & 선을 경고 색으로 */
   readonly timbreZones?: boolean | undefined;
+  /** 접힘 구간 이름표 (음색 경계 표시를 켰을 때): 아래 구간(위로 접힘)과 위 구간(아래로 접힘) */
+  readonly foldLabels?: { readonly up: string; readonly down: string } | undefined;
   /** 조표 맞춤 입력을 켰으면 조표 (조 밖 줄을 어둡게 칠한다). 끄면 undefined */
   readonly keyLock?: readonly KeyEvent[] | undefined;
   /** CSS 변수 값 (테마 색) */
   /** 연주 시각 눈금 (실험실 beatGrid, 기본 끔) */
   readonly playedTicks?: boolean | undefined;
   readonly css: (name: string) => string;
-  /** 캔버스 배율 (화면 1px = 캔버스 몇 px). 없으면 기기 배율(devicePixelRatio). 롤 녹화는 출력 크기에 맞춘 값을 준다 */
+  /** 화면에 보이는 롤: 기기 배율(screenRatio). 기기 픽셀에 맞춰 또렷하게 그린다 (sharpContext) */
+  readonly screen?: number | undefined;
+  /** 롤 녹화: 출력 크기에 맞춘 캔버스 배율 (화면 1px = 캔버스 몇 px). 부드럽게 흘러가게 자리를 맞추지 않는다 */
   readonly ratio?: number | undefined;
   /** 모든 트랙을 고른 트랙처럼 진하게 (롤 녹화: 영상에서 트랙마다 진하기가 다르지 않게) */
   readonly allActive?: boolean | undefined;
-}
-
-/**
- * 악보책 예상 분할 위치. 지연 구간(앞 권을 일찍 끝내는 구간)은 시간 축을 따라 옅게 칠하고(모두 쉬면 흐린 색, 소리가 잘리면 경고 색),
- * 자르는 자리에 실선(고정한 자리는 굵게)을 긋고, 마디 줄에 "n권"을 쓴다
- */
-function drawBookMarks(g: CanvasRenderingContext2D, v: RollView, books: readonly BookMark[], css: (name: string) => string, label: (book: number) => string): void {
-  const horizontal = v.orientation === "horizontal";
-  const along = horizontal ? v.width : v.height;
-  const bar = barRowSize(v);
-  g.save();
-  for (const b of books) {
-    const p = timeToScreen(v, b.at);
-    const q = timeToScreen(v, b.trimFrom);
-    if (Math.max(p, q) < 0 || Math.min(p, q) > along) continue;
-    const color = b.clean ? css("--muted") : css("--danger");
-    g.fillStyle = color;
-    g.globalAlpha = b.clean ? 0.1 : 0.16;
-    if (horizontal) g.fillRect(Math.min(p, q), 0, Math.abs(p - q), v.height);
-    else g.fillRect(0, Math.min(p, q), v.width, Math.abs(p - q));
-    g.globalAlpha = 0.9;
-    g.fillStyle = b.fixed ? css("--accent") : css("--text");
-    const w = b.fixed ? 3 : 1.5;
-    if (horizontal) g.fillRect(p - w / 2, 0, w, v.height);
-    else g.fillRect(0, p - w / 2, v.width, w);
-    // 마디 줄에 권 이름: 자르는 자리 바로 앞(지연 구간 쪽)에 써서 그 마디 번호를 가리지 않는다
-    const text = label(b.book);
-    g.font = 'bold 11px "D2Coding", ui-monospace, monospace';
-    const tw = g.measureText(text).width + 6;
-    const x = horizontal ? p - tw - 2 : barTop(v) + 2;
-    const y = horizontal ? barTop(v) + 1 : p - 16;
-    g.globalAlpha = 1;
-    g.fillStyle = b.fixed ? css("--accent") : css("--text");
-    g.fillRect(x, y, tw, Math.min(bar - 2, 14));
-    g.fillStyle = css("--bg");
-    g.fillText(text, x + 3, y + 11);
-  }
-  g.restore();
 }
 
 /** 음량 레인 그리기 */
@@ -256,6 +263,89 @@ export function rollTone(css: (name: string) => string): RollTone {
   };
 }
 
+function plainContext(canvas: HTMLCanvasElement, width: number, height: number, ratio: number): CanvasRenderingContext2D | null {
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const g = canvas.getContext("2d");
+  g?.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return g;
+}
+
+/**
+ * 접힘 구간 (음색 경계 표시를 켰을 때): 악기 범위 밖 줄에 회색 바탕과 성긴 사선, 범위 끝에 굵은 선, 오른쪽에 이름표.
+ * 음색 경계(강조색 바탕과 얇은 선)와 모양으로 구별한다
+ */
+function drawFoldAreas(
+  g: CanvasRenderingContext2D,
+  v: RollView,
+  areas: ReturnType<typeof foldAreas>,
+  time: readonly [number, number],
+  bg: string,
+  o: Pick<RollDrawOptions, "css" | "foldLabels" | "overVideo" | "ruler">,
+): void {
+  if (!areas.below && !areas.above) return;
+  const horizontal = v.orientation === "horizontal";
+  const muted = o.css("--muted");
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 8;
+  const c = tile.getContext("2d");
+  if (c) {
+    c.strokeStyle = muted;
+    c.beginPath();
+    c.moveTo(-1, 9);
+    c.lineTo(9, -1);
+    c.moveTo(-1, 1);
+    c.lineTo(1, -1);
+    c.moveTo(7, 9);
+    c.lineTo(9, 7);
+    c.stroke();
+  }
+  const pattern = c ? g.createPattern(tile, "repeat") : null;
+  g.save();
+  g.font = '11px "Pretendard GOV", Pretendard, sans-serif';
+  const area = (rows: { readonly low: number; readonly high: number }, up: boolean) => {
+    const a = noteRect(v, time[0], time[1] - time[0], rows.low);
+    const b = noteRect(v, time[0], time[1] - time[0], rows.high);
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    const w = Math.max(a.x + a.w, b.x + b.w) - x;
+    const h = Math.max(a.y + a.h, b.y + b.h) - y;
+    g.fillStyle = muted;
+    g.globalAlpha = 0.1;
+    g.fillRect(x, y, w, h);
+    if (pattern) {
+      g.fillStyle = pattern;
+      g.globalAlpha = 0.3;
+      g.fillRect(x, y, w, h);
+    }
+    // 범위 끝 선: 가로 롤은 아래 구간의 위 끝·위 구간의 아래 끝, 세로 롤은 아래 구간의 오른쪽 끝·위 구간의 왼쪽 끝
+    g.globalAlpha = 1;
+    g.fillStyle = muted;
+    if (horizontal) g.fillRect(x, (up ? y : y + h) - 1, w, 2);
+    else g.fillRect((up ? x + w : x) - 1, y, 2, h);
+    const label = up ? o.foldLabels?.up : o.foldLabels?.down;
+    if (!label) return;
+    const tw = g.measureText(label).width;
+    // 이름표가 구간 안에 다 들어갈 때만 쓴다. 가로 롤 오른쪽 끝은 스크롤 막대 자리를 비운다
+    // (세로 롤은 왼쪽 마디 줄과 오른쪽 볼륨 레인에 가리는 만큼 뺀다)
+    const shown = Math.min(x + w, v.width - (v.lane ?? 0) - (v.laneGutter ?? 0)) - Math.max(x, o.ruler);
+    if (horizontal ? h < 22 : shown < tw + 14) return;
+    const lx = horizontal ? v.width - tw - 26 : up ? x + w - tw - 9 : x + 9;
+    const ly = horizontal ? (up ? y + 4 : y + h - 20) : 26;
+    if (!o.overVideo) {
+      g.globalAlpha = 0.9;
+      g.fillStyle = bg;
+      g.fillRect(lx - 5, ly, tw + 10, 16);
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = muted;
+    g.fillText(label, lx, ly + 12);
+  };
+  if (areas.below) area(areas.below, true);
+  if (areas.above) area(areas.above, false);
+  g.restore();
+}
+
 export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   const v = o.view;
   const s = o.song;
@@ -266,12 +356,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   const overVideo = o.overVideo;
   const cursorAt = o.cursorAt;
   const range = o.range;
-  const ratio = o.ratio ?? (window.devicePixelRatio || 1);
-  canvas.width = v.width * ratio;
-  canvas.height = v.height * ratio;
-  const g = canvas.getContext("2d");
+  const g = o.screen !== undefined ? sharpContext(canvas, v.width, v.height, o.screen, !overVideo) : plainContext(canvas, v.width, v.height, o.ratio ?? 1);
   if (!g) return;
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
   const bg = o.css("--panel");
   const line = o.css("--line");
   // 격자·검은건반 줄·다른 트랙 음의 진하기 (app.css의 --roll-* 값, 차분하게 보기에서 옅어진다)
@@ -300,6 +386,16 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       g.fillStyle = line;
       if (horizontal) g.fillRect(r.x, r.y + r.h - 1, r.w, 1);
       else g.fillRect(r.x, r.y, 1, r.h);
+    }
+  }
+
+  // 드럼: 소리가 나지 않는 음의 줄을 흐리게 (음은 그대로 넣을 수 있고 곡 검사가 알린다)
+  if (o.kitPitches) {
+    g.fillStyle = o.css("--roll-off-key");
+    for (let p = low; p <= high; p++) {
+      if (o.kitPitches.has(p)) continue;
+      const r = noteRect(v, from, to - from, p);
+      g.fillRect(r.x, r.y, r.w, r.h);
     }
   }
 
@@ -358,7 +454,12 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     }
     g.setLineDash([]);
     g.globalAlpha = 1;
+    const foldRange = trackFoldRange(profile, s, activeTrack, o.canonicalOf);
+    if (foldRange) drawFoldAreas(g, v, foldAreas(foldRange, low, high), [from, to], bg, o);
   }
+
+  // 소리 지도: 어두운 바탕은 흰색, 밝은 바탕은 먹색 한 가지로 (트랙 색과 섞이지 않게)
+  if (o.soundMap) drawSoundMap(g, v, s.tempo, o.soundMap, darkBg ? "#fff" : o.css("--text"));
 
   // 격자·박·마디선 (박자표를 따르고, 곡 중간 박자 바뀜도 그 자리부터)
   const step = 1 / div;
@@ -379,22 +480,23 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   }
 
   // 음: 고르는 트랙은 진하게(맨 위), 다른 트랙은 채움만 옅게 하고 테두리는 남긴다.
-  // 끈 트랙은 사선, v0(이음 사슬은 첫 음 v)은 테두리만, 악기 범위 밖이라 접혀 나는 음은 트랙 색 위에 회색 사선
-  // 접힘 표식은 회색 사선. 어두운 바탕에서도 보이게 글자 보조색(--muted)으로 긋는다
+  // 끈 트랙은 사선, v0(이음 사슬은 첫 음 v)은 테두리만, 악기 범위 밖이라 접혀 나는 음은 트랙 색 위에 사선
+  // 접힘 표식: 고른 트랙은 바탕색 굵은 사선(얇은 막대에서도 줄무늬로 보이게), 채움이 옅은 다른 트랙·v0·롤 녹화는 글자 보조색(--muted) 사선
   const folded = o.css("--muted");
   const look = o.look ?? DEFAULT_APPEARANCE.note;
   // 이름 글자는 음 색 위에서 읽히게 흰 글자 + 어두운 그림자
   const noteText = "#fff";
   /** 사선 무늬: 색마다 한 번 만든다 */
   const hatches = new Map<string, CanvasPattern | null>();
-  const hatch = (color: string): CanvasPattern | null => {
-    if (!hatches.has(color)) {
+  const hatch = (color: string, lineWidth = 1.5): CanvasPattern | null => {
+    const key = `${color}|${lineWidth}`;
+    if (!hatches.has(key)) {
       const tile = document.createElement("canvas");
       tile.width = tile.height = 6;
       const c = tile.getContext("2d");
       if (c) {
         c.strokeStyle = color;
-        c.lineWidth = 1.5;
+        c.lineWidth = lineWidth;
         c.beginPath();
         c.moveTo(-1, 7);
         c.lineTo(7, -1);
@@ -404,13 +506,14 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
         c.lineTo(7, 5);
         c.stroke();
       }
-      hatches.set(color, c ? g.createPattern(tile, "repeat") : null);
+      hatches.set(key, c ? g.createPattern(tile, "repeat") : null);
     }
-    return hatches.get(color) ?? null;
+    return hatches.get(key) ?? null;
   };
+  const early: { readonly text: string; readonly x: number; readonly y: number }[] = [];
   const tracks = [...s.tracks].sort((a, b) => Number(a.id === activeId) - Number(b.id === activeId));
   for (const track of tracks) {
-    const range = trackSoundingRange(profile, s, track, o.canonicalOf);
+    const range = trackFoldRange(profile, s, track, o.canonicalOf);
     const instrument = o.timbreZones ? trackSoundingInstrument(s, track, o.canonicalOf) : undefined;
     const isActive = track.id === activeId || !!o.allActive;
     let notes: readonly Note[] = track.notes;
@@ -423,7 +526,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       notes = [...notes.filter((n) => !others.has(n.id)), ...notes.flatMap((n) => others.get(n.id) ?? [])];
     }
     const color = o.colors?.get(track.id) ?? track.color;
-    const vols = chainVolumes(notes);
+    const vols = chainVolumes(notes, joinsPitches(profile));
     // 채움 농도와 테두리 농도를 따로: 다른 트랙도 테두리는 또렷하게 남겨 겹친 음을 셀 수 있게
     const fillAlpha = track.mute ? 0 : isActive ? tone.ownFill : tone.otherFill;
     // 고른 트랙 테두리: 검정 대신 제 색을 바탕 반대쪽으로 섞은 색 (어두운 바탕에서 음이 작아 보이지 않게)
@@ -461,11 +564,13 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
           g.fill();
         }
       }
-      // 접혀 나는 음: 트랙 색은 두고 회색 사선을 덮는다
-      if (foldPitch(n.pitch, range) !== n.pitch) {
-        const p = hatch(folded);
+      // 접혀 나는 음: 트랙 색은 두고 사선을 덮는다
+      const folds = foldShift(n.pitch, range) !== 0;
+      const striped = folds && isActive && !o.allActive && !silent && !track.mute;
+      if (folds) {
+        const p = striped ? hatch(bg, 2.4) : hatch(folded);
         if (p) {
-          g.globalAlpha = isActive ? 0.95 : tone.otherFold;
+          g.globalAlpha = striped ? 1 : isActive ? 0.95 : tone.otherFold;
           g.fillStyle = p;
           shape(0);
           g.fill();
@@ -487,9 +592,48 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       // 음 이름: 칸이 넉넉할 때만 (가로 롤은 칸 높이, 세로 롤은 칸 폭을 본다)
       if (look.names && isActive && (horizontal ? r.h >= 11 && r.w >= 26 : r.w >= 22 && r.h >= 12)) {
         const label = noteName(n.pitch, horizontal ? r.w >= 34 : r.w >= 30);
+        // 줄무늬 위에서는 글자가 안 읽히므로 이름 자리만 트랙 색으로 메운다
+        if (striped) {
+          g.fillStyle = color;
+          const w = Math.min(g.measureText(label).width + 3, box.w - 3);
+          if (horizontal) g.fillRect(r.x + 2, box.y + 1, w, box.h - 2);
+          else g.fillRect(r.x + 1.5, r.y + r.h - 12, w, 10);
+        }
         g.fillStyle = silent ? color : noteText;
         if (horizontal) g.fillText(label, r.x + 3, r.y + r.h / 2 + 3.5);
         else g.fillText(label, r.x + 2, r.y + r.h - 3);
+      }
+      // 게임에서 빠질 음(실선과 사선), 아슬아슬한 음(점선), 고치기 창에서 뺄 음(흐리게)
+      const voice = o.voiceMarks?.get(n.id);
+      if (voice) {
+        const warn = o.css("--state-stale");
+        drawVoiceMark(g, voice, { x: box.x + 0.5, y: box.y + 0.5, w: Math.max(1, box.w - 1), h: Math.max(1, box.h - 1) }, { warn, bg, hatch: hatch(warn) });
+        // 고치기 창에서 끝을 줄일 음: 새 끝에 선, 없어지는 부분은 빗금
+        const gone = voice.remove ? undefined : cutSpan(voice, st, du);
+        if (gone) drawVoiceCut(g, noteRect(v, gone[0], gone[1] - gone[0], n.pitch), horizontal, { line: warn, bg, hatch: hatch(warn) });
+        // 먼저 시작하게 밀 악구: 첫 음 위에 화살표와 ms (모든 음을 그린 뒤에)
+        if (voice.early !== undefined) early.push({ text: earlyText(voice.early, horizontal), x: horizontal ? r.x : r.x + r.w + 3, y: horizontal ? r.y - 3 : r.y + r.h });
+      }
+      // 두드려 넣고 높이를 아직 채우지 않은 음: 바탕 위에 점선 테두리 / 높이만 다시 넣기에서 바꿀 음: 강조색 굵은 테두리
+      if (o.unfilled?.has(n.id) && !o.target?.has(n.id)) {
+        g.fillStyle = o.css("--panel");
+        g.globalAlpha = 0.6;
+        shape(0.5);
+        g.fill();
+        g.globalAlpha = 1;
+        g.strokeStyle = color;
+        g.lineWidth = 1.5;
+        g.setLineDash([4, 3]);
+        shape(0.75);
+        g.stroke();
+        g.setLineDash([]);
+      }
+      if (o.target?.has(n.id)) {
+        g.strokeStyle = o.css("--accent");
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(box.x - 2.5, box.y - 2.5, box.w + 5, box.h + 5, Math.max(radius, 2) + 2);
+        g.stroke();
       }
       // 고른 음: 음 색은 그대로 두고, 음 밖으로 2px 띄운 얇은 둥근 고리 (글자색이라 어느 트랙 색에서나 보인다)
       if ((isActive && selected.has(n.id)) || o.wide?.has(n.id)) {
@@ -521,19 +665,24 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     }
     g.globalAlpha = isActive ? 0.95 : track.mute ? 0.3 : 0.5;
     // &로 이은 음: 앞 음 끝 가운데에서 뒤 음 시작 가운데로 선을 긋는다 (다른 음이면 비스듬히 = 슬라이딩)
-    // 음색 경계 표시를 켜면 경계를 넘는 &(게임에서 음색이 튄다)는 경고 색으로, 이음 자리에 작은 점을 찍는다
+    // 음색 경계 표시를 켜면 경계를 넘는 &(게임에서 높이가 어긋난다)는 경고 색으로, 이음 자리에 작은 점을 찍는다
     const sorted = [...notes].sort((a, b) => cmp(a.start, b.start));
     const tieColor = o.css("--text");
     const warnColor = o.css("--danger");
+    /** &로 이어 온 사슬에서 마지막으로 새로 친 높이 (경계를 넘었다가 돌아온 자리는 맞게 나므로 경고하지 않는다) */
+    let struck: number | undefined;
     sorted.forEach((n, i) => {
       const next = sorted[i + 1];
+      const head = struck ?? n.pitch;
+      struck = undefined;
       if (n.tie !== "next" || !next || cmp(add(n.start, n.dur), next.start) !== 0) return;
+      struck = head;
       const at = toFloat(next.start);
       if (at < from || at > to) return;
       const a = noteRect(v, toFloat(n.start), toFloat(n.dur), n.pitch);
       const b = noteRect(v, at, toFloat(next.dur), next.pitch);
       const half = Math.min(6, (horizontal ? a.w : a.h) / 2);
-      const warn = instrument !== undefined && n.pitch !== next.pitch && crossesTimbre(profile, instrument, n.pitch, next.pitch);
+      const warn = instrument !== undefined && n.pitch !== next.pitch && joinsPitches(profile) && tieCrosses(profile, instrument, n.pitch, next.pitch) && tieOffset(profile, instrument, head, next.pitch) !== 0;
       g.strokeStyle = warn ? warnColor : tieColor;
       g.lineWidth = isActive ? 2 : 1;
       g.beginPath();
@@ -556,6 +705,14 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   }
   g.globalAlpha = 1;
 
+  // 고치기 창에서 먼저 시작하게 밀 악구
+  if (early.length > 0) {
+    const font = g.font;
+    g.font = '11px "Pretendard GOV", Pretendard, sans-serif';
+    for (const e of early) drawVoiceEarly(g, e.text, e.x, e.y, { ink: o.css("--accent"), bg });
+    g.font = font;
+  }
+
   // 연주 시각 눈금 (실험실 beatGrid, 보기에서 켬): 연주 시각이 있는 음마다 연주 시작 자리에 가는 줄 하나 (음 높이만큼)
   if (o.playedTicks) {
     g.fillStyle = o.css("--accent");
@@ -571,6 +728,25 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     }
   }
 
+  // 화음 병합에서 바뀔 주법 묶음: 묶음 전체에 옅은 띠
+  if (o.techniqueBands && o.techniqueBands.length > 0) {
+    g.fillStyle = o.css("--accent");
+    g.strokeStyle = o.css("--accent");
+    g.lineWidth = 1;
+    for (const band of o.techniqueBands) {
+      if (band.from > to || band.to < from || band.low > high || band.high < low) continue;
+      const a = noteRect(v, band.from, band.to - band.from, band.low);
+      const b = noteRect(v, band.from, band.to - band.from, band.high);
+      const [x, y] = [Math.min(a.x, b.x) - 2, Math.min(a.y, b.y) - 2];
+      const [w, h] = [Math.max(a.x + a.w, b.x + b.w) + 2 - x, Math.max(a.y + a.h, b.y + b.h) + 2 - y];
+      g.globalAlpha = 0.16;
+      g.fillRect(x, y, w, h);
+      g.globalAlpha = 0.6;
+      g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+    g.globalAlpha = 1;
+  }
+
   // 녹음 중 친 음 (곡 음 위에): 넣을 음은 들어갈 트랙 색으로 옅게 채우고 녹음 색 테두리,
   // 빠질 음은 흐린 점선, 바꿔 녹음으로 비울 원래 음은 흐린 점선에 가로줄
   if (o.ghost && o.ghost.length > 0) {
@@ -581,7 +757,34 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       const du = toFloat(n.dur);
       if (st > to || st + du < from || n.pitch < low || n.pitch > high) continue;
       const r = noteRect(v, st, du, n.pitch);
+      if (n.kind === "landing") {
+        // 펜 도구를 올린 자리에 놓일 음: 그 트랙 색으로 흐리게
+        g.fillStyle = g.strokeStyle = n.color ?? muted;
+        g.globalAlpha = 0.3;
+        g.fillRect(r.x + 0.5, r.y + 0.5, Math.max(2, r.w - 1), Math.max(2, r.h - 1));
+        g.globalAlpha = 0.8;
+        g.lineWidth = 1;
+        g.setLineDash([4, 3]);
+        g.strokeRect(r.x + 0.5, r.y + 0.5, Math.max(1, r.w - 1), Math.max(1, r.h - 1));
+        g.setLineDash([]);
+        g.globalAlpha = 1;
+        continue;
+      }
       const kind = n.kind ?? "placed";
+      if (kind === "dropped" && n.miss) {
+        // 두드려 넣기: 있던 음과 겹쳐 넣지 못한 두드림은 그 자리에 ×
+        const cx = horizontal ? r.x + 5 : r.x + r.w / 2;
+        const cy = horizontal ? r.y + r.h / 2 : r.y + r.h - 5;
+        g.strokeStyle = rec;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(cx - 4, cy - 4);
+        g.lineTo(cx + 4, cy + 4);
+        g.moveTo(cx + 4, cy - 4);
+        g.lineTo(cx - 4, cy + 4);
+        g.stroke();
+        continue;
+      }
       if (kind === "placed") {
         g.fillStyle = n.color ?? rec;
         const tail = n.tailFrom ? toFloat(n.tailFrom) - st : undefined;
@@ -624,6 +827,8 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     }
   }
 
+  if (o.spans) drawRollSpans(g, { view: v, song: s, marks: o.spans, css: o.css, laneShown: !!o.laneOpen });
+
   // 음표 볼륨 숫자: 고르는 트랙 음을 다 그린 뒤(고른 음 고리 위)에. 가로 롤은 음 시작 위쪽 바깥, 세로 롤은 음 시작(아래 끝) 오른쪽 바깥.
   // 음을 그리는 영역 밖(마디 번호·이벤트 줄·파형 띠·건반·음량 레인)으로 넘어가지 않게 자른다
   const labelMode = o.volumeLabels ?? "off";
@@ -643,7 +848,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       const x = r.x + r.w + 1;
       return x >= o.ruler && x < v.width - laneSize && r.y + r.h >= 0 && r.y + r.h - 11 < v.height - v.keyboard;
     };
-    const labels = volumeLabelNotes(notes, labelMode, from, to, labelShown);
+    const labels = volumeLabelNotes(notes, labelMode, from, to, labelShown, joinsPitches(profile));
     g.save();
     g.beginPath();
     if (horizontal) g.rect(v.keyboard, o.ruler, v.width - v.keyboard, v.height - o.ruler - laneSize);
@@ -775,12 +980,13 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       }
       // 바뀌는 자리를 롤 전체에 점선으로 (선을 끄면 라벨 칸 안에만 짧게)
       g.strokeStyle = color;
-      g.lineWidth = dashed ? 2 : 1;
+      g.lineWidth = dashed ? 2 : l.cut ? CUT_LINE : 1;
       // 롤 전체를 가로지르는 선은 옅게 (글자만 또렷이)
       const alpha = g.globalAlpha;
       if (lines) {
-        if (!dashed) g.globalAlpha = alpha * 0.5;
-        g.setLineDash([3, 3]);
+        // 나눌 자리 마커는 굵은 실선 (끄는 중에는 다른 라벨처럼 점선)
+        if (!dashed && !l.cut) g.globalAlpha = alpha * 0.5;
+        if (dashed || !l.cut) g.setLineDash([3, 3]);
       }
       g.beginPath();
       if (horizontal) {
@@ -808,8 +1014,9 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       }
       g.fillStyle = color;
       // 기준선: 칸 위에서 글자 크기만큼 (기본 11px 글자·14px 칸에서 11)
-      if (horizontal) g.fillText(l.text, left + 3, top + font);
-      else g.fillText(l.text, left + 1, top + font);
+      const from = left + (horizontal ? 3 : 1);
+      if (l.cut) drawCutIcons(g, from, top + (row - font) / 2, font, color, l.pause);
+      g.fillText(l.text, from + (l.cut ? cutIconWidth(font, l.pause) : 0), top + font);
     };
     // 라벨 글자는 조금 크고 굵게 (작은 글자에 옅은 색이면 안 읽힌다)
     const saved = g.font;
@@ -821,6 +1028,7 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
       else if (l.implicit) g.globalAlpha = 0.55;
       // 끝낸 작업 메모는 흐리게
       else if (l.memo === "done") g.globalAlpha = 0.4;
+      else if (l.cut && l.id && o.deadCuts?.has(l.id)) g.globalAlpha = CUT_DIM;
       drawLabel(l, timeToScreen(v, toFloat(l.at)), false);
       g.globalAlpha = 1;
     }
@@ -829,8 +1037,20 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
   }
 
   if (memoRowSize(v) > 0) drawMemoRow(g, v, s, o);
+  if (o.chords && chordRowSize(v) > 0) {
+    drawChordRow(g, {
+      fit: o.chords,
+      horizontal,
+      axis: horizontal ? [v.keyboard, v.width] : [0, v.height - v.keyboard],
+      at: ruler - chordRowSize(v),
+      size: chordRowSize(v) - 1,
+      font: eventFontSize(v),
+      screenOf: (at) => timeToScreen(v, at),
+      css: o.css,
+    });
+  }
 
-  // 건반 띠: 실제 피아노처럼 흰건반은 넓게, 검은건반은 짧고 좁게 (롤 쪽에 붙임). 음 칸은 반음마다 같다
+  // 건반 띠: 실제 피아노처럼 흰건반은 넓게, 검은건반은 짧고 좁게 (롤 쪽에 붙임, 가로 롤의 마비꼬 방식은 왼쪽 끝). 음 칸은 반음마다 같다
   const k = v.pxPerKey;
   const along = (u: number) => (horizontal ? (v.edgePitch + 1 - u) * k : (u - v.edgePitch) * k);
   const strip = horizontal ? { x: 0, y: 0, w: v.keyboard, h: v.height } : { x: 0, y: v.height - v.keyboard, w: v.width, h: v.keyboard };
@@ -865,36 +1085,59 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     else g.fillRect(a, strip.y, 1, v.keyboard);
   }
   const blackLen = v.keyboard * BLACK_KEY_LENGTH;
+  const outside = horizontal && !!v.blackKeysOutside;
   g.fillStyle = "#2a2f3a";
   for (let p = low; p <= high; p++) {
     if (!isBlackKey(p)) continue;
     // 검은건반 폭은 칸의 80%, 칸 가운데에
     const a = Math.min(along(p), along(p + 1)) + k * 0.1;
     g.fillStyle = lit.get(p) ?? "#2a2f3a";
-    if (horizontal) g.fillRect(v.keyboard - blackLen, a, blackLen, k * 0.8);
+    if (horizontal) g.fillRect(outside ? 0 : v.keyboard - blackLen, a, blackLen, k * 0.8);
     else g.fillRect(a, strip.y, k * 0.8, blackLen);
   }
-  // 음색 경계: 건반 띠 롤 쪽 끝에 강조색 짧은 선 (흰건반 이름 글자를 가리지 않게 띠 절반만)
+  // 음색 경계: 건반 띠의 검은건반 쪽 끝에 강조색 짧은 선 (흰건반 이름 글자를 가리지 않게 띠 절반만)
   if (zoneEdges.length > 0) {
     g.fillStyle = o.css("--accent");
     for (const p of zoneEdges) {
       const a = along(p);
-      if (horizontal) g.fillRect(v.keyboard / 2, a - 1, v.keyboard / 2, 2);
+      if (horizontal) g.fillRect(outside ? 0 : v.keyboard / 2, a - 1, v.keyboard / 2, 2);
       else g.fillRect(a - 1, strip.y, 2, v.keyboard / 2);
     }
   }
   g.fillStyle = line;
   if (horizontal) g.fillRect(v.keyboard - 1, 0, 1, v.height);
   else g.fillRect(0, strip.y, v.width, 1);
+  g.font = KEY_NAME_FONT;
+  // 드럼 소리 이름: 줄 가운데에 맞춘다. 소리가 나는 음은 모두 흰건반이라 검은건반과 겹치지 않는다. 세로 롤은 이름을 세워 적는다
+  if (o.keyNames && k >= KIT_NAME_MIN_ROW) {
+    g.textBaseline = "middle";
+    for (const [p, name] of o.keyNames) {
+      if (p < low || p > high) continue;
+      const mid = along(p + 0.5) + 0.5;
+      const on = lit.get(p);
+      g.fillStyle = on && isDarkColor(on) ? "#fff" : "#333";
+      if (horizontal) g.fillText(name, outside ? v.keyboard - g.measureText(name).width - KEY_NAME_PAD : KEY_NAME_PAD, mid);
+      else {
+        g.save();
+        g.translate(mid, v.height - KEY_NAME_PAD);
+        g.rotate(-Math.PI / 2);
+        g.fillText(name, 0, 0);
+        g.restore();
+      }
+    }
+    g.textBaseline = "alphabetic";
+  }
   g.fillStyle = "#555";
-  g.font = '10px "Pretendard GOV", system-ui, sans-serif';
-  for (let p = low; p <= high; p++) {
+  for (let p = low; p <= high && !o.kitPitches && !o.keyNames; p++) {
     if (p % 12 !== 0) continue;
-    if (horizontal) g.fillText(`o${octaveOf(p)}c`, 4, along(p) - 2);
+    const name = `o${octaveOf(p)}c`;
+    // 이름은 흰건반이 넓게 보이는 쪽에 쓴다
+    if (horizontal) g.fillText(name, outside ? v.keyboard - g.measureText(name).width - KEY_NAME_PAD : KEY_NAME_PAD, along(p) - 2);
     else g.fillText(`o${octaveOf(p)}`, along(p) + 1, v.height - 4);
   }
 
   if (o.lane) drawVolumeLane(g, { view: v, song: s, activeId, selected, colors: o.colors, range: profile.volume, css: o.css }, o.lane);
+  if (o.lane && o.laneOpen && o.spans) drawLaneSpans(g, { view: v, items: o.lane.items, marks: o.spans, css: o.css, range: profile.volume });
 
   // 반복 구간은 시간 축을 따라 옅게 칠하고, 커서는 점선
   if (o.box) {
@@ -925,7 +1168,10 @@ export function drawRoll(canvas: HTMLCanvasElement, o: RollDrawOptions): void {
     if (horizontal) g.fillRect(Math.min(a, b), 0, Math.abs(b - a), v.height);
     else g.fillRect(0, Math.min(a, b), v.width, Math.abs(b - a));
   }
-  if (o.books && o.books.length > 0) drawBookMarks(g, v, o.books, o.css, o.bookLabel ?? String);
+  if (o.bands && o.bands.length > 0) {
+    drawRecordBands(g, o.bands, { horizontal, at: (time) => timeToScreen(v, time), min: horizontal ? v.keyboard : 0, max: horizontal ? v.width : v.height - v.keyboard, edge: barBottom(v), font: Math.min(10, barFontSize(v)), css: o.css });
+  }
+  if (o.books && o.books.length > 0) drawBooks(g, o.books, { at: (time) => timeToScreen(v, time), horizontal, min: horizontal ? v.keyboard : 0, max: horizontal ? v.width : v.height - v.keyboard, from: o.ruler, to: horizontal ? v.height : v.width, css: o.css });
   if (cursorAt !== undefined) {
     const p = timeToScreen(v, cursorAt);
     g.strokeStyle = o.css("--accent");

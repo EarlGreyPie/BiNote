@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
+import { acceptAsks, expect, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 배경 영상: 속도 자동 재기 뒤 롤 따라가기, 곡을 바꿔도 이어지는 영상의 맞춤값
 
@@ -109,7 +109,7 @@ const ONE_NOTE_MIDI = [
 ];
 
 test("MIDI 파일과 원곡을 함께 끌어다 놓고 가져오면 그 원곡은 두고 앞 곡의 영상만 닫는다", async ({ page }) => {
-  page.on("dialog", (d) => void d.accept());
+  await acceptAsks(page);
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4cdefgab>c;");
   await openVideo(page);

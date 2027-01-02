@@ -1,7 +1,7 @@
 import { add, cmp, gameLengths, lengthLimitKey, sub, usesTicks, ZERO, type LengthLimit, type Rat } from "@mmlce/core";
-import { continues, mergeTies, textMatches } from "./compare.js";
-import { parseMml } from "./parser.js";
-import { fullPieces, gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, tempoSegments, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
+import { sustains, mergeTies, textMatches } from "./compare.js";
+import { parseMml, READ_VOLUME } from "./parser.js";
+import { fullPieces, gameInput, mmlPitchRange, preferredPiece, printLengths, printMml, printOctaves, splitDuration, tailStops, tempoSegments, type PrintableNote, type PrintOptions, type PrintResult } from "./printer.js";
 
 /**
  * 글자 수를 줄이는 출력기 (설계 6장).
@@ -21,12 +21,12 @@ export function optimizeMml(input: readonly PrintableNote[], given: OptimizeOpti
   const plain = printMml(notes, options);
   // 이어 적은 조각 하나하나는 못 쓰는 길이여도 합치면 쓸 수 있을 때가 있다 (c4&c128). 그때는 합친 음으로 쓴 글과 견준다:
   // 한도 밖 숫자를 적거나 조각을 버린 글이 더 짧다고 고르지 않게
-  const fallback = plain.diagnostics.some((d) => d.code === "unrepresentable-length") ? printMml(mergeTies(notes), options) : plain;
   const lengths = printLengths(options);
+  const fallback = plain.diagnostics.some((d) => d.code === "unrepresentable-length") ? printMml(mergeTies(notes, lengths), options) : plain;
   const optimized = optimizeText(notes, options, lengths);
   if (optimized === undefined || optimized.length >= fallback.text.length) return fallback;
-  const check = parseMml(optimized, { octave: options.octave ?? 4, volume: options.volume ?? 8, lengths });
-  if (!textMatches(check.notes, mergeTies(notes), lengths)) return fallback;
+  const check = parseMml(optimized, { octave: options.octave ?? 4, volume: options.volume ?? READ_VOLUME, lengths });
+  if (!textMatches(check.notes, mergeTies(notes, lengths), lengths)) return fallback;
   return { text: optimized, diagnostics: fallback.diagnostics };
 }
 
@@ -70,7 +70,7 @@ function optimizeText(
   lengths: LengthLimit,
 ): string | undefined {
   const maxDots = lengths.dots;
-  const notes = mergeTies(input);
+  const notes = mergeTies(input, lengths);
   // 쓸 수 없는 높이가 있으면 단순 출력기가 옥타브를 옮겨 쓰고 알린다
   const writable = mmlPitchRange(printOctaves(options));
   if (notes.some((n) => n.pitch < writable.low || n.pitch > writable.high)) return undefined;
@@ -78,7 +78,8 @@ function optimizeText(
   const table = pieces(lengths);
   const elements: Element[] = [];
 
-  let volume = options.volume ?? 8;
+  // 처음 값을 모르면 첫 음에 v를 늘 적는다 (PrintOptions.volume)
+  let volume = options.volume;
   let pos: Rat = ZERO;
   let tempoIndex = 0;
   let pending = "";
@@ -113,7 +114,7 @@ function optimizeText(
     if (cmp(note.start, pos) > 0 && !rest(note.start)) return undefined;
     flushTempo(pos);
     // & 뒤의 v는 게임이 무시하므로 쓰지 않고, 마지막으로 쓴 v도 그대로 둔다
-    const continued = prev !== undefined && continues(prev, note);
+    const continued = prev !== undefined && sustains(prev, note, lengths);
     prev = note;
     const vol = !continued && note.vol !== volume ? `v${note.vol}` : "";
     if (!continued) volume = note.vol;
@@ -141,7 +142,7 @@ function optimizeText(
   }
   if (tempoIndex < tempo.length) {
     const lastAt = tempo[tempo.length - 1]!.at;
-    if (cmp(lastAt, pos) > 0 && !rest(lastAt, true)) return undefined;
+    for (const stop of tailStops(pos, tempo, tempoIndex, lengths)) if (!rest(stop, true)) return undefined;
     flushTempo(lastAt);
   }
 
@@ -439,13 +440,42 @@ const decompCache = new WeakMap<readonly Piece[], Map<string, Piece[][] | null>>
 /**
  * 길이 dur을 쓰는 토막 조합 후보. 2온음표를 넘는 부분은 l1 토막으로 채우고,
  * 나머지는 토막 3개까지의 정확한 조합을 모두 모은다. 하나도 없으면 단순 출력기의 나누기를 쓴다.
+ * 온음표 둘을 넘는 길이는 점온음표(l1.)를 되풀이하는 조합도 함께 낸다: 여섯 마디 쉼표가 l1rrrrrr 대신 l1.rrrr가 된다.
  * 정확히 쓸 수 없는 길이면, outside를 받았을 때는 남는 조각을 한도 밖 숫자로 적은 조합 하나,
  * 받지 않았으면 null (호출한 쪽이 단순 출력기로 넘긴다).
  */
 function decompositions(dur: Rat, table: readonly Piece[], outside?: LengthLimit): readonly Piece[][] | null {
-  const exact = exactDecompositions(dur, table);
+  const exact = longDecompositions(dur, table);
   if (exact || !outside) return exact;
   return [fullPieces(dur, table, outside)];
+}
+
+const longCache = new WeakMap<readonly Piece[], Map<string, readonly Piece[][] | null>>();
+
+/** exactDecompositions에, 긴 길이면 점온음표를 되풀이하는 조합을 더한 것. 앞의 조합은 모두 남으므로 글이 전보다 길어지지 않는다 */
+function longDecompositions(dur: Rat, table: readonly Piece[]): readonly Piece[][] | null {
+  const plain = exactDecompositions(dur, table);
+  const whole = table.find((p) => p.length === 1 && p.dots === 0);
+  const dotted = table.find((p) => p.length === 1 && p.dots === 1);
+  if (!whole || !dotted || cmp(dur, add(whole.value, whole.value)) <= 0) return plain;
+  let cache = longCache.get(table);
+  if (!cache) longCache.set(table, (cache = new Map()));
+  const key = ratKey(dur);
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
+  // 점온음표를 넣을 수 있는 만큼 넣고, 남는 길이는 토막이 가장 적은 조합만 (후보를 더 늘려도 글자는 거의 안 줄고 악보책 나누기가 몇 배 느려진다)
+  const prefix: Piece[] = [];
+  let left = dur;
+  while (cmp(left, dotted.value) >= 0) {
+    prefix.push(dotted);
+    left = sub(left, dotted.value);
+  }
+  const rests = left.n === 0 ? [[]] : (exactDecompositions(left, table) ?? []);
+  const fewest = Math.min(...rests.map((c) => c.length));
+  const kept = rests.filter((c) => c.length === fewest).map((c) => [...prefix, ...c]);
+  const out = plain ? [...plain, ...kept] : kept.length > 0 ? kept : null;
+  cache.set(key, out);
+  return out;
 }
 
 function exactDecompositions(dur: Rat, table: readonly Piece[]): Piece[][] | null {

@@ -1,4 +1,4 @@
-import { add, cmp, placeNote, removeNotes, sub, toggleTie, type InstrumentRef, type Note, type Rat, type Song, type TabEvent } from "@mmlce/core";
+import { songJoins, add, cmp, placeNote, removeNotes, sub, toggleTie, type InstrumentRef, type Note, type Rat, type Song, type TabEvent } from "@mmlce/core";
 import { previousVolume } from "./midiInput";
 
 /** 타브에서 넣은 음이 들어갈 트랙과 바뀐 음 목록 */
@@ -36,7 +36,7 @@ export function placeTabNote(
   if (replace) {
     const track = song.tracks.find((t) => t.notes.some((n) => n.id === replace.id));
     if (!track) return { changes: [], noteId: undefined };
-    return { changes: [{ trackId: track.id, notes: placeNote(track.notes, { ...replace, pitch }) }], noteId: replace.id };
+    return { changes: [{ trackId: track.id, notes: placeNote(track.notes, { ...replace, pitch }, undefined, songJoins(song)) }], noteId: replace.id };
   }
   const end = add(at, dur);
   const order = [activeTrackId, ...trackIds.filter((id) => id !== activeTrackId)];
@@ -67,7 +67,7 @@ export function placeTabNote(
     vol: volume ?? previousVolume(track.notes, at),
     tie: "none",
   };
-  return { changes: [{ trackId: track.id, notes: placeNote(track.notes, note) }], noteId: note.id };
+  return { changes: [{ trackId: track.id, notes: placeNote(track.notes, note, undefined, songJoins(song)) }], noteId: note.id };
 }
 
 /** 같은 트랙에서 note 뒤에 처음 오는 음 */
@@ -86,7 +86,7 @@ export function setTabNoteLength(song: Song, note: Note, dur: Rat): TabEdit {
   const room = next ? sub(next.start, note.start) : undefined;
   const len = room && cmp(dur, room) > 0 ? room : dur;
   if (cmp(len, note.dur) === 0) return { changes: [], noteId: note.id };
-  return { changes: [{ trackId: track.id, notes: placeNote(track.notes, { ...note, dur: len }) }], noteId: note.id };
+  return { changes: [{ trackId: track.id, notes: placeNote(track.notes, { ...note, dur: len }, undefined, songJoins(song)) }], noteId: note.id };
 }
 
 /**
@@ -116,6 +116,8 @@ export function tieTabNote(song: Song, note: Note, dur: Rat): TabEdit {
   const notes = placeNote(
     track.notes.map((n) => (n.id === note.id ? { ...n, tie: "next" as const } : n)),
     added,
+    undefined,
+    songJoins(song),
   );
   return { changes: [{ trackId: track.id, notes }], noteId: added.id };
 }
@@ -124,7 +126,7 @@ export function tieTabNote(song: Song, note: Note, dur: Rat): TabEdit {
 export function removeTabNote(song: Song, note: Note): TabEdit {
   const track = song.tracks.find((t) => t.notes.some((n) => n.id === note.id));
   if (!track) return { changes: [], noteId: undefined };
-  return { changes: [{ trackId: track.id, notes: removeNotes(track.notes, new Set([note.id])) }], noteId: undefined };
+  return { changes: [{ trackId: track.id, notes: removeNotes(track.notes, new Set([note.id]), songJoins(song)) }], noteId: undefined };
 }
 
 /**

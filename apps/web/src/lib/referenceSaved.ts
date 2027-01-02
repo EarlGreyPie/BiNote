@@ -1,3 +1,8 @@
+/** 정수에 부호를 붙인다 (+1, -3, 0) */
+export function signed(n: number): string {
+  return n > 0 ? `+${n}` : `${n}`;
+}
+
 /** 어긋남 ms를 부호 붙여 적는다 (+120ms, -767ms, 0ms). 원곡 줄과 맞춤값 안내가 함께 쓴다 */
 export function signedMs(ms: number): string {
   const n = Math.round(ms);

@@ -1,4 +1,4 @@
-import {
+import { songJoins,
   bpmBefore,
   bpmAt,
   add,
@@ -19,6 +19,7 @@ import {
   meterAt,
   meterGrid,
   measureStart,
+  pickupOf,
   barAt,
   barBeatStart,
   barBounds,
@@ -56,11 +57,12 @@ import {
   type TimeSigEvent,
   type Track,
   type TrackText,
+  printBreakOf,
 } from "@mmlce/core";
 import { parseMml, type ParseResult } from "./parser.js";
 import { readEdit } from "./read-edit.js";
 import { optimizeMml } from "./optimizer.js";
-import { lengthsInRange } from "./unwritable.js";
+import { lengthsInRange, tiedUnits, unwritableSpots } from "./unwritable.js";
 import { withComments } from "./comments.js";
 import { canWriteExactly, lengthPieces, restText } from "./printer.js";
 import { padScore, scoreEnd, tempoBefore, textEnd, trackEnd } from "./score-end.js";
@@ -75,7 +77,7 @@ import { settleMove } from "./settle.js";
 import { fitOneBook } from "./one-book.js";
 import { measureTracks, outgrown } from "./track-measure.js";
 import { gameScores, withoutDefaultStart } from "./game-output.js";
-import { pitchlessForOutput } from "./pitchless.js";
+import { songForOutput } from "./pitchless.js";
 import { mergeTies, textMatches } from "./compare.js";
 import { audibleTempo, gameSource, localAt, shortestWriting, spliceText, surgicalSource, sameTempo, tempoInsertOffset, tempoTokens, type TempoToken } from "./tempo-text.js";
 
@@ -122,15 +124,17 @@ function scoreTempo(song: Song, ids: readonly string[], moved?: TempoMove[]): { 
   const generated = new Map<string, TempoEvent[]>();
   if (free.length === 0) return { generated, missing: open.map((w) => w.event) };
   // 원문 없는 첫 트랙에 모두 넣는다 (음 가운데면 출력기가 &로 나누고, 그럴 수 없으면 뒤쪽 음 경계로 옮긴다)
-  const [placed] = placeTempo(
-    [free[0]!.notes],
+  // 음 가운데 템포를 피하는 게임(PC)은 원문 없는 트랙 모두에서 음·쉼표 경계를 찾는다
+  const into = lengths.avoidTempoInNote ? free : free.slice(0, 1);
+  const placed = placeTempo(
+    into.map((t) => t.notes),
     open.map((w) => w.event),
     moved,
     (e) => open.find((w) => eq(w.event.at, e.at))?.next,
     undefined,
     lengths,
   );
-  generated.set(free[0]!.id, placed ?? []);
+  into.forEach((t, k) => generated.set(t.id, placed[k] ?? []));
   return { generated, missing: [] };
 }
 
@@ -198,7 +202,7 @@ export function printedTrackText(
   const generated = byTrack.get(track.id);
   const printed = printedNotes(track.notes, generated ?? [], profile);
   const comments = track.mml ? [] : (track.comments ?? []);
-  const text = comments.length > 0 ? withComments(printed.text, comments) : printed.text;
+  const text = comments.length > 0 ? withComments(printed.text, comments, undefined, profile.length) : printed.text;
   return { text, diagnostics: printed.diagnostics, moved: generated ? moved.length : 0 };
 }
 
@@ -264,6 +268,28 @@ export function uniqueNoteIds(tracks: readonly Track[]): Track[] {
       return { ...n, id };
     });
     return changed ? { ...t, notes } : t;
+  });
+}
+
+/**
+ * 다시 쓴 글을 읽은 음(read)이 다시 쓰기 전 음(notes)의 id를 물려받게 한다. 소리가 같은 글이라 자리와 높이는 그대로이고 길이만 & 조각으로 나뉘거나 합쳐지므로,
+ * 같은 자리에서 시작하는 음은 그 음이고 새로 생긴 조각만 새 id를 받는다. 음이 어디서 왔는지를 id로 따라가려면(곡 전체 계획의 장부) 글을 다시 읽는 곳은 여기뿐이어야 한다.
+ * taken: 곡에서 쓰고 있는 id (새 id를 더한다)
+ */
+export function inheritNoteIds(notes: readonly Note[], read: readonly Note[], taken: Set<string>): Note[] {
+  const old = [...notes].sort((a, b) => cmp(a.start, b.start));
+  let k = 0;
+  return read.map((n) => {
+    while (k + 1 < old.length && cmp(old[k + 1]!.start, n.start) <= 0) k++;
+    const from = old[k];
+    if (from && eq(from.start, n.start)) return from.id === n.id ? n : { ...n, id: from.id };
+    const stem = from?.id ?? n.id;
+    let id: string;
+    let i = 1;
+    do id = `${stem}&${++i}`;
+    while (taken.has(id));
+    taken.add(id);
+    return { ...n, id };
   });
 }
 
@@ -397,6 +423,7 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
   // 어느 채널에도 쓸 수 없는 템포가 있으면 (잠근 트랙만 경계가 맞는 등) 그대로 둔다. 뒤 음 경계로 옮겨 쓴 템포는 출력과 같으므로 괜찮다
   if (dropped.length > 0) return { song, kept: "tempo" };
   const tracks: Track[] = [];
+  const taken = new Set(song.tracks.flatMap((t) => t.notes.map((n) => n.id)));
   for (const t of song.tracks) {
     // 잠근 트랙은 글도 그대로 둔다
     if (locked?.has(t.id)) {
@@ -414,7 +441,7 @@ export function compactResult(song: Song, profile?: GameProfile, locked?: Readon
     // 곡을 그대로 둔다 (글자 수를 줄이려다 음을 잃거나 게임이 못 읽는 글로 바꾸지 않게)
     if (!textMatches(read, t.notes, outProfile.length) || !lengthsInRange(mml.text, outProfile.length)) return { song, kept: "notes" };
     // 틱 셈 게임에서 칸 밖 음(정확한 분수)은 그대로 둔다. 글은 게임 모양이고 곡은 정확한 자리를 지킨다
-    const notes = gameNotes(t.notes, outProfile.length).notes === t.notes ? carryTabStrings(t.notes, read) : t.notes;
+    const notes = gameNotes(t.notes, outProfile.length).notes === t.notes ? carryTabStrings(t.notes, inheritNoteIds(t.notes, read, taken)) : t.notes;
     tracks.push({ ...t, notes, mml });
   }
   // 원문 끝 쉼표가 사라져 악보가 짧아지지 않게 악보 길이를 지킨다 (score-end.ts). 쉼표와 그 자리 템포만 붙으므로 음은 그대로.
@@ -691,7 +718,7 @@ export function insertTime(at: Rat, length: Rat, label = "마디 넣기"): Comma
             return { ...n, start: shift(n.start), ...(split ? { tie: "none" as const } : {}) };
           });
           // &가 풀려 새로 소리 내게 된 뒤 음은 사슬 첫 음 v를 받는다 (게임은 & 뒤 v를 무시하고 첫 음 v로 이어 울렸다)
-          return { ...rest, notes: keepChainVolumes(notes, sorted) };
+          return { ...rest, notes: keepChainVolumes(notes, sorted, undefined, songJoins(song)) };
         }),
       };
       // 곡 처음(0)의 t는 지도처럼 제자리에 둔다
@@ -785,7 +812,7 @@ export function deleteTime(at: Rat, length: Rat, label = "마디 빼기"): Comma
           });
           const { mml: _mml, ...rest } = t;
           // 사슬이 끊겨 새로 소리 내게 된 음은 사슬 첫 음 v를 받는다 (마디 넣기와 같은 규칙)
-          return { ...rest, notes: keepChainVolumes(notes, sorted) };
+          return { ...rest, notes: keepChainVolumes(notes, sorted, undefined, songJoins(song)) };
         }),
       };
       // 구간 안 자리는 구간 시작으로, 뒤는 구간만큼 당긴다
@@ -891,7 +918,7 @@ export interface DeleteBarsCheck {
 /** before에 있던 안 끝낸 작업 메모 가운데 after에 없는 것의 수 (마디 빼기·지우기로 사라진 할 일) */
 export function lostOpenMemos(before: Song, after: Song): number {
   const kept = new Set(after.markers.map((m) => m.id));
-  return before.markers.filter((m) => m.kind === "memo" && !m.done && !kept.has(m.id)).length;
+  return before.markers.filter((m) => m.kind === "memo" && !m.done && printBreakOf(m) === undefined && !kept.has(m.id)).length;
 }
 
 export function checkDeleteBars(song: Song, ranges: readonly BarRange[]): DeleteBarsCheck {
@@ -923,15 +950,18 @@ export function checkDeleteBars(song: Song, ranges: readonly BarRange[]): Delete
  * 실행 취소 한 칸. 곡 끝 뒤 마디만 고르면 곡 그대로
  */
 export function deleteBars(ranges: readonly BarRange[], label = "마디 지우기"): Command {
+  // 지울 구간은 바꾸는 곡의 박자표로 정해지므로 apply가 마지막으로 낸 것을 moveTime이 따른다 (movingSongCommand와 같다)
+  let move: ((at: Rat) => Rat) | undefined;
   return {
     label,
     apply(song) {
+      const spans = barSpans(song, ranges);
+      move = deleteSpansTime(spans);
       // 뒤 구간부터 지워야 앞 구간 자리가 그대로다
-      return barSpans(song, ranges)
-        .reverse()
-        .reduce((s, [start, stop]) => deleteTime(start, sub(stop, start), label).apply(s), song);
+      return [...spans].reverse().reduce((s, [start, stop]) => deleteTime(start, sub(stop, start), label).apply(s), song);
     },
     invert: (before) => restoreSong(before),
+    moveTime: (at) => (move ? move(at) : at),
   };
 }
 
@@ -1327,6 +1357,19 @@ export function setTracksNotes(changes: readonly { trackId: string; notes: reado
   };
 }
 
+/**
+ * 음에 적는 방법(직접 고른 이름, 옥타브 표시)만 바꾸는 명령. 소리와 글자는 그대로이므로 쓴 MML 원문(띄어쓰기, 주석, 표기)도 그대로 둔다.
+ * notes는 그 트랙의 음 전체이고, 이 두 칸 말고는 같아야 한다 (다른 것이 바뀌면 setTracksNotes)
+ */
+export function setNoteMarks(changes: readonly { readonly trackId: string; readonly notes: readonly Note[] }[], label = "오선보 표기"): Command {
+  const byId = new Map(changes.map((c) => [c.trackId, c.notes]));
+  return {
+    label,
+    apply: (song) => ({ ...song, tracks: song.tracks.map((t) => (byId.has(t.id) ? { ...t, notes: byId.get(t.id)! } : t)) }),
+    invert: (before) => restoreSong(before),
+  };
+}
+
 /** 곡 전체를 바꾸고 되돌릴 때 통째로 돌려놓는 명령 */
 function songCommand(label: string, change: (song: Song) => Song): Command {
   return { label, apply: change, invert: (before) => restoreSong(before) };
@@ -1336,7 +1379,7 @@ function songCommand(label: string, change: (song: Song) => Song): Command {
  * 템포 변환처럼 곡 위치를 옮기는 곡 명령. 옮기는 방법은 바꾸는 곡에 따라 정해지므로 apply가 마지막으로 낸 move를
  * moveTime이 따른다 (History는 apply 바로 뒤에 moveTime을 읽는다). 곡을 바꾸지 않았으면 제자리
  */
-function movingSongCommand(label: string, change: (song: Song) => TempoConvertResult): Command {
+export function movingSongCommand(label: string, change: (song: Song) => Pick<TempoConvertResult, "song" | "move">): Command {
   let move: ((at: Rat) => Rat) | undefined;
   return {
     label,
@@ -1795,6 +1838,30 @@ export type TempoConvertFailure =
 export interface ConvertTempoOptions {
   /** 구간 안 템포(바꾸기 전 자리, 원래 값)마다 쓸 정수 템포. undefined면 반올림 (범위 밖 템포 풀기가 쌓이는 오차를 줄이려고 올림·내림을 고른다) */
   readonly bpm?: (at: Rat, bpm: number) => number | undefined;
+  /**
+   * 구간 안 박자표. scale(기본): 마디 길이를 배율대로 바꾼다 (4/4 → 4/8, 마디 수는 그대로).
+   * keep: 박자표는 자리만 옮기고 값은 그대로 둔다 (4/4 그대로, 마디 수가 달라진다). 못갖춘마디만 배율대로 바꾸고,
+   * 구간 끝이 옮긴 뒤 마디선 밖이면 거기에 원래 박자표를 다시 적어 구간 뒤의 음과 마디선 사이를 지킨다
+   */
+  readonly meter?: "scale" | "keep";
+  /**
+   * 주면 새로 생긴 못 쓰는 길이를 unwritableSpots로 센다 (&로 이은 음은 합친 길이로. 내보내기 관문과 같은 판정) → 결과의 short.
+   * false면 있을 때 거절하고(length), true면 그 음을 게임 밖 길이로 남기고 바꾼다. 주지 않으면 음 하나씩 보고 거절한다
+   */
+  readonly loose?: boolean;
+}
+
+/** 템포 변환으로 새로 생기는, 게임 음길이로 쓸 수 없는 조각. 자리와 원래 길이는 바꾸기 전 곡 기준 */
+export interface ShortPiece {
+  readonly trackId: string;
+  /** n = 음(&로 이었으면 이은 음 전체), r = 쉼표 */
+  readonly kind: "n" | "r";
+  readonly at: Rat;
+  /** 바꾸기 전 길이 → 바꾼 뒤 길이 */
+  readonly was: Rat;
+  readonly len: Rat;
+  /** 그 음의 토막 id (쉼표면 빈 목록) */
+  readonly noteIds: readonly string[];
 }
 
 /** 실제 시간 유지 템포 변환 결과. failed가 있으면 song은 바꾸기 전 곡 그대로다 */
@@ -1805,6 +1872,13 @@ export interface TempoConvertResult {
   readonly rounded: readonly { readonly at: Rat; readonly bpm: number; readonly to: number }[];
   /** 바꿨으면 곡 위치가 옮겨 가는 곳 (바꾸기 전 → 뒤, Command.moveTime). 바꾸지 않았으면 없다 */
   readonly move?: (r: Rat) => Rat;
+  /** 새로 생기는 못 쓰는 길이 (options.loose를 주었을 때만) */
+  readonly short?: readonly ShortPiece[];
+}
+
+/** 템포 × 배율을 적을 수 있는 정수로 (반올림, 1~999) */
+export function scaledTempo(bpm: number, scale: Rat): number {
+  return Math.min(999, Math.max(1, Math.round((bpm * scale.n) / scale.d)));
 }
 
 /**
@@ -1857,7 +1931,10 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
   const before = normalizeTempo(song.tempo);
   // 바꾼 템포 (정수, 1~999)
   // 바꾼 템포: 부르는 쪽이 자리마다 정수를 골라 주면(options.bpm) 그 값, 아니면 반올림
-  const scaledBpm = (bpm: number, at?: Rat) => Math.min(999, Math.max(1, (at && options.bpm?.(at, bpm)) ?? Math.round((bpm * scale.n) / scale.d)));
+  const scaledBpm = (bpm: number, at?: Rat) => {
+    const chosen = at && options.bpm?.(at, bpm);
+    return chosen === undefined ? scaledTempo(bpm, scale) : Math.min(999, Math.max(1, chosen));
+  };
   const rounded: { at: Rat; bpm: number; to: number }[] = [];
   const scaled = (at: Rat, bpm: number) => {
     const to = scaledBpm(bpm, at);
@@ -1889,7 +1966,10 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
     placed.set(`${e.at.n}/${e.at.d}`, e);
     if (kept) original.add(e);
   };
-  for (const s of sigs) put(inside(s.at) ? meter(s, s.at) : { ...s, at: move(s.at) }, true);
+  const keepMeter = options.meter === "keep";
+  const pickup = pickupOf(sigs);
+  const scalesMeter = (s: TimeSigEvent) => !keepMeter || (pickup !== undefined && s.pickup === true && eq(s.at, ZERO));
+  for (const s of sigs) put(inside(s.at) && scalesMeter(s) ? meter(s, s.at) : { ...s, at: move(s.at) }, true);
   // 바꾸기 전 자리 at부터 이어 갈 박자표 (구간 안이면 마디 길이를 바꾼 것). 그 자리에 원래 박자표가 있으면 그것이 이어 간다
   const resume = (at: Rat) => {
     if (sigs.some((s) => eq(s.at, at))) return;
@@ -1912,8 +1992,16 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
     else put({ ...sig, at: move(start), beats: mul(length, rat(unit)).n, unit });
     resume(end);
   };
-  edge(from);
-  if (until !== undefined) edge(until);
+  if (!keepMeter) {
+    edge(from);
+    if (until !== undefined) edge(until);
+  } else if (until !== undefined) {
+    // 박자표를 그대로 두면 구간 끝만 본다: 구간 뒤 첫 마디선에 원래 박자표를 다시 적는다 (옮긴 자리가 마디선 위면 아래에서 쓸모없어 빠진다)
+    const start = measureStart(sigs, until);
+    const { pickup: _pickup, ...sig } = meterAt(sigs, until);
+    const line = eq(start, until) ? until : add(start, meterGrid(sig).measure);
+    if (!sigs.some((s) => cmp(s.at, until) >= 0 && cmp(s.at, line) <= 0)) put({ ...sig, at: move(line) });
+  }
   // 넣은 박자표가 바로 앞 박자표와 같고 그 마디선 위에 있으면 뺀다 (마디선이 그대로라 쓸모없다)
   const timeSig: TimeSigEvent[] = [];
   for (const e of [...placed.values()].sort((a, b) => cmp(a.at, b.at))) {
@@ -1945,8 +2033,16 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
       failed.push({ kind: "length", trackId, at: back(start), length, rest: isRest });
     }
   };
+  const short: ShortPiece[] = [];
+  if (options.loose !== undefined) {
+    tracks.forEach((t, k) => {
+      const old = song.tracks[k]!;
+      if (t !== old) short.push(...newShortPieces(old, t, lengths, move, back));
+    });
+    if (!options.loose) for (const s of short) failed.push({ kind: "length", trackId: s.trackId, at: s.at, length: s.len, rest: s.kind === "r" });
+  }
   tracks.forEach((t, k) => {
-    if (t === song.tracks[k]) return;
+    if (t === song.tracks[k] || options.loose !== undefined) return;
     let pos: Rat = ZERO;
     for (const n of [...t.notes].sort((a, b) => cmp(a.start, b.start))) {
       if (cmp(n.start, pos) > 0) check(t.id, pos, n.start, true);
@@ -1956,7 +2052,8 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
     const old = song.tracks[k]!;
     if (old.mml && cmp(textEnd(old.mml, undefined, lengths), notesEnd(old.notes)) > 0 && cmp(move(textEnd(old.mml, undefined, lengths)), pos) > 0) check(t.id, pos, move(textEnd(old.mml, undefined, lengths)), true);
   });
-  if (failed.length > 0) return { song, failed, rounded };
+  const found = options.loose === undefined ? {} : { short };
+  if (failed.length > 0) return { song, failed, rounded, ...found };
 
   const moveRecord = (r: MadeRecord): MadeRecord => {
     const notes = (list: MadeRecord["before"]) => list.map((m) => ({ ...m, notes: m.notes.map(moveNote) }));
@@ -1983,8 +2080,26 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
     if (now && now !== old && !(now.mml && eq(textEnd(now.mml, undefined, lengths), move(textEnd(old.mml, undefined, lengths))))) failed.push({ kind: "end", trackId: old.id, at: textEnd(old.mml, undefined, lengths) });
   }
   failed.push(...outputTempoFailures(song, next, move, back, from, newUntil, failed.length > 0));
-  if (failed.length > 0) return { song, failed, rounded };
-  return { song: next, failed: [], rounded, move };
+  if (failed.length > 0) return { song, failed, rounded, ...found };
+  return { song: next, failed: [], rounded, move, ...found };
+}
+
+/** 옮긴 트랙(now)에 새로 생긴 못 쓰는 조각: 음 길이, 음 사이 쉼표, 원문 끝 쉼표. 옮기기 전(old)부터 못 쓰던 조각은 뺀다 */
+function newShortPieces(old: Track, now: Track, lengths: LengthLimit, move: (r: Rat) => Rat, back: (r: Rat) => Rat): ShortPiece[] {
+  const key = (kind: string, at: Rat) => `${kind}${at.n}/${at.d}`;
+  const known = new Set(unwritableSpots(old.notes, lengths).map((s) => key(s.kind, move(s.at))));
+  const fresh = unwritableSpots(now.notes, lengths).filter((s) => !known.has(key(s.kind, s.at)));
+  const units = fresh.length > 0 ? new Map(tiedUnits(now.notes).map((u) => [key("n", u[0]!.start), u.map((n) => n.id)])) : undefined;
+  const piece = (kind: "n" | "r", start: Rat, end: Rat): ShortPiece => {
+    const at = back(start);
+    return { trackId: now.id, kind, at, was: sub(back(end), at), len: sub(end, start), noteIds: kind === "n" ? (units?.get(key("n", start)) ?? []) : [] };
+  };
+  const out = fresh.map((s) => piece(s.kind, s.at, add(s.at, s.len)));
+  if (old.mml && !usesTicks(lengths)) {
+    const [from, to] = [notesEnd(old.notes), textEnd(old.mml, undefined, lengths)];
+    if (cmp(to, from) > 0 && !canWriteExactly(sub(move(to), move(from)), lengths) && canWriteExactly(sub(to, from), lengths)) out.push(piece("r", move(from), move(to)));
+  }
+  return out;
 }
 
 /**
@@ -2079,17 +2194,18 @@ function offOutputBy(song: Song, mode: "exact" | "micro"): { readonly trackId: s
   // 높이는 음이름만 견준다: MML 옥타브 범위 밖 음(o0 등)은 출력기가 옥타브째 옮겨 쓰는데, 그것은 시각이 어긋난 것이 아니다 (따로 알린다)
   const key = (tempo: readonly TempoEvent[], n: { readonly start: Rat; readonly dur: Rat; readonly pitch: number }) =>
     `${seconds(tempo, n.start)}|${seconds(tempo, add(n.start, n.dur))}|${((n.pitch % 12) + 12) % 12}`;
-  // 게임 글은 높이와 상관없는 타악기를 한 높이로 쓰므로 곡 모델도 같게 바꿔 견준다
-  const model = pitchlessForOutput(song, songProfile(song));
+  // 게임 글은 높이와 상관없는 타악기와 적을 수 없는 음의 높이를 바꿔 쓰므로 곡 모델도 같게 바꿔 견준다
+  const model = songForOutput(song, songProfile(song));
   for (const score of gameScores(song, songChordsPerScore(song))) {
     const parsed = score.texts.map(({ trackId, text }) => ({ trackId, result: parseMml(text, { lengths: songProfile(song).length }) }));
-    const tempo = normalizeTempo(parsed.flatMap((p) => p.result.tempo));
+    const extra = score.tempoTrack === undefined ? [] : parseMml(score.tempoTrack, { lengths: songProfile(song).length }).tempo;
+    const tempo = normalizeTempo([...parsed.flatMap((p) => p.result.tempo), ...extra]);
     for (const { trackId, result } of parsed) {
       const track = model.tracks.find((t) => t.id === trackId);
       if (!track) continue;
       const heard = new Map<string, number>();
-      for (const n of mergeTies(result.notes)) heard.set(key(tempo, n), (heard.get(key(tempo, n)) ?? 0) + 1);
-      for (const n of mergeTies(track.notes)) {
+      for (const n of mergeTies(result.notes, songProfile(song).length)) heard.set(key(tempo, n), (heard.get(key(tempo, n)) ?? 0) + 1);
+      for (const n of mergeTies(track.notes, songProfile(song).length)) {
         const k = key(modelTempo, n);
         const left = heard.get(k) ?? 0;
         if (left > 0) heard.set(k, left - 1);
@@ -2151,7 +2267,7 @@ export function changeTemposKeepTimeResult(song: Song, change: TempoChange, from
 }
 
 /** 차례로 한 곡 위치 옮기기들을 하나로 (없으면 빈 객체) */
-function chainedMove(moves: readonly ((r: Rat) => Rat)[]): { move?: (r: Rat) => Rat } {
+export function chainedMove(moves: readonly ((r: Rat) => Rat)[]): { move?: (r: Rat) => Rat } {
   if (moves.length === 0) return {};
   return { move: (r) => moves.reduce((x, m) => m(x), r) };
 }
@@ -2276,7 +2392,7 @@ export type TempoSpan = readonly [Rat, Rat | undefined];
  * 여러 구간을 앞에서부터 차례로, 겹치거나 붙은 구간은 하나로 (±BPM이 두 번 더해지지 않게).
  * 끝이 없는(곡 끝까지) 구간 뒤는 모두 그 안이다
  */
-function tidySpans(spans: readonly TempoSpan[]): TempoSpan[] {
+export function tidySpans(spans: readonly TempoSpan[]): TempoSpan[] {
   const sorted = spans.filter(([a, b]) => b === undefined || cmp(b, a) > 0).sort((x, y) => cmp(x[0], y[0]));
   const out: [Rat, Rat | undefined][] = [];
   for (const [a, b] of sorted) {

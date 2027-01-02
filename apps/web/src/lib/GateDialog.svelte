@@ -155,7 +155,7 @@
       <p class="muted" class:warn={c.over}>{t("ui.gateChars", { name: c.name, before: c.before, after: c.after })}{#if c.over}{` · ${t("ui.slideCharsOver", { limit: c.limit })}`}{/if}</p>
     {/each}
   {:else}
-    <p class="warn">{t("ui.gateNone")}</p>
+    <p class="msg-warn">{t("ui.gateNone")}</p>
   {/if}
   {#if s.short + s.unwritable + s.locked + s.inner > 0}
     <p class="muted">{t("ui.gateSkipped", { short: s.short, unwritable: s.unwritable, locked: s.locked, inner: s.inner })}</p>
@@ -231,6 +231,8 @@
   }
   .warn {
     color: var(--danger);
+  }
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

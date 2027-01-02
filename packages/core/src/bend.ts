@@ -1,8 +1,9 @@
 import { add, cmp, div, mul, rat, sub, type Rat } from "./rat.js";
 import type { Note, Song } from "./model.js";
-import { crossesTimbre, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
+import { joinsPitches, tieCrosses, fallsSilent, foldPitch, soundingRangeOf, type GameProfile } from "./profile.js";
 import { gameLengths, shortestLength, type LengthLimit } from "./note-length.js";
 import { replaceNotes, tieChains } from "./note-edit.js";
+import { tieTroubles } from "./tie-crossing.js";
 import { positionToSeconds } from "./time.js";
 import { isOnePiece, sampleCutChains, writable } from "./slide.js";
 
@@ -72,7 +73,9 @@ export interface BendResult {
   readonly sampleCut: number;
   /** 음색 경계를 &로 넘는 곳 수 (zones = keep) */
   readonly zoneCrossings: number;
-  /** 음색 경계 바로 뒤 음 id (음색이 튀는 음). 미리 보기 표시용 */
+  /** 그 가운데 게임에서 틀린 높이로 난다고 잰 곳 수 (tie-crossing.ts) */
+  readonly zoneWrong: number;
+  /** 음색 경계 바로 뒤 음 id (높이나 음색이 달라지는 음). 미리 보기 표시용 */
   readonly zoneAt: readonly string[];
   /** 프리셋 빠르기가 템포가 느려 게임 최단 길이보다 빠르게 걸을 수 없어 최단 길이로 걸은 벤딩 수 */
   readonly atFloor: number;
@@ -187,8 +190,8 @@ function planTrack(
   profile: GameProfile,
   newId: () => string,
   out: { skipped: Record<keyof BendSkipped, number>; zoneAt: string[]; chain: string[] },
-): { notes?: Note[]; made: number; sampleCut: number; zoneCrossings: number; atFloor: number; slow: number; ms: number[] } {
-  const none = { made: 0, sampleCut: 0, zoneCrossings: 0, atFloor: 0, slow: 0, ms: [] as number[] };
+): { notes?: Note[]; made: number; sampleCut: number; zoneCrossings: number; zoneWrong: number; atFloor: number; slow: number; ms: number[] } {
+  const none = { made: 0, sampleCut: 0, zoneCrossings: 0, zoneWrong: 0, atFloor: 0, slow: 0, ms: [] as number[] };
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track || picked.length === 0) return none;
   const limit = profile.length;
@@ -206,6 +209,7 @@ function planTrack(
   const touched: Note[][] = [];
   let made = 0;
   let zoneCrossings = 0;
+  let zoneWrong = 0;
   let atFloor = 0;
   let slow = 0;
   const ms: number[] = [];
@@ -240,7 +244,7 @@ function planTrack(
       out.skipped.tied++;
       continue;
     }
-    if (P < 0 || P + k > 127) {
+    if (P < 0 || P + k > 127 || fallsSilent(n.pitch, Array.from({ length: k + 1 }, (_, i) => P + i), range)) {
       out.skipped.range++;
       continue;
     }
@@ -252,7 +256,7 @@ function planTrack(
       continue;
     }
     const crossing: number[] = [];
-    for (let p = P; p < P + k; p++) if (crossesTimbre(profile, options.instrument, p, p + 1)) crossing.push(p + 1);
+    for (let p = P; p < P + k; p++) if (tieCrosses(profile, options.instrument, p, p + 1)) crossing.push(p + 1);
     if (crossing.length > 0 && options.zones === "skip") {
       out.skipped.zone++;
       continue;
@@ -303,12 +307,10 @@ function planTrack(
     });
     // 첫 음은 원래 음 그대로 다른 표시(lab 등)를 지닌다. 새 음은 표시 없이
     for (const x of part) changes.set(x.id, x);
-    for (let j = 0; j + 1 < part.length; j++) {
-      if (part[j]!.pitch !== part[j + 1]!.pitch && crossesTimbre(profile, options.instrument, part[j]!.pitch, part[j + 1]!.pitch)) {
-        out.zoneAt.push(part[j + 1]!.id);
-        zoneCrossings++;
-      }
-    }
+    const zones = tieTroubles(profile, options.instrument, part);
+    out.zoneAt.push(...zones.at);
+    zoneCrossings += zones.crossings;
+    zoneWrong += zones.wrong;
     if (floor) atFloor++;
     const stepMs = msOf(song, n.start, step);
     ms.push(stepMs);
@@ -318,8 +320,8 @@ function planTrack(
     made++;
   }
   if (made === 0) return none;
-  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()));
-  return { notes, made, sampleCut: sampleCutChains(song, notes, touched, profile, options.instrument), zoneCrossings, atFloor, slow, ms };
+  const notes = replaceNotes(track.notes, changes, new Set(changes.keys()), joinsPitches(profile));
+  return { notes, made, sampleCut: sampleCutChains(song, notes, touched, profile, options.instrument), zoneCrossings, zoneWrong, atFloor, slow, ms };
 }
 
 /**
@@ -341,6 +343,7 @@ export function planBends(
   let locked = 0;
   let sampleCut = 0;
   let zoneCrossings = 0;
+  let zoneWrong = 0;
   let atFloor = 0;
   let slow = 0;
   const ms: number[] = [];
@@ -357,6 +360,7 @@ export function planBends(
     made += r.made;
     sampleCut += r.sampleCut;
     zoneCrossings += r.zoneCrossings;
+    zoneWrong += r.zoneWrong;
     atFloor += r.atFloor;
     slow += r.slow;
     ms.push(...r.ms);
@@ -369,6 +373,7 @@ export function planBends(
     locked,
     sampleCut,
     zoneCrossings,
+    zoneWrong,
     zoneAt: out.zoneAt,
     atFloor,
     slow,

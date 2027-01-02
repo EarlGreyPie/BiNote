@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptySong, History, MOBILE_PROFILE, rat, type Note, type Player, type Song, type Track } from "@mmlce/core";
+import { emptySong, History, MOBILE_PROFILE, PC_PROFILE, rat, type Note, type Player, type Song, type Track } from "@mmlce/core";
 import { applyFoldShifts, instrumentsCovering, reviewFolds } from "../src/index.js";
 
 const piano: Player = { id: "p1", name: "피아노", instrument: { canonical: "piano" } };
@@ -73,5 +73,24 @@ describe("reviewFolds", () => {
     expect(list).toContain("piano");
     expect(list).not.toContain("flute");
     expect(list).not.toContain("bass-drum");
+  });
+
+  it("타악기는 옮기기를 권하지 않는다: PC 드럼은 한 옥타브 위가 다른 부위다", () => {
+    const s: Song = { ...song([track("t", [note("1", 0, 29), note("2", 1, 45)])]), players: [{ ...piano, instrument: { canonical: "drum" } }] };
+    expect(reviewFolds(s, PC_PROFILE, () => "drum")).toEqual([]);
+    expect(reviewFolds(s, MOBILE_PROFILE, () => "bass-drum")).toEqual([]);
+  });
+
+  it("겹치는 음은 실제로 들리는 높이로 센다: PC 바이올린은 적은 음보다 두 옥타브 위로 난다", () => {
+    const s = song([track("violin", [note("1", 0, 26), note("2", 1, 40)]), track("lute", [note("3", 1, 64)])]);
+    const [phrase] = reviewFolds(s, PC_PROFILE, (t) => t.id);
+    expect(phrase!.options[0]).toMatchObject({ shift: 0, doubled: 1 });
+  });
+
+  it("instrumentsCovering: 음역 가운데에 소리가 나지 않는 음이 있는 PC 베이스는 그 음이 없을 때만", () => {
+    expect(instrumentsCovering(PC_PROFILE, [note("1", 0, 55), note("2", 1, 62)])).toContain("bass-guitar");
+    const list = instrumentsCovering(PC_PROFILE, [note("1", 0, 55), note("2", 1, 60)]);
+    expect(list).toContain("lute");
+    expect(list).not.toContain("bass-guitar");
   });
 });

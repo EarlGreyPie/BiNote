@@ -108,6 +108,39 @@ export interface TabBend {
   readonly text: (headFret: number) => string | undefined;
 }
 
+/** 화면 자리(확대, 스크롤)와 상관없이 곡과 줄 배정만으로 정해지는 것 */
+interface TabNotes {
+  readonly links: readonly TieLink[];
+  readonly labelOf: LabelOf | undefined;
+  readonly placed: TabMarks["placed"];
+  /** 음 id → 숫자 칸에 쓸 글자 (보통은 프렛 숫자) */
+  readonly label: ReadonlyMap<string, string>;
+  /** 슬라이드로 닿는 음 id → 떠난 음 id */
+  readonly slideFrom: ReadonlyMap<string, string>;
+}
+type LabelOf = (note: Note, at: { readonly string: number; readonly fret: number }) => string | undefined;
+
+/** 재생 중에는 프레임마다 그리지만 곡은 그대로다. 음 목록이 같으면 모아 둔 것을 다시 쓴다 */
+const tabNotes = new WeakMap<readonly TabEvent[], TabNotes>();
+
+function tabNotesOf(events: readonly TabEvent[], links: readonly TieLink[], labelOf: LabelOf | undefined): TabNotes {
+  const hit = tabNotes.get(events);
+  if (hit && hit.links === links && hit.labelOf === labelOf) return hit;
+  const placed = new Map<string, { string: number; fret: number; t: number }>();
+  const label = new Map<string, string>();
+  for (const e of events)
+    for (const { note, at } of e.notes) {
+      if (!at) continue;
+      placed.set(note.id, { ...at, t: toFloat(e.start) });
+      label.set(note.id, labelOf?.(note, at) ?? String(at.fret));
+    }
+  const slideFrom = new Map<string, string>();
+  for (const l of links) if (l.kind === "slide") slideFrom.set(l.to, l.from);
+  const out: TabNotes = { links, labelOf, placed, label, slideFrom };
+  tabNotes.set(events, out);
+  return out;
+}
+
 /**
  * 타브에 쓸 숫자·이음줄·× 자리. 그리는 쪽(TabView)과 테스트가 함께 쓴다: 곡의 모든 음이 이 가운데 하나로 보인다.
  * x는 시간(온음표 단위 실수) → 가로 px, textWidth는 글자 폭, tight는 이보다 가까운 두 숫자를 붙어 있다고 보는 px.
@@ -123,20 +156,10 @@ export function layoutTabMarks(
   tight: number,
   from = -Infinity,
   to = Infinity,
-  labelOf?: (note: Note, at: { readonly string: number; readonly fret: number }) => string | undefined,
+  labelOf?: LabelOf,
   bends?: ReadonlyMap<string, TabBend>,
 ): TabMarks {
-  const placed = new Map<string, { string: number; fret: number; t: number }>();
-  /** 음 id → 숫자 칸에 쓸 글자 (보통은 프렛 숫자) */
-  const label = new Map<string, string>();
-  for (const e of events)
-    for (const { note, at } of e.notes) {
-      if (!at) continue;
-      placed.set(note.id, { ...at, t: toFloat(e.start) });
-      label.set(note.id, labelOf?.(note, at) ?? String(at.fret));
-    }
-  const slideFrom = new Map<string, string>();
-  for (const l of links) if (l.kind === "slide") slideFrom.set(l.to, l.from);
+  const { placed, label, slideFrom } = tabNotesOf(events, links, labelOf);
 
   const grouped = new Set<string>();
   /** 벤딩 첫 음 id → 칸 글자와 사슬, 뒤 음 id → 첫 음 id (칸 글자를 쓸 수 있는 사슬만) */

@@ -85,7 +85,7 @@
   }
 
   function keydown(e: KeyboardEvent) {
-    if (e.isComposing) return;
+    if (e.isComposing || e.keyCode === 229) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyK") {
       e.preventDefault();
       onclose();
@@ -212,7 +212,7 @@
     height: var(--command-palette-input-height);
     margin: var(--space-4);
     padding: 0 var(--space-4);
-    border: 1px solid var(--line-base);
+    border: 1px solid var(--line-control);
     border-radius: var(--radius-control);
     background: var(--bg-canvas);
     color: var(--text-primary);
@@ -220,7 +220,7 @@
     font-size: var(--body-size);
   }
   .field:focus-visible {
-    outline: var(--focus-ring-width) solid var(--accent);
+    outline: var(--focus-ring-width) solid var(--accent-focus);
     outline-offset: 0;
   }
   .list {
@@ -248,7 +248,7 @@
     background: var(--bg-hover);
   }
   .row.active {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    background: var(--accent-soft);
   }
   .row.disabled {
     opacity: var(--disabled-opacity);
@@ -257,7 +257,7 @@
     flex: none;
     width: 1em;
     text-align: center;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .name {
     flex: 1;
@@ -280,6 +280,10 @@
     font: inherit;
     font-size: var(--size-caption);
     font-variant-numeric: tabular-nums;
+    color: var(--text-tertiary);
+  }
+  .row:hover .hint,
+  .row.active .hint {
     color: var(--text-secondary);
   }
   .empty {

@@ -158,7 +158,8 @@ describe("splitSong", { timeout: 30_000 }, () => {
     let kept = 0;
     for (const limit of [30, 34, 38, 40, 42, 46, 50]) {
       const r = splitSong(s, { ...MOBILE_PROFILE, charLimitPerScore: limit }, { gapMs: null, window: 0 });
-      for (const p of r.parts.slice(1)) {
+      // 마지막 권은 짧은 나머지도 버리지 않는다 (아래 시험)
+      for (const p of r.parts.slice(1, -1)) {
         const carried = s.tracks[1]!.notes.find((n) => cmp(n.start, p.start) < 0 && cmp(add(n.start, n.dur), p.start) > 0);
         if (!carried) continue;
         const left = sub(add(carried.start, carried.dur), p.start);
@@ -186,12 +187,14 @@ describe("splitSong", { timeout: 30_000 }, () => {
   });
 
   it("마지막 권은 넘어온 짧은 나머지도 버리지 않는다: 빈 권(t만)이 생기거나 곡이 짧아지지 않게 (#97 5차 Codex 점검)", () => {
-    const s = song(["t240 " + "c16d16e16f16".repeat(598) + "c16d16", "r8. " + "c4 ".repeat(598)]);
-    const r = splitSong(s, MOBILE_PROFILE);
+    // 볼륨 둘: 템포 트랙(1.1.5)이 t240을 덜어 주어도 한 권에 들어가지 않게
+    const s = song(["t240 v12c16v11d16e16f16" + "c16d16e16f16".repeat(597) + "c16d16", "r8. " + "c4 ".repeat(598)]);
+    // 첫 채널이 끝나는 자리를 고정해 둘째 채널의 끝 조각만 마지막 권에 남긴다.
+    const r = splitSong(s, MOBILE_PROFILE, { fixed: [rat(1197, 8)] });
     const last = r.parts[r.parts.length - 1]!;
     expect(r.parts.length).toBeGreaterThan(1);
     // 남은 것은 둘째 채널의 넘어온 c16뿐: 버리면 ["t240", ""]가 됐다
-    expect(last.texts.map((t) => t.text)).toEqual(["t240", "c16"]);
+    expect(last.texts.map((t) => t.text)).toEqual(["t240", "v8c16"]);
   });
 
   it("모두 쉬는 자리를 먼저 고른다", () => {
@@ -214,6 +217,8 @@ describe("splitSong", { timeout: 30_000 }, () => {
     expect(second.tempo.map((e) => [e.bpm, e.at])).toEqual([
       [150, rat(0)],
       [90, rat(1, 32)],
+      // 첫 악보와 함께 끝나도록 붙인 쉼표 뒤의 템포 (sheetEnd)
+      [90, rat(1, 16)],
     ]);
     expect(part.moved).toBe(1);
     expect(part.lossy).toEqual([]);

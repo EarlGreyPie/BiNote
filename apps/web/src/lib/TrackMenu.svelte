@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { INSTRUMENTS, type Track } from "@mmlce/core";
+  import type { Track } from "@mmlce/core";
   import { onMount, tick } from "svelte";
-  import { instrumentName, t } from "./i18n.svelte";
+  import { t } from "./i18n.svelte";
+  import { menuTips, tipOf } from "./menuTip.svelte";
   import { hexColor, PICK_COLORS } from "./scores";
+  import { useInstrumentPick, type InstrumentTarget } from "./instrumentPick";
   import type { TrackActions } from "./trackActions";
+  import TrackVolumeStep from "./TrackVolumeStep.svelte";
 
   /** 트랙 줄·악보 줄을 오른쪽 클릭(터치는 길게 누르기)하면 뜨는 메뉴 */
   interface Props {
@@ -21,10 +24,11 @@
   }
 
   let { x, y, track, playerId, playerName, scoreLast, actions, start, onclose }: Props = $props();
-  /** 악기 고르는 중이면 어느 쪽 악기인지, "target"이면 옮길 악보, "color"면 트랙 색 고르는 중 */
+  /** "target"이면 옮길 악보, "color"면 트랙 색, "clef"면 오선보 음자리표를 고르는 중 */
   // svelte-ignore state_referenced_locally
-  let picking = $state<"track" | "score" | "target" | "color" | "tone" | undefined>(start);
+  let picking = $state<"target" | "color" | "clef" | "tone" | undefined>(start);
   /** 톤 이름 (0 기본, 1 연한, 2 진한, 3 사이 색) */
+  const CLEF_NAMES = [["auto", "ui.clefAuto"], ["treble", "ui.clefTreble"], ["bass", "ui.clefBass"], ["alto", "ui.clefAlto"], ["tenor", "ui.clefTenor"]] as const;
   const TONE_NAMES = ["ui.scoreTone0", "ui.scoreTone1", "ui.scoreTone2", "ui.scoreTone3"] as const;
   /** 이름 바꾸는 중이면 어느 쪽 이름인지 (메뉴 안 입력칸, 브라우저 prompt 창은 iPad에서 불편해서 안 쓴다) */
   let renaming = $state<"track" | "score" | undefined>(undefined);
@@ -57,12 +61,12 @@
     if (!placed) {
       placed = true;
       await tick();
-      // 키보드: 보이게 된 뒤 첫 항목으로
-      panel?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+      // 키보드: 보이게 된 뒤 첫 항목으로. 곡을 바로 바꾸는 볼륨 −/+ 는 건너뛴다 (열자마자 Enter·Space에 눌리지 않게, ↑로 간다)
+      panel?.querySelector<HTMLElement>(":scope > button, input")?.focus({ preventScroll: true });
     }
   }
 
-  // 처음 열 때, 악기 목록·이름 입력으로 바뀔 때 다시 잰다
+  // 처음 열 때, 옮길 악보·색·이름 입력으로 바뀔 때 다시 잰다
   $effect(() => {
     void picking;
     void renaming;
@@ -111,6 +115,14 @@
     onclose();
   }
 
+  const pick = useInstrumentPick();
+  /** 악기 버튼과 같은 "악기와 소리" 창을 메뉴 자리에 연다. 메뉴를 먼저 닫아 초점이 줄로 돌아간 뒤에 연다 */
+  function pickInstrument(target: InstrumentTarget) {
+    const at = { left: pos.left, right: pos.left, top: y, bottom: y };
+    onclose();
+    void tick().then(() => pick.open(target, at));
+  }
+
   function onwindowpointerdown(e: PointerEvent) {
     if (!panel.contains(e.target as Node)) onclose();
   }
@@ -133,7 +145,7 @@
 
 <svelte:window onpointerdown={onwindowpointerdown} {onkeydown} onresize={onclose} />
 
-<div class="track-menu" role="menu" tabindex="-1" onkeydown={onpanelkeydown} bind:this={panel} style:left="{pos.left}px" style:top="{pos.top}px" style:max-height="{pos.maxHeight}px" style:visibility={placed ? "visible" : "hidden"}>
+<div class="track-menu" use:menuTips role="menu" tabindex="-1" onkeydown={onpanelkeydown} bind:this={panel} style:left="{pos.left}px" style:top="{pos.top}px" style:max-height="{pos.maxHeight}px" style:visibility={placed ? "visible" : "hidden"}>
   {#if renaming}
     <form class="rename" onsubmit={(e) => (e.preventDefault(), commitRename())}>
       <label class="muted" for="track-menu-rename">{renaming === "track" ? t("ui.renameTrack") : t("ui.renameScore")}</label>
@@ -146,11 +158,11 @@
   {:else if picking === "target" && track}
     {@const id = track.id}
     {#each actions.moveTargets(id) as target (target.playerId)}
-      <button role="menuitem" disabled={!!target.reason} title={target.reason} onclick={() => run(() => actions.move(id, target.playerId, Infinity))}>{target.label}</button>
+      <button role="menuitem" disabled={!!target.reason} {...tipOf(target.reason)} onclick={() => run(() => actions.move(id, target.playerId, Infinity))}>{target.label}</button>
     {/each}
     <hr />
-    <button role="menuitem" title={t("ui.moveTrackToNewHelp")} onclick={() => run(() => actions.toNewScore(id))}>{t("ui.moveTrackToNew")}</button>
-    <button role="menuitem" title={t("ui.copyTrackToNewHelp")} onclick={() => run(() => actions.copyToNewScore(id))}>{t("ui.copyTrackToNew")}</button>
+    <button role="menuitem" {...tipOf(t("ui.moveTrackToNewHelp"))} onclick={() => run(() => actions.toNewScore(id))}>{t("ui.moveTrackToNew")}</button>
+    <button role="menuitem" {...tipOf(t("ui.copyTrackToNewHelp"))} onclick={() => run(() => actions.copyToNewScore(id))}>{t("ui.copyTrackToNew")}</button>
   {:else if picking === "color" && track}
     {@const id = track.id}
     {@const now = hexColor(actions.colorOf(id))}
@@ -178,10 +190,17 @@
     </div>
     <hr />
     {#if pinned}
-      <button role="menuitem" title={t("ui.trackColorUnpinHelp")} onclick={() => run(() => actions.setColor(id, undefined))}>{t("ui.trackColorUnpin")}</button>
+      <button role="menuitem" {...tipOf(t("ui.trackColorUnpinHelp"))} onclick={() => run(() => actions.setColor(id, undefined))}>{t("ui.trackColorUnpin")}</button>
     {:else}
-      <button role="menuitem" title={t("ui.trackColorPinHelp")} disabled={!now} onclick={() => run(() => now && actions.setColor(id, now))}>{t("ui.trackColorPin")}</button>
+      <button role="menuitem" {...tipOf(t("ui.trackColorPinHelp"))} disabled={!now} onclick={() => run(() => now && actions.setColor(id, now))}>{t("ui.trackColorPin")}</button>
     {/if}
+  {:else if picking === "clef" && track}
+    {@const id = track.id}
+    {@const now = actions.clefOf?.(id)}
+    <p class="muted clef-help">{t("ui.trackClefHelp")}</p>
+    {#each CLEF_NAMES as [clef, key] (clef)}
+      <button role="menuitemradio" class="tone" aria-checked={now === clef} class:on={now === clef} onclick={() => run(() => actions.setClef?.(id, clef))}>{t(key)}</button>
+    {/each}
   {:else if picking === "tone"}
     {@const now = actions.scoreTone?.(playerId)}
     <div class="colors" role="group" aria-label={t("ui.scoreToneMenu")}>
@@ -194,81 +213,95 @@
       </button>
     {/each}
     <hr />
-    <button role="menuitem" title={t("ui.paintScoreColorsHelp")} onclick={() => run(() => actions.paintScoreColors?.())}>{t("ui.paintScoreColors")}</button>
-    <button role="menuitem" title={t("ui.paintSixColorsHelp")} onclick={() => run(() => actions.paintSixColors?.())}>{t("ui.paintSixColors")}</button>
-  {:else if picking}
-    {#each INSTRUMENTS as inst (inst.id)}
-      <button
-        role="menuitem"
-        onclick={() => run(() => (picking === "track" && track ? actions.trackInstrument(track.id, inst.id) : actions.playerInstrument(playerId, inst.id)))}
-      >
-        {instrumentName(inst.id)}
-      </button>
-    {/each}
+    <button role="menuitem" {...tipOf(t("ui.paintScoreColorsHelp"))} onclick={() => run(() => actions.paintScoreColors?.())}>{t("ui.paintScoreColors")}</button>
+    <button role="menuitem" {...tipOf(t("ui.paintSixColorsHelp"))} onclick={() => run(() => actions.paintSixColors?.())}>{t("ui.paintSixColors")}</button>
   {:else}
+    <!-- 볼륨 −/+ : 눌러도 메뉴를 닫지 않아 여러 번 맞출 수 있다 -->
+    {#if actions.volumeStep && (track || scoreLast)}
+      {@const name = t("ui.mmlVolume")}
+      {@const together = track ? (actions.togetherCount?.(track.id) ?? 1) : 1}
+      <div class="volume-step">
+        <span>{name}{#if together > 1}<span class="muted together">{t("ui.laneTracks", { n: together })}</span>{/if}</span>
+        <TrackVolumeStep stepper={actions.volumeStep} scope={together > 1 ? "together" : track ? "track" : "score"} trackId={track?.id ?? scoreLast ?? ""} {name} menuitem />
+      </div>
+      <hr />
+    {/if}
     {#if track}
       <button role="menuitem" onclick={() => startRename("track")}>{t("ui.renameTrack")}</button>
-      <button role="menuitem" onclick={() => (picking = "track")}>{t("ui.trackInstrumentMenu")}</button>
+      <button role="menuitem" onclick={() => pickInstrument({ kind: "track", id: track.id })}>{t("ui.trackInstrumentMenu")}</button>
       <button role="menuitem" onclick={() => (picking = "color")}>
         <span class="dot" style:background={actions.colorOf(track.id)}></span>{t("ui.trackColorMenu")}…{#if actions.isColorPinned(track.id)}<span class="muted pinned">({t("ui.trackColorPinned")})</span>{/if}
       </button>
+      {#if actions.clefOf?.(track.id)}
+        <button role="menuitem" {...tipOf(t("ui.trackClefHelp"))} onclick={() => (picking = "clef")}>{t("ui.trackClef")}…</button>
+      {/if}
       {#if actions.isMelody(track.id)}
-        <button role="menuitem" title={t("ui.melodyHelp")} onclick={() => run(() => actions.setMelody(track.id, false))}>{t("ui.unmarkMelody")}</button>
+        <button role="menuitem" {...tipOf(t("ui.melodyHelp"))} onclick={() => run(() => actions.setMelody(track.id, false))}>{t("ui.unmarkMelody")}</button>
       {:else}
-        <button role="menuitem" title={t("ui.melodyHelp")} onclick={() => run(() => actions.setMelody(track.id, true))}>{t("ui.markMelody")}</button>
+        <button role="menuitem" {...tipOf(t("ui.melodyHelp"))} onclick={() => run(() => actions.setMelody(track.id, true))}>{t("ui.markMelody")}</button>
       {/if}
       <!-- 소리에 관한 것끼리: 멜로디 다음. 범위 "이 트랙", 방식 "올리고 내리기"로 연다 -->
       {#if actions.openVolume}
         {@const openVolume = actions.openVolume}
-        <button role="menuitem" title={t("ui.volumeBulkHelp")} onclick={() => run(() => openVolume("track", track.id))}>{t("ui.volumeBulk")}…</button>
+        <button role="menuitem" {...tipOf(t("ui.volumeBulkHelp"))} onclick={() => run(() => openVolume("track", track.id))}>{t("ui.volumeBulk")}…</button>
       {/if}
       {#if actions.toggleLane && actions.inLane && !actions.isActive?.(track.id)}
         {@const toggleLane = actions.toggleLane}
-        <button role="menuitem" title={t("ui.laneMultiHelp")} onclick={() => run(() => toggleLane(track.id))}>{actions.inLane(track.id) ? t("ui.laneMenuOff") : t("ui.laneMenuOn")}</button>
+        <button role="menuitem" {...tipOf(t("ui.laneMenuHelp"))} onclick={() => run(() => toggleLane(track.id))}>{actions.inLane(track.id) ? t("ui.laneMenuOff") : t("ui.laneMenuOn")}</button>
       {/if}
       {#if actions.openSecond}
         {@const openSecond = actions.openSecond}
-        <button role="menuitem" title={t("ui.openSecondHelp")} onclick={() => run(() => openSecond(track.id))}>{t("ui.openSecond")}</button>
+        <button role="menuitem" {...tipOf(t("ui.openSecondHelp"))} onclick={() => run(() => openSecond(track.id))}>{t("ui.openSecond")}</button>
       {/if}
-      <button role="menuitem" title={t("ui.trackMoveHelp")} disabled={!actions.canShift(track.id, -1)} onclick={() => run(() => actions.shift(track.id, -1))}>{t("ui.trackUp")}</button>
-      <button role="menuitem" title={t("ui.trackMoveHelp")} disabled={!actions.canShift(track.id, 1)} onclick={() => run(() => actions.shift(track.id, 1))}>{t("ui.trackDown")}</button>
+      <button role="menuitem" {...tipOf(t("ui.trackMoveHelp"))} disabled={!actions.canShift(track.id, -1)} onclick={() => run(() => actions.shift(track.id, -1))}>{t("ui.trackUp")}</button>
+      <button role="menuitem" {...tipOf(t("ui.trackMoveHelp"))} disabled={!actions.canShift(track.id, 1)} onclick={() => run(() => actions.shift(track.id, 1))}>{t("ui.trackDown")}</button>
       <button role="menuitem" onclick={() => (picking = "target")}>{t("ui.moveTrackTo")}…</button>
       <button role="menuitem" onclick={() => run(() => actions.duplicate(track.id))}>{t("ui.duplicateTrack")}</button>
-      <button role="menuitem" title={t("ui.addTrackHelp")} onclick={() => run(() => actions.addTrack(playerId, track.id))}>{t("ui.addTrackBelow")}</button>
+      <button role="menuitem" {...tipOf(t("ui.addTrackHelp"))} onclick={() => run(() => actions.addTrack(playerId, track.id))}>{t("ui.addTrackBelow")}</button>
       {#if actions.viewOf(track.id).hidden}
         <button role="menuitem" onclick={() => run(() => actions.view(track.id, { hidden: false }))}>{t("ui.showTrack")}</button>
       {:else}
-        <button role="menuitem" title={t("ui.hideTrackHelp")} onclick={() => run(() => actions.view(track.id, { hidden: true }))}>{t("ui.hideTrack")}</button>
+        <button role="menuitem" {...tipOf(t("ui.hideTrackHelp"))} onclick={() => run(() => actions.view(track.id, { hidden: true }))}>{t("ui.hideTrack")}</button>
       {/if}
       {#if actions.viewOf(track.id).locked}
         <button role="menuitem" onclick={() => run(() => actions.view(track.id, { locked: false }))}>{t("ui.unlockTrack")}</button>
       {:else}
-        <button role="menuitem" title={t("ui.lockTrackHelp")} onclick={() => run(() => actions.view(track.id, { locked: true }))}>{t("ui.lockTrack")}</button>
+        <button role="menuitem" {...tipOf(t("ui.lockTrackHelp"))} onclick={() => run(() => actions.view(track.id, { locked: true }))}>{t("ui.lockTrack")}</button>
+      {/if}
+      {#if actions.saveStem}
+        {@const saveStem = actions.saveStem}
+        {@const blocked = saveStem.blocked(track.id)}
+        <button role="menuitem" {...tipOf(blocked)} disabled={blocked !== undefined} onclick={() => run(() => saveStem.run(track.id))}>{t("ui.stemOne")}</button>
       {/if}
       <button role="menuitem" onclick={() => run(() => actions.remove(track))}>{t("ui.removeTrack")}</button>
       <hr />
     {/if}
     <button role="menuitem" onclick={() => startRename("score")}>{t("ui.renameScore")}</button>
-    <button role="menuitem" onclick={() => (picking = "score")}>{t("ui.scoreInstrumentMenu")}</button>
+    <button role="menuitem" onclick={() => pickInstrument({ kind: "score", id: playerId })}>{t("ui.scoreInstrumentMenu")}</button>
     {#if actions.scoreTonesShown?.()}
-      <button role="menuitem" title={t("ui.scoreToneHelp")} onclick={() => (picking = "tone")}>{t("ui.scoreToneMenu")}…</button>
+      <button role="menuitem" {...tipOf(t("ui.scoreToneHelp"))} onclick={() => (picking = "tone")}>{t("ui.scoreToneMenu")}…</button>
+    {/if}
+    {#if !track && actions.openVolumeSheet && scoreLast}
+      {@const openVolumeSheet = actions.openVolumeSheet}
+      {@const anchor = scoreLast}
+      <button role="menuitem" {...tipOf(t("ui.volumeSheetHelp"))} onclick={() => run(() => openVolumeSheet(anchor))}>{t("ui.volumeSheet")}…</button>
     {/if}
     <!-- 악보 줄 메뉴: 범위 "이 악보" (트랙 줄 메뉴는 위의 "이 트랙" 한 줄만) -->
     {#if !track && actions.openVolume && scoreLast}
       {@const openVolume = actions.openVolume}
       {@const anchor = scoreLast}
-      <button role="menuitem" title={t("ui.volumeBulkHelp")} onclick={() => run(() => openVolume("score", anchor))}>{t("ui.volumeBulk")}…</button>
+      <button role="menuitem" {...tipOf(t("ui.volumeBulkHelp"))} onclick={() => run(() => openVolume("score", anchor))}>{t("ui.volumeBulk")}…</button>
     {/if}
-    <button role="menuitem" title={t("ui.addTrackHelp")} onclick={() => run(() => actions.addTrack(playerId, scoreLast))}>{t("ui.addTrackToScore")}</button>
-    <button role="menuitem" title={t("ui.addPlayerHelp")} onclick={() => run(() => actions.addScore())}>{t("ui.addScoreMenu")}</button>
+    <button role="menuitem" {...tipOf(t("ui.addTrackHelp"))} onclick={() => run(() => actions.addTrack(playerId, scoreLast))}>{t("ui.addTrackToScore")}</button>
+    <button role="menuitem" {...tipOf(t("ui.addPlayerHelp"))} onclick={() => run(() => actions.addScore())}>{t("ui.addScoreMenu")}</button>
     <!-- 여러 트랙을 하나씩 M으로 끄지 않게 (끄기·솔로라 실행 취소에 안 들어간다) -->
     <hr />
     {#if track}
       {@const only = { kind: "only", trackId: track.id } as const}
-      <button role="menuitem" title={t("ui.onlyThisTrackHelp")} disabled={!actions.canListenAll(only)} onclick={() => run(() => actions.listenAll(only))}>{t("ui.onlyThisTrack")}</button>
+      <button role="menuitem" {...tipOf(t("ui.onlyThisTrackHelp"))} disabled={!actions.canListenAll(only)} onclick={() => run(() => actions.listenAll(only))}>{t("ui.onlyThisTrack")}</button>
     {/if}
     <button role="menuitem" disabled={!actions.canListenAll({ kind: "mute" })} onclick={() => run(() => actions.listenAll({ kind: "mute" }))}>{t("ui.muteAllTracks")}</button>
-    <button role="menuitem" title={t("ui.unmuteAllTracksHelp")} disabled={!actions.canListenAll({ kind: "unmute" })} onclick={() => run(() => actions.listenAll({ kind: "unmute" }))}>{t("ui.unmuteAllTracks")}</button>
+    <button role="menuitem" {...tipOf(t("ui.unmuteAllTracksHelp"))} disabled={!actions.canListenAll({ kind: "unmute" })} onclick={() => run(() => actions.listenAll({ kind: "unmute" }))}>{t("ui.unmuteAllTracks")}</button>
   {/if}
 </div>
 
@@ -306,9 +339,9 @@
     padding: 0 10px;
   }
   .rename-buttons .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--panel);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--on-accent);
   }
   button {
     display: block;
@@ -319,10 +352,18 @@
     padding: 5px 8px;
   }
   button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--bg-hover);
   }
   button:disabled {
     opacity: 0.45;
+  }
+  .volume-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding: 3px 4px 3px 8px;
   }
   .tone {
     display: flex;
@@ -331,7 +372,13 @@
   }
   .tone.on {
     font-weight: 600;
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: var(--accent-soft);
+  }
+  .clef-help {
+    max-width: 240px;
+    margin: 0;
+    padding: 6px 8px;
+    font-size: var(--size-label);
   }
   .tone-name {
     min-width: 4.5em;
@@ -364,7 +411,7 @@
   }
   .colors p {
     margin: 0;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .swatches {
     display: grid;
@@ -395,7 +442,7 @@
     width: 44px;
     height: 28px;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-control);
     border-radius: var(--radius-inner);
     background: none;
   }
@@ -403,5 +450,8 @@
     border: none;
     border-top: 1px solid var(--line);
     margin: 4px 2px;
+  }
+  .together {
+    margin-left: var(--space-2);
   }
 </style>

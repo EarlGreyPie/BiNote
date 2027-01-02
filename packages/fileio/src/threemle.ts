@@ -147,6 +147,8 @@ export function joinSpacedValues(text: string): { text: string; joined: number }
 export interface ReadResult {
   readonly song: Song;
   readonly diagnostics: FileDiagnostic[];
+  /** 글에 v가 나오기 전의 음 id. 편집기는 v8로 읽었지만 게임의 크기(GameProfile.startVolume)는 다를 수 있다 */
+  readonly noVolume: readonly string[];
 }
 
 /**
@@ -188,16 +190,17 @@ export function read3mle(text: string, options: Read3mleOptions = {}): ReadResul
   // 채널 순서대로 화음 수(기본 6)씩 끊어 악보 하나로 묶는다. 게임은 악보 하나에 연주자 여럿이 들어가고
   // 연주자마다 악기가 따로라, 악기(Patch)가 다른 채널도 같은 악보 안 트랙 악기로 둔다
   const game = readProfile(options);
+  const noVolume: string[] = [];
   const perScore = Math.max(1, options.chordsPerScore ?? 6);
   const channels = [...bodies.keys()].sort((a, b) => a - b);
   channels.forEach((num, index) => {
     const p = props.get(num);
     const patch = Number(p?.get("Patch") ?? 0) || 0;
-    const instrument = instrumentFromProgram(patch);
+    const instrument = instrumentFromProgram(patch, game);
     if (index % perScore === 0) players.push({ id: `p${players.length + 1}`, name: (options.scoreName ?? ((n) => `악보 ${n}`))(players.length + 1), instrument });
     const player = players[players.length - 1]!;
     const name = p?.get("Name") || `Channel${num}`;
-    const read = channelToTrack({ name, text: bodies.get(num)!, player, parse: { lengths: game.length } }, index, nextNoteId, tempo, diagnostics);
+    const read = channelToTrack({ name, text: bodies.get(num)!, player, parse: { lengths: game.length } }, index, nextNoteId, tempo, diagnostics, noVolume);
     const track = instrument.canonical === player.instrument.canonical && instrument.program === player.instrument.program ? read : { ...read, instrument };
     // 편집기가 쓰지 않는 채널 볼륨·팬도 저장할 때 돌려주도록 남긴다
     const volume = Number(p?.get("Volume"));
@@ -220,7 +223,7 @@ export function read3mle(text: string, options: Read3mleOptions = {}): ReadResul
     players,
     tracks,
   };
-  return { song, diagnostics };
+  return { song, diagnostics, noVolume };
 }
 
 export type ThreeMleEncoding = "cp949" | "utf-8";
@@ -323,7 +326,7 @@ export function write3mle(song: Song, options: Write3mleOptions = {}): { text: s
     const printed = optimizeMml(track.notes, { tempo: placed[index] ?? [], profile: songProfile(song) });
     diagnostics.push(...printedNotices(printed.diagnostics, track.name));
     // 출력기 글은 곡 위치로 쓰고(앞 쉼표 포함) 주석 자리도 곡 위치라 원문 앞 자리를 빼지 않는다
-    return withComments(printed.text, trackComments(track));
+    return withComments(printed.text, trackComments(track), undefined, songProfile(song).length);
   });
   // 출력기로 다시 쓴 글은 원문 끝 쉼표가 사라지므로, 악보마다 원래 길이까지 채운다 (게임에 넣을 글과 같게).
   // 화면 글 그대로 쓸 때는 출력기 글에만 붙인다 (원문은 한 글자도 바꾸지 않는다)

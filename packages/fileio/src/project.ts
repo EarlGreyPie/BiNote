@@ -6,11 +6,13 @@ import {
   pruneMade,
   filePlayed,
   ownPlayed,
+  pitchNameOf,
   type Extras,
   type InstrumentRef,
   type KeyEvent,
   type MadeNotes,
   type MadeRecord,
+  type SeatRole,
   type MadeTool,
   type Marker,
   type Note,
@@ -33,9 +35,11 @@ import {
   ProjectError,
   unfoldExtras,
   type MmeFile,
+  type MmeSnapshot,
   type MmeInstrumentRef,
   type MmeKeyEvent,
   type MmeMadeRecord,
+  type MmeSeatRole,
   type MmeMarker,
   type MmeNote,
   type MmePlayer,
@@ -54,6 +58,7 @@ import {
   type ProjectTemplateMark,
 } from "@mmlce/mme";
 import type { FileDiagnostic } from "./common.js";
+import { readRecordTakes, writeRecordTakes, type RecordTakeGroup } from "./record-takes.js";
 
 /**
  * MMLCE 전용 프로젝트 파일 (확장자는 PROJECT_EXTENSION).
@@ -91,7 +96,9 @@ export interface ProjectWriteOptions {
   readonly extras?: Extras;
   /** 곡 스냅샷(남긴 판) 목록. 비었으면 적지 않는다 */
   readonly snapshots?: readonly ProjectSnapshot[];
-  /** 서식 파일로 적을 때 서식 표시 (서식 파일은 열면 늘 이름 없는 새 곡이 된다) */
+  /** 건반 녹음 묶음. 비었으면 적지 않는다 */
+  readonly recordTakes?: readonly RecordTakeGroup[];
+  /** 템플릿 파일로 적을 때 템플릿 표시 (템플릿 파일은 열면 늘 이름 없는 새 곡이 된다) */
   readonly template?: ProjectTemplateMark;
 }
 
@@ -104,8 +111,13 @@ export interface ProjectSnapshot {
   readonly name: string;
   /** 남긴 시각 (ISO 문자열) */
   readonly savedAt: string;
-  /** 앱이 저절로 남긴 판이면 그 까닭 ("restore" = 다른 판으로 되살리기 직전). 없으면 사람이 남긴 판 */
+  /**
+   * 앱이 저절로 남긴 판. 없으면 사람이 남긴 판. 값은 늘 "restore"다: 1.1.0과 1.1.1은 다른 값을 이름 붙인 판으로 읽으므로
+   * 새 까닭을 여기에 적지 않고 task에 적는다
+   */
   readonly auto?: "restore";
+  /** 저절로 남긴 판이 어떤 작업 직전인지 ("merge", "tempo" 등, 웹의 autoVersion.ts). 없으면 다른 판으로 되살리기 직전 */
+  readonly task?: string;
   readonly song: Song;
   readonly extras?: Extras;
 }
@@ -116,7 +128,9 @@ export interface ProjectReadResult {
   readonly savedAt?: string;
   /** 곡 스냅샷. 없으면 빈 목록 */
   readonly snapshots: readonly ProjectSnapshot[];
-  /** 서식 파일이면 그 표시 */
+  /** 건반 녹음 묶음. 없으면 빈 목록 */
+  readonly recordTakes: readonly RecordTakeGroup[];
+  /** 템플릿 파일이면 그 표시 */
   readonly template?: ProjectTemplateMark;
   /** 파일 맨 위의 모르는 필드 (더 새 판이 더한 것). 저장할 때 ProjectWriteOptions.extras로 돌려준다 */
   readonly extras?: Extras;
@@ -130,6 +144,7 @@ export interface ProjectReadResult {
 type SameKeys<A, B> = [Exclude<keyof A, keyof B>, Exclude<keyof B, keyof A>] extends [never, never] ? true : false;
 type MustBeTrue<T extends true> = T;
 export type MmeModelInSync = MustBeTrue<
+  | SameKeys<ProjectSnapshot, MmeSnapshot>
   | SameKeys<Song, MmeSong>
   | SameKeys<SongMeta, MmeSongMeta>
   | SameKeys<TempoEvent, MmeTempoEvent>
@@ -146,6 +161,7 @@ export type MmeModelInSync = MustBeTrue<
   | SameKeys<Note, MmeNote>
   | SameKeys<SourceRef, MmeSourceRef>
   | SameKeys<MadeRecord, MmeMadeRecord>
+  | SameKeys<SeatRole, MmeSeatRole>
 >;
 
 /** 읽기에 넘기는 게임 값: 곡 게임 프로필의 v 범위와 틱 셈 (게임 한도는 GameProfile에서만 읽는다) */
@@ -179,11 +195,20 @@ function appSong(song: MmeSong<MadeTool>): Song {
   return pruneMade(stamped as Omit<typeof stamped, "made"> & Pick<Song, "made">);
 }
 
+/** 건반 녹음 묶음을 적는 파일 맨 위 칸 이름 */
+const RECORD_TAKES = "recordTakes";
+
 function appResult(read: MmeReadResult<MadeTool>): ProjectReadResult {
+  const song = appSong(read.song);
+  // 녹음 묶음은 읽기 묶음(@mmlce/mme)이 모르는 필드로 준다. 여기서 떼어 읽어, 저장할 때 옛 값이 새 값과 겹치지 않게 한다
+  const { extras, ...rest } = read;
+  const { [RECORD_TAKES]: takes, ...unknown } = extras ?? {};
   return {
-    ...read,
-    song: appSong(read.song),
+    ...rest,
+    ...(Object.keys(unknown).length > 0 ? { extras: unknown } : {}),
+    song,
     snapshots: read.snapshots.map((s) => ({ ...s, song: appSong(s.song) })),
+    recordTakes: readRecordTakes(takes, song),
   };
 }
 
@@ -206,6 +231,10 @@ export function projectFromObject(raw: unknown): ProjectReadResult {
 type Obj = Record<string, unknown>;
 
 export function projectObject(song: Song, options: ProjectWriteOptions = {}): ProjectFile {
+  return projectShape(song, options);
+}
+
+function projectShape(song: Song, options: ProjectWriteOptions, notes?: (list: readonly Note[]) => unknown): ProjectFile {
   const file: ProjectFile = {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -213,28 +242,30 @@ export function projectObject(song: Song, options: ProjectWriteOptions = {}): Pr
     ...(options.app ? { app: options.app } : {}),
     savedAt: (options.savedAt ?? new Date()).toISOString(),
     // 붙은 음이 없는 만든 기록은 적지 않는다
-    song: fileSong(pruneMade(song)),
+    song: fileSong(pruneMade(song), notes),
     ...(options.editor ? { editor: options.editor } : {}),
     ...(options.snapshots && options.snapshots.length > 0 ? fileSnapshots(options.snapshots) : {}),
+    ...(options.recordTakes && options.recordTakes.length > 0 ? { [RECORD_TAKES]: writeRecordTakes(options.recordTakes) } : {}),
     ...(options.template ? { template: { kind: options.template.kind, name: options.template.name } } : {}),
   };
   return options.extras ? (unfoldExtras({ ...file, extras: options.extras }, F.file) as unknown as ProjectFile) : file;
 }
 
 /** 트랙 하나를 파일 모양으로 (모르는 필드를 제자리에) */
-/** 음을 파일 모양으로: 연주 시각은 유효한 것의 dStart·dEnd만 (주인 표시 of는 읽을 때 음 id로 채운다) */
+/** 음을 파일 모양으로: 연주 시각은 유효한 것의 dStart·dEnd만 (주인 표시 of는 읽을 때 음 id로 채운다), 고른 음 이름은 지금 높이의 이름만 */
 function fileNote(n: Note): Obj {
-  const { played: _p, ...rest } = n;
+  const { played: _p, pitchName: _n, ...rest } = n;
   const played = filePlayed(n);
-  return unfoldExtras({ ...rest, ...(played ? { played } : {}) }, F.note);
+  const pitchName = pitchNameOf(n);
+  return unfoldExtras({ ...rest, ...(played ? { played } : {}), ...(pitchName === undefined ? {} : { pitchName }) }, F.note);
 }
 
-function fileTrack(t: Track, song: Song): Obj {
-  return unfoldExtras({ ...t, ...textCountField(t.mml, song), notes: t.notes.map(fileNote) }, F.track);
+function fileTrack(t: Track, song: Song, notes: (list: readonly Note[]) => unknown = (list) => list.map(fileNote)): Obj {
+  return unfoldExtras({ ...t, ...textCountField(t.mml, song), notes: notes(t.notes) }, F.track);
 }
 
-/** 곡을 파일의 song 모양으로 (모르는 필드를 제자리에) */
-function fileSong(song: Song): Obj {
+/** 곡을 파일의 song 모양으로 (모르는 필드를 제자리에). notes: 트랙의 음 목록을 적는 법 (없으면 음 하나하나를 파일 모양으로) */
+function fileSong(song: Song, notes?: (list: readonly Note[]) => unknown): Obj {
   const groups = (list: readonly MadeNotes[]) => list.map((g) => ({ ...g, notes: g.notes.map(fileNote) }));
   return unfoldExtras(
     {
@@ -245,7 +276,7 @@ function fileSong(song: Song): Obj {
       markers: song.markers.map((m) => unfoldExtras(m, F.marker)),
       ...(song.keys ? { keys: song.keys.map((k) => unfoldExtras(k, F.key)) } : {}),
       players: song.players.map((p) => unfoldExtras(p, F.player)),
-      tracks: song.tracks.map((t) => fileTrack(t, song)),
+      tracks: song.tracks.map((t) => fileTrack(t, song, notes)),
       sources: song.sources.map((s) => unfoldExtras(s, F.source)),
       ...(song.made ? { made: song.made.map((r) => unfoldExtras({ ...r, before: groups(r.before), after: groups(r.after) }, F.made)) } : {}),
     },
@@ -279,6 +310,23 @@ function fileSnapshots(list: readonly ProjectSnapshot[]): { snapshots: Obj[]; sn
   return { snapshots, snapshotTracks: pool };
 }
 
+/**
+ * 두 곡이 파일에 같은 글로 적히는지. 음소거와 솔로는 듣기 상태라 견주지 않는다 (판을 되살릴 때도 지금 것을 둔다).
+ * 필드 차례까지 견주므로 드물게 같은 곡을 다르다고 할 수는 있어도, 다른 곡을 같다고 하지는 않는다
+ */
+export function sameSongFile(a: Song, b: Song): boolean {
+  if (a === b) return true;
+  if (a.tracks.length !== b.tracks.length || a.tracks.some((t, i) => t.id !== b.tracks[i]!.id || t.notes.length !== b.tracks[i]!.notes.length)) return false;
+  const [x, y] = [pruneMade(a), pruneMade(b)];
+  const rest = (s: Song) => JSON.stringify(fileSong({ ...s, tracks: [] }));
+  if (rest(x) !== rest(y)) return false;
+  const heard = (body: Obj) => JSON.stringify({ ...body, mute: false, solo: false });
+  return x.tracks.every((t, i) => {
+    const [p, q] = [cachedTrack(t, x), cachedTrack(y.tracks[i]!, y)];
+    return p.text === q.text || heard(p.body) === heard(q.body);
+  });
+}
+
 /** 트랙 객체 → 파일 모양과 그 글 (곡 게임별). 곡은 바뀌지 않는 객체라 자동 보존이 같은 판을 다시 적을 때 다시 셈하지 않는다 */
 const trackCache = new WeakMap<Track, { readonly profileId: string; readonly body: Obj; readonly text: string }>();
 function cachedTrack(t: Track, song: Song): { body: Obj; text: string } {
@@ -290,8 +338,8 @@ function cachedTrack(t: Track, song: Song): { body: Obj; text: string } {
   return entry;
 }
 
-/** 글의 53비트 해시 (cyrb53). 트랙 이름으로만 쓰고, 겹치면 글을 견주어 이름을 바꾼다 */
-function hashText(text: string): string {
+/** 글의 53비트 해시 (cyrb53). 트랙 이름(겹치면 글을 견주어 이름을 바꾼다)과 드라이브 자동 이어 쓰기의 내용 견주기에 쓴다 */
+export function hashText(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {
@@ -321,15 +369,68 @@ function textCountField(mml: Track["mml"], song: Song): { mml?: Track["mml"] } {
 
 const NOTES_MARK = "\u0000notes:";
 
+/**
+ * 바로 앞에 적은 파일의 음 목록 글 (음 목록 객체 → 들여쓴 줄들). 곡은 바뀌지 않는 객체라 그대로인 트랙은 다시 적지 않는다:
+ * 큰 곡을 고치는 동안 10초마다 자동 보존해도 고친 트랙만큼만 걸리게.
+ * 실행 취소 기록에 남은 옛 트랙의 글까지 쌓이지 않게, 적을 때마다 이번에 쓴 것만 남긴다 (파일 하나 크기까지)
+ */
+let lastLines: ReadonlyMap<object, { readonly inner: string; readonly text: string }> = new Map();
+
 /** 곡을 프로젝트 글로 */
 export function writeProject(song: Song, options: ProjectWriteOptions = {}): string {
+  const lists: (readonly Note[])[] = [];
+  // 지금 곡의 음 목록은 자리표만 두고, 글로 바꿀 때 앞에 적은 것이 있으면 그대로 쓴다
+  const file = projectShape(song, options, (list) => {
+    lists.push(list);
+    return `${NOTES_MARK}${lists.length - 1}`;
+  });
+  const used = new Map<object, { readonly inner: string; readonly text: string }>();
+  const text = projectText(file, lists, (list, inner, write) => {
+    const had = used.get(list) ?? lastLines.get(list);
+    const entry = had?.inner === inner ? had : { inner, text: write() };
+    used.set(list, entry);
+    return entry.text;
+  });
+  lastLines = used;
+  return text;
+}
+
+/**
+ * 판과 녹음 묶음을 뺀 프로젝트 글(text)에 다른 프로젝트 글(from)의 것을 옮겨 적는다 (급히 적어 둔 작업을 되살릴 때).
+ * 판은 지금 곡의 트랙을 가리키지 않아 두 칸을 그대로 옮기면 된다. 읽을 수 없는 글이면 text 그대로
+ */
+export function carrySnapshots(text: string, from: string): string {
+  try {
+    const [to, old] = [JSON.parse(text) as Obj, JSON.parse(from) as Obj];
+    const versions = Array.isArray(old.snapshots) && old.snapshots.length > 0;
+    const takes = Array.isArray(old[RECORD_TAKES]) && to[RECORD_TAKES] === undefined;
+    if (!versions && !takes) return text;
+    return projectText({
+      ...to,
+      ...(versions ? { snapshots: old.snapshots, ...(old.snapshotTracks ? { snapshotTracks: old.snapshotTracks } : {}) } : {}),
+      ...(takes ? { [RECORD_TAKES]: old[RECORD_TAKES] } : {}),
+    });
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * 파일 객체를 글로: 들여쓰고 음은 한 줄에 하나씩.
+ * raw: 파일 객체에 자리표로만 적힌 음 목록 (아직 파일 모양이 아니다). keep: 음 목록의 글을 기억해 두고 쓰는 법
+ */
+function projectText(
+  file: object,
+  raw: readonly (readonly Note[])[] = [],
+  keep: (list: object, inner: string, write: () => string) => string = (_list, _inner, write) => write(),
+): string {
   // 음 배열은 자리표로 바꿔 두었다가, 들여쓰기에 맞춰 한 줄에 음 하나씩 끼운다
-  const noteLists: (readonly Note[])[] = [];
+  const noteLists: (readonly object[])[] = [...raw];
   const text = JSON.stringify(
-    projectObject(song, options),
+    file,
     (key, value: unknown) => {
       if (key === "notes" && Array.isArray(value)) {
-        noteLists.push(value as readonly Note[]);
+        noteLists.push(value as readonly object[]);
         return `${NOTES_MARK}${noteLists.length - 1}`;
       }
       return value;
@@ -338,10 +439,12 @@ export function writeProject(song: Song, options: ProjectWriteOptions = {}): str
   );
   return (
     text.replace(/^( *)"notes": "\\u0000notes:(\d+)"/gm, (_whole, indent: string, index: string) => {
-      const notes = noteLists[Number(index)]!;
+      const k = Number(index);
+      const notes = noteLists[k]!;
       if (notes.length === 0) return `${indent}"notes": []`;
       const inner = `${indent}  `;
-      return `${indent}"notes": [\n${notes.map((n) => inner + JSON.stringify(n)).join(",\n")}\n${indent}]`;
+      const lines = keep(notes, inner, () => notes.map((n) => inner + JSON.stringify(k < raw.length ? fileNote(n as Note) : n)).join(",\n"));
+      return `${indent}"notes": [\n${lines}\n${indent}]`;
     }) + "\n"
   );
 }

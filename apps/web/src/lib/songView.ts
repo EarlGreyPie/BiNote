@@ -22,7 +22,7 @@ export interface SongViewReset {
   readonly laneExtra: readonly string[];
   readonly extraChosen: readonly (string | undefined)[];
   readonly extraStamps: readonly (number | undefined)[];
-  /** 옛 트랙·음을 들고 있는 창: 아르페지오·슬라이드·꾸밈음·트릴·음정 변환·화음↔트랙 정리·템포 한꺼번에·박자 */
+  /** 옛 트랙·음을 들고 있는 창: 아르페지오·슬라이드·꾸밈음·트릴·조옮김·화음↔트랙 정리·템포 한꺼번에·박자 */
   readonly arpeggio: undefined;
   readonly slide: undefined;
   readonly grace: undefined;
@@ -44,6 +44,15 @@ export interface SongViewReset {
   readonly tempoSnapOpen: undefined;
   /** 실험실 템포를 음 길이로 바꾸기 창 */
   readonly tempoLengthOpen: false;
+  /** 실험실 박자 두 배·반으로 바꾸기 창 */
+  readonly timeScaleOpen: false;
+  /** 실험실 악기와 조 비교 창 */
+  readonly instrumentKeyOpen: false;
+  readonly gameMoveOpen: undefined;
+  /** 실험실 악보 인쇄 창 */
+  readonly printOpen: false;
+  /** 실험실 원곡에 템포 맞추기 창 */
+  readonly tempoFitOpen: false;
   readonly meterOpen: false;
   /** 곡 정보 창 (옛 곡의 제목·지은이·메모를 들고 있다) */
   readonly songInfoOpen: false;
@@ -90,6 +99,11 @@ export function freshSongView(viewGen: number): SongViewReset {
     fermataOpen: undefined,
     tempoSnapOpen: undefined,
     tempoLengthOpen: false,
+    timeScaleOpen: false,
+    instrumentKeyOpen: false,
+    gameMoveOpen: undefined,
+    printOpen: false,
+    tempoFitOpen: false,
     meterOpen: false,
     songInfoOpen: false,
     offgridOpen: false,

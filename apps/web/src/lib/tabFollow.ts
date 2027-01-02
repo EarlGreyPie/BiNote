@@ -80,3 +80,17 @@ export function followPlayhead(playhead: number, start: number, span: number, no
   if (playhead < start || playhead > start + span * 0.9) return Math.max(0, playhead - span * 0.1);
   return undefined;
 }
+
+/** 표를 손으로 굴린 뒤 재생 따라가기를 쉬는 시간(ms). 다른 줄을 읽을 틈을 준다 */
+export const TABLE_FOLLOW_HOLD_MS = 4000;
+
+/**
+ * 표의 재생 줄 따라가기 (원곡 대조 셈여림): 줄 [top, bottom)(표 안 px)이 다 보이지 않으면 위에서 10% 자리에 오게 할 새 scrollTop,
+ * 다 보이면 undefined. header는 표 위에 붙어 있는 머리줄 높이로, 그만큼은 가려진 것으로 본다
+ */
+export function followRow(top: number, bottom: number, scrollTop: number, viewHeight: number, header: number): number | undefined {
+  const room = viewHeight - header;
+  if (!(room > 0)) return undefined;
+  if (top >= scrollTop + header - 1 && bottom <= scrollTop + viewHeight + 1) return undefined;
+  return Math.max(0, top - header - room * 0.1);
+}

@@ -32,7 +32,7 @@
 </script>
 
 {#if first && spot}
-  <div class="blocked" role="alert">
+  <div class="blocked msg-error" role="alert">
     <p>{t("ui.outputBlocked", { count, max })}</p>
     <p>
       <button class="small" onclick={() => ongo(first.trackId, spot)}>{t("ui.unwritableGo")}</button>
@@ -43,8 +43,10 @@
 {/if}
 
 <style>
+  .blocked {
+    margin-block: var(--space-2);
+  }
   .blocked p {
     margin: 4px 0;
-    color: var(--danger);
   }
 </style>

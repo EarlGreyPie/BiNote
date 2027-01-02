@@ -37,6 +37,7 @@
     "panel-sides": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 3v18"/><path d="M16 3v18"/><path d="M8 15h8"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
     upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+    cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     minus: '<path d="M5 12h14"/>',
     // 마디 넣기·빼기: 마디줄 둘 사이에 + / −
@@ -58,7 +59,12 @@
       '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
     "alert-triangle":
       '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    "circle-alert": '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    "circle-check": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   } as const;
+
+  /** 상태 아이콘 (공통 표준 5.1절): 다른 아이콘보다 굵게 그린다. info는 도움말 버튼에도 쓰므로 쓰는 쪽이 status로 정한다 */
+  const STATUS: readonly string[] = ["alert-triangle", "circle-alert", "circle-check"];
 
   export type IconName = keyof typeof PATHS;
 </script>
@@ -78,9 +84,13 @@
     fill?: boolean;
     /** 화면 배율을 따르지 않는다 (피아노롤·타브처럼 배율 고정 화면 안) */
     fixed?: boolean;
+    /** 상태 아이콘으로 쓴다 */
+    status?: boolean;
   }
 
-  let { name, size = 16, fill = false, fixed = false }: Props = $props();
+  let { name, size = 16, fill = false, fixed = false, status = STATUS.includes(name) }: Props = $props();
+  /** 24칸 그림을 줄여 그리므로, 화면에 보이는 굵기가 크기와 상관없이 1(상태 아이콘 1.5)이 되게 한다 */
+  const stroke = $derived(((status ? 1.5 : 1) * 24) / size);
 </script>
 
 <svg
@@ -92,7 +102,7 @@
   viewBox="0 0 24 24"
   fill={fill ? "currentColor" : "none"}
   stroke="currentColor"
-  stroke-width="1.5"
+  stroke-width={stroke}
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"

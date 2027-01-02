@@ -1,5 +1,7 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { barBeatAt, soundingRangeOf, type GameProfile, type Song, type Track } from "@mmlce/core";
+  import { floatWindow } from "./floatWindow";
   import { instrumentsCovering, type FoldOption, type FoldPhrase } from "@mmlce/mml";
   import { instrumentName, t } from "./i18n.svelte";
   import { audible } from "./listenState";
@@ -24,9 +26,6 @@
   let { song, profile, phrases, instrumentOf, ongo, onlisten, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
-  $effect(() => {
-    dialog.show();
-  });
 
   const NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
   const noteName = (midi: number) => `o${Math.floor(midi / 12) - 1}${NAMES[midi % 12]}`;
@@ -86,17 +85,13 @@
       return [{ id, name: track.name, list: list.map(instrumentName) }];
     }),
   );
-
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      dialog.close();
-    }
-  }
 </script>
 
-<dialog bind:this={dialog} {onclose} {onkeydown}>
+<dialog bind:this={dialog} use:floatWindow={{ id: "foldReview" }} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.foldReview")}</h2>
+{/snippet}
   <p class="muted">{t("ui.foldReviewIntro")}</p>
   {#if rows.length === 0}
     <p>{t("ui.foldNone")}</p>
@@ -127,22 +122,20 @@
       <p class="muted cover">{c.list.length > 0 ? t("ui.foldCover", { track: c.name, list: c.list.join(", ") }) : t("ui.foldCoverNone", { track: c.name })}</p>
     {/each}
   {/if}
-  <div class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
     <button class="primary" disabled={picks.length === 0} onclick={() => apply(picks)}>{t("ui.foldApplyAll", { n: picks.length })}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
   dialog {
     position: fixed;
     inset: auto 16px 16px auto;
-    margin: 0;
-    z-index: 50;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(620px, calc(100vw - 32px));
     max-height: min(70vh, 640px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 6px;
@@ -182,8 +175,5 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-left: auto;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

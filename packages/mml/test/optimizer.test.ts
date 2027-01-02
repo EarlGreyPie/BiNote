@@ -22,14 +22,14 @@ describe("optimizeMml", () => {
   it("자주 쓰는 길이를 l로 바꾸고 소리는 그대로", () => {
     const notes = Array.from({ length: 8 }, (_, k) => n(rat(k, 8), rat(1, 8), 60 + (k % 3)));
     const text = roundTrip(notes);
-    expect(text).toBe("l8cc+dcc+dcc+");
+    expect(text).toBe("l8v8cc+dcc+dcc+");
   });
 
   it("구간마다 다른 기본 길이를 고른다", () => {
     const a = Array.from({ length: 6 }, (_, k) => n(rat(k, 16), rat(1, 16), 60));
     const b = Array.from({ length: 6 }, (_, k) => n(rat(6 * 1 + 4 * k, 16), rat(1, 4), 62));
     const text = roundTrip([...a, ...b]);
-    expect(text).toBe("l16ccccccl4dddddd");
+    expect(text).toBe("v8l16ccccccl4dddddd");
   });
 
   it("점음표·&로 나눠야 하는 길이도 소리가 같다", () => {
@@ -66,8 +66,8 @@ describe("optimizeMml", () => {
         expect(back[back.length - 1]!.vol).toBe(notes[notes.length - 1]!.vol);
       }
     }
-    expect(optimizeMml(same).text).toBe("c2v5d");
-    expect(optimizeMml(slide).text).toBe("c&ef");
+    expect(optimizeMml(same).text).toBe("v8c2v5d");
+    expect(optimizeMml(slide).text).toBe("v8c&ef");
   });
 
   it("& 뒤 음의 v만 다른 두 곡은 소리가 같다", () => {
@@ -120,8 +120,8 @@ describe("옥타브 범위 끝 음", () => {
         expect(sameSound(back.notes, mergeTies(notes))).toBe(true);
       }
     }
-    expect(optimizeMml([n(rat(0), rat(1, 4), 11)]).text).toBe("o0c-");
-    expect(optimizeMml([n(rat(0), rat(1, 4), 132)]).text).toBe("o9b+");
+    expect(optimizeMml([n(rat(0), rat(1, 4), 11)]).text).toBe("o0v8c-");
+    expect(optimizeMml([n(rat(0), rat(1, 4), 132)]).text).toBe("o9v8b+");
   });
 
   it("쓸 수 없는 높이는 단순 출력기로 넘겨 옥타브를 옮겨 쓰고 알린다", () => {

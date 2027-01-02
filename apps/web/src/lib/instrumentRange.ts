@@ -1,4 +1,4 @@
-import { add, decayDbAt, eq, foldPitch, heldMeanDb, positionToSeconds, soundingRangeOf, trackInstrument, type GameProfile, type Note, type PitchRange, type Song, type Track } from "@mmlce/core";
+import { joinsPitches, add, decayDbAt, eq, foldPitch, heldMeanDb, positionToSeconds, soundingRangeOf, trackInstrument, type GameProfile, type Note, type PitchRange, type Song, type Track } from "@mmlce/core";
 
 /** 번호로만 아는 악기(추가 사운드팩의 #42.3 등)의 실제 악기. 엔진이 지금 올린 팩으로 알아본다. 모르면 undefined */
 export type CanonicalOf = (instrument: string, program: number | undefined, pack?: string) => string | undefined;
@@ -30,7 +30,7 @@ export function noteEndFadeDb(
   note: Note,
   canonicalOf?: CanonicalOf,
 ): number | undefined {
-  if (track.notes.some((n) => n.tie === "next" && eq(add(n.start, n.dur), note.start))) return undefined;
+  if (track.notes.some((n) => n.tie === "next" && eq(add(n.start, n.dur), note.start) && (n.pitch === note.pitch || joinsPitches(profile)))) return undefined;
   const instrument = trackSoundingInstrument(song, track, canonicalOf);
   const pitch = foldPitch(note.pitch, soundingRangeOf(profile, instrument));
   const seconds = positionToSeconds(song.tempo, add(note.start, note.dur)) - positionToSeconds(song.tempo, note.start);

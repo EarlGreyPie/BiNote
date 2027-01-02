@@ -219,6 +219,7 @@ export function clearRange(notes: readonly Note[], from: Rat, to: Rat): { notes:
  *   (먼저 시작한 꼬리부터, 그때 울리는 가장 낮은 음은 맨 나중) → 그래도 없으면 "넘칠 때" 순서.
  *   그래서 손으로 친 음은 꼬리 때문에 빠지지 않고, 꼬리만으로 다음 악보가 생기지 않는다
  * - keep(끝까지 살리기): 꼬리도 친 음처럼 자리를 차지한다. 넘치면 바로 "넘칠 때"를 따른다
+ * clear: 바꿔 녹음으로 비울 구간을 직접 준다 (시간순, 서로 겹치지 않는다). 여러 녹음을 마디마다 섞어 쓸 때 "원래"로 둔 마디는 비우지 않게
  */
 export function assignTake(
   song: Song,
@@ -228,17 +229,24 @@ export function assignTake(
   mode: RecordMode,
   volumeOf: (track: readonly Note[], at: Rat, velocity: number) => number,
   pedal: RecordPedal = "trim",
+  clear?: readonly (readonly [Rat, Rat])[],
 ): TakeAssign {
-  const range = mode === "replace" ? replaceRange(song.timeSig, take) : undefined;
+  const played = mode === "replace" && !clear ? replaceRange(song.timeSig, take) : undefined;
+  const ranges = mode === "replace" ? (clear ?? (played ? [played] : [])) : [];
+  const range: readonly [Rat, Rat] | undefined = ranges.length > 0 ? [ranges[0]![0], ranges[ranges.length - 1]![1]] : undefined;
   const cleared: { trackId: string; note: Note }[] = [];
   const lanes = target.trackIds
     .map((id) => song.tracks.find((t) => t.id === id))
     .filter((t) => t !== undefined)
     .map((t) => {
       if (!range) return { trackId: t.id as string | undefined, base: t.notes as readonly Note[], added: [] as Note[], tails: new Map<string, Tail>() };
-      const out = clearRange(t.notes, range[0], range[1]);
-      for (const note of out.cleared) cleared.push({ trackId: t.id, note });
-      return { trackId: t.id as string | undefined, base: out.notes as readonly Note[], added: [] as Note[], tails: new Map<string, Tail>() };
+      let base: readonly Note[] = t.notes;
+      for (const [from, to] of ranges) {
+        const out = clearRange(base, from, to);
+        for (const note of out.cleared) cleared.push({ trackId: t.id, note });
+        base = out.notes;
+      }
+      return { trackId: t.id as string | undefined, base, added: [] as Note[], tails: new Map<string, Tail>() };
     });
   const volumeBase = lanes[0]?.base ?? [];
   // 악보를 늘리지 않는 트랙 수: 원래 트랙 + 악보 안 새 트랙. 그 뒤는 다음 악보로 넘기는 트랙 (target.limit개씩 한 악보)
@@ -525,7 +533,7 @@ function beforeIn(index: BaseIndex, added: readonly Note[], at: Rat): Note[] {
 }
 
 /** 넣을 바꿈: 곡에 있는 트랙의 바뀐 뒤 음 전체와, 더할 새 트랙의 음 (setTracksNotesAddingTracks에 그대로 넘긴다) */
-export function planChanges(assign: TakeAssign): { changes: { trackId: string; notes: Note[] }[]; newTracks: Note[][] } {
+export function planChanges(assign: TakeAssign, joins: boolean): { changes: { trackId: string; notes: Note[] }[]; newTracks: Note[][] } {
   const touched = new Set(assign.cleared.map((c) => c.trackId));
   const changes: { trackId: string; notes: Note[] }[] = [];
   const newTracks: Note[][] = [];
@@ -535,7 +543,7 @@ export function planChanges(assign: TakeAssign): { changes: { trackId: string; n
       continue;
     }
     if (lane.added.length === 0 && !touched.has(lane.trackId)) continue;
-    changes.push({ trackId: lane.trackId, notes: lane.added.reduce<Note[]>((notes, n) => placeNote(notes, n), [...lane.base]) });
+    changes.push({ trackId: lane.trackId, notes: lane.added.reduce<Note[]>((notes, n) => placeNote(notes, n, undefined, joins), [...lane.base]) });
   }
   return { changes, newTracks };
 }
@@ -545,11 +553,13 @@ export interface RecordGhost {
   readonly start: Rat;
   readonly dur: Rat;
   readonly pitch: number;
-  /** placed: 넣을 음 (color = 들어갈 트랙 색, 새 트랙이면 없음) / dropped: 트랙이 모자라 빠질 음 / cleared: 바꿔 녹음으로 비울 원래 음 */
-  readonly kind: "placed" | "dropped" | "cleared";
+  /** placed: 넣을 음 (color = 들어갈 트랙 색, 새 트랙이면 없음) / dropped: 트랙이 모자라 빠질 음 / cleared: 바꿔 녹음으로 비울 원래 음 / other: 마우스를 올려 본 다른 녹음의 음 */
+  readonly kind: "placed" | "dropped" | "cleared" | "other";
   readonly color?: string | undefined;
   /** 넣을 음이 페달로 늘었으면 꼬리가 시작하는 자리 (손을 뗀 자리). 꼬리는 조금 옅게 그린다 */
   readonly tailFrom?: Rat | undefined;
+  /** other: 음이 들어갈 트랙 (새 트랙이면 그 악보의 마지막 트랙). 오선보가 그릴 단을 고른다 */
+  readonly trackId?: string | undefined;
 }
 
 export function takeGhosts(assign: TakeAssign, colors: ReadonlyMap<string, string>): RecordGhost[] {

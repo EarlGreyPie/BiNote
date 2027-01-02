@@ -129,9 +129,9 @@ describe("rampTempos: 점점 느리게·빠르게", () => {
     h.run(rampTempos(ramp({ startBpm: 120, endBpm: 60 }), rat(0), rat(1)));
     expect(gameEnd(h.song)).toEqual(rat(1, 2));
     expect(texts(h.song)[0]).toMatch(/r4t\d+$/);
-    // 정식 게임 출력도 첫 악보가 끝 쉼표까지 이어진다
+    // 게임 출력은 두 악보가 함께 곡 끝까지 간다 (sheetEnd)
     const out = gameScores(h.song, 3);
-    expect(parseMml(out[0]!.texts[0]!.text).gameEnd).toEqual(rat(1, 2));
+    expect(parseMml(out[0]!.texts[0]!.text).gameEnd).toEqual(rat(1));
     h.undo();
     expect(texts(h.song)).toEqual(texts(song));
     expect(h.song.tempo).toEqual(song.tempo);

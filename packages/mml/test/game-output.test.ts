@@ -93,7 +93,11 @@ describe("splitSong 악보마다", { timeout: 30_000 }, () => {
     const r = splitSong(s, { ...MOBILE_PROFILE, charLimitPerScore: 40 }, { gapMs: null });
     expect(r.parts.length).toBeGreaterThan(1);
     for (const part of r.parts) {
-      for (const text of part.texts) expect(parseMml(text.text).tempo.some((e) => eq(e.at, rat(0)) && e.bpm === 150)).toBe(true);
+      for (const text of part.texts) {
+        // 템포는 그 악보 글이나, 한도 때문에 더한 템포 트랙에 있다
+        const tempo = [text.text, part.tempoTracks.get(text.trackId) ?? ""].flatMap((x) => parseMml(x).tempo);
+        expect(tempo.some((e) => eq(e.at, rat(0)) && e.bpm === 150)).toBe(true);
+      }
       if (part === r.parts.at(-1)) continue;
       const length = { n: part.end.n * part.start.d - part.start.n * part.end.d, d: part.end.d * part.start.d };
       for (const text of part.texts) {
@@ -122,21 +126,21 @@ describe("gameScores 원문과 출력기 글 가운데 짧은 쪽 (점검 S12)",
     // 출력기는 n을 쓰지 않아 원문보다 길다
     expect(optimizeMml(a.notes).text.length).toBeGreaterThan(a.mml!.text.length);
     const text = gameScores(song([a], [{ at: rat(0), bpm: 120 }]), 6)[0]!.texts[0]!.text;
-    expect(text).toBe("l8cn24cn24cn24cn24");
+    expect(text).toBe("l8v8cn24cn24cn24cn24");
   });
 
   it("원문의 주석·빈칸은 벗기고 t는 곡 템포로 다시 적는다", () => {
     // 원문 t90은 곡 템포(150, 4분 뒤 90)와 다르다: 지도가 진짜 값
     const a = withText("a", "t90 l8 /* 앞 */ cn24cn24\ncn24cn24");
     const text = gameScores(song([a], [{ at: rat(0), bpm: 150 }, { at: rat(1, 4), bpm: 90 }]), 6)[0]!.texts[0]!.text;
-    expect(text).toBe("l8t150cn24t90cn24cn24cn24");
+    expect(text).toBe("l8t150v8cn24t90cn24cn24cn24");
     expect(tempoOf([text])).toEqual(["0/1:150", "1/4:90"]);
   });
 
   it("템포를 넣지 않는 붙여넣기는 원문 t를 지운 글을 쓴다", () => {
     const a = withText("a", "t90l8cn24cn24cn24cn24");
     const r = gamePaste(song([a], [{ at: rat(0), bpm: 90 }]), ["a"], 6, 6, { tempo: false });
-    expect(r.text).toBe("MML@l8cn24cn24cn24cn24;");
+    expect(r.text).toBe("MML@l8v8cn24cn24cn24cn24;");
     expect(r.asIs).toEqual([]);
   });
 
@@ -255,14 +259,14 @@ describe("gamePaste 여러 악보에서 고른 트랙", () => {
     expect(tempoOf(q.texts.map((x) => x.text))).toEqual(["1/2:90"]);
   });
 
-  it("고른 트랙 길이까지의 템포만, 고른 템포 지도를 주면 그것을 쓴다", () => {
+  it("곡 끝까지의 템포를 넣고(먼저 끝나는 트랙도), 고른 템포 지도를 주면 그것을 쓴다", () => {
     const s = many();
     const longSong = { ...s, tracks: s.tracks.map((t) => (t.id === "z" ? track("z", "p2", "g1g1g1") : t)) };
-    expect(tempoOf(gamePaste(longSong, ["a", "b"], 6, 6, { tempo: true }).texts.map((x) => x.text))).toEqual(["0/1:150"]);
+    expect(tempoOf(gamePaste(longSong, ["a", "b"], 6, 6, { tempo: true }).texts.map((x) => x.text))).toEqual(["0/1:150", "2/1:90", "3/1:90"]);
     const long = gamePaste(longSong, ["a", "z"], 6, 6, { tempo: true });
     expect(tempoOf(long.texts.map((x) => x.text))).toEqual(["0/1:150", "2/1:90"]);
     const picked = gamePaste(many(), ["f"], 6, 6, { tempo: true, tempoMap: [{ at: rat(0), bpm: 100 }] });
-    expect(tempoOf(picked.texts.map((x) => x.text))).toEqual(["0/1:100"]);
+    expect(tempoOf(picked.texts.map((x) => x.text))).toEqual(["0/1:100", "1/1:100"]);
   });
 
   it("원문 끝 쉼표로 늘인 길이를 지킨다 (템포를 꺼도 끝 쉼표 뒤 t는 게임 기본 t120)", () => {
@@ -291,8 +295,8 @@ describe("gamePaste 여러 악보에서 고른 트랙", () => {
     const mixed = { ...s, tracks: s.tracks.map((t) => (t.id === "u" ? own : t)) };
     const choices = pasteTempoChoices(mixed, ["a", "u"], 6);
     expect(choices.map((c) => [c.key, c.scores, c.tempo.map((e) => e.bpm)])).toEqual([
-      ["song", [0], [150]],
-      ["u", [1], [100]],
+      ["song", [0], [150, 90]],
+      ["u", [1], [100, 90]],
     ]);
   });
 });
@@ -352,7 +356,7 @@ describe("gameScores와 gamePaste 글자 수", () => {
 
 describe("화면 글을 그대로 쓸 때(출력기로 못 쓰는 트랙) 게임이 막는 빈칸을 벗긴다", () => {
   it("주석·빈칸·줄바꿈과 건너뛴 모르는 글자를 지운다 (게임은 `c 4`를 사용할 수 없는 악보로 막는다)", () => {
-    expect(gameReadyText("c4 d4\n/* 메모 */e8 f 4 g")).toBe("c4d4e8fg");
+    expect(gameReadyText("c4 d4\n/* 메모 */e8 f 4 g")).toBe("v8c4d4e8fg");
   });
 
   it("게임 길이로 쓸 수 없는 음이 든 트랙은 blocked로 자리를 알린다. 글에는 음이 모두 있고 빈칸이 없다", () => {

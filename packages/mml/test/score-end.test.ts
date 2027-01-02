@@ -89,14 +89,14 @@ describe("다시 쓰는 출력의 악보 길이 (Codex 4차 재현 A)", () => {
     expect(end(trackSource(compact, compact.tracks[0]!).text)).toEqual(rat(1));
   });
 
-  it("짧은 악보는 다른 악보 템포 때문에 늘어나지 않는다 (Codex 4차 1번)", () => {
-    // 악보 A는 1/4에서 끝난다. [1/2, 끝)을 60으로 바꿔도 A 붙여넣기에 쉼표와 t60을 붙이지 않는다
+  it("짧은 악보의 글은 다른 악보와 같은 자리, 같은 템포로 끝난다 (예전에는 자기 길이로 끝내 합주 반복이 어긋났다)", () => {
+    // 악보 A는 1/4에서 끝난다. [1/2, 끝)을 60으로 바꿔도 A 곡의 음은 그대로고, A 붙여넣기는 곡 끝(2)까지 쉼표와 t60을 붙인다
     const s = song([track("a", "p1", "t100c4r1"), track("b", "p2", "t100e1f1")]);
     const next = new History(s).run(changeTempos({ mode: "set", value: 60 }, rat(1, 2)));
     const a = gameScores(next, 6)[0]!;
     expect(a.trackIds).toEqual(["a"]);
-    expect(parseMml(a.texts[0]!.text).gameEnd).toEqual(rat(1, 4));
-    expect(parseMml(a.texts[0]!.text).tempo.map((e) => e.bpm)).toEqual([100]);
+    expect(parseMml(a.texts[0]!.text).gameEnd).toEqual(rat(2));
+    expect(parseMml(a.texts[0]!.text).tempo.map((e) => e.bpm)).toEqual([100, 60, 60]);
   });
 });
 

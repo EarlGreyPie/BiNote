@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastWithWhite, onAccent } from "../src/onAccent";
+import { accentFill, contrast, contrastWithWhite, deriveAccent, onAccent } from "../src/onAccent";
 
 /**
  * tokens.css는 모비캣이 ui-tokens.json에서 만든 파일을 그대로 넣는다(이 저장소에서는 만들지 않는다).
@@ -22,12 +22,12 @@ const same = (a: string | undefined, b: string | number) => expect(a?.toLowerCas
 
 describe("공통 UI 규격 토큰: tokens.css와 ui-tokens.json이 어긋나지 않는다", () => {
   it("판 번호", () => {
-    expect(css).toContain(`ui-tokens.json ${t.version}판`);
+    expect(css).toContain(`ui-tokens.json ${t.version}에서`);
   });
 
   it("글자·여백·움직임·그림자·층·편집 판 공통 값", () => {
     const root = vars(":root");
-    for (const [k, v] of Object.entries<{ size: number; weight: number }>(t.type)) same(root.get(`--type-${kebab(k)}`), `${v.weight} ${v.size}px var(--font-body)`);
+    for (const [k, v] of Object.entries<{ size: number; weight: number; line?: number }>(t.type)) if (!k.startsWith("$")) same(root.get(`--type-${kebab(k)}`), `${v.weight} ${k === "body" ? `var(--body-size,${v.size}px)` : `${v.size}px`}${v.line ? `/${v.line}` : ""} var(--font-body)`);
     for (const [k, v] of Object.entries(t.space)) same(root.get(`--space-${k}`), `${v}px`);
     for (const k of ["fast", "base", "slow"]) same(root.get(`--motion-${k}`), `${t.motion[k]}ms`);
     for (const [k, v] of Object.entries<string>(t.elevation)) if (!k.startsWith("$")) same(root.get(`--elevation-${k}`), v);
@@ -62,7 +62,7 @@ describe("공통 UI 규격 토큰: tokens.css와 ui-tokens.json이 어긋나지 
     const list = (fonts: string[]) => fonts.map((f) => (f.includes(" ") ? `'${f}'` : f)).join(",") + ",sans-serif";
     same(vars(":root").get("--font-body"), list(t.font.locale.ko));
     for (const lang of ["ja", "zh-Hans", "zh-Hant"]) {
-      const m = css.match(new RegExp(`:root:lang\\(${lang}\\)\\{\\s*--font-body:([^;]*);`));
+      const m = css.match(new RegExp(`:root:lang\\(${lang}\\)[^{]*\\{\\s*--font-body:([^;]*);`));
       expect(m?.[1], lang).toBe(list(t.font.locale[lang]));
     }
   });
@@ -99,15 +99,53 @@ describe("공통 UI 규격 토큰: tokens.css와 ui-tokens.json이 어긋나지 
     same(dark.get("--event-memo"), "#F29AB8");
   });
 
-  it("주 동작 단추: 채움은 기준색 그대로, 글 색은 원본 판단과 같다 (MOBICAT 짙은 글, 바이노트 흰 글)", () => {
+  it("주 동작 버튼: 면과 글자 색은 원본 판단과 같다 (MOBICAT 짙은 글, 바이노트 흰 글)", () => {
     for (const [name, a] of Object.entries<any>(t.accent)) {
       if (a === null || typeof a !== "object") continue;
-      expect(a.fill, name).toBe(a.base);
-      expect(onAccent(a.base, t.accent.onLight, t.accent.onDark), name).toBe(a.on);
+      expect(accentFill(a.base, t.accent.onLight, t.accent.onDark), name).toBe(a.fill);
+      expect(onAccent(a.fill, t.accent.onLight, t.accent.onDark), name).toBe(a.on);
     }
     const root = vars(":root");
     expect(root.get("--accent-fill")).toBe("var(--accent)");
     same(root.get("--on-accent"), t.accent.mobicat.on);
     expect(contrastWithWhite("#3B6FD8")).toBeGreaterThan(4.5);
+  });
+
+  it("강조색에서 계산한 값(면·옅은 바탕·글자·포커스)은 표준의 표와 같다", () => {
+    const white = t.color["modern-minimal-light"];
+    const surfaces: Record<string, any> = { dark: t.color["modern-minimal-dark"], light: white, gray: { ...white, ...t.lightBackground.gray } };
+    let seen = 0;
+    for (const [name, a] of Object.entries<any>(t.accents)) {
+      if (name === "rule" || name.startsWith("$")) continue;
+      for (const [mode, want] of Object.entries<any>(a)) {
+        expect(deriveAccent(want.base, surfaces[mode]), `${name} ${mode}`).toEqual({ soft: want.soft, text: want.text, focus: want.focus });
+        expect(accentFill(want.base, t.accent.onLight, t.accent.onDark), `${name} ${mode}`).toBe(want.fill);
+        expect(onAccent(want.fill, t.accent.onLight, t.accent.onDark), `${name} ${mode}`).toBe(want.on);
+        seen++;
+      }
+    }
+    expect(seen).toBe(12);
+  });
+
+  it("어떤 강조색이든 면 위의 글자는 흰 글 4.5 : 1, 짙은 글 8.6 : 1을 넘는다", () => {
+    const { textContrast, darkTextContrast, darkThemeTextContrast } = t.accents.rule;
+    expect([textContrast, darkTextContrast, darkThemeTextContrast["modern-minimal-dark"]]).toEqual([4.5, 8.6, 6.3]);
+    for (let r = 0; r < 256; r += 51)
+      for (let g = 0; g < 256; g += 51)
+        for (let b = 0; b < 256; b += 51) {
+          const base = `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+          const fill = accentFill(base);
+          const on = onAccent(fill);
+          expect(contrast(on, fill), base).toBeGreaterThanOrEqual(on === "#FFFFFF" ? textContrast : darkTextContrast);
+        }
+  });
+
+  it("버튼의 호버와 누름에 섞는 비율은 controls.css의 처음 값과 같다 (밝은 테마)", () => {
+    const controls = read("../controls.css");
+    const { hover, pressed } = t.accents.rule.buttonState.lightTheme;
+    for (const kind of ["primary", "danger"]) {
+      expect(controls).toMatch(new RegExp(`--${kind}-hover-amount, ${hover[1]}%\\)`));
+      expect(controls).toMatch(new RegExp(`--${kind}-press-amount, ${pressed[1]}%\\)`));
+    }
   });
 });

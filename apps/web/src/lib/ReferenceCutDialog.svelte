@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from "./ask.svelte";
   import { t } from "./i18n.svelte";
   import { clock } from "./time";
   import { computePeaks, peakRange, type Peaks } from "./waveform";
@@ -328,10 +329,12 @@
     focusSelected();
   }
 
-  function dropSource(s: CutSource) {
+  async function dropSource(s: CutSource) {
     if (locked()) return;
     const count = clipsOf(session.plan, s.id);
-    if (count > 0 && !confirm(t("ui.cutRemoveSourceAsk", { name: s.name, count }))) return;
+    if (count > 0 && !(await ask({ title: t("ui.askCutRemove", { name: s.name }), body: t("ui.askCutRemoveBody", { count }), action: t("ui.askCutRemoveAction"), danger: true }))) return;
+    // 묻는 동안 굽기가 시작되었으면 그대로 둔다
+    if (locked()) return;
     stopListening();
     session.plan = removeSource(session.plan, s.id);
     session.forget(s.id);
@@ -820,18 +823,25 @@
   }
 
   /** 닫기 전: 굽는 중이면 막고, 구웠는데 저장하지 않았으면 한 번 묻는다 */
-  function canClose(): boolean {
-    if (baking !== undefined) return false;
-    if (done && !saved) return confirm(t("ui.cutUnsavedAsk"));
-    return true;
+  let asking = false;
+  async function close() {
+    if (baking !== undefined || asking) return;
+    if (done && !saved) {
+      asking = true;
+      const leave = await ask({ title: t("ui.askCutUnsaved"), body: t("ui.askCutUnsavedBody"), action: t("ui.askCutUnsavedAction"), danger: true });
+      asking = false;
+      if (!leave) return;
+    }
+    dialog.close();
   }
-
-  function close() {
-    if (canClose()) dialog.close();
+  /** Esc: 물어볼 것이 있을 수 있으므로 바로 닫지 않는다 */
+  function oncancel(e: Event) {
+    e.preventDefault();
+    void close();
   }
 </script>
 
-<dialog bind:this={dialog} class="reference-cut" {onclose} oncancel={(e) => !canClose() && e.preventDefault()}>
+<dialog bind:this={dialog} class="reference-cut" {onclose} {oncancel}>
   <header>
     <h2>{t("ui.cutTitle")}</h2>
     <button class="small" onclick={close}>{t("ui.close")}</button>
@@ -1029,7 +1039,7 @@
       </section>
     {/if}
 
-    {#each notes as n, k (k)}<p class="note">{n}</p>{/each}
+    {#each notes as n, k (k)}<p class="msg-warn">{n}</p>{/each}
 
     <footer class="actions">
       <span class:over={total > limits.resultSeconds}>{t("ui.cutResult", { length: clock(total), limit: clock(limits.resultSeconds) })}</span>
@@ -1110,7 +1120,7 @@
     border-radius: var(--radius-check);
   }
   .row.selected {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    background: var(--accent-soft);
   }
   .num {
     width: 1.6em;
@@ -1196,14 +1206,13 @@
   .over {
     color: var(--danger);
   }
-  .note {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
   .why,
   .small-note {
     margin: 4px 0;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .done {
     border-top: none;

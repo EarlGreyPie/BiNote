@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { bpmAt, rat, toFloat, type BarRange } from "@mmlce/core";
   import type { TempoCurve, TempoRamp } from "@mmlce/mml";
   import BarTargetRow, { initialRampMode, rampTarget, type BarMode, type RampTarget } from "./BarTargetRow.svelte";
@@ -187,7 +188,10 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.tempoRamp")}</h2>
+{/snippet}
   <BarTargetRow name="tempo-ramp-bars" ramp {loopBars} {loopRange} {notesRange} bind:mode={barMode} bind:text={barText} />
   <div class="seg">
     <button class:on={direction < 0} onclick={() => preset(true)}>{t("ui.tempoRampRit")}</button>
@@ -230,11 +234,11 @@
   </div>
   <label class="check"><input type="checkbox" bind:checked={restore} /> {view && view.spans.length === 1 ? t("ui.tempoRampRestore", { bpm: view.back }) : t("ui.tempoRampRestoreMany")}</label>
   <label class="check" title={t("ui.tempoRampNoSplitHelp")}><input type="checkbox" bind:checked={noSplit} /> {t("ui.tempoRampNoSplit")}</label>
-  {#if !noSplit && splitPending}<p class="warn">{t("ui.tempoRampSplitPending")}</p>{/if}
+  {#if !noSplit && splitPending}<p class="msg-warn">{t("ui.tempoRampSplitPending")}</p>{/if}
   {#if barMode === "typed" && barText.trim() !== "" && result === "invalid"}
-    <p class="warn">{t("ui.tempoRampBarsNoBeat")}</p>
+    <p class="msg-warn">{t("ui.tempoRampBarsNoBeat")}</p>
   {:else if result === "none"}
-    <p class="warn">{t("ui.tempoChangeNoBars")}</p>
+    <p class="msg-error">{t("ui.tempoChangeNoBars")}</p>
   {/if}
   {#if view}
     {#if graph}
@@ -248,7 +252,7 @@
       </svg>
     {/if}
     {#if view.steps.length === 0}
-      <p class="warn">{t(view.spans.every((s) => s.skipped === "empty") ? "ui.tempoRampNone" : "ui.tempoRampNothing")}</p>
+      <p class="msg-warn">{t(view.spans.every((s) => s.skipped === "empty") ? "ui.tempoRampNone" : "ui.tempoRampNothing")}</p>
     {/if}
     {#if view.spans.length > 0}
       <ul class="rows">
@@ -261,10 +265,10 @@
       </ul>
     {/if}
     {#if skipped.length > 0 && writing.length > 0}<p class="muted">{t("ui.tempoRampSkipped", { n: skipped.length })}</p>{/if}
-    {#if lonely}<p class="warn">{t("ui.tempoRampLonely")}</p>{/if}
-    {#if crowded}<p class="warn">{t("ui.tempoRampCrowded")}</p>{:else if short}<p class="muted">{t("ui.tempoRampShort")}</p>{/if}
-    {#if view.replaced > 0}<p class:warn={view.replaced >= 5} class:muted={view.replaced < 5}>{t("ui.tempoRampReplaced", { n: view.replaced })}</p>{/if}
-    {#if failedText}<p class="warn">{failedText}</p>{/if}
+    {#if lonely}<p class="msg-warn">{t("ui.tempoRampLonely")}</p>{/if}
+    {#if crowded}<p class="msg-warn">{t("ui.tempoRampCrowded")}</p>{:else if short}<p class="muted">{t("ui.tempoRampShort")}</p>{/if}
+    {#if view.replaced > 0}<p class:msg-warn={view.replaced >= 5} class:muted={view.replaced < 5}>{t("ui.tempoRampReplaced", { n: view.replaced })}</p>{/if}
+    {#if failedText}<p class="msg-error">{failedText}</p>{/if}
     {#if view.rows.length > 0}
       <p class="muted">{t("ui.tempoRampChars", { limit })}</p>
       <ul class="rows">
@@ -273,19 +277,19 @@
         {/each}
       </ul>
     {/if}
-    {#if over}<p class="warn">{t("ui.tempoRampOver")}</p>{/if}
+    {#if over}<p class="msg-warn">{t("ui.tempoRampOver")}</p>{/if}
     {#if clampedSpans.length > 0}
-      <p class="warn">
+      <p class="msg-warn">
         {t("ui.tempoRampClamp", { min: tempoRange.min, max: tempoRange.max })}{#if view.spans.length > 1}
           {" "}({t("ui.tempoRampClampSpans", { spans: clampedSpans.join(", ") })}){/if}
       </p>
     {/if}
   {/if}
-  <div class="actions">
-    <span class="spacer"></span>
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={!view || view.steps.length === 0} onclick={apply}>{t("ui.eventApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -354,13 +358,13 @@
     opacity: 0.6;
   }
   .warn {
-    color: var(--warn, #c48a00);
+    color: var(--danger);
+  }
+  .msg-error,
+  .msg-warn {
     margin: 6px 0 0;
   }
   .muted {
     margin: 6px 0 0;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

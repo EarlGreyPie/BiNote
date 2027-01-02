@@ -13,8 +13,9 @@ import type { GridNote } from "./quantize.js";
  * - strong: 센 음부터 / long: 긴 음부터
  * - doubled (겹친 음 이름부터): 함께 울리는 다른 음과 음 이름이 같은(옥타브로 겹친) 음부터 빼고, 그래도 넘치면 outer로 고른다.
  *   화음 구성음이 더 남는 대신 옥타브로 두껍게 낸 소리가 얇아진다
+ * - score (중요한 음 남기기): 음 점수(weigh)가 가장 낮은 음부터 하나씩 뺀다. 하나 뺄 때마다 남은 음끼리 다시 견준다
  */
-export type CompressPreset = "outer" | "top" | "bottom" | "strong" | "long" | "doubled";
+export type CompressPreset = "outer" | "top" | "bottom" | "strong" | "long" | "doubled" | "score";
 
 /**
  * 넘치는 자리에서 남기는 차례
@@ -41,6 +42,8 @@ export interface CompressOptions {
   readonly order?: CompressOrder;
   /** 소리가 줄지 않고 이어지는 악기 (fresh에서 긴 선율을 지킬지). @mmlce/core holdsTone */
   readonly holds?: boolean;
+  /** preset score에서 음 점수 (클수록 지킨다). sounding = 그 자리에 아직 남아 있는 다른 음의 높이. 없으면 score는 outer와 같다 */
+  readonly weigh?: (note: GridNote, sounding: readonly number[]) => number;
 }
 
 export interface CompressResult {
@@ -65,7 +68,7 @@ interface Live {
 
 export function compressChords(input: readonly GridNote[], options: CompressOptions): CompressResult {
   const max = Math.max(1, options.max);
-  const preset = options.preset ?? "outer";
+  const preset = options.preset === "score" && !options.weigh ? "outer" : (options.preset ?? "outer");
   const split = options.split ?? 60;
   // 손을 파트로 모르면 그 자리 화음에서 가장 넓게 벌어진 음 사이를 손 경계로 본다
   // (MMLCS 27곡 검사: 위아래 성부 음높이 차가 대부분 10~22반음이라 경계가 잘 드러난다)
@@ -110,7 +113,7 @@ export function compressChords(input: readonly GridNote[], options: CompressOpti
     if (all.length > max) {
       chordSplit = gapSplit(all.map((l) => l.note.pitch), split);
       const first = options.order === "fresh" ? freshFirst(sounding, fresh, max, isProtected, options.holds ?? false) : undefined;
-      const keep = choose(all, max, preset, handOf, isProtected, options.dropFirst ?? "both", first);
+      const keep = choose(all, max, preset, handOf, isProtected, options.dropFirst ?? "both", first, options.weigh);
       for (const l of all) {
         if (keep.has(l)) continue;
         if (fresh.includes(l)) {
@@ -167,17 +170,18 @@ function choose(
   isProtected: (n: GridNote) => boolean,
   dropFirst: "both" | "right" | "left",
   stages?: readonly (readonly Live[])[],
+  weigh?: CompressOptions["weigh"],
 ): Set<Live> {
   const keep = new Set<Live>();
   if (stages) {
     for (const stage of stages) {
       if (keep.size >= max) break;
       if (keep.size + stage.length <= max) for (const l of stage) keep.add(l);
-      else fillStage(keep, stage, max, preset, handOf, isProtected, dropFirst, stage === stages[1], true);
+      else fillStage(keep, stage, max, preset, handOf, isProtected, dropFirst, stage === stages[1], true, weigh);
     }
     return keep;
   }
-  fillStage(keep, all, max, preset, handOf, isProtected, dropFirst, preset === "doubled", preset === "doubled");
+  fillStage(keep, all, max, preset, handOf, isProtected, dropFirst, preset === "doubled", preset === "doubled", weigh);
   return keep;
 }
 
@@ -219,6 +223,28 @@ function withoutDoubled(candidates: readonly Live[], keep: ReadonlySet<Live>, ro
   return left;
 }
 
+/** 남는 자리(room)에 들 때까지 점수가 가장 낮은 음을 하나씩 뺀 후보. 점수가 같으면 화음 가운데 음부터 뺀다 */
+function heaviest(candidates: readonly Live[], keep: ReadonlySet<Live>, room: number, weigh: NonNullable<CompressOptions["weigh"]>): Live[] {
+  const left = [...candidates].sort((a, b) => b.note.pitch - a.note.pitch);
+  while (left.length > Math.max(0, room)) {
+    const sounding = [...keep, ...left];
+    let out = 0;
+    let least = Infinity;
+    let inner = -1;
+    left.forEach((l, i) => {
+      const w = weigh(l.note, sounding.filter((x) => x !== l).map((x) => x.note.pitch));
+      const depth = Math.min(i, left.length - 1 - i);
+      if (w < least - 1e-9 || (w <= least + 1e-9 && depth > inner)) {
+        out = i;
+        least = w;
+        inner = depth;
+      }
+    });
+    left.splice(out, 1);
+  }
+  return left;
+}
+
 /** all에서 프리셋 차례로 골라 keep을 max개까지 채운다. ends면 맨위음·맨아래음을 먼저 남긴다 (outer·doubled).
  *  countKept면 이미 남긴 음(앞 단계, 보호한 음, 양끝)을 그 손의 몫으로 센다: 양손 반반은 그만큼 덜 받고, 먼저 뺄 손을 골랐으면
  *  더 끝에 있는 음이 이미 남은 쪽은 끝 음을 또 챙기지 않는다. 예전 차례는 결과를 그대로 두려고 끈다 */
@@ -232,6 +258,7 @@ function fillStage(
   dropFirst: "both" | "right" | "left",
   ends: boolean,
   countKept: boolean,
+  weigh?: CompressOptions["weigh"],
 ): void {
   // 보호한 음 먼저 (넘치면 높은 음부터)
   for (const l of [...all].filter((l) => isProtected(l.note)).sort((a, b) => b.note.pitch - a.note.pitch)) {
@@ -258,6 +285,9 @@ function fillStage(
       break;
     case "long":
       fill(rest.sort((a, b) => cmp(b.end, a.end) || b.note.pitch - a.note.pitch));
+      break;
+    case "score":
+      fill(heaviest(rest, keep, max - keep.size, weigh!));
       break;
     case "outer":
     case "doubled": {

@@ -5,8 +5,8 @@ import { expect, exportMml, openApp, pasteAsNewSong, test } from "./fixtures";
 test("곡 교정: 샘플 끝 뒤 꼬리를 줄이고 실행 취소 한 번에 돌아간다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
   await openApp(page);
-  // 피아노 o4c 샘플은 t120에서 약 3.3초: 온음표 셋을 이은 사슬의 뒤는 게임에서 소리가 없다
-  await pasteAsNewSong(page, "MML@t120o4c1&c1&c1c4,t120o5c1&c1&c1c4;");
+  // 피아노 o4c 샘플은 t120에서 약 3.3초: 온음표 다섯을 이은 사슬의 뒤는 게임에서 소리가 없다
+  await pasteAsNewSong(page, "MML@t120o4c1&c1&c1&c1&c1c4,t120o5c1&c1&c1&c1&c1c4;");
   const before = await exportMml(page);
   await page.getByRole("button", { name: "실험실", exact: true }).click();
   await page.getByRole("menuitem", { name: /^선택·고치기/ }).click();

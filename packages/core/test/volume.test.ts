@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeVolumes, dbOfVolume, headsInSpan, MOBILE_PROFILE, rat, volumeForDb, volumeSpan, type Note } from "../src/index.js";
+import { changeVolumes, dbOfVolume, headsInSpan, MOBILE_PROFILE, quietestVolume, rat, volumeForDb, volumeSpan, type Note } from "../src/index.js";
 
 const note = (id: string, start: number, vol: number, tie: Note["tie"] = "none"): Note => ({ id, start: rat(start, 4), dur: rat(1, 4), pitch: 60, vol, tie });
 const vols = (notes: readonly Note[]) => notes.map((n) => `${n.id}${n.vol}`).join(" ");
@@ -38,6 +38,17 @@ describe("볼륨 일괄 조정", () => {
     expect(vols(back.notes)).toBe("a14 b14 c10");
     // v0(소리 없음)도 +1이면 v1
     expect(vols(changeVolumes([note("z", 0, 0)], { kind: "shift", by: 1 }, MOBILE_PROFILE).notes)).toBe("z1");
+  });
+
+  it("트랙 볼륨 −/+ (keepSilent): v0은 그대로 두고, 내릴 때 소리 나는 가장 작은 v에서 멈춘다", () => {
+    const notes = [note("z", 0, 0), note("a", 1, 1), note("b", 2, 2), note("c", 3, 15)];
+    const up = changeVolumes(notes, { kind: "shift", by: 1, keepSilent: true }, MOBILE_PROFILE);
+    expect(vols(up.notes)).toBe("z0 a2 b3 c15");
+    expect([up.count, up.changed, up.clamped]).toEqual([4, 2, 1]);
+    const down = changeVolumes(notes, { kind: "shift", by: -1, keepSilent: true }, MOBILE_PROFILE);
+    expect(vols(down.notes)).toBe("z0 a1 b1 c14");
+    expect([down.changed, down.clamped]).toEqual([2, 1]);
+    expect(quietestVolume(MOBILE_PROFILE)).toBe(1);
   });
 
   it("긴 음 맞추기: 잃은 dB만큼 올리기만 하고, maxUp·v최대에서 멈춘 수를 따로 센다", () => {
@@ -89,21 +100,21 @@ describe("볼륨 일괄 조정", () => {
     expect([tail.count, tail.viaTie, tail.changed]).toEqual([2, 1, 2]);
     const shifted = changeVolumes(tied, { kind: "shift", by: -2 }, MOBILE_PROFILE, new Set(["c"]));
     expect(vols(shifted.notes)).toBe("a7 b7 c7 d9");
-    expect(volumeSpan([note("a", 0, 9, "next"), note("b", 1, 3)], new Set(["b"]))).toEqual([9, 9]);
+    expect(volumeSpan([note("a", 0, 9, "next"), note("b", 1, 3)], new Set(["b"]), true)).toEqual([9, 9]);
   });
 
   it("v 범위: 사슬 첫 음만 센다", () => {
-    expect(volumeSpan([note("a", 0, 9, "next"), { ...note("b", 1, 3) }, note("c", 2, 13)])).toEqual([9, 13]);
-    expect(volumeSpan(base, new Set())).toBeUndefined();
+    expect(volumeSpan([note("a", 0, 9, "next"), { ...note("b", 1, 3) }, note("c", 2, 13)], undefined, true)).toEqual([9, 13]);
+    expect(volumeSpan(base, new Set(), true)).toBeUndefined();
   });
 
   it("자리 범위: [start, end) 안에서 시작하는 사슬 첫 음만, 앞에서 이어 들어온 사슬은 빼고 밖으로 이어지는 사슬은 넣는다", () => {
     // 4분음표 자리 0..3. a&b는 0에서 시작해 1로 이어진다, c는 2, d&e는 3에서 시작해 4로 넘어간다
     const notes = [note("a", 0, 9, "next"), note("b", 1, 9), note("c", 2, 10), note("d", 3, 11, "next"), note("e", 4, 11)];
     // 반 마디 뒤 반 = 2/4..4/4
-    expect([...headsInSpan(notes, rat(1, 2), rat(1))]).toEqual(["c", "d"]);
+    expect([...headsInSpan(notes, rat(1, 2), rat(1), true)]).toEqual(["c", "d"]);
     // 1/4..2/4: b는 a에서 이어 들어온 음이라 넣지 않는다
-    expect([...headsInSpan(notes, rat(1, 4), rat(1, 2))]).toEqual([]);
-    expect([...headsInSpan(notes, rat(0), rat(1, 4))]).toEqual(["a"]);
+    expect([...headsInSpan(notes, rat(1, 4), rat(1, 2), true)]).toEqual([]);
+    expect([...headsInSpan(notes, rat(0), rat(1, 4), true)]).toEqual(["a"]);
   });
 });

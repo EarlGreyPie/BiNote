@@ -104,14 +104,14 @@ describe("compactSong 원문보다 길게 쓰지 않기 (점검 S12)", () => {
     const song = one("t120 /* 머리 */ l8 cn24cn24\ncn24cn24");
     const r = compactResult(song);
     expect(r.kept).toBeUndefined();
-    expect(r.song.tracks[0]!.mml!.text).toBe("l8t120cn24cn24cn24cn24");
+    expect(r.song.tracks[0]!.mml!.text).toBe("l8t120v8cn24cn24cn24cn24");
     expect(mergeTies(r.song.tracks[0]!.notes)).toEqual(mergeTies(song.tracks[0]!.notes).map((n) => expect.objectContaining({ start: n.start, dur: n.dur, pitch: n.pitch })));
     expect(parseTrackText("a", r.song.tracks[0]!.mml!).tempo).toEqual(song.tempo);
   });
 
   it("출력기 글이 더 짧으면 지금처럼 출력기 글을 쓴다", () => {
     const song = one("c8 c8 c8 c8 c8 c8");
-    expect(compactResult(song).song.tracks[0]!.mml!.text).toBe("l8cccccc");
+    expect(compactResult(song).song.tracks[0]!.mml!.text).toBe("l8v8cccccc");
   });
 });
 

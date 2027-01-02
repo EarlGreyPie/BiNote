@@ -139,3 +139,12 @@ describe("편집기 화음 감쇠", () => {
     expect(attenuatedVolume(9, 4, law, MOBILE_PROFILE)).toBeLessThan(9);
   });
 });
+
+describe("타악기가 섞인 악보의 화음 감쇠", () => {
+  for (const split of ["pitch", "role", "none"] as const) {
+    it(`드럼은 가락의 함께 울린 수에 넣지 않고, 드럼 v도 가락 때문에 낮추지 않는다 (${split})`, () => {
+      const tr: AttenuationTrack[] = [track("a", [note("a1", 0, 24, 60)]), track("b", [note("b1", 0, 24, 57)]), { ...track("d", [note("d1", 0, 24, 57)]), percussion: true }];
+      expect(vols(attenuateChordVolumes(tr, all(tr), opts({ split }), MOBILE_PROFILE), tr)).toEqual([[9], [9], [10]]);
+    });
+  }
+});

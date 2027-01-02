@@ -21,22 +21,6 @@
     provide: (f) => View.decorations.from(f),
   });
 
-  /** 재생 중 지금 울리는 음 표시 (3MLE처럼 글에서 재생 자리를 따라간다) */
-  const markPlaying = StateEffect.define<{ from: number; to: number } | null>();
-  const playingMark = Decoration.mark({ class: "cm-playing-note" });
-  const playingNote = StateField.define<DecorationSet>({
-    create: () => Decoration.none,
-    update(marks, tr) {
-      marks = marks.map(tr.changes);
-      for (const e of tr.effects) {
-        if (!e.is(markPlaying)) continue;
-        marks = e.value && e.value.to > e.value.from ? Decoration.set([playingMark.range(e.value.from, e.value.to)]) : Decoration.none;
-      }
-      return marks;
-    },
-    provide: (f) => View.decorations.from(f),
-  });
-
   const flushers = new Set<() => void>();
 
   /** 열려 있는 편집기들이 기다리던 입력을 모두 곡에 반영한다 (저장·재생 단축키 전에) */
@@ -71,15 +55,17 @@
 </script>
 
 <script lang="ts">
-  import { defaultKeymap } from "@codemirror/commands";
   import { linter, lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
   import { closeSearchPanel, search } from "@codemirror/search";
-  import { Compartment, EditorState } from "@codemirror/state";
+  import { Compartment, EditorSelection, EditorState, type SelectionRange } from "@codemirror/state";
   import { mmlPad } from "./mmlPad.svelte";
   import { EditorView, keymap } from "@codemirror/view";
   import { onMount, untrack } from "svelte";
   import { i18n, t } from "./i18n.svelte";
   import { mmlHighlight, mmlTheme } from "./mml-highlight";
+  import { playingNote, showPlayingNote } from "./mmlPlayingMark";
+  import { mmlEditorKeymap } from "./mmlEditorKeys";
+  import { multiSelect, selectSameKey } from "./mmlMultiSelect";
   import { searchPhrases } from "./mmlSearch";
   import { autoCloseComment, toggleComment, type TextChange } from "./mmlCommentKeys";
 
@@ -138,27 +124,37 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   /** 조표 맞춤으로 올림·내림을 붙인 뒤의 글 (그 바로 뒤에 친 +·-·#은 붙인 것을 바꾼다). 다른 입력이 끼면 버린다 */
-  let autoAccidental: { readonly doc: EditorState["doc"]; readonly end: number } | undefined;
+  let autoAccidental: { readonly doc: EditorState["doc"]; readonly ends: ReadonlySet<number> } | undefined;
   /** 음 글자 하나를 넣을 글: 조표 맞춤이면 올림·내림을 붙인다 */
   function keyedLetter(state: EditorState, from: number, letter: string): string {
     return /^[a-g]$/.test(letter) && accidental ? letter + accidental(state.doc.sliceString(0, from), letter) : letter;
   }
-  /** 조표 맞춤 글 입력 (키보드). 처리했으면 true */
+  /** 조표 맞춤 글 입력 (키보드). 여러 곳을 선택했으면 자리마다 같게 한다. 처리했으면 true */
   function keyedInput(v: EditorView, from: number, to: number, text: string): boolean {
     const auto = autoAccidental;
     autoAccidental = undefined;
     if (!accidental || v.state.readOnly) return false;
+    const { state } = v;
+    const main = state.selection.main;
+    // 브라우저가 알린 자리가 주 선택과 다르면(글자 조합 등) 그 자리 하나만 다룬다
+    const ranges = main.from === from && main.to === to ? state.selection.ranges : [EditorSelection.range(from, to)];
+    const selection = EditorSelection.create([...ranges], Math.max(0, ranges.indexOf(main)));
     // 붙인 올림·내림 바로 뒤에 직접 친 +·-·#: 붙인 것을 지우고 친 글자로
-    if (/^[+\-#]$/.test(text) && auto && auto.doc === v.state.doc && from === to && from === auto.end) {
-      v.dispatch({ changes: { from: from - 1, to, insert: text }, selection: { anchor: from }, userEvent: "input.type" });
-      return true;
-    }
+    const replaces = (r: SelectionRange) => /^[+\-#]$/.test(text) && auto !== undefined && auto.doc === state.doc && r.empty && auto.ends.has(r.from);
     // 바로 뒤에 올림·내림이 이미 있으면(c+4의 c만 골라 f로 바꿀 때 등) 붙이지 않는다. 붙이면 f++4처럼 겹쳐 높이가 바뀐다
-    if (/^[+\-#]$/.test(v.state.doc.sliceString(to, to + 1))) return false;
-    const insert = keyedLetter(v.state, from, text);
-    if (insert === text) return false;
-    v.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.type" });
-    autoAccidental = { doc: v.state.doc, end: from + insert.length };
+    const letterAt = (r: SelectionRange) => (/^[+\-#]$/.test(state.doc.sliceString(r.to, r.to + 1)) ? text : keyedLetter(state, r.from, text));
+    if (!ranges.some((r) => replaces(r) || letterAt(r) !== text)) return false;
+    const ends: number[] = [];
+    const spec = state.update({ selection }).state.changeByRange((r) => {
+      const start = replaces(r) ? r.from - 1 : r.from;
+      const insert = replaces(r) ? text : letterAt(r);
+      return { changes: { from: start, to: r.to, insert }, range: EditorSelection.cursor(start + insert.length) };
+    });
+    ranges.forEach((r, k) => {
+      if (!replaces(r) && letterAt(r) !== text) ends.push(spec.selection.ranges[k]!.head);
+    });
+    v.dispatch({ ...spec, userEvent: "input.type" });
+    if (ends.length > 0) autoAccidental = { doc: v.state.doc, ends: new Set(ends) };
     return true;
   }
 
@@ -204,16 +200,18 @@
             // 찾기 칸은 Esc로 닫는다 (닫혀 있으면 Esc는 앱의 재생 멈춤으로 간다). Ctrl+F·H·F3은 앱 단축키(keymap.ts)가 searchEditor로 연다
             { key: "Escape", run: closeSearchPanel, scope: "editor search-panel" },
             { key: "Mod-/", run: commentToggle },
-            ...defaultKeymap,
+            selectSameKey,
+            ...mmlEditorKeymap,
           ]),
           // 바꾸기는 글 고치기와 같아서, 잠깐 멈춘 뒤 실행 취소 한 칸으로 곡에 들어간다 (모두 바꾸기도 한 칸)
           search({ top: true }),
+          multiSelect,
           phrases.of(phrasesNow()),
           EditorView.lineWrapping,
           mmlHighlight,
           mmlTheme,
           pickedNote,
-          playingNote,
+          playingNote(),
           linter(null),
           lintGutter(),
           EditorView.updateListener.of((u) => {
@@ -260,17 +258,7 @@
 
   // 재생 자리 표시. 입력 중(포커스)에는 스크롤을 건드리지 않는다
   $effect(() => {
-    const at = playing;
-    if (!view) return;
-    if (!at) {
-      if (view.state.field(playingNote).size > 0) view.dispatch({ effects: markPlaying.of(null) });
-      return;
-    }
-    const length = view.state.doc.length;
-    const from = Math.min(at[0], length);
-    const to = Math.min(at[1], length);
-    const effects = [markPlaying.of({ from, to })];
-    view.dispatch({ effects: follow && !view.hasFocus ? [...effects, View.scrollIntoView(from, { y: "nearest", yMargin: 24 })] : effects });
+    if (view) showPlayingNote(view, playing, follow);
   });
 
   $effect(() => {

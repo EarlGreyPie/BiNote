@@ -127,11 +127,15 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
     if (m) tempo.push({ at: tickToRat(Number(m[1])), bpm: Number(m[2]), channel: -1 });
   }
 
+  const tempoLine = [...tempo];
+
   const time = /^(\d+)\/(\d+)$/.exec(score.get("time") ?? "");
-  if (time) timeSig.unshift({ at: ZERO, beats: Number(time[1]), unit: Number(time[2]) });
+  // [time-signature]에 곡 처음 박자가 있으면 그것이 곡 박자다 (머리의 time=은 기본값 4/4로 남아 있기도 하다)
+  if (time && !timeSig.some((s) => cmp(s.at, ZERO) === 0)) timeSig.unshift({ at: ZERO, beats: Number(time[1]), unit: Number(time[2]) });
 
   const players: Player[] = [];
   const tracks: Track[] = [];
+  const noVolume: string[] = [];
   const nextNoteId = idMaker("n");
 
   raws.forEach((raw, k) => {
@@ -150,7 +154,7 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
       ...(raw.props.get("visible")?.trim().toLowerCase() === "false" ? { visible: false } : {}),
     };
 
-    const player: Player = { id: `p${players.length + 1}`, name: baseName, instrument: instrumentFromProgram(program) };
+    const player: Player = { id: `p${players.length + 1}`, name: baseName, instrument: instrumentFromProgram(program, game) };
     players.push(player);
     let songPlayer: Player | undefined;
 
@@ -163,12 +167,13 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
         songPlayer ??= {
           id: `p${players.length + 1}`,
           name: names.songPlayer(baseName),
-          instrument: instrumentFromProgram(songProgram >= 0 ? songProgram : program),
+          instrument: instrumentFromProgram(songProgram >= 0 ? songProgram : program, game),
         };
         if (!players.includes(songPlayer)) players.push(songPlayer);
         owner = songPlayer;
       }
       const delta = isSong ? startSongDelta : startDelta;
+      const before = tempo.length;
       const track = channelToTrack(
         {
           name: `${baseName} ${names.parts[partIndex] ?? partIndex + 1}`,
@@ -181,7 +186,9 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
         nextNoteId,
         tempo,
         diagnostics,
+        noVolume,
       );
+      tempo.push(...withoutDrifted(tempo.splice(before), tempoLine, partText, game.length, tickToRat(delta)));
       tracks.push({ ...track, ...(Object.keys(mix).length > 0 ? { mix } : {}), ...(isSong ? { mmiSong: true } : {}), mmlDialect: "mabiicco" });
     });
   });
@@ -195,7 +202,21 @@ export function readMmi(text: string, names: MmiNames = KO_NAMES, options: ReadG
     players,
     tracks,
   };
-  return { song, diagnostics };
+  return { song, diagnostics, noVolume };
+}
+
+/**
+ * 마비꼬가 트랙 글에 되풀이해 적은 tempo= 줄의 템포 가운데, 분수로 읽어 자리가 밀린 것을 뺀다.
+ * 템포가 짧게 바뀌었다 돌아오는 곳(t100이 32분음표 셋)에서는 밀린 되풀이가 지나간 템포를 다시 켜서 없던 템포가 생긴다.
+ * 마비꼬 틱으로 읽은 자리가 tempo= 줄과 똑같은데 분수로 읽은 자리는 1틱 넘게 다른 것만 뺀다 (다른 템포는 그대로 둔다)
+ */
+function withoutDrifted(own: readonly ChannelTempo[], line: readonly ChannelTempo[], text: string, limit: LengthLimit, offset: Rat): ChannelTempo[] {
+  const ticks = parseMml(text, { lengths: withTicks(limit, WHOLE_TICKS) }).tempo;
+  return own.filter((e, k) => {
+    const at = ticks[k] && add(ticks[k].at, offset);
+    if (!at || !line.some((l) => l.bpm === e.bpm && cmp(l.at, at) === 0)) return true;
+    return Math.abs(toFloat(sub(e.at, at))) * WHOLE_TICKS <= 1;
+  });
 }
 
 /** 가져올 때 BiNote 악보 하나로 모을 마비꼬 트랙들 (readMmi가 만든 연주자 id, 차례대로) */

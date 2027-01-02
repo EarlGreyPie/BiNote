@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import { floatWindow } from "./floatWindow";
   import { barBeatAt, type GameProfile, type Rat, type Song } from "@mmlce/core";
   import {
     barSpans,
@@ -26,6 +27,7 @@
   } from "@mmlce/mml";
   import type { MessageKey } from "@mmlce/i18n";
   import BarTargetRow, { barTarget, initialBarMode, type BarMode } from "./BarTargetRow.svelte";
+  import DialogFrame from "./DialogFrame.svelte";
   import LinePicker from "./LinePicker.svelte";
   import { t } from "./i18n.svelte";
   import { audible, listenState } from "./listenState";
@@ -58,9 +60,6 @@
   let { song, profile, locked, canonicalOf, maxChords, loopBars, loopRange, loopSpan, colors, ongo, onlisten, onapply, onopen, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
-  $effect(() => {
-    dialog.show();
-  });
 
   const KEY = "mmlce.songFix";
   const initial = loadStored<SongFixChoice>(KEY, (raw) => {
@@ -212,17 +211,13 @@
   });
   const fmt = (n: number) => n.toLocaleString();
   const changes = $derived(plan ? plan.after !== plan.before : false);
-
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      dialog.close();
-    }
-  }
 </script>
 
-<dialog bind:this={dialog} {onclose} {onkeydown} aria-labelledby="song-fix-title">
+<dialog bind:this={dialog} use:floatWindow={{ id: "songFix" }} {onclose} aria-labelledby="song-fix-title">
+<DialogFrame>
+{#snippet head()}
   <h2 id="song-fix-title">{t("ui.songFix")}</h2>
+{/snippet}
   <p class="muted">{t("ui.songFixIntro")}</p>
   <BarTargetRow name="song-fix-bars" {loopBars} {loopRange} bind:mode={barMode} bind:text={barText} />
   <LinePicker
@@ -233,7 +228,7 @@
     help={t("ui.songFixTracksHelp")}
     onchange={(next) => (excluded = next)}
   />
-  {#if spans === null}<p class="warn">{t("ui.songFixBadBars")}</p>{/if}
+  {#if spans === null}<p class="msg-error">{t("ui.songFixBadBars")}</p>{/if}
 
   {#each groups as g (g.title)}
     <h3>{t(g.title)}</h3>
@@ -248,7 +243,8 @@
             {t(row.label)}
             {#if row.pending}<span class="pending" title={t("ui.songFixPendingHelp")}>{t("ui.pendingTag")}</span>{/if}
           </label>
-          <span class="count">{t("ui.songFixCount", { n })}</span>
+          <!-- 연주 누락음은 자리가 아니라 고칠 음을 센다. 다른 줄의 "곳"과 섞이지 않게 단위를 함께 적는다 -->
+          <span class="count">{row.item === "fastRun" ? t("ui.songFixVoiceNote", { n, left: pass?.left ?? 0 }) : t("ui.songFixCount", { n })}</span>
           {#if pass && enabled.has(row.item) && pass.chars.after !== pass.chars.before}
             <span class="muted">{t("ui.songFixChars", { delta: (pass.chars.after > pass.chars.before ? "+" : "") + (pass.chars.after - pass.chars.before) })}</span>
           {/if}
@@ -260,7 +256,7 @@
                 <button class="small" onclick={() => listen(row.item, true)}>{t("ui.offgridListenAfter")}</button>
               {/if}
             {/if}
-            {#if row.detail}<button class="small" onclick={() => onopen(row.detail!)}>{t("ui.songFixDetail")}</button>{/if}
+            {#if row.detail}<button class="small" onclick={() => onopen(row.detail!)}>{row.detail === "fastRun" ? `${t("ui.fastRunFix")}…` : t("ui.songFixDetail")}</button>{/if}
           </span>
           {#if row.note}<p class="fine muted">{t(row.note)}</p>{/if}
           {#if skippedText(row.item)}<p class="fine muted">{t("ui.songFixSkipped", { list: skippedText(row.item) })}</p>{/if}
@@ -294,6 +290,8 @@
       </span>
       {#if shown === "folds"}{@render places("folds")}{/if}
     </li>
+    <!-- 동시에 나는 수를 잰 게임은 연주 누락음 고치기 줄이 대신한다 -->
+    {#if !profile.voiceLimit}
     <li>
       <span class="name">{t("ui.songFixOverlaps")} <span class="pending" title={t("ui.songFixOverlapsHelp")}>{t("ui.pendingTag")}</span></span>
       <span class="count">{t("ui.songFixCount", { n: plan?.notices.overlaps.length ?? 0 })}</span>
@@ -302,22 +300,25 @@
       </span>
       {#if shown === "overlaps"}{@render places("overlaps")}{/if}
     </li>
+    {/if}
   </ul>
 
   {#if listenNote}<p class="fine muted">{listenNote}</p>{/if}
+{#snippet note()}
   {#if summary}
     <p class="summary" aria-live="polite">
       {t("ui.songFixSounding", { n: fmt(summary.sounding.after) })}{#if summary.sounding.after !== summary.sounding.before}<span class="warn"> ({fmt(summary.sounding.before)})</span>{/if}
       · {t("ui.songFixLongest", { before: fmt(summary.longest.before), after: fmt(summary.longest.after), limit: fmt(summary.longest.limit) })}
       · {t("ui.songFixTotal", { before: fmt(summary.total.before), after: fmt(summary.total.after) })}
     </p>
-    {#if summary.over.length > 0}<p class="warn fine">{t("ui.songFixOver", { names: summary.over.join(", ") })}</p>{/if}
+    {#if summary.over.length > 0}<p class="msg-warn fine">{t("ui.songFixOver", { names: summary.over.join(", ") })}</p>{/if}
   {/if}
-  <div class="actions">
-    <span class="spacer"></span>
+{/snippet}
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.close")}</button>
     <button class="primary" disabled={!plan || !changes} onclick={() => plan && onapply(plan, replan)}>{t("ui.songFixApply")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 {#snippet places(key: SongFixItem | "folds" | "overlaps")}
@@ -335,11 +336,9 @@
   dialog {
     position: fixed;
     inset: auto 16px 16px auto;
-    margin: 0;
-    z-index: 50;
+    margin: 0 var(--float-x, 0) var(--float-y, 0) 0;
     width: min(640px, calc(100vw - 32px));
     max-height: min(80vh, 760px);
-    overflow: auto;
   }
   h2 {
     margin: 0 0 6px;
@@ -415,15 +414,8 @@
     opacity: 0.6;
   }
   .summary {
-    margin-top: 10px;
+    margin: 0;
+    font-size: var(--size-label);
     font-variant-numeric: tabular-nums;
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-  }
-  .spacer {
-    flex: 1;
   }
 </style>

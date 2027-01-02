@@ -1,3 +1,4 @@
+import { joinsPitches } from "./profile.js";
 import type { Note, TrackRole } from "./model.js";
 import { applyVolumes, tieChains } from "./note-edit.js";
 import type { GameProfile } from "./profile.js";
@@ -18,6 +19,7 @@ import { chordVolume } from "./volume.js";
  * - pitch: 그 순간 울리는 음높이의 가장 넓은 틈(8반음 이상)으로 위·아래를 나눈다 (틈이 없으면 한 무리)
  * - role: 트랙 역할로 나눈다 (멜로디 / 베이스 / 나머지)
  * - none: 악보 전체를 한 무리로
+ * 어떻게 나누든 타악기(드럼, 큰북 등)는 가락과 따로 센다: 드럼을 함께 친다고 가락 한 음이 화음이 되지 않는다
  */
 export type AttenuationSplit = "pitch" | "role" | "none";
 
@@ -47,6 +49,8 @@ export interface AttenuationTrack {
   readonly id: string;
   readonly role: TrackRole;
   readonly notes: readonly Note[];
+  /** 높이가 가락이 아닌 타악기 트랙 (followsKey가 아닌 트랙) */
+  readonly percussion?: boolean;
 }
 
 export interface AttenuationResult {
@@ -70,6 +74,7 @@ export interface AttenuationResult {
 }
 
 interface Sound {
+  readonly percussion: boolean;
   readonly trackId: string;
   readonly role: TrackRole;
   readonly head: Note;
@@ -128,19 +133,21 @@ export function attenuateChordVolumes(
   tracks: readonly AttenuationTrack[],
   picked: ReadonlyMap<string, ReadonlySet<string> | undefined>,
   options: AttenuationOptions,
-  profile: Pick<GameProfile, "volume" | "volumeCurve" | "chordAttenuation">,
+  profile: Pick<GameProfile, "volume" | "volumeCurve" | "chordAttenuation"> & Partial<Pick<GameProfile, "tieBendLimit">>,
 ): AttenuationResult {
   const { min, max } = profile.volume;
+  const joins = joinsPitches(profile);
   const sounds: Sound[] = [];
   for (const track of tracks) {
     const wanted = picked.has(track.id);
     const ids = picked.get(track.id);
-    for (const chain of tieChains(track.notes)) {
+    for (const chain of tieChains(track.notes, joins)) {
       const head = chain[0]!;
       const last = chain[chain.length - 1]!;
       const isPicked = wanted && (!ids || chain.some((n) => ids.has(n.id)));
       if (head.vol <= 0) continue;
       sounds.push({
+        percussion: track.percussion ?? false,
         trackId: track.id,
         role: track.role,
         head,
@@ -195,7 +202,7 @@ export function attenuateChordVolumes(
     const inWindow = (x: Sound) => cmp(x.start, until) < 0 || (closed && cmp(x.start, until) === 0);
     while (next < sounds.length && cmp(sounds[next]!.start, until) <= 0) active.push(sounds[next++]!);
     active = active.filter((x) => cmp(x.end, s.start) > 0);
-    const pool = active.filter((x) => inWindow(x) || cmp(x.start, s.start) === 0);
+    const pool = active.filter((x) => x.percussion === s.percussion && (inWindow(x) || cmp(x.start, s.start) === 0));
     let size: number;
     const same = sameStartSize(s, pool);
     if (options.sameStartOnly) size = same;
@@ -227,7 +234,7 @@ export function attenuateChordVolumes(
     const byHead = new Map<string, number>();
     for (const [s, v] of newVol) if (s.trackId === track.id && v !== s.head.vol) byHead.set(s.head.id, v);
     if (byHead.size === 0) continue;
-    out.set(track.id, applyVolumes(track.notes, byHead));
+    out.set(track.id, applyVolumes(track.notes, byHead, joins));
   }
   return { tracks: out, count, changed, bySize, fromOverlap, floored, viaTie, before, after };
 }

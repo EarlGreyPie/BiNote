@@ -96,7 +96,7 @@ test("음을 누르면 = 피아노롤로 가기면 예전처럼 피아노롤로 
 
 test("오선보 보기는 칸 폭에서 악보처럼 줄을 바꿔 세로로 넘기고, 빈 곳을 누르면 그 줄의 그 자리로 커서를 옮긴다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
-  await page.setViewportSize({ width: 1000, height: 760 });
+  await page.setViewportSize({ width: 1000, height: 860 }); // 둘째 줄까지 보이는 높이 (위에 미니맵 44px, 줄마다 코드 이름 줄 20px)
   await openApp(page);
   // 32마디 (8분음표 8개씩) + 아래 트랙
   await pasteAsNewSong(page, `MML@t120l8${"cdefgab>c<".repeat(32)},o3l1${"c".repeat(32)};`);
@@ -109,9 +109,10 @@ test("오선보 보기는 칸 폭에서 악보처럼 줄을 바꿔 세로로 넘
   expect(size.sw).toBeLessThanOrEqual(size.cw + 1);
   expect(size.sh).toBeGreaterThan(size.ch);
   // 줄마다 음자리표 칸이 있고, 보이는 줄만 그린다 (32마디를 다 그리지 않는다)
-  const drawn = await staff.locator(".system").count();
-  expect(drawn).toBeGreaterThan(1);
-  expect(await staff.locator(".system .system-gutter svg").count()).toBe(drawn);
+  // 틈날 때 아래 줄을 하나씩 더 그리므로 줄과 음자리표 칸을 한순간에 함께 센다
+  await expect.poll(() => staff.locator(".system").count()).toBeGreaterThan(1);
+  const drawn = await staff.evaluate((el) => [...el.querySelectorAll(".system")].map((line) => line.querySelectorAll(".system-gutter svg").length));
+  expect(drawn).toEqual(drawn.map(() => 1));
   const firstLine = await staff.locator(".system").first().evaluate((el) => el.querySelectorAll(".vf-stavenote").length);
   expect(firstLine).toBeGreaterThan(0);
 
@@ -121,6 +122,8 @@ test("오선보 보기는 칸 폭에서 악보처럼 줄을 바꿔 세로로 넘
 
   // 둘째 줄의 빈 곳(맨 위 템포 자리)을 누르면 커서가 둘째 줄로 간다
   await scroller.evaluate((el) => (el.scrollTop = 0));
+  // 아래에서 그린 줄이 치워진 다음 (그 전에는 둘째 칸이 아직 아래쪽 줄이다)
+  await expect(staff.locator(".system svg text", { hasText: /^32$/ })).toHaveCount(0);
   const second = staff.locator(".system").nth(1);
   await expect(second.locator(".chunk svg")).toBeVisible();
   const box = (await second.boundingBox())!;
@@ -221,18 +224,18 @@ test("높이만 다시 넣기: Alt+E로 켜고 끄며, 가까운 옥타브로 �
   await expect(staff.locator(".repitch-on")).toBeVisible();
   await page.keyboard.press("f");
   // c4 둘레 가까운 f = f4 (조표는 core 시험에서 본다)
-  await expect(page.locator(".cm-content").first()).toContainText("t120fdef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8fdef");
   await page.keyboard.press("Alt+e");
   await expect(staff.locator(".repitch-on")).toHaveCount(0);
   // 넣은 뒤 ↓↓로 원래 높이까지 고쳐도 실행 취소가 아니므로 바꿀 음은 다음 음 그대로
   await page.keyboard.press("Alt+e");
   await page.keyboard.press("d");
-  await expect(page.locator(".cm-content").first()).toContainText("t120ddef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8ddef");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  await expect(page.locator(".cm-content").first()).toContainText("t120cdef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8cdef");
   await page.keyboard.press("e");
-  await expect(page.locator(".cm-content").first()).toContainText("t120ceef");
+  await expect(page.locator(".cm-content").first()).toContainText("t120v8ceef");
 });
 
 test("높이만 다시 넣기: 넣다가 이웃과 높이가 같아져도 켤 때 따로였던 음은 따로 넣고, ↑ 고침을 되돌려도 바꿀 음은 그대로", async ({ page }) => {
@@ -283,19 +286,19 @@ test("높이만 다시 넣기: 실행 취소·다시 실행을 오가도 바꿀 
   await page.keyboard.press("Alt+e");
   await page.keyboard.press("d");
   await page.keyboard.press("e");
-  await expect(text).toContainText("t120deef");
+  await expect(text).toContainText("t120v8deef");
   // 실행 취소 → 다시 실행 → 실행 취소: 바꿀 음은 둘째 음
   await page.keyboard.press("Control+z");
-  await expect(text).toContainText("t120ddef");
+  await expect(text).toContainText("t120v8ddef");
   await page.keyboard.press("Control+y");
-  await expect(text).toContainText("t120deef");
+  await expect(text).toContainText("t120v8deef");
   await page.keyboard.press("Control+z");
-  await expect(text).toContainText("t120ddef");
+  await expect(text).toContainText("t120v8ddef");
   await page.keyboard.press("f");
-  await expect(text).toContainText("t120dfef");
+  await expect(text).toContainText("t120v8dfef");
   // 조표 맞춤 입력이 켜져 있어도 방금 넣은 음 ↑ = 반음 (f → f+)
   await page.keyboard.press("ArrowUp");
-  await expect(text).toContainText("t120df+ef");
+  await expect(text).toContainText("t120v8df+ef");
 });
 
 test("높이만 다시 넣기: 실행 취소하면 옥타브 기준도 앞 음 높이로 돌아간다", async ({ page }) => {
@@ -311,12 +314,12 @@ test("높이만 다시 넣기: 실행 취소하면 옥타브 기준도 앞 음 �
   // G(c4 둘레 → g3), D(g3 둘레 → d3)
   await page.keyboard.press("g");
   await page.keyboard.press("d");
-  await expect(text).toContainText("t120<gd>ef");
+  await expect(text).toContainText("t120<v8gd>ef");
   // D를 되돌리고 C: 앞 음 g3에 가까운 c4 (되돌린 d3 기준이면 c3)
   await page.keyboard.press("Control+z");
-  await expect(text).toContainText("t120<g>def");
+  await expect(text).toContainText("t120<v8g>def");
   await page.keyboard.press("c");
-  await expect(text).toContainText("t120<g>cef");
+  await expect(text).toContainText("t120<v8g>cef");
 });
 
 test("높이만 다시 넣기: 넣은 음을 Shift+↑로 옥타브 고치면 다음 음은 고친 높이에 가까운 옥타브", async ({ page }) => {
@@ -330,12 +333,12 @@ test("높이만 다시 넣기: 넣은 음을 Shift+↑로 옥타브 고치면 �
   await staff.locator("header strong").click();
   await page.keyboard.press("Alt+e");
   await page.keyboard.press("g");
-  await expect(text).toContainText("t120<g>def");
+  await expect(text).toContainText("t120<v8g>def");
   // g3 → g4로 고친 뒤 D: g4에 가까운 d4 (고치기 전 g3 기준이면 d3)
   await page.keyboard.press("Shift+ArrowUp");
-  await expect(text).toContainText("t120gdef");
+  await expect(text).toContainText("t120v8gdef");
   await page.keyboard.press("d");
-  await expect(text).toContainText("t120gdef");
+  await expect(text).toContainText("t120v8gdef");
   await expect(staff.locator(".repitch-on")).toBeVisible();
 });
 
@@ -349,7 +352,7 @@ test("& 로 마디를 넘어 이어지는 화음(큰보표)도 줄 끝에서 그
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
   await expect(staff.locator(".system .chunk svg").first()).toBeVisible({ timeout: 20_000 });
-  expect(await staff.locator(".system").count()).toBeGreaterThan(1);
+  await expect.poll(() => staff.locator(".system").count()).toBeGreaterThan(1);
   await expect(staff.getByText("오선보를 그리지 못했습니다")).toHaveCount(0);
   await staff.locator(".scroller").evaluate((el) => (el.scrollTop = el.scrollHeight));
   await expect(staff.locator(".system svg text", { hasText: /^24$/ })).toHaveCount(1);
@@ -612,7 +615,7 @@ test("음 넣기: MIDI 건반으로 넣은 끝이 화면 아래 줄이면 그 �
   // 줄이 여러 개가 되게 긴 곡. 커서가 없으면 곡 끝(맨 아래 줄)에 넣는다
   await pasteAsNewSong(page, `MML@t120l4${"cdefgab>c<".repeat(30)};`);
   await page.getByRole("button", { name: "도구", exact: true }).click();
-  await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
+  await page.getByRole("menuitemcheckbox", { name: "MIDI 건반 연결" }).or(page.getByRole("menuitem", { name: "MIDI 건반 연결" })).first().click();
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
   await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
@@ -668,7 +671,7 @@ test("음 넣기: MIDI 건반(가짜 Web MIDI)은 음 넣기가 켜져 있을 �
   await openApp(page);
   await pasteAsNewSong(page, "MML@t120l4c;");
   await page.getByRole("button", { name: "도구", exact: true }).click();
-  await page.getByRole("menuitemcheckbox", { name: "MIDI 키보드 연결" }).or(page.getByRole("menuitem", { name: "MIDI 키보드 연결" })).first().click();
+  await page.getByRole("menuitemcheckbox", { name: "MIDI 건반 연결" }).or(page.getByRole("menuitem", { name: "MIDI 건반 연결" })).first().click();
   await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
   const staff = page.locator("section.staff.full");
   await expect(staff.locator(".chunk svg").first()).toBeVisible({ timeout: 20_000 });
@@ -727,7 +730,7 @@ test("화면 입력판(4단계): 음 넣기·높이만 다시 넣기 동안 길�
   await pad.locator('[data-pitch="64"]').click();
   await expect(text).toContainText(/cd(l8)?e8?/);
   await pad.getByRole("button", { name: "방금 넣은 음을 지금 길이만큼 늘리기" }).click();
-  await expect(text).toContainText(/t120cde$/);
+  await expect(text).toContainText(/t120v8cde$/);
   await pad.getByRole("button", { name: "한 걸음 되돌리기" }).click();
   await expect(text).toContainText(/cd(l8)?e8?$/);
   await pad.getByRole("button", { name: "쉼표" }).click();
@@ -770,4 +773,60 @@ test("화면 입력판: 펜으로 건반을 빠르게 세 번 이어 눌러도 �
   }
   await expect(noteCount(page)).toHaveText("음 4개");
   await expect(key).not.toHaveClass(/held/);
+});
+
+test("한 음을 고치면 그 줄만 다시 그리고, 화면 밖 다음 줄은 미리 그려 둔다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  await pasteAsNewSong(page, `MML@t120l8${"cdefgab>c<".repeat(64)},o3l1${"c".repeat(64)};`);
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".system .chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  // 보이는 줄보다 아래까지 그려져 있다 (재생이 다음 줄로 넘어갈 때 그리지 않게)
+  const scroller = staff.locator(".scroller");
+  await expect
+    .poll(() => scroller.evaluate((el) => [...el.querySelectorAll(".system")].some((s) => s.getBoundingClientRect().top >= el.getBoundingClientRect().bottom && !!s.querySelector(".vf-stavenote"))))
+    .toBe(true);
+  await staff.locator(".system").evaluateAll((all) => all.forEach((el, k) => el.setAttribute("data-was", String(k))));
+  const first = staff.locator(".system").first();
+  await first.locator(".chunk svg .vf-stavenote").nth(1).click();
+  await expect(staff.locator(".pick")).toHaveCount(1);
+  await page.keyboard.press("ArrowUp");
+  // 고친 줄은 새로 그렸고(표시가 없다), 나머지 줄은 그대로다
+  await expect(staff.locator('.system[data-was="0"]')).toHaveCount(0);
+  await expect(staff.locator('.system[data-was="1"]')).toHaveCount(1);
+  // 새로 그린 줄에서도 음을 누를 수 있다
+  await expect(staff.locator(".pick")).toHaveCount(1);
+  await staff.locator('.system:not([data-was]) .chunk svg .vf-stavenote').nth(2).click();
+  await expect(staff.locator(".pick")).toHaveCount(1);
+});
+
+test("줄이 화면보다 높으면 보이는 단만 그리고, 넘기면 새로 보이는 단을 그려 누를 수 있다", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+  await openApp(page);
+  const score = `MML@${Array.from({ length: 6 }, (_, k) => `o${3 + (k % 3)}l8${"cdefgab>c<".repeat(8)}`).join(",")};`;
+  await pasteAsNewSong(page, score.repeat(4));
+  await page.locator(".toolbar .seg").first().getByRole("button", { name: "오선보" }).click();
+  const staff = page.locator("section.staff.full");
+  await expect(staff.locator(".system .chunk svg").first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "전체", exact: true }).first().click();
+  const scroller = staff.locator(".scroller");
+  const first = staff.locator(".system").first();
+  // 오선 (단 하나에 마디마다 하나)이 그려진 세로 자리
+  const lines = () => first.locator(".chunk svg").evaluate((svg) => [...new Set([...svg.querySelectorAll(".vf-stave")].map((g) => Math.round((g as SVGGElement).getBBox().y)))].sort((a, b) => a - b));
+  const tall = await first.locator(".chunk svg").evaluate((svg) => Number(svg.getAttribute("height")));
+  const view = await scroller.evaluate((el) => el.clientHeight);
+  expect(tall).toBeGreaterThan(view * 3);
+  await expect.poll(async () => (await lines()).length).toBeGreaterThan(1);
+  // 틈날 때 한 화면 아래까지는 채우지만, 맨 아래 단은 넘기기 전에는 없다
+  await page.waitForTimeout(500);
+  expect((await lines()).at(-1)!).toBeLessThan(view * 2 + 200);
+  // 맨 아래로 넘기면 그 단이 나타나고, 그 음을 눌러 고를 수 있다
+  await scroller.evaluate((el, y) => (el.scrollTop = y), tall - view);
+  await expect.poll(async () => (await lines()).at(-1)!).toBeGreaterThan(tall - 200);
+  const box = (await scroller.boundingBox())!;
+  const notes = first.locator(".chunk svg .vf-stavenote");
+  const at = await notes.evaluateAll((all, bottom) => all.map((n) => n.getBoundingClientRect()).filter((r) => r.bottom < bottom - 10).sort((a, b) => b.top - a.top).map((r) => [r.left + r.width / 2, r.top + r.height / 2])[0]!, box.y + box.height);
+  await page.mouse.click(at[0]!, at[1]!);
+  await expect(staff.locator(".pick")).toHaveCount(1);
 });

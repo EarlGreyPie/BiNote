@@ -1,4 +1,4 @@
-import { add, barBounds, cmp, structureMarkers, sub, type Command, type EditPromise, type Rat, type Song } from "@mmlce/core";
+import { add, barBounds, cmp, sectionMarkers, sub, type Command, type EditPromise, type Rat, type Song } from "@mmlce/core";
 import { planPasteAt, restoreSong, type PasteProblem, type PasteTarget } from "@mmlce/mml";
 
 /**
@@ -71,7 +71,7 @@ export function planSectionCopy(song: Song, o: SectionCopyOptions): SectionCopyR
     return { ok: false, problem: "bad-bars" };
   }
   // 원본 = 지금 곡. 작업 메모는 빼고, 구조 마커는 고를 때만
-  const source: Song = { ...song, markers: o.markers ? structureMarkers(song.markers) : [] };
+  const source: Song = { ...song, markers: o.markers ? sectionMarkers(song.markers) : [] };
   const map = new Map<string, PasteTarget>(song.tracks.map((t) => [t.id, { kind: "track", trackId: t.id }]));
   let s = song;
   let incoming = 0;

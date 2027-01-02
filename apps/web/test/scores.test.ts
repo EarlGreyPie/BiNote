@@ -151,7 +151,7 @@ describe("동시발음", () => {
 describe("chainVolumes", () => {
   it("&로 이은 사슬은 첫 음 v, 끊기면 그 음 v", () => {
     const n = (id: string, start: number, vol: number, tie: "next" | "none") => ({ id, start: { n: start, d: 4 }, dur: { n: 1, d: 4 }, pitch: 60, vol, tie });
-    const v = chainVolumes([n("a", 0, 0, "next"), n("b", 1, 12, "next"), n("c", 2, 9, "none"), n("d", 3, 9, "none")]);
+    const v = chainVolumes([n("a", 0, 0, "next"), n("b", 1, 12, "next"), n("c", 2, 9, "none"), n("d", 3, 9, "none")], true);
     expect([...["a", "b", "c", "d"].map((id) => v.get(id))]).toEqual([0, 0, 0, 9]);
   });
 });

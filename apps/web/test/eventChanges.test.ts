@@ -34,3 +34,18 @@ describe("조표 칸", () => {
     expect(eventChanges({ ...base, key: { fifths: 2, here: true } }, { ...off, key: false }, value)).toEqual({ key: null });
   });
 });
+
+describe("여기서 악보책 나누기 (나눌 자리 마커)", () => {
+  const off = { tempo: false, meter: false, marker: false };
+  const at = (cut: boolean) => ({ ...none, marker: { text: "A", here: true, cut } });
+  it("켜고 끈 것만 알리고, 마커를 지우면 따로 알리지 않는다", () => {
+    expect(eventChanges(none, { ...off, marker: true }, { ...value, text: "나눌 자리", cut: true })).toEqual({ marker: "나눌 자리", cut: true });
+    expect(eventChanges(at(false), { ...off, marker: true }, { ...value, text: "A", cut: true })).toEqual({ cut: true });
+    expect(eventChanges(at(true), { ...off, marker: true }, { ...value, text: "A", cut: true })).toEqual({});
+    expect(eventChanges(at(true), { ...off, marker: true }, { ...value, text: "A", cut: false })).toEqual({ cut: false });
+    expect(eventChanges(at(true), off, { ...value, text: "A", cut: true })).toEqual({ marker: null });
+  });
+  it("실험실을 꺼 칸이 없으면 있던 표시를 건드리지 않는다", () => {
+    expect(eventChanges(at(true), { ...off, marker: true }, { ...value, text: "B" })).toEqual({ marker: "B" });
+  });
+});

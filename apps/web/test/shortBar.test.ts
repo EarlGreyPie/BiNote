@@ -1,8 +1,9 @@
 import { barBounds, cmp, emptySong, firstBarNumber, pedalSpansOf, rat, staffBars, ZERO, type Note, type Rat, type TimeSigEvent } from "@mmlce/core";
-import { barStarts } from "@mmlce/mml";
+import { barStarts, sourceBars } from "@mmlce/mml";
 import { describe, expect, it } from "vitest";
 import { nextBarStart } from "../src/lib/editNav";
 import { barStarts as loudnessBarStarts } from "../src/lib/loudnessCompare";
+import { barsIn } from "../src/lib/record/takes";
 import { clearRange, replaceRange } from "../src/lib/recordPlan";
 import { barStart, nearestBar, nearestBeat, pairBarTempo, tapMarks, tapTempos } from "../src/lib/tempoSync";
 
@@ -68,6 +69,8 @@ it("무작위 박자표에서 마디를 세는 곳이 모두 같은 마디선을
     const found: Record<string, string[]> = {
       spread: barStarts(sig, end).map(s),
       loudness: loudnessBarStarts(sig, end).map(s),
+      section: sourceBars(sig, end).map((b) => s(b.start)),
+      takes: barsIn(sig, [ZERO, end]).map(s),
       staff: staffBars(song).map((b) => s(b.start)),
       tap: tapMarks(sig, ZERO, lines.length, "bar").map(s),
       nav: walk.map(s),

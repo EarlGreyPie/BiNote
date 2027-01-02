@@ -53,10 +53,20 @@ describe("정리할 작업 고르기", () => {
   it("본문은 넘칠 때만 읽는다", () => {
     expect(needsSweep(KEEP_WORKS)).toBe(false);
     expect(needsSweep(KEEP_WORKS + 1)).toBe(true);
+    // 이미 정리하고도 남은 수면 저장할 때마다 다시 읽지 않는다
+    expect(needsSweep(KEEP_WORKS + 1, KEEP_WORKS + 1)).toBe(false);
+    expect(needsSweep(KEEP_WORKS + 2, KEEP_WORKS + 1)).toBe(true);
   });
 });
 
 describe("workStore (자동 보존 저장소)", () => {
+  it("열기만 한 곡은 고친 작업을 밀어내지 않고, 최근 하나만 남긴다", () => {
+    const edited = Array.from({ length: KEEP_WORKS }, (_, i) => ({ id: `w${i}`, savedAt: i }));
+    const seen = [1, 2, 3].map((i) => ({ id: `u${i}`, savedAt: 1000 + i, untouched: true as const }));
+    expect(staleWorks([...edited, ...seen], "u3").sort()).toEqual(["u1", "u2"]);
+    expect(staleWorks([...edited, ...seen], "u1")).toEqual(["u2"]);
+  });
+
   it("beta.32가 남긴 작업을 그대로 보이고 되살린다", async () => {
     const now = Date.now();
     await seedBeta32([work("old-a", now - 2000), work("old-b", now - 1000)]);
@@ -101,11 +111,28 @@ describe("workStore (자동 보존 저장소)", () => {
       throw new DOMException("full", "QuotaExceededError");
     });
     expect(await store.saveWork(work("a", 1))).toBe("quota");
-    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+    // 새로 연 연결에서도 안 되면 실패다
+    const broken = () => {
       throw new DOMException("nope", "InvalidStateError");
-    });
+    };
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(broken).mockImplementationOnce(broken);
     expect(await store.saveWork(work("a", 2))).toBe("failed");
     expect(await store.saveWork(work("a", 3))).toBe("saved");
+  });
+
+  it("열어 둔 연결이 끊겼으면 새로 열어 적는다 (아이패드에서 앱을 가려 둔 뒤)", async () => {
+    const store = await freshStore();
+    expect(await store.saveWork(work("a", 1))).toBe("saved");
+    const opened = vi.spyOn(indexedDB, "open");
+    expect(await store.saveWork(work("a", 2))).toBe("saved");
+    // 평소에는 다시 열지 않는다
+    expect(opened).not.toHaveBeenCalled();
+    vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementationOnce(() => {
+      throw new DOMException("closing", "InvalidStateError");
+    });
+    expect(await store.saveWork(work("a", 3))).toBe("saved");
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect((await store.loadWork("a"))?.savedAt).toBe(3);
   });
 });
 
@@ -191,5 +218,25 @@ describe("급히 적어 둔 작업 (문서가 내려갈 때)", () => {
     expect(store.stashWork(work("a", 1000, "x".repeat(100)), fakeStash(10))).toBe(false);
     expect(store.stashWork(work("a", 1000), undefined)).toBe(false);
     expect(await store.adoptStashedWorks(undefined)).toBe(0);
+  });
+
+  it("버전까지 적을 자리가 없으면 버전을 뺀 기록을 적고, 옮길 때 저장소의 버전을 다시 붙인다", async () => {
+    const store = await freshStore();
+    const versions = { snapshots: [{ id: "s1", name: "병합 전", tracks: ["k1"] }], snapshotTracks: { k1: { name: "x".repeat(300) } } };
+    const full = (song: string) => JSON.stringify({ song, ...versions });
+    await store.saveWork(work("a", 1000, full("저장된 것")));
+    const stash = fakeStash(300);
+    expect(store.stashWork(work("a", 2000, full("고친 것")), stash)).toBe(false);
+    for (const id of ["a", "b"]) {
+      expect(store.stashWork(work(id, 2000, full("고친 것")), stash, () => work(id, 2000, JSON.stringify({ song: "고친 것" })))).toBe(true);
+    }
+    expect(await store.adoptStashedWorks(stash)).toBe(2);
+    const a = await store.loadWork("a");
+    expect(JSON.parse(a!.project)).toEqual({ song: "고친 것", ...versions });
+    expect(a).not.toHaveProperty("versionsOmitted");
+    // 저장소에 없던 작업은 버전 없이 곡만 살아난다
+    const b = await store.loadWork("b");
+    expect(JSON.parse(b!.project)).toEqual({ song: "고친 것" });
+    expect(b).not.toHaveProperty("versionsOmitted");
   });
 });

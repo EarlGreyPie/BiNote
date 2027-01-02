@@ -37,6 +37,14 @@
     return loopRange ? "loop" : loopBars ? "loopBars" : "all";
   }
 
+  /**
+   * 반복 구간이 걸친 마디까지만 고르는 창(조옮김, 볼륨 일괄 조정, 화음 감쇠, 장조·단조 바꾸기)을 열 때 고를 칸.
+   * 고른 음이 있으면(범위 목록에 선택한 음이 있으면) 그 음이 먼저이므로 모든 마디로 둔다
+   */
+  export function initialLoopMode(loopBars: BarRange | undefined, scopes: readonly { readonly id: string }[]): "all" | "loop" {
+    return initialBarMode(loopBars, undefined) === "loopBars" && !scopes.some((s) => s.id === "selection") ? "loop" : "all";
+  }
+
   /** 고른 칸과 적은 마디를 바꿀 자리로. 적은 마디를 읽을 수 없으면 undefined */
   export function barTarget(mode: BarMode, text: string): TempoTarget | undefined {
     if (mode === "typed") {
@@ -70,29 +78,33 @@
     ramp?: boolean;
     /** 고른 음 구간 표시 (마디:박 - 마디:박). ramp일 때 음을 골랐으면 칸이 생긴다 */
     notesRange?: string | undefined;
+    /** 줄 이름과 모든 마디 칸의 이름 (받아 적기 창: 받아 적을 곳, 곡 전체) */
+    label?: string | undefined;
+    allLabel?: string | undefined;
+    disabled?: boolean;
   }
 
-  let { name, loopBars, loopRange, mode = $bindable(), text = $bindable(), onpick, ramp = false, notesRange }: Props = $props();
+  let { name, loopBars, loopRange, mode = $bindable(), text = $bindable(), onpick, ramp = false, notesRange, label, allLabel, disabled = false }: Props = $props();
   const invalid = $derived(mode === "typed" && text.trim() !== "" && !(ramp ? parseBarBeatList(text) : parseBarList(text)));
   const barSpan = (b: BarRange) => (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`);
 </script>
 
 <div class="bars-row">
-  <span>{t("ui.volumeBars")}</span>
+  <span>{label ?? t("ui.volumeBars")}</span>
   {#if !ramp}
-    <label><input type="radio" {name} value="all" bind:group={mode} onchange={onpick} /> {t("ui.volumeBarsAll")}</label>
+    <label><input type="radio" {name} value="all" bind:group={mode} onchange={onpick} {disabled} /> {allLabel ?? t("ui.volumeBarsAll")}</label>
   {/if}
   <label title={loopBars ? undefined : t("ui.volumeBarsNoLoop")}>
-    <input type="radio" {name} value="loopBars" bind:group={mode} onchange={onpick} disabled={!loopBars} />
+    <input type="radio" {name} value="loopBars" bind:group={mode} onchange={onpick} disabled={disabled || !loopBars} />
     {loopBars ? t("ui.volumeBarsLoop", { bars: barSpan(loopBars) }) : t("ui.volumeBarsLoopNone")}
   </label>
   {#if loopRange}
-    <label><input type="radio" {name} value="loop" bind:group={mode} onchange={onpick} /> {t("ui.tempoBarsLoopExact", { range: loopRange })}</label>
+    <label><input type="radio" {name} value="loop" bind:group={mode} onchange={onpick} {disabled} /> {t("ui.tempoBarsLoopExact", { range: loopRange })}</label>
   {/if}
   {#if ramp && notesRange}
     <label><input type="radio" {name} value="notes" bind:group={mode} onchange={onpick} /> {t("ui.tempoRampBarsNotes", { range: notesRange })}</label>
   {/if}
-  <label><input type="radio" {name} value="typed" bind:group={mode} onchange={onpick} /> {t("ui.volumeBarsTyped")}</label>
+  <label><input type="radio" {name} value="typed" bind:group={mode} onchange={onpick} {disabled} /> {t("ui.volumeBarsTyped")}</label>
   {#if mode === "typed"}
     <input
       class="bars"
@@ -101,12 +113,13 @@
       placeholder={t(ramp ? "ui.tempoRampBarsPlaceholder" : "ui.volumeBarsPlaceholder")}
       bind:value={text}
       oninput={onpick}
+      {disabled}
       aria-label={t("ui.volumeBarsTyped")}
     />
   {/if}
 </div>
 {#if invalid}
-  <p class="warn">{t(ramp ? "ui.tempoRampBarsInvalid" : "ui.volumeBarsInvalid")}</p>
+  <p class="msg-error">{t(ramp ? "ui.tempoRampBarsInvalid" : "ui.volumeBarsInvalid")}</p>
 {/if}
 
 <style>
@@ -120,8 +133,7 @@
   .bars-row .bars {
     width: 9em;
   }
-  .warn {
-    color: var(--warn, #c48a00);
+  .msg-error {
     margin: 6px 0 0;
   }
 </style>

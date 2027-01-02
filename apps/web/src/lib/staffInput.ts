@@ -1,4 +1,4 @@
-import { add, cmp, mul, pitchForLetter, placeLoss, placeNote, rat, sub, type Note, type PlaceLoss, type Rat } from "@mmlce/core";
+import { add, cmp, mul, pitchForLetter, placeLoss, placeNote, rat, sub, type Note, type PlaceLoss, type Rat, type TrackClef } from "@mmlce/core";
 
 /**
  * 오선보 "음 넣기"(입력 3-나)의 셈. 곡은 바꾸지 않고 새 음 목록만 돌려준다 (곡에 넣는 일은 StaffView → onnotes → History).
@@ -12,9 +12,9 @@ export const EXTEND_LABEL = "음 늘리기";
 /** 실행 취소 기록 이름: Shift+A-G로 방금 넣은 음에 화음 한 음 더하기 (5단계) */
 export const STACK_LABEL = "화음 쌓기";
 
-/** 음이 하나도 없는 트랙의 처음 기준 높이: 그 단의 가운데 줄 (높은음자리 o4b = 71, 낮은음자리 o3d = 50). shift = 오선보에 적을 때 더한 반음 (기타 8vb는 12) */
-export function staffCenterPitch(clef: "treble" | "bass", shift = 0): number {
-  return (clef === "treble" ? 71 : 50) - shift;
+/** 음이 하나도 없는 트랙의 처음 기준 높이: 그 단의 가운데 줄 (높은음자리 o4b = 71, 낮은음자리 o3d = 50, 알토 o4c = 60, 테너 o3a = 57). shift = 오선보에 적을 때 더한 반음 (기타 8vb는 12) */
+export function staffCenterPitch(clef: TrackClef, shift = 0): number {
+  return { treble: 71, bass: 50, alto: 60, tenor: 57 }[clef] - shift;
 }
 
 /**
@@ -33,7 +33,7 @@ export function inputReference(notes: readonly Note[], at: Rat, fallback: number
 }
 
 /** 음 이름 글쇠 → 넣을 높이 (가까운 옥타브, 조표 따름). 0-127 밖이면 undefined */
-export function inputPitch(letter: string, near: number, fifths: number): number | undefined {
+export function inputPitch(letter: string, near: number, fifths: number | undefined): number | undefined {
   return pitchForLetter(letter, near, fifths);
 }
 
@@ -44,18 +44,18 @@ function volumeBefore(notes: readonly Note[], at: Rat): number {
   return best?.vol ?? 8;
 }
 
-/** at 자리에 dur 길이 음을 덮어써 넣은 결과. 잘리거나 지워진 음(loss)도 함께 */
-export function inputNote(notes: readonly Note[], at: Rat, dur: Rat, pitch: number, id: string): { notes: Note[]; note: Note; loss: PlaceLoss } {
-  const note: Note = { id, start: at, dur, pitch, vol: volumeBefore(notes, at), tie: "none" };
-  return { notes: placeNote(notes, note), note, loss: placeLoss(notes, new Map([[id, note]])) };
+/** at 자리에 dur 길이 음을 덮어써 넣은 결과. 잘리거나 지워진 음(loss)도 함께. 새 음은 ottava(넣는 단의 그 자리에 그려진 꺾쇠, ottavaForInput)를 따른다 */
+export function inputNote(notes: readonly Note[], at: Rat, dur: Rat, pitch: number, id: string, joins: boolean, ottava?: Note["ottava"]): { notes: Note[]; note: Note; loss: PlaceLoss } {
+  const note: Note = { id, start: at, dur, pitch, vol: volumeBefore(notes, at), tie: "none", ...(ottava === undefined ? {} : { ottava }) };
+  return { notes: placeNote(notes, note, undefined, joins), note, loss: placeLoss(notes, new Map([[id, note]])) };
 }
 
 /** 방금 넣은 음을 dur만큼 늘린 결과 (+ 글쇠). 그 음이 없으면 undefined. 늘어난 끝이 뒤 음을 덮으면 loss로 알린다 */
-export function extendNote(notes: readonly Note[], id: string, dur: Rat): { notes: Note[]; note: Note; loss: PlaceLoss } | undefined {
+export function extendNote(notes: readonly Note[], id: string, dur: Rat, joins: boolean): { notes: Note[]; note: Note; loss: PlaceLoss } | undefined {
   const was = notes.find((n) => n.id === id);
   if (!was) return undefined;
   const note: Note = { ...was, dur: add(was.dur, dur) };
-  return { notes: placeNote(notes, note), note, loss: placeLoss(notes, new Map([[id, note]])) };
+  return { notes: placeNote(notes, note, undefined, joins), note, loss: placeLoss(notes, new Map([[id, note]])) };
 }
 
 /**

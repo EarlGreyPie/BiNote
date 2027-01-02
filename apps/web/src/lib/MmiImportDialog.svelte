@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFrame from "./DialogFrame.svelte";
   import { trackInstrument, type Song } from "@mmlce/core";
   import { recommendedMmiGroups, type MmiScoreGroup } from "@mmlce/fileio";
   import { findOffgrid } from "@mmlce/mml";
@@ -86,14 +87,17 @@
 </script>
 
 <dialog bind:this={dialog} {onclose}>
+<DialogFrame>
+{#snippet head()}
   <h2>{t("ui.mmiImportTitle")}</h2>
+{/snippet}
   <p class="muted">{t("ui.mmiImportHelp", { n: chords })}</p>
   <ol class="sources">
     {#each sources as player (player.id)}
       <li>
         <div class="row">
           <strong class="grow"
-            >{player.name} <span class="muted">· {instrumentLabel(player.instrument)}</span>{#if offgridOf[player.id]}<span class="warn offgrid"> · {t("ui.mmiImportOffgrid", { n: offgridOf[player.id]! })}</span>{/if}</strong
+            >{player.name} <span class="muted">· {instrumentLabel(player.instrument)}</span>{#if offgridOf[player.id]}<span class="state-name offgrid">{t("ui.mmiImportOffgrid", { n: offgridOf[player.id]! })}</span>{/if}</strong
           >
           <select bind:value={target[player.id]} aria-label={t("ui.mmiImportWhere", { name: player.name })}>
             <option value={0}>{t("ui.mmiExportSkip")}</option>
@@ -106,7 +110,7 @@
       </li>
     {/each}
   </ol>
-  {#if offgridTotal > 0}<p class="warn">{t("ui.mmiImportOffgridHelp", { n: offgridTotal })}</p>{/if}
+  {#if offgridTotal > 0}<p class="msg-warn">{t("ui.mmiImportOffgridHelp", { n: offgridTotal })}</p>{/if}
 
   <h3>{t("ui.mmiImportScores", { count: used.length })}</h3>
   <ul class="scores">
@@ -120,7 +124,7 @@
       </li>
     {/each}
   </ul>
-  {#if used.some((s) => countIn(s.key) > limitOf(s.key))}<p class="warn">{t("ui.mmiImportOver")}</p>{/if}
+  {#if used.some((s) => countIn(s.key) > limitOf(s.key))}<p class="msg-warn">{t("ui.mmiImportOver")}</p>{/if}
   <div class="tools">
     <button onclick={addScore}>{t("ui.mmiImportAdd")}</button>
     <button onclick={recommended}>{t("ui.mmiImportRecommended")}</button>
@@ -129,10 +133,11 @@
     <input type="checkbox" checked={mmiPrefs.importQuick} onchange={(e) => setMmiImportQuick(e.currentTarget.checked)} />
     {t("ui.mmiQuickNext")}
   </label>
-  <div class="actions">
+{#snippet foot()}
     <button onclick={() => dialog.close()}>{t("ui.cancel")}</button>
     <button class="primary" disabled={used.length === 0} onclick={open}>{t("ui.mmiImportOpen")}</button>
-  </div>
+{/snippet}
+</DialogFrame>
 </dialog>
 
 <style>
@@ -190,10 +195,10 @@
     font-size: var(--size-label);
   }
   .warn {
-    color: var(--warn, #b7791f);
+    color: var(--danger);
   }
-  p.warn {
+  .msg-warn {
     margin: 4px 0 0;
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
 </style>

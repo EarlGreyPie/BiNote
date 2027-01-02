@@ -14,20 +14,31 @@
   import { setLengthPadTuplet, tupletPrefs } from "./tupletPrefs.svelte";
   import { setVolumeLabels, volumeLabels } from "./volumeLabels.svelte";
   import { setTimbreZones, timbreZones } from "./timbreZones.svelte";
+  import { chordRowPrefs, setChordRow } from "./chordRow.svelte";
   import type { VolumeLabelMode } from "./volumeLabels";
+  import { rollHabit, setRollKeySide, setRollWheel } from "./rollHabit.svelte";
+  import { KEY_SIDE_LABEL, ROLL_HABITS, WHEEL_LABEL, type RollHabit } from "./rollHabit";
   import { rollFlow, setRollFlow, type RollFlow } from "./rollFlow.svelte";
+  import type { InstrumentPickMode } from "./instrumentPick";
+  import { instrumentPickPrefs, setInstrumentPickPrefs } from "./instrumentPickPrefs.svelte";
   import { selectKeys, setSelectKeys } from "./selectKeys.svelte";
   import type { SelectKeysMode } from "./selectKeys";
   import { chordPrefs, setMidiMerge } from "./chordPrefs.svelte";
   import { setSplitSpread, splitPrefs } from "./splitPrefs.svelte";
+  import { autoVersionPrefs, setAutoVersion } from "./autoVersionPrefs.svelte";
+  import { SNAPSHOT_AUTO_MAX } from "./snapshots";
   import { mmiPrefs, setMmiExportQuick, setMmiImportQuick } from "./mmiPrefs.svelte";
   import { canAskSave, canPickFolder, canShareFiles, pickSaveFolder, saveTarget, setSaveMode, setSaveShare } from "./saveTarget.svelte";
   import { LANE_MAX, LANE_MIN, saveVolumeLane, volumeLane, type LaneState } from "./volumeLane.svelte";
   import PenProbe from "./PenProbe.svelte";
   import { penMode, setPenFingers } from "./penMode.svelte";
-  import { LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
+  import { gameChoiceOn, LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
 
+  import type Backup from "./Backup.svelte";
+  import { backupDay, backupLast } from "./backup.svelte";
+  import SettingsFile, { hasSettingsBackup } from "./SettingsFile.svelte";
   import Icon from "./Icon.svelte";
+  import { DEVICE_NAME_MAX, defaultDeviceName, driveAutoPrefs, driveAutoShown, setDeviceName, setDriveAuto } from "./driveAutoPrefs.svelte";
   import SettingGroup from "./SettingGroup.svelte";
   import SettingRow from "./SettingRow.svelte";
   import Switch from "./Switch.svelte";
@@ -40,7 +51,8 @@
   import type { MidiKeys } from "./midiKeys.svelte";
   import type { ColorScheme } from "./scores";
   import { UI_SCALES } from "./uiScale";
-  import { ACCENTS, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type EditorFont, type LightBackground, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
+  import { ACCENTS, CONTROL_LINES, DENSITIES, EDITOR_FONT_SIZES, EDITOR_FONTS, LIGHT_BACKGROUNDS, MABINOGI_ACCENTS, OTHER_TONES, TONE_VIEWS, sharedOtherTone, withOtherTone, type Appearance, type ControlLine, type DensityPref, type EditorFont, type LightBackground, type MabinogiAccentId, type NoteLook, type OtherTone, type Palette, type ThemeMode, type ToneView } from "./appearance";
+  import { gameName } from "./gameLook";
 
   /**
    * 설정 창: 사운드팩 · 재생 · 화면 · 입력 · 화음 · 저장 · 실험실 · 언어 · 단축키. 맨 아래에 판 정보.
@@ -88,6 +100,12 @@
     editorMax: number;
     editorLimit: number;
     oneditormax: (n: number) => void;
+    /** 드라이브 이어 쓰기 백업 모두 지우기 (물어본 뒤) */
+    oncleardrivebackups: () => void;
+    /** 전체 백업. 없으면 버튼을 두지 않는다 */
+    backup?: ReturnType<typeof Backup> | undefined;
+    /** 설정 내보내기·가져오기 (App에 하나 있다. 저장 칸의 단추가 연다) */
+    settingsFile: ReturnType<typeof SettingsFile>;
     /** 처음 열 항목 (사운드팩 없음 표시를 눌러 열었으면 사운드팩) */
     initial?: Section;
     /** 화면 칸의 "다른 트랙 진하기" 묶음으로 바로 내려간다 (보기 ⋯ 메뉴 "모든 보기에 같이…") */
@@ -119,6 +137,7 @@
     initialTapSync = false,
     onaudioreport,
     onaudiorebuild,
+    oncleardrivebackups,
     lightKeys,
     onlightkeys,
     midiKeys,
@@ -131,6 +150,8 @@
     editorMax,
     editorLimit,
     oneditormax,
+    backup,
+    settingsFile,
     initial = "packs",
     initialOther = false,
     onclose,
@@ -199,6 +220,14 @@
     if (section === "packs") void checkSpace();
   });
 
+  /** 분류마다 내용 맨 위부터 보인다. 옆으로 미는 분류 줄(세로 화면)에서는 누른 이름이 다 보이게 한다 */
+  let content: HTMLElement;
+  function pickSection(s: Section, button: HTMLElement) {
+    section = s;
+    content.scrollTop = 0;
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   const SECTIONS: readonly Section[] = ["packs", "playback", "display", "input", "chords", "save", "labs", "language", "keys"];
   /** 언어 칸은 글자를 못 읽는 언어로 바뀌어도 찾을 수 있게 영어 "Language"를 늘 같이 적는다 */
   const sectionLabel = (s: Section) =>
@@ -209,6 +238,23 @@
       : t(s === "packs" ? "ui.settingsPacks" : s === "playback" ? "ui.settingsPlayback" : s === "display" ? "ui.settingsDisplay" : s === "input" ? "ui.settingsInput" : s === "chords" ? "ui.settingsChords" : s === "save" ? "ui.settingsSave" : s === "labs" ? "ui.settingsLabs" : "ui.settingsKeys");
 </script>
 
+{#snippet swatches<T extends MabinogiAccentId>(choices: readonly { readonly id: T; readonly light: string; readonly dark: string }[], now: string, choose: (id: T) => void)}
+  <span class="swatches">
+    {#each choices as a (a.id)}
+      <button
+        class="swatch"
+        class:on={now === a.id}
+        style:--sw-light={a.light}
+        style:--sw-dark={a.dark}
+        title={t(`ui.accent.${a.id}`)}
+        aria-label={t(`ui.accent.${a.id}`)}
+        aria-pressed={now === a.id}
+        onclick={() => choose(a.id)}
+      ></button>
+    {/each}
+  </span>
+{/snippet}
+
 <dialog bind:this={dialog} {onclose}>
   <div class="head">
     <h2>{t("ui.settings")}</h2>
@@ -218,12 +264,11 @@
   <div class="body">
     <nav>
       {#each SECTIONS as s (s)}
-        <button class:on={section === s} onclick={() => (section = s)}>{sectionLabel(s)}</button>
+        <button class:on={section === s} onclick={(e) => pickSection(s, e.currentTarget)}>{sectionLabel(s)}</button>
       {/each}
     </nav>
-    <div class="content">
-      <!-- 저장 칸이 내려받기 안내 글만 보일 때는 펼칠 설명이 없다 -->
-      {#if HAS_HELP.has(section) && (section !== "save" || canAskSave || canPickFolder || canShareFiles)}
+    <div class="content" bind:this={content}>
+      {#if HAS_HELP.has(section)}
         <div class="tools">
           <button class="link" onclick={() => (help.all = !help.all)}>{t(help.all ? "ui.settingHelpHideAll" : "ui.settingHelpShowAll")}</button>
         </div>
@@ -247,14 +292,14 @@
             {#if basic.stored}<button class="small" onclick={onremovebasic}>{t("ui.basicSoundForget")}</button>{/if}
           </div>
           <p class="muted help">{t("ui.basicSoundNote")}</p>
-          <!-- 같은 소리를 파일로 따로 받기 (3MLE 등 다른 프로그램용, CC BY 4.0). 앱과 같은 사이트의 sounds/라 정식·베타 어디서나 상대 주소로 -->
+          <!-- 같은 소리를 파일로 따로 받기 (CC BY 4.0. 다른 프로그램은 지원하지 않는다고 함께 안내). 앱과 같은 사이트의 sounds/라 정식·베타 어디서나 상대 주소로 -->
           <p class="muted help">
             {t("ui.basicSoundFiles")}
             <a href="./sounds/binote-basic.dls" download>{t("ui.basicSoundDls")}</a> ·
             <a href="./sounds/binote-basic.sf3" download>{t("ui.basicSoundSf3")}</a> ·
             <a href="./sounds/LICENSE.txt" target="_blank" rel="noopener">CC BY 4.0</a>
           </p>
-          {#if basic.state === "failed"}<p class="error help">{t("ui.basicSoundFailed")}</p>{/if}
+          {#if basic.state === "failed"}<p class="msg-error help">{t("ui.basicSoundFailed")}</p>{/if}
         </div>
         <button class="primary" onclick={onaddpack}>{t("ui.addPack")}…</button>
         <p class="muted help">{t("ui.packOrderHelp")}</p>
@@ -335,6 +380,11 @@
               {#each UI_SCALES as pct (pct)}<option value={pct}>{pct}%</option>{/each}
             </select>
           </SettingRow>
+          <SettingRow label={t("ui.density")} for="set-density" help={t("ui.densityHelp")}>
+            <select id="set-density" value={appearance.density} onchange={(e) => onappearance({ ...appearance, density: e.currentTarget.value as DensityPref })}>
+              {#each DENSITIES as d (d)}<option value={d}>{t(`ui.density.${d}`)}</option>{/each}
+            </select>
+          </SettingRow>
           <SettingRow label={t("ui.theme")} for="set-theme">
             <select id="set-theme" value={appearance.theme} onchange={(e) => onappearance({ ...appearance, theme: e.currentTarget.value as ThemeMode })}>
               <option value="system">{t("ui.themeSystem")}</option>
@@ -358,24 +408,28 @@
               {#each LIGHT_BACKGROUNDS as bg (bg)}<option value={bg}>{t(`ui.lightBg.${bg}`)}</option>{/each}
             </select>
           </SettingRow>
-          <SettingRow label={t("ui.accent")}>
-            <span class="swatches">
-              {#each ACCENTS as a (a.id)}
-                <button
-                  class="swatch"
-                  class:on={appearance.accent === a.id}
-                  style:--sw-light={a.light}
-                  style:--sw-dark={a.dark}
-                  title={t(`ui.accent.${a.id}`)}
-                  aria-label={t(`ui.accent.${a.id}`)}
-                  aria-pressed={appearance.accent === a.id}
-                  onclick={() => onappearance({ ...appearance, accent: a.id })}
-                ></button>
-              {/each}
-            </span>
+          <!-- 게임을 고를 수 있으면 게임마다 한 줄 (강조색을 게임마다 따로 기억한다) -->
+          <SettingRow label={gameChoiceOn() ? t("ui.accentOf", { game: gameName("mobile") }) : t("ui.accent")}>
+            {@render swatches(ACCENTS, appearance.accent, (accent) => onappearance({ ...appearance, accent }))}
+          </SettingRow>
+          {#if gameChoiceOn()}
+            <SettingRow label={t("ui.accentOf", { game: gameName("mabinogi") })}>
+              {@render swatches(MABINOGI_ACCENTS, appearance.accentMabinogi, (accentMabinogi) => onappearance({ ...appearance, accentMabinogi }))}
+            </SettingRow>
+          {/if}
+          <SettingRow label={t("ui.controlLine")} for="set-controlline" help={t("ui.controlLineHelp")}>
+            <select id="set-controlline" value={appearance.controlLine} onchange={(e) => onappearance({ ...appearance, controlLine: e.currentTarget.value as ControlLine })}>
+              {#each CONTROL_LINES as line (line)}<option value={line}>{t(`ui.controlLine.${line}`)}</option>{/each}
+            </select>
           </SettingRow>
           <SettingRow label={t("ui.calm")} for="set-calm" help={t("ui.calmHelp")}>
             <Switch id="set-calm" checked={appearance.calm} onchange={(on) => onappearance({ ...appearance, calm: on })} />
+          </SettingRow>
+          <SettingRow label={t("ui.pickMode")} for="set-instpick" help={t("ui.pickModeHelp")}>
+            <select id="set-instpick" value={instrumentPickPrefs.now.mode} onchange={(e) => setInstrumentPickPrefs({ mode: e.currentTarget.value as InstrumentPickMode })}>
+              <option value="window">{t("ui.pickMode.window")}</option>
+              <option value="list">{t("ui.pickMode.list")}</option>
+            </select>
           </SettingRow>
         </SettingGroup>
         <!-- 다른 트랙 진하기 (설계_고른트랙_시인성 6장): "모두 같이" 줄 + 보기마다 한 줄. 모두 같이는 값을 따로 두지 않고 세 줄을 한꺼번에 바꾼다 -->
@@ -426,6 +480,16 @@
               <option value="flow">{t("ui.rollFlowFlow")}</option>
             </select>
           </SettingRow>
+          <SettingRow label={t("ui.rollKeySide")} for="set-rollkeys" help={t("ui.rollKeySideHelp")}>
+            <select id="set-rollkeys" value={rollHabit.keys} onchange={(e) => setRollKeySide(e.currentTarget.value as RollHabit)}>
+              {#each ROLL_HABITS as h (h)}<option value={h}>{t(KEY_SIDE_LABEL[h])}</option>{/each}
+            </select>
+          </SettingRow>
+          <SettingRow label={t("ui.rollWheel")} for="set-rollwheel" help={t("ui.rollWheelHelp")}>
+            <select id="set-rollwheel" value={rollHabit.wheel} onchange={(e) => setRollWheel(e.currentTarget.value as RollHabit)}>
+              {#each ROLL_HABITS as h (h)}<option value={h}>{t(WHEEL_LABEL[h])}</option>{/each}
+            </select>
+          </SettingRow>
           <SettingRow label={t("ui.noteLook")}>
             <span class="chips" role="group" aria-label={t("ui.noteLook")}>
               {#each NOTE_LOOKS as k (k)}
@@ -452,6 +516,16 @@
             </select>
           </SettingRow>
         </SettingGroup>
+        {#if labs.on}
+          <SettingGroup title={t("ui.labChordRow")}>
+            <SettingRow label={t("ui.chordRowSevenths")} for="set-chordsevenths" help={t("ui.chordRowSeventhsHelp")}>
+              <Switch id="set-chordsevenths" checked={chordRowPrefs.sevenths} onchange={(on) => setChordRow("sevenths", on)} />
+            </SettingRow>
+            <SettingRow label={t("ui.chordRowWeakShow")} for="set-chordweak" help={t("ui.chordRowWeakShowHelp")}>
+              <Switch id="set-chordweak" checked={chordRowPrefs.weak} onchange={(on) => setChordRow("weak", on)} />
+            </SettingRow>
+          </SettingGroup>
+        {/if}
         <SettingGroup title={t("ui.laneSettings")}>
           <SettingRow label={t("ui.laneShow")} for="set-lane" help={t("ui.laneHelp")}>
             <select id="set-lane" value={volumeLane.state} onchange={(e) => saveVolumeLane({ state: e.currentTarget.value as LaneState })}>
@@ -568,6 +642,24 @@
         {:else}
           <p class="muted help">{t("ui.saveDownloadOnly")}</p>
         {/if}
+        <SettingGroup title={t("ui.autoVersionGroup")}>
+          <SettingRow label={t("ui.autoVersionOn")} for="set-auto-version" help={t("ui.autoVersionHelp", { auto: SNAPSHOT_AUTO_MAX })}>
+            <Switch id="set-auto-version" checked={autoVersionPrefs.on} onchange={setAutoVersion} />
+          </SettingRow>
+        </SettingGroup>
+        {#if driveAutoShown()}
+          <SettingGroup title={t("ui.driveAutoGroup")}>
+            <SettingRow label={t("ui.labDriveAuto")} for="set-drive-auto" help={t("ui.driveAutoHelp")}>
+              <Switch id="set-drive-auto" checked={driveAutoPrefs.on} onchange={setDriveAuto} />
+            </SettingRow>
+            <SettingRow label={t("ui.driveDeviceName")} for="set-device-name" help={t("ui.driveDeviceNameHelp")}>
+              <input id="set-device-name" type="text" maxlength={DEVICE_NAME_MAX} value={driveAutoPrefs.name} placeholder={defaultDeviceName()} onchange={(e) => setDeviceName(e.currentTarget.value)} />
+            </SettingRow>
+            <SettingRow label={t("ui.driveBackups")}>
+              <button onclick={oncleardrivebackups}>{t("ui.driveBackupsClear")}…</button>
+            </SettingRow>
+          </SettingGroup>
+        {/if}
         <SettingGroup title={t("ui.mmiPrefsTitle")}>
           <SettingRow label={t("ui.mmiExportQuick")} for="set-mmi-export" help={t("ui.mmiExportQuickHelp")}>
             <Switch id="set-mmi-export" checked={mmiPrefs.exportQuick} onchange={setMmiExportQuick} />
@@ -576,6 +668,34 @@
             <Switch id="set-mmi-import" checked={mmiPrefs.importQuick} onchange={setMmiImportQuick} />
           </SettingRow>
         </SettingGroup>
+        <!-- 설정 파일. 되돌리기는 되돌릴 이전 설정이 있을 때만 -->
+        <SettingGroup title={t("ui.settingsFileTitle")}>
+          <SettingRow label={t("ui.settingsExport")} help={t("ui.settingsExportIntro")}>
+            <button onclick={() => settingsFile.openExport()}>{t("ui.settingsExportButton")}…</button>
+          </SettingRow>
+          <SettingRow label={t("ui.settingsImport")} help={t("ui.settingsImportHelp")}>
+            <button onclick={() => settingsFile.pickFile()}>{t("ui.settingsImportButton")}…</button>
+          </SettingRow>
+          {#if hasSettingsBackup}
+            <SettingRow label={t("ui.settingsRestore")} help={t("ui.settingsRestoreBody")}>
+              <button onclick={() => void settingsFile.restore()}>{t("ui.settingsRestoreAction")}…</button>
+            </SettingRow>
+          {/if}
+          <SettingRow label={t("ui.settingsReset")} help={t("ui.settingsResetBody")}>
+            <button onclick={() => void settingsFile.reset()}>{t("ui.settingsResetButton")}…</button>
+          </SettingRow>
+        </SettingGroup>
+        {#if backup}
+          <SettingGroup title={t("ui.labFullBackup")}>
+            <SettingRow label={t("ui.backupSave")} help={t("ui.backupIntro")}>
+              {#if backupLast.at}<span class="muted">{t("ui.backupLast", { date: backupDay(backupLast.at) })}</span>{/if}
+              <button onclick={() => void backup.openSave()}>{t("ui.backupSave")}…</button>
+            </SettingRow>
+            <SettingRow label={t("ui.backupOpen")} help={t("ui.backupOpenHelp")}>
+              <button onclick={() => void backup.openList()}>{t("ui.backupOpen")}…</button>
+            </SettingRow>
+          </SettingGroup>
+        {/if}
       {:else if section === "labs"}
         <SettingGroup>
           <SettingRow label={t("ui.labsOn")} for="set-labs" help={t("ui.labsHelp")}>
@@ -648,7 +768,10 @@
 <style>
   dialog {
     width: min(720px, calc(100vw - 32px));
-    max-height: calc(100dvh - 48px);
+    /* 분류를 바꿔도 창이 움직이지 않게 높이를 내용과 상관없이 둔다 */
+    height: min(680px, calc(100dvh - 48px));
+    max-height: none;
+    box-sizing: border-box;
   }
   dialog[open] {
     display: flex;
@@ -694,7 +817,7 @@
     font-variant-numeric: tabular-nums;
   }
   .gain-value.changed {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .head {
     display: flex;
@@ -704,18 +827,24 @@
   h2 {
     margin: 0;
   }
+  /* 분류와 내용이 따로 스크롤한다: 내용을 내려도 분류는 제자리에 있다 */
   .body {
     display: grid;
-    grid-template-columns: 140px minmax(0, 1fr);
-    gap: 16px;
+    flex: 1;
+    grid-template-columns: 144px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 12px;
     margin-top: 8px;
-    min-height: 240px;
-    overflow: auto;
+    min-height: 0;
   }
   nav {
     display: grid;
     align-content: start;
     gap: 4px;
+    min-height: 0;
+    overflow-y: auto;
+    /* 초점 테두리가 스크롤 칸 가장자리에서 잘리지 않게 */
+    padding: 2px;
   }
   nav button {
     text-align: left;
@@ -723,8 +852,8 @@
     background: none;
   }
   nav button.on {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
-    border-color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-focus);
     font-weight: 600;
   }
   .content {
@@ -732,6 +861,10 @@
     align-content: start;
     gap: 14px;
     min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding: 2px 4px;
   }
   .packs-list {
     display: grid;
@@ -783,7 +916,7 @@
     padding: 6px 8px;
     border: 1px solid var(--line);
     border-radius: var(--radius-check);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
@@ -793,22 +926,23 @@
     font-size: var(--size-label);
   }
   .about a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .about .link {
     padding: 0;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
   }
   .about {
+    flex: none;
     margin: 12px 0 0;
     padding-top: 8px;
     border-top: 1px solid var(--line);
-    font-size: var(--size-caption);
+    font-size: var(--size-label);
   }
   .spacer {
     flex: 1;
@@ -817,8 +951,8 @@
   @media (max-aspect-ratio: 1/1) {
     .body {
       grid-template-columns: minmax(0, 1fr);
-      /* 칸 줄(nav)은 옆으로 미는 스크롤 칸이라 최소 높이가 0이다. 내용이 길면(큰 화면 배율) 줄이 눌려 잘리지 않게 내용 높이로 둔다 */
-      grid-auto-rows: max-content;
+      /* 분류 줄(nav)은 옆으로 미는 스크롤 칸이라 최소 높이가 0이다. 큰 화면 배율에서도 눌려 잘리지 않게 내용 높이로 두고, 남는 높이는 모두 내용 칸에 준다 */
+      grid-template-rows: max-content minmax(0, 1fr);
       gap: 8px;
     }
     /* 칸 이름이 길어도(언어 · Language) 글자가 꺾이지 않게 한 줄로 두고, 넘치면 옆으로 민다 */
@@ -826,6 +960,7 @@
       grid-auto-flow: column;
       grid-auto-columns: max-content;
       overflow-x: auto;
+      overflow-y: hidden;
     }
     nav button {
       white-space: nowrap;
@@ -850,8 +985,8 @@
     background: var(--panel);
   }
   .chip[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    border-color: var(--accent-focus);
+    background: var(--accent-soft);
     font-weight: 600;
   }
   .other-group {
@@ -887,7 +1022,7 @@
     font-family: "D2Coding", ui-monospace, monospace;
   }
   .other-preview.tab text.own {
-    fill: var(--text);
+    fill: var(--tab-own-ink);
   }
   .other-preview.tab text.other {
     fill: var(--muted);
@@ -901,7 +1036,7 @@
   }
   .chip[aria-pressed="true"]::before {
     content: "✓ ";
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .tools {
     display: flex;
@@ -912,7 +1047,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--size-label);
     cursor: pointer;
   }

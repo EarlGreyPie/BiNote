@@ -9,11 +9,13 @@ import type { Extras, Note, Song } from "./model.js";
  */
 
 /**
- * gate: 실험실 짧게 끊기, bend: 실험실 벤딩 (1.1), accomp: 실험실 화음 반주 넣기 (1.1.0-beta.10, 새 트랙에만 음을 넣는다).
+ * gate: 실험실 짧게 끊기, bend: 실험실 벤딩 (1.1), accomp: 실험실 화음 반주 넣기 (1.1.0-beta.10, 새 트랙에만 음을 넣는다),
+ * reharm: 실험실 화음 바꾸기 (1.1.5, 있는 반주 음의 높이만 옮긴다. 칸 하나에 기록 하나),
+ * seed: 실험실 화음으로 시작의 멜로디 후보 (1.1.5, 함께 넣은 반주는 accomp 기록).
  * 이 도구를 모르는 옛 판은 기록을 버리고 음은 보통 음으로 연다
  */
-export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato" | "pedal" | "accomp";
-export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato", "pedal", "accomp"];
+export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato" | "pedal" | "accomp" | "reharm" | "seed";
+export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato", "pedal", "accomp", "reharm", "seed"];
 
 /** 트랙 하나의 음 묶음 */
 export interface MadeNotes {
@@ -124,6 +126,32 @@ export function recordMade(before: Song, after: Song, info: MadeInfo): Song {
   return pruneMade({ ...after, tracks, made: [...(after.made ?? []), record] });
 }
 
+/** 기록 하나의 음 일부를 바꾸는 것 (화음 바꾸기: 만든 반주에서 한 칸만) */
+export interface MadeAmend {
+  readonly recordId: string;
+  readonly options: unknown;
+  /** 뺄 음 id (곡에서) */
+  readonly remove: ReadonlySet<string>;
+  /** 넣을 음 (곡에 넣을 모습). 뺀 음의 id를 다시 써도 된다 */
+  readonly add: readonly MadeNotes[];
+  /** 만든 뒤 음 전체를 만든 때 자리로 적은 것 (기록의 after) */
+  readonly after: readonly MadeNotes[];
+}
+
+/** 기록 하나를 고친 곡의 바뀐 트랙 음과 기록 목록. 원래 음(before)과 더한 트랙은 그대로 남아 되돌리기가 전과 같다 */
+export function amendMade(song: Song, amend: MadeAmend): { readonly changes: readonly MadeNotes[]; readonly made: readonly MadeRecord[] } | undefined {
+  const record = song.made?.find((r) => r.id === amend.recordId);
+  if (!record) return undefined;
+  const more = new Map(amend.add.map((a) => [a.trackId, a.notes]));
+  const changes = song.tracks.flatMap((t) => {
+    const added = more.get(t.id) ?? [];
+    if (added.length === 0 && !t.notes.some((n) => amend.remove.has(n.id))) return [];
+    const notes = [...t.notes.filter((n) => !amend.remove.has(n.id)), ...added.map((n) => ({ ...n, made: record.id }))];
+    return [{ trackId: t.id, notes: notes.sort((a, b) => cmp(a.start, b.start)) }];
+  });
+  return { changes, made: song.made!.map((r) => (r === record ? { ...r, options: amend.options, after: amend.after.map((a) => ({ trackId: a.trackId, notes: a.notes.map(withoutMark) })) } : r)) };
+}
+
 /** 기록 id → 그 기록이 붙은 음 (트랙과 함께) */
 function markedBy(song: Song): Map<string, { trackId: string; note: Note }[]> {
   const out = new Map<string, { trackId: string; note: Note }[]>();
@@ -222,7 +250,7 @@ export type MadeRestore =
  * 만든 때 모습과 id로 맞는 음이 모두 같은 시간·높이 차일 때만 그 차를 원래 음에도 준다. 하나라도 다르게 움직였으면
  * (마디를 기록 한가운데에 넣어 앞뒤가 따로 움직임, 손으로 하나만 옮김) 옮기지 않고 제자리로 돌려놓으며, 다른 음은 손댄 음으로 센다
  */
-function shiftOf(marked: readonly Note[], snapshot: readonly Note[]): { dt: Rat; dp: number; edited: ReadonlySet<string> } {
+export function shiftOf(marked: readonly Note[], snapshot: readonly Note[]): { dt: Rat; dp: number; edited: ReadonlySet<string> } {
   const byId = new Map(snapshot.map((n) => [n.id, n]));
   let best: { dt: Rat; dp: number } | undefined;
   let uniform = true;

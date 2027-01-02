@@ -4,6 +4,7 @@
   import type { MessageKey } from "@mmlce/i18n";
   import { t } from "./i18n.svelte";
   import type { EventKind } from "./roll";
+  import BookTurnSelect from "./BookTurnSelect.svelte";
   import { eventChanges, type EventChanges } from "./eventChanges";
 
   /**
@@ -21,7 +22,9 @@
     /** 이 자리가 든 마디의 박자. here = 바로 이 자리에 박자가 있다 */
     meter: { readonly beats: number; readonly unit: number; readonly here: boolean };
     /** 고치는 마커 이름. here = 누른 마커를 고친다 (아니면 새 마커) */
-    marker: { readonly text: string; readonly here: boolean };
+    marker: { readonly text: string; readonly here: boolean; readonly cut?: boolean; readonly pause?: boolean };
+    /** 실험실 cutMarker: 마커에 "여기서 악보책 나누기"를 둔다. 이름 없이 켜면 이 이름을 쓴다 */
+    cutName?: string | undefined;
     /** 이 자리(또는 앞)의 조표. here = 바로 이 자리에 조표가 있다 */
     keySig: { readonly fifths: number; readonly here: boolean };
     /** 곡 처음 박자는 지울 수 없다 / 곡 처음 템포를 지우면 t120 */
@@ -36,7 +39,7 @@
     onclose: () => void;
   }
 
-  let { kind, where, tempoRange, tempo, meter, marker, keySig, atStart, fold, onapply, onclose }: Props = $props();
+  let { kind, where, tempoRange, tempo, meter, marker, cutName, keySig, atStart, fold, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -45,6 +48,17 @@
   let bpm = $state(tempo.bpm);
   // svelte-ignore state_referenced_locally
   let text = $state(marker.text);
+  // svelte-ignore state_referenced_locally
+  let cut = $state(marker.cut ?? false);
+  // svelte-ignore state_referenced_locally
+  let pause = $state(marker.pause ?? false);
+  function setCut(next: boolean) {
+    cut = next;
+    if (next) {
+      on.marker = true;
+      if (text.trim() === "") text = cutName ?? "";
+    } else if (!marker.here && text === cutName) text = "";
+  }
   // svelte-ignore state_referenced_locally
   let beats = $state(meter.beats);
   // svelte-ignore state_referenced_locally
@@ -58,7 +72,7 @@
   const existing = $derived(tempo.here || meter.here || marker.here || keySig.here);
   /** 곡 처음 박자는 늘 있다 (끌 수 없다) */
   const meterLocked = $derived(atStart && meter.here);
-  const changes = $derived(eventChanges({ tempo, meter, marker, key: keySig }, { tempo: on.tempo, meter: on.meter || meterLocked, marker: on.marker, key: on.key }, { bpm, beats, unit, text, fifths }));
+  const changes = $derived(eventChanges({ tempo, meter, marker, key: keySig }, { tempo: on.tempo, meter: on.meter || meterLocked, marker: on.marker, key: on.key }, { bpm, beats, unit, text, fifths, ...(cutName ? { cut, pause } : {}) }));
   const valid = $derived(
     (!on.tempo || (Number.isInteger(bpm) && bpm >= 1)) &&
       (!(on.meter || meterLocked) || (Number.isInteger(beats) && beats >= 1 && beats <= 32)) &&
@@ -119,6 +133,13 @@
     <input class="text" class:off={!on.marker} type="text" bind:value={text} placeholder={t("ui.markerPlaceholder")} oninput={() => (on.marker = true)} {onkeydown} autofocus={kind === "marker"} />
     {#if marker.here && !on.marker}<span class="muted gone">{t("ui.eventDelete")}</span>{/if}
   </div>
+  {#if cutName}
+    <div class="row cut" class:off={!on.marker}>
+      <label title={t("ui.cutMarkerHelp")}><input type="checkbox" checked={cut && on.marker} onchange={(e) => setCut(e.currentTarget.checked)} />{t("ui.cutMarkerCheck")}</label>
+    </div>
+    <!-- 넘어가는 방법은 나눌 자리를 켰을 때만 펼친다 -->
+    {#if cut && on.marker}<div class="row cut"><BookTurnSelect {pause} onchange={(next) => (pause = next)} /></div>{/if}
+  {/if}
   <div class="row">
     <label class="kind"><input type="checkbox" bind:checked={on.key} />{label("key")}</label>
     <select class:off={!on.key} bind:value={fifths} onchange={() => (on.key = true)}>
@@ -127,7 +148,7 @@
     {#if keySig.here && !on.key}<span class="muted gone">{t("ui.eventDelete")}</span>{/if}
   </div>
   {#if on.key}<p class="muted">{t("ui.keyEventHelp")}</p>{/if}
-  {#if outOfRange}<p class="warn">{t("ui.tempoOutOfRange", { min: tempoRange.min, max: tempoRange.max })}</p>{/if}
+  {#if outOfRange}<p class="msg-warn">{t("ui.tempoOutOfRange", { min: tempoRange.min, max: tempoRange.max })}</p>{/if}
   {#if offer}
     {#if offer.to !== undefined}
       <p class="muted">{t("ui.tempoFoldOffer", { bpm, to: offer.to, scale: offer.scale ?? "" })}</p>
@@ -170,6 +191,14 @@
     flex: 1;
     min-width: 0;
   }
+  .cut {
+    padding-left: calc(5.5em + 8px);
+  }
+  .cut > label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
   .kind {
     display: inline-flex;
     align-items: center;
@@ -188,7 +217,7 @@
   }
   .gone {
     margin: 0;
-    color: var(--error, #d33);
+    color: var(--danger);
   }
   /* 세 자리 템포와 위아래 화살표가 다 보이게 넉넉히 */
   .row .num {
@@ -196,8 +225,7 @@
     font-size: var(--size-title-large);
     padding: 4px 8px;
   }
-  .warn {
-    color: var(--warn, #c48a00);
+  .msg-warn {
     margin: 6px 0 0;
   }
   .muted {

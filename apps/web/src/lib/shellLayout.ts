@@ -12,7 +12,7 @@ export type ShellLayout = "classic" | "new";
 /** 옆 칸이 놓이는 모양: 붙어서 열림 · 롤 위에 겹쳐 뜸 · 닫힘 · 이 폭에서는 없음 */
 export type PaneMode = "dock" | "drawer" | "closed" | "none";
 
-/** 아래 칸 탭: MML 편집기 · 음 목록 · 믹서(트랙별 재생 볼륨과 끄기·솔로) */
+/** 아래 칸 탭: MML 편집기 · 음 목록 · 믹서(트랙별 볼륨과 끄기·솔로) */
 export type BottomTab = "mml" | "list" | "mixer";
 
 /** 기기에 남기는 새 배치 값 (localStorage mmlce.shell) */
@@ -32,6 +32,8 @@ export interface ShellPrefs {
   readonly rightWidth: number;
   /** 아래 칸(MML · 목록)을 머리 줄만 남기고 접었는지 */
   readonly bottomFolded: boolean;
+  /** 낮은 화면(isLowShell)에서 아래 칸을 접었는지. 보통 화면의 값과 따로 기억한다: 처음 값은 접힘 (설계_낮은화면_배치) */
+  readonly bottomFoldedLow: boolean;
   /** 아래 칸에서 보는 탭 (믹서는 1.1.0-beta.7) */
   readonly bottomTab: BottomTab;
 }
@@ -47,6 +49,7 @@ export const SHELL_START: ShellPrefs = {
   leftWidth: LEFT_WIDTH.start,
   rightWidth: RIGHT_WIDTH.start,
   bottomFolded: false,
+  bottomFoldedLow: true,
   bottomTab: "mml",
 };
 
@@ -68,6 +71,7 @@ export function parseShellPrefs(raw: string | null): ShellPrefs {
     leftWidth: clampWidth(r.leftWidth, LEFT_WIDTH),
     rightWidth: clampWidth(r.rightWidth, RIGHT_WIDTH),
     bottomFolded: r.bottomFolded === true,
+    bottomFoldedLow: r.bottomFoldedLow !== false,
     bottomTab: r.bottomTab === "list" || r.bottomTab === "mixer" ? r.bottomTab : "mml",
   };
 }
@@ -98,6 +102,26 @@ export function shellWidthOf(widthRem: number): ShellWidth {
   if (widthRem >= SHELL_STEPS_REM.mid) return "mid";
   if (widthRem >= SHELL_STEPS_REM.narrow) return "narrow";
   return "phone";
+}
+
+/**
+ * 낮은 화면 (700px, 16px = 1rem). 아래 칸 처음 높이(300)와 위 띠·도구 줄·상태줄을 빼면 보기 칸이 300px도 안 남는 높이다:
+ * 작은 노트북(창 안 높이 650 안팎)과 폰 가로. 아이패드 가로와 1440×900은 들지 않는다
+ */
+export const LOW_HEIGHT_REM = 43.75;
+
+export function isLowShell(heightRem: number): boolean {
+  return heightRem < LOW_HEIGHT_REM;
+}
+
+/** 지금 화면 높이에서 아래 칸이 접혔는지. peek: 낮은 화면에서 글 자리로 가기·찾기가 잠깐 펴 둔 상태 (기억하지 않는다) */
+export function bottomFoldedOf(prefs: Pick<ShellPrefs, "bottomFolded" | "bottomFoldedLow">, low: boolean, peek = false): boolean {
+  return low ? prefs.bottomFoldedLow && !peek : prefs.bottomFolded;
+}
+
+/** 직접 접고 편 값은 지금 화면 높이 쪽에만 적는다 */
+export function bottomFoldChange(low: boolean, folded: boolean): Partial<ShellPrefs> {
+  return low ? { bottomFoldedLow: folded } : { bottomFolded: folded };
 }
 
 export interface ShellPlan {

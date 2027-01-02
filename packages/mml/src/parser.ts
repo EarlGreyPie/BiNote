@@ -85,6 +85,9 @@ export function midiFromOctave(octave: number, semitone: number): number {
   return (octave + 1) * 12 + semitone;
 }
 
+/** v가 나오기 전의 음을 읽는 v. 게임의 값(GameProfile.startVolume)과 다를 수 있어, 글을 쓸 때는 첫 음에 늘 v를 적는다 */
+export const READ_VOLUME = 8;
+
 /**
  * MML 채널 하나를 읽는다. 범위 밖 값(t288, v20 등)은 거부하지 않고 그대로 읽는다.
  * 게임 한도 검사는 검사기가 프로필을 보고 따로 한다.
@@ -104,7 +107,7 @@ export function parseMml(text: string, options: ParseOptions = {}): ParseResult 
   let octave = options.octave ?? 4;
   let defaultLength = options.length ?? 4;
   let defaultDots = 0;
-  let volume = options.volume ?? 8;
+  let volume = options.volume ?? READ_VOLUME;
   let pos: Rat = ZERO;
   let i = 0;
 

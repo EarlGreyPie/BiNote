@@ -73,11 +73,11 @@ function results(song: Song) {
     printed: song.tracks.map((t) => printedTrackText(song, t)),
     source: song.tracks.map((t) => trackSource(song, t)),
     game: gameScores(song, 6).map((s) => s.text),
-    check: analyzeSong(song, profile, { fastRunDrop: true }),
+    check: analyzeSong(song, profile, { voiceDrop: true }),
     schedule: buildSchedule(song, profile),
     peak: peakPolyphony(song),
     sounding: Array.from({ length: 60 }, (_, i) => soundingAt(song, i / 7)),
-    bars: song.tracks.map((t) => volumeBars(t.notes)),
+    bars: song.tracks.map((t) => volumeBars(t.notes, true)),
   };
 }
 
@@ -125,6 +125,6 @@ describe("셈 기억: 고치지 않은 트랙은 다시 셈하지 않는다", ()
     const first = song.tracks[0]!;
     const edited = setTrackNotes(first.id, first.notes.map((n, i) => (i === 0 ? { ...n, pitch: n.pitch + 1 } : n))).apply(song);
     expect(printedTrackText(edited, edited.tracks[3]!).diagnostics).toBe(before);
-    expect(volumeBars(last.notes)).toBe(volumeBars(edited.tracks[3]!.notes));
+    expect(volumeBars(last.notes, true)).toBe(volumeBars(edited.tracks[3]!.notes, true));
   });
 });

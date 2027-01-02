@@ -40,10 +40,10 @@ function registry() {
 describe("듣기 소리 (listenVoice)", () => {
   it("이름이 게임 악기와 다른 프리셋도 팩 이름·번호로 찾고, 뱅크 0이 아니면 찾지 않는다", () => {
     const r = registry();
-    expect(r.voice("gm.sf2", 65)).toMatchObject({ packId: "gm.sf2#1", bank: 1, program: 65, name: "Alto Sax" });
-    expect(r.voice("gm.sf2", 66)).toBeUndefined();
-    expect(r.voice("gone.sf2", 65)).toBeUndefined();
-    // 드럼 킷(뱅크 128)은 1단계에서 고르지 않는다
+    expect(r.voice({ pack: "gm.sf2", program: 65 })).toMatchObject({ packId: "gm.sf2#1", bank: 1, program: 65, name: "Alto Sax" });
+    expect(r.voice({ pack: "gm.sf2", program: 66 })).toBeUndefined();
+    expect(r.voice({ pack: "gone.sf2", program: 65 })).toBeUndefined();
+    // 드럼 키트(뱅크 128)는 게임 악기 목록에 들지 않는다
     expect(r.list.find((p) => p.label === "gm.sf2")!.instruments.map((i) => i.name)).toEqual(["Piano", "Alto Sax"]);
   });
 

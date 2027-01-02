@@ -1,17 +1,18 @@
 <script lang="ts">
-  import type { ListenVoiceFieldOf } from "./listenVoice";
   import type { Song, Track } from "@mmlce/core";
   import type { Diagnostic } from "@mmlce/mml";
-  import { trackChecks } from "./analysis";
+  import { trackChecks, withGameChars } from "./analysis";
   import type { Snippet } from "svelte";
   import { t } from "./i18n.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import MmlKeyPad from "./MmlKeyPad.svelte";
   import StructureList from "./StructureList.svelte";
   import TrackEditor from "./TrackEditor.svelte";
+  import TrackHead from "./TrackHead.svelte";
   import TrackStrip from "./TrackStrip.svelte";
   import { EDITOR_SLOT_MIN_EM } from "./paneSplit";
   import { mmlPad } from "./mmlPad.svelte";
+  import type { PartTag } from "./duoPlay";
   import type { ScoreGroup } from "./scores";
   import type { TrackActions } from "./trackActions";
 
@@ -35,15 +36,9 @@
     dock: "right" | "bottom";
     portrait: boolean;
     trackInstrument: (track: Track) => string;
-    /** 트랙의 지금 악기 글 (.2·.3 팩 번호 포함) */
-    trackInstrumentLabel: (track: Track) => string;
-    /** 트랙에서 고른 사운드팩 파일 이름 (없으면 자동) */
-    trackPack: (track: Track) => string | undefined;
-    /** 지금 올린 사운드팩 파일 이름들 */
-    packLabels: readonly string[];
-    /** 실험실 듣기 소리 칸 (트랙마다). 실험실이 꺼져 있으면 없음 */
-    voiceField?: ListenVoiceFieldOf | undefined;
     actions: TrackActions;
+    /** 여러 명·여러 대가 나눠 맡는 악보의 이름표 (duoPlay.ts partTags) */
+    parts?: ReadonlyMap<string, PartTag> | undefined;
     reveal: { trackId: string; from: number; to: number; focus: boolean; nonce: number } | undefined;
     /** 재생 중 지금 울리는 음의 글 자리 (고른 트랙) */
     playing?: readonly [number, number] | undefined;
@@ -73,9 +68,17 @@
     strip?: boolean;
     /** 편집기들을 숨긴다 (새 배치 아래 칸을 접었거나 목록 탭일 때. 편집기는 다시 만들지 않고 숨기기만 한다) */
     hideEditors?: boolean;
+    /**
+     * 새 배치 아래 칸의 탭과 접기 버튼. 있으면 머리를 탭 줄 하나로 모은다: 왼쪽 트랙 목록이 붙어 있으면 탭 오른쪽에 선택한 트랙의 줄,
+     * 없으면 트랙 띠를 두고 선택한 트랙의 줄은 편집기 위 둘째 줄로 (설계_낮은화면_배치 3장)
+     */
+    bottomTabs?: Snippet | undefined;
+    bottomEnd?: Snippet | undefined;
+    /** 곡 이름 옆의 게임 표시 (폰 폭에서 위 띠 대신) */
+    game?: Snippet | undefined;
   }
 
-  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, trackInstrumentLabel, trackPack, packLabels, voiceField, actions, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false }: Props = $props();
+  let { song, groups, tracks, colors, activeTrackId, fileName, charLimit, exportChars, dock, portrait, trackInstrument, actions, parts, reveal, playing, follow = false, moreItems, onedit, onundo, onredo, ongodiag, oncursor, accidental, commentKeys = false, extraTrackIds = [], playingOf, oncloseextra, top, hold = false, strip = true, hideEditors = false, bottomTabs, bottomEnd, game }: Props = $props();
 
   let portraitView = $state<"structure" | "mml">("structure");
   // 세로 화면에서 롤의 음을 두 번 눌러(또는 검사로) 글 자리로 가라고 하면 편집기 쪽을 보여 준다
@@ -92,14 +95,60 @@
   }
   const activeIndex = $derived(indexOf(activeTrackId));
   const extras = $derived(extraTrackIds.map((id) => tracks.find((a) => a.track.id === id)).filter((a) => a !== undefined));
+  /** 선택한 트랙의 검사 버튼이 보이는 까닭의 차례 (탭 줄의 버튼과 편집기의 까닭 줄이 함께 쓴다) */
+  let checkAt = $state<number | undefined>(undefined);
   const showStructure = $derived(!portrait || portraitView === "structure");
   const showEditor = $derived(!portrait || portraitView === "mml");
 </script>
 
+{#snippet activeHead()}
+  {#if active}
+    <div class="bottom-track">
+      <TrackHead
+        track={active.track}
+        index={activeIndex}
+        text={active.text}
+        exportCount={exportChars?.get(active.track.id)}
+        diagnostics={withGameChars(active.diagnostics, exportChars?.get(active.track.id))}
+        color={colors.get(active.track.id) ?? active.track.color}
+        charLimit={charLimit(active.track.id)}
+        showListen={true}
+        onlisten={(change) => actions.listen(active.track.id, change)}
+        current
+        onlistenall={actions.listenAll}
+        ongodiag={(from, to) => ongodiag(active.track.id, from, to)}
+        onrename={(name) => actions.renameTrack(active.track.id, name)}
+        locked={actions.viewOf(active.track.id).locked === true}
+        onlock={(on) => actions.view(active.track.id, { locked: on })}
+        inline
+        guide
+        bind:checkAt
+      />
+    </div>
+  {/if}
+{/snippet}
+
 <div class="track-pane" class:bottom={dock === "bottom" && !portrait}>
+  {#if bottomTabs}
+    <div class="bottom-head">
+      {@render bottomTabs()}
+      {#if strip}
+        <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} inline guide={hideEditors} />
+      {:else}
+        {@render activeHead()}
+        {#if !active}<span class="spacer"></span>{/if}
+      {/if}
+      {@render bottomEnd?.()}
+    </div>
+    {#if strip && active && !hideEditors}
+      <div class="bottom-second">{@render activeHead()}</div>
+    {/if}
+  {/if}
   {@render top?.()}
-  {#if dock === "bottom" && !portrait}
-    {#if strip}<TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />{/if}
+  {#if bottomTabs}
+    <!-- 새 배치: 머리와 트랙 띠를 위에서 이미 그렸다 -->
+  {:else if dock === "bottom" && !portrait}
+    {#if strip}<TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} />{/if}
   {:else}
     <div class="pane-head">
       {#if portrait}
@@ -109,16 +158,17 @@
         </span>
       {/if}
       <strong class="file" title={fileName}>{fileName || t("ui.tracks")}</strong>
+      {@render game?.()}
       <span class="muted">{t("ui.paneCounts", { scores: groups.length, tracks: song.tracks.length })}</span>
       <span class="spacer"></span>
       <Menu icon="ellipsis" title={t("ui.more")} align="right" items={moreItems} />
     </div>
     {#if showStructure}
       <div class="structure" class:full={portrait}>
-        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />
+        <StructureList {song} {groups} {chars} {checks} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} />
       </div>
     {:else if portrait}
-      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {voiceField} />
+      <TrackStrip {song} {groups} {chars} {colors} {activeTrackId} {charLimit} {trackInstrument} {actions} {parts} />
     {/if}
   {/if}
   {#if showEditor || (dock === "bottom" && !portrait)}
@@ -133,18 +183,11 @@
             exportCount={exportChars?.get(active.track.id)}
             diagnostics={active.diagnostics}
             color={colors.get(active.track.id) ?? active.track.color}
-            instrument={trackInstrument(active.track)}
-            instrumentLabel={trackInstrumentLabel(active.track)}
-            pack={trackPack(active.track)}
-            {packLabels}
-            voice={voiceField?.(active.track.id)}
             charLimit={charLimit(active.track.id)}
             showListen={dock === "bottom" && !portrait}
             reveal={reveal?.trackId === active.track.id ? reveal : undefined}
             {playing}
             {follow}
-            oninstrument={(canonical) => actions.trackInstrument(active.track.id, canonical)}
-            onpack={(pack) => actions.trackPack(active.track.id, pack)}
             onlisten={(change) => actions.listen(active.track.id, change)}
             onlistenall={actions.listenAll}
             {onedit}
@@ -158,6 +201,8 @@
             locked={actions.viewOf(active.track.id).locked === true}
             onlock={(on) => actions.view(active.track.id, { locked: on })}
             {hold}
+            headless={!!bottomTabs}
+            bind:checkAt
           />
         </div>
         {#each extras as extra, i (extra.track.id)}
@@ -169,18 +214,11 @@
               exportCount={exportChars?.get(extra.track.id)}
               diagnostics={extra.diagnostics}
               color={colors.get(extra.track.id) ?? extra.track.color}
-              instrument={trackInstrument(extra.track)}
-              instrumentLabel={trackInstrumentLabel(extra.track)}
-              pack={trackPack(extra.track)}
-              {packLabels}
-              voice={voiceField?.(extra.track.id)}
               charLimit={charLimit(extra.track.id)}
               showListen={true}
               reveal={reveal?.trackId === extra.track.id ? reveal : undefined}
               playing={playingOf?.(extra.track.id)}
               {follow}
-              oninstrument={(canonical) => actions.trackInstrument(extra.track.id, canonical)}
-              onpack={(pack) => actions.trackPack(extra.track.id, pack)}
               onlisten={(change) => actions.listen(extra.track.id, change)}
               onlistenall={actions.listenAll}
               {onedit}
@@ -207,6 +245,12 @@
 </div>
 
 <style>
+  /* 선택한 트랙의 줄이 쓰는 자리. TrackHead가 이 폭을 재어 덜 급한 것부터 뺀다 */
+  .bottom-track {
+    flex: 1 1 0;
+    min-width: 0;
+    container: bottom-track / inline-size;
+  }
   /* 편집기들: 남는 높이를 쓰고, 칸이 최소 높이보다 낮아지면 이 안에서 세로로 굴린다 */
   .editors {
     display: flex;
@@ -259,6 +303,13 @@
     padding: 0 8px;
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
+  }
+  /* 좁으면 수 설명부터 줄고 곡 이름은 그다음이다 (게임 표시는 줄지 않는다) */
+  .pane-head .muted {
+    flex-shrink: 100;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .file {
     min-width: 0;

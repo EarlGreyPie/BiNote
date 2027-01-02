@@ -66,13 +66,18 @@ export interface SystemTime {
   readonly end: number;
 }
 
+/** 그 시간이 든 줄 번호. 줄 처음에서 소수 오차만큼 모자란 시간은 그 줄로 본다 */
+export function systemAt(systems: readonly SystemTime[], time: number): number {
+  return Math.max(0, systems.filter((s) => s.start <= time + 1e-9).length - 1);
+}
+
 /**
  * 오선보로 올 때 맨 위에 둘 줄 번호. 앞 보기의 왼쪽 끝에서 폭의 10% 들어온 자리(재생 따라가기가 자리를 두는 곳)가 든 줄이다.
  * 왼쪽 끝을 그대로 쓰면 앞 마디 꼬리만 걸쳐도 한 줄 앞이 나온다.
  * 재생 위치(cursor)가 앞 보기 화면 안에 있었는데 그 줄부터 visible줄 안에 들지 않으면 재생 위치가 든 줄을 쓴다
  */
 export function carryStaffSystem(prev: ViewPlace, systems: readonly SystemTime[], visible: number, cursor: number | undefined): number {
-  const at = (time: number) => Math.max(0, systems.filter((s) => s.start <= time).length - 1);
+  const at = (time: number) => systemAt(systems, time);
   const top = at(prev.start + prev.span * 0.1);
   if (cursor === undefined || cursor < prev.start || cursor > prev.start + prev.span) return top;
   const row = at(cursor);

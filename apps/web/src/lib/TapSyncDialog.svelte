@@ -186,7 +186,7 @@
     >
     <p class="muted count">{t("ui.syncTapLeft", { count: Math.max(0, TAP_COUNT - taps.length) })}</p>
   {:else if phase === "failed"}
-    <p class="error">{failure}</p>
+    <p class="msg-error">{failure}</p>
   {:else if phase === "check" && result}
     <p><strong>{t("ui.syncTapResult", { value: signed(result.offsetMs), spread: result.spreadMs })}</strong></p>
     <p class="muted">{t("ui.syncTapCheck")}</p>
@@ -250,8 +250,5 @@
     min-width: 5.5em;
     text-align: center;
     font-variant-numeric: tabular-nums;
-  }
-  .error {
-    color: var(--danger);
   }
 </style>

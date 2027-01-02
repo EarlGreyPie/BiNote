@@ -62,11 +62,11 @@
   {#if !plan}
     <p class="muted">{t("ui.madeRestoreNoTrack")}</p>
   {:else if !plan.ok}
-    <p class="warn">{t(BLOCKED[plan.reason])}</p>
+    <p class="msg-warn">{t(BLOCKED[plan.reason])}</p>
   {:else if lockedHit}
-    <p class="warn">{t("ui.madeLocked")}</p>
+    <p class="msg-warn">{t("ui.madeLocked")}</p>
   {:else if plan.edited > 0}
-    <p class="warn">{t("ui.madeEditedNote", { n: plan.edited })}</p>
+    <p class="msg-warn">{t("ui.madeEditedNote", { n: plan.edited })}</p>
   {/if}
   <footer class="actions">
     <span class="spacer"></span>
@@ -107,8 +107,7 @@
     color: var(--muted);
     margin: 4px 0;
   }
-  .warn {
-    color: var(--danger);
+  .msg-warn {
     margin: 4px 0;
   }
 </style>

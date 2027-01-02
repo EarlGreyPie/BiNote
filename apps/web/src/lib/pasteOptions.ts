@@ -1,16 +1,19 @@
 import { LOCALES } from "@mmlce/i18n";
-import { INSTRUMENTS, type InstrumentInfo, type InstrumentRef } from "@mmlce/core";
+import { INSTRUMENTS, instrumentsOf, type GameProfile, type InstrumentInfo, type InstrumentRef } from "@mmlce/core";
 import type { InstrumentName, MmlAtBlock } from "@mmlce/fileio";
 import { instrumentNameIn } from "./instrumentLabel";
 
 /**
- * 붙여넣기 창에서 고를 수 있는 악기: 악보 더하기·구조 목록과 같은 전체 목록.
+ * 붙여넣기 창에서 고를 수 있는 악기: 악보 더하기·구조 목록과 같은 목록. 지금 곡의 게임과 글을 읽을 게임 가운데 한 곳에만 있는 악기도 넣는다.
  * 모바일 전용 악기(포크 기타·하모니카 등)는 팩마다 번호가 달라 번호 없이 공통 ID만 적고, 듣기는 올린 팩에서 이름으로 찾는다
  */
-export const PASTE_CHOICES: readonly InstrumentInfo[] = INSTRUMENTS;
+export const pasteChoices = (...profiles: readonly GameProfile[]): readonly InstrumentInfo[] => {
+  const ids = new Set(profiles.flatMap((p) => instrumentsOf(p).map((i) => i.id)));
+  return INSTRUMENTS.filter((i) => ids.has(i.id));
+};
 
 /** 공통 ID로 붙여넣을 악기. 번호가 알려진 악기만 번호를 적는다. 모르는 ID면 첫 악기 */
-export function pasteInstrumentRef(id: string, choices: readonly InstrumentInfo[] = PASTE_CHOICES): InstrumentRef {
+export function pasteInstrumentRef(id: string, choices: readonly InstrumentInfo[]): InstrumentRef {
   const info = choices.find((i) => i.id === id) ?? choices[0]!;
   return info.program === undefined ? { canonical: info.id } : { canonical: info.id, program: info.program };
 }

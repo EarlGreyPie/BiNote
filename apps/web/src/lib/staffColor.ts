@@ -89,3 +89,37 @@ export function rimColor(color: string, dark: boolean, mix: number, bg?: string)
   }
   return hex(m);
 }
+
+/** 색을 칠한 칸 위의 작은 글자에 필요한 대비 (WCAG 본문 글자) */
+export const CELL_CONTRAST = 4.5;
+/** 빨강 칸은 같은 대비여도 검은 숫자가 덜 보여 더 높게 둔다 (24색을 실제 크기로 보고 진한 빨강만 안 보인다고 확인) */
+export const RED_CELL_CONTRAST = 6;
+
+/** 빨강 계열인지 (색상 각도 345도에서 20도까지) */
+export function isRed([r, g, b]: readonly [number, number, number]): boolean {
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0 || max !== r) return false;
+  const hue = ((g - b) / d) * 60;
+  return hue >= -15 && hue <= 20;
+}
+
+/**
+ * 바탕(bg)에 트랙 색을 alpha만큼 칠하고 그 위에 ink로 글자를 쓸 칸 색.
+ * 글자가 어두운데 트랙 색도 어두워 잘 안 읽히면 흰색 쪽으로 5%씩 섞어 기준 대비를 넘는 첫 색을 쓴다 (글자가 밝으면 그대로)
+ */
+export function cellColor(color: string, alpha: number, bg: string, ink: string): string {
+  const c = parseColor(color);
+  const b = parseColor(bg);
+  const t = parseColor(ink);
+  if (!c || !b || !t) return color;
+  const cell = mixRgb(b, c, alpha);
+  if (luminance(t) > luminance(b)) return hex(cell);
+  const need = isRed(c) ? RED_CELL_CONTRAST : CELL_CONTRAST;
+  for (let k = 0; k < 20; k++) {
+    const m = mixRgb(cell, [255, 255, 255], k / 20);
+    // 화면에 쓰는 색(정수로 반올림한 값)으로 잰다
+    if (contrast(parseColor(hex(m))!, t) >= need) return hex(m);
+  }
+  return "#ffffff";
+}

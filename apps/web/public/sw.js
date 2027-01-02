@@ -102,6 +102,8 @@ self.addEventListener("fetch", (event) => {
   // 기본 소리(sounds/)는 캐시에 담지 않고 늘 서버에서 받는다. 앱이 받은 것을 IndexedDB에 따로 저장한다
   // (수 MB를 판마다 다시 받지 않게, 사운드팩을 쓰는 사람에게 짐이 되지 않게)
   if (new URL(request.url).pathname.startsWith(new URL("sounds/", self.registration.scope).pathname)) return;
+  // 구글 로그인(auth/)은 서버 함수로 바로 간다. 캐시에 담지도, 담아 둔 앱 화면으로 대신하지도 않는다
+  if (new URL(request.url).pathname.startsWith(new URL("auth/", self.registration.scope).pathname)) return;
   // 새 버전을 먼저 받아 보고, 안 되면 담아 둔 것
   event.respondWith(
     fetch(request)

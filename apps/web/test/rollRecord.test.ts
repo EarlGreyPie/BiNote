@@ -307,14 +307,14 @@ describe("롤 녹화 시계 멈춤 감시", () => {
 
 describe("녹화 편집 표시 (작업 메모 · 템포 등)", () => {
   it("처음 값은 메모 빼고 템포 등은 위 줄에만", () => {
-    expect(DEFAULT_MARKS).toEqual({ memos: false, events: "row" });
+    expect(DEFAULT_MARKS).toEqual({ memos: false, events: "row", chords: false });
     expect(parseRecordMarks(null)).toEqual(DEFAULT_MARKS);
     expect(parseRecordMarks("{bad")).toEqual(DEFAULT_MARKS);
     expect(parseRecordMarks("3")).toEqual(DEFAULT_MARKS);
   });
   it("기억한 값을 읽고, 모르는 칸은 처음 값으로", () => {
-    expect(parseRecordMarks(JSON.stringify({ memos: true, events: "lines" }))).toEqual({ memos: true, events: "lines" });
-    expect(parseRecordMarks(JSON.stringify({ memos: "yes", events: "off" }))).toEqual({ memos: false, events: "off" });
+    expect(parseRecordMarks(JSON.stringify({ memos: true, events: "lines" }))).toEqual({ memos: true, events: "lines", chords: false });
+    expect(parseRecordMarks(JSON.stringify({ memos: "yes", events: "off" }))).toEqual({ memos: false, events: "off", chords: false });
     expect(parseRecordMarks(JSON.stringify({ events: "everywhere" }))).toEqual(DEFAULT_MARKS);
   });
 });

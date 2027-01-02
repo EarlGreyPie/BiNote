@@ -99,7 +99,7 @@
             {#each pickupUnits as u (u)}<option value={u}>{t("ui.pickupNotes", { unit: u })}</option>{/each}
           </select>
         </div>
-        {#if !pickupValid && count(pickupBeats) && whole(atStart ? beats : mainBeats)}<p class="warn">{t("ui.pickupTooLong")}</p>{/if}
+        {#if !pickupValid && count(pickupBeats) && whole(atStart ? beats : mainBeats)}<p class="msg-error">{t("ui.pickupTooLong")}</p>{/if}
       {/if}
       <p class="muted">{t("ui.pickupHelp")}</p>
     </fieldset>
@@ -142,8 +142,5 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .warn {
-    color: var(--warn, var(--state-stale));
   }
 </style>

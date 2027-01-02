@@ -1,8 +1,10 @@
 /**
- * 진단 정보: 문제를 신고할 때 붙여 넣을 판·빌드·브라우저·켠 실험실·최근 오류.
+ * 진단 정보: 문제를 신고할 때 붙여 넣을 판·빌드·브라우저·켠 실험실·곡 크기·화면이 멈춘 기록(stalls.ts)·최근 오류.
  * 최근 오류는 화면 보기가 깨졌거나(오류 경계) 아무도 받지 않은 예외(전역 처리)·워커 계산 실패를 적어 둔다.
  * 곡 내용은 담지 않는다. 페이지를 새로 열면 비어 있다
  */
+
+import type { SongSize, StallReport } from "./stalls";
 
 /** 적어 둔 오류 하나 */
 export interface RecentError {
@@ -104,6 +106,31 @@ export interface DiagnosticInfo {
   /** 켠 실험실 (끔이면 빈 목록) */
   readonly labs: readonly string[];
   readonly errors: readonly RecentError[];
+  /** 지금 곡의 음과 트랙 수 (곡이 없으면 없음) */
+  readonly song?: SongSize | undefined;
+  /** 화면이 멈춘 기록 */
+  readonly stalls?: StallReport | undefined;
+  /** 드라이브 맞추기 기록 (자동 이어 쓰기를 쓴 기기만) */
+  readonly drive?: readonly string[] | undefined;
+}
+
+const sizeText = (s: SongSize) => `${s.tracks} tracks, ${s.notes} notes (max ${s.most} in a track)`;
+
+/** 화면이 멈춘 기록을 줄로: 때, 멈춘 시간, 가장 늦은 입력, 그때 동작, 곡 크기 */
+function stallLines(r: StallReport): string[] {
+  if (!r.measured) return ["freezes: not measured by this browser"];
+  if (r.count === 0) return ["freezes: none"];
+  return [
+    `freezes: ${r.count}, total ${Math.round(r.totalMs)} ms${r.recent.length < r.count ? ` (last ${r.recent.length})` : ""}:`,
+    ...r.recent.map((s) =>
+      [
+        `- ${new Date(s.at).toISOString()} ${Math.round(s.ms)} ms`,
+        ...(s.input ? [`slowest input ${Math.round(s.input)} ms`] : []),
+        s.actions.length > 0 ? s.actions.map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(", ") : "no action",
+        ...(s.size ? [sizeText(s.size)] : []),
+      ].join(" · "),
+    ),
+  ];
 }
 
 /** 신고에 붙여 넣을 글. 개발자가 읽으므로 항목 이름은 짧은 영어로 둔다 */
@@ -116,6 +143,8 @@ export function diagnosticText(info: DiagnosticInfo): string {
     `display: ${info.display || "-"}`,
     `labs: ${info.labs.length > 0 ? info.labs.join(", ") : "off"}`,
   ];
+  if (info.song) lines.push(`song: ${sizeText(info.song)}`);
+  if (info.stalls) lines.push(...stallLines(info.stalls));
   if (info.errors.length === 0) {
     lines.push("recent errors: none");
   } else {
@@ -126,6 +155,7 @@ export function diagnosticText(info: DiagnosticInfo): string {
       if (e.stack) for (const line of e.stack.split("\n").slice(1)) lines.push(`    ${line.trim()}`);
     }
   }
+  if (info.drive?.length) lines.push(`drive sync (${info.drive.length}):`, ...info.drive.map((l) => `- ${l}`));
   return lines.join("\n");
 }
 

@@ -25,9 +25,9 @@ describe("음색 구간 줄", () => {
     expect(rows.get(101)?.zone).toBe(rows.get(100)?.zone);
     // 피아노는 범위 위아래가 끝 구간과 같아 범위 밖 경계가 없다
     expect([...rows].some(([, r]) => r.edge && !r.inside)).toBe(false);
-    // 고양이 하모니카(o4a~)는 아래로 접히는 줄에서 구간이 되풀이된다: 범위 밖 경계는 옅은 점선
+    // 음역이 한 옥타브 안에서 경계를 만나는 악기(o4a부터 나는 것으로 둔 고양이 하모니카)는 아래로 접히는 줄에서 구간이 되풀이된다: 범위 밖 경계는 옅은 점선
     const cat = timbreBoundaries(MOBILE_PROFILE, "cat-harmonica");
-    const catRange = soundingRangeOf(MOBILE_PROFILE, "cat-harmonica");
+    const catRange = { low: 69, high: 100 };
     const catRows = zoneRows(cat, catRange, 12, 119);
     const outside = [...catRows].filter(([, r]) => r.edge && !r.inside).map(([p]) => p);
     expect(outside).toContain(69);

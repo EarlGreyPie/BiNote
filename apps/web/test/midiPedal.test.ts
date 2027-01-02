@@ -29,7 +29,7 @@ function place(s: Song, take: readonly TakeNote[], o: { pedal?: RecordPedal; spi
   const limit = o.limit ?? 3;
   const target = recordTarget(s, scoreGroups(s, limit), "t0", undefined, new Set(), limit, o.addTracks ?? true, o.spill ?? false)!;
   const assign = assignTake(s, target, take, G, o.mode ?? "overdub", vol, o.pedal ?? "trim");
-  return { assign, ...planChanges(assign), target };
+  return { assign, ...planChanges(assign, true), target };
 }
 /** 트랙(바꾼 트랙, 그다음 새 트랙)마다 [높이, 시작, 길이] */
 function lanesOf(out: ReturnType<typeof place>): [number, string, string][][] {
@@ -314,7 +314,7 @@ describe("MIDI 건반: 페달과 미리듣기 소리", () => {
       previewOff: (p) => offs.push(p),
       chord: () => {},
       unsupported: () => {},
-      askVelocity: () => false,
+      askVelocity: async () => false,
       sustain,
     });
     await keys.toggle();
@@ -380,7 +380,7 @@ describe("MIDI 건반: 방향이 반대인 페달", () => {
     vi.stubGlobal("navigator", { requestMIDIAccess: async () => ({ inputs, onstatechange: null }) });
     const offs: number[] = [];
     const pedals: boolean[] = [];
-    const keys = new MidiKeys({ previewOn: () => {}, previewOff: (p) => offs.push(p), chord: () => {}, unsupported: () => {}, askVelocity: () => false });
+    const keys = new MidiKeys({ previewOn: () => {}, previewOff: (p) => offs.push(p), chord: () => {}, unsupported: () => {}, askVelocity: async () => false });
     keys.setPedalInvert(false);
     await keys.toggle();
     const send = (data: number[]) => inputs.get("a")!.onmidimessage!({ data: new Uint8Array(data) });

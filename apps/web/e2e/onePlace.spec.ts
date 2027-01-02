@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, exportMml, focusRoll, openApp, pasteAsNewSong, test } from "./fixtures";
+import { askDialog, expect, exportMml, focusRoll, openApp, pasteAsNewSong, test } from "./fixtures";
 
 // 자리 하나 (1.1.0-beta.8): 넣기·붙이기·마디·재생이 세 보기 모두 같은 자리 하나를 쓴다.
 // 타브의 어긋나던 길(재생바 누르기 → 재생 → 일시정지 뒤 Ctrl+V와 Alt+I가 다른 자리에)을 다시 막는다
@@ -85,9 +85,8 @@ test("타브: 칸을 누른 자리가 마디로 가기(Ctrl+G)의 지금 마디�
   await tab.click({ position: { x: 90, y: 26 } });
   await tab.click({ position: { x: box.width - 60, y: Math.round(box.height / 2) } });
   await focusRoll(page);
-  const asked = new Promise<string>((done) => page.once("dialog", (d) => (done(d.defaultValue()), void d.dismiss())));
   await page.keyboard.press("Control+G");
-  expect(Number(await asked)).toBeGreaterThan(1);
+  expect(Number(await askDialog(page).getByRole("textbox", { name: /마디 번호/ }).inputValue())).toBeGreaterThan(1);
 });
 
 test("피아노 롤: 초점이 도구줄 단추에 있어도 방향키가 고른 음을 옮긴다", async ({ page }) => {
@@ -98,7 +97,7 @@ test("피아노 롤: 초점이 도구줄 단추에 있어도 방향키가 고른
   // 보기 단추를 눌러 초점을 단추로 옮긴다 (롤 보기는 그대로)
   await page.getByRole("button", { name: "피아노롤", exact: true }).first().focus();
   await page.keyboard.press("ArrowUp");
-  expect(await exportMml(page)).toBe("MML@c+d+ff+;");
+  expect(await exportMml(page)).toBe("MML@v8c+d+ff+;");
 });
 
 // 마디 넣기·빼기는 자리가 든 마디의 마디선에서 한다 (EarlGreyPie 결정 2026-12-08). 전에는 타브 칸을 음 가운데에 누르면
@@ -116,11 +115,11 @@ test("타브: 음 가운데 칸에서 마디 넣기·빼기는 그 마디 마디
   await tab.click({ position: { x: 300, y: Math.round(box.height / 2) } });
   await focusRoll(page);
   await page.keyboard.press("Alt+I");
-  expect(await exportMml(page)).toBe("MML@cdefr1gabb+cdefgabb+;");
-  await page.getByRole("button", { name: /마디 빼기/ }).first().click();
-  expect(await exportMml(page)).toBe("MML@cdefgabb+cdefgabb+;");
+  expect(await exportMml(page)).toBe("MML@v8cdefr1gabb+cdefgabb+;");
+  await page.getByRole("button", { name: /한 마디 지우기/ }).first().click();
+  expect(await exportMml(page)).toBe("MML@v8cdefgabb+cdefgabb+;");
   // 빼기는 그 마디 통째
   await focusRoll(page);
   await page.keyboard.press("Alt+Shift+I");
-  expect(await exportMml(page)).toBe("MML@cdefcdefgab>c;");
+  expect(await exportMml(page)).toBe("MML@v8cdefcdefgab>c;");
 });

@@ -1,6 +1,6 @@
 import { add, cmp, DEFAULT_PROFILE, eq, rat, gameLengths, gameNotes, gameTempo, lengthLimitKey, sub, ZERO, type GameProfile, type LengthLimit, type Rat, type TempoEvent } from "@mmlce/core";
 import type { Diagnostic } from "./parser.js";
-import { continues, dropDanglingTies } from "./compare.js";
+import { sustains, dropDanglingTies } from "./compare.js";
 
 /** 출력에 필요한 음 정보. 모델의 Note와 파서의 ParsedNote 둘 다 넘길 수 있다. */
 export interface PrintableNote {
@@ -15,6 +15,7 @@ export interface PrintOptions {
   /** 이 채널에 써 넣을 템포. 곡 템포를 어느 채널에 둘지는 호출한 쪽이 정한다 */
   readonly tempo?: readonly TempoEvent[];
   readonly octave?: number;
+  /** 글이 시작할 때 이미 걸려 있는 v (앞 글에 이어 쓸 때). 없으면 첫 음에 v를 늘 적는다: v 없는 글의 크기는 게임마다 다르다 (모바일은 v15, 2027-01-01 실측) */
   readonly volume?: number;
   /** 곡의 게임 프로필. lengths·octaves를 따로 주지 않으면 이 프로필 값을 쓴다. 둘 다 없으면 DEFAULT_PROFILE */
   readonly profile?: GameProfile | undefined;
@@ -68,6 +69,16 @@ function intoWritable(pitch: number, range: { readonly low: number; readonly hig
   return pitch;
 }
 
+/**
+ * 쓸 수 없는 높이의 음만 쓸 수 있는 높이로 옮긴 목록 (출력기가 쓴 글을 다시 읽으면 나오는 높이). 모두 쓸 수 있으면 받은 목록 그대로.
+ * `o0c<`처럼 원문으로만 적을 수 있는 낮은 음이 든 트랙을 출력기로 다시 쓸 때, 다시 읽은 음과 견주는 쪽에 쓴다
+ */
+export function writablePitches<T extends { readonly pitch: number }>(notes: readonly T[], octaves: GameProfile["octave"]): readonly T[] {
+  const range = mmlPitchRange(octaves);
+  if (notes.every((n) => n.pitch >= range.low && n.pitch <= range.high)) return notes;
+  return notes.map((n) => ({ ...n, pitch: intoWritable(n.pitch, range) }));
+}
+
 /** 옥타브 범위 안에서 이 음을 쓰는 옥타브와 이름. 범위 끝 음(o0c-, o9b+)은 c-·b+로 쓴다 */
 function spell(pitch: number, octaves: GameProfile["octave"]): { readonly octave: number; readonly name: string } {
   const octave = Math.floor(pitch / 12) - 1;
@@ -84,7 +95,7 @@ const tableCache = new Map<string, Piece[]>();
  * 글자가 짧은 쪽, 그다음 틱이 나머지 없이 나뉘는 쪽(l24)을 먼저 둔다. 정확한 분수 모형에서는 점 수가 같은 두 표기가
  * 같은 값일 수 없어 뒤의 두 기준은 순서를 바꾸지 않는다
  */
-function pieceTable(limit: LengthLimit): Piece[] {
+export function pieceTable(limit: LengthLimit): Piece[] {
   const key = lengthLimitKey(limit);
   const cached = tableCache.get(key);
   if (cached) return cached;
@@ -162,8 +173,10 @@ function splitUncached(dur: Rat, table: readonly Piece[]): { pieces: Piece[]; re
 
   for (const p of table) {
     while (cmp(p.value, left) <= 0 && pieces.length < 64) {
+      const next = subSafe(left, p.value);
+      if (!next) break;
       pieces.push(p);
-      left = sub(left, p.value);
+      left = next;
     }
     if (left.n === 0) break;
   }
@@ -195,14 +208,24 @@ function pairsOf(table: readonly Piece[]) {
   return pairs;
 }
 
+/** a - b. 분모가 아주 큰 길이라 분수로 적을 수 없으면 undefined (그런 길이는 표에 없다) */
+function subSafe(a: Rat, b: Rat): Rat | undefined {
+  try {
+    return sub(a, b);
+  } catch (e) {
+    if (e instanceof RangeError) return undefined;
+    throw e;
+  }
+}
+
 function findExact(target: Rat, table: readonly Piece[]): Piece[] | undefined {
   const { map, list } = pairsOf(table);
   const direct = map.get(`${target.n}/${target.d}`);
   if (direct) return direct;
   for (const [value, ps] of list) {
     if (cmp(value, target) >= 0) continue;
-    const r = sub(target, value);
-    const other = map.get(`${r.n}/${r.d}`);
+    const r = subSafe(target, value);
+    const other = r && map.get(`${r.n}/${r.d}`);
     if (other) return [...ps, ...other];
   }
   return undefined;
@@ -331,6 +354,23 @@ export function tempoSegments(from: Rat, to: Rat, tempo: readonly TempoEvent[], 
   return out;
 }
 
+/**
+ * 마지막 음 뒤(pos)에 남은 템포를 쓰려고 쉼표로 차례차례 갈 자리들. 뒤에 밀릴 음이 없으므로 앞 템포부터의 사이만 정확히 쓸 수 있으면 그 자리에 쓴다.
+ * 쓸 수 없는 사이를 만나면 그 뒤는 마지막 템포까지 한 번에 간다 (tempoSegments가 가장 가까운 자리를 찾는다)
+ */
+export function tailStops(pos: Rat, tempo: readonly TempoEvent[], index: number, limit: LengthLimit): Rat[] {
+  const out: Rat[] = [];
+  let from = pos;
+  for (let k = index; k < tempo.length; k++) {
+    const at = tempo[k]!.at;
+    if (cmp(at, from) <= 0) continue;
+    if (!canWriteExactly(sub(at, from), limit)) return [...out, tempo[tempo.length - 1]!.at];
+    out.push(at);
+    from = at;
+  }
+  return out;
+}
+
 /** cursor와 to 사이에서 앞뒤 조각을 모두(이 구간을 정확히 쓸 수 없으면 한쪽만) 정확히 쓸 수 있는, at에 가장 가까운 자리. 칸(게임에서 가장 짧은 길이 언저리의 격자)에서만 찾고 없으면 undefined. allow를 주면 그 자리만 고른다 */
 export function nearCut(cursor: Rat, at: Rat, to: Rat, limit: LengthLimit, allow: (c: Rat) => boolean = () => true): Rat | undefined {
   const writable = (a: Rat, b: Rat) => canWriteExactly(sub(b, a), limit);
@@ -397,7 +437,7 @@ function printWith(
   const out: string[] = [];
 
   let octave = options.octave ?? 4;
-  let volume = options.volume ?? 8;
+  let volume = options.volume;
   const octaves = printOctaves(options);
   const writable = mmlPitchRange(octaves);
   if (defaultLength !== 4) out.push(`l${defaultLength}`);
@@ -454,7 +494,7 @@ function printWith(
       });
       continue;
     }
-    const continued = prev !== undefined && continues(prev, note);
+    const continued = prev !== undefined && sustains(prev, note, limit);
     prev = note;
     if (cmp(note.start, pos) > 0) writeRest(note.start);
     flushTempo(pos);
@@ -494,7 +534,7 @@ function printWith(
   // 이 채널의 마지막 음 뒤에 남은 템포는 쉼표로 자리를 만들어 쓴다. 뒤에 밀릴 음이 없으므로 쓸 수 없는 나머지는 뺀다 (게임이 읽는 글로 남게)
   if (tempoIndex < tempo.length) {
     const last = tempo[tempo.length - 1]!.at;
-    if (cmp(last, pos) > 0) writeRest(last, true);
+    for (const stop of tailStops(pos, tempo, tempoIndex, limit)) writeRest(stop, true);
     flushTempo(last);
   }
 

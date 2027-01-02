@@ -1,29 +1,28 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { rangeFill } from "@mmlce/ui/rangeFill";
-  import VoiceOptions from "./VoiceOptions.svelte";
-  import { applyVoicePick, showVoiceOptions, type ListenVoiceField } from "./listenVoice";
-  import { cmp, eq, INSTRUMENTS, type Note, type TimeSigEvent, type Track } from "@mmlce/core";
-  import { BASIC_SOUND_LABEL } from "./basicSound";
-  import { instrumentName, t } from "./i18n.svelte";
+  import InstrumentButton from "./InstrumentButton.svelte";
+  import { cmp, eq, type Note, type TimeSigEvent, type Track } from "@mmlce/core";
+  import { t } from "./i18n.svelte";
   import InlineName from "./InlineName.svelte";
   import { common, lengthText, pitchText } from "./noteInfo";
   import LooseMark from "./LooseMark.svelte";
   import { barBeatCell } from "./shellLayout";
+  import TrackVolumeStep from "./TrackVolumeStep.svelte";
+  import type { VolumeStepper } from "./trackVolumeStep";
 
   /**
    * 새 배치(newLayout)의 오른쪽 살펴보기 칸: 고른 트랙과 고른 음.
-   * 새 편집 길을 만들지 않는다. 이름·악기·사운드팩은 편집기 머리와 같은 트랙 조작을, 세기 v는 도구 줄 "고른 음 v"와
+   * 새 편집 길을 만들지 않는다. 이름은 편집기 머리와 같은 트랙 조작을, 악기와 소리는 같은 버튼과 창을, 세기 v는 도구 줄 "고른 음 v"와
    * 같은 함수를 부른다 (손을 뗄 때 한 번, 되돌리기 한 칸). 잠긴 트랙이면 고치는 줄은 모두 막는다
    */
   interface Props {
+    /** 트랙 묶음을 보일지. 곡 전체나 악보를 골랐으면 그 자리는 InspectorScope가 그리고 여기서는 고른 음만 보인다 */
+    trackShown?: boolean;
     track: Track | undefined;
     /** "악보1 · 2" */
     place: string;
     color: string | undefined;
-    instrument: string;
-    instrumentLabel: string | undefined;
-    pack: string | undefined;
-    packLabels: readonly string[];
     polyphony: { song: number; tracks: number };
     chars: { count: number; limit: number } | undefined;
     /** 글자 수를 센 트랙 (게임 밖 길이가 있으면 옆에 표시) */
@@ -41,23 +40,20 @@
     volumeMin: number;
     volumeMax: number;
     onrename: (name: string) => void;
-    oninstrument: (canonical: string) => void;
-    onpack: (pack: string | undefined) => void;
-    /** 실험실 듣기 소리 칸 (실험실이 꺼져 있으면 없음) */
-    voice?: ListenVoiceField | undefined;
     onchecks: () => void;
     onvolume: (vol: number) => void;
     /** −/+ : 고른 음마다 ±by (차이를 지킨다, 도구 줄 "고른 음 v" −/+ 와 같은 길) */
     onvolumestep?: ((by: number) => void) | undefined;
+    /** 트랙 묶음의 "트랙 볼륨 v" −/+ (고른 음과 상관없이 트랙 전체) */
+    volumeStep: VolumeStepper;
+    /** 함께 선택한 트랙 (편집 중인 트랙 포함, 이름은 도움말에). 둘 이상이면 MML 볼륨(v)이 모두 바뀐다. 이름·악기·글자 수는 편집 중인 트랙 것이다 */
+    together?: { readonly names: readonly string[]; readonly onclear: () => void } | undefined;
+    /** 선택한 마디 묶음 (BarSelection). 트랙 묶음과 선택한 음 묶음 사이에 둔다 */
+    bars?: Snippet | undefined;
   }
 
-  let { track, place, color, instrument, instrumentLabel, pack, packLabels, polyphony, chars, charsTrack, checkCount, checkLevel, locked, volumeLocked = false, notes, volumeRange, timeSig, division, volumeMin, volumeMax, onrename, oninstrument, onpack, voice, onchecks, onvolume, onvolumestep }: Props = $props();
+  let { trackShown = true, track, place, color, polyphony, chars, charsTrack, checkCount, checkLevel, locked, volumeLocked = false, notes, volumeRange, timeSig, division, volumeMin, volumeMax, onrename, onchecks, onvolume, onvolumestep, volumeStep, together, bars }: Props = $props();
 
-  const CURRENT = "@current";
-  const AUTO = "";
-  const current = $derived(instrumentLabel !== undefined && instrumentLabel !== instrumentName(instrument) ? instrumentLabel : undefined);
-  const packMissing = $derived(pack !== undefined && !packLabels.includes(pack));
-  const showPack = $derived(packLabels.length > 1 || packMissing);
   const over = $derived(!!chars && chars.count > chars.limit);
 
   const first = $derived(notes.reduce<Note | undefined>((m, n) => (!m || cmp(n.start, m.start) < 0 ? n : m), undefined));
@@ -77,8 +73,13 @@
 </script>
 
 <div class="inspector">
+  {#if trackShown}
   <section aria-label={t("ui.inspectorTrack")}>
-    <h3>{t("ui.inspectorTrack")}</h3>
+    <h3 title={together?.names.join("\n")}>
+      {#if together}
+        {t("ui.inspectorTracks", { count: together.names.length })}<button class="small clear" title={t("ui.laneClear")} aria-label={t("ui.laneClear")} onclick={together.onclear}>{t("ui.laneClearShort")}</button>
+      {:else}{t("ui.inspectorTrack")}{/if}
+    </h3>
     {#if track}
       <div class="row">
         <span class="name-cell">{t("ui.inspectorName")}</span>
@@ -88,35 +89,14 @@
           {#if locked}<span class="ellipsis">{track.name}</span>{:else}<InlineName value={track.name} title={t("ui.renameHelp")} {onrename} trackId={track.id} />{/if}
         </span>
       </div>
-      <label class="row">
+      <div class="row">
         <span class="name-cell">{t("ui.instrument")}</span>
-        <select
-          class="value"
-          disabled={locked}
-          value={current !== undefined ? CURRENT : instrument}
-          onchange={(e) => {
-            const raw = e.currentTarget.value;
-            // 듣기 소리 항목이면 게임 악기는 그대로 두고 듣기 소리만 바꾼다
-            if (applyVoicePick(raw, voice)) e.currentTarget.value = current !== undefined ? CURRENT : instrument;
-            else if (raw !== CURRENT) oninstrument(raw);
-          }}
-        >
-          {#if current !== undefined}<option value={CURRENT}>{current}</option>
-          {:else if !INSTRUMENTS.some((i) => i.id === instrument)}<option value={instrument}>{instrumentName(instrument)}</option>{/if}
-          {#each INSTRUMENTS as inst (inst.id)}<option value={inst.id}>{instrumentName(inst.id)}</option>{/each}
-          {#if showVoiceOptions(voice)}<VoiceOptions field={voice} />{/if}
-        </select>
-      </label>
-      {#if showPack}
-        <label class="row">
-          <span class="name-cell">{t("ui.trackPack")}</span>
-          <select class="value" disabled={locked} value={pack ?? AUTO} onchange={(e) => onpack(e.currentTarget.value === AUTO ? undefined : e.currentTarget.value)}>
-            <option value={AUTO}>{t("ui.trackPackAuto")}</option>
-            {#if packMissing && pack !== undefined}<option value={pack}>{pack} {t("ui.trackPackMissing")}</option>{/if}
-            {#each packLabels as label (label)}<option value={label}>{label === BASIC_SOUND_LABEL ? t("ui.basicSoundName") : label}</option>{/each}
-          </select>
-        </label>
-      {/if}
+        <InstrumentButton target={{ kind: "track", id: track.id }} label={t("ui.trackInstrument")} title={t("ui.trackInstrumentHelp")} look="inspector" disabled={locked} />
+      </div>
+      <div class="row">
+        <span class="name-cell">{t("ui.mmlVolume")}</span>
+        <span class="value"><TrackVolumeStep stepper={volumeStep} scope={together ? "together" : "track"} trackId={track.id} name={t("ui.mmlVolume")} /></span>
+      </div>
       <div class="row" title={t("ui.polyphonyHelp")}>
         <span class="name-cell">{t("ui.inspectorPoly")}</span>
         <span class="value digits">{t("ui.inspectorPolyValue", { song: polyphony.song, tracks: polyphony.tracks })}</span>
@@ -136,8 +116,10 @@
       {#if locked}<p class="muted note">{t("ui.inspectorLocked")}</p>{/if}
     {/if}
   </section>
+  {/if}
 
-  <!-- 고른 음이 없으면 이 자리에 곡 요약이 온다 (InspectorSong) -->
+  {@render bars?.()}
+
   {#if notes.length > 0}
   <section aria-label={t("ui.inspectorNotes")}>
     <h3>{t("ui.inspectorNotes")}{#if notes.length > 1}<span class="muted count">{t("ui.inspectorNoteCount", { count: notes.length })}</span>{/if}</h3>
@@ -229,9 +211,6 @@
     gap: var(--space-2);
     text-align: right;
   }
-  select.value {
-    max-width: 60%;
-  }
   .digits {
     font-variant-numeric: tabular-nums;
   }
@@ -282,6 +261,9 @@
   }
   .note {
     margin: 0;
+  }
+  .clear {
+    margin-left: auto;
   }
   .count {
     font-weight: 400;

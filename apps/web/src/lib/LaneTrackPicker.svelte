@@ -107,7 +107,7 @@
 
 <style>
   button.on {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: var(--accent-soft);
   }
   .lane-pick {
     position: fixed;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { add, maxChordsOf, chainSampleEnd, cmp, emptySong, eq, History, MOBILE_PROFILE, rat, tempoClock, type Player, type Rat, type Song, type Track } from "@mmlce/core";
+import { add, maxChordsOf, chainSampleEnd, cmp, emptySong, eq, History, MOBILE_PROFILE, PC_PROFILE, rat, tempoClock, type Player, type Rat, type Song, type Track } from "@mmlce/core";
 import { widestLimit, canWriteExactly, gameCharCounts, parseTrackText, planSongFix, promiseGuard, scoreEnd, songFixCommand, soundingNoteCount, type SongFixItem, type SongFixOptions } from "../src/index.js";
 
 /** 곡 교정 (설계_곡_다듬기_창.md 6장 "테스트로 둘 약속"). 손으로 쓴 짧은 MML만 쓰고 감쇠는 프로필 값 */
@@ -43,7 +43,7 @@ function keepsSound(before: Song, after: Song) {
 
 describe("샘플이 끝난 뒤의 꼬리 줄이기", () => {
   // t120 피아노 o4c: 샘플 약 3.3초 (= 온음표 1.65개)
-  const long = "t120o4c1&c1&c1c4";
+  const long = "t120o4c1&c1&c1&c1&c1c4";
 
   it("들리는 끝 이상의 쓸 수 있는 가장 이른 자리로 줄이고 음은 빼지 않는다", () => {
     const s = song([track("t1", long)]);
@@ -56,12 +56,12 @@ describe("샘플이 끝난 뒤의 꼬리 줄이기", () => {
     const chainEnd = end(notes[1]!);
     expect(chainEnd).toEqual(rat(7, 4));
     expect(notes[1]!.tie).toBe("none");
-    expect(notes[2]!.start).toEqual(rat(3));
+    expect(notes[2]!.start).toEqual(rat(5));
     // 새 끝은 들리는 끝 이상, 원래 끝 이하, 쓸 수 있는 길이
     const secondsAt = tempoClock(s.tempo);
     const heard = chainSampleEnd(MOBILE_PROFILE, "piano", [{ at: 0, pitch: notes[0]!.pitch }]);
     expect(secondsAt(chainEnd)).toBeGreaterThanOrEqual(heard);
-    expect(cmp(chainEnd, rat(3))).toBeLessThanOrEqual(0);
+    expect(cmp(chainEnd, rat(5))).toBeLessThanOrEqual(0);
     expect(canWriteExactly(notes[1]!.dur, MOBILE_PROFILE.length)).toBe(true);
     // 글자가 줄었다 (긴 붙임 사슬)
     expect(p.sounding).toEqual({ before: 2, after: 2 });
@@ -168,7 +168,7 @@ describe("음색 경계를 넘는 & 끊기", () => {
 
 describe("창 전체", () => {
   it("모든 항목을 끄면 곡이 그대로다", () => {
-    const s = song([track("t1", "t120o4c1&c1&c1c4")]);
+    const s = song([track("t1", "t120o4c1&c1&c1&c1&c1c4")]);
     const p = plan(s, []);
     expect(p.after).toBe(s);
     // 끈 항목도 곳 수는 센다
@@ -195,7 +195,9 @@ describe("창 전체", () => {
   it("같은 음 겹침·접히는 음은 알리기만 한다", () => {
     const s = song([track("t1", "t120o4c1"), track("t2", "t120o4c1"), track("t3", "o0c4")]);
     const p = plan(s, []);
-    expect(p.notices.overlaps.length).toBeGreaterThan(0);
+    // 겹침은 동시에 나는 수를 재지 않은 게임에서만 알린다 (모바일은 연주 누락음이 대신한다)
+    expect(p.notices.overlaps).toEqual([]);
+    expect(planSongFix(s, PC_PROFILE, on()).notices.overlaps.length).toBeGreaterThan(0);
     expect(p.notices.folds.map((h) => h.trackId)).toEqual(["t3"]);
     expect(p.after).toBe(s);
   });

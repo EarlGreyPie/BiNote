@@ -108,8 +108,9 @@ describe("이어 붙이기 예외 상황: 받는 곡", () => {
 
   it("10. 다시 읽으면 음이 달라지는 트랙 + 끝 쉼표: 끝을 지킬 수 없으면 거절하고 까닭을 알린다", () => {
     const home = make([["piano", "c1d1r1t120"]]);
-    // 원문과 다르게, MML로 쓸 수 없는 높이의 음 (원문을 버리면 출력기가 옥타브째 옮겨 쓴다)
-    const bad: Song = { ...home, tracks: [{ ...home.tracks[0]!, notes: home.tracks[0]!.notes.map((n) => (n.pitch === 62 ? { ...n, pitch: 140 } : n)) }] };
+    // 원문과 다르게, 게임 길이로 쓸 수 없는 음 (원문을 버리면 출력기가 그 길이를 정확히 쓰지 못한다).
+    // 쓸 수 없는 높이의 음은 옥타브째 옮겨 쓰고 끝도 지킬 수 있으므로 거절하지 않는다 (아래 "o0보다 낮은 음이 든 트랙")
+    const bad: Song = { ...home, tracks: [{ ...home.tracks[0]!, notes: home.tracks[0]!.notes.map((n) => (n.pitch === 62 ? { ...n, dur: rat(130, 131) } : n)) }] };
     const away = make([["piano", "g1"]], {}, "x");
     expect(planPasteAt(bad, away, opts(bad, away, 1, 1, 1))).toEqual({ ok: false, problem: "length-lost" });
   });
@@ -326,5 +327,18 @@ describe("붙일 마디 처음 값", () => {
     const away = make([["piano", "g1"]], {}, "x");
     expect(pasteDefaults(home, away).atBar).toBe(3);
     expect(pasteDefaults(plain(home), away).atBar).toBe(2);
+  });
+});
+
+describe("o0보다 낮은 음이 든 트랙", () => {
+  it("구간 끝에 쉼표가 있어도 붙이고, 음 높이와 길이를 지킨다", () => {
+    // o0c 아래로 내린 음은 원문으로만 적을 수 있다. 출력기는 옥타브째 올려 쓰므로 다시 읽은 높이가 음 목록과 다르다
+    const home = make([["piano", ""]]);
+    const away = make([["piano", "o0l4c<fr2r1c1"]], {}, "x");
+    const low = away.tracks[0]!.notes[1]!.pitch;
+    expect(low).toBeLessThan(11);
+    const r = ok(planPasteAt(home, away, opts(home, away, 1, 1, 2)));
+    expect(track(r.song, "t1").notes.map((n) => n.pitch)).toEqual([12, low]);
+    expect(end(r.song, "t1")).toBe(2);
   });
 });

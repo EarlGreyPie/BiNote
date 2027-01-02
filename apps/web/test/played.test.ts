@@ -61,7 +61,7 @@ describe("기록 한 곳이 연주 시각 약속을 지킨다", () => {
 
   it("자르기: 앞 음은 연주 시작을 지키고 끝은 자른 자리, 뒤 음(새 id)은 받지 않는다. 붙이기는 앞 음 연주 시작과 뒤 음 연주 끝", () => {
     const s = base();
-    const [notes, head, tail] = splitNote(s.tracks[0]!.notes, "a", rat(1, 8), "a2")!;
+    const [notes, head, tail] = splitNote(s.tracks[0]!.notes, "a", rat(1, 8), "a2", true)!;
     expect(playedStart(head)).toEqual(rat(1, 96));
     expect(playedEnd(head)).toEqual(rat(1, 8));
     expect(pl(tail)).toBeUndefined();
@@ -290,7 +290,7 @@ describe("연주 시각 주인 표시 (재설계 5장 C)", () => {
   /** 곡을 바꾸는 명령 여럿 (복사해 새 id를 만드는 것과 아닌 것). carry = 연주 시각을 가져가는 네 길 가운데 하나 */
   const commands = (s: Song): { name: string; carry: boolean; command: Command }[] => {
     let k = 0;
-    const [split] = splitNote(s.tracks[0]!.notes, "a", rat(1, 8), "a2")!;
+    const [split] = splitNote(s.tracks[0]!.notes, "a", rat(1, 8), "a2", true)!;
     const a = s.tracks[0]!.notes[0]!;
     return [
       { name: "자르기", carry: false, command: setTracksNotes([{ trackId: "t1", notes: split }]) },
