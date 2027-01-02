@@ -199,7 +199,21 @@ export interface Note {
   readonly pitchName?: string;
   /** 옥타브 표시 (실험실 staffPolish): 1 = 8va (한 옥타브 낮게 적는다), -1 = 8vb. 오선보·인쇄·MusicXML에 적는 방법일 뿐이다 */
   readonly ottava?: 1 | -1;
+  /**
+   * 원곡에서 받은 길이 (실험실 lengthFit): 음의 시작부터 손을 뗀 자리와 페달 울림 끝까지. 프로젝트 파일에만 저장하고
+   * 출력·재생과는 상관없다. 읽기는 heard.ts의 heardOf로만 한다 (주인 표시 of가 이 음의 id일 때만 유효하다)
+   */
+  readonly heard?: NoteHeard;
   readonly extras?: Extras;
+}
+
+/** 원곡에서 받은 길이 (음의 시작부터, 온음표 단위)와 주인 음 id. 파일에는 hand·pedal만 적는다 */
+export interface NoteHeard {
+  /** 손을 뗀 자리까지 */
+  readonly hand: Rat;
+  /** 페달 울림이 끝나는 자리까지 (hand보다 길다). 페달로 늘지 않은 음은 없다 */
+  readonly pedal?: Rat;
+  readonly of: string;
 }
 
 /** 연주 시각의 어긋난 양 (온음표 단위, 음수도 된다)과 주인 음 id. 파일에는 dStart·dEnd만 적고 읽을 때 그 음의 id로 of를 채운다 */

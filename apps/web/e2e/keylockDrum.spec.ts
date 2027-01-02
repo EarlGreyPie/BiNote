@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test, trackEditor } from "./fixtures";
 
+// 마비노기 게임은 베타 판에서만 보인다
+test.use({ edition: "beta" });
+
 // 음높이가 소리 종류를 뜻하는 타악기(PC 드럼, 심벌즈의 징)는 조표를 따르지 않는다: 조표 맞춤 입력, 음 이름으로 넣기, 높이만 다시 넣기.
 // 사장조에서 o2f(베이스 드럼)에 올림이 붙으면 o2f+가 되어 게임에서 소리가 나지 않는다
 

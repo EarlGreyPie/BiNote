@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
@@ -66,9 +68,37 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
-export const test = base.extend<{ consoleErrors: string[] }>({
-  context: async ({ context }, use) => {
+/** 이 빌드의 판 번호 (apps/web/package.json) */
+const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
+const IS_BETA = /-(?:beta|rc)\.\d+$/.test(VERSION);
+
+export type Edition = "beta" | "stable";
+
+/**
+ * 베타 판에서만 보이는 기능(마비노기 게임, 베이직 스크립터 연결 등)은 판 번호로 켜고 끈다. 그런 기능의 시험이 정식판 번호의
+ * 빌드에서도 돌고, 정식판에서 숨는지 보는 시험이 베타 번호의 빌드에서도 돌게, 앱 파일에 박힌 판 번호만 바꿔 내려 준다.
+ * 시험에서 `test.use({ edition: "beta" })`처럼 정한다. 정하지 않으면 빌드 그대로다.
+ * 서비스 워커가 처음 파일을 대신 내려 주지 않게 막는다
+ */
+async function serveEdition(context: BrowserContext, edition: Edition): Promise<void> {
+  const version = edition === "beta" ? `${VERSION.replace(/-.*$/, "")}-beta.99` : VERSION.replace(/-.*$/, "");
+  const stamp = `version:\`${VERSION}\``;
+  await context.route(/\/assets\/(?:index|[\w.]+\.worker)-[\w-]+\.js$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (/\/index-/.test(route.request().url()) && !body.includes(stamp)) throw new Error(`앱 파일에서 판 번호(${stamp})를 찾지 못함`);
+    await route.fulfill({ response, body: body.replaceAll(stamp, `version:\`${version}\``) });
+  });
+}
+
+export const test = base.extend<{ consoleErrors: string[]; edition: Edition | undefined }>({
+  edition: [undefined, { option: true }],
+  serviceWorkers: async ({ edition, serviceWorkers }, use) => {
+    await use(edition === undefined || (edition === "beta") === IS_BETA ? serviceWorkers : "block");
+  },
+  context: async ({ context, edition }, use) => {
     await prepareContext(context);
+    if (edition !== undefined && (edition === "beta") !== IS_BETA) await serveEdition(context, edition);
     await use(context);
   },
   consoleErrors: [
@@ -170,6 +200,33 @@ export async function acceptAsks(page: Page): Promise<void> {
   await page.addLocatorHandler(askDialog(page), async (box) => {
     await box.locator("footer button.primary").click();
   });
+}
+
+// 시험용 비밀키로 서명한 Basic Scriptor 열쇠. 진짜 비밀키는 저장소에 없고 빌드에는 진짜 공개키만 있으므로,
+// 브라우저가 앱의 공개키를 읽을 때 시험용 공개키로 바꿔치기한다 (앱 파일은 배포하는 것 그대로다)
+const scriptorPair = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const scriptorPublic = (() => {
+  const { x, y } = scriptorPair.publicKey.export({ format: "jwk" });
+  return [4, ...Buffer.from(x!, "base64url"), ...Buffer.from(y!, "base64url")];
+})();
+export function scriptorKey(payload: object = {}): string {
+  const body = `BSK1.${Buffer.from(JSON.stringify({ for: "bs", k: 1, id: "e2e", ...payload })).toString("base64url")}`;
+  return `${body}.${sign("sha256", Buffer.from(body), { key: scriptorPair.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
+}
+
+/** 시험용 열쇠가 통하게 한다. key를 주면 그 열쇠로 이미 연결을 연 브라우저로 시작한다 (처음 한 번만 넣는다) */
+export async function trustScriptorKey(page: Page, key?: string): Promise<void> {
+  await page.addInitScript(
+    ([raw, key]) => {
+      const importKey = crypto.subtle.importKey.bind(crypto.subtle) as (...args: unknown[]) => Promise<CryptoKey>;
+      crypto.subtle.importKey = ((format: string, data: unknown, algorithm: { name?: string }, ...rest: unknown[]) =>
+        importKey(format, algorithm.name === "ECDSA" ? Uint8Array.from(raw) : data, algorithm, ...rest)) as typeof crypto.subtle.importKey;
+      if (key === undefined || sessionStorage.getItem("scriptor-key")) return;
+      sessionStorage.setItem("scriptor-key", "1");
+      localStorage.setItem("mmlce.bsKey", key);
+    },
+    [scriptorPublic, key] as const,
+  );
 }
 
 const SCRIPTOR_MOCK = fileURLToPath(new URL("../../../dev docs/basic-scriptor-mock.mjs", import.meta.url));

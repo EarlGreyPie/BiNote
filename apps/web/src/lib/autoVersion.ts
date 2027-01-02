@@ -24,6 +24,8 @@ export const AUTO_TASKS = {
   pedal: "ui.autoVersion.pedal",
   /** 울리게 두기 (타브에서 연 페달 넣기), 곡 전체 */
   letRing: "ui.autoVersion.letRing",
+  /** 원곡에 길이 맞추기 (실험실 lengthFit. 구간만 맞춰도 남긴다) */
+  lengthFit: "ui.autoVersion.lengthFit",
   /** 곡 교정 */
   songFix: "ui.autoVersion.songFix",
   /** 내보내기 창의 실제 시간 지키며 바꾸기, 곡 전체 */

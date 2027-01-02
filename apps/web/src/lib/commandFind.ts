@@ -57,6 +57,7 @@ const OLD_BY_KEY: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.gameMove": ["게임 변환", "PC 변환", "마비노기로 옮기기", "모바일로 옮기기", "convert game", "ゲーム変換", "轉換遊戲", "转换游戏"],
   "ui.instrumentKey": ["조옮김", "악기 추천", "조 바꾸기", "악기 바꾸기", "이조", "음역", "transpose", "change key", "suggest instrument", "instrument range", "移調", "楽器のおすすめ", "キー変更", "音域", "移调", "推荐乐器", "推薦樂器"],
   "ui.print": ["인쇄", "PDF", "출력", "프린트", "프린터", "종이", "악보 뽑기", "print", "printer", "paper", "印刷", "プリント", "列印", "打印"],
+  "ui.lengthFit": ["음 길이 맞추기", "원곡 길이", "손 뗀 자리", "페달 울림", "페달 가져오기", "note length", "key release", "pedal from reference", "sustain", "原曲の長さ", "ペダル", "音長", "音长", "踏板"],
   "ui.tempoFit": ["템포 자동 교정", "원곡 싱크", "어긋남", "템포 맞추기", "박자 맞추기", "tempo match", "sync to original", "drift", "原曲に合わせる", "ずれ", "對齊原曲", "对齐原曲"],
   "ui.duoPlay": ["3+3", "둘이 3+3", "두 명이 나눠 연주", "2인 연주", "duo", "two players", "2人", "两人", "兩人"],
   // 1.1.5-beta.7에서 창 안의 이름을 바꿨다 (반주 모양 → 리듬, 5음 빼기 → 화음 음 수, 놓을 곳 → 연주 방식)
@@ -148,6 +149,7 @@ const SAME_MEANING: Partial<Record<MessageKey, readonly string[]>> = {
   "ui.keyMode": KEY_WORDS,
   "ui.soundMap": ["스펙트로그램", "스펙트럼", "주파수", "원곡 음 보기", "채보", "spectrogram", "spectrum", "スペクトログラム", "頻譜", "频谱"],
   "ui.keepPitch": ["느린 재생", "느리게 듣기", "음정 유지", "테이프", "피치", "slow playback", "preserve pitch", "tape", "スロー再生", "ピッチ維持", "テープ", "慢速播放", "变速不变调", "變速不變調"],
+  "ui.keySuggestCommand": ["조표 추천", "조표 추정", "조 찾기", "키 찾기", "detect key", "find key", "key finder", "キー検出", "調を調べる", "偵測調性", "找調", "检测调性", "找调"],
   "ui.addTrackMenu": ["트랙 추가", "new track"],
   "ui.volumeSheet": ["악기별 볼륨", "악기마다", "악보 볼륨", "곡 볼륨", "전체 볼륨", "세기", "음량", "밸런스", "instrument volume", "score volume", "song volume", "balance", "楽器別", "バランス", "樂器", "平衡", "乐器"],
   // 여러 트랙은 "함께 선택"(1.1.5 전 이름 "볼륨 레인에 같이 그리기")으로 고르고 이 명령으로 바꾼다

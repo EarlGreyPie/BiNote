@@ -1,4 +1,4 @@
-import { printBreakOf, printBreaks, type PrintBreak, songJoins, withDuoPlay, add, carryPlayed, clampFifths, cmp, type KeyEvent, type Marker, cutMarkers, sectionMarkers, withoutCut, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackClef, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
+import { printBreakOf, printBreaks, type PrintBreak, songJoins, withDuoPlay, add, carryHeard, carryPlayed, clampFifths, cmp, type KeyEvent, type Marker, cutMarkers, sectionMarkers, withoutCut, div, emptySong, fitNotes, INSTRUMENTS, tieChains, removeNotes, replaceNotes, meterGrid, meterAt, pickupOf, trackInstrument, rat, sub, ZERO, type Command, type InstrumentRef, type Note, type Player, type PlayerTab, samePlayerTab, type Rat, type Song, type Track, type TrackClef, type TrackRole, DEFAULT_PROFILE } from "@mmlce/core";
 import { keepTextEnd, restoreSong, setTracksNotes } from "./edit.js";
 import { newTrackColor, paintByScore, paintSixColors, withScoreTone } from "./track-color.js";
 
@@ -471,7 +471,7 @@ export function duplicateTrack(trackId: string, name: string, label = "트랙 �
       // 복사한 트랙의 음은 만든 기록 표시를 떼어 보통 음으로
       const { made: _made, ...plain } = n;
       // 복제한 음은 원본의 연주 시각을 가져간다 (played.ts 규칙 3)
-      return carryPlayed(n, { ...plain, id: noteId });
+      return carryHeard(n, carryPlayed(n, { ...plain, id: noteId }));
     });
     // 복제본은 색 고정을 물려받지 않는다 (원본과 같은 색이면 둘을 구분하지 못해서)
     const { colorPinned: _pin, ...base } = track;

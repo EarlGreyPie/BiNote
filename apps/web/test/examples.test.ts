@@ -208,7 +208,7 @@ describe("주법 도구마다 정거장이 하나 이상 있다", () => {
    * reharm("화음 바꾸기", 1.1.5 실험실)도 반주의 화음을 바꾸는 도구라 같은 까닭으로 뺀다.
    * seed("화음으로 시작"의 멜로디 후보, 1.1.5 실험실)도 빈 곡을 시작하는 도구라 뺀다
    */
-  const NOT_STATIONS: ReadonlySet<string> = new Set(["legato", "pedal", "accomp", "reharm", "seed"]);
+  const NOT_STATIONS: ReadonlySet<string> = new Set(["legato", "pedal", "accomp", "reharm", "seed", "lengthFit"]);
   const ALL = [...MADE_TOOLS.filter((x) => x !== "trill" && !NOT_STATIONS.has(x)), "trill", "tremolo", "ghost", "harmonic"];
 
   it("예제 완성본을 모두 모으면 모든 주법이 쓰였고, 연습 전에는 하나도 없다", () => {

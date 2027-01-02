@@ -59,13 +59,13 @@ export interface LoopClip extends LoopSpan {
   readonly end: number;
 }
 
-/** 구간을 원곡 시각으로 바꾸고 보낼 곳을 정한다. 구간에 원곡이 없으면 undefined */
-export function planLoopClip(span: LoopSpan, timing: TranscribeTiming, duration: number): LoopClip | undefined {
+/** 구간을 원곡 시각으로 바꾸고 보낼 곳을 정한다. padAfter는 뒤 여유(초). 구간에 원곡이 없으면 undefined */
+export function planLoopClip(span: LoopSpan, timing: TranscribeTiming, duration: number, padAfter = LOOP_PAD_AFTER): LoopClip | undefined {
   const a = positionToSeconds(timing.tempo, span.from) + timing.offsetSeconds;
   const b = positionToSeconds(timing.tempo, span.to) + timing.offsetSeconds;
   if (!(Math.min(b, duration) > Math.max(a, 0))) return undefined;
   let start = Math.max(0, a - LOOP_PAD_BEFORE);
-  let end = Math.min(duration, b + LOOP_PAD_AFTER);
+  let end = Math.min(duration, b + padAfter);
   // 너무 짧으면 뒤를, 그래도 짧으면 앞을 더 보낸다
   end = Math.min(duration, Math.max(end, start + LOOP_MIN_SECONDS));
   start = Math.max(0, Math.min(start, end - LOOP_MIN_SECONDS));
@@ -128,7 +128,12 @@ export function keepLoopNotes(parts: readonly TimedPart[], clip: LoopClip): { re
       if (n.start >= b) continue;
       if (n.start >= a) notes.push(n);
       else if (end <= a + LOOP_EARLY) continue;
-      else if (n.start >= a - LOOP_EARLY) notes.push({ ...n, start: a, dur: end - a });
+      else if (n.start >= a - LOOP_EARLY) {
+        const { hand, ...rest } = n;
+        // 손 끝도 제자리에 둔다
+        const held = hand === undefined ? undefined : n.start + hand - a;
+        notes.push({ ...rest, start: a, dur: end - a, ...(held !== undefined && held > 0 ? { hand: held } : {}) });
+      }
       else ringing++;
     }
     return { ...part, notes };

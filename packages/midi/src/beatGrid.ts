@@ -266,6 +266,7 @@ export function prepareBeatQuantize(
         part: note.part,
         ...(note.hand && cmp(note.hand, note.end) < 0 ? { hand: sub(note.hand, note.start) } : {}),
         received: { start: raw.start, end: add(raw.start, raw.dur) },
+        ...(raw.heard ? { heard: raw.heard } : {}),
       })),
     );
     const counts = beats.counts();

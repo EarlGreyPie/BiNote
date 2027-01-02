@@ -4,6 +4,7 @@ import { songJoins,
   memoText,
   barAt,
   barBounds,
+  carryHeard,
   carryPlayed,
   cmp,
   DEFAULT_BPM,
@@ -440,7 +441,7 @@ function placeBlock(d: Draft, block: Block, source: Song, target: (id: string) =
       const id = d.noteId();
       incomingIds.add(id);
       // 이어 붙인 음(다른 곡·구간 복제)은 원본의 연주 시각을 가져간다 (played.ts 규칙 3)
-      return carryPlayed(n, { ...n, id, vol });
+      return carryHeard(n, carryPlayed(n, { ...n, id, vol }));
     });
   const placedNotes = notesOf;
   // 장부 끝은 받는 곡 게임의 모양 자리다 (원본 트랙 끝을 이 곡 게임 셈으로 옮겨 적는다. 모바일 → PC면 틱 자리로)

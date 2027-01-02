@@ -1,7 +1,7 @@
 import { DEFAULT_PROFILE, songProfile, type GameProfile } from "@mmlce/core";
-import { BASIC_SCRIPTOR_ON } from "./basicScriptor";
 import { currentIsBeta, labsStart } from "./labsStart";
 import { loadStored, saveStored } from "./persist";
+import { scriptorOn } from "./scriptorGate.svelte";
 
 /**
  * 실험실: 정식판 전에 먼저 써 보는 기능을 모아 두는 곳 (설정 → 실험실). 정식으로 올린 기능은 LAB_FEATURES에서 빼고 labs.on 막음을 걷는다. 정식판은 기본 끔, 베타 페이지 판(-beta.N, -rc.N)은 기본 켬이고 직접 끈 선택은 기억한다 (labsStart).
@@ -48,19 +48,28 @@ export const DRIVE_AUTO_ON = true;
  * 실측값·실기 확인이 남았거나 더 써 봐야 하는 것만 여기 남긴다. gameProfile은 1.1.5-beta.9부터 베타 판에서만 보인다 (PC_GAME_ON)
  * 1.1.5에는 전체 백업, 설정 내보내기·가져오기, 트랙별 WAV로 저장, 곡 전체 미니맵(EarlGreyPie 2026-12-26), 구글 드라이브 저장과 자동 이어 쓰기(EarlGreyPie 2027-01-01)가 정식이 되었다
  */
-export type LabFeatureId = "midiOut" | "pedal" | "chordStart" | "accomp" | "reharm" | "midiBudget" | "mergeTarget" | "mergeJoin" | "bookPeople" | "fitTrim" | "fitPlan" | "instrumentKey" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "scorePrint" | "tempoFit" | "tempoFold" | "volumeFit" | "loudnessGuide" | "gameProfile" | "gameMove" | "pasteAt" | "syncTap" | "referenceCut" | "sectionOrder" | "similarSpans" | "phraseBank" | "drumPattern" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "drumStaff" | "drumNames" | "keyNames" | "scoreParts" | "staffClef" | "staffPolish" | "staffClick" | "ensembleCard" | "duoPlay" | "recordTakes" | "tapEntry" | "shareLink" | "keepPitch" | "soundMap" | "gpImport" | "cutMarker";
+export type LabFeatureId = "midiOut" | "pedal" | "lengthFit" | "chordStart" | "accomp" | "reharm" | "midiBudget" | "mergeTarget" | "mergeJoin" | "bookPeople" | "fitTrim" | "fitPlan" | "instrumentKey" | "looseLength" | "reverb" | "videoBars" | "transcribe" | "songFix" | "tempoLength" | "timeScale" | "scorePrint" | "tempoFit" | "tempoFold" | "volumeFit" | "loudnessGuide" | "gameProfile" | "gameMove" | "pasteAt" | "syncTap" | "referenceCut" | "sectionOrder" | "similarSpans" | "phraseBank" | "drumPattern" | "penInput" | "beatGrid" | "chordRow" | "noteSymbols" | "drumStaff" | "drumNames" | "keyNames" | "scoreParts" | "staffClef" | "staffPolish" | "staffClick" | "ensembleCard" | "duoPlay" | "keySuggest" | "recordTakes" | "tapEntry" | "shareLink" | "keepPitch" | "soundMap" | "gpImport" | "cutMarker";
 
 export interface LabFeature {
   readonly id: LabFeatureId;
   /** 메뉴·설정에 쓰는 이름과 설명 문구 키 */
-  readonly label: "ui.trackClef" | "ui.midiOut" | "ui.labPedal" | "ui.labChordStart" | "ui.labAccomp" | "ui.labReharm" | "ui.labMidiBudget" | "ui.labMergeTarget" | "ui.labMergeJoin" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labFitPlan" | "ui.instrumentKey" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.print" | "ui.tempoFit" | "ui.volumeFit" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.gameMove" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labSectionOrder" | "ui.labSimilarSpans" | "ui.labPhraseBank" | "ui.labDrumPattern" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labDrumStaff" | "ui.labDrumNames" | "ui.labKeyNames" | "ui.labScoreParts" | "ui.labStaffPolish" | "ui.labStaffClick" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labRecordTakes" | "ui.tapEntry" | "ui.labShare" | "ui.keepPitch" | "ui.soundMap" | "ui.labGpImport" | "ui.labCutMarker";
-  readonly help: "ui.labStaffClefHelp" | "ui.labMidiOutHelp" | "ui.labPedalHelp" | "ui.labChordStartHelp" | "ui.labAccompHelp" | "ui.labReharmHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeTargetHelp" | "ui.labMergeJoinHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labFitPlanHelp" | "ui.labInstrumentKeyHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labPrintHelp" | "ui.labTempoFitHelp" | "ui.labVolumeFitHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labGameMoveHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labSectionOrderHelp" | "ui.labSimilarSpansHelp" | "ui.labPhraseBankHelp" | "ui.labDrumPatternHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labDrumStaffHelp" | "ui.labDrumNamesHelp" | "ui.labKeyNamesHelp" | "ui.labScorePartsHelp" | "ui.labStaffPolishHelp" | "ui.labStaffClickHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labRecordTakesHelp" | "ui.tapEntryHelp" | "ui.shareHelp" | "ui.labKeepPitchHelp" | "ui.labSoundMapHelp" | "ui.labGpImportHelp" | "ui.labCutMarkerHelp";
+  readonly label: "ui.trackClef" | "ui.midiOut" | "ui.labPedal" | "ui.lengthFit" | "ui.labChordStart" | "ui.labAccomp" | "ui.labReharm" | "ui.labMidiBudget" | "ui.labMergeTarget" | "ui.labMergeJoin" | "ui.labBookPeople" | "ui.labFitTrim" | "ui.labFitPlan" | "ui.instrumentKey" | "ui.labLooseLength" | "ui.labReverb" | "ui.labVideoBars" | "ui.labTranscribe" | "ui.labSongFix" | "ui.labTempoLength" | "ui.labTimeScale" | "ui.print" | "ui.tempoFit" | "ui.volumeFit" | "ui.labTempoFold" | "ui.labLoudnessGuide" | "ui.labGameProfile" | "ui.gameMove" | "ui.labPasteAt" | "ui.labSyncTap" | "ui.labReferenceCut" | "ui.labSectionOrder" | "ui.labSimilarSpans" | "ui.labPhraseBank" | "ui.labDrumPattern" | "ui.labPenInput" | "ui.labBeatGrid" | "ui.labChordRow" | "ui.labNoteSymbols" | "ui.labDrumStaff" | "ui.labDrumNames" | "ui.labKeyNames" | "ui.labScoreParts" | "ui.labStaffPolish" | "ui.labStaffClick" | "ui.labEnsemble" | "ui.duoPlay" | "ui.labKeySuggest" | "ui.labRecordTakes" | "ui.tapEntry" | "ui.labShare" | "ui.keepPitch" | "ui.soundMap" | "ui.labGpImport" | "ui.labCutMarker";
+  readonly help: "ui.labStaffClefHelp" | "ui.labMidiOutHelp" | "ui.labPedalHelp" | "ui.labLengthFitHelp" | "ui.labLengthFitHelpScriptor" | "ui.labChordStartHelp" | "ui.labAccompHelp" | "ui.labReharmHelp" | "ui.labMidiBudgetHelp" | "ui.labMergeTargetHelp" | "ui.labMergeJoinHelp" | "ui.labBookPeopleHelp" | "ui.labFitTrimHelp" | "ui.labFitPlanHelp" | "ui.labInstrumentKeyHelp" | "ui.labLooseLengthHelp" | "ui.labReverbHelp" | "ui.labVideoBarsHelp" | "ui.labTranscribeHelp" | "ui.labTranscribeHelpScriptor" | "ui.labSongFixHelp" | "ui.labTempoLengthHelp" | "ui.labTimeScaleHelp" | "ui.labPrintHelp" | "ui.labTempoFitHelp" | "ui.labVolumeFitHelp" | "ui.labTempoFoldHelp" | "ui.labLoudnessGuideHelp" | "ui.labGameProfileHelp" | "ui.labGameMoveHelp" | "ui.labPasteAtHelp" | "ui.labSyncTapHelp" | "ui.labReferenceCutHelp" | "ui.labSectionOrderHelp" | "ui.labSimilarSpansHelp" | "ui.labPhraseBankHelp" | "ui.labDrumPatternHelp" | "ui.labPenInputHelp" | "ui.labBeatGridHelp" | "ui.labChordRowHelp" | "ui.labNoteSymbolsHelp" | "ui.labDrumStaffHelp" | "ui.labDrumNamesHelp" | "ui.labKeyNamesHelp" | "ui.labScorePartsHelp" | "ui.labStaffPolishHelp" | "ui.labStaffClickHelp" | "ui.labEnsembleHelp" | "ui.labDuoPlayHelp" | "ui.labKeySuggestHelp" | "ui.labRecordTakesHelp" | "ui.tapEntryHelp" | "ui.shareHelp" | "ui.labKeepPitchHelp" | "ui.labSoundMapHelp" | "ui.labGpImportHelp" | "ui.labCutMarkerHelp";
 }
 
 /** 실험실 기능 목록 (메뉴와 설정 설명이 이 순서를 따른다) */
 export const LAB_FEATURES: readonly LabFeature[] = ([
   // 이미 있는 음에 나중에 서스테인 페달(타브는 울리게 두기)을 건다. 범위·떼는 자리·늘일 음·트랙을 고르고 만든 기록에 남는다 (beta.9)
   { id: "pedal", label: "ui.labPedal", help: "ui.labPedalHelp" },
+  // 실험실 → 주법·꾸밈 ▸ 원곡에 길이 맞추기. 원곡을 다시 받아 적어 음 길이와 페달 구간만 가져온다 (PC의 Basic Scriptor). 음에 보관된 길이가 있으면 어느 기기에서나 쓴다.
+  // 같은 스위치가 Basic Scriptor MIDI를 가져올 때 음마다 손 길이와 페달 울림을 보관하게 한다 (1.2.0, 설계_원곡에_길이_맞추기.md)
+  {
+    id: "lengthFit",
+    label: "ui.lengthFit",
+    get help() {
+      return scriptorOn() ? ("ui.labLengthFitHelpScriptor" as const) : ("ui.labLengthFitHelp" as const);
+    },
+  },
   // 실험실 → 주법·꾸밈 ▸ 화음 반주 넣기 (beta.10). 멜로디를 보고 칸마다 화음을 골라 새 트랙에 반주를 깐다 (세 보기 같은 창, 만든 기록에 남아 되돌리기·다시 고치기)
   { id: "chordStart", label: "ui.labChordStart", help: "ui.labChordStartHelp" },
   { id: "accomp", label: "ui.labAccomp", help: "ui.labAccompHelp" },
@@ -88,8 +97,15 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   { id: "looseLength", label: "ui.labLooseLength", help: "ui.labLooseLengthHelp" },
   { id: "reverb", label: "ui.labReverb", help: "ui.labReverbHelp" },
   { id: "videoBars", label: "ui.labVideoBars", help: "ui.labVideoBarsHelp" },
-  // 곡 없이도 쓴다: 받아 적은 음은 MIDI 불러오기 창으로 새 곡이 된다 (모든 기기는 브라우저 안 basic-pitch, BASIC_SCRIPTOR_ON이면 PC는 Basic Scriptor도)
-  { id: "transcribe", label: "ui.labTranscribe", help: BASIC_SCRIPTOR_ON ? "ui.labTranscribeHelpScriptor" : "ui.labTranscribeHelp" },
+  // 곡 없이도 쓴다: 받아 적은 음은 MIDI 불러오기 창으로 새 곡이 된다 (모든 기기는 브라우저 안 basic-pitch, 열쇠가 있으면(scriptorOn) PC는 Basic Scriptor도)
+  {
+    id: "transcribe",
+    label: "ui.labTranscribe",
+    // 열쇠는 앱이 뜬 뒤에 검증되고 실행 중에도 바뀐다: 읽을 때마다 정한다
+    get help() {
+      return scriptorOn() ? ("ui.labTranscribeHelpScriptor" as const) : ("ui.labTranscribeHelp" as const);
+    },
+  },
   // 실험실 → 고르기·고치기 ▸ 곡 교정과 곡 검사 패널 맨 아래 단추. 기존 찾기·고치기를 범위째 모아 한 번에 건다 (song-fix.ts, 실행 취소 한 칸)
   { id: "songFix", label: "ui.labSongFix", help: "ui.labSongFixHelp" },
   // 실험실 → 템포 ▸ 에 템포를 음 길이로 바꾸기. 고른 구간의 템포를 펴고 음 자리·길이를 다시 쓴다 (실행 취소 한 칸)
@@ -156,6 +172,9 @@ export const LAB_FEATURES: readonly LabFeature[] = ([
   // 실험실 → 가져오기·내보내기 ▸ 둘이 나눠 연주(선택한 트랙의 악보), MML로 내보내기 창, 악보책 연주 방법, 명령 찾기. 악보마다 켜고 .mme에 남는다. 악보를 나눠 맡는 게임(모바일)에서만
   // (승급하면 곡 메뉴로 옮긴다, 1.1.5, 설계 "둘이 나눠 연주 (3+3)")
   { id: "duoPlay", label: "ui.duoPlay", help: "ui.labDuoPlayHelp" },
+  // 조표 없는 곡을 받아 적거나 MIDI로 연 직후의 알림, 조표 창과 도구 줄 조표 칸의 추천 줄, 실험실 → 선택·고치기 ▸ 조표 제안 받기…, 명령 찾기. 세 보기에서 같다. 누를 때만 넣는다
+  // (승급하면 곡 → 한꺼번에 바꾸기 ▸ 로 옮긴다, 1.2.0, 설계_조표_제안.md)
+  { id: "keySuggest", label: "ui.labKeySuggest", help: "ui.labKeySuggestHelp" },
   // MIDI 건반 녹음 줄에 구간만 녹음·반복 녹음이 생기고, 둘째 줄에서 여러 번 친 녹음 가운데 하나(또는 마디마다)를 선택한다. 세 보기 모두, 오선보는 치는 동안 음을 그리지 않는다 (1.1.5, 설계_건반녹음_여러번_고르기.md)
   { id: "recordTakes", label: "ui.labRecordTakes", help: "ui.labRecordTakesHelp" },
   // 실험실 → 두드려 넣기…, 명령 찾기. 곡(또는 원곡)을 들으며 F·J 키나 화면 아래 판을 두드린 리듬대로 음을 넣고, 높이는 높이만 다시 넣기로 채운다.

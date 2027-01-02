@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { askDialog, expect, exportMml, menu, openApp, pasteAsNewSong, SAMPLE_MML, test } from "./fixtures";
 
+// 마비노기 게임은 베타 판에서만 보인다
+test.use({ edition: "beta" });
+
 // 게임 스위치, 게임 표시, 바꾼 순간의 안내 줄, 게임마다 강조색 (실험실 gameProfile, 베타 판에서만, 1.1.5-beta.9)
 
 const PC = "마비노기 (실험)";

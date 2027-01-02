@@ -51,13 +51,13 @@ export const SETTINGS: readonly SettingEntry[] = [
   ...portable("display", "staffView", "staffTrackColors", "staffTempo", "noteSymbols", "drumStaff", "drumNames", "drumNames.short", "keyNames", "oneStaff", "staffSounding", "staffTidy", "print"),
 
   // ── 입력 ──
-  ...portable("input", "selectMove", "keyLock", "barDragMode", "pickBackground", "referenceLock"),
+  ...portable("input", "selectMove", "keyLock", "keySuggest", "barDragMode", "pickBackground", "referenceLock"),
   ...portable("input", "tabPad", "staffPad", "staffTap", "fretPadAdvanceDir", "lengthPadTriplets", "lengthPadTuplet", "tuplet"),
   ...portable("input", "midiVelocity", "midiRecord", "midiMerge", "tapEntry"),
   ...portable("input", "tapUnit", "tapMerge", "tapFlag", "tapSnap", "tapSpeed", "tapClose"),
 
   // ── 도구 창에서 마지막에 고른 값 ──
-  ...portable("tools", "arpeggio", "trill", "slide", "grace", "labBend", "labGate", "labReverb", "labChoice", "pedal", "pedal.tab", "accomp", "drumPattern"),
+  ...portable("tools", "arpeggio", "trill", "slide", "grace", "labBend", "labGate", "labReverb", "labChoice", "pedal", "pedal.tab", "lengthFit", "accomp", "drumPattern"),
   ...portable("tools", "chordAtt", "voice", "notePick", "noteSnap", "lengthSet.mode", "legato.scope", "legato.gap", "songFix", "similarSpans.volumes", "phrase.mode", "phrase.volume", "autoVersion"),
   ...portable("tools", "fitPlanTarget", "fitSummary", "mergeChoose", "mergeGroups", "mergeLevel", "mergePartial", "mergeTrim", "splitPreview", "splitSpread", "splitThorough"),
   ...portable("tools", "mmiExportQuick", "mmiExportTicks", "mmiImportQuick"),
@@ -92,6 +92,8 @@ export const SETTINGS: readonly SettingEntry[] = [
   // ── 넣지 않는 값 ──
   // 앱이 붙을 곳이라 남이 준 파일이 바꾸면 안 된다 (연결 토큰은 저장하지 않는다)
   ...never("basicScriptor.port"),
+  // Basic Scriptor를 받은 사람의 열쇠다. 설정 파일을 남에게 줘도 따라가지 않아야 하고, 남이 준 파일이 바꾸지도 않는다. 지우는 길은 설정 → 실험실의 숨기기뿐이다
+  ...never("bsKey"),
   // 기본 소리 파일을 이 브라우저에 받아 두었는지의 기록이다. 파일은 옮기지 않으므로 기록만 옮기면 어긋난다
   ...never("basicSound"),
   // keymaps로 이미 옮겨 온 옛 칸

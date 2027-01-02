@@ -1,5 +1,8 @@
 import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test, trackTabs } from "./fixtures";
 
+// 마비노기 게임은 베타 판에서만 보인다
+test.use({ edition: "beta" });
+
 // 타브는 한 악보의 여러 트랙을 함께 고른다. 그 가운데 드럼 트랙이 있어도 조옮김은 드럼 음을 옮기지 않는다 (창의 안내와 같게)
 test("타브: 드럼이 섞인 악보에서 고른 음을 조옮김하면 드럼은 그대로다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));

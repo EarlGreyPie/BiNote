@@ -1,14 +1,12 @@
 import type { ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
-import { expect, menu, openApp, pasteAsNewSong, SAMPLE_MML, startScriptorMock, test } from "./fixtures";
+import { expect, menu, openApp, pasteAsNewSong, SAMPLE_MML, scriptorKey, startScriptorMock, test, trustScriptorKey } from "./fixtures";
 
 // 음원에서 받아 적기 → Basic Scriptor 바로 연결: 고급 설정, 도중의 물음, 끝난 뒤 알림.
-// 진짜 Basic Scriptor 대신 dev docs/basic-scriptor-mock.mjs를 시험마다 띄운다. 연결은 베타 페이지 판에서만 보이므로 정식판 번호의 빌드에서는 건너뛴다
+// 진짜 Basic Scriptor 대신 dev docs/basic-scriptor-mock.mjs를 시험마다 띄운다. 연결은 열쇠가 있어야 보이므로 시험용 열쇠를 넣고 시작한다
 
-const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
-test.skip(!/-(beta|rc)\./.test(VERSION), "Basic Scriptor 연결은 베타 판에서만 보인다");
+test.beforeEach(async ({ page }) => trustScriptorKey(page, scriptorKey()));
 
 const TONE = fileURLToPath(new URL("./assets/tone.wav", import.meta.url));
 const CODE = "123456";
@@ -24,7 +22,7 @@ const received = async (port: number) => (await (await fetch(`http://127.0.0.1:$
 
 const UNTOUCHED = { engine: "muscriptor", velocity: "none", instrument: "auto", separator_notice: "ask" };
 
-/** 시험 서버를 띄우고 받아 적기 창을 열어 음원을 고르고 짝을 맞춘다 */
+/** 시험 서버를 띄우고 받아 적기 창을 열어 음원을 고르고 연결한다 */
 async function connect(page: Page, options: object, locale?: string): Promise<{ dialog: Locator; port: number }> {
   const mock = await startScriptorMock({ code: CODE, ...options });
   server = mock.server;
@@ -42,9 +40,16 @@ async function connect(page: Page, options: object, locale?: string): Promise<{ 
   await openDialog(page, locale);
   const dialog = page.locator("dialog[open]");
   await dialog.locator('input[type="file"]').setInputFiles(TONE);
-  await dialog.locator("input.code").fill(CODE);
+  // 번호 칸의 이름이 화면에 보이고, 그 이름으로 칸을 찾을 수 있다
+  const codeName = locale ? "Connection number" : "연결 번호";
+  await expect(dialog.locator("label", { hasText: codeName })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: locale ? "Connect" : "연결", exact: true })).toBeVisible();
+  await dialog.getByLabel(codeName, { exact: true }).fill(CODE);
+  // 번호를 넣기 전에는 찾았다고만 하고, 연결한 뒤에 연결됨으로 바뀐다
+  await expect(dialog.locator(".ok")).toHaveText(locale ? /^Found Basic Scriptor/ : /찾았습니다/);
   await dialog.locator("input.code").press("Enter");
   await expect(dialog.locator("#transcribe-engine")).toBeVisible();
+  await expect(dialog.locator(".ok").first()).toHaveText(locale ? /connected$/ : /연결됨$/);
   return { dialog, port };
 }
 

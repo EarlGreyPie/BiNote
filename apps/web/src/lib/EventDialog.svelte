@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { KEY_FIFTHS, METER_UNITS } from "@mmlce/core";
-  import { keyOptionLabel } from "./keyLabel";
+  import { KEY_FIFTHS, METER_UNITS, type KeySuggestion } from "@mmlce/core";
+  import { keyOptionLabel, keySuggestOptions } from "./keyLabel";
+  import { pickedFifths } from "./keySuggest";
   import type { MessageKey } from "@mmlce/i18n";
   import { t } from "./i18n.svelte";
   import type { EventKind } from "./roll";
@@ -27,6 +28,10 @@
     cutName?: string | undefined;
     /** 이 자리(또는 앞)의 조표. here = 바로 이 자리에 조표가 있다 */
     keySig: { readonly fifths: number; readonly here: boolean };
+    /** 조표가 없는 곡의 조표 제안 (실험실 keySuggest). 조표 목록 맨 위에 추천 줄로 보인다 */
+    suggest?: KeySuggestion | undefined;
+    /** 조표 제안 받기로 열었다: 추천 줄을 선택해 둔 채 연다 (넣는 것은 [적용]을 누를 때) */
+    suggestFirst?: boolean;
     /** 곡 처음 박자는 지울 수 없다 / 곡 처음 템포를 지우면 t120 */
     atStart: boolean;
     /**
@@ -39,7 +44,7 @@
     onclose: () => void;
   }
 
-  let { kind, where, tempoRange, tempo, meter, marker, cutName, keySig, atStart, fold, onapply, onclose }: Props = $props();
+  let { kind, where, tempoRange, tempo, meter, marker, cutName, keySig, suggest, suggestFirst = false, atStart, fold, onapply, onclose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally
@@ -64,7 +69,10 @@
   // svelte-ignore state_referenced_locally
   let unit = $state(meter.unit);
   // svelte-ignore state_referenced_locally
-  let fifths = $state(keySig.fifths);
+  const picks = keySuggestOptions(suggest);
+  // svelte-ignore state_referenced_locally
+  let keyValue = $state((suggestFirst ? picks[0]?.value : undefined) ?? String(keySig.fifths));
+  const fifths = $derived(pickedFifths(keyValue));
   $effect(() => {
     dialog.showModal();
   });
@@ -142,11 +150,17 @@
   {/if}
   <div class="row">
     <label class="kind"><input type="checkbox" bind:checked={on.key} />{label("key")}</label>
-    <select class:off={!on.key} bind:value={fifths} onchange={() => (on.key = true)}>
-      {#each KEY_FIFTHS as f (f)}<option value={f}>{keyOptionLabel(f)}</option>{/each}
+    <select class:off={!on.key} bind:value={keyValue} onchange={() => (on.key = true)} aria-label={label("key")}>
+      {#each picks as p (p.value)}<option value={p.value}>{p.label}</option>{/each}
+      {#each KEY_FIFTHS as f (f)}<option value={String(f)}>{keyOptionLabel(f)}</option>{/each}
     </select>
     {#if keySig.here && !on.key}<span class="muted gone">{t("ui.eventDelete")}</span>{/if}
   </div>
+  {#if on.key && suggest}
+    <p class="muted">{t(suggest.sure ? "ui.keySuggestSure" : "ui.keySuggestUnsure")}</p>
+  {:else if on.key && suggestFirst}
+    <p class="muted">{t("ui.keySuggestNone")}</p>
+  {/if}
   {#if on.key}<p class="muted">{t("ui.keyEventHelp")}</p>{/if}
   {#if outOfRange}<p class="msg-warn">{t("ui.tempoOutOfRange", { min: tempoRange.min, max: tempoRange.max })}</p>{/if}
   {#if offer}

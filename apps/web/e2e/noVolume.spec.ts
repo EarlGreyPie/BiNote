@@ -48,3 +48,21 @@ test("지금 곡에 추가하면 추가한 트랙만 센다", async ({ page }) =
   await dialog.getByRole("button", { name: "지금 곡에 추가" }).click();
   await expect(notice(page)).toContainText("트랙 1개");
 });
+
+test("곡을 보며 쓰는 창을 열면 알림은 창 뒤에 있어 창의 버튼을 가리지 않는다", async ({ page }) => {
+  await openApp(page);
+  // 두 트랙이 같은 구간에서 9개를 내 "이동" 버튼이 있는 줄이 나온다 (voice-drop.spec.ts와 같은 곡)
+  await pasteAsNewSong(page, "MML@t120o4e1,t120o4f1,t120o4g1,t120o4a16b16r2..,t120o4a+16r16v13>c2,t120o4f+16r16v8>c2;");
+  await menu(page, "곡", /^검사/, /^연주 누락음 고치기/);
+  const dialog = page.locator("dialog[open]", { has: page.getByRole("heading", { name: /연주 누락음 고치기/ }) });
+  await expect(dialog.getByRole("button", { name: "이동" })).toBeVisible();
+  const front = async () => {
+    const [a, b] = [await notice(page).boundingBox({ timeout: 1000 }), await dialog.boundingBox({ timeout: 1000 })];
+    const [x0, x1] = [Math.max(a!.x, b!.x), Math.min(a!.x + a!.width, b!.x + b!.width)];
+    const [y0, y1] = [Math.max(a!.y, b!.y), Math.min(a!.y + a!.height, b!.y + b!.height)];
+    if (x1 <= x0 || y1 <= y0) return "겹치지 않음";
+    return page.evaluate(([x, y]) => (document.elementFromPoint(x!, y!)?.closest("dialog") ? "창" : "알림"), [(x0 + x1) / 2, (y0 + y1) / 2]);
+  };
+  await expect(notice(page)).toBeVisible();
+  expect(await front()).toBe("창");
+});

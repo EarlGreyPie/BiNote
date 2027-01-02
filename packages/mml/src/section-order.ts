@@ -4,6 +4,7 @@ import { printBreakOf, songJoins,
   barBounds,
   bpmAt,
   bpmBefore,
+  carryHeard,
   carryPlayed,
   chainVolumes,
   cmp,
@@ -377,7 +378,7 @@ function plan(source: Song, given: readonly OrderPiece[]): SectionOrderResult {
         const vol = heads.get(n.id) ?? n.vol;
         const mark = original.get(n.id)?.made;
         if (mark !== undefined) madeIds.add(mark);
-        notes.push(carryPlayed(n, { ...n, id: `so${++id}`, start: add(n.start, run.at), vol }));
+        notes.push(carryHeard(n, carryPlayed(n, { ...n, id: `so${++id}`, start: add(n.start, run.at), vol })));
       }
       if (bt.end.n > 0) {
         last = {

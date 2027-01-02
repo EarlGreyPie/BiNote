@@ -1,13 +1,11 @@
 import type { ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
-import { expect, exportMml, menu, openApp, pasteAsNewSong, startScriptorMock, test } from "./fixtures";
+import { expect, exportMml, menu, openApp, pasteAsNewSong, scriptorKey, startScriptorMock, test, trustScriptorKey } from "./fixtures";
 
 // 1.1.5 반복 구간만 받아 적기: 원곡의 한 구간만 떼어 보내고, 결과를 지금 곡의 같은 자리에 넣는다.
 // 받아 적기는 Basic Scriptor 시험 서버가 대신한다 (보낸 소리가 무엇이든 0초부터 도레미파솔 4분음표, t120)
 
-const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
-test.skip(!/-(beta|rc)\./.test(VERSION), "Basic Scriptor 연결은 베타 판에서만 보인다");
+test.beforeEach(async ({ page }) => trustScriptorKey(page, scriptorKey()));
 
 const CODE = "123456";
 /** 8마디 4분음표 (t120 = 16초). 구간 밖이 그대로인지 보려고 마디마다 다르게 친다 */

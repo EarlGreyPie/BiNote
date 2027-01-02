@@ -20,6 +20,8 @@ export interface GridNote {
   readonly hand?: Rat;
   /** 격자에 붙이기 전 받은 시작·끝 (곡 자리, 온음표 단위). 가져오기가 연주 시각(Note.played)을 남길 때 쓴다 (설계 6장) */
   readonly received?: { readonly start: Rat; readonly end: Rat };
+  /** 원곡에서 받은 손 끝·페달 끝 (RawNote.heard). 곡의 음에 Note.heard로 남긴다 */
+  readonly heard?: RawNote["heard"];
   /** 이음줄로 이어질 다음 음의 시작, 앞에 붙은 꾸밈음 (MusicXML. RawNote와 같다). 곡을 다 만든 뒤 scoreMarks.ts가 쓴다 */
   readonly slurTo?: Rat;
   readonly grace?: RawGrace;
@@ -221,6 +223,7 @@ export function prepareQuantize(
           part: note.part,
           ...(note.hand && cmp(note.hand, note.end) < 0 ? { hand: sub(note.hand, note.start) } : {}),
           received: { start: raw.start, end: add(raw.start, raw.dur) },
+          ...(raw.heard ? { heard: raw.heard } : {}),
         })),
       ),
       grid,

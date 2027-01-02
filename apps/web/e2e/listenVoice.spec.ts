@@ -301,21 +301,25 @@ for (const [label, viewport] of [["PC", PC], ["폰", PHONE]] as const) {
   });
 }
 
-test("PC 곡의 드럼: 부위마다 나는 소리를 보이고, 키트에 없는 부위는 소리 없음", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
-  await start(page);
-  await addKitPack(page);
-  await menu(page, "실험실", /^게임/, "마비노기 (실험)");
-  await trackButton(page).click();
-  await picker(page).getByRole("button", { name: "드럼", exact: true }).click();
-  await picker(page).getByRole("button", { name: /^다른 소리로 듣기/ }).click();
-  await picker(page).getByRole("button", { name: "000 Standard Kit" }).click();
-  const parts = picker(page).getByRole("list", { name: "부위마다 나는 소리 (15개)" }).getByRole("listitem");
-  await expect(parts).toHaveCount(15);
-  await expect(parts.nth(2)).toHaveText("스네어38 Acoustic Snare");
-  await parts.first().scrollIntoViewIfNeeded();
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-PC드럼.png` });
-  await picker(page).getByRole("button", { name: "008 Small Kit" }).click();
-  await expect(parts.first()).toHaveText("베이스 드럼36 Bass Drum 1");
-  await expect(parts.nth(2)).toHaveText("스네어소리 없음");
+test.describe("베타 판", () => {
+  test.use({ edition: "beta" });
+
+  test("PC 곡의 드럼: 부위마다 나는 소리를 보이고, 키트에 없는 부위는 소리 없음", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+    await start(page);
+    await addKitPack(page);
+    await menu(page, "실험실", /^게임/, "마비노기 (실험)");
+    await trackButton(page).click();
+    await picker(page).getByRole("button", { name: "드럼", exact: true }).click();
+    await picker(page).getByRole("button", { name: /^다른 소리로 듣기/ }).click();
+    await picker(page).getByRole("button", { name: "000 Standard Kit" }).click();
+    const parts = picker(page).getByRole("list", { name: "부위마다 나는 소리 (15개)" }).getByRole("listitem");
+    await expect(parts).toHaveCount(15);
+    await expect(parts.nth(2)).toHaveText("스네어38 Acoustic Snare");
+    await parts.first().scrollIntoViewIfNeeded();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-PC드럼.png` });
+    await picker(page).getByRole("button", { name: "008 Small Kit" }).click();
+    await expect(parts.first()).toHaveText("베이스 드럼36 Bass Drum 1");
+    await expect(parts.nth(2)).toHaveText("스네어소리 없음");
+  });
 });

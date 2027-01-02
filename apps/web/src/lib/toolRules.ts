@@ -64,6 +64,7 @@ export const TOOL_RULES = {
   "edit.snapNotes": { ...DIRECT, sound: "chain" },
   "lab.clearPlayed": DIRECT,
   "lab.pedal": { ...SCOPED, sound: "chain" },
+  "lab.lengthFit": { ...SCOPED, sound: "chain" },
   "lab.accomp": SCOPED,
   "lab.reverb": SCOPED,
   // 선택한 음의 마디와 트랙이 원본이다. 고른 음이 없으면 반복 구간, 커서가 든 마디
@@ -172,6 +173,7 @@ export const NOT_PICKED_SLOTS: ReadonlySet<MenuSlot> = new Set<MenuSlot>([
   "lab.barLines",
   "lab.looseLength",
   "lab.songFix",
+  "lab.keySuggest",
   "lab.pasteAt",
   "lab.referenceCut",
   "lab.share",

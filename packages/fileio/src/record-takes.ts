@@ -1,4 +1,4 @@
-import { add, cmp, filePlayed, ownPlayed, rat, ZERO, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, cmp, fileHeard, filePlayed, ownPlayed, rat, withHeard, ZERO, type Note, type Rat, type Song } from "@mmlce/core";
 
 /**
  * 건반 녹음 묶음 (실험실 recordTakes): 같은 구간을 여러 번 친 녹음과, 마디마다 그중 무엇을 쓰는지. 곡(Song) 밖, 파일 맨 위
@@ -97,9 +97,10 @@ export function writeRecordTakes(groups: readonly RecordTakeGroup[]): Obj[] {
     base: g.base.map((b) => ({
       trackId: b.trackId,
       notes: b.notes.map((n) => {
-        const { played: _p, ...rest } = n;
+        const { played: _p, heard: _h, ...rest } = n;
         const played = filePlayed(n);
-        return { ...rest, ...(played ? { played } : {}) };
+        const heard = fileHeard(n);
+        return { ...rest, ...(played ? { played } : {}), ...(heard ? { heard } : {}) };
       }),
     })),
     takes: g.takes.map((k) => ({ ...k, keys: writeKeys(k.keys) })),
@@ -123,10 +124,12 @@ function readNote(v: unknown): Note | undefined {
   const start = readRat(v.start);
   const dur = readRat(v.dur);
   if (!start || !dur || cmp(start, ZERO) < 0 || cmp(dur, ZERO) <= 0 || !Number.isInteger(v.pitch) || !finite(v.vol)) return undefined;
-  const { played, ...rest } = v;
+  const { played, heard, ...rest } = v;
   const p = isObject(played) ? { dStart: readRat(played.dStart), dEnd: readRat(played.dEnd) } : undefined;
   const note = { ...rest, start, dur, tie: v.tie === "next" ? "next" : "none" } as unknown as Note;
-  return p?.dStart && p.dEnd ? (ownPlayed({ ...note, played: { dStart: p.dStart, dEnd: p.dEnd } }) as Note) : note;
+  const timed = p?.dStart && p.dEnd ? (ownPlayed({ ...note, played: { dStart: p.dStart, dEnd: p.dEnd } }) as Note) : note;
+  const hand = isObject(heard) ? readRat(heard.hand) : undefined;
+  return hand ? withHeard(timed, hand, isObject(heard) ? readRat(heard.pedal) : undefined) : timed;
 }
 
 function readTake(v: unknown, group: readonly [Rat, Rat]): RecordTake | undefined {

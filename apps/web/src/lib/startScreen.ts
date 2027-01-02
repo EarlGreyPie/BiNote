@@ -24,7 +24,7 @@ export interface StartFormatInput {
   labs: boolean;
   /** PC 환경인지 (Basic Scriptor는 PC의 로컬 서버라 PC에서만 닿는다) */
   pc: boolean;
-  /** Basic Scriptor를 켠 판인지 (BASIC_SCRIPTOR_ON) */
+  /** Basic Scriptor 연결을 보일지 (scriptorGate의 scriptorOn) */
   scriptorOn: boolean;
   /** Basic Scriptor 안내 주소 (BASIC_SCRIPTOR_URL). 빈 글이면 아무것도 그리지 않는다 */
   scriptorUrl: string;

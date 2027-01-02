@@ -1,5 +1,6 @@
 import { add, cmp, type Rat } from "./rat.js";
 import type { Note } from "./model.js";
+import { carryHeard, heardOf } from "./heard.js";
 import { carryPlayed, playedOf } from "./played.js";
 import { pitchNameOf } from "./staff-name.js";
 
@@ -225,14 +226,14 @@ export function assignTab(
 }
 
 /**
- * MML 글을 다시 읽어 음을 바꿔 끼울 때, 옛 음에 적힌 글 밖 표시(타브 줄 tabString, 실험실 표시 lab, 만든 기록 made, 연주 시각 played, 고른 음 이름 pitchName, 옥타브 표시 ottava)를 새 음으로 옮긴다.
+ * MML 글을 다시 읽어 음을 바꿔 끼울 때, 옛 음에 적힌 글 밖 표시(타브 줄 tabString, 실험실 표시 lab, 만든 기록 made, 연주 시각 played, 받은 길이 heard, 고른 음 이름 pitchName, 옥타브 표시 ottava)를 새 음으로 옮긴다.
  * 글에는 이 정보가 없어 그대로 두면 다시 읽은 음이 잃는다 (글자 수 줄이기·화음 분산·병합처럼 다시 쓰는 편집 모두 여기를 지난다).
  * 다시 쓰면 음이 합쳐지거나 나뉘므로 순서가 아니라 시간과 높이로 맞춘다: 새 음의 시작이 옛 음이 울리는 동안 안에 있고
  * 높이가 같으면 그 표시를 받는다. 실험실 표시는 새 음이 덮는 같은 높이 옛 음의 표시가 모두 같을 때만 받는다
  * (조각마다 다르면 붙이지 않는다). 한 트랙은 한 번에 한 음이라 둘 다 시작 순으로 훑는다
  */
 export function carryTabStrings(old: readonly Note[], next: readonly Note[]): Note[] {
-  if (!old.some((n) => n.tabString !== undefined || n.lab !== undefined || n.made !== undefined || playedOf(n) !== undefined || n.pitchName !== undefined || n.ottava !== undefined)) return [...next];
+  if (!old.some((n) => n.tabString !== undefined || n.lab !== undefined || n.made !== undefined || playedOf(n) !== undefined || heardOf(n) !== undefined || n.pitchName !== undefined || n.ottava !== undefined)) return [...next];
   const from = [...old].sort((a, b) => cmp(a.start, b.start));
   const order = next.map((_, i) => i).sort((a, b) => cmp(next[a]!.start, next[b]!.start));
   const out = [...next];
@@ -251,7 +252,9 @@ export function carryTabStrings(old: readonly Note[], next: readonly Note[]): No
       const played = playedOf(o) !== undefined && playedOf(n) === undefined && cmp(o.start, n.start) === 0 && cmp(o.dur, n.dur) === 0;
       const pitchName = n.pitchName === undefined ? pitchNameOf(o) : undefined;
       const ottava = n.ottava === undefined ? o.ottava : undefined;
-      if (tab || lab || made || played || pitchName !== undefined || ottava !== undefined) {
+      // 받은 길이는 시작에서 잰 것이라 시작이 그대로인 음이 받는다 (길이는 바뀌어도 된다)
+      const heard = heardOf(o) !== undefined && heardOf(n) === undefined && cmp(o.start, n.start) === 0;
+      if (tab || lab || made || played || heard || pitchName !== undefined || ottava !== undefined) {
         const carried = {
           ...n,
           ...(tab ? { tabString: o.tabString } : {}),
@@ -261,7 +264,8 @@ export function carryTabStrings(old: readonly Note[], next: readonly Note[]): No
           ...(ottava !== undefined ? { ottava } : {}),
         };
         // 새로 읽은 음(id가 자리 순번으로 다시 매겨질 수 있다)이 옛 음의 연주 시각을 가져간다 (played.ts 규칙 3)
-        out[i] = played ? carryPlayed(o, carried) : carried;
+        const timed = played ? carryPlayed(o, carried) : carried;
+        out[i] = heard ? carryHeard(o, timed) : timed;
       }
       break;
     }

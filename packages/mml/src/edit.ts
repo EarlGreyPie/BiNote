@@ -24,9 +24,11 @@ import { songJoins,
   barBeatStart,
   barBounds,
   firstBarNumber,
+  heardOf,
   playedEnd,
   playedOf,
   playedStart,
+  withHeard,
   withPlayed,
   type BarBeatRange,
   barsOfRange,
@@ -2014,7 +2016,11 @@ export function convertTempoResult(song: Song, scale: Rat, from: Rat = ZERO, to?
     const start = move(n.start);
     const out = { ...n, start, dur: sub(move(add(n.start, n.dur)), start) };
     // 연주 시각도 같은 옮기기로 (어긋난 양을 구간 배율대로 늘이거나 줄인다)
-    return playedOf(n) ? withPlayed(out, move(playedStart(n)), move(playedEnd(n))) : out;
+    const timed = playedOf(n) ? withPlayed(out, move(playedStart(n)), move(playedEnd(n))) : out;
+    // 받은 길이도 같은 배율로 (시작에서 잰 길이다)
+    const h = heardOf(n);
+    const length = (r: Rat) => sub(move(add(n.start, r)), start);
+    return h ? withHeard(timed, length(h.hand), h.pedal && length(h.pedal)) : timed;
   };
   // 구간 앞에서 끝난 트랙(음·원문 길이·원문의 t가 모두 구간 앞)은 그대로 둔다
   const untouched = (t: Track) =>

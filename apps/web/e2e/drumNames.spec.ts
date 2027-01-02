@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, menu, openApp, pasteAsNewSong, test, trackEditor, trackTabs } from "./fixtures";
 
+// 마비노기 게임은 베타 판에서만 보인다
+test.use({ edition: "beta" });
+
 // 드럼 소리 이름 보기 (실험실 drumNames, 1.1.5-beta.11)
 
 const PC = "마비노기 (실험)";

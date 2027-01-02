@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { acceptAsks, expect, exportMml, menu, openApp, pasteAsNewSong, test } from "./fixtures";
 
+// 마비노기 게임은 베타 판에서만 보인다
+test.use({ edition: "beta" });
+
 // 다른 게임용으로 옮기기와 틱으로 내림한 잇단음 되살리기 (실험실 gameMove, 베타 판에서만, 1.1.5-beta.9)
 
 const PC = "마비노기 (실험)";

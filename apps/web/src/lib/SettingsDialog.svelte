@@ -25,6 +25,7 @@
   import type { SelectKeysMode } from "./selectKeys";
   import { chordPrefs, setMidiMerge } from "./chordPrefs.svelte";
   import { setSplitSpread, splitPrefs } from "./splitPrefs.svelte";
+  import { keySuggestPrefs, setKeySuggest } from "./keySuggestPrefs.svelte";
   import { autoVersionPrefs, setAutoVersion } from "./autoVersionPrefs.svelte";
   import { SNAPSHOT_AUTO_MAX } from "./snapshots";
   import { mmiPrefs, setMmiExportQuick, setMmiImportQuick } from "./mmiPrefs.svelte";
@@ -32,6 +33,7 @@
   import { LANE_MAX, LANE_MIN, saveVolumeLane, volumeLane, type LaneState } from "./volumeLane.svelte";
   import PenProbe from "./PenProbe.svelte";
   import { penMode, setPenFingers } from "./penMode.svelte";
+  import { scriptorOn } from "./scriptorGate.svelte";
   import { gameChoiceOn, LAB_FEATURES, labs, setButtonNames, setFade, setLabs, setLiveEdit } from "./labs.svelte";
 
   import type Backup from "./Backup.svelte";
@@ -102,6 +104,8 @@
     oneditormax: (n: number) => void;
     /** 드라이브 이어 쓰기 백업 모두 지우기 (물어본 뒤) */
     oncleardrivebackups: () => void;
+    /** Basic Scriptor 연결 숨기기 (열쇠를 지운다) */
+    onhidescriptor: () => void;
     /** 전체 백업. 없으면 버튼을 두지 않는다 */
     backup?: ReturnType<typeof Backup> | undefined;
     /** 설정 내보내기·가져오기 (App에 하나 있다. 저장 칸의 단추가 연다) */
@@ -138,6 +142,7 @@
     onaudioreport,
     onaudiorebuild,
     oncleardrivebackups,
+    onhidescriptor,
     lightKeys,
     onlightkeys,
     midiKeys,
@@ -583,6 +588,13 @@
             <Switch id="set-velocity" checked={midiKeys.velocity} onchange={(on) => midiKeys.setVelocity(on)} />
           </SettingRow>
         </SettingGroup>
+        {#if labs.on}
+          <SettingGroup title={t("ui.event.key")}>
+            <SettingRow label={t("ui.keySuggestOn")} for="set-key-suggest" help={t("ui.keySuggestOnHelp")}>
+              <Switch id="set-key-suggest" checked={keySuggestPrefs.on} onchange={setKeySuggest} />
+            </SettingRow>
+          </SettingGroup>
+        {/if}
       {:else if section === "chords"}
         <SettingGroup>
           <SettingRow label={t("ui.mergeOnImport")} for="set-merge" help={t("ui.mergeSettingHelp")}>
@@ -730,6 +742,14 @@
           <SettingGroup title={t("ui.penProbeTitle")}>
             <SettingRow label={t("ui.penProbeTitle")} help={t("ui.penProbeHelp")}>
               {#snippet below()}<PenProbe />{/snippet}
+            </SettingRow>
+          </SettingGroup>
+        {/if}
+        {#if scriptorOn()}
+          <!-- 열쇠로 연 사람에게만 보인다. 열쇠를 넣는 칸은 두지 않는다 -->
+          <SettingGroup>
+            <SettingRow label={t("ui.scriptorLimited")} help={t("ui.scriptorLimitedHelp")}>
+              <button onclick={onhidescriptor}>{t("ui.scriptorHide")}</button>
             </SettingRow>
           </SettingGroup>
         {/if}

@@ -132,14 +132,18 @@ test.describe("실험실 켬", () => {
     await expect(share(page).getByRole("button", { name: /\.mme 파일로 (저장|보내기)/ })).toBeEnabled();
   });
 
-  test("시험 링크 버튼은 적힌 글자 수 그대로 복사한다", async ({ page }) => {
-    await openApp(page);
-    await pasteAsNewSong(page, SAMPLE_MML);
-    await menu(page, "실험실", /^가져오기·내보내기/, /^공유/);
-    for (const n of [500, 1000, 2000, 4000, 8000]) {
-      await share(page).getByRole("button", { name: new RegExp(`^${n.toLocaleString("ko")}자 복사|^${n}자 복사`) }).click();
-      await expect.poll(async () => (await copied(page)).length).toBe(n);
-    }
+  test.describe("베타 판", () => {
+    test.use({ edition: "beta" });
+
+    test("시험 링크 버튼은 적힌 글자 수 그대로 복사한다", async ({ page }) => {
+      await openApp(page);
+      await pasteAsNewSong(page, SAMPLE_MML);
+      await menu(page, "실험실", /^가져오기·내보내기/, /^공유/);
+      for (const n of [500, 1000, 2000, 4000, 8000]) {
+        await share(page).getByRole("button", { name: new RegExp(`^${n.toLocaleString("ko")}자 복사|^${n}자 복사`) }).click();
+        await expect.poll(async () => (await copied(page)).length).toBe(n);
+      }
+    });
   });
 
   for (const [width, height] of [[390, 844], [844, 390]] as const) {

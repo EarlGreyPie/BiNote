@@ -114,7 +114,15 @@ export interface MmeNote {
   readonly pitchName?: string;
   /** 옥타브 표시: 1 = 8va, -1 = 8vb. 소리와는 상관없다 */
   readonly ottava?: 1 | -1;
+  /** 원곡에서 받은 길이: 음의 시작부터 손을 뗀 자리와 페달 울림 끝까지. 출력·재생과는 상관없다 */
+  readonly heard?: MmeNoteHeard;
   readonly extras?: MmeExtras;
+}
+
+/** 원곡에서 받은 길이 (온음표 단위). pedal은 페달로 늘어난 음에만 있고 hand보다 길다 */
+export interface MmeNoteHeard {
+  readonly hand: Rat;
+  readonly pedal?: Rat;
 }
 
 /** 연주 시각 (연주 시작 = start + dStart, 연주 끝 = start + dur + dEnd) */

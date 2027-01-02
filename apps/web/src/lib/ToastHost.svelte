@@ -77,6 +77,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="toast"
+    class:behind={now.behind}
     use:follow
     onpointerenter={(e) => (hover = e.pointerType === "mouse")}
     onpointerleave={() => (hover = false)}
@@ -107,6 +108,10 @@
     box-shadow: var(--elevation-3);
     font-size: var(--size-body);
     line-height: 1.5;
+  }
+  /* 알려 주기만 하는 알림은 곡을 보며 쓰는 창(floatWindow.ts, 40부터)보다 뒤, 서랍(36)보다 앞에 둔다. 창의 버튼을 가리지 않는다 */
+  .toast.behind {
+    z-index: 39;
   }
   span {
     min-width: 0;

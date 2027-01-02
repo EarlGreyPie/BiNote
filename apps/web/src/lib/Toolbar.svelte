@@ -28,8 +28,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { flushSync } from "svelte";
-  import { KEY_FIFTHS, METER_UNITS } from "@mmlce/core";
-  import { keyOptionLabel } from "./keyLabel";
+  import { KEY_FIFTHS, type KeySuggestion, METER_UNITS } from "@mmlce/core";
+  import { keyOptionLabel, keySuggestOptions } from "./keyLabel";
+  import { pickedFifths } from "./keySuggest";
   import { t } from "./i18n.svelte";
   import { mediaAccept } from "./fileAccept";
   import Icon from "./Icon.svelte";
@@ -64,6 +65,8 @@
     /** 재생 커서 자리의 조표와, 고르면 그 조표 구간의 값을 바꾼다 */
     keyFifths: number;
     onkeyfifths: (fifths: number) => void;
+    /** 조표가 없는 곡의 조표 제안 (실험실 keySuggest). 조표 칸을 열 때 부른다 */
+    keySuggest?: (() => KeySuggestion | undefined) | undefined;
     division: number;
     /** 고를 수 있는 격자 (목록 칸 + 잇단음 칸) */
     divisions: readonly number[];
@@ -175,6 +178,7 @@
     onkeylock,
     keyFifths,
     onkeyfifths,
+    keySuggest,
     division,
     divisions,
     ontuplet,
@@ -239,6 +243,29 @@
     if (value !== TUPLET_PICK) return onnotelength(value as NoteLength);
     e.currentTarget.value = noteLength;
     ontuplet();
+  }
+
+  /**
+   * 조표 칸의 추천 줄 (실험실 keySuggest). 칸을 열 때만 계산해 넣고 닫으면 뺀다.
+   * 추천 줄은 목록보다 길어 칸이 넓어지므로, 여는 동안 폭을 묶어 도구 줄이 밀리지 않게 한다
+   */
+  let keyPicks = $state.raw<ReturnType<typeof keySuggestOptions>>([]);
+  let keyWidth = $state<number | undefined>(undefined);
+  function openKeyPicks(e: Event & { currentTarget: HTMLSelectElement }) {
+    const picks = keySuggestOptions(keySuggest?.());
+    if (picks.length > 0 && keyWidth === undefined) keyWidth = e.currentTarget.getBoundingClientRect().width;
+    keyPicks = picks;
+  }
+  function closeKeyPicks() {
+    keyPicks = [];
+    keyWidth = undefined;
+  }
+  function pickKey(e: Event & { currentTarget: HTMLSelectElement }) {
+    const fifths = pickedFifths(e.currentTarget.value);
+    // 추천 줄을 빼기 전에 목록의 같은 조표로 옮긴다 (0을 선택하면 keyFifths가 그대로라 저절로 옮겨지지 않는다)
+    e.currentTarget.value = String(fifths);
+    closeKeyPicks();
+    onkeyfifths(fifths);
   }
 
   let referenceInput: HTMLInputElement;
@@ -458,7 +485,7 @@
     }
     if (keyLockFolded && hasInputs) {
       items.push({ label: t("ui.keyLock"), title: t("ui.keyLockHelp"), checked: keyLock, run: () => onkeylock(!keyLock) });
-      if (keyLock) items.push({ label: t("ui.event.key"), items: KEY_FIFTHS.map((f) => ({ label: keyOptionLabel(f), checked: keyFifths === f, run: () => onkeyfifths(f) })) });
+      if (keyLock) items.push({ label: t("ui.event.key"), items: [...keySuggestOptions(keySuggest?.()).map((p) => ({ label: p.label, run: () => onkeyfifths(p.fifths) })), ...KEY_FIFTHS.map((f) => ({ label: keyOptionLabel(f), checked: keyFifths === f, run: () => onkeyfifths(f) }))] });
     }
     return items.length > 0 ? [...items, { separator: true } as const] : [];
   });
@@ -568,8 +595,17 @@
   <span class="field" title={t("ui.keyLockHelp")}>
     <button class:on={keyLock} aria-pressed={keyLock} onclick={() => onkeylock(!keyLock)}>{t("ui.keyLock")}</button>
     {#if keyLock}
-      <select value={keyFifths} aria-label={t("ui.event.key")} onchange={(e) => onkeyfifths(Number(e.currentTarget.value))}>
-        {#each KEY_FIFTHS as f (f)}<option value={f}>{keyOptionLabel(f)}</option>{/each}
+      <select
+        value={String(keyFifths)}
+        aria-label={t("ui.event.key")}
+        style:width={keyWidth === undefined ? undefined : `${keyWidth}px`}
+        onpointerdown={openKeyPicks}
+        onfocus={openKeyPicks}
+        onblur={closeKeyPicks}
+        onchange={pickKey}
+      >
+        {#each keyPicks as p (p.value)}<option value={p.value}>{p.label}</option>{/each}
+        {#each KEY_FIFTHS as f (f)}<option value={String(f)}>{keyOptionLabel(f)}</option>{/each}
       </select>
     {/if}
   </span>

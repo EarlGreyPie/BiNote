@@ -1,5 +1,6 @@
 import { add, cmp, div, mul, sub, type Rat } from "./rat.js";
 import type { Note } from "./model.js";
+import { carryHeard, heardOf, withHeard } from "./heard.js";
 import { carryPlayed, playedEnd, playedOf, playedStart, scalePlayed, withPlayed } from "./played.js";
 
 /**
@@ -423,8 +424,8 @@ export function clipOverlaps(clip: NoteClip): boolean {
 
 /** 복사한 음을 at 위치에 새 id로 놓을 음들. 만든 기록 표시는 떼어 보통 음으로 (되돌리기가 붙인 음까지 지우지 않게) */
 export function pasteClip(clip: NoteClip, at: Rat, newId: () => string): Note[] {
-  // 붙여넣은 음은 복사해 온 음의 연주 시각(어긋난 양)을 가져간다 (played.ts 규칙 3)
-  return clip.notes.map(({ made: _made, ...n }) => carryPlayed(n, { ...n, id: newId(), start: add(at, n.start) }));
+  // 붙여넣은 음은 복사해 온 음의 연주 시각(어긋난 양)과 받은 길이를 가져간다 (played.ts 규칙 3)
+  return clip.notes.map(({ made: _made, ...n }) => carryHeard(n, carryPlayed(n, { ...n, id: newId(), start: add(at, n.start) })));
 }
 
 /**
@@ -478,7 +479,11 @@ export function glueNotes(notes: readonly Note[], ids: ReadonlySet<string>): [No
     if (last && last.pitch === n.pitch && cmp(end(last), n.start) === 0) {
       const glued = { ...last, dur: add(last.dur, n.dur), tie: n.tie };
       // 연주 시각: 앞 음의 연주 시작과 뒤 음의 연주 끝 (어긋난 양을 붙인 음 기준으로 다시 적는다)
-      merged[merged.length - 1] = playedOf(last) || playedOf(n) ? withPlayed(glued, playedStart(last), playedEnd(n)) : glued;
+      const whole = playedOf(last) || playedOf(n) ? withPlayed(glued, playedStart(last), playedEnd(n)) : glued;
+      // 받은 길이: 붙인 음은 뒤 음이 끝나는 자리에서 끝난다
+      const h = heardOf(n);
+      const from = sub(n.start, last.start);
+      merged[merged.length - 1] = h ? withHeard(whole, add(from, h.hand), h.pedal && add(from, h.pedal)) : whole;
       changed = true;
     } else merged.push(n);
   }

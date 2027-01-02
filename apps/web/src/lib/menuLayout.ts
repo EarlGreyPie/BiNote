@@ -217,6 +217,7 @@ export const MENU_SLOTS = [
   "tools.addPack",
   // 실험실
   "lab.pedal",
+  "lab.lengthFit",
   "lab.chordStart",
   "lab.accomp",
   "lab.drumPattern",
@@ -237,6 +238,7 @@ export const MENU_SLOTS = [
   "lab.barLines",
   "lab.looseLength",
   "lab.songFix",
+  "lab.keySuggest",
   "lab.pasteAt",
   "lab.referenceCut",
   "lab.share",
@@ -455,9 +457,9 @@ export const MENU_LAYOUT: Readonly<Record<TopMenuId, readonly TopRow[]>> = {
   tools: ["tools.midiKeys", "tools.midiRecord", "-", "tools.rollRecord", "-", "tools.loudness", "-", "tools.addPack"],
   // 1.1.0에도 실험실에 남는 기능만 (실측·실기 확인이 남았거나 더 써 볼 것)
   labs: [
-    { group: "lab.technique", items: ["lab.pedal", "-", "lab.chordStart", "lab.accomp", "lab.drumPattern", "lab.reharm", "-", "lab.reverb", "lab.reverbStamp"] },
+    { group: "lab.technique", items: ["lab.pedal", "lab.lengthFit", "-", "lab.chordStart", "lab.accomp", "lab.drumPattern", "lab.reharm", "-", "lab.reverb", "lab.reverbStamp"] },
     { group: "lab.tempo", items: ["lab.videoBars", "lab.tempoLength", "lab.timeScale", "lab.tempoFit"] },
-    { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix", "lab.similarSpans", "-", "lab.phraseSave", "lab.phraseBank"] },
+    { group: "lab.pickFix", items: ["lab.clearPlayed", "lab.clearPlayedAll", "lab.playedTicks", "-", "lab.barLines", "-", "lab.looseLength", "lab.songFix", "lab.similarSpans", "-", "lab.phraseSave", "lab.phraseBank", "-", "lab.keySuggest"] },
     // 승급하면 곡 메뉴로 옮긴다 (악기와 조 비교는 조옮김 아래)
     { group: "lab.wholeSong", items: ["lab.ensemble", "-", "lab.sectionOrder", "lab.instrumentKey", "-", "lab.fitPlan", "lab.fitTrim"] },
     { group: "lab.recordTakes", items: ["lab.loopBars", "-", "lab.recordAgain", "lab.recordPrev", "lab.recordNext", "lab.recordBase", "lab.recordBars", "-", "lab.recordDone"] },

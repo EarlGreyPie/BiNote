@@ -42,6 +42,7 @@
   import { cropToSpan, type LoopSpan } from "./loopTranscribe";
   import GpNotes from "./GpNotes.svelte";
   import GpTechniques from "./GpTechniques.svelte";
+  import { slotNames, withNames } from "./importNames";
   import { gpCounts, gpMarkMemos, keptFrets, mixedTuning, tuningText } from "./gpImport";
 
   interface Props {
@@ -214,10 +215,10 @@
 
   /** 옮기지 않기로 고른 기타 프로 주법 (처음에는 옮길 수 있는 것을 모두 옮긴다) */
   let techniquesOff = $state.raw<readonly GpConvert[]>([]);
+  /** 이름은 읽지 않고 자리표로 둔다: 여기서 읽으면 이름을 한 글자 칠 때마다 곡을 다시 만든다. 이름은 finish에서 넣는다 */
   function plan(): ImportPlan {
     return {
-      players: players.map((p) => ({
-        name: p.name,
+      players: slotNames(players.map((p) => ({
         instrument: instrumentRef(p.canonical),
         parts: analysis.parts
           .filter((part) => (part.drum ? DRUMS.has(p.canonical) && assign[part.id] === "drums" : assign[part.id] === p.key))
@@ -228,10 +229,10 @@
         preset: p.preset,
         dropFirst: p.dropFirst,
         ...(p.protect ? { protect: [p.protect] } : {}),
-      })),
+      }))),
       quantize: exact ? { exact: true } : beatMode ? { grid: "beat" } : { grid: grid === "beat" ? "auto" : grid, triplets, straighten: triplets && straighten },
       ...(decimalTempo ? { tempoFit: { mode: tempoMode, toleranceMs } } : {}),
-      ...(labsOn ? { dropBsStatus: true, keepPlayed: true } : {}),
+      ...(labsOn ? { dropBsStatus: true, keepPlayed: true, keepHeard: true } : {}),
       fill,
       merge: chordPrefs.merge,
       pedal,
@@ -397,7 +398,7 @@
 
   function finish() {
     if (!preview) return;
-    const made = preview.result.song;
+    const made = withNames(preview.result.song, players.map((p) => p.name));
     const notes = !memos ? [] : gp ? gpMarkMemos(gpLeftMarks, analysis.parts, t) : memosOf(leftMarks);
     const song = notes.length > 0 ? { ...made, markers: [...made.markers, ...notes] } : made;
     // 가져온 뒤 손볼 자리: 허용 오차를 넘은 템포 자리, 박마다 고르기면 박자가 바뀌는 마디

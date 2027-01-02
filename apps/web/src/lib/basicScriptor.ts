@@ -1,20 +1,12 @@
-import { currentIsBeta } from "./labsStart";
 import { isLocalPath, parseCatalog, parseOptionRows, readText, type Catalog, type OptionRow, type OptionText, type OptionValue, type ScriptorFeature, type ScriptorFeatures } from "./scriptorOptions";
 
 /**
  * Basic Scriptor 연결: PC에서 따로 켜 둔 Basic Scriptor(음원 → MIDI 받아 적기 프로그램)의 로컬 서버와 주고받는다.
  * 규격은 dev docs/BASIC_SCRIPTOR_API.md. BiNote는 음원을 보내고 MIDI를 받아 MIDI 불러오기 창으로 넘긴다.
  * - 서버는 이 컴퓨터(127.0.0.1)에만 있다. 아이패드·휴대폰은 PC의 서버에 닿을 수 없어서 PC에서만 쓴다
- * - 짝 맞추기: Basic Scriptor 창에 뜬 짝 번호를 넣으면 토큰을 받는다. 토큰은 메모리에만 두어 BiNote를 다시 켜면 다시 맞춘다
+ * - 연결은 맞는 열쇠가 있을 때만 보인다 (scriptorGate.svelte.ts)
+ * - 연결: Basic Scriptor 창에 뜬 연결 번호를 넣으면 토큰을 받는다. 토큰은 메모리에만 두어 BiNote를 다시 켜면 다시 연결한다
  */
-
-/**
- * Basic Scriptor 연결을 보일지: 베타 페이지 판(-beta.N, -rc.N)에서만 보이고 정식판에서는 숨긴다.
- * Basic Scriptor가 먼저 제한된 사용자로 시험하는 동안, 정식판을 쓰는 분이 없는 프로그램을 찾지 않게 하려는 것이다. 누구나 받을 수 있게 되면 true로 바꾼다.
- * 끄면 받아 적기 창에 Basic Scriptor (PC) 쪽이 나오지 않고 브라우저 안 basic-pitch만 쓴다. 숨길 때 보이는 문구는 Basic Scriptor를 말하지 않는 키, 켤 때는 …Scriptor 키를 쓴다.
- * Basic Scriptor가 만든 MIDI 파일을 읽는 것(BS:clip, 상태 글)은 이 값과 상관없이 늘 된다
- */
-export const BASIC_SCRIPTOR_ON = currentIsBeta();
 
 export const BASIC_SCRIPTOR_API = 1;
 export const DEFAULT_BASIC_SCRIPTOR_PORT = 47811;
@@ -32,7 +24,7 @@ export interface ScriptorEngine {
 export interface ScriptorHealth {
   readonly version: string;
   readonly engines: readonly ScriptorEngine[];
-  /** 세기 다듬기 방법 (sfproxy 등). 없으면 받아 적은 세기 그대로 */
+  /** 세기 다시 추정 방법 (sfproxy 등). 없으면 받아 적은 세기 그대로 */
   readonly velocity: readonly string[];
   /** 서버가 할 수 있는 것 (악기 분리, 피아노 엔진, 악기 목록 등). 알리지 않는 옛 서버면 비어 있다 */
   readonly features: ScriptorFeatures;
@@ -48,7 +40,7 @@ export interface ScriptorJob {
   readonly state: JobState;
   /** 0~1 */
   readonly progress: number;
-  /** 지금 단계 이름 (받아 적기, 세기 다듬기 등). 서버가 주는 글 그대로 */
+  /** 지금 단계 이름 (받아 적기, 세기 다시 추정 등). 서버가 주는 글 그대로 */
   readonly stage: OptionText;
   readonly message: OptionText;
   /** 실패한 까닭의 코드 (vram_short 등) */
@@ -57,6 +49,8 @@ export interface ScriptorJob {
   readonly question: ScriptorQuestion | undefined;
   /** 끝난 작업의 알림 */
   readonly notices: readonly ScriptorNotice[];
+  /** 음을 적은 엔진 (transkun, fusion, muscriptor, stems, dettato). 알리지 않으면 빈 글 */
+  readonly notesFrom: string;
 }
 
 /** 작업이 도중에 묻는 것 (악기 분리 첫 사용 안내). 글은 줄이지 않고 그대로 보인다 */
@@ -73,21 +67,23 @@ export type NoticeLevel = "degraded" | "warning" | "info";
 export interface ScriptorNotice {
   readonly level: NoticeLevel;
   readonly text: OptionText;
+  /** 알림의 종류 (fast_notes_without_pedal 등). 없으면 비운다 */
+  readonly code?: string;
 }
 
 export interface ScriptorOptions {
   readonly engine: string;
-  /** 세기 다듬기 방법. "none"이면 하지 않는다 */
+  /** 세기 다시 추정 방법. "none"이면 하지 않는다 */
   readonly velocity: string;
   /** 설정 목록에서 고른 칸 (instrument, instruments, separate, piano_engine 등. scriptorOptions.ts의 collectOptions) */
   readonly extra: Readonly<Record<string, OptionValue>>;
 }
 
-/** 서버가 토큰을 받지 않음 (Basic Scriptor를 다시 켰거나 짝이 풀림): 짝 번호를 다시 넣는다 */
+/** 서버가 토큰을 받지 않음 (Basic Scriptor를 다시 켰거나 연결이 풀림): 연결 번호를 다시 넣는다 */
 export class ScriptorAuthError extends Error {}
 /** 서버가 없거나 닿지 않음 */
 export class ScriptorOffline extends Error {}
-/** 짝 번호를 여러 번 틀려 서버가 잠시 받지 않음 (429): 조금 기다렸다 다시 적는다 */
+/** 연결 번호를 여러 번 틀려 서버가 잠시 받지 않음 (429): 조금 기다렸다 다시 적는다 */
 export class ScriptorBusy extends Error {}
 /** 서버가 까닭을 적어 거절함 */
 export class ScriptorRejected extends Error {
@@ -247,6 +243,7 @@ export function parseJob(raw: unknown): ScriptorJob {
     errorCode: asString(error.code),
     question: state === "running" ? parseQuestion(v.question) : undefined,
     notices: parseNotices(v.warnings),
+    notesFrom: v.quality && typeof v.quality === "object" ? asString((v.quality as Record<string, unknown>).notes_from) : "",
   };
 }
 
@@ -273,7 +270,8 @@ function parseNotices(raw: unknown): readonly ScriptorNotice[] {
     const key = `${level}/${text.ko}/${text.en}`;
     if ((!text.ko && !text.en) || seen.has(key)) return [];
     seen.add(key);
-    return [{ level, text }];
+    const code = asString(w.code);
+    return [{ level, text, ...(code ? { code } : {}) }];
   });
   return out.sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level));
 }
@@ -307,7 +305,7 @@ export async function fetchCatalog(port: number, source: string, fetchImpl: Fetc
   }
 }
 
-/** 짝 번호로 토큰을 받는다. 번호가 틀리면 ScriptorAuthError */
+/** 연결 번호로 토큰을 받는다. 번호가 틀리면 ScriptorAuthError */
 export async function pair(port: number, code: string, fetchImpl: Fetch = fetch): Promise<string> {
   const token = await call(fetchImpl, `${scriptorBase(port)}/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code.trim(), client: "BiNote" }) }, 5000, async (res) => {
     if (res.status === 401 || res.status === 403) throw new ScriptorAuthError();

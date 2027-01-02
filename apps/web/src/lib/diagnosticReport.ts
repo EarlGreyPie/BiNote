@@ -3,6 +3,7 @@ import { driveLog } from "./driveLog";
 import { i18n } from "./i18n.svelte";
 import { labs } from "./labs.svelte";
 import { loadStored } from "./persist";
+import { scriptorKeyId } from "./scriptorGate.svelte";
 import { songSizeNow, stallLog } from "./stalls";
 
 /** 오선보 칸을 켰는지. App의 보기 설정과 같은 저장 키 */
@@ -19,6 +20,7 @@ export function diagnosticReport(): string {
     locale: i18n.locale,
     display: displayInfo(),
     labs: enabledLabs(labs, staff ? ["staff"] : []),
+    scriptor: scriptorKeyId(),
     song: songSizeNow(),
     stalls: stallLog.report(),
     errors: errorLog.list(),

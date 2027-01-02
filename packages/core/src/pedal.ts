@@ -208,6 +208,92 @@ interface Chain {
   readonly fast: boolean;
 }
 
+/** 늘인 소리를 놓은 방법: 제자리(same), 빈 트랙으로 옮김(moved), 다음 음 앞까지만(partial) */
+export type Placed = "same" | "moved" | "partial";
+
+export interface SoundPlacer {
+  /**
+   * 소리 하나(& 사슬)의 끝을 stop까지 늘인다. 자리가 모자라면 빈 트랙으로 옮기고, 옮길 데가 없으면 다음 음 앞까지만 늘인다.
+   * whole이면 다음 음 앞까지만 늘이는 것은 하지 않는다. 늘이지 못하면 undefined (아무것도 바꾸지 않는다)
+   */
+  readonly stretch: (trackId: string, chain: readonly Note[], stop: Rat, whole?: boolean) => Placed | undefined;
+  /** 지금까지 바뀐 트랙과 바뀐 뒤 음 (곡 트랙 순서) */
+  readonly changes: () => { readonly trackId: string; readonly notes: readonly Note[] }[];
+}
+
+/**
+ * 늘인 소리의 자리 찾기 (페달 넣기와 원곡에 길이 맞추기가 함께 쓴다). 한 트랙은 한 번에 한 음이라, 늘인 끝이 다음 음과 겹치면
+ * 같은 연주자의 빈 트랙으로 옮긴다. 음을 빼거나 시작을 옮기지 않고, 길이와 남는 쉼표는 정확히 쓸 수 있는 것만 만든다
+ */
+export function soundPlacer(song: Song, options: { readonly canWrite: (dur: Rat) => boolean; readonly locked?: ReadonlySet<string> | undefined; readonly move?: boolean | undefined }): SoundPlacer {
+  const instrumentKey = (tr: Song["tracks"][number]) => {
+    const ref = trackInstrument(song, tr);
+    return `${ref.canonical}|${ref.packId ?? ""}|${ref.program ?? ""}`;
+  };
+  // 고친 뒤의 트랙 음 (옮기고 늘이면서 바뀐다)
+  const lanes = new Map(song.tracks.map((t) => [t.id, [...t.notes].sort((a, b) => cmp(a.start, b.start))]));
+  const touched = new Set<string>();
+
+  /** 트랙에서 [start, stop)이 비었고 앞뒤 쉼표를 쓸 수 있는지 (그 사슬 자신은 빼고) */
+  const fits = (lane: readonly Note[], skip: ReadonlySet<string>, start: Rat, stop: Rat): boolean => {
+    let before: Rat | undefined;
+    let after: Rat | undefined;
+    for (const n of lane) {
+      if (skip.has(n.id)) continue;
+      if (cmp(n.start, stop) < 0 && cmp(end(n), start) > 0) return false;
+      if (cmp(end(n), start) <= 0 && (!before || cmp(end(n), before) > 0)) before = end(n);
+      if (cmp(n.start, stop) >= 0 && (!after || cmp(n.start, after) < 0)) after = n.start;
+    }
+    const gapOk = (g: Rat) => g.n === 0 || options.canWrite(g);
+    return (!before || gapOk(sub(start, before))) && (!after || gapOk(sub(after, stop)));
+  };
+
+  const stretch: SoundPlacer["stretch"] = (trackId, chain, wanted, whole = false) => {
+    const last = chain[chain.length - 1]!;
+    const start = chain[0]!.start;
+    const was = end(last);
+    if (!options.canWrite(sub(wanted, last.start))) return undefined;
+    const own = new Set(chain.map((n) => n.id));
+    const lane = lanes.get(trackId)!;
+    let placed: { trackId: string; stop: Rat; how: Placed } | undefined;
+    if (fits(lane, own, start, wanted)) placed = { trackId, stop: wanted, how: "same" };
+    else {
+      // 같은 연주자의 다른 트랙 가운데 그 자리가 빈 트랙 (잠긴 트랙은 빼고, 앞 트랙부터)
+      // 트랙 악기가 따로 있으면 들리는 악기가 같은 트랙으로만 (Codex 지적: 옮기면 그 음의 악기가 바뀐다)
+      // 끄기·솔로도 같은 트랙으로만 (Codex 지적: 꺼진 트랙으로 옮기면 들리던 음이 재생에서 사라진다)
+      const src = song.tracks.find((t) => t.id === trackId)!;
+      const sound = instrumentKey(src);
+      const free =
+        options.move === false
+          ? undefined
+          : song.tracks.find(
+              (t) => t.id !== trackId && t.playerId === src.playerId && instrumentKey(t) === sound && t.mute === src.mute && t.solo === src.solo && !options.locked?.has(t.id) && fits(lanes.get(t.id)!, own, start, wanted),
+            );
+      if (free) placed = { trackId: free.id, stop: wanted, how: "moved" };
+      else if (!whole) {
+        // 옮길 데가 없으면 같은 트랙 다음 음 앞까지만
+        // 늘인 끝은 계산한 끝(범위 끝·떼는 자리·줄어듦 한도)을 넘지 않는다 (Codex 지적: 남는 쉼표를 못 써 여기로 오면
+        // 다음 음이 그 끝보다 뒤일 수 있다). 다음 음이 그 끝 뒤면 늘일 자리가 없다
+        const next = lane.find((n) => !own.has(n.id) && cmp(n.start, was) >= 0);
+        if (next && cmp(next.start, wanted) < 0 && cmp(next.start, was) > 0 && options.canWrite(sub(next.start, last.start))) placed = { trackId, stop: next.start, how: "partial" };
+      }
+    }
+    if (!placed) return undefined;
+    const grown = chain.map((n) => (n.id === last.id ? { ...n, dur: sub(placed.stop, n.start) } : n));
+    if (placed.trackId === trackId) {
+      lanes.set(trackId, lane.map((n) => (n.id === last.id ? grown[grown.length - 1]! : n)));
+    } else {
+      lanes.set(trackId, lane.filter((n) => !own.has(n.id)));
+      lanes.set(placed.trackId, [...lanes.get(placed.trackId)!, ...grown].sort((a, b) => cmp(a.start, b.start)));
+      touched.add(placed.trackId);
+    }
+    touched.add(trackId);
+    return placed.how;
+  };
+
+  return { stretch, changes: () => song.tracks.filter((t) => touched.has(t.id)).map((t) => ({ trackId: t.id, notes: lanes.get(t.id)! })) };
+}
+
 export function planPedal(song: Song, picked: readonly Note[], options: PedalOptions): PedalResult {
   const skipped = { locked: 0, long: 0, faded: 0, unwritable: 0, fast: 0 };
   const [from, to] = options.range;
@@ -219,14 +305,7 @@ export function planPedal(song: Song, picked: readonly Note[], options: PedalOpt
   // 음의 줄: 직접 고정한 줄, 없으면 타브 화면의 자동 배정 (Codex 지적: 화면과 같은 줄로 판정)
   const stringOf = (n: Note) => n.tabString ?? options.strings?.get(n.id);
   const playerOf = new Map(song.tracks.map((t) => [t.id, t.playerId]));
-  const instrumentKey = (trackId: string) => {
-    const tr = song.tracks.find((t) => t.id === trackId)!;
-    const ref = trackInstrument(song, tr);
-    return `${ref.canonical}|${ref.packId ?? ""}|${ref.program ?? ""}`;
-  };
-  // 고친 뒤의 트랙 음 (옮기고 늘이면서 바뀐다)
-  const lanes = new Map(song.tracks.map((t) => [t.id, [...t.notes].sort((a, b) => cmp(a.start, b.start))]));
-  const touched = new Set<string>();
+  const placer = soundPlacer(song, options);
 
   // 고른 소리 (& 사슬 하나 = 소리 하나). 범위 안에서 시작한 것만
   const chains: Chain[] = [];
@@ -280,20 +359,6 @@ export function planPedal(song: Song, picked: readonly Note[], options: PedalOpt
       .flatMap((t) => t.notes.filter((n) => !tiedOn.has(n.id) && stringOf(n) === string && cmp(n.start, after) > 0).map((n) => n.start))
       .sort(cmp)[0];
 
-  /** 트랙에서 [start, stop)이 비었고 앞뒤 쉼표를 쓸 수 있는지 (그 사슬 자신은 빼고) */
-  const fits = (lane: readonly Note[], skip: ReadonlySet<string>, start: Rat, stop: Rat): boolean => {
-    let before: Rat | undefined;
-    let after: Rat | undefined;
-    for (const n of lane) {
-      if (skip.has(n.id)) continue;
-      if (cmp(n.start, stop) < 0 && cmp(end(n), start) > 0) return false;
-      if (cmp(end(n), start) <= 0 && (!before || cmp(end(n), before) > 0)) before = end(n);
-      if (cmp(n.start, stop) >= 0 && (!after || cmp(n.start, after) < 0)) after = n.start;
-    }
-    const gapOk = (g: Rat) => g.n === 0 || options.canWrite(g);
-    return (!before || gapOk(sub(start, before))) && (!after || gapOk(sub(after, stop)));
-  };
-
   const ids: string[] = [];
   let made = 0;
   let moved = 0;
@@ -333,61 +398,23 @@ export function planPedal(song: Song, picked: readonly Note[], options: PedalOpt
       target = fade;
     }
     const last = c.notes[c.notes.length - 1]!;
-    const own = new Set(c.notes.map((n) => n.id));
-    // 늘인 끝이 쓸 수 있는 길이가 되도록: 안 되면 이 소리는 건너뛴다
-    const extend = (stop: Rat) => (options.canWrite(sub(stop, last.start)) ? stop : undefined);
-    const lane = lanes.get(c.trackId)!;
-    let placed: { trackId: string; stop: Rat } | undefined;
-    let wanted = extend(target);
-    if (!wanted && fade && cmp(fade, target) === 0) {
+    if (!options.canWrite(sub(target, last.start))) {
       // 줄어듦 한도로 자른 끝이 쓸 수 없는 길이면 원래 끝은 두고 넘어간다
-      skipped.faded++;
+      if (fade && cmp(fade, target) === 0) skipped.faded++;
+      else skipped.unwritable++;
       continue;
     }
-    if (!wanted) {
-      skipped.unwritable++;
+    const placed = placer.stretch(c.trackId, c.notes, target);
+    if (!placed) {
+      skipped.long++;
       continue;
     }
-    if (fits(lane, own, c.start, wanted)) placed = { trackId: c.trackId, stop: wanted };
-    else {
-      // 같은 연주자의 다른 트랙 가운데 그 자리가 빈 트랙 (잠긴 트랙은 빼고, 앞 트랙부터)
-      // 트랙 악기가 따로 있으면 들리는 악기가 같은 트랙으로만 (Codex 지적: 옮기면 그 음의 악기가 바뀐다)
-      // 끄기·솔로도 같은 트랙으로만 (Codex 지적: 꺼진 트랙으로 옮기면 들리던 음이 재생에서 사라진다)
-      const sound = instrumentKey(c.trackId);
-      const src = song.tracks.find((t) => t.id === c.trackId)!;
-      const free = song.tracks.find(
-        (t) => t.id !== c.trackId && t.playerId === player && instrumentKey(t.id) === sound && t.mute === src.mute && t.solo === src.solo && !options.locked?.has(t.id) && fits(lanes.get(t.id)!, own, c.start, wanted!),
-      );
-      if (free) {
-        placed = { trackId: free.id, stop: wanted };
-        moved++;
-      } else {
-        // 옮길 데가 없으면 같은 트랙 다음 음 앞까지만
-        // 늘인 끝은 계산한 끝(범위 끝·떼는 자리·줄어듦 한도)을 넘지 않는다 (Codex 지적: 남는 쉼표를 못 써 여기로 오면
-        // 다음 음이 그 끝보다 뒤일 수 있다). 다음 음이 그 끝 뒤면 늘일 자리가 없다
-        const next = lane.find((n) => !own.has(n.id) && cmp(n.start, c.end) >= 0);
-        const stop = next && cmp(next.start, wanted) < 0 ? extend(next.start) : undefined;
-        if (!next || !stop || cmp(stop, c.end) <= 0 || cmp(stop, wanted) > 0) {
-          skipped.long++;
-          continue;
-        }
-        placed = { trackId: c.trackId, stop };
-        partial++;
-      }
-    }
-    const grown = c.notes.map((n) => (n.id === last.id ? { ...n, dur: sub(placed!.stop, n.start) } : n));
-    if (placed.trackId === c.trackId) {
-      lanes.set(c.trackId, lane.map((n) => (n.id === last.id ? grown[grown.length - 1]! : n)));
-    } else {
-      lanes.set(c.trackId, lane.filter((n) => !own.has(n.id)));
-      lanes.set(placed.trackId, [...lanes.get(placed.trackId)!, ...grown].sort((a, b) => cmp(a.start, b.start)));
-      touched.add(placed.trackId);
-    }
-    touched.add(c.trackId);
+    if (placed === "moved") moved++;
+    if (placed === "partial") partial++;
     ids.push(...c.notes.map((n) => n.id));
     made++;
   }
-  const changes = song.tracks.filter((t) => touched.has(t.id)).map((t) => ({ trackId: t.id, notes: lanes.get(t.id)! }));
+  const changes = placer.changes();
   const used = byChord && [...new Set(chains.map((c) => spanAt(c.start)))].flatMap((i) => byChord[i] ?? []);
   const chordSpans = used && { matched: used.filter((s) => !s.half).length, half: used.filter((s) => s.half).length };
   return { changes, made, moved, partial, ids, spans, chordSpans, skipped };

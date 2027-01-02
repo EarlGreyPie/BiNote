@@ -85,7 +85,8 @@ export interface KeyGuess extends ModeKey {
 const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
-function correlation(a: readonly number[], b: readonly number[]): number {
+/** 두 분포의 상관 (−1~1). 한쪽이 모두 같은 값이면 0 */
+export function correlation(a: readonly number[], b: readonly number[]): number {
   const n = a.length;
   const ma = a.reduce((s, x) => s + x, 0) / n;
   const mb = b.reduce((s, x) => s + x, 0) / n;

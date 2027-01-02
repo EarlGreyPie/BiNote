@@ -65,7 +65,7 @@ export const MME_FIELDS = {
     mmlDialect: true,
     staffClef: true,
   }),
-  note: known<MmeNote>({ id: true, start: true, dur: true, pitch: true, vol: true, tie: true, tabString: true, lab: true, made: true, played: true, pitchName: true, ottava: true }),
+  note: known<MmeNote>({ id: true, start: true, dur: true, pitch: true, vol: true, tie: true, tabString: true, lab: true, made: true, played: true, heard: true, pitchName: true, ottava: true }),
   source: known<MmeSourceRef>({ id: true, kind: true, fileName: true, offsetSec: true }),
   instrument: known<MmeInstrumentRef>({ canonical: true, packId: true, program: true }),
   tab: known<MmePlayerTab>({ tuning: true, capo: true, strings: true }),

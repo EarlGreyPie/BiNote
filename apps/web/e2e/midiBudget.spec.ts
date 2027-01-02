@@ -81,6 +81,38 @@ test.describe("실험실 켬", () => {
     expect(await lost(dialog)).toBe(now);
   });
 
+  test("연주자 이름을 쳐도 곡을 다시 만들지 않고, 친 이름이 가져온 곡에 들어간다", async ({ page }) => {
+    // 시간 대신 곡을 만들 때 도는 정렬 횟수를 센다 (컴퓨터 빠르기에 흔들리지 않게)
+    await page.addInitScript(() => {
+      const w = window as unknown as { __sorts: number };
+      w.__sorts = 0;
+      const sort = Array.prototype.sort;
+      Array.prototype.sort = function (this: unknown[], ...args: [((a: unknown, b: unknown) => number)?]) {
+        w.__sorts++;
+        return sort.apply(this, args);
+      } as typeof sort;
+    });
+    const sortsDuring = async (act: () => Promise<void>) => {
+      const read = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => setTimeout(() => done((window as unknown as { __sorts: number }).__sorts)))));
+      const before = await read();
+      await act();
+      return (await read()) - before;
+    };
+    await openApp(page);
+    const dialog = await openMidi(page);
+    const name = dialog.locator("table input.name").first();
+    await name.fill("");
+    const rebuild = await sortsDuring(() => dialog.getByLabel("빈 채널 채우기").uncheck());
+    const typing = await sortsDuring(() => name.pressSequentially("가락 12"));
+    expect(rebuild).toBeGreaterThan(20);
+    expect(typing).toBeLessThan(rebuild / 4);
+    // 파트를 보낼 곳 목록에는 바로 보인다
+    await expect(dialog.locator("table.parts select").first().locator("option", { hasText: "가락 12" })).toHaveCount(1);
+    await dialog.getByRole("button", { name: "가져오기", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/가락 12/).first()).toBeVisible();
+  });
+
   test("악기는 스스로 빠지지 않고, 권유의 빼기를 눌러야 빠진다. 빼도 됨을 풀면 돌아온다", async ({ page }) => {
     await openApp(page);
     const dialog = await openMidi(page);

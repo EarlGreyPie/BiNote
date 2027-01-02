@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { add, barAt, barBounds, bpmAt, cmp, eq, isMemo, measureStart, meterAt, playedOf, rat, songProfile, sub, tempoClock, type Note, type Rat, type Song } from "@mmlce/core";
+import { add, barAt, barBounds, bpmAt, cmp, eq, heardOf, isMemo, measureStart, meterAt, playedOf, rat, songProfile, sub, tempoClock, type Note, type Rat, type Song, withHeard } from "@mmlce/core";
 import { holdsPickup, measureTracks, planSectionOrder, scoreEnd, songEndLine, songSections, trackEnd, type OrderPiece, type SectionOrderPlan, type SongSection } from "../src/index.js";
 import { f, make, notes, plain } from "./paste-helpers.js";
 import { int, randomSong, rng } from "./paste-random.js";
@@ -91,6 +91,13 @@ describe("새 순서", () => {
     expect(r.song.sources).toEqual([]);
     expect(r.song.tracks[0]!.notes.every((n) => n.made === undefined)).toBe(true);
     expect(plan(song, order(abc, [2, 0])).made).toBe(0);
+  });
+  it("원곡에서 받은 길이는 새 id를 받은 음이 가져간다 (두 번 나온 구간도)", () => {
+    const song: Song = { ...four, tracks: four.tracks.map((t) => ({ ...t, notes: t.notes.map((n) => withHeard(n, rat(3, 16), rat(1, 2))) })) };
+    const r = plan(song, [...order(abc, [1, 0]), { ...order(abc, [1])[0]!, copy: 2 }]);
+    const all = r.song.tracks.flatMap((t) => t.notes);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((n) => heardOf(n)?.hand.n === 3 && heardOf(n)?.pedal?.d === 2)).toBe(true);
   });
 });
 

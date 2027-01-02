@@ -105,6 +105,8 @@ export interface DiagnosticInfo {
   readonly display: string;
   /** 켠 실험실 (끔이면 빈 목록) */
   readonly labs: readonly string[];
+  /** Basic Scriptor 열쇠의 이름 (없으면 적지 않는다). 열쇠 글은 적지 않는다 */
+  readonly scriptor?: string | undefined;
   readonly errors: readonly RecentError[];
   /** 지금 곡의 음과 트랙 수 (곡이 없으면 없음) */
   readonly song?: SongSize | undefined;
@@ -143,6 +145,7 @@ export function diagnosticText(info: DiagnosticInfo): string {
     `display: ${info.display || "-"}`,
     `labs: ${info.labs.length > 0 ? info.labs.join(", ") : "off"}`,
   ];
+  if (info.scriptor) lines.push(`basic scriptor key: ${info.scriptor}`);
   if (info.song) lines.push(`song: ${sizeText(info.song)}`);
   if (info.stalls) lines.push(...stallLines(info.stalls));
   if (info.errors.length === 0) {

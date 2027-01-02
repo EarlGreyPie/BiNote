@@ -43,6 +43,7 @@ test("PC에서 내보낸 설정을 빈 브라우저에 가져오면 테마·단�
     "mmlce.tabFollowCursor": "0",
     "mmlce.staffTempo": "brief",
     "mmlce.basicScriptor.port": "9999",
+    "mmlce.bsKey": "BSK2.not-for-the-file",
     "mmlce.keymaps": JSON.stringify({ v: 1, active: { kind: "user", id: "a" }, user: [{ id: "a", name: "my keys", base: "mmlce", overrides: { "edit.undo": ["F9"] } }] }),
   });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -58,6 +59,7 @@ test("PC에서 내보낸 설정을 빈 브라우저에 가져오면 테마·단�
   expect(file.suggestedFilename()).toMatch(/^binote-settings-\d{4}-\d\d-\d\d\.json$/);
   const text = readFileSync((await file.path())!, "utf8");
   expect(text).not.toContain("9999");
+  expect(text).not.toMatch(/bsKey|BSK\d/);
   await expect(out).toHaveCount(0);
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ko-KR" });

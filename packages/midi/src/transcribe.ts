@@ -1,4 +1,4 @@
-import { add, barAt, barBounds, cmp, DEFAULT_BPM, normalizeTempo, positionToSeconds, rat, secondsToWhole, toFloat, ZERO, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
+import { add, barAt, barBounds, cmp, DEFAULT_BPM, normalizeTempo, positionToSeconds, rat, secondsToWhole, sub, toFloat, ZERO, type KeyEvent, type Rat, type TempoEvent, type TimeSigEvent } from "@mmlce/core";
 import { analyzeMidi, type MidiAnalysis } from "./analyze.js";
 import type { Smf, SmfEvent } from "./smf.js";
 
@@ -18,6 +18,8 @@ export interface TimedNote {
   readonly pitch: number;
   /** MIDI 세기 1~127 */
   readonly velocity: number;
+  /** 손으로 친 길이(초, dur보다 짧다). 페달로 늘었을 때만 있다 */
+  readonly hand?: number;
 }
 
 /** 받아 적은 음의 묶음 (MIDI 트랙 하나) */
@@ -26,6 +28,8 @@ export interface TimedPart {
   readonly channel: number;
   readonly program: number;
   readonly notes: readonly TimedNote[];
+  /** 손 길이와 페달이 따로 온 피아노 파트 (MidiPart.heard) */
+  readonly heard?: true;
 }
 
 /** 받은 MIDI의 조표 하나. 자리는 음원 기준 초 */
@@ -114,9 +118,10 @@ export function analysisToTimedParts(analysis: MidiAnalysis): TimedPart[] {
     program: part.program,
     notes: part.notes.map((n) => {
       const start = positionToSeconds(analysis.tempo, n.start);
-      const end = positionToSeconds(analysis.tempo, add(n.start, n.dur));
-      return { start, dur: end - start, pitch: n.pitch, velocity: n.velocity };
+      const at = (dur: Rat) => positionToSeconds(analysis.tempo, add(n.start, dur)) - start;
+      return { start, dur: at(n.dur), pitch: n.pitch, velocity: n.velocity, ...(n.hand ? { hand: at(n.hand) } : {}) };
     }),
+    ...(part.heard ? { heard: true as const } : {}),
   }));
 }
 
@@ -150,12 +155,41 @@ function nearestBarLine(timeSig: readonly TimeSigEvent[], whole: number): Rat {
 }
 
 /**
+ * 초로 바꾸며 음 끝에 녹아든 손 길이를 되돌려 적는다: MIDI로 놓은 음을 파트·높이·시작으로 찾아 손을 뗀 자리를 단다.
+ * (CC64로 다시 적지 않는 까닭: 구간을 떼며 음을 버리거나 옮긴 뒤라 페달을 그대로 놓으면 다른 음까지 늘어난다)
+ */
+function withHands(analysis: MidiAnalysis, parts: readonly TimedPart[], timing: TranscribeTiming | undefined): MidiAnalysis {
+  if (!parts.some((p) => p.heard || p.notes.some((n) => n.hand !== undefined))) return analysis;
+  const tempo = timing?.tempo ?? [];
+  const tickOf = (seconds: number) => Math.max(0, Math.round(secondsToWhole(tempo, seconds - (timing?.offsetSeconds ?? 0)) * ANALYSIS_PPQ * 4));
+  return {
+    ...analysis,
+    parts: analysis.parts.map((part) => {
+      // 0번 트랙은 템포라 k번째 묶음이 k + 1번 트랙이다
+      const source = parts[part.track - 1];
+      if (!source) return part;
+      const hands = new Map<string, Rat>();
+      for (const n of source.notes) if (n.hand !== undefined) hands.set(`${n.pitch}:${toFloat(rat(tickOf(n.start), ANALYSIS_PPQ * 4))}`, rat(tickOf(n.start + n.hand), ANALYSIS_PPQ * 4));
+      return {
+        ...part,
+        ...(source.heard ? { heard: true as const } : {}),
+        notes: part.notes.map((n) => {
+          const stop = hands.get(`${n.pitch}:${toFloat(n.start)}`);
+          const hand = stop && sub(stop, n.start);
+          return hand && cmp(hand, ZERO) > 0 && cmp(hand, n.dur) < 0 ? { ...n, hand } : n;
+        }),
+      };
+    }),
+  };
+}
+
+/**
  * 받아 적은 음을 MIDI 가져오기 창에 넘길 분석 결과로. 시간 틀을 주면 템포·박자는 곡의 것을 분수 그대로 넘기고
  * (PPQ 480 tick으로 반올림하지 않는다, keepTiming) 음만 tick 자리로 놓는다. 음은 가져오기에서 어차피 격자에 맞춘다.
  * 조표는 곡에 있으면 곡의 것을, 없으면 받은 것(keys)을 넘긴다
  */
 export function timedPartsToAnalysis(parts: readonly TimedPart[], timing?: TranscribeTiming, received: readonly TimedKey[] = []): MidiAnalysis {
-  const analysis = analyzeMidi(timedPartsToSmf(parts, timing, ANALYSIS_PPQ));
+  const analysis = withHands(analyzeMidi(timedPartsToSmf(parts, timing, ANALYSIS_PPQ)), parts, timing);
   if (!timing) return analysis;
   const tempo = normalizeTempo(timing.tempo);
   // 곡 첫 박자표가 0이 아니면 그 앞은 곡과 같이 기본 4/4다 (가져오기가 첫 박자표를 0으로 당기지 않게 앞에 둔다)

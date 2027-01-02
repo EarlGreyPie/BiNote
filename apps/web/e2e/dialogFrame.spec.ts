@@ -135,43 +135,48 @@ const WINDOWS: readonly { title: string; action: RegExp | string; open: (page: P
 ];
 
 for (const w of WINDOWS) {
-  test(`${w.title}: 본문을 끝까지 내려도 머리와 실행 버튼이 화면 안에 있다`, async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
-    await openApp(page);
-    await w.open(page);
-    const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: w.title }) });
-    await expect(dialog).toBeVisible();
-    const head = dialog.getByRole("heading", { name: w.title }).first();
-    const foot = dialog.locator("footer").last();
-    const body = dialog.locator(".dialog-frame > .body");
-    const run = foot.getByRole("button", typeof w.action === "string" ? { name: w.action, exact: true } : { name: w.action });
-    // 열자마자 본문의 맨 위가 보이고, 초점은 스크롤 칸이 아니라 조작 칸에 있다
-    expect(await body.evaluate((b) => document.activeElement !== b)).toBe(true);
-    expect(await body.evaluate((b) => b.scrollTop)).toBe(0);
-    let scrolled = false;
-    for (const size of SIZES) {
-      await page.setViewportSize(size);
-      const label = `${size.width}x${size.height}`;
-      for (const to of ["top", "end"] as const) {
-        await body.evaluate((b, end) => b.scrollTo(0, end ? b.scrollHeight : 0), to === "end");
-        const frame = (await dialog.boundingBox())!;
-        expect(frame.y, label).toBeGreaterThanOrEqual(0);
-        expect(frame.y + frame.height, label).toBeLessThanOrEqual(size.height);
-        await expect(head, label).toBeInViewport({ ratio: 0.99 });
-        await expect(run, label).toBeInViewport({ ratio: 0.99 });
-        const [mid, low] = [(await body.boundingBox())!, (await foot.boundingBox())!];
-        expect(mid.y + mid.height, label).toBeLessThanOrEqual(low.y + 0.5);
-        expect(low.y + low.height, label).toBeLessThanOrEqual(frame.y + frame.height + 0.5);
-        // 본문이 바닥 줄에 눌려 사라지지 않는다
-        expect(mid.height, label).toBeGreaterThan(size.height / 4);
-        if (process.env.SHOT && to === "top") await page.screenshot({ path: `${process.env.SHOT}/frame-${w.title}-${size.width}.png` });
+  test.describe(() => {
+    // 다른 게임용으로 옮기기는 베타 판에서만 보인다
+    if (w.title === "용으로 옮기기") test.use({ edition: "beta" });
+
+    test(`${w.title}: 본문을 끝까지 내려도 머리와 실행 버튼이 화면 안에 있다`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
+      await openApp(page);
+      await w.open(page);
+      const dialog = page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: w.title }) });
+      await expect(dialog).toBeVisible();
+      const head = dialog.getByRole("heading", { name: w.title }).first();
+      const foot = dialog.locator("footer").last();
+      const body = dialog.locator(".dialog-frame > .body");
+      const run = foot.getByRole("button", typeof w.action === "string" ? { name: w.action, exact: true } : { name: w.action });
+      // 열자마자 본문의 맨 위가 보이고, 초점은 스크롤 칸이 아니라 조작 칸에 있다
+      expect(await body.evaluate((b) => document.activeElement !== b)).toBe(true);
+      expect(await body.evaluate((b) => b.scrollTop)).toBe(0);
+      let scrolled = false;
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        const label = `${size.width}x${size.height}`;
+        for (const to of ["top", "end"] as const) {
+          await body.evaluate((b, end) => b.scrollTo(0, end ? b.scrollHeight : 0), to === "end");
+          const frame = (await dialog.boundingBox())!;
+          expect(frame.y, label).toBeGreaterThanOrEqual(0);
+          expect(frame.y + frame.height, label).toBeLessThanOrEqual(size.height);
+          await expect(head, label).toBeInViewport({ ratio: 0.99 });
+          await expect(run, label).toBeInViewport({ ratio: 0.99 });
+          const [mid, low] = [(await body.boundingBox())!, (await foot.boundingBox())!];
+          expect(mid.y + mid.height, label).toBeLessThanOrEqual(low.y + 0.5);
+          expect(low.y + low.height, label).toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+          // 본문이 바닥 줄에 눌려 사라지지 않는다
+          expect(mid.height, label).toBeGreaterThan(size.height / 4);
+          if (process.env.SHOT && to === "top") await page.screenshot({ path: `${process.env.SHOT}/frame-${w.title}-${size.width}.png` });
+        }
+        scrolled ||= await body.evaluate((b) => b.scrollTop > 0);
+        expect(await dialog.evaluate((d) => d.scrollHeight <= d.clientHeight + 1 && d.scrollTop === 0), label).toBe(true);
+        // MIDI 가져오기의 악보 표는 좁은 화면에서 옆으로 민다 (전과 같다)
+        if (w.title !== "MIDI 가져오기") expect(await body.evaluate((b) => b.scrollWidth <= b.clientWidth + 1), label).toBe(true);
       }
-      scrolled ||= await body.evaluate((b) => b.scrollTop > 0);
-      expect(await dialog.evaluate((d) => d.scrollHeight <= d.clientHeight + 1 && d.scrollTop === 0), label).toBe(true);
-      // MIDI 가져오기의 악보 표는 좁은 화면에서 옆으로 민다 (전과 같다)
-      if (w.title !== "MIDI 가져오기") expect(await body.evaluate((b) => b.scrollWidth <= b.clientWidth + 1), label).toBe(true);
-    }
-    expect(scrolled, "화면보다 긴 본문으로 시험해야 한다").toBe(true);
+      expect(scrolled, "화면보다 긴 본문으로 시험해야 한다").toBe(true);
+    });
   });
 }
 

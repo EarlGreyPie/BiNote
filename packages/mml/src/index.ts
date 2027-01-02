@@ -32,6 +32,7 @@ export { noteAt } from "./note-unit.js";
 export * from "./merge-target.js";
 export * from "./book-ways.js";
 export * from "./made.js";
+export * from "./length-fit.js";
 export * from "./fold-review.js";
 export * from "./voice-limit.js";
 export { basisKey, orderFree, scopeTest, type PlanBasis, type PlanScope } from "./plan-basis.js";

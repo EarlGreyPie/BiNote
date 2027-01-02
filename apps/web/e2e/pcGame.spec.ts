@@ -30,6 +30,8 @@ const newSongsFor = (page: Page, game: string) => menu(page, "실험실", /^새 
 const instrument = (page: Page) => page.getByRole("button", { name: /^트랙 악기: / }).first();
 
 test.describe("실험실 켬", () => {
+  test.use({ edition: "beta" });
+
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("mmlce.labs", "1"));
     await openApp(page);

@@ -59,7 +59,7 @@ export function guideSpecUrl(locale: Locale, version: string = buildVersion()): 
 
 /**
  * Basic Scriptor 안내 주소. 빈 글이면 시작 화면에 아무것도 그리지 않는다.
- * 주소가 생기면 이 값만 채운다 (실험실 켬 + PC + BASIC_SCRIPTOR_ON일 때 음원 줄 끝에 한 문장이 나온다)
+ * 주소가 생기면 이 값만 채운다 (실험실 켬 + PC + Basic Scriptor 열쇠가 있을(scriptorOn) 때 음원 줄 끝에 한 문장이 나온다)
  */
 export const BASIC_SCRIPTOR_URL: string = "";
 

@@ -14,6 +14,8 @@ import {
   withPlayed,
   cmp,
   holdsTone,
+  keepHeardOf,
+  withHeard,
   sub,
   emptySong,
   meterGrid,
@@ -105,6 +107,11 @@ export interface ImportPlan {
    */
   readonly keepPlayed?: boolean;
   /**
+   * 원곡에서 받은 길이 남기기 (실험실 lengthFit): 손 길이와 페달이 따로 온 피아노 파트(MidiPart.heard)의 음마다 손 길이와
+   * 페달 울림 끝을 Note.heard로 남긴다. 페달 설정(pedal)과 상관없이 받은 그대로 적는다
+   */
+  readonly keepHeard?: boolean;
+  /**
    * 화음이 넘치는 자리에서 남기는 차례 (compress.ts, 기본 pitch). fresh(새 음 먼저)면 한 연주자에 모은 여러 MIDI 파트의 같은 음도 하나로 합치고,
    * 두 손 구분은 같은 악기 번호의 두 파트(또는 악보의 큰보표)일 때만 파트로 한다
    */
@@ -187,6 +194,16 @@ export function applyControllers(parts: readonly MidiPart[], on: boolean): MidiP
 }
 
 export type PedalMode = "trim" | "keep" | "ignore";
+
+/** 받은 손 끝·페달 끝을 음에 달아 둔다 (페달 설정이 길이를 바꾸기 전에) */
+function markHeard(parts: readonly MidiPart[], on: boolean): readonly MidiPart[] {
+  if (!on) return parts;
+  return parts.map((p) =>
+    p.heard
+      ? { ...p, notes: p.notes.map((n) => ({ ...n, heard: n.hand ? { hand: add(n.start, n.hand), pedal: add(n.start, n.dur) } : { hand: add(n.start, n.dur) } })) }
+      : p,
+  );
+}
 
 /** 페달 설정대로 파트 음의 길이를 정한다. trim만 손 길이(hand)를 넘겨 화음 압축이 꼬리를 먼저 자르게 한다 */
 export function applyPedal(parts: readonly MidiPart[], mode: PedalMode): MidiPart[] {
@@ -403,7 +420,7 @@ function planParts(analysis: MidiAnalysis, plan: ImportPlan): { parts: MidiPart[
   const used = new Set(plan.players.flatMap((p) => p.parts));
   let parts = applyControllers(
     applyPedal(
-      analysis.parts.filter((p) => used.has(p.id)),
+      markHeard(analysis.parts.filter((p) => used.has(p.id)), !!plan.keepHeard),
       plan.pedal ?? "keep",
     ),
     plan.controllers ?? true,
@@ -493,7 +510,10 @@ function buildPlain(
   // 박마다 칸이 달라 한 트랙에서 이웃한 음 사이에 생긴, 게임에 없는 길이를 없앤다
   const keep = keepsPlayed(analysis, plan);
   const tracks = result.song.tracks.map((t) => {
-    const { notes } = fitGridNotes(t.notes, profile.length) ?? fitWritable(t.notes, profile.length);
+    const fitted = fitGridNotes(t.notes, profile.length) ?? fitWritable(t.notes, profile.length);
+    const placed = new Map(t.notes.map((n) => [n.id, n]));
+    // 받은 손 끝·페달 끝은 제자리에 두고, 다듬으며 옮긴 시작에서 다시 잰다
+    const notes = fitted.notes.map((n) => keepHeardOf(placed.get(n.id) ?? n, n));
     if (!keep) return { ...t, notes };
     // 연주 시각은 어긋난 양으로 적혀 있으니, 자리를 다듬은 음은 받은 시작·끝(절대 자리)으로 다시 적는다.
     // 칸에 딱 맞아 적지 않았던 음도 다듬으며 옮겼으면 받은 자리가 남게 한다
@@ -938,7 +958,8 @@ function assemble(
     const toNote = (n: GridNote): Note => {
       const note = toNoteOnly(n);
       if (sources && (n.slurTo || n.grace || plan.techniques?.length)) sources.set(note.id, written(n));
-      return keepPlayed && n.received ? withPlayed(note, n.received.start, n.received.end) : note;
+      const heard = n.heard ? withHeard(note, sub(n.heard.hand, n.start), n.heard.pedal && sub(n.heard.pedal, n.start)) : note;
+      return keepPlayed && n.received ? withPlayed(heard, n.received.start, n.received.end) : heard;
     };
     let voices: Note[][] = assignVoices(result.notes, pp.chords).map((voice) => voice.map(toNote));
     /** 이 연주자의 트랙만 든 곡 (아래에서 실제로 만드는 것과 같게 maxChordsPerPlayer 트랙마다 연주자를 나눈다) */

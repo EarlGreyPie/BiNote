@@ -10,6 +10,7 @@ import type {
   MmeSeatRole,
   MmeMarker,
   MmeNote,
+  MmeNoteHeard,
   MmeNotePlayed,
   MmeNoteLab,
   MmePlayer,
@@ -622,6 +623,7 @@ function readNotes(raw: unknown, trackId: string, where: string, usedIds: Set<st
     const lab = readLab(n.lab, volume);
     const made = typeof n.made === "string" && n.made ? n.made : undefined;
     const played = readPlayed(n.played, dur);
+    const heard = readHeard(n.heard);
     notes.push({
       id,
       start,
@@ -633,6 +635,7 @@ function readNotes(raw: unknown, trackId: string, where: string, usedIds: Set<st
       ...(lab ? { lab } : {}),
       ...(made ? { made } : {}),
       ...(played ? { played } : {}),
+      ...(heard ? { heard } : {}),
       ...(namesPitch(n.pitchName, pitch as number) ? { pitchName: n.pitchName } : {}),
       ...(n.ottava === 1 || n.ottava === -1 ? { ottava: n.ottava } : {}),
       ...withExtras(n, F.note, NOTE_INNER),
@@ -675,6 +678,15 @@ function readPlayed(v: unknown, dur: Rat): MmeNotePlayed | undefined {
   // 연주 길이 = dur + dEnd − dStart 는 0보다 커야 한다
   if (cmp(add(dur, dEnd), dStart) <= 0) return undefined;
   return { dStart, dEnd };
+}
+
+/** 원곡에서 받은 길이 (MmeNote.heard). 손 길이를 모르거나 0 이하면 버리고, 페달 끝이 손 끝보다 뒤가 아니면 손 길이만 남긴다 */
+function readHeard(v: unknown): MmeNoteHeard | undefined {
+  if (!isObject(v)) return undefined;
+  const hand = readRat(v.hand);
+  if (!hand || cmp(hand, ZERO) <= 0) return undefined;
+  const pedal = readRat(v.pedal);
+  return { hand, ...(pedal && cmp(pedal, hand) > 0 ? { pedal } : {}) };
 }
 
 /** 실험실 표시 (MmeNote.lab). 모르는 모양이면 버린다: 표시가 없어도 음은 그대로 들린다 */

@@ -4,7 +4,9 @@ import {
   DEFAULT_PROFILE,
   MADE_TOOLS,
   pruneMade,
+  fileHeard,
   filePlayed,
+  ownHeard,
   ownPlayed,
   pitchNameOf,
   type Extras,
@@ -179,17 +181,20 @@ const READ_OPTIONS: MmeReadOptions<MadeTool> = {
   madeTools: MADE_TOOLS,
 };
 
+/** 연주 시각과 받은 길이에 그 음의 id로 주인 표시를 채운다 */
+const ownMarks = (n: MmeNote) => ownHeard(ownPlayed(n));
+
 /**
  * 읽은 곡을 앱 곡으로: 연주 시각에 그 음의 id로 주인 표시를 채우고(.mme에는 dStart·dEnd만 있다, played.ts),
  * 붙은 음이 없는 만든 기록을 버린다
  */
 function appSong(song: MmeSong<MadeTool>): Song {
   const groups = (list: NonNullable<MmeSong<MadeTool>["made"]>[number]["before"]) =>
-    list.map((g) => ({ ...g, notes: g.notes.map(ownPlayed) }));
+    list.map((g) => ({ ...g, notes: g.notes.map(ownMarks) }));
   // 필드 차례는 파일 그대로 (다시 저장한 글이 같게)
   const stamped = {
     ...song,
-    tracks: song.tracks.map((t) => ({ ...t, notes: t.notes.map(ownPlayed) })),
+    tracks: song.tracks.map((t) => ({ ...t, notes: t.notes.map(ownMarks) })),
     ...(song.made ? { made: song.made.map((r) => ({ ...r, before: groups(r.before), after: groups(r.after) })) } : {}),
   };
   return pruneMade(stamped as Omit<typeof stamped, "made"> & Pick<Song, "made">);
@@ -254,10 +259,11 @@ function projectShape(song: Song, options: ProjectWriteOptions, notes?: (list: r
 /** 트랙 하나를 파일 모양으로 (모르는 필드를 제자리에) */
 /** 음을 파일 모양으로: 연주 시각은 유효한 것의 dStart·dEnd만 (주인 표시 of는 읽을 때 음 id로 채운다), 고른 음 이름은 지금 높이의 이름만 */
 function fileNote(n: Note): Obj {
-  const { played: _p, pitchName: _n, ...rest } = n;
+  const { played: _p, heard: _h, pitchName: _n, ...rest } = n;
   const played = filePlayed(n);
   const pitchName = pitchNameOf(n);
-  return unfoldExtras({ ...rest, ...(played ? { played } : {}), ...(pitchName === undefined ? {} : { pitchName }) }, F.note);
+  const heard = fileHeard(n);
+  return unfoldExtras({ ...rest, ...(played ? { played } : {}), ...(heard ? { heard } : {}), ...(pitchName === undefined ? {} : { pitchName }) }, F.note);
 }
 
 function fileTrack(t: Track, song: Song, notes: (list: readonly Note[]) => unknown = (list) => list.map(fileNote)): Obj {

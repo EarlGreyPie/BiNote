@@ -56,7 +56,7 @@
 
   /**
    * 음원에서 받아 적기 (실험실): 음원을 음 목록(MIDI)으로 받아 적어 MIDI 불러오기 창으로 넘긴다.
-   * - Basic Scriptor (PC만): 따로 켜 둔 Basic Scriptor 로컬 서버에 음원을 보낸다 (MuScriptor·basic-pitch, 세기 다듬기 sfproxy)
+   * - Basic Scriptor (PC만): 따로 켜 둔 Basic Scriptor 로컬 서버에 음원을 보낸다 (MuScriptor·basic-pitch, 세기 다시 추정 sfproxy)
    * - 브라우저 안 (모든 기기): basic-pitch 모델을 이 브라우저에서 돌린다. 음원은 기기 밖으로 나가지 않는다
    * 지금 곡에 템포가 있으면(탭 템포로 원곡에 맞춘 것) 그 템포로 놓아 마디선이 원곡과 맞게 할 수 있다.
    * 불러온 원곡은 한 구간만 받아 적을 수도 있다(1.1.5): 푼 소리에서 그 구간을 떼어 두 엔진에 똑같이 보내고, 결과를 지금 곡의 같은 자리에 넣는다
@@ -68,7 +68,7 @@
     reference: File | undefined;
     /** 지금 곡의 템포·박자와 원곡 어긋남. 곡이 없으면 undefined */
     timing: TranscribeTiming | undefined;
-    /** Basic Scriptor를 고를 수 있는지 (PC 환경이고 BASIC_SCRIPTOR_ON일 때). 아니면 Basic Scriptor 문구도 보이지 않는다 */
+    /** Basic Scriptor를 고를 수 있는지 (PC 환경이고 열쇠가 있을(scriptorOn) 때). 아니면 Basic Scriptor 문구도 보이지 않는다 */
     pc: boolean;
     /** 원곡의 푼 소리. 구간만 받아 적을 때 여기서 뗀다 */
     referenceAudio?: () => LoopAudio | undefined;
@@ -538,7 +538,7 @@
         <p class="msg-warn">{t("ui.transcribeNotFound")}</p>
         <p class="muted">{t("ui.transcribeNotFoundHelp")}</p>
       {:else}
-        <p class="ok">{t("ui.transcribeFound", { version: health.version || "?" })}</p>
+        <p class="ok">{t(paired ? "ui.transcribeFound" : "ui.transcribeFoundUnpaired", { version: health.version || "?" })}</p>
       {/if}
       <div class="row">
         <label>{t("ui.transcribePort")} <input class="num" type="number" min="1024" max="65535" placeholder={String(DEFAULT_BASIC_SCRIPTOR_PORT)} bind:value={portText} disabled={running} /></label>
@@ -548,7 +548,8 @@
       {#if health && !paired}
         <p class="muted">{t("ui.transcribePairHelp")}</p>
         <div class="row">
-          <input class="code" inputmode="numeric" autocomplete="off" aria-label={t("ui.transcribePairCode")} bind:value={code} placeholder="000000" onkeydown={(e) => e.key === "Enter" && !e.isComposing && doPair()} />
+          <label class="name" for="transcribe-pair-code">{t("ui.transcribePairCode")}</label>
+          <input id="transcribe-pair-code" class="code" inputmode="numeric" autocomplete="off" bind:value={code} placeholder="000000" onkeydown={(e) => e.key === "Enter" && !e.isComposing && doPair()} />
           <button class="primary" onclick={doPair} disabled={code.trim() === ""}>{t("ui.transcribePair")}</button>
         </div>
         {#if pairError}<p class="msg-error">{pairError}</p>{/if}

@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, exportMml, focusRoll, menu, openApp, pasteAsNewSong, test, trackTabs } from "./fixtures";
 
+// 마비노기 게임은 베타 판에서만 보인다
+test.use({ edition: "beta" });
+
 // 두 게임이 섞이는 자리: 가락과 드럼을 함께 고른 편집, 드럼 트랙에 치는 MIDI 패드, 다른 게임 곡에 붙이는 음
 
 const view = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).first().click();

@@ -12,10 +12,11 @@ import type { Extras, Note, Song } from "./model.js";
  * gate: 실험실 짧게 끊기, bend: 실험실 벤딩 (1.1), accomp: 실험실 화음 반주 넣기 (1.1.0-beta.10, 새 트랙에만 음을 넣는다),
  * reharm: 실험실 화음 바꾸기 (1.1.5, 있는 반주 음의 높이만 옮긴다. 칸 하나에 기록 하나),
  * seed: 실험실 화음으로 시작의 멜로디 후보 (1.1.5, 함께 넣은 반주는 accomp 기록).
+ * lengthFit: 실험실 원곡에 길이 맞추기의 손 길이 (1.2.0. 페달로 늘인 부분은 pedal 기록이 그 위에 쌓인다).
  * 이 도구를 모르는 옛 판은 기록을 버리고 음은 보통 음으로 연다
  */
-export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato" | "pedal" | "accomp" | "reharm" | "seed";
-export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato", "pedal", "accomp", "reharm", "seed"];
+export type MadeTool = "arpeggio" | "grace" | "slide" | "trill" | "gate" | "bend" | "legato" | "pedal" | "accomp" | "reharm" | "seed" | "lengthFit";
+export const MADE_TOOLS: readonly MadeTool[] = ["arpeggio", "grace", "slide", "trill", "gate", "bend", "legato", "pedal", "accomp", "reharm", "seed", "lengthFit"];
 
 /** 트랙 하나의 음 묶음 */
 export interface MadeNotes {

@@ -23,6 +23,11 @@ export interface RawNote {
    */
   readonly hand?: Rat;
   /**
+   * 받은 손 끝과 페달 울림 끝의 자리 (곡 자리, 온음표 단위). 가져오기가 페달 설정을 입히기 전에 채운다 (ImportPlan.keepHeard).
+   * 파일을 읽었을 때는 비어 있다
+   */
+  readonly heard?: { readonly hand: Rat; readonly pedal?: Rat };
+  /**
    * 음을 치는 순간의 채널 볼륨(CC7)·익스프레션(CC11) 배율 (0~1). 1이면 없다.
    * CC7은 파일에서 가장 큰 CC7 값을 1로 본다 (모든 채널을 100으로 둔 파일은 바뀌지 않게), CC11은 127을 1로.
    * 세기와 같은 40·log10 곡선이라 세기에 곱하면 된다. 가져오기 창 "채널 볼륨·익스프레션을 세기에 반영"이 쓴다
@@ -83,6 +88,13 @@ export interface MidiPart {
   /** 동시에 울리는 음 수의 최대 */
   readonly polyphony: number;
   readonly suggestion: InstrumentSuggestion;
+  /**
+   * 음 길이가 손으로 친 길이이고 페달이 따로 온 피아노 파트다 (Basic Scriptor 상태 글이 pedal=cc64). 가져오면 음마다
+   * 손 길이와 페달 울림 끝을 남긴다 (Note.heard, ImportPlan.keepHeard)
+   */
+  readonly heard?: true;
+  /** 서스테인 페달을 밟은 구간 (곡 자리). 밟은 적이 없으면 없다. 음 길이에는 이미 풀려 있다 */
+  readonly pedals?: readonly { readonly down: Rat; readonly up: Rat }[];
   /** 기본 배정에서 한 연주자로 묶을 단위 (MusicXML 파트 id). 없으면 GM 번호·추천 악기가 같은 파트끼리 묶는다 */
   readonly group?: string;
   /** 타브 튜닝·카포 (기타 프로에서 읽었을 때만). 이 파트를 받은 연주자의 튜닝(Player.tab)이 된다 */
@@ -205,6 +217,11 @@ export function readBsStatus(smf: Smf): BsStatus | undefined {
   return { ...values, ...(markerLabels.length > 0 ? { markerLabels } : {}) };
 }
 
+/** GM 피아노 파트인가 (1~8번: 그랜드부터 클라비까지) */
+export function isPianoPart(part: { readonly program: number; readonly drum?: boolean; readonly channel: number }): boolean {
+  return !part.drum && part.channel !== DRUM_CHANNEL && part.program >= 0 && part.program < 8;
+}
+
 const SUSTAIN = 64;
 /** 페달 밟음·뗌 문턱 (건반 녹음과 같음): 64 이상이면 밟음, 48 아래면 뗌, 그 사이는 앞 상태 그대로 (반쯤 밟은 값이 떨려도 음이 잘게 끊기지 않게) */
 const PEDAL_DOWN = 64;
@@ -260,6 +277,8 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
       return slot;
     };
     const pedal = new Map<number, boolean>();
+    // 채널마다 밟은 구간 (tick). 아직 떼지 않은 마지막 구간은 up이 비어 있다
+    const pedals = new Map<number, { down: number; up?: number }[]>();
     // (채널, 음) → 켜진 음들 (같은 음이 겹쳐 켜질 수 있다)
     const open = new Map<string, { tick: number; velocity: number; released: boolean; program: number; gain: number; hand?: number }[]>();
     const sorted = [...track.events].sort((a, b) => a.tick - b.tick);
@@ -307,6 +326,12 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
         const was = pedal.get(e.channel) ?? false;
         const down = e.value >= PEDAL_DOWN ? true : e.value < PEDAL_UP ? false : was;
         pedal.set(e.channel, down);
+        if (down !== was) {
+          const list = pedals.get(e.channel) ?? [];
+          if (down) list.push({ down: e.tick });
+          else list[list.length - 1]!.up = e.tick;
+          pedals.set(e.channel, list);
+        }
         if (!down) {
           // 페달을 떼면 그동안 손을 뗀 음들을 끝낸다
           for (const [key, list] of open) {
@@ -359,6 +384,7 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
         if (n.pitch > high) high = n.pitch;
       }
       const drum = channel === DRUM_CHANNEL;
+      const held = (pedals.get(channel) ?? []).map((p) => ({ down: p.down, up: p.up ?? lastTick })).filter((p) => p.up > p.down);
       parts.push({
         id: `m${trackIndex + 1}c${channel + 1}${extra}`,
         track: trackIndex,
@@ -370,6 +396,7 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
         low,
         high,
         polyphony: polyphony(slot.notes),
+        ...(held.length > 0 ? { pedals: held.map((p) => ({ down: toWhole(p.down), up: toWhole(p.up) })) } : {}),
         suggestion: drum ? { canonical: "bass-drum", matched: true, alternatives: ["cymbal"] } : (suggestInstrumentByName(name) ?? suggestInstrument(slot.program)),
       });
     }
@@ -396,7 +423,7 @@ export function analyzeMidi(smf: Smf): MidiAnalysis {
   const bs = readBsStatus(smf);
   return {
     ppq: quarter,
-    parts,
+    parts: bs?.pedal === "cc64" ? parts.map((p) => (isPianoPart(p) ? { ...p, heard: true } : p)) : parts,
     tempo,
     timeSig,
     ...(markers.length > 0 ? { markers } : {}),
